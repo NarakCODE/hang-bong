@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="HangBong">
+  <title>HangBong</title>
+  <rect width="256" height="256" rx="56" fill="#1647FF" />
+  <g transform="translate(40.96 40.96) scale(0.68)">
+    <path fill="#FFFFFF" d="M98 20H158L123 104H233L178 236H118L153 152H103L83 200H23Z" />
+  </g>
+</svg>
