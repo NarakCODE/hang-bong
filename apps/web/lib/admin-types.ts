@@ -1,0 +1,122 @@
+export type PlatformRole =
+  | "platform_support"
+  | "platform_admin"
+  | "super_admin"
+
+export {
+  hasPlatformPermission,
+  type PlatformPermission,
+} from "@hangbong/contracts"
+
+export const PLATFORM_ROLE_META: Record<
+  PlatformRole,
+  { label: string; summary: string }
+> = {
+  platform_support: {
+    label: "Platform support",
+    summary: "Read-only access to store directory and immutable audit logs.",
+  },
+  platform_admin: {
+    label: "Platform admin",
+    summary:
+      "Manages store suspensions, plan entitlements, KYC approvals, and read-only impersonation.",
+  },
+  super_admin: {
+    label: "Super admin",
+    summary:
+      "Full platform access including ownership transfers and internal admin user management.",
+  },
+}
+
+export type AdminStoreStatus = "active" | "draft" | "suspended"
+export type AdminPlanTier = "free" | "starter" | "growth" | "pro"
+export type KhqrTier = "tier1" | "tier2"
+export type KycStatus = "verified" | "pending" | "rejected" | "unsubmitted"
+
+export interface WebhookDeliveryLog {
+  id: string
+  event: string
+  statusCode: number
+  latencyMs: number
+  timestamp: string
+}
+
+export interface AdminStoreRecord {
+  id: string
+  name: string
+  slug: string
+  logoUrl?: string | null
+  location: string
+  ownerName: string
+  ownerEmail: string
+  botUsername: string
+  botConnected: boolean
+  webhookHealthy: boolean
+  status: AdminStoreStatus
+  suspendedReason?: string
+  suspendedAt?: string
+  plan: AdminPlanTier
+  maxProducts: number
+  productCount: number
+  staffCount: number
+  khqrTier: KhqrTier
+  walletEnabled: boolean
+  maskedBakongId: string
+  kycStatus: KycStatus
+  gmv24hMinorUsd: number
+  orders24h: number
+  createdAt: string
+  recentWebhooks: WebhookDeliveryLog[]
+}
+
+export interface KycSubmissionRecord {
+  id: string
+  storeId: string
+  storeName: string
+  slug: string
+  ownerName: string
+  ownerEmail: string
+  businessType: string
+  registrationNo: string
+  bakongAccountId: string
+  bankName: string
+  submittedAt: string
+  status: "pending" | "approved" | "rejected"
+  reviewedBy?: string
+  reviewNote?: string
+  documents: {
+    label: string
+    filename: string
+    uploadedAt: string
+  }[]
+}
+
+export interface PlatformAuditLogRecord {
+  id: string
+  action:
+    | "store.suspend"
+    | "store.reactivate"
+    | "store.entitlement"
+    | "store.impersonate"
+    | "store.webhook_resync"
+    | "store.logo_sync"
+    | "kyc.approved"
+    | "kyc.rejected"
+  actorEmail: string
+  actorRole: PlatformRole
+  storeId: string
+  storeName: string
+  requestId: string
+  createdAt: string
+  metadata: Record<string, unknown>
+}
+
+export interface ImpersonationSession {
+  id: string
+  storeId: string
+  storeName: string
+  storeLogoUrl?: string | null
+  reason: string
+  startedBy: string
+  expiresAtMs: number
+}

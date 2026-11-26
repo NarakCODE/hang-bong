@@ -1,0 +1,786 @@
+import { randomBytes } from "node:crypto"
+import { Api } from "grammy"
+import { and, desc, eq, sql } from "drizzle-orm"
+import sharp from "sharp"
+
+import {
+  ERROR_CODES,
+  defaultBotUiConfig,
+  defaultPaymentConfig,
+  defaultUiConfig,
+  hasStorePermission,
+  tierForMode,
+  type BotUiConfig,
+  type PaymentConfig,
+  type StoreRole,
+  type UiConfig,
+} from "@hangbong/contracts"
+import {
+  getDb,
+  hashWebhookSecret,
+  storeEntitlements,
+  storeInvitations,
+  storeMembers,
+  stores,
+  users,
+  type Store,
+  type StoreEntitlement,
+  type StoreMember,
+} from "@hangbong/db"
+
+import { env } from "../../env.js"
+import { decryptSecret, encryptSecret, sha256Hex } from "../../lib/crypto.js"
+import { AppError, pgErrorCode } from "../../lib/errors.js"
+import {
+  isTelegramBotFileUrl,
+  resolveMediaUrl,
+  uploadMedia,
+} from "../../lib/media.js"
+import { redis } from "../../lib/redis.js"
+import { invalidateStoreAccess } from "../../middleware/rbac.js"
+
+const db = getDb()
+const RESERVED_SLUGS = new Set([
+  "admin",
+  "api",
+  "webhooks",
+  "health",
+  "media",
+  "s",
+])
+
+export async function createStore(
+  userId: string,
+  input: {
+    name: string
+    slug: string
+    location?: string
+    currency: "USD" | "KHR"
+  }
+) {
+  if (RESERVED_SLUGS.has(input.slug)) {
+    throw new AppError(ERROR_CODES.CONFLICT, 409, "That store slug is reserved")
+  }
+  const payment = defaultPaymentConfig({
+    merchantName: input.name,
+    currency: input.currency,
+  })
+  try {
+    return await db.transaction(async (tx) => {
+      const [store] = await tx
+        .insert(stores)
+        .values({
+          name: input.name,
+          slug: input.slug,
+          location: input.location,
+          currency: input.currency,
+          status: "draft",
+          botUiConfigJson: defaultBotUiConfig(input.name),
+          uiConfigJson: defaultUiConfig(input.name),
+          paymentConfigJson: { ...payment, currency: input.currency },
+        })
+        .returning()
+      if (!store) throw new Error("store insert failed")
+      await tx.insert(storeMembers).values({
+        storeId: store.id,
+        userId,
+        role: "owner",
+        receiveOrderAlerts: true,
+      })
+      const [entitlement] = await tx
+        .insert(storeEntitlements)
+        .values({
+          storeId: store.id,
+          plan: "free",
+          maxProducts: 20,
+          khqrTier: "tier1",
+          walletEnabled: true,
+        })
+        .returning()
+      if (!entitlement) throw new Error("entitlement insert failed")
+      return toStoreDto(store, entitlement)
+    })
+  } catch (error) {
+    if (pgErrorCode(error) === "23505") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "That store slug is already used"
+      )
+    }
+    throw error
+  }
+}
+
+export async function listMyStores(userId: string) {
+  const rows = await db
+    .select({
+      store: stores,
+      entitlement: storeEntitlements,
+      role: storeMembers.role,
+    })
+    .from(storeMembers)
+    .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+    .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
+    .where(eq(storeMembers.userId, userId))
+    .orderBy(desc(stores.createdAt))
+  return Promise.all(
+    rows.map(async (row) => ({
+      ...(await toStoreDto(row.store, row.entitlement)),
+      role: row.role,
+    }))
+  )
+}
+
+export async function getStore(storeId: string) {
+  const row = await loadStore(storeId)
+  return toStoreDto(row.store, row.entitlement)
+}
+
+export async function updateStoreBasics(
+  storeId: string,
+  input: {
+    name?: string
+    slug?: string
+    location?: string | null
+    currency?: "USD" | "KHR"
+    supportHandle?: string | null
+  }
+) {
+  const { store, entitlement } = await loadStore(storeId)
+  if (input.slug !== undefined && RESERVED_SLUGS.has(input.slug)) {
+    throw new AppError(ERROR_CODES.CONFLICT, 409, "That store slug is reserved")
+  }
+  const nextPayment =
+    input.currency && input.currency !== store.currency
+      ? { ...store.paymentConfigJson, currency: input.currency }
+      : store.paymentConfigJson
+  try {
+    const [updated] = await db
+      .update(stores)
+      .set({
+        name: input.name ?? store.name,
+        slug: input.slug ?? store.slug,
+        location: input.location !== undefined ? input.location : store.location,
+        currency: input.currency ?? store.currency,
+        supportHandle:
+          input.supportHandle !== undefined
+            ? input.supportHandle
+            : store.supportHandle,
+        paymentConfigJson: nextPayment,
+        updatedAt: new Date(),
+      })
+      .where(eq(stores.id, storeId))
+      .returning()
+    if (!updated) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+    }
+    await invalidateStoreAccess(storeId)
+    return toStoreDto(updated, entitlement)
+  } catch (error) {
+    if (pgErrorCode(error) === "23505") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "That store slug is already used"
+      )
+    }
+    throw error
+  }
+}
+
+export async function disconnectBot(storeId: string) {
+  const { store, entitlement } = await loadStore(storeId)
+  if (store.botTokenEncrypted) {
+    try {
+      const api = new Api(decryptSecret(store.botTokenEncrypted))
+      await api.deleteWebhook()
+    } catch {
+      // Best-effort Telegram webhook removal
+    }
+  }
+  const [updated] = await db
+    .update(stores)
+    .set({
+      botTokenEncrypted: null,
+      webhookSecretHash: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(stores.id, storeId))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  await redis.del(`botinfo:${storeId}`)
+  await invalidateStoreAccess(storeId)
+  return toStoreDto(updated, entitlement)
+}
+
+export async function syncBotLogoFromTelegram(
+  storeId: string,
+  botId: number | null,
+  botToken: string,
+  api?: Api
+): Promise<string | null> {
+  try {
+    const client = api ?? new Api(botToken)
+    const resolvedBotId =
+      botId !== null && Number.isSafeInteger(botId)
+        ? botId
+        : (await client.getMe()).id
+    const photos = await client.getUserProfilePhotos(resolvedBotId, {
+      limit: 1,
+    })
+    const largest = photos.photos[0]?.at(-1)
+    if (!largest) return null
+    const file = await client.getFile(largest.file_id)
+    if (!file.file_path) return null
+    // Download the avatar server-side so the Telegram file URL (which embeds
+    // the bot token) is never persisted, logged, or returned to any client.
+    const response = await fetch(
+      `https://api.telegram.org/file/bot${botToken}/${file.file_path}`,
+      { signal: AbortSignal.timeout(10_000) }
+    )
+    if (!response.ok) return null
+    const rawBuffer = Buffer.from(await response.arrayBuffer())
+    if (rawBuffer.length === 0) return null
+    const normalized = await sharp(rawBuffer)
+      .resize(256, 256, { fit: "cover" })
+      .webp({ quality: 86 })
+      .toBuffer()
+    const uploaded = await uploadMedia(
+      `stores/${storeId}/logo-${Date.now()}.webp`,
+      normalized,
+      "image/webp"
+    )
+    if (isTelegramBotFileUrl(uploaded)) return null
+    return uploaded
+  } catch {
+    return null
+  }
+}
+
+async function configureBotWebhookAndStore(
+  store: Awaited<ReturnType<typeof loadStore>>["store"],
+  botToken: string,
+  options: { requireHttpsWebhook: boolean }
+) {
+  const api = new Api(botToken)
+  let me
+  try {
+    me = await api.getMe()
+  } catch {
+    throw new AppError(
+      ERROR_CODES.BOT_TOKEN_INVALID,
+      400,
+      "Telegram rejected the bot token"
+    )
+  }
+  const webhookSecret = randomBytes(32).toString("hex")
+  const webhookUrl = `${env.API_PUBLIC_URL}/webhooks/telegram/${store.id}`
+  const isHttpsApi = env.API_PUBLIC_URL.startsWith("https://")
+  if (options.requireHttpsWebhook && !isHttpsApi) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "API_PUBLIC_URL must be an https:// URL to register Telegram webhooks"
+    )
+  }
+  const isHttpsMiniApp = env.MINI_APP_BASE_URL.startsWith("https://")
+  let webhookRegistered = false
+  try {
+    if (isHttpsApi) {
+      await api.setWebhook(webhookUrl, {
+        secret_token: webhookSecret,
+        allowed_updates: ["message", "callback_query"],
+      })
+      webhookRegistered = true
+    }
+    if (isHttpsMiniApp) {
+      await api.setChatMenuButton({
+        menu_button: {
+          type: "web_app",
+          text: store.botUiConfigJson.menuButtonText,
+          web_app: { url: `${env.MINI_APP_BASE_URL}/s/${store.slug}` },
+        },
+      })
+    }
+    await api.setMyCommands(store.botUiConfigJson.commands)
+  } catch {
+    throw new AppError(
+      ERROR_CODES.TELEGRAM_API_ERROR,
+      502,
+      "Telegram accepted the token but webhook setup failed"
+    )
+  }
+  const syncedLogoUrl = await syncBotLogoFromTelegram(
+    store.id,
+    me.id,
+    botToken,
+    api
+  )
+  const [updated] = await db
+    .update(stores)
+    .set({
+      botId: String(me.id),
+      botUsername: me.username ?? null,
+      botTokenEncrypted: encryptSecret(botToken),
+      webhookSecretHash: webhookRegistered
+        ? hashWebhookSecret(webhookSecret)
+        : null,
+      ...(syncedLogoUrl ? { logoUrl: syncedLogoUrl } : {}),
+      status: store.status === "draft" ? "active" : store.status,
+      updatedAt: new Date(),
+    })
+    .where(eq(stores.id, store.id))
+    .returning()
+  await redis.set(`botinfo:${store.id}`, JSON.stringify(me), "EX", 60 * 60 * 24)
+  await invalidateStoreAccess(store.id)
+  return {
+    botId: String(me.id),
+    botUsername: me.username ?? null,
+    webhookUrl,
+    status: updated?.status ?? store.status,
+  }
+}
+
+export async function connectBot(storeId: string, botToken: string) {
+  const { store } = await loadStore(storeId)
+  return configureBotWebhookAndStore(store, botToken, {
+    requireHttpsWebhook: false,
+  })
+}
+
+export async function reconnectBot(storeId: string) {
+  const { store } = await loadStore(storeId)
+  if (!store.botTokenEncrypted) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "No bot token saved. Connect a bot token first."
+    )
+  }
+  return configureBotWebhookAndStore(
+    store,
+    decryptSecret(store.botTokenEncrypted),
+    { requireHttpsWebhook: true }
+  )
+}
+
+export async function createOwnerLink(storeId: string, userId: string) {
+  const { store } = await loadStore(storeId)
+  if (!store.botUsername) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Connect a bot before linking Telegram"
+    )
+  }
+  const token = randomBytes(18).toString("base64url")
+  await redis.set(
+    `owner-link:${token}`,
+    JSON.stringify({ storeId, userId }),
+    "EX",
+    600
+  )
+  return {
+    url: `https://t.me/${store.botUsername}?start=link_${token}`,
+    expiresInSeconds: 600,
+  }
+}
+
+export async function bindStaffLink(input: {
+  storeId: string
+  token: string
+  telegramChatId: number
+  telegramUsername?: string
+}) {
+  const raw = await redis.get(`owner-link:${input.token}`)
+  if (!raw) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Link expired")
+  }
+  const parsed = JSON.parse(raw) as { storeId: string; userId: string }
+  if (parsed.storeId !== input.storeId) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Link belongs to another store"
+    )
+  }
+  try {
+    const [member] = await db
+      .update(storeMembers)
+      .set({
+        telegramChatId: input.telegramChatId,
+        telegramUsername: input.telegramUsername ?? null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(storeMembers.storeId, input.storeId),
+          eq(storeMembers.userId, parsed.userId)
+        )
+      )
+      .returning()
+    if (!member) {
+      throw new AppError(
+        ERROR_CODES.NOT_FOUND,
+        404,
+        "Staff membership not found"
+      )
+    }
+    await redis.del(`owner-link:${input.token}`)
+    await invalidateStoreAccess(input.storeId)
+    return member
+  } catch (error) {
+    if (error instanceof AppError) throw error
+    if (pgErrorCode(error) === "23505") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "This Telegram account is already linked to another staff member"
+      )
+    }
+    throw error
+  }
+}
+
+export async function updateBotUi(storeId: string, config: BotUiConfig) {
+  const { store, entitlement } = await loadStore(storeId)
+  const [updated] = await db
+    .update(stores)
+    .set({ botUiConfigJson: config, updatedAt: new Date() })
+    .where(eq(stores.id, storeId))
+    .returning()
+  const telegramSynced = await syncTelegram(updated ?? store)
+  return {
+    ...(await toStoreDto(updated ?? store, entitlement)),
+    telegramSynced,
+  }
+}
+
+export async function updateUi(storeId: string, config: UiConfig) {
+  const { entitlement } = await loadStore(storeId)
+  const [updated] = await db
+    .update(stores)
+    .set({ uiConfigJson: config, updatedAt: new Date() })
+    .where(eq(stores.id, storeId))
+    .returning()
+  if (!updated)
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  return toStoreDto(updated, entitlement)
+}
+
+export async function updatePayment(storeId: string, config: PaymentConfig) {
+  const { store, entitlement } = await loadStore(storeId)
+  if (config.currency !== store.currency) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Payment currency must match the store currency"
+    )
+  }
+  const next = { ...config, tier: tierForMode(config.mode) }
+  const [updated] = await db
+    .update(stores)
+    .set({ paymentConfigJson: next, updatedAt: new Date() })
+    .where(eq(stores.id, storeId))
+    .returning()
+  if (!updated)
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  await db
+    .update(storeEntitlements)
+    .set({ khqrTier: next.tier, updatedAt: new Date() })
+    .where(eq(storeEntitlements.storeId, storeId))
+  return toStoreDto(updated, { ...entitlement, khqrTier: next.tier })
+}
+
+export async function listMembers(storeId: string) {
+  const rows = await db
+    .select({
+      member: storeMembers,
+      email: users.email,
+      displayName: users.displayName,
+    })
+    .from(storeMembers)
+    .innerJoin(users, eq(users.id, storeMembers.userId))
+    .where(eq(storeMembers.storeId, storeId))
+    .orderBy(storeMembers.createdAt)
+  return rows.map((row) => toMemberDto(row.member, row.email, row.displayName))
+}
+
+export async function updateMember(
+  storeId: string,
+  actorRole: StoreRole,
+  memberId: string,
+  patch: { role?: StoreRole; receiveOrderAlerts?: boolean }
+) {
+  const [member] = await db
+    .select()
+    .from(storeMembers)
+    .where(
+      and(eq(storeMembers.id, memberId), eq(storeMembers.storeId, storeId))
+    )
+    .limit(1)
+  if (!member)
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Member not found")
+  if (patch.role) {
+    assertCanAssign(actorRole, patch.role)
+    if (member.role === "owner" && patch.role !== "owner") {
+      const owners = await db
+        .select({ id: storeMembers.id })
+        .from(storeMembers)
+        .where(
+          and(eq(storeMembers.storeId, storeId), eq(storeMembers.role, "owner"))
+        )
+      if (owners.length <= 1) {
+        throw new AppError(ERROR_CODES.CONFLICT, 409, "A store needs one owner")
+      }
+    }
+  }
+  const [updated] = await db
+    .update(storeMembers)
+    .set({
+      role: patch.role ?? member.role,
+      receiveOrderAlerts: patch.receiveOrderAlerts ?? member.receiveOrderAlerts,
+      updatedAt: new Date(),
+    })
+    .where(eq(storeMembers.id, member.id))
+    .returning()
+  await invalidateStoreAccess(storeId)
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, member.userId))
+    .limit(1)
+  return toMemberDto(
+    updated ?? member,
+    user?.email ?? "",
+    user?.displayName ?? ""
+  )
+}
+
+export async function createInvitation(input: {
+  storeId: string
+  actorRole: StoreRole
+  actorUserId: string
+  email: string
+  role: StoreRole
+}) {
+  assertCanAssign(input.actorRole, input.role)
+  const token = randomBytes(24).toString("base64url")
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+  const [invitation] = await db
+    .insert(storeInvitations)
+    .values({
+      storeId: input.storeId,
+      email: input.email.toLowerCase(),
+      role: input.role,
+      tokenHash: sha256Hex(token),
+      invitedByUserId: input.actorUserId,
+      expiresAt,
+    })
+    .returning()
+  if (!invitation) throw new Error("invitation insert failed")
+  return {
+    id: invitation.id,
+    email: invitation.email,
+    role: invitation.role,
+    expiresAt: invitation.expiresAt.toISOString(),
+    token,
+  }
+}
+
+export async function listInvitations(storeId: string) {
+  const rows = await db
+    .select()
+    .from(storeInvitations)
+    .where(eq(storeInvitations.storeId, storeId))
+    .orderBy(desc(storeInvitations.createdAt))
+  return rows.map((row) => ({
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    expiresAt: row.expiresAt.toISOString(),
+    acceptedAt: row.acceptedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  }))
+}
+
+export async function acceptInvitation(token: string, userId: string) {
+  const [invitation] = await db
+    .select()
+    .from(storeInvitations)
+    .where(eq(storeInvitations.tokenHash, sha256Hex(token)))
+    .limit(1)
+  if (
+    !invitation ||
+    invitation.acceptedAt ||
+    invitation.expiresAt.getTime() < Date.now()
+  ) {
+    throw new AppError(
+      ERROR_CODES.NOT_FOUND,
+      404,
+      "Invitation is expired or unknown"
+    )
+  }
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+  if (!user || user.email !== invitation.email) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "This invitation was sent to another email"
+    )
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(storeMembers)
+      .values({
+        storeId: invitation.storeId,
+        userId,
+        role: invitation.role,
+        receiveOrderAlerts: true,
+      })
+      .onConflictDoUpdate({
+        target: [storeMembers.storeId, storeMembers.userId],
+        set: { role: invitation.role, updatedAt: new Date() },
+      })
+    await tx
+      .update(storeInvitations)
+      .set({ acceptedAt: new Date() })
+      .where(eq(storeInvitations.id, invitation.id))
+  })
+  await invalidateStoreAccess(invitation.storeId)
+  return { storeId: invitation.storeId, role: invitation.role }
+}
+
+export async function memberByTelegram(
+  storeId: string,
+  telegramChatId: number
+) {
+  const [member] = await db
+    .select()
+    .from(storeMembers)
+    .where(
+      and(
+        eq(storeMembers.storeId, storeId),
+        eq(storeMembers.telegramChatId, telegramChatId)
+      )
+    )
+    .limit(1)
+  return member ?? null
+}
+
+export async function alertRecipients(
+  storeId: string,
+  permission: "payment:verify" | "orders:fulfill"
+) {
+  const rows = await db
+    .select()
+    .from(storeMembers)
+    .where(
+      and(
+        eq(storeMembers.storeId, storeId),
+        eq(storeMembers.receiveOrderAlerts, true),
+        sql`${storeMembers.telegramChatId} IS NOT NULL`
+      )
+    )
+  return rows.filter(
+    (member) =>
+      member.telegramChatId !== null &&
+      hasStorePermission(member.role, permission)
+  )
+}
+
+export async function loadStore(storeId: string) {
+  const [row] = await db
+    .select({ store: stores, entitlement: storeEntitlements })
+    .from(stores)
+    .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
+    .where(eq(stores.id, storeId))
+    .limit(1)
+  if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  return row
+}
+
+export async function loadStoreBySlug(slug: string) {
+  const [row] = await db
+    .select({ store: stores, entitlement: storeEntitlements })
+    .from(stores)
+    .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
+    .where(eq(stores.slug, slug))
+    .limit(1)
+  if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  return row
+}
+
+async function syncTelegram(store: Store): Promise<boolean> {
+  if (!store.botTokenEncrypted) return false
+  try {
+    const api = new Api(decryptSecret(store.botTokenEncrypted))
+    await api.setMyCommands(store.botUiConfigJson.commands)
+    await api.setChatMenuButton({
+      menu_button: {
+        type: "web_app",
+        text: store.botUiConfigJson.menuButtonText,
+        web_app: { url: `${env.MINI_APP_BASE_URL}/s/${store.slug}` },
+      },
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function assertCanAssign(actor: StoreRole, target: StoreRole): void {
+  if (actor === "owner") return
+  if (actor === "manager" && target !== "owner" && target !== "manager") return
+  throw new AppError(ERROR_CODES.FORBIDDEN, 403, "You cannot assign that role")
+}
+
+export async function toStoreDto(store: Store, entitlement: StoreEntitlement) {
+  const logoUrl = await resolveMediaUrl(store.logoUrl)
+  return {
+    id: store.id,
+    name: store.name,
+    slug: store.slug,
+    location: store.location,
+    currency: store.currency,
+    status: store.status,
+    logoUrl,
+    supportHandle: store.supportHandle,
+    botId: store.botId,
+    botUsername: store.botUsername,
+    botConnected: Boolean(store.botTokenEncrypted),
+    webhookConfigured: Boolean(store.webhookSecretHash),
+    botUiConfig: store.botUiConfigJson,
+    uiConfig: store.uiConfigJson,
+    paymentConfig: store.paymentConfigJson,
+    entitlement: {
+      plan: entitlement.plan,
+      maxProducts: entitlement.maxProducts,
+      khqrTier: entitlement.khqrTier,
+      walletEnabled: entitlement.walletEnabled,
+    },
+    createdAt: store.createdAt.toISOString(),
+    updatedAt: store.updatedAt.toISOString(),
+  }
+}
+
+function toMemberDto(member: StoreMember, email: string, displayName: string) {
+  return {
+    id: member.id,
+    userId: member.userId,
+    email,
+    displayName,
+    role: member.role,
+    telegramLinked: member.telegramChatId !== null,
+    telegramUsername: member.telegramUsername,
+    receiveOrderAlerts: member.receiveOrderAlerts,
+    createdAt: member.createdAt.toISOString(),
+  }
+}

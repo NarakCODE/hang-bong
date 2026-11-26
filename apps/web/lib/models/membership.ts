@@ -1,0 +1,60 @@
+import {
+  STORE_ROLES,
+  paymentConfigSchema,
+  uiConfigSchema,
+  type StoreRole,
+} from "@hangbong/contracts"
+import { z } from "zod"
+
+import type { StoreMembership } from "@/lib/models/workspace"
+
+export const rawMembershipSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  slug: z.string(),
+  location: z.string().nullable(),
+  currency: z.enum(["USD", "KHR"]),
+  status: z.enum(["draft", "active", "suspended"]),
+  logoUrl: z.string().nullable(),
+  supportHandle: z.string().nullable(),
+  botUsername: z.string().nullable(),
+  botConnected: z.boolean(),
+  webhookConfigured: z.boolean(),
+  uiConfig: uiConfigSchema,
+  paymentConfig: paymentConfigSchema,
+  entitlement: z.object({
+    plan: z.enum(["free", "starter", "growth", "pro"]),
+    maxProducts: z.number().int(),
+    khqrTier: z.enum(["tier1", "tier2"]),
+    walletEnabled: z.boolean(),
+  }),
+  role: z.enum(STORE_ROLES),
+})
+
+export function parseMembershipList(payload: unknown): StoreMembership[] {
+  const parsed = z
+    .object({ data: z.array(rawMembershipSchema) })
+    .safeParse(payload)
+  if (!parsed.success) {
+    throw new Error("Store list did not match the membership schema")
+  }
+  return parsed.data.data.map((row) => ({
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    location: row.location,
+    currency: row.currency,
+    status: row.status,
+    logoUrl: row.logoUrl,
+    supportHandle: row.supportHandle,
+    botUsername: row.botUsername,
+    botConnected: row.botConnected,
+    webhookConfigured: row.webhookConfigured,
+    uiConfig: row.uiConfig,
+    bakongAccountId: row.paymentConfig.bakongAccountId,
+    paymentMode: row.paymentConfig.mode,
+    plan: row.entitlement.plan,
+    maxProducts: row.entitlement.maxProducts,
+    role: row.role satisfies StoreRole,
+  }))
+}

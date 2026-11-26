@@ -1,0 +1,175 @@
+"use server"
+
+import {
+  adminStoreQuerySchema,
+  entitlementPatchSchema,
+  reviewKycBodySchema,
+  suspendStoreBodySchema,
+} from "@hangbong/contracts"
+import { z } from "zod"
+
+import { apiData, apiPage } from "@/lib/api/http"
+import {
+  invalidInput,
+  requireUuid,
+  settle,
+  type ApiCall,
+} from "@/lib/api/result"
+import {
+  adminStoreRecordSchema,
+  auditLogSchema,
+  impersonationSchema,
+  kycSubmissionSchema,
+  storeRecordSchema,
+} from "@/lib/api/schemas"
+
+const auditQuerySchema = z.object({
+  cursor: z.string().min(1).max(256).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  storeId: z.uuid().optional(),
+})
+
+function storePath(storeId: string, suffix = ""): string {
+  return `/api/v1/admin/stores/${requireUuid(storeId, "Store id")}${suffix}`
+}
+
+export async function listAdminStores(
+  query?: {
+    cursor?: string
+    limit?: number
+    q?: string
+    status?: "draft" | "active" | "suspended"
+  },
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = adminStoreQuerySchema.safeParse(query ?? {})
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiPage("/api/v1/admin/stores", adminStoreRecordSchema, {
+      ...call,
+      query: {
+        cursor: parsed.data.cursor,
+        limit: parsed.data.limit,
+        q: parsed.data.q ? parsed.data.q : undefined,
+        status: parsed.data.status,
+      },
+    })
+  })
+}
+
+export async function getAdminStore(storeId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(storePath(storeId), adminStoreRecordSchema, call)
+  )
+}
+
+export async function suspendAdminStore(
+  storeId: string,
+  input: z.input<typeof suspendStoreBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = suspendStoreBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/suspend"), storeRecordSchema, {
+      method: "POST",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function overrideStoreEntitlement(
+  storeId: string,
+  input: z.input<typeof entitlementPatchSchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = entitlementPatchSchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/entitlement"), storeRecordSchema, {
+      method: "PATCH",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function createStoreImpersonation(
+  storeId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(storePath(storeId, "/impersonation"), impersonationSchema, {
+      method: "POST",
+      ...call,
+    })
+  )
+}
+
+export async function reactivateAdminStore(storeId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(storePath(storeId, "/reactivate"), storeRecordSchema, {
+      method: "POST",
+      ...call,
+    })
+  )
+}
+
+export async function resyncAdminWebhook(storeId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(storePath(storeId, "/webhook/resync"), storeRecordSchema, {
+      method: "POST",
+      ...call,
+    })
+  )
+}
+
+export async function syncAdminStoreLogo(storeId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(storePath(storeId, "/logo/sync"), storeRecordSchema, {
+      method: "POST",
+      ...call,
+    })
+  )
+}
+
+export async function listAdminKyc(call?: ApiCall) {
+  return settle(() =>
+    apiData("/api/v1/admin/kyc", z.array(kycSubmissionSchema), call)
+  )
+}
+
+export async function reviewAdminKyc(
+  submissionId: string,
+  input: z.input<typeof reviewKycBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = reviewKycBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `/api/v1/admin/kyc/${requireUuid(submissionId, "KYC submission id")}/review`,
+      kycSubmissionSchema.nullable(),
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
+  })
+}
+
+export async function listAuditLogs(
+  query?: { cursor?: string; limit?: number; storeId?: string },
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = auditQuerySchema.safeParse(query ?? {})
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiPage("/api/v1/admin/audit-logs", auditLogSchema, {
+      ...call,
+      query: parsed.data,
+    })
+  })
+}

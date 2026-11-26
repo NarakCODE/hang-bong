@@ -1,0 +1,140 @@
+import type { ZodApp } from "../../types.js"
+
+import {
+  googleOAuthCallbackBodySchema,
+  googleOAuthStartBodySchema,
+  loginBodySchema,
+  mfaConfirmBodySchema,
+  mfaSetupBodySchema,
+  mfaVerifyBodySchema,
+  registerBodySchema,
+} from "@hangbong/contracts"
+
+import { env } from "../../env.js"
+import { requireUser } from "../../middleware/auth-merchant.js"
+
+import {
+  beginMfaSetup,
+  completeGoogleOAuth,
+  confirmMfa,
+  getAuthProviders,
+  loginUser,
+  registerUser,
+  startGoogleOAuth,
+  verifyMfa,
+} from "./service.js"
+
+const cookie = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: env.NODE_ENV === "production",
+  path: "/",
+  maxAge: 12 * 60 * 60,
+}
+
+export async function registerAuthRoutes(app: ZodApp): Promise<void> {
+  app.post(
+    "/api/v1/auth/register",
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { body: registerBodySchema },
+    },
+    async (request, reply) => {
+      const session = await registerUser(request.body)
+      reply.setCookie("hb_session", session.accessToken, cookie)
+      return reply.code(201).send({ data: session })
+    }
+  )
+
+  app.get("/api/v1/auth/providers", async () => ({
+    data: getAuthProviders(),
+  }))
+
+  app.post(
+    "/api/v1/auth/google/start",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: { body: googleOAuthStartBodySchema },
+    },
+    async (request) => {
+      const data = await startGoogleOAuth(request.body)
+      return { data }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/google/callback",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: { body: googleOAuthCallbackBodySchema },
+    },
+    async (request, reply) => {
+      const result = await completeGoogleOAuth(request.body)
+      if (!result.mfaRequired) {
+        reply.setCookie("hb_session", result.accessToken, cookie)
+      }
+      return { data: result }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/login",
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { body: loginBodySchema },
+    },
+    async (request, reply) => {
+      const result = await loginUser(request.body)
+      if (!result.mfaRequired) {
+        reply.setCookie("hb_session", result.accessToken, cookie)
+      }
+      return { data: result }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/mfa/verify",
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { body: mfaVerifyBodySchema },
+    },
+    async (request, reply) => {
+      const session = await verifyMfa(request.body)
+      reply.setCookie("hb_session", session.accessToken, cookie)
+      return { data: session }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/mfa/setup",
+    { preHandler: [requireUser], schema: { body: mfaSetupBodySchema } },
+    async (request) => {
+      const data = await beginMfaSetup(
+        request.auth!.userId,
+        request.body.password
+      )
+      return { data }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/mfa/confirm",
+    { preHandler: [requireUser], schema: { body: mfaConfirmBodySchema } },
+    async (request, reply) => {
+      const session = await confirmMfa(request.auth!.userId, request.body.code)
+      reply.setCookie("hb_session", session.accessToken, cookie)
+      return { data: session }
+    }
+  )
+
+  app.post("/api/v1/auth/logout", async (_request, reply) => {
+    reply.clearCookie("hb_session", { path: "/" })
+    return { data: { ok: true } }
+  })
+
+  app.get(
+    "/api/v1/auth/me",
+    { preHandler: [requireUser] },
+    async (request) => ({ data: request.auth })
+  )
+}

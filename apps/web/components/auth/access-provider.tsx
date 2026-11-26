@@ -1,0 +1,91 @@
+"use client"
+
+import * as React from "react"
+
+import { toast } from "@workspace/ui/components/ui/toast"
+import type { SessionUser } from "@/lib/models/session"
+import {
+  membershipToWorkspace,
+  type StoreMembership,
+} from "@/lib/models/workspace"
+
+type AccessValue = {
+  user: SessionUser
+  memberships: StoreMembership[]
+  dismissed: Record<string, boolean>
+  dismiss: (storeId: string) => void
+  activeStoreId: string
+  setActiveStoreId: (id: string) => void
+}
+
+const AccessContext = React.createContext<AccessValue | null>(null)
+
+export function AccessProvider({
+  user,
+  memberships,
+  initialStoreId,
+  children,
+}: {
+  user: SessionUser
+  memberships: StoreMembership[]
+  initialStoreId: string
+  children: React.ReactNode
+}) {
+  const [activeStoreId, setActiveStoreIdState] = React.useState(initialStoreId)
+  const [dismissed, setDismissed] = React.useState<Record<string, boolean>>({})
+
+  const setActiveStoreId = React.useCallback(
+    (id: string) => {
+      const next = memberships.find((store) => store.id === id)
+      if (!next) return
+      setActiveStoreIdState(id)
+      document.cookie = `hb_active_store=${encodeURIComponent(id)}; Path=/; Max-Age=31536000; SameSite=Lax`
+      toast.success({ heading: `Switched to ${next.name}` })
+    },
+    [memberships]
+  )
+
+  const dismiss = React.useCallback((storeId: string) => {
+    setDismissed((prev) => ({ ...prev, [storeId]: true }))
+  }, [])
+
+  const value = React.useMemo<AccessValue>(
+    () => ({
+      user,
+      memberships,
+      dismissed,
+      dismiss,
+      activeStoreId,
+      setActiveStoreId,
+    }),
+    [user, memberships, dismissed, dismiss, activeStoreId, setActiveStoreId]
+  )
+
+  return (
+    <AccessContext.Provider value={value}>{children}</AccessContext.Provider>
+  )
+}
+
+export function useAccess() {
+  return React.useContext(AccessContext)
+}
+
+export function useMerchantWorkspace() {
+  const access = useAccess()
+  return React.useMemo(() => {
+    if (!access || access.memberships.length === 0) return null
+    const active =
+      access.memberships.find((store) => store.id === access.activeStoreId) ??
+      access.memberships[0]!
+    return {
+      user: access.user,
+      active,
+      role: active.role,
+      workspaces: access.memberships.map((store) =>
+        membershipToWorkspace(store, Boolean(access.dismissed[store.id]))
+      ),
+      setActiveStoreId: access.setActiveStoreId,
+      dismiss: access.dismiss,
+    }
+  }, [access])
+}

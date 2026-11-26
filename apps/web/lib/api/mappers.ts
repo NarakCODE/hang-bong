@@ -1,0 +1,407 @@
+import {
+  defaultPaymentConfig,
+  tierForMode,
+  type PaymentConfig,
+  type PaymentMode as ApiPaymentMode,
+} from "@hangbong/contracts"
+
+import type {
+  AdminStoreApiRecord,
+  AuditLogRecord as ApiAuditLogRecord,
+  CategoryRecord as ApiCategoryRecord,
+  KycSubmissionApiRecord,
+  MemberRecord as ApiMemberRecord,
+  OrderRecord as ApiOrderRecord,
+  OrderStatus as ApiOrderStatus,
+  ProductRecord as ApiProductRecord,
+  StockAdjustmentLogApiRecord,
+  StoreRecord as ApiStoreRecord,
+} from "@/lib/api/schemas"
+import type {
+  AdminStoreRecord,
+  KycSubmissionRecord,
+  PlatformAuditLogRecord,
+  PlatformRole,
+} from "@/lib/admin-types"
+import {
+  getStoreLogoUrl,
+  type CategoryRecord,
+  type OrderRecord,
+  type OrderStatus,
+  type PaymentMode,
+  type ProductRecord,
+  type StaffMember,
+  type StockAdjustmentReason,
+  type StockHistoryEntry,
+  type StoreWorkspace,
+} from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
+
+const PLAN_LABEL = {
+  free: "Free",
+  starter: "Starter",
+  growth: "Growth",
+  pro: "Pro",
+} as const
+
+export function formatShortTimestamp(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+export function normalizeHandle(handle?: string | null): string {
+  if (!handle) return ""
+  const trimmed = handle.trim()
+  if (!trimmed) return ""
+  return trimmed.startsWith("@") ? trimmed : `@${trimmed}`
+}
+
+export function apiToUiPaymentMode(mode: ApiPaymentMode): PaymentMode {
+  if (mode === "dynamic_qr_api") return "dynamic_khqr_pro"
+  return mode
+}
+
+export function uiToApiPaymentMode(mode: PaymentMode): ApiPaymentMode {
+  if (mode === "dynamic_khqr_pro") return "dynamic_qr_api"
+  return mode
+}
+
+export function buildPaymentConfigPatch(
+  current: PaymentConfig | undefined,
+  patch: {
+    merchantName?: string
+    currency?: "USD" | "KHR"
+    paymentMode?: PaymentMode
+    bakongAccountId?: string
+  }
+): PaymentConfig {
+  const base =
+    current ??
+    defaultPaymentConfig({
+      merchantName: patch.merchantName ?? "HangBong Store",
+      currency: patch.currency ?? "USD",
+    })
+  const mode = patch.paymentMode
+    ? uiToApiPaymentMode(patch.paymentMode)
+    : base.mode
+  const merchantName = (patch.merchantName ?? base.merchantName)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 25)
+  return {
+    ...base,
+    mode,
+    tier: tierForMode(mode),
+    bakongAccountId:
+      patch.bakongAccountId !== undefined
+        ? patch.bakongAccountId.trim().slice(0, 32)
+        : base.bakongAccountId,
+    merchantName: merchantName.length > 0 ? merchantName : "HangBong Store",
+    currency: patch.currency ?? base.currency,
+  }
+}
+
+export function mapStoreRecordToWorkspace(
+  store: ApiStoreRecord,
+  dismissed = false
+): StoreWorkspace {
+  return {
+    id: store.id,
+    name: store.name,
+    slug: store.slug,
+    location: store.location ?? "",
+    logoUrl: toSafeMediaUrl(store.logoUrl) || getStoreLogoUrl(store.slug),
+    currency: store.currency,
+    plan: PLAN_LABEL[store.entitlement.plan],
+    maxProducts: store.entitlement.maxProducts,
+    botUsername: normalizeHandle(store.botUsername),
+    botConnected: store.botConnected,
+    webhookHealthy: store.webhookConfigured,
+    supportHandle: store.supportHandle ?? "",
+    paymentMode: apiToUiPaymentMode(store.paymentConfig.mode),
+    bakongAccountId: store.paymentConfig.bakongAccountId,
+    kycStatus:
+      store.entitlement.khqrTier === "tier2"
+        ? "verified"
+        : store.paymentConfig.bakongAccountId.trim()
+          ? "pending"
+          : "unsubmitted",
+    onboarding: {
+      basicsDone: store.status !== "draft",
+      botDone: store.botConnected,
+      khqrDone: store.paymentConfig.bakongAccountId.trim().length > 0,
+      dismissed,
+    },
+    uiConfig: store.uiConfig,
+  }
+}
+
+function mapOrderStatus(status: ApiOrderStatus): OrderStatus {
+  if (status === "pending_payment") return "pending_qr"
+  if (status === "cancelled") return "expired"
+  return status
+}
+
+export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
+  const status = mapOrderStatus(order.status)
+  const hasSlip = Boolean(
+    order.slipImageUrl ||
+      order.rejectionReason ||
+      order.paidAt ||
+      status === "awaiting_verification"
+  )
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    createdAt: formatShortTimestamp(order.createdAt),
+    status,
+    customerName: order.checkoutPhone || "Telegram shopper",
+    telegramHandle: "",
+    phone: order.checkoutPhone ?? "",
+    address: order.checkoutAddress ?? "",
+    note: order.checkoutNote ?? undefined,
+    items: order.items.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      variantId: item.variantId,
+      name: item.name,
+      variantTitle: item.variantTitle,
+      quantity: item.quantity,
+      unitPriceMinor: item.unitPriceMinor,
+    })),
+    subtotalMinor: order.subtotalMinor,
+    deliveryFeeMinor: order.deliveryFeeMinor,
+    totalMinor: order.totalMinor,
+    paymentMethod:
+      order.paymentMethod === "wallet"
+        ? "wallet"
+        : order.khqrTier === "tier2"
+          ? "khqr_dynamic"
+          : "khqr_slip",
+    paidAt: order.paidAt ? formatShortTimestamp(order.paidAt) : undefined,
+    slipImageUrl: order.slipImageUrl,
+    slip:
+      order.paymentMethod === "wallet"
+        ? undefined
+        : hasSlip
+          ? {
+              bankName: "Bakong KHQR",
+              reference: order.orderNumber,
+              transferredAt: formatShortTimestamp(
+                order.paidAt ?? order.createdAt
+              ),
+              transferredMinor: order.totalMinor,
+              senderAccount: order.checkoutPhone ?? "Telegram customer",
+              verifiedAt: order.paidAt
+                ? formatShortTimestamp(order.paidAt)
+                : undefined,
+              rejectionReason: order.rejectionReason ?? undefined,
+            }
+          : undefined,
+  }
+}
+
+export function mapApiProductToUi(product: ApiProductRecord): ProductRecord {
+  return {
+    id: product.id,
+    name: product.name,
+    nameKm: product.nameKm,
+    categoryId: product.categoryId ?? "",
+    description: product.description,
+    active: product.active,
+    imageLabel: product.imageLabel || product.name.slice(0, 2).toUpperCase(),
+    imageUrl: product.imageUrl,
+    galleryUrls: product.galleryUrls ?? [],
+    variants: product.variants.map((variant) => ({
+      id: variant.id,
+      title: variant.title,
+      sku: variant.sku,
+      priceMinor: variant.priceMinor,
+      onHand: variant.stockQty,
+      reserved: variant.reservedQty,
+      lowStockThreshold: variant.lowStockThreshold,
+    })),
+  }
+}
+
+export function mapApiCategoryToUi(
+  category: ApiCategoryRecord
+): CategoryRecord {
+  return {
+    id: category.id,
+    name: category.name,
+    nameKm: category.nameKm,
+    active: category.active,
+    order: category.sortOrder,
+  }
+}
+
+export function mapApiMemberToStaff(member: ApiMemberRecord): StaffMember {
+  return {
+    id: member.id,
+    name: member.displayName,
+    email: member.email,
+    role: member.role,
+    telegramHandle: member.telegramUsername
+      ? normalizeHandle(member.telegramUsername)
+      : undefined,
+    telegramLinked: member.telegramLinked,
+    receiveOrderAlerts: member.receiveOrderAlerts,
+  }
+}
+
+export function mapStockReasonToApi(
+  reason: StockAdjustmentReason
+): "restock" | "damaged" | "recount" | "return" | "order_deduction" {
+  switch (reason) {
+    case "Restock":
+      return "restock"
+    case "Damaged":
+      return "damaged"
+    case "Recount":
+      return "recount"
+    case "Return":
+      return "return"
+    case "Order deduction":
+      return "order_deduction"
+  }
+}
+
+export function mapApiStockReasonToUi(reason: string): StockAdjustmentReason {
+  switch (reason) {
+    case "restock":
+      return "Restock"
+    case "damaged":
+      return "Damaged"
+    case "recount":
+      return "Recount"
+    case "return":
+      return "Return"
+    case "order_deduction":
+      return "Order deduction"
+    default:
+      return "Recount"
+  }
+}
+
+export function mapStockAdjustmentLogToUi(
+  entry: StockAdjustmentLogApiRecord
+): StockHistoryEntry {
+  return {
+    id: entry.id,
+    productId: entry.productId,
+    variantId: entry.variantId,
+    productName: entry.productName,
+    variantTitle: entry.variantTitle,
+    delta: entry.delta,
+    resultingAvailable: entry.resultingAvailable,
+    reason: mapApiStockReasonToUi(entry.reason),
+    note: entry.note ?? undefined,
+    actor: entry.actorName,
+    createdAt: formatShortTimestamp(entry.createdAt),
+  }
+}
+
+export function mapStoreRecordToAdmin(
+  store: AdminStoreApiRecord
+): AdminStoreRecord {
+  return {
+    id: store.id,
+    name: store.name,
+    slug: store.slug,
+    logoUrl: toSafeMediaUrl(store.logoUrl),
+    location: store.location ?? "",
+    ownerName: store.ownerName || store.paymentConfig.merchantName || store.name,
+    ownerEmail:
+      store.ownerEmail ||
+      (store.supportHandle ? normalizeHandle(store.supportHandle) : store.slug),
+    botUsername: normalizeHandle(store.botUsername) || "Not connected",
+    botConnected: store.botConnected,
+    webhookHealthy: store.webhookConfigured,
+    status: store.status,
+    suspendedReason: store.suspendedReason ?? undefined,
+    suspendedAt: store.suspendedAt
+      ? formatShortTimestamp(store.suspendedAt)
+      : undefined,
+    plan: store.entitlement.plan,
+    maxProducts: store.entitlement.maxProducts,
+    productCount: store.productCount ?? 0,
+    staffCount: store.staffCount ?? 1,
+    khqrTier: store.entitlement.khqrTier,
+    walletEnabled: store.entitlement.walletEnabled,
+    maskedBakongId: store.paymentConfig.bakongAccountId || "Not configured",
+    kycStatus:
+      store.entitlement.khqrTier === "tier2"
+        ? "verified"
+        : store.paymentConfig.bakongAccountId.trim()
+          ? "pending"
+          : "unsubmitted",
+    gmv24hMinorUsd: store.gmv24hMinorUsd ?? 0,
+    orders24h: store.orders24h ?? 0,
+    createdAt: formatShortTimestamp(store.createdAt),
+    recentWebhooks: [],
+  }
+}
+
+export function mapApiKycToAdmin(
+  item: KycSubmissionApiRecord
+): KycSubmissionRecord {
+  return {
+    id: item.id,
+    storeId: item.storeId,
+    storeName: item.storeName,
+    slug: item.slug,
+    ownerName: item.ownerName,
+    ownerEmail: item.ownerEmail,
+    businessType: item.businessType,
+    registrationNo: item.registrationNo,
+    bakongAccountId: item.bakongAccountId,
+    bankName: item.bankName,
+    submittedAt: formatShortTimestamp(item.submittedAt),
+    status: item.status,
+    reviewedBy: item.reviewedBy ?? undefined,
+    reviewNote: item.reviewNote ?? undefined,
+    documents: item.documents,
+  }
+}
+
+const KNOWN_AUDIT_ACTIONS = new Set<PlatformAuditLogRecord["action"]>([
+  "store.suspend",
+  "store.reactivate",
+  "store.entitlement",
+  "store.impersonate",
+  "store.webhook_resync",
+  "store.logo_sync",
+  "kyc.approved",
+  "kyc.rejected",
+])
+
+export function mapApiAuditLogToAdmin(
+  log: ApiAuditLogRecord,
+  storeNames: Map<string, string>,
+  fallbackRole: PlatformRole
+): PlatformAuditLogRecord {
+  const action = KNOWN_AUDIT_ACTIONS.has(
+    log.action as PlatformAuditLogRecord["action"]
+  )
+    ? (log.action as PlatformAuditLogRecord["action"])
+    : "store.entitlement"
+  const storeId = log.storeId ?? log.targetId
+  return {
+    id: log.id,
+    action,
+    actorEmail: log.actorUserId,
+    actorRole: fallbackRole,
+    storeId,
+    storeName: storeNames.get(storeId) ?? storeId,
+    requestId: log.requestId ?? log.id.slice(0, 8),
+    createdAt: formatShortTimestamp(log.createdAt),
+    metadata: log.metadata,
+  }
+}

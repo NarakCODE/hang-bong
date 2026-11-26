@@ -1,0 +1,240 @@
+"use server"
+
+import {
+  categoryBodySchema,
+  categoryPatchSchema,
+  cursorQuerySchema,
+  digitalKeysBulkBodySchema,
+  productBodySchema,
+  productPatchSchema,
+  slipBodySchema,
+  stockAdjustmentBodySchema,
+} from "@hangbong/contracts"
+import { z } from "zod"
+
+import { apiData, apiPage } from "@/lib/api/http"
+import {
+  invalidInput,
+  requireUuid,
+  settle,
+  type ApiCall,
+} from "@/lib/api/result"
+import {
+  categorySchema,
+  deletedRecordSchema,
+  digitalKeyImportSchema,
+  productSchema,
+  stockAdjustmentLogSchema,
+  stockAdjustmentSchema,
+} from "@/lib/api/schemas"
+
+function storePath(storeId: string, suffix = ""): string {
+  return `/api/v1/stores/${requireUuid(storeId, "Store id")}${suffix}`
+}
+
+function keyFor(call?: ApiCall): string {
+  return call?.idempotencyKey ?? crypto.randomUUID()
+}
+
+export async function listCategories(storeId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(storePath(storeId, "/categories"), z.array(categorySchema), call)
+  )
+}
+
+export async function createCategory(
+  storeId: string,
+  input: z.input<typeof categoryBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = categoryBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/categories"), categorySchema, {
+      method: "POST",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function updateCategory(
+  storeId: string,
+  categoryId: string,
+  input: z.input<typeof categoryPatchSchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = categoryPatchSchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    const path = `${storePath(storeId)}/categories/${requireUuid(categoryId, "Category id")}`
+    return apiData(path, categorySchema, {
+      method: "PATCH",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function deleteCategory(
+  storeId: string,
+  categoryId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `${storePath(storeId)}/categories/${requireUuid(categoryId, "Category id")}`,
+      deletedRecordSchema,
+      { method: "DELETE", ...call }
+    )
+  )
+}
+
+export async function listProducts(
+  storeId: string,
+  query?: { cursor?: string; limit?: number },
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = cursorQuerySchema.safeParse(query ?? {})
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiPage(storePath(storeId, "/products"), productSchema, {
+      ...call,
+      query: { cursor: parsed.data.cursor, limit: parsed.data.limit },
+    })
+  })
+}
+
+export async function getProduct(
+  storeId: string,
+  productId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}`,
+      productSchema,
+      call
+    )
+  )
+}
+
+export async function createProduct(
+  storeId: string,
+  input: z.input<typeof productBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = productBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/products"), productSchema, {
+      method: "POST",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function updateProduct(
+  storeId: string,
+  productId: string,
+  input: z.input<typeof productPatchSchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = productPatchSchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}`,
+      productSchema,
+      { method: "PATCH", body: parsed.data, ...call }
+    )
+  })
+}
+
+export async function deleteProduct(
+  storeId: string,
+  productId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}`,
+      deletedRecordSchema,
+      { method: "DELETE", ...call }
+    )
+  )
+}
+
+export async function listStockAdjustments(
+  storeId: string,
+  limit = 50,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      storePath(storeId, "/stock-adjustments"),
+      z.array(stockAdjustmentLogSchema),
+      { ...call, query: { limit } }
+    )
+  )
+}
+
+export async function adjustStock(
+  storeId: string,
+  input: z.input<typeof stockAdjustmentBodySchema> & ApiCall
+) {
+  return settle(async () => {
+    const { idempotencyKey, impersonationSessionId, ...body } = input
+    const parsed = stockAdjustmentBodySchema.safeParse(body)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      storePath(storeId, "/stock-adjustments"),
+      stockAdjustmentSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        idempotencyKey: keyFor({ idempotencyKey }),
+        impersonationSessionId,
+      }
+    )
+  })
+}
+
+const uploadedMediaSchema = z.object({
+  url: z.string().url(),
+})
+
+export async function uploadProductImage(
+  storeId: string,
+  input: z.input<typeof slipBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = slipBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/media"), uploadedMediaSchema, {
+      method: "POST",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function importDigitalKeys(
+  storeId: string,
+  variantId: string,
+  input: z.input<typeof digitalKeysBulkBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = digitalKeysBulkBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    const path = `${storePath(storeId)}/variants/${requireUuid(variantId, "Variant id")}/digital-keys/bulk`
+    return apiData(path, digitalKeyImportSchema, {
+      method: "POST",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}

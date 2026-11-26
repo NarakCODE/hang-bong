@@ -1,0 +1,715 @@
+import { randomInt, randomUUID } from "node:crypto"
+import { and, desc, eq, gte, lt, or } from "drizzle-orm"
+
+import { ERROR_CODES, formatMinor, type Currency } from "@hangbong/contracts"
+import {
+  RESERVATION_TTL_MS,
+  checkTransactionByMd5,
+  commitOrderPayment,
+  markPaymentRaw,
+  paymentTransactions,
+  settleTier2Payment,
+  customers,
+  debitWallet,
+  decryptSecret,
+  digitalStockItems,
+  ensureWallet,
+  getDb,
+  insertOrderItems,
+  insertReservations,
+  orderItems,
+  orders,
+  releaseOrder,
+  reserveLines,
+  type Customer,
+  type Order,
+  type OrderItem,
+  type Store,
+  type StoreEntitlement,
+} from "@hangbong/db"
+
+import { env } from "../../env.js"
+import { decodeCursor, encodeCursor } from "../../lib/cursor.js"
+import { AppError, pgErrorCode } from "../../lib/errors.js"
+import { generateKhqr } from "../../lib/khqr.js"
+import { renderKhqrCard } from "../../lib/khqr-card.js"
+import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
+import { enqueueTelegram } from "../../queues.js"
+import { alertRecipients } from "../stores/service.js"
+
+const db = getDb()
+
+const PAID_STATUSES = new Set(["paid", "preparing", "shipped", "completed"])
+
+export async function getStoreAnalytics(
+  storeId: string,
+  range: "today" | "7d" | "30d"
+) {
+  const now = new Date()
+  let since: Date
+  if (range === "today") {
+    since = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    )
+  } else if (range === "7d") {
+    since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+  } else {
+    since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+  }
+
+  const rows = await db
+    .select({
+      status: orders.status,
+      totalMinor: orders.totalMinor,
+    })
+    .from(orders)
+    .where(and(eq(orders.storeId, storeId), gte(orders.createdAt, since)))
+
+  let paidRevenueMinor = 0
+  let paidOrderCount = 0
+  let awaitingVerificationCount = 0
+  for (const row of rows) {
+    if (PAID_STATUSES.has(row.status)) {
+      paidOrderCount += 1
+      paidRevenueMinor += row.totalMinor
+    } else if (row.status === "awaiting_verification") {
+      awaitingVerificationCount += 1
+    }
+  }
+  const totalOrderCount = rows.length
+  const conversionRate =
+    totalOrderCount > 0
+      ? Math.round((paidOrderCount / totalOrderCount) * 1000) / 10
+      : 0
+
+  return {
+    range,
+    paidRevenueMinor,
+    paidOrderCount,
+    totalOrderCount,
+    awaitingVerificationCount,
+    conversionRate,
+  }
+}
+
+type CheckoutInput = {
+  store: Store
+  entitlement: StoreEntitlement
+  customer: Customer
+  items: Array<{ variantId: string; qty: number }>
+  paymentMethod: "khqr_direct" | "wallet"
+  phone?: string
+  address?: string
+  note?: string
+}
+
+export async function createCheckout(input: CheckoutInput) {
+  if (input.store.status !== "active") {
+    throw new AppError(
+      ERROR_CODES.STORE_NOT_SHOPPABLE,
+      403,
+      "This store is not accepting orders"
+    )
+  }
+  if (input.paymentMethod === "wallet" && !input.entitlement.walletEnabled) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Wallet checkout is not enabled"
+    )
+  }
+  const paymentConfig = input.store.paymentConfigJson
+  if (
+    input.paymentMethod === "khqr_direct" &&
+    paymentConfig.bakongAccountId.trim().length === 0
+  ) {
+    throw new AppError(
+      ERROR_CODES.PAYMENT_NOT_CONFIGURED,
+      409,
+      "Add a Bakong account before taking KHQR payments"
+    )
+  }
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const created = await db.transaction(async (tx) => {
+        const lines = await reserveLines(tx, {
+          storeId: input.store.id,
+          lines: input.items,
+        })
+        if (lines.some((line) => line.currency !== input.store.currency)) {
+          throw new AppError(
+            ERROR_CODES.VALIDATION_ERROR,
+            400,
+            "Variant currency does not match the store"
+          )
+        }
+        const subtotalMinor = lines.reduce(
+          (sum, line) => sum + line.unitPriceMinor * line.qty,
+          0
+        )
+        const deliveryFeeMinor = paymentConfig.deliveryFeeMinor
+        const totalMinor = subtotalMinor + deliveryFeeMinor
+        const orderId = randomUUID()
+        const orderNumber = newOrderNumber()
+        const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
+        let khqr: { qr: string; md5: string } | null = null
+        if (input.paymentMethod === "khqr_direct") {
+          try {
+            khqr = generateKhqr({
+              config: paymentConfig,
+              amountMinor: totalMinor,
+              currency: input.store.currency,
+              billNumber: orderNumber,
+              storeLabel: input.store.slug,
+            })
+          } catch (error) {
+            throw new AppError(
+              ERROR_CODES.PAYMENT_QR_FAILED,
+              502,
+              error instanceof Error ? error.message : "KHQR generation failed"
+            )
+          }
+        }
+        const [order] = await tx
+          .insert(orders)
+          .values({
+            id: orderId,
+            storeId: input.store.id,
+            customerId: input.customer.id,
+            orderNumber,
+            status: "pending_payment",
+            paymentMethod: input.paymentMethod,
+            khqrTier:
+              input.paymentMethod === "khqr_direct" ? paymentConfig.tier : null,
+            currency: input.store.currency,
+            subtotalMinor,
+            deliveryFeeMinor,
+            totalMinor,
+            khqrString: khqr?.qr ?? null,
+            khqrMd5: khqr?.md5 ?? null,
+            checkoutPhone: input.phone,
+            checkoutAddress: input.address,
+            checkoutNote: input.note,
+            expiresAt,
+          })
+          .returning()
+        if (!order) throw new Error("order insert failed")
+        await insertOrderItems(tx, { storeId: input.store.id, orderId, lines })
+        await insertReservations(tx, {
+          storeId: input.store.id,
+          orderId,
+          expiresAt,
+          lines,
+        })
+        await tx.insert(paymentTransactions).values({
+          storeId: input.store.id,
+          orderId,
+          customerId: input.customer.id,
+          purpose: "order",
+          method: input.paymentMethod,
+          tier:
+            input.paymentMethod === "khqr_direct" ? paymentConfig.tier : null,
+          amountMinor: totalMinor,
+          currency: input.store.currency,
+          status: "pending",
+          khqrMd5: khqr?.md5 ?? null,
+          khqrString: khqr?.qr ?? null,
+          expiresAt,
+        })
+        if (input.paymentMethod === "wallet") {
+          await ensureWallet(tx, {
+            storeId: input.store.id,
+            customerId: input.customer.id,
+            currency: input.store.currency,
+          })
+          await debitWallet(tx, {
+            storeId: input.store.id,
+            customerId: input.customer.id,
+            currency: input.store.currency,
+            amountMinor: totalMinor,
+            orderId,
+          })
+          const paid = await commitOrderPayment(tx, orderId, {
+            externalRef: "wallet",
+          })
+          return paid.order
+        }
+        return order
+      })
+      const withImage =
+        created.paymentMethod === "khqr_direct" && created.khqrString
+          ? await attachKhqrCard(created)
+          : created
+      if (withImage.status === "paid") {
+        await notifyPaid(withImage)
+      }
+      const items = await db
+        .select()
+        .from(orderItems)
+        .where(eq(orderItems.orderId, withImage.id))
+      return presentOrder(withImage, items)
+    } catch (error) {
+      if (pgErrorCode(error) === "23505") continue
+      if (error instanceof AppError) throw error
+      throw error
+    }
+  }
+  throw new AppError(
+    ERROR_CODES.CONFLICT,
+    409,
+    "Could not allocate an order number"
+  )
+}
+
+export async function listStoreOrders(
+  storeId: string,
+  query: { cursor?: string; limit: number; status?: string }
+) {
+  return listOrders(storeId, query, null)
+}
+
+export async function latestKhqrOrder(storeId: string, customerId: string) {
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.storeId, storeId),
+        eq(orders.customerId, customerId),
+        eq(orders.paymentMethod, "khqr_direct"),
+        or(
+          eq(orders.status, "pending_payment"),
+          eq(orders.status, "awaiting_verification")
+        )
+      )
+    )
+    .orderBy(desc(orders.createdAt))
+    .limit(1)
+  return order ?? null
+}
+
+export async function listCustomerOrders(
+  storeId: string,
+  customerId: string,
+  query: { cursor?: string; limit: number; status?: string }
+) {
+  return listOrders(storeId, query, customerId)
+}
+
+export async function getOrder(
+  storeId: string,
+  orderId: string,
+  customerId?: string
+) {
+  const order = await requireOrder(storeId, orderId, customerId)
+  const items = await db
+    .select()
+    .from(orderItems)
+    .where(eq(orderItems.orderId, order.id))
+  return presentOrder(order, items)
+}
+
+export async function decidePayment(
+  storeId: string,
+  orderId: string,
+  decision: "approve" | "reject",
+  reason?: string
+) {
+  const order = await requireOrder(storeId, orderId)
+  if (decision === "reject") {
+    const released = await db.transaction((tx) =>
+      releaseOrder(tx, order.id, "rejected", reason)
+    )
+    return presentOrder(released.order ?? order, await itemsOf(order.id))
+  }
+  const paid = await db.transaction((tx) =>
+    commitOrderPayment(tx, order.id, { externalRef: "staff" })
+  )
+  if (!paid.alreadyPaid) await notifyPaid(paid.order)
+  return presentOrder(paid.order, await itemsOf(order.id))
+}
+
+export async function checkTier2Payment(
+  storeId: string,
+  orderId: string,
+  customerId?: string
+) {
+  const order = await requireOrder(storeId, orderId, customerId)
+  if (
+    order.khqrTier === "tier2" &&
+    order.khqrMd5 &&
+    (order.status === "pending_payment" ||
+      order.status === "awaiting_verification")
+  ) {
+    const check = await checkTransactionByMd5({
+      md5: order.khqrMd5,
+      expectedAmountMinor: order.totalMinor,
+      expectedCurrency: order.currency,
+      token: env.BAKONG_API_TOKEN,
+      baseUrl: env.BAKONG_API_BASE_URL,
+    })
+    if (check.state === "mismatch") {
+      const [payment] = await db
+        .select({ id: paymentTransactions.id })
+        .from(paymentTransactions)
+        .where(
+          and(
+            eq(paymentTransactions.orderId, order.id),
+            eq(paymentTransactions.status, "pending")
+          )
+        )
+        .limit(1)
+      if (payment) await markPaymentRaw(payment.id, check.raw)
+    }
+    if (check.state === "settled") {
+      const [payment] = await db
+        .select({ id: paymentTransactions.id })
+        .from(paymentTransactions)
+        .where(
+          and(
+            eq(paymentTransactions.orderId, order.id),
+            eq(paymentTransactions.status, "pending")
+          )
+        )
+        .limit(1)
+      if (!payment) return presentOrder(order, await itemsOf(order.id))
+      const settled = await settleTier2Payment(payment.id, {
+        externalRef: check.hash,
+        raw: check.raw,
+      })
+      if (settled.applied && settled.order) await notifyPaid(settled.order)
+      return presentOrder(settled.order ?? order, await itemsOf(order.id))
+    }
+  }
+  return presentOrder(order, await itemsOf(order.id))
+}
+
+export async function attachSlip(input: {
+  storeId: string
+  orderId: string
+  customerId?: string
+  image: Buffer
+  contentType: string
+  telegramFileId?: string
+}) {
+  const order = await requireOrder(
+    input.storeId,
+    input.orderId,
+    input.customerId
+  )
+  if (
+    order.status !== "pending_payment" &&
+    order.status !== "awaiting_verification"
+  ) {
+    throw new AppError(
+      ERROR_CODES.ORDER_NOT_PAYABLE,
+      409,
+      "This order is not waiting for a slip"
+    )
+  }
+  const extension = input.contentType === "image/png" ? "png" : "jpg"
+  const stored = await uploadMedia(
+    `stores/${input.storeId}/slips/${order.id}.${extension}`,
+    input.image,
+    input.contentType
+  )
+  const [updated] = await db
+    .update(orders)
+    .set({
+      status: "awaiting_verification",
+      slipImageUrl: stored,
+      slipJson: { contentType: input.contentType, bytes: input.image.length },
+      updatedAt: new Date(),
+    })
+    .where(eq(orders.id, order.id))
+    .returning()
+  if (!updated)
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
+  await notifySlip(updated, input.telegramFileId, stored)
+  return presentOrder(updated, await itemsOf(order.id))
+}
+
+export async function cancelOrder(
+  storeId: string,
+  orderId: string,
+  customerId?: string
+) {
+  const order = await requireOrder(storeId, orderId, customerId)
+  const released = await db.transaction((tx) =>
+    releaseOrder(tx, order.id, "cancelled")
+  )
+  return presentOrder(released.order ?? order, await itemsOf(order.id))
+}
+
+export async function fulfillOrder(
+  storeId: string,
+  orderId: string,
+  status: "preparing" | "shipped" | "completed"
+) {
+  const order = await requireOrder(storeId, orderId)
+  const allowed: Record<string, string[]> = {
+    preparing: ["paid"],
+    shipped: ["paid", "preparing"],
+    completed: ["paid", "preparing", "shipped"],
+  }
+  if (!allowed[status]?.includes(order.status)) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Order cannot move to that status"
+    )
+  }
+  const [updated] = await db
+    .update(orders)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(orders.id, order.id))
+    .returning()
+  if (!updated)
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
+  return presentOrder(updated, await itemsOf(order.id))
+}
+
+export async function resendDelivery(storeId: string, orderId: string) {
+  const order = await requireOrder(storeId, orderId)
+  if (!["paid", "preparing", "shipped", "completed"].includes(order.status)) {
+    throw new AppError(ERROR_CODES.ORDER_NOT_PAYABLE, 409, "Order is not paid")
+  }
+  await notifyPaid(order)
+  return { id: order.id, queued: true }
+}
+
+export async function deliveredKeysForChat(
+  storeId: string,
+  customerId: string
+) {
+  const rows = await db
+    .select({
+      orderNumber: orders.orderNumber,
+      payloadEncrypted: digitalStockItems.payloadEncrypted,
+    })
+    .from(digitalStockItems)
+    .innerJoin(orders, eq(orders.id, digitalStockItems.deliveredOrderId))
+    .where(
+      and(
+        eq(digitalStockItems.storeId, storeId),
+        eq(digitalStockItems.status, "delivered"),
+        eq(orders.customerId, customerId)
+      )
+    )
+    .orderBy(desc(orders.createdAt))
+  const grouped = new Map<string, string[]>()
+  for (const row of rows) {
+    const list = grouped.get(row.orderNumber) ?? []
+    list.push(decryptSecret(row.payloadEncrypted))
+    grouped.set(row.orderNumber, list)
+  }
+  return [...grouped.entries()].map(([orderNumber, keys]) => ({
+    orderNumber,
+    keys,
+  }))
+}
+
+async function listOrders(
+  storeId: string,
+  query: { cursor?: string; limit: number; status?: string },
+  customerId: string | null
+) {
+  const cursor = query.cursor ? decodeCursor(query.cursor) : null
+  const status =
+    query.status === "pending_qr" ? "pending_payment" : query.status
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.storeId, storeId),
+        customerId ? eq(orders.customerId, customerId) : undefined,
+        status ? eq(orders.status, status as Order["status"]) : undefined,
+        cursor
+          ? or(
+              lt(orders.createdAt, cursor.createdAt),
+              and(
+                eq(orders.createdAt, cursor.createdAt),
+                lt(orders.id, cursor.id)
+              )
+            )
+          : undefined
+      )
+    )
+    .orderBy(desc(orders.createdAt), desc(orders.id))
+    .limit(query.limit + 1)
+  const page = rows.slice(0, query.limit)
+  const presented = []
+  for (const order of page) {
+    presented.push(await presentOrder(order, await itemsOf(order.id)))
+  }
+  const last = page.at(-1)
+  return {
+    data: presented,
+    meta: {
+      hasMore: rows.length > query.limit,
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeCursor(last.createdAt, last.id)
+          : null,
+    },
+  }
+}
+
+async function attachKhqrCard(order: Order): Promise<Order> {
+  if (!order.khqrString) return order
+  try {
+    const png = await renderKhqrCard({
+      payload: order.khqrString,
+      merchantName: order.orderNumber,
+      amountLabel: formatMinor(order.totalMinor, order.currency),
+    })
+    const stored = await uploadMedia(
+      `stores/${order.storeId}/khqr/${order.id}.png`,
+      png,
+      "image/png"
+    )
+    const [updated] = await db
+      .update(orders)
+      .set({ khqrImageUrl: stored, updatedAt: new Date() })
+      .where(eq(orders.id, order.id))
+      .returning()
+    await db
+      .update(paymentTransactions)
+      .set({ khqrImageUrl: stored, updatedAt: new Date() })
+      .where(eq(paymentTransactions.orderId, order.id))
+    return updated ?? order
+  } catch {
+    return order
+  }
+}
+
+async function notifyPaid(order: Order): Promise<void> {
+  const [customer] = await db
+    .select()
+    .from(customers)
+    .where(eq(customers.id, order.customerId))
+    .limit(1)
+  if (!customer) return
+  const items = await itemsOf(order.id)
+  const digital = items.some((item) => item.fulfillmentType === "digital_key")
+  try {
+    await enqueueTelegram({
+      groupKey: order.storeId,
+      storeId: order.storeId,
+      chatId: customer.telegramUserId,
+      kind: digital ? "digital_keys" : "text",
+      orderId: order.id,
+      text: digital
+        ? undefined
+        : `Payment received for ${order.orderNumber}. The store is preparing your order.`,
+    })
+    const staff = await alertRecipients(order.storeId, "orders:fulfill")
+    for (const member of staff) {
+      if (member.telegramChatId === null) continue
+      await enqueueTelegram({
+        groupKey: order.storeId,
+        storeId: order.storeId,
+        chatId: member.telegramChatId,
+        kind: "text",
+        text: `Paid ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`,
+      })
+    }
+  } catch {
+    // The order is already paid. A later resend can deliver the chat message.
+  }
+}
+
+async function notifySlip(
+  order: Order,
+  telegramFileId: string | undefined,
+  stored: string
+): Promise<void> {
+  const staff = await alertRecipients(order.storeId, "payment:verify")
+  const caption = `Transfer slip for ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`
+  const replyRows = [
+    [{ text: "✅ Confirm Paid", callbackData: `ord:approve:${order.id}` }],
+    [{ text: "❌ Reject", callbackData: `ord:reject:${order.id}` }],
+  ]
+  for (const member of staff) {
+    if (member.telegramChatId === null) continue
+    await enqueueTelegram({
+      groupKey: order.storeId,
+      storeId: order.storeId,
+      chatId: member.telegramChatId,
+      kind: telegramFileId || stored ? "photo" : "text",
+      text: caption,
+      orderId: order.id,
+      photoFileId: telegramFileId,
+      photoUrl: stored.startsWith("http") ? stored : undefined,
+      replyRows,
+    })
+  }
+}
+
+async function requireOrder(
+  storeId: string,
+  orderId: string,
+  customerId?: string
+): Promise<Order> {
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.id, orderId),
+        eq(orders.storeId, storeId),
+        customerId ? eq(orders.customerId, customerId) : undefined
+      )
+    )
+    .limit(1)
+  if (!order) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
+  return order
+}
+
+async function itemsOf(orderId: string): Promise<OrderItem[]> {
+  return db.select().from(orderItems).where(eq(orderItems.orderId, orderId))
+}
+
+async function presentOrder(order: Order, items: OrderItem[]) {
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    status: order.status,
+    paymentMethod: order.paymentMethod,
+    khqrTier: order.khqrTier,
+    currency: order.currency,
+    subtotalMinor: order.subtotalMinor,
+    deliveryFeeMinor: order.deliveryFeeMinor,
+    totalMinor: order.totalMinor,
+    totalLabel: formatMinor(order.totalMinor, order.currency as Currency),
+    khqrString: order.khqrString,
+    khqrImageUrl: await resolveMediaUrl(order.khqrImageUrl),
+    slipImageUrl: await resolveMediaUrl(order.slipImageUrl),
+    checkoutPhone: order.checkoutPhone,
+    checkoutAddress: order.checkoutAddress,
+    checkoutNote: order.checkoutNote,
+    rejectionReason: order.rejectionReason,
+    expiresAt: order.expiresAt.toISOString(),
+    paidAt: order.paidAt?.toISOString() ?? null,
+    createdAt: order.createdAt.toISOString(),
+    items: items.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      variantId: item.variantId,
+      name: item.name,
+      variantTitle: item.variantTitle,
+      fulfillmentType: item.fulfillmentType,
+      quantity: item.quantity,
+      unitPriceMinor: item.unitPriceMinor,
+      lineTotalMinor: item.lineTotalMinor,
+    })),
+  }
+}
+
+function newOrderNumber(): string {
+  return `HB-${randomInt(0, 36 ** 6)
+    .toString(36)
+    .toUpperCase()
+    .padStart(6, "0")}`
+}

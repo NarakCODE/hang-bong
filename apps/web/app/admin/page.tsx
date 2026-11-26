@@ -1,0 +1,313 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ScrollTextIcon,
+  StoreIcon,
+} from "lucide-react"
+
+import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/ui/card"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { useAdmin } from "@/components/admin/admin-provider"
+import { StoreLogo } from "@/components/brand/store-logo"
+import type { PlatformAuditLogRecord } from "@/lib/admin-types"
+import { formatMoney } from "@/lib/hangbong-types"
+
+const ACTION_BADGE_MAP: Record<
+  PlatformAuditLogRecord["action"],
+  { label: string; type: BadgeType }
+> = {
+  "store.suspend": { label: "Suspended", type: "red" },
+  "store.reactivate": { label: "Reactivated", type: "green" },
+  "store.entitlement": { label: "Entitlement", type: "blue" },
+  "store.impersonate": { label: "Impersonation", type: "amber" },
+  "store.webhook_resync": { label: "Webhook sync", type: "cyan" },
+  "store.logo_sync": { label: "Logo sync", type: "cyan" },
+  "kyc.approved": { label: "KYC approved", type: "green" },
+  "kyc.rejected": { label: "KYC rejected", type: "red" },
+}
+
+export default function AdminOverviewPage() {
+  const { stores, auditLogs, pendingKycCount } = useAdmin()
+
+  const activeCount = stores.filter((s) => s.status === "active").length
+  const draftCount = stores.filter((s) => s.status === "draft").length
+  const suspendedCount = stores.filter((s) => s.status === "suspended").length
+  const totalGmvMinor = stores.reduce((sum, s) => sum + s.gmv24hMinorUsd, 0)
+  const totalOrders24h = stores.reduce((sum, s) => sum + s.orders24h, 0)
+  const unhealthyWebhooks = stores.filter(
+    (s) => s.status !== "suspended" && !s.webhookHealthy
+  )
+
+  const attentionStores = React.useMemo(
+    () =>
+      stores.filter(
+        (store) =>
+          store.status !== "active" ||
+          !store.webhookHealthy ||
+          store.kycStatus === "pending"
+      ),
+    [stores]
+  )
+
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-title-mini-medium text-text-primary">
+          Platform overview
+        </h1>
+        <Button
+          mode="primary"
+          size="small"
+          href="/admin/stores"
+          iconEnd={<ArrowRightIcon aria-hidden="true" />}
+        >
+          Manage stores
+        </Button>
+      </div>
+
+      <section
+        aria-label="Platform metrics"
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
+        >
+          <CardContent className="flex flex-col gap-1.5 p-0">
+            <span className="text-body-mini-medium text-text-secondary">
+              Active stores
+            </span>
+            <span className="text-title-small-medium text-text-primary tabular-nums">
+              {activeCount} / {stores.length}
+            </span>
+            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+              {draftCount} draft · {suspendedCount} suspended
+            </span>
+          </CardContent>
+        </Card>
+
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
+        >
+          <CardContent className="flex flex-col gap-1.5 p-0">
+            <span className="text-body-mini-medium text-text-secondary">
+              24h platform GMV
+            </span>
+            <span className="text-title-small-medium text-text-primary tabular-nums">
+              {formatMoney(totalGmvMinor, "USD")}
+            </span>
+            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+              {totalOrders24h} paid orders across bots
+            </span>
+          </CardContent>
+        </Card>
+
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
+        >
+          <CardContent className="flex flex-col gap-1.5 p-0">
+            <span className="text-body-mini-medium text-text-secondary">
+              Webhook health
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-title-small-medium text-text-primary tabular-nums">
+                {unhealthyWebhooks.length}
+              </span>
+              {unhealthyWebhooks.length > 0 ? (
+                <Badge title="Degraded" type="amber" size="small" />
+              ) : (
+                <Badge title="All healthy" type="green" size="small" />
+              )}
+            </div>
+            <span className="text-body-mini-regular text-text-tertiary">
+              BullMQ Telegram delivery queue
+            </span>
+          </CardContent>
+        </Card>
+
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
+        >
+          <CardContent className="flex flex-col gap-1.5 p-0">
+            <span className="text-body-mini-medium text-text-secondary">
+              Pending KYC reviews
+            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-title-small-medium text-text-primary tabular-nums">
+                {pendingKycCount}
+              </span>
+              {pendingKycCount > 0 ? (
+                <Badge title="Needs review" type="amber" size="small" />
+              ) : (
+                <Badge title="Queue clear" type="green" size="small" />
+              )}
+            </div>
+            <span className="text-body-mini-regular text-text-tertiary">
+              Dynamic Bakong KHQR upgrades
+            </span>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
+        >
+          <CardHeader>
+            <CardTitle className="text-body-regular-medium text-text-primary">
+              Stores needing attention
+            </CardTitle>
+            <CardAction>
+              <Button mode="ghost" size="small" href="/admin/stores">
+                Directory
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="pt-3">
+            {attentionStores.length === 0 ? (
+              <EmptyState
+                size="inline"
+                icon={<CheckIcon aria-hidden="true" />}
+                title="All stores healthy"
+                description="No suspended stores, webhook failures, or pending KYC checks."
+              />
+            ) : (
+              <div className="flex flex-col divide-y divide-border-gray">
+                {attentionStores.map((store) => (
+                  <Link
+                    key={store.id}
+                    href={`/admin/stores?store=${store.id}`}
+                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-none hover:bg-control-hover/60"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <StoreLogo
+                        src={store.logoUrl}
+                        name={store.name}
+                        size="md"
+                      />
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-body-small-medium text-text-primary">
+                            {store.name}
+                          </span>
+                          <span className="hidden truncate font-mono text-body-mini-regular text-text-tertiary sm:inline">
+                            {store.botUsername}
+                          </span>
+                        </div>
+                        <span className="truncate text-body-mini-regular text-text-secondary">
+                          {store.suspendedReason ??
+                            (!store.webhookHealthy
+                              ? "Telegram webhook disconnected"
+                              : "KYC documents awaiting review")}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge
+                        title={
+                          store.status === "suspended"
+                            ? "Suspended"
+                            : !store.webhookHealthy
+                              ? "Webhook 502"
+                              : "KYC pending"
+                        }
+                        type={store.status === "suspended" ? "red" : "amber"}
+                        size="small"
+                      />
+                      <ArrowRightIcon
+                        aria-hidden="true"
+                        className="size-3.5 text-text-tertiary"
+                      />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
+        >
+          <CardHeader>
+            <CardTitle className="text-body-regular-medium text-text-primary">
+              Recent platform audit log
+            </CardTitle>
+            <CardAction>
+              <Button mode="ghost" size="small" href="/admin/audit-logs">
+                View all
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="pt-3">
+            {auditLogs.length === 0 ? (
+              <EmptyState
+                size="inline"
+                icon={<ScrollTextIcon aria-hidden="true" />}
+                title="No audit events"
+                description="Platform actions will appear here chronologically."
+              />
+            ) : (
+              <div className="flex flex-col divide-y divide-border-gray">
+                {auditLogs.slice(0, 5).map((entry) => {
+                  const badge = ACTION_BADGE_MAP[entry.action]
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-body-small-medium text-text-primary">
+                            {entry.storeName}
+                          </span>
+                          <Badge
+                            title={badge.label}
+                            type={badge.type}
+                            size="micro"
+                          />
+                        </div>
+                        <span className="truncate text-body-mini-regular text-text-tertiary">
+                          {entry.actorEmail} · {entry.createdAt}
+                        </span>
+                      </div>
+                      <span className="hidden shrink-0 font-mono text-body-mini-regular text-text-tertiary sm:inline">
+                        {entry.requestId}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
+      {stores.length === 0 ? (
+        <EmptyState
+          size="page"
+          icon={<StoreIcon aria-hidden="true" />}
+          title="No stores registered"
+          description="Merchant stores created through HangBong onboarding will appear here."
+        />
+      ) : null}
+    </div>
+  )
+}

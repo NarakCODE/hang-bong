@@ -1,11 +1,38 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "LOG_LEVEL",
+    "PORT",
+    "WORKER_HEALTH_PORT",
+    "DATABASE_URL",
+    "REDIS_URL",
+    "MASTER_ENCRYPTION_KEY",
+    "JWT_SECRET",
+    "API_PUBLIC_URL",
+    "MINI_APP_BASE_URL",
+    "CORS_ORIGIN",
+    "S3_ENDPOINT",
+    "S3_REGION",
+    "S3_BUCKET",
+    "S3_ACCESS_KEY_ID",
+    "S3_SECRET_ACCESS_KEY",
+    "S3_PUBLIC_BASE_URL",
+    "BAKONG_API_TOKEN",
+    "BAKONG_API_BASE_URL",
+    "SEED_SUPER_ADMIN_EMAIL",
+    "SEED_SUPER_ADMIN_PASSWORD",
+    "SEED_SUPER_ADMIN_TOTP_SECRET",
+    "SEED_OWNER_EMAIL",
+    "SEED_OWNER_PASSWORD",
+    "SEED_WEBHOOK_SECRET"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
     },
     "lint": {
       "dependsOn": ["^lint"]
@@ -14,11 +41,12 @@
       "dependsOn": ["^format"]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^build"]
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "dependsOn": ["^build"]
     }
   }
 }

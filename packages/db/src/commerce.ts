@@ -1,0 +1,781 @@
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
+
+import type { Currency } from "@hangbong/contracts"
+
+import type { Transaction } from "./client.js"
+import { getDb } from "./client.js"
+import {
+  customerWallets,
+  digitalStockItems,
+  orderItems,
+  orders,
+  paymentTransactions,
+  productVariants,
+  products,
+  stockAdjustmentLogs,
+  stockReservations,
+  walletTransactions,
+  type Order,
+  type PaymentTransaction,
+} from "./schema.js"
+
+const PAID_STATUSES = new Set(["paid", "preparing", "shipped", "completed"])
+
+export class CommerceError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly details?: unknown
+  ) {
+    super(message)
+    this.name = "CommerceError"
+  }
+}
+
+export const RESERVATION_TTL_MS = 15 * 60 * 1000
+
+export async function lockVariant(
+  tx: Transaction,
+  storeId: string,
+  variantId: string
+) {
+  const [variant] = await tx
+    .select()
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.id, variantId),
+        eq(productVariants.storeId, storeId)
+      )
+    )
+    .for("update")
+  return variant ?? null
+}
+
+export async function adjustVariantStock(
+  tx: Transaction,
+  input: {
+    storeId: string
+    variantId: string
+    delta: number
+    reason: string
+    note?: string
+    actorUserId: string
+  }
+) {
+  const variant = await lockVariant(tx, input.storeId, input.variantId)
+  if (!variant) {
+    throw new CommerceError("NOT_FOUND", "Variant not found")
+  }
+  const [product] = await tx
+    .select({ fulfillmentType: products.fulfillmentType })
+    .from(products)
+    .where(eq(products.id, variant.productId))
+  if (product?.fulfillmentType === "digital_key") {
+    throw new CommerceError(
+      "CONFLICT",
+      "Digital key stock changes only through key import"
+    )
+  }
+  const nextStock = variant.stockQty + input.delta
+  if (nextStock < variant.reservedQty || nextStock < 0) {
+    throw new CommerceError(
+      "INSUFFICIENT_STOCK",
+      "Adjustment would drop stock below reserved quantity",
+      {
+        stockQty: variant.stockQty,
+        reservedQty: variant.reservedQty,
+        delta: input.delta,
+      }
+    )
+  }
+  const now = new Date()
+  await tx
+    .update(productVariants)
+    .set({ stockQty: nextStock, updatedAt: now })
+    .where(eq(productVariants.id, variant.id))
+  const resultingAvailable = nextStock - variant.reservedQty
+  const [log] = await tx
+    .insert(stockAdjustmentLogs)
+    .values({
+      storeId: input.storeId,
+      variantId: variant.id,
+      productId: variant.productId,
+      delta: input.delta,
+      resultingAvailable,
+      reason: input.reason,
+      note: input.note,
+      actorUserId: input.actorUserId,
+    })
+    .returning()
+  if (!log) {
+    throw new CommerceError("INTERNAL", "Stock adjustment was not recorded")
+  }
+  return { variantId: variant.id, stockQty: nextStock, resultingAvailable, log }
+}
+
+export async function addDigitalKeyStock(
+  tx: Transaction,
+  input: {
+    storeId: string
+    variantId: string
+    encryptedPayloads: string[]
+  }
+) {
+  const variant = await lockVariant(tx, input.storeId, input.variantId)
+  if (!variant) throw new CommerceError("NOT_FOUND", "Variant not found")
+  const [product] = await tx
+    .select()
+    .from(products)
+    .where(eq(products.id, variant.productId))
+  if (product?.fulfillmentType !== "digital_key") {
+    throw new CommerceError("CONFLICT", "Variant is not a digital key product")
+  }
+  if (input.encryptedPayloads.length === 0) {
+    throw new CommerceError("VALIDATION_ERROR", "No keys to import")
+  }
+  await tx.insert(digitalStockItems).values(
+    input.encryptedPayloads.map((payloadEncrypted) => ({
+      storeId: input.storeId,
+      variantId: variant.id,
+      payloadEncrypted,
+      status: "available" as const,
+    }))
+  )
+  const nextStock = variant.stockQty + input.encryptedPayloads.length
+  await tx
+    .update(productVariants)
+    .set({ stockQty: nextStock, updatedAt: new Date() })
+    .where(eq(productVariants.id, variant.id))
+  return { inserted: input.encryptedPayloads.length, stockQty: nextStock }
+}
+
+type LockedLine = {
+  variantId: string
+  productId: string
+  name: string
+  variantTitle: string
+  fulfillmentType: "physical" | "digital_key" | "service"
+  qty: number
+  unitPriceMinor: number
+  currency: Currency
+  digitalItemIds: string[]
+}
+
+export async function reserveLines(
+  tx: Transaction,
+  input: { storeId: string; lines: Array<{ variantId: string; qty: number }> }
+): Promise<LockedLine[]> {
+  const merged = new Map<string, number>()
+  for (const line of input.lines) {
+    merged.set(line.variantId, (merged.get(line.variantId) ?? 0) + line.qty)
+  }
+  const variantIds = [...merged.keys()].sort()
+  const locked: LockedLine[] = []
+  for (const variantId of variantIds) {
+    const qty = merged.get(variantId)
+    if (!qty) continue
+    const variant = await lockVariant(tx, input.storeId, variantId)
+    if (!variant) {
+      throw new CommerceError("NOT_FOUND", "Variant not found", { variantId })
+    }
+    const available = variant.stockQty - variant.reservedQty
+    if (available < qty) {
+      throw new CommerceError("INSUFFICIENT_STOCK", "Not enough stock", {
+        variantId,
+        available,
+        requested: qty,
+      })
+    }
+    const [product] = await tx
+      .select()
+      .from(products)
+      .where(
+        and(
+          eq(products.id, variant.productId),
+          eq(products.storeId, input.storeId)
+        )
+      )
+    if (!product || !product.active) {
+      throw new CommerceError("NOT_FOUND", "Product is not available", {
+        variantId,
+      })
+    }
+    const digitalItemIds: string[] = []
+    if (product.fulfillmentType === "digital_key") {
+      const keys = await tx
+        .select({ id: digitalStockItems.id })
+        .from(digitalStockItems)
+        .where(
+          and(
+            eq(digitalStockItems.storeId, input.storeId),
+            eq(digitalStockItems.variantId, variant.id),
+            eq(digitalStockItems.status, "available")
+          )
+        )
+        .orderBy(asc(digitalStockItems.createdAt))
+        .limit(qty)
+        .for("update", { skipLocked: true })
+      if (keys.length < qty) {
+        throw new CommerceError(
+          "INSUFFICIENT_STOCK",
+          "Not enough digital keys",
+          {
+            variantId,
+            available: keys.length,
+            requested: qty,
+          }
+        )
+      }
+      digitalItemIds.push(...keys.map((key) => key.id))
+    }
+    await tx
+      .update(productVariants)
+      .set({
+        reservedQty: variant.reservedQty + qty,
+        updatedAt: new Date(),
+      })
+      .where(eq(productVariants.id, variant.id))
+    locked.push({
+      variantId: variant.id,
+      productId: product.id,
+      name: product.name,
+      variantTitle: variant.title,
+      fulfillmentType: product.fulfillmentType,
+      qty,
+      unitPriceMinor: variant.priceMinor,
+      currency: variant.currency,
+      digitalItemIds,
+    })
+  }
+  return locked
+}
+
+export async function insertReservations(
+  tx: Transaction,
+  input: {
+    storeId: string
+    orderId: string
+    expiresAt: Date
+    lines: LockedLine[]
+  }
+) {
+  const rows: Array<{
+    storeId: string
+    orderId: string
+    variantId: string
+    digitalStockItemId?: string
+    qty: number
+    status: "active"
+    expiresAt: Date
+  }> = []
+  for (const line of input.lines) {
+    if (line.fulfillmentType === "digital_key") {
+      for (const digitalStockItemId of line.digitalItemIds) {
+        rows.push({
+          storeId: input.storeId,
+          orderId: input.orderId,
+          variantId: line.variantId,
+          digitalStockItemId,
+          qty: 1,
+          status: "active",
+          expiresAt: input.expiresAt,
+        })
+      }
+    } else {
+      rows.push({
+        storeId: input.storeId,
+        orderId: input.orderId,
+        variantId: line.variantId,
+        qty: line.qty,
+        status: "active",
+        expiresAt: input.expiresAt,
+      })
+    }
+  }
+  if (rows.length === 0) return
+  await tx.insert(stockReservations).values(rows)
+  if (input.lines.some((line) => line.digitalItemIds.length > 0)) {
+    const ids = input.lines.flatMap((line) => line.digitalItemIds)
+    await tx
+      .update(digitalStockItems)
+      .set({ status: "reserved", reservedOrderId: input.orderId })
+      .where(inArray(digitalStockItems.id, ids))
+  }
+}
+
+export async function insertOrderItems(
+  tx: Transaction,
+  input: { storeId: string; orderId: string; lines: LockedLine[] }
+) {
+  await tx.insert(orderItems).values(
+    input.lines.map((line) => ({
+      storeId: input.storeId,
+      orderId: input.orderId,
+      productId: line.productId,
+      variantId: line.variantId,
+      name: line.name,
+      variantTitle: line.variantTitle,
+      fulfillmentType: line.fulfillmentType,
+      quantity: line.qty,
+      unitPriceMinor: line.unitPriceMinor,
+      lineTotalMinor: line.unitPriceMinor * line.qty,
+    }))
+  )
+}
+
+async function lockOrder(
+  tx: Transaction,
+  orderId: string
+): Promise<Order | null> {
+  const [order] = await tx
+    .select()
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .for("update")
+  return order ?? null
+}
+
+export async function commitOrderPayment(
+  tx: Transaction,
+  orderId: string,
+  source: { externalRef?: string }
+): Promise<{ alreadyPaid: boolean; order: Order }> {
+  const order = await lockOrder(tx, orderId)
+  if (!order) throw new CommerceError("NOT_FOUND", "Order not found")
+  if (PAID_STATUSES.has(order.status)) {
+    return { alreadyPaid: true, order }
+  }
+  if (
+    order.status !== "pending_payment" &&
+    order.status !== "awaiting_verification"
+  ) {
+    throw new CommerceError("ORDER_NOT_PAYABLE", "Order cannot be paid", {
+      status: order.status,
+    })
+  }
+  const reservations = await tx
+    .select()
+    .from(stockReservations)
+    .where(
+      and(
+        eq(stockReservations.orderId, orderId),
+        eq(stockReservations.status, "active")
+      )
+    )
+    .for("update")
+  for (const reservation of reservations) {
+    const variant = await lockVariant(tx, order.storeId, reservation.variantId)
+    if (!variant) {
+      throw new CommerceError("NOT_FOUND", "Reserved variant is missing")
+    }
+    if (
+      variant.reservedQty < reservation.qty ||
+      variant.stockQty < reservation.qty
+    ) {
+      throw new CommerceError("INSUFFICIENT_STOCK", "Stock invariant failed", {
+        variantId: variant.id,
+      })
+    }
+    await tx
+      .update(productVariants)
+      .set({
+        stockQty: variant.stockQty - reservation.qty,
+        reservedQty: variant.reservedQty - reservation.qty,
+        updatedAt: new Date(),
+      })
+      .where(eq(productVariants.id, variant.id))
+    if (reservation.digitalStockItemId) {
+      await tx
+        .update(digitalStockItems)
+        .set({
+          status: "delivered",
+          deliveredOrderId: orderId,
+          deliveredAt: new Date(),
+        })
+        .where(eq(digitalStockItems.id, reservation.digitalStockItemId))
+    }
+    await tx
+      .update(stockReservations)
+      .set({ status: "committed" })
+      .where(eq(stockReservations.id, reservation.id))
+  }
+  const now = new Date()
+  const [updated] = await tx
+    .update(orders)
+    .set({ status: "paid", paidAt: now, updatedAt: now })
+    .where(eq(orders.id, orderId))
+    .returning()
+  await tx
+    .update(paymentTransactions)
+    .set({
+      status: "succeeded",
+      externalRef: source.externalRef,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(paymentTransactions.orderId, orderId),
+        eq(paymentTransactions.status, "pending")
+      )
+    )
+  if (!updated) throw new CommerceError("INTERNAL", "Order update failed")
+  return { alreadyPaid: false, order: updated }
+}
+
+export async function releaseOrder(
+  tx: Transaction,
+  orderId: string,
+  nextStatus: "expired" | "rejected" | "cancelled",
+  reason?: string
+): Promise<{ released: boolean; order: Order | null }> {
+  const order = await lockOrder(tx, orderId)
+  if (!order) return { released: false, order: null }
+  if (PAID_STATUSES.has(order.status)) {
+    return { released: false, order }
+  }
+  if (
+    order.status === "expired" ||
+    order.status === "rejected" ||
+    order.status === "cancelled"
+  ) {
+    return { released: false, order }
+  }
+  const reservations = await tx
+    .select()
+    .from(stockReservations)
+    .where(
+      and(
+        eq(stockReservations.orderId, orderId),
+        eq(stockReservations.status, "active")
+      )
+    )
+    .for("update")
+  for (const reservation of reservations) {
+    const variant = await lockVariant(tx, order.storeId, reservation.variantId)
+    if (!variant) continue
+    const nextReserved = variant.reservedQty - reservation.qty
+    if (nextReserved < 0) {
+      throw new CommerceError(
+        "INSUFFICIENT_STOCK",
+        "Reserved quantity underflow",
+        {
+          variantId: variant.id,
+        }
+      )
+    }
+    await tx
+      .update(productVariants)
+      .set({ reservedQty: nextReserved, updatedAt: new Date() })
+      .where(eq(productVariants.id, variant.id))
+    if (reservation.digitalStockItemId) {
+      await tx
+        .update(digitalStockItems)
+        .set({ status: "available", reservedOrderId: null })
+        .where(
+          and(
+            eq(digitalStockItems.id, reservation.digitalStockItemId),
+            eq(digitalStockItems.status, "reserved")
+          )
+        )
+    }
+    await tx
+      .update(stockReservations)
+      .set({ status: "released" })
+      .where(eq(stockReservations.id, reservation.id))
+  }
+  const now = new Date()
+  const [updated] = await tx
+    .update(orders)
+    .set({
+      status: nextStatus,
+      rejectionReason: reason,
+      updatedAt: now,
+    })
+    .where(eq(orders.id, orderId))
+    .returning()
+  await tx
+    .update(paymentTransactions)
+    .set({
+      status: nextStatus === "rejected" ? "rejected" : "failed",
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(paymentTransactions.orderId, orderId),
+        eq(paymentTransactions.status, "pending")
+      )
+    )
+  return { released: true, order: updated ?? order }
+}
+
+export async function debitWallet(
+  tx: Transaction,
+  input: {
+    storeId: string
+    customerId: string
+    currency: Currency
+    amountMinor: number
+    orderId: string
+  }
+) {
+  const [wallet] = await tx
+    .select()
+    .from(customerWallets)
+    .where(
+      and(
+        eq(customerWallets.storeId, input.storeId),
+        eq(customerWallets.customerId, input.customerId),
+        eq(customerWallets.currency, input.currency)
+      )
+    )
+    .for("update")
+  if (!wallet || wallet.balanceMinor < input.amountMinor) {
+    throw new CommerceError(
+      "INSUFFICIENT_WALLET",
+      "Wallet balance is too low",
+      {
+        balanceMinor: wallet?.balanceMinor ?? 0,
+        amountMinor: input.amountMinor,
+      }
+    )
+  }
+  const balanceAfter = wallet.balanceMinor - input.amountMinor
+  await tx
+    .update(customerWallets)
+    .set({ balanceMinor: balanceAfter, updatedAt: new Date() })
+    .where(eq(customerWallets.id, wallet.id))
+  await tx.insert(walletTransactions).values({
+    storeId: input.storeId,
+    walletId: wallet.id,
+    customerId: input.customerId,
+    type: "purchase",
+    amountMinor: -input.amountMinor,
+    balanceAfterMinor: balanceAfter,
+    currency: input.currency,
+    orderId: input.orderId,
+    note: "Order payment",
+  })
+  return { walletId: wallet.id, balanceAfterMinor: balanceAfter }
+}
+
+export async function creditWallet(
+  tx: Transaction,
+  input: {
+    walletId: string
+    amountMinor: number
+    paymentTransactionId: string
+    note: string
+  }
+) {
+  const [wallet] = await tx
+    .select()
+    .from(customerWallets)
+    .where(eq(customerWallets.id, input.walletId))
+    .for("update")
+  if (!wallet) throw new CommerceError("NOT_FOUND", "Wallet not found")
+  const balanceAfter = wallet.balanceMinor + input.amountMinor
+  await tx
+    .update(customerWallets)
+    .set({ balanceMinor: balanceAfter, updatedAt: new Date() })
+    .where(eq(customerWallets.id, wallet.id))
+  await tx.insert(walletTransactions).values({
+    storeId: wallet.storeId,
+    walletId: wallet.id,
+    customerId: wallet.customerId,
+    type: "topup",
+    amountMinor: input.amountMinor,
+    balanceAfterMinor: balanceAfter,
+    currency: wallet.currency,
+    paymentTransactionId: input.paymentTransactionId,
+    note: input.note,
+  })
+  return {
+    balanceAfterMinor: balanceAfter,
+    customerId: wallet.customerId,
+    storeId: wallet.storeId,
+  }
+}
+
+export async function ensureWallet(
+  tx: Transaction,
+  input: { storeId: string; customerId: string; currency: Currency }
+) {
+  const [existing] = await tx
+    .select()
+    .from(customerWallets)
+    .where(
+      and(
+        eq(customerWallets.storeId, input.storeId),
+        eq(customerWallets.customerId, input.customerId),
+        eq(customerWallets.currency, input.currency)
+      )
+    )
+    .for("update")
+  if (existing) return existing
+  const [created] = await tx
+    .insert(customerWallets)
+    .values({
+      storeId: input.storeId,
+      customerId: input.customerId,
+      currency: input.currency,
+      balanceMinor: 0,
+    })
+    .returning()
+  if (!created) throw new CommerceError("INTERNAL", "Wallet was not created")
+  return created
+}
+
+export async function expireDueReservations(limit = 50): Promise<Order[]> {
+  const db = getDb()
+  const due = await db
+    .select({ orderId: stockReservations.orderId })
+    .from(stockReservations)
+    .where(
+      and(
+        eq(stockReservations.status, "active"),
+        lt(stockReservations.expiresAt, new Date())
+      )
+    )
+    .limit(limit)
+  const orderIds = [...new Set(due.map((row) => row.orderId))]
+  const expired: Order[] = []
+  for (const orderId of orderIds) {
+    const result = await db.transaction(async (tx) =>
+      releaseOrder(tx, orderId, "expired")
+    )
+    if (result.released && result.order) expired.push(result.order)
+  }
+  return expired
+}
+
+export async function listPendingTier2Payments(
+  limit: number
+): Promise<PaymentTransaction[]> {
+  return getDb()
+    .select()
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.status, "pending"),
+        eq(paymentTransactions.tier, "tier2"),
+        sql`${paymentTransactions.khqrMd5} IS NOT NULL`,
+        sql`(${paymentTransactions.expiresAt} IS NULL OR ${paymentTransactions.expiresAt} > NOW())`
+      )
+    )
+    .orderBy(paymentTransactions.createdAt)
+    .limit(limit)
+}
+
+export async function markPaymentRaw(
+  paymentId: string,
+  raw: Record<string, unknown>,
+  status?: "failed"
+) {
+  await getDb()
+    .update(paymentTransactions)
+    .set({
+      rawJson: raw,
+      status: status ?? "pending",
+      updatedAt: new Date(),
+    })
+    .where(eq(paymentTransactions.id, paymentId))
+}
+
+export type Tier2Settlement = {
+  applied: boolean
+  purpose: "order" | "wallet_topup" | "none"
+  order: Order | null
+  storeId: string | null
+  customerId: string | null
+}
+
+export async function settleTier2Payment(
+  paymentId: string,
+  source: { externalRef?: string; raw?: Record<string, unknown> }
+): Promise<Tier2Settlement> {
+  const db = getDb()
+  const [existing] = await db
+    .select()
+    .from(paymentTransactions)
+    .where(eq(paymentTransactions.id, paymentId))
+    .limit(1)
+  if (!existing || existing.status !== "pending") {
+    return {
+      applied: false,
+      purpose: "none",
+      order: null,
+      storeId: existing?.storeId ?? null,
+      customerId: existing?.customerId ?? null,
+    }
+  }
+  if (existing.purpose === "order" && existing.orderId) {
+    const orderId = existing.orderId
+    return db.transaction(async (tx) => {
+      const result = await commitOrderPayment(tx, orderId, {
+        externalRef: source.externalRef,
+      })
+      if (source.raw) {
+        await tx
+          .update(paymentTransactions)
+          .set({ rawJson: source.raw, updatedAt: new Date() })
+          .where(eq(paymentTransactions.id, paymentId))
+      }
+      return {
+        applied: !result.alreadyPaid,
+        purpose: "order" as const,
+        order: result.order,
+        storeId: existing.storeId,
+        customerId: existing.customerId,
+      }
+    })
+  }
+  if (existing.purpose !== "wallet_topup" || !existing.walletId) {
+    return {
+      applied: false,
+      purpose: "none",
+      order: null,
+      storeId: existing.storeId,
+      customerId: existing.customerId,
+    }
+  }
+  const walletId = existing.walletId
+  return db.transaction(async (tx) => {
+    const [payment] = await tx
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.id, paymentId))
+      .for("update")
+    if (!payment || payment.status !== "pending" || !payment.walletId) {
+      return {
+        applied: false,
+        purpose: "none" as const,
+        order: null,
+        storeId: existing.storeId,
+        customerId: existing.customerId,
+      }
+    }
+    await creditWallet(tx, {
+      walletId,
+      amountMinor: payment.amountMinor,
+      paymentTransactionId: payment.id,
+      note: "KHQR top-up",
+    })
+    await tx
+      .update(paymentTransactions)
+      .set({
+        status: "succeeded",
+        externalRef: source.externalRef,
+        rawJson: source.raw,
+        updatedAt: new Date(),
+      })
+      .where(eq(paymentTransactions.id, payment.id))
+    return {
+      applied: true,
+      purpose: "wallet_topup" as const,
+      order: null,
+      storeId: payment.storeId,
+      customerId: payment.customerId,
+    }
+  })
+}

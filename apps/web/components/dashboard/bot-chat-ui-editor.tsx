@@ -1,0 +1,762 @@
+"use client"
+
+import * as React from "react"
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  LockIcon,
+  MenuIcon,
+  PlusIcon,
+  SendIcon,
+  Trash2Icon,
+} from "lucide-react"
+import type { BotMenuAction, BotUiConfig } from "@hangbong/contracts"
+
+import { Badge } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { Input } from "@workspace/ui/components/ui/input"
+import {
+  SegmentedTabs,
+  SegmentedTabsContent,
+  SegmentedTabsList,
+  SegmentedTabsTrigger,
+  SegmentedToggleGroup,
+  SegmentedToggleGroupItem,
+} from "@workspace/ui/components/ui/segmented-tabs"
+import { Separator } from "@workspace/ui/components/ui/separator"
+import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { StoreLogo } from "@/components/brand/store-logo"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
+import { cn } from "@/lib/utils"
+
+const MENU_ACTION_OPTIONS: { value: BotMenuAction; label: string }[] = [
+  { value: "catalog", label: "Catalog" },
+  { value: "orders", label: "Orders" },
+  { value: "wallet", label: "Wallet" },
+  { value: "transactions", label: "Transactions" },
+  { value: "keys", label: "My keys" },
+  { value: "support", label: "Support" },
+  { value: "miniapp", label: "Open Mini App" },
+]
+
+type ChatPreviewScreen = "welcome" | "catalog" | "support" | "commands"
+
+export function BotChatUiEditor() {
+  const { activeStore, botUiConfig } = useHangBong()
+  return (
+    <BotChatUiEditorInner
+      key={`${activeStore.id}:${JSON.stringify(botUiConfig)}`}
+    />
+  )
+}
+
+function BotChatUiEditorInner() {
+  const {
+    activeStore,
+    botUiConfig,
+    role,
+    currency,
+    products,
+    updateStoreBotUiConfig,
+  } = useHangBong()
+
+  const canManageBot = hasStorePermission(role, "settings:bot")
+  const [draft, setDraft] = React.useState<BotUiConfig>(botUiConfig)
+  const [saving, setSaving] = React.useState(false)
+  const [previewDark, setPreviewDark] = React.useState(false)
+  const [previewScreen, setPreviewScreen] =
+    React.useState<ChatPreviewScreen>("welcome")
+
+  const hasUnsavedChanges =
+    JSON.stringify(draft) !== JSON.stringify(botUiConfig)
+
+  const handleSave = async () => {
+    if (saving) return
+    setSaving(true)
+    await updateStoreBotUiConfig(draft)
+    setSaving(false)
+  }
+
+  const updateMenuItem = (
+    index: number,
+    patch: Partial<{ label: string; action: BotMenuAction }>
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      persistentMenu: prev.persistentMenu.map((item, idx) =>
+        idx === index ? { ...item, ...patch } : item
+      ),
+    }))
+  }
+
+  const moveMenuItem = (index: number, direction: -1 | 1) => {
+    setDraft((prev) => {
+      const target = index + direction
+      if (target < 0 || target >= prev.persistentMenu.length) return prev
+      const next = [...prev.persistentMenu]
+      const current = next[index]!
+      next[index] = next[target]!
+      next[target] = current
+      return { ...prev, persistentMenu: next }
+    })
+  }
+
+  const addMenuItem = () => {
+    if (draft.persistentMenu.length >= 6) return
+    setDraft((prev) => ({
+      ...prev,
+      persistentMenu: [
+        ...prev.persistentMenu,
+        { label: "New button", action: "catalog" },
+      ],
+    }))
+  }
+
+  const removeMenuItem = (index: number) => {
+    if (draft.persistentMenu.length <= 1) return
+    setDraft((prev) => ({
+      ...prev,
+      persistentMenu: prev.persistentMenu.filter((_, idx) => idx !== index),
+    }))
+  }
+
+  const updateCommand = (
+    index: number,
+    patch: Partial<{ command: string; description: string }>
+  ) => {
+    setDraft((prev) => ({
+      ...prev,
+      commands: prev.commands.map((item, idx) =>
+        idx === index ? { ...item, ...patch } : item
+      ),
+    }))
+  }
+
+  const addCommand = () => {
+    if (draft.commands.length >= 20) return
+    setDraft((prev) => ({
+      ...prev,
+      commands: [
+        ...prev.commands,
+        { command: `cmd_${prev.commands.length + 1}`, description: "Command" },
+      ],
+    }))
+  }
+
+  const removeCommand = (index: number) => {
+    if (draft.commands.length <= 1) return
+    setDraft((prev) => ({
+      ...prev,
+      commands: prev.commands.filter((_, idx) => idx !== index),
+    }))
+  }
+
+  if (!canManageBot) {
+    return (
+      <div className="flex flex-1 items-center justify-center py-12">
+        <EmptyState
+          size="page"
+          icon={<LockIcon aria-hidden="true" />}
+          title="Bot chat UI is owner-only"
+          description="Only the store owner can edit Telegram bot welcome messages, reply keyboard buttons, and slash commands."
+        />
+      </div>
+    )
+  }
+
+  const previewWelcome =
+    draft.language === "km"
+      ? draft.welcomeTextKm?.trim() || draft.welcomeText
+      : draft.language === "both" && draft.welcomeTextKm?.trim()
+        ? `${draft.welcomeText}\n\n${draft.welcomeTextKm}`
+        : draft.welcomeText
+
+  const publishedProducts = products.filter((product) => product.active)
+  const sampleProducts = publishedProducts.slice(
+    0,
+    Math.min(draft.catalogPageSize, 5)
+  )
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Badge
+            title={
+              activeStore.botConnected
+                ? activeStore.botUsername || "Bot connected"
+                : "Bot not connected"
+            }
+            type={activeStore.botConnected ? "green" : "amber"}
+            size="small"
+          />
+          {hasUnsavedChanges ? (
+            <span className="text-body-mini-regular text-text-secondary">
+              Unsaved changes
+            </span>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          {hasUnsavedChanges ? (
+            <Button
+              type="button"
+              mode="ghost"
+              size="small"
+              onClick={() => setDraft(botUiConfig)}
+            >
+              Reset
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            mode="primary"
+            size="small"
+            disabled={!hasUnsavedChanges}
+            loading={{ isLoading: saving }}
+            onClick={() => void handleSave()}
+          >
+            Save and sync bot UI
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left Controls */}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-6">
+          <div className="min-w-0 rounded-xl border border-border-gray bg-bg-primary p-4">
+            <SegmentedTabs
+              defaultValue="messages"
+              className="flex flex-col gap-4"
+            >
+              <SegmentedTabsList>
+                <SegmentedTabsTrigger value="messages">
+                  Messages
+                </SegmentedTabsTrigger>
+                <SegmentedTabsTrigger value="keyboard">
+                  Keyboard
+                </SegmentedTabsTrigger>
+                <SegmentedTabsTrigger value="commands">
+                  Commands
+                </SegmentedTabsTrigger>
+              </SegmentedTabsList>
+
+              <SegmentedTabsContent
+                value="messages"
+                className="mt-0 flex flex-col gap-4"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-body-small-medium text-text-primary">
+                    Bot reply language
+                  </span>
+                  <SegmentedToggleGroup
+                    value={draft.language}
+                    onValueChange={(next) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        language: next as BotUiConfig["language"],
+                      }))
+                    }
+                  >
+                    <SegmentedToggleGroupItem value="en">
+                      English
+                    </SegmentedToggleGroupItem>
+                    <SegmentedToggleGroupItem value="km">
+                      Khmer
+                    </SegmentedToggleGroupItem>
+                    <SegmentedToggleGroupItem value="both">
+                      Bilingual
+                    </SegmentedToggleGroupItem>
+                  </SegmentedToggleGroup>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="bot-welcome-en"
+                    className="text-body-small-medium text-text-primary"
+                  >
+                    Welcome message (English)
+                  </label>
+                  <Textarea
+                    id="bot-welcome-en"
+                    rows={3}
+                    maxLength={1000}
+                    value={draft.welcomeText}
+                    onChange={(event) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        welcomeText: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="bot-welcome-km"
+                    className="text-body-small-medium text-text-primary"
+                  >
+                    Welcome message (Khmer)
+                  </label>
+                  <Textarea
+                    id="bot-welcome-km"
+                    rows={3}
+                    maxLength={1000}
+                    className="leading-relaxed"
+                    value={draft.welcomeTextKm ?? ""}
+                    onChange={(event) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        welcomeTextKm: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="bot-support-text"
+                    className="text-body-small-medium text-text-primary"
+                  >
+                    Support reply text
+                  </label>
+                  <Textarea
+                    id="bot-support-text"
+                    rows={2}
+                    maxLength={500}
+                    value={draft.supportText ?? ""}
+                    onChange={(event) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        supportText: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+
+                <Separator />
+
+                <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+                  <Input
+                    label="Menu button text"
+                    maxLength={30}
+                    hint="Shown on Telegram chat menu button"
+                    value={draft.menuButtonText}
+                    onChange={(event) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        menuButtonText: event.target.value,
+                      }))
+                    }
+                  />
+                  <Input
+                    label="Input placeholder"
+                    maxLength={64}
+                    hint="Shown in Telegram message bar"
+                    value={draft.inputPlaceholder}
+                    onChange={(event) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        inputPlaceholder: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-body-small-medium text-text-primary">
+                      Catalog items per message
+                    </span>
+                    <span className="text-body-mini-regular text-text-secondary">
+                      Number of products shown per chat page (1 to 8)
+                    </span>
+                  </div>
+                  <div className="w-24 shrink-0">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={8}
+                      value={String(draft.catalogPageSize)}
+                      onChange={(event) => {
+                        const parsed = Number.parseInt(event.target.value, 10)
+                        if (Number.isNaN(parsed)) return
+                        setDraft((prev) => ({
+                          ...prev,
+                          catalogPageSize: Math.max(1, Math.min(8, parsed)),
+                        }))
+                      }}
+                    />
+                  </div>
+                </div>
+              </SegmentedTabsContent>
+
+              <SegmentedTabsContent
+                value="keyboard"
+                className="mt-0 flex flex-col gap-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-body-small-regular text-text-secondary">
+                    Persistent reply keyboard buttons ({draft.persistentMenu.length} / 6)
+                  </span>
+                  {draft.persistentMenu.length < 6 ? (
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="micro"
+                      iconStart={<PlusIcon aria-hidden="true" />}
+                      onClick={addMenuItem}
+                    >
+                      Add button
+                    </Button>
+                  ) : null}
+                </div>
+
+                <div className="divide-y divide-border-gray">
+                  {draft.persistentMenu.map((item, index) => (
+                    <div
+                      key={index}
+                      className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-end"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          label="Button label"
+                          maxLength={32}
+                          value={item.label}
+                          onChange={(event) =>
+                            updateMenuItem(index, { label: event.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5 sm:w-40">
+                        <label
+                          htmlFor={`bot-action-${index}`}
+                          className="text-body-small-medium text-text-primary"
+                        >
+                          Action
+                        </label>
+                        <select
+                          id={`bot-action-${index}`}
+                          value={item.action}
+                          onChange={(event) =>
+                            updateMenuItem(index, {
+                              action: event.target.value as BotMenuAction,
+                            })
+                          }
+                          className="h-9 rounded-md border border-border-gray bg-bg-primary px-2.5 text-body-small-regular text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {MENU_ACTION_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-1 pb-0.5">
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="micro"
+                          disabled={index === 0}
+                          aria-label="Move button up"
+                          onClick={() => moveMenuItem(index, -1)}
+                        >
+                          <ArrowUpIcon aria-hidden="true" className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="micro"
+                          disabled={index === draft.persistentMenu.length - 1}
+                          aria-label="Move button down"
+                          onClick={() => moveMenuItem(index, 1)}
+                        >
+                          <ArrowDownIcon
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
+                        </Button>
+                        {draft.persistentMenu.length > 1 ? (
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="micro"
+                            aria-label="Remove button"
+                            onClick={() => removeMenuItem(index)}
+                          >
+                            <Trash2Icon
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </SegmentedTabsContent>
+
+              <SegmentedTabsContent
+                value="commands"
+                className="mt-0 flex flex-col gap-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-body-small-regular text-text-secondary">
+                    Slash commands synced to Telegram ({draft.commands.length} / 20)
+                  </span>
+                  {draft.commands.length < 20 ? (
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="micro"
+                      iconStart={<PlusIcon aria-hidden="true" />}
+                      onClick={addCommand}
+                    >
+                      Add command
+                    </Button>
+                  ) : null}
+                </div>
+
+                <div className="divide-y divide-border-gray">
+                  {draft.commands.map((cmd, index) => (
+                    <div
+                      key={index}
+                      className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-end"
+                    >
+                      <div className="sm:w-36">
+                        <Input
+                          label="Command"
+                          maxLength={32}
+                          value={cmd.command}
+                          onChange={(event) =>
+                            updateCommand(index, {
+                              command: event.target.value
+                                .toLowerCase()
+                                .replace(/[^a-z0-9_]/g, ""),
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          label="Description"
+                          maxLength={256}
+                          value={cmd.description}
+                          onChange={(event) =>
+                            updateCommand(index, {
+                              description: event.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                      {draft.commands.length > 1 ? (
+                        <div className="pb-0.5">
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="micro"
+                            aria-label="Remove command"
+                            onClick={() => removeCommand(index)}
+                          >
+                            <Trash2Icon
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </SegmentedTabsContent>
+            </SegmentedTabs>
+          </div>
+        </div>
+
+        {/* Right Live Telegram Chat Preview */}
+        <div className="flex min-w-0 flex-col gap-3 lg:col-span-6">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-body-small-medium text-text-primary">
+              Live Telegram chat preview
+            </span>
+            <SegmentedToggleGroup
+              value={previewDark ? "dark" : "light"}
+              onValueChange={(next) => setPreviewDark(next === "dark")}
+            >
+              <SegmentedToggleGroupItem value="light">
+                Light
+              </SegmentedToggleGroupItem>
+              <SegmentedToggleGroupItem value="dark">
+                Dark
+              </SegmentedToggleGroupItem>
+            </SegmentedToggleGroup>
+          </div>
+
+          <div
+            className={cn(
+              "mx-auto flex w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-border-gray bg-bg-base text-text-primary",
+              previewDark && "dark"
+            )}
+          >
+            {/* Telegram chat header */}
+            <div className="flex items-center gap-2.5 border-b border-border-gray bg-bg-primary px-4 py-3">
+              <StoreLogo
+                src={activeStore.logoUrl}
+                name={activeStore.name}
+                size="md"
+                className="rounded-full"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-body-small-medium text-text-primary">
+                  {activeStore.name}
+                </p>
+                <p className="truncate font-mono text-body-micro-regular text-text-tertiary">
+                  {activeStore.botUsername || "@your_store_bot"} · bot
+                </p>
+              </div>
+              <Button
+                type="button"
+                mode="ghost"
+                size="micro"
+                onClick={() => setPreviewScreen("welcome")}
+              >
+                /start
+              </Button>
+            </div>
+
+            {/* Chat message area */}
+            <div className="flex min-h-80 flex-col gap-3 bg-bg-secondary/50 p-4">
+              <div className="self-end rounded-xl bg-blue-muted-fill px-3 py-2 text-body-small-regular text-blue-emphasis">
+                {previewScreen === "catalog"
+                  ? "/catalog"
+                  : previewScreen === "support"
+                    ? "Support"
+                    : previewScreen === "commands"
+                      ? "/"
+                      : "/start"}
+              </div>
+
+              {previewScreen === "welcome" ? (
+                <div className="max-w-prose self-start whitespace-pre-line rounded-xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
+                  {previewWelcome}
+                </div>
+              ) : null}
+
+              {previewScreen === "support" ? (
+                <div className="max-w-prose self-start whitespace-pre-line rounded-xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
+                  {draft.supportText?.trim() ||
+                    "Send a message here and the store will reply in this chat."}
+                </div>
+              ) : null}
+
+              {previewScreen === "catalog" ? (
+                <div className="flex flex-col gap-2 self-start rounded-xl border border-border-gray bg-bg-primary p-3 text-body-small-regular text-text-primary">
+                  <span className="text-body-small-medium text-text-primary">
+                    Published catalog ({sampleProducts.length} shown · up to{" "}
+                    {Math.min(draft.catalogPageSize, 5)} per page)
+                  </span>
+                  {sampleProducts.length > 0 ? (
+                    <div className="divide-y divide-border-gray">
+                      {sampleProducts.map((product) => (
+                        <div
+                          key={product.id}
+                          className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0 text-body-mini-regular"
+                        >
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className="truncate text-body-mini-medium text-text-primary">
+                              {product.name}
+                            </span>
+                            <span className="shrink-0 tabular-nums text-text-secondary">
+                              {formatMoney(
+                                product.variants[0]?.priceMinor ?? 0,
+                                currency
+                              )}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <span className="rounded-md bg-bg-secondary px-2 py-1 text-center text-body-micro-medium text-text-primary">
+                              Add to cart
+                            </span>
+                            <span className="rounded-md bg-blue-muted-fill px-2 py-1 text-center text-body-micro-medium text-blue-emphasis">
+                              Buy now
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-body-mini-regular text-text-secondary">
+                      No published products yet. Publish products in the catalog
+                      to show them in Telegram chat.
+                    </span>
+                  )}
+                </div>
+              ) : null}
+
+              {previewScreen === "commands" ? (
+                <div className="flex flex-col gap-1 self-start rounded-xl border border-border-gray bg-bg-primary p-3">
+                  {draft.commands.map((cmd, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-baseline gap-2 text-body-mini-regular"
+                    >
+                      <span className="font-mono text-blue-emphasis">
+                        /{cmd.command || "command"}
+                      </span>
+                      <span className="text-text-secondary">
+                        {cmd.description}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            {/* Telegram composer bar */}
+            <div className="flex items-center gap-2 border-t border-border-gray bg-bg-primary px-3 py-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewScreen((prev) =>
+                    prev === "commands" ? "welcome" : "commands"
+                  )
+                }
+                className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-blue-muted-fill px-2.5 text-body-micro-medium text-blue-emphasis transition-colors duration-150 ease-out"
+              >
+                <MenuIcon aria-hidden="true" className="size-3" />
+                <span>{draft.menuButtonText || "Open shop"}</span>
+              </button>
+              <span className="min-w-0 flex-1 truncate text-body-mini-regular text-text-tertiary">
+                {draft.inputPlaceholder || "Message the store"}
+              </span>
+              <SendIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-text-tertiary"
+              />
+            </div>
+
+            {/* Persistent reply keyboard */}
+            <div className="grid grid-cols-2 gap-1.5 border-t border-border-gray bg-bg-secondary p-2">
+              {draft.persistentMenu.map((item, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => {
+                    if (item.action === "catalog") setPreviewScreen("catalog")
+                    else if (item.action === "support")
+                      setPreviewScreen("support")
+                    else setPreviewScreen("welcome")
+                  }}
+                  className="cursor-pointer truncate rounded-lg border border-border-gray bg-bg-primary px-2.5 py-2 text-center text-body-mini-medium text-text-primary transition-colors duration-150 ease-out hover:bg-control-hover"
+                >
+                  {item.label || "Button"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

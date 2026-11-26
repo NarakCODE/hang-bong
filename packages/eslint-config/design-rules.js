@@ -1,8 +1,29 @@
 /**
  * Custom ESLint rules enforcing verifiable checks from DESIGN.md.
+ * Kept in sync with scripts/design-lint.mjs (`pnpm lint:design`).
  */
 
 const UI_CALL_NAMES = new Set(["cn", "cva"])
+const FLOATING_OVERLAY_TAGS = new Set([
+  "SheetContent",
+  "DialogContent",
+  "PopoverContent",
+  "DropdownMenuContent",
+  "ContextMenuContent",
+  "HoverCardContent",
+  "TooltipContent",
+  "DrawerContent",
+  "Combobox.Content",
+  "SelectContent",
+  "Toast",
+  "ToastContent",
+])
+const BANNED_CHECK_CIRCLE_NAMES = new Set([
+  "CheckCircle2",
+  "CheckCircle2Icon",
+  "CircleCheck",
+  "CircleCheckIcon",
+])
 
 function isInsideUiStyleContext(node) {
   let current = node.parent
@@ -30,7 +51,29 @@ function isInsideUiStyleContext(node) {
   return false
 }
 
-function createPatternRule({ description, regex, message }) {
+function getJsxElementName(nameNode) {
+  if (!nameNode) return null
+  if (nameNode.type === "JSXIdentifier") return nameNode.name
+  if (nameNode.type === "JSXMemberExpression") {
+    const obj = getJsxElementName(nameNode.object)
+    const prop = getJsxElementName(nameNode.property)
+    return obj && prop ? `${obj}.${prop}` : null
+  }
+  return null
+}
+
+function getEnclosingJsxElementName(node) {
+  let current = node.parent
+  while (current) {
+    if (current.type === "JSXOpeningElement") {
+      return getJsxElementName(current.name)
+    }
+    current = current.parent
+  }
+  return null
+}
+
+function createPatternRule({ description, regex, message, skipIf }) {
   return {
     meta: {
       type: "problem",
@@ -41,6 +84,7 @@ function createPatternRule({ description, regex, message }) {
       function checkValue(node, value) {
         if (typeof value !== "string" || !value) return
         if (!isInsideUiStyleContext(node)) return
+        if (skipIf && skipIf(node)) return
         const match = value.match(regex)
         if (match) {
           context.report({
@@ -96,6 +140,14 @@ export const designRulesPlugin = {
       message:
         "Only regular (font-normal) and medium (font-medium) font weights are allowed (DESIGN.md).",
     }),
+    "no-semibold-type-utilities": createPatternRule({
+      description:
+        "Disallow NarakUI weight-600 typography utilities in app code.",
+      regex:
+        /\b(?:text-title-regular|text-(?:title-small|title-mini|body-regular|body-small)-semibold)\b/,
+      message:
+        "Only regular (400) and medium (500) typography utilities are allowed in app code (DESIGN.md).",
+    }),
     "no-uppercase": createPatternRule({
       description: "Enforce sentence case by disallowing Tailwind uppercase.",
       regex: /\buppercase\b/,
@@ -110,5 +162,79 @@ export const designRulesPlugin = {
       message:
         "Use Tailwind scale tokens instead of arbitrary px/rem values or inline color-mix() (DESIGN.md).",
     }),
+    "no-non-floating-shadows": createPatternRule({
+      description:
+        "Disallow drop shadows on non-floating elements in app code.",
+      regex: /\bshadow-(?!none\b)[a-z0-9-[\]]+\b/,
+      message:
+        "Use shadows only on floating overlays (Dialog, Sheet, Popover, DropdownMenu, Toast) and shadow-none on flat surfaces (DESIGN.md).",
+      skipIf(node) {
+        const tag = getEnclosingJsxElementName(node)
+        return Boolean(tag && FLOATING_OVERLAY_TAGS.has(tag))
+      },
+    }),
+    "no-check-circle-icons": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Disallow green-check-in-a-circle icons (CheckCircle2/CircleCheck) in app UI.",
+        },
+        schema: [],
+      },
+      create(context) {
+        function checkName(node, name) {
+          if (BANNED_CHECK_CIRCLE_NAMES.has(name)) {
+            context.report({
+              node,
+              message: `Check-in-a-circle icons are banned by DESIGN.md. Use plain CheckIcon or text status labels (found "${name}").`,
+            })
+          }
+        }
+        return {
+          ImportSpecifier(node) {
+            if (node.imported?.type === "Identifier") {
+              checkName(node, node.imported.name)
+            }
+          },
+          JSXIdentifier(node) {
+            checkName(node, node.name)
+          },
+        }
+      },
+    },
+    "no-ui-emojis": {
+      meta: {
+        type: "problem",
+        docs: {
+          description: "Disallow emojis in UI copy.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const emojiRe = /\p{Extended_Pictographic}/u
+        function checkText(node, value) {
+          if (typeof value !== "string" || !value) return
+          const match = value.match(emojiRe)
+          if (match) {
+            context.report({
+              node,
+              message: `Emojis in UI copy are banned by DESIGN.md (found "${match[0]}").`,
+            })
+          }
+        }
+        return {
+          JSXText(node) {
+            checkText(node, node.value)
+          },
+          Literal(node) {
+            if (typeof node.value === "string") checkText(node, node.value)
+          },
+          TemplateElement(node) {
+            checkText(node, node.value?.raw ?? "")
+          },
+        }
+      },
+    },
   },
 }

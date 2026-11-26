@@ -1,8 +1,61 @@
 # Design Rules
 
-Binding UI rules for **HangBong** (`hang-bong` — Next.js App Router + Tailwind CSS v4 + NarakUI / shadcn/ui + `@workspace/ui`). Read this before building or changing any UI.
+Binding UI rules for **HangBong** (`hang-bong` — Next.js App Router + Tailwind CSS v4 + NarakUI / `@workspace/ui`). Read this before building or changing any UI.
 
-Automated checks live in `packages/eslint-config/design-rules.js` and run via `pnpm lint`.
+Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) and the standalone design linter `scripts/design-lint.mjs` (`pnpm lint:design`).
+
+---
+
+## Never
+
+- **No raw colors:** Never use hex, RGB/RGBA, HSL, `color-mix()`, or raw Tailwind palette utilities (`bg-blue-500`, `text-slate-600`, `text-white/70`) in `apps/**` UI code.
+- **No gradients or glows:** Never use `bg-gradient-*`, `bg-linear-*`, `bg-radial-*`, `linear-gradient()`, `radial-gradient()`, or ambient glow effects.
+- **No non-floating shadows:** Never leave drop shadows on flat cards, stat tiles, tables, or inline containers. NarakUI `<Card>` defaults to `shadow-medium`; always pass `shadow-none border border-border-gray` on non-floating cards or use a flat bordered container.
+- **No nested cards:** Never put bordered rounded boxes inside an already bordered card, dialog body, or drawer section. Separate inner groups with whitespace, hairline `<Separator />`, `divide-y divide-border-gray`, or a flat borderless surface tint (`bg-bg-secondary`).
+- **No all-caps, eyebrows, or Title Case:** Never use `uppercase`, eyebrow kickers, or Title Case headings (`"Paid / To prepare"`, `"Confirm Paid"`, `"Chat with Store"`, `"7D"`/`"30D"`). Use sentence case everywhere (proper nouns and acronyms like `KHQR`, `Telegram`, `Bakong`, `USD`, `KHR`, `KYC`, `SKU`, `RBAC`, `Mini App` excepted).
+- **No weights outside 400 and 500:** Never use `font-thin`, `font-light`, `font-semibold`, `font-bold`, `font-extrabold`, or `font-black` — and never use NarakUI `-semibold` or `text-title-regular` (600) utilities.
+- **No AI icon & status clichés:** Never wrap icons in decorative rounded boxes/circles, never use green check-in-a-circle status icons (`CheckCircle2Icon` / `CircleCheck`), never use numbered list prefixes (`01`/`02`/`03`, `Step 1:`/`Step 2:`), never use emojis in UI copy, never use colored selection sidebars, never fan avatars on hover, and never use fake letter-in-a-rounded-square logos (use `rounded-full` for person avatars).
+- **No slow, bouncy, or staggered motion:** Never use animations `>= 300ms`, `animate-bounce`, staggered entrance delays, or transitions on keyboard-driven focus/selection highlights.
+- **No dark-mode contrast failures:** Never place `text-brand-cobalt` (`#1647ff`) on dark backgrounds or `bg-blue-muted-fill`, never place `text-text-white` on `bg-amber-base`, and never invert a KHQR code to white-on-black in `.dark` mode.
+- **No copy or icon clutter:** Never write vague marketing copy (`"Seamlessly"`, `"Unlock"`, `"Supercharge"`), never keep subtitles that restate the heading, and never put a decorative icon next to every label, badge, or repeated table action button.
+
+## Always
+
+- **Use exact NarakUI tokens from `packages/ui/src/styles/globals.css`:**
+  - **Neutral surfaces:** `bg-bg-base`, `bg-bg-primary`, `bg-bg-secondary`, `bg-bg-tertiary`, `bg-bg-sidebar`, `border-border-gray`.
+  - **Interactive controls:** `bg-control-bg`, `hover:bg-control-hover`, `bg-control-selected`, `focus-visible:ring-ring`.
+  - **Text hierarchy (max 3 colors per view):** `text-text-primary`, `text-text-secondary`, `text-text-tertiary` (plus one semantic or accent color when active/status-bearing).
+  - **Adaptive semantic status & active tints (WCAG ≥ 4.5:1 in light & `.dark`):**
+    - Active / blue: `bg-blue-muted-fill`, `border-blue-border`, `text-blue-emphasis` (or `text-blue-base` for icons).
+    - Paid / healthy / green: `bg-green-muted-fill`, `border-green-border`, `text-green-emphasis`.
+    - Pending / low stock / amber: `bg-amber-muted-fill`, `border-amber-border`, `text-amber-emphasis`.
+    - Rejected / out of stock / red: `bg-red-muted-fill`, `border-red-border`, `text-red-emphasis`.
+    - Fulfillment / cyan & roles / purple: `bg-cyan-muted-fill` / `text-cyan-emphasis`, `bg-purple-muted-fill` / `text-purple-emphasis`.
+  - **Brand identity:** Reserve `text-brand-cobalt` (`--hangbong-primary: #1647ff`) for `HangBongMark`, `HangBongWordmark`, and `HangBongLogo` on light/neutral surfaces; use `text-blue-emphasis` / `text-blue-base` for adaptive interactive blue text and icons in dark mode.
+- **Use one type scale (NarakUI utilities, weights 400 and 500 only):**
+  - Page title / KPI value: `text-title-small-medium` (`24px / 32px`, 500) or `text-title-mini-medium` (`18px / 24px`, 500).
+  - Section / card title: `text-body-regular-medium` (`14px / 20px`, 500).
+  - Body / table primary: `text-body-small-regular` (`13px / 18px`, 400) and `text-body-small-medium` (`13px / 18px`, 500).
+  - Caption / metadata / table header: `text-body-mini-regular` (`12px / 16px`, 400) and `text-body-mini-medium` (`12px / 16px`, 500).
+  - Compact badge / mobile tab label: `text-body-micro-regular` (`10px / 14px`, 400) and `text-body-micro-medium` (`10px / 14px`, 500).
+  - Numeric values, money (`$4.50` / `18,000៛`), SKU/order counts: `tabular-nums`, right-aligned in tables.
+  - Khmer script (`locale === "km"`): apply `leading-relaxed` on Khmer text and headings so stacked consonants (*ជើង*) and diacritics never clip; keep English headings at their default tight scale line-height.
+- **Use exact corner radii from `--radius: 0.625rem` (`10px`):**
+  - Compact buttons / micro controls: `rounded-sm` (`6px`).
+  - Inputs, regular buttons, inner media, list items: `rounded-md` (`8px`) or `rounded-lg` (`10px`).
+  - Top-level cards, tables, panels, dialogs: `rounded-xl` (`14px`).
+  - Device preview frames: `rounded-2xl` (`18px`).
+  - Status pills and user avatars: `rounded-full`.
+- **Stay within the motion budget (strictly `< 300ms`):**
+  - Pointer hover / color / opacity micro-transitions: `150ms` (`duration-150`, `ease-out`).
+  - Floating overlays (dialogs, drawers/sheets, popovers): enter `180ms–200ms` (`duration-200`, `ease-out`), exit faster than entry at `100ms–150ms` (`duration-150` or `duration-100`).
+  - Keyboard-driven focus, tab, sidebar, combobox, and table row highlights: `0ms` (`transition-none`).
+  - Respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
+- **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`). When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
+- **Keep KHQR payment cards scannable in both themes:** Render the QR matrix dark-on-light (`bg-text-white text-text-black`) even when `.dark` is active, and verify high contrast on the KHQR header bar.
+- **Design for `375px` mobile intentionally:** Every table or toolbar must remain legible and actionable at `375px` without horizontal clipping; keep mobile bottom navigation labels concise (1 word per tab).
+
+---
 
 ## Surfaces
 
@@ -11,36 +64,36 @@ Automated checks live in `packages/eslint-config/design-rules.js` and run via `p
   <!-- 2026-11-25: HangBong-Refined-SVG-Kit "Single solid cobalt #1647FF" -->
 
 - **Never nest cards inside cards, never add glow effects, and never stack a border, shadow, and background change on the same container.**
-  Why: stacked surface treatments create visual clutter; separate groups with whitespace, a single `border-border`, or a neutral surface step (`bg-muted`).
+  Why: stacked surface treatments create visual clutter; separate groups with whitespace, a single `border-border-gray`, or a neutral surface step (`bg-bg-secondary`).
   <!-- 2026-11-25: unslop-ui-design.md "No gradients, no glow, no nested cards"; refactor-ui-design.md "Anything carrying a border and a shadow and a background change?" -->
 
-- **Use shadows only on floating overlays (`Popover`, `DropdownMenu`, `Dialog`, `Toast`), always with light from above (positive Y, zero X offset) — never on flat cards or buttons.**
-  Why: non-floating drop shadows add AI-slop visual noise and flatten real z-order separation; shadcn `base-nova` cards and buttons separate cleanly with neutral surfaces and borders.
+- **Use shadows only on floating overlays (`Popover`, `DropdownMenu`, `Dialog`, `Sheet`/`Drawer`, `Toast`), always with light from above (positive Y, zero X offset) — never on flat cards or inline containers.**
+  Why: non-floating drop shadows add AI-slop visual noise and flatten real z-order separation; flat dashboard cards separate cleanly with neutral surfaces and `1px` borders (`shadow-none border border-border-gray`).
   <!-- 2026-11-25: unslop-ui-design.md "Shadows only on elements that float (dropdowns, modals, popovers, toasts)"; refactor-ui-design.md "every shadow with a positive Y and zero X offset" -->
 
 - **Never wrap icons in decorative rounded boxes or circles, never use green-check-in-a-circle status icons, never mark selected rows with colored sidebars, and never use letter-in-a-rounded-square placeholder logos.**
   Why: these are recognizable AI-generated UI tells that add decorative noise without improving comprehension.
   <!-- 2026-11-25: unslop-ui-design.md "No icons inside rounded boxes or circles... no green-check-in-a-circle statuses... no colored bars on selected rows, no letter-in-a-rounded-square logos" -->
 
-- **Keep icons near their drawn size (never scaled 3–4×), constrain user-uploaded images inside fixed aspect containers with a subtle `border-border` / inset ring so light uploads do not bleed into `bg-background`, and never shrink a full wordmark logo into a favicon.**
+- **Keep icons near their drawn size (never scaled 3–4×), constrain user-uploaded images inside fixed aspect containers with a subtle `ring-1 ring-inset ring-border` so light uploads do not bleed into `bg-bg-base`, and never shrink a full wordmark logo into a favicon.**
   Why: upscaled icons look crude, shrunken logos become illegible, and unframed light uploads lose their edges against matching backgrounds.
   <!-- 2026-11-25: refactor-ui-design.md "Small icons displayed at 3–4× their drawn size? ... A favicon that is a shrunken full logo? ... User-uploaded images constrained in fixed containers? White-background uploads that can bleed into the surface behind them?" -->
 
 ## Color
 
-- **Never use raw hex/RGB/HSL literals or raw Tailwind palette utilities (`bg-blue-500`, `text-slate-600`) in component code — use semantic OKLCH tokens from `packages/ui/src/styles/globals.css` (`bg-background`, `bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`, `bg-accent`, `text-destructive`).** *(Enforced by ESLint: `design-rules/no-raw-colors`)*
+- **Never use raw hex/RGB/HSL literals or raw Tailwind palette utilities (`bg-blue-500`, `text-slate-600`) in component code — use semantic tokens from `packages/ui/src/styles/globals.css`.** *(Enforced by ESLint: `design-rules/no-raw-colors`)*
   Why: raw color literals bypass the token contract, break `.dark` mode, and cause page-to-page drift.
   <!-- 2026-11-25: unslop-ui-design.md "No raw hex codes outside token definitions — semantic tokens only"; refactor-ui-design.md "Every value comes from a defined system" -->
 
-- **Keep page and container surfaces neutral (`bg-background`, `bg-card`, `bg-muted`), reserve accent/primary color for active, selected, or primary-action states, and use at most three text colors per view (`text-foreground`, `text-muted-foreground`, plus one semantic/accent color).**
+- **Keep page and container surfaces neutral (`bg-bg-base`, `bg-bg-primary`, `bg-bg-secondary`), reserve accent/primary color for active, selected, or primary-action states, and use at most three text colors per view (`text-text-primary`, `text-text-secondary`, plus one semantic/accent color).**
   Why: neutral surfaces let active states and primary actions carry clear hierarchy instead of competing visually.
   <!-- 2026-11-25: unslop-ui-design.md "Surfaces stay neutral; the accent only appears on active or selected states"; refactor-ui-design.md "at most three text colors carry almost all UI hierarchy" -->
 
-- **Never place neutral grey (`text-muted-foreground`) or reduced-opacity white (`text-white/70`) on a colored background — pick a tint or shade in that background's hue, and enforce ≥ 4.5:1 contrast for normal text and ≥ 3:1 for large text.** *(Partially enforced by ESLint: `design-rules/no-raw-colors` flags `text-white/*`)*
-  Why: grey or translucent white washes out on colored fills and fails WCAG contrast ratios.
+- **Never place neutral grey (`text-text-secondary`), reduced-opacity white (`text-white/70`), or non-adaptive `text-brand-cobalt` on a colored or dark background — use adaptive semantic emphasis tokens (`text-blue-emphasis`, `text-amber-emphasis`, `text-green-emphasis`, `text-red-emphasis`) or `text-text-black` on bright fills, and enforce ≥ 4.5:1 contrast for normal text and ≥ 3:1 for large text.** *(Partially enforced by ESLint: `design-rules/no-raw-colors` flags `text-white/*`)*
+  Why: grey, translucent white, or fixed cobalt washes out on colored fills and dark surfaces and fails WCAG contrast ratios.
   <!-- 2026-11-25: refactor-ui-design.md "Never put grey text on a colored background — hand-pick a color at the background's hue... not white-at-lower-opacity"; "Text contrast: 4.5:1 normal, 3:1 large" -->
 
-- **Never convey status, validation, or meaning through color alone — always pair color with text, an icon, or a distinct shape.**
+- **Never convey status, validation, or meaning through color alone — always pair color with clear text, an icon, or a distinct shape.**
   Why: color-only signals fail accessibility for color-vision deficiency and low-contrast displays.
   <!-- 2026-11-25: refactor-ui-design.md "Never rely on color alone — color supports a signal the design already carries another way" -->
 
@@ -48,9 +101,9 @@ Automated checks live in `packages/eslint-config/design-rules.js` and run via `p
   Why: gradients are a primary AI-slop tell and introduce uncontrolled color and contrast variation.
   <!-- 2026-11-25: unslop-ui-design.md "No gradients, no glow" -->
 
-- **Define color tokens in OKLCH inside `packages/ui/src/styles/globals.css`, and never call `color-mix()`, `lighten()`, or `darken()` inline in `apps/**` code.** *(Enforced in `apps/**` by ESLint: `design-rules/no-arbitrary-scale-values`)*
-  Why: point-of-use color math produces inconsistent shades outside the shared token palette while shadcn-managed primitives in `@workspace/ui` remain untouched.
-  <!-- 2026-11-25: refactor-ui-design.md "lighten()/darken()/color-mix() at the point of use?" adapted to shadcn b0 OKLCH tokens -->
+- **Define color tokens inside `packages/ui/src/styles/globals.css`, and never call `color-mix()`, `lighten()`, or `darken()` inline in `apps/**` code.** *(Enforced in `apps/**` by ESLint: `design-rules/no-arbitrary-scale-values`)*
+  Why: point-of-use color math produces inconsistent shades outside the shared token palette while shared primitives in `@workspace/ui` remain centralized.
+  <!-- 2026-11-25: refactor-ui-design.md "lighten()/darken()/color-mix() at the point of use?" -->
 
 ## Typography
 
@@ -58,16 +111,16 @@ Automated checks live in `packages/eslint-config/design-rules.js` and run via `p
   Why: all-caps eyebrow labels and Title Case headings are strong AI-generated UI tells and reduce scannability.
   <!-- 2026-11-25: unslop-ui-design.md "Sentence case everywhere. No all caps, no eyebrow labels", "Title Case headings" -->
 
-- **Use only regular (`font-normal`, 400) and medium (`font-medium`, 500) font weights — never weights below 400 (`font-thin`, `font-light`) or 600+ (`font-semibold`, `font-bold`).** *(Enforced by ESLint: `design-rules/allowed-font-weights`)*
-  Why: restricting to two restrained weights creates a calm, consistent type hierarchy aligned with shadcn `base-nova` without visual shouting.
+- **Use only regular (`400`, `font-normal`, `*-regular`) and medium (`500`, `font-medium`, `*-medium`) font weights — never weights below 400 (`font-thin`, `font-light`) or 600+ (`font-semibold`, `font-bold`, `*-semibold`, `text-title-regular`).** *(Enforced by ESLint: `design-rules/allowed-font-weights`)*
+  Why: restricting to two restrained weights creates a calm, consistent type hierarchy aligned with NarakUI without visual shouting.
   <!-- 2026-11-25: unslop-ui-design.md "Regular and medium font weights only; one type scale"; refactor-ui-design.md "never below 400 for UI text" -->
 
 - **Choose heading tags (`h1`–`h6`) for document structure rather than font size, and align mixed font sizes on the same row with `items-baseline` instead of `items-center`.**
   Why: semantic heading order preserves accessibility while explicit utility classes control rank; baseline alignment keeps mixed-size text visually anchored.
   <!-- 2026-11-25: refactor-ui-design.md "Choose elements semantically, style them hierarchically"; "Mixed font sizes on one line — baseline-aligned or center-aligned?" -->
 
-- **Constrain body paragraphs to 45–75 characters (`max-w-prose`), tighten line-height on headings (never apply body `leading-relaxed`/`leading-loose` to headings), left-align any text block over 2–3 lines, and right-align numeric table columns with `text-right tabular-nums`.**
-  Why: overly wide or centered paragraphs hurt readability, tall heading line-heights break multi-line titles apart, and right-aligned tabular figures scan cleanly down columns.
+- **Constrain body paragraphs to 45–75 characters (`max-w-prose`), keep English headings at tight scale line-height (apply `leading-relaxed` to headings only for Khmer `locale === "km"`), left-align any text block over 2–3 lines, and right-align numeric table columns with `text-right tabular-nums`.**
+  Why: overly wide or centered paragraphs hurt readability, tall English heading line-heights break multi-line titles apart while Khmer diacritics need vertical room, and right-aligned tabular figures scan cleanly down columns.
   <!-- 2026-11-25: refactor-ui-design.md "Text measures 45–75 characters; line-height rises with line length and falls as font size grows"; "Centered text longer than two or three lines? Numeric table columns right-aligned?" -->
 
 ## Spacing & layout
@@ -76,17 +129,17 @@ Automated checks live in `packages/eslint-config/design-rules.js` and run via `p
   Why: hand-tuned off-scale values cause subtle page-to-page drift and undermine spacing rhythm.
   <!-- 2026-11-25: refactor-ui-design.md "Every value comes from a defined system... Off-scale values — arbitrary-value utilities, odd pixel numbers?" -->
 
-- **Outer spacing between sibling groups must always exceed inner spacing within a group (forms, headings + content, lists, action rows); start generous and tighten down.**
-  Why: clear outer-vs-inner spacing establishes visual grouping without extra borders and prevents ambiguous form-field associations.
+- **Outer spacing between sibling groups must always exceed inner spacing within a group (forms, headings + content, lists, action rows), and multi-column form rows with mixed hints must align with `items-start` rather than `items-stretch`.**
+  Why: clear outer-vs-inner spacing establishes visual grouping without extra borders, and `items-start` prevents inputs without helper hints from stretching vertically.
   <!-- 2026-11-25: refactor-ui-design.md "Space around a group must exceed space within it"; "Start with too much white space and remove it" -->
 
-- **Constrain content containers to their natural width instead of stretching edge-to-edge across wide viewports, give fixed-role elements (sidebars, icons, compact cards) fixed widths rather than percentages, and design `375px` mobile layouts intentionally rather than only collapsing desktop columns.**
-  Why: edge-to-edge stretching creates awkward voids on desktop monitors, percentage sidebars distort across breakpoints, and collapsed desktop grids often break mobile usability.
+- **Constrain content containers to their natural width (`max-w-6xl`) instead of stretching edge-to-edge across wide viewports, give fixed-role elements (sidebars, icons, compact cards) fixed widths rather than percentages, and design `375px` mobile layouts intentionally rather than only collapsing desktop columns.**
+  Why: edge-to-edge stretching creates awkward voids on desktop monitors, percentage sidebars distort across breakpoints, and collapsed desktop tables clip actions on `375px` phones.
   <!-- 2026-11-25: refactor-ui-design.md "Content stretched to fill the viewport rather than sized to itself? ... Fixed-size elements (sidebars, icons, cards) given percentage widths? Was the mobile layout designed, or derived by collapsing desktop?" -->
 
 ## Motion
 
-- **Keep all UI transitions strictly under `300ms` (`duration-150` / `duration-200`), make exits faster than entries, and never use bounce easing (`animate-bounce`), staggered entrances, or hover-fanning avatars.** *(Enforced by ESLint: `design-rules/no-slow-or-bouncy-motion`)*
+- **Keep all UI transitions strictly under `300ms` (`150ms` hover/micro, `180ms–200ms` overlay enter, `100ms–150ms` faster overlay exit), and never use bounce easing (`animate-bounce`), staggered entrances, or hover-fanning avatars.** *(Enforced by ESLint: `design-rules/no-slow-or-bouncy-motion`)*
   Why: slow, bouncy, or staggered transitions feel sluggish and are a signature AI-slop tell.
   <!-- 2026-11-25: unslop-ui-design.md "Interface motion under 300ms; exits faster than entries; no bounce... Animations over 300ms, bounce easing, staggered entrances... no avatars fanning out on hover" -->
 
@@ -94,13 +147,13 @@ Automated checks live in `packages/eslint-config/design-rules.js` and run via `p
   Why: animating keyboard selection lags behind rapid arrow-key navigation and makes interactive lists feel sluggish.
   <!-- 2026-11-25: unslop-ui-design.md "keyboard-driven highlights move instantly — only the mouse gets the glide" -->
 
-- **Keep shadcn `base-nova`'s built-in `active:not-aria-[haspopup]:translate-y-px` button press feedback instead of overriding it with custom scale transforms.**
-  Why: following the existing `@workspace/ui` primitive keeps tactile feedback consistent and avoids fighting upstream shadcn `b0` updates.
-  <!-- 2026-11-25: conflict resolution between unslop-ui-design.md "buttons press down to ~0.97 scale" and packages/ui/src/components/button.tsx -->
+- **Keep NarakUI `Button`'s built-in `active:not-aria-[haspopup]:scale-[0.97]` press feedback (`packages/ui/src/components/ui/button.tsx`) instead of stacking extra press transforms in `apps/**`.**
+  Why: following the shared `@workspace/ui` primitive keeps tactile press feedback consistent across the product without double-scaling.
+  <!-- 2026-11-25: aligned with NarakUI Button active:not-aria-[haspopup]:scale-[0.97] and unslop-ui-design.md ~0.97 press feedback -->
 
 ## Interaction
 
-- **Allow at most one primary `<Button variant="default">` per page/view; demote competing actions to `outline`/`secondary` or `ghost`/`link`, and style destructive triggers by hierarchy rank (use `ghost`/`outline` on the trigger and reserve `destructive` emphasis for confirmation when not the primary action).**
+- **Allow at most one primary `<Button mode="primary">` per page/view; demote competing actions to `mode="secondary"` or `mode="ghost"`, and style destructive triggers by hierarchy rank (use `ghost`/`secondary` on the trigger and reserve `mode="destructive"` for confirmation when not the primary action).**
   Why: multiple filled primary buttons flatten hierarchy, and loud destructive buttons on primary screens invite accidental clicks.
   <!-- 2026-11-25: refactor-ui-design.md "one primary action per page, a couple of secondary, a few tertiary; a destructive action is not automatically loud"; "De-emphasize what competes instead of shouting louder" -->
 
@@ -108,12 +161,12 @@ Automated checks live in `packages/eslint-config/design-rules.js` and run via `p
   Why: every first-time user sees empty states, and missing or inconsistent interaction states make screens feel stitched together from different apps.
   <!-- 2026-11-25: refactor-ui-design.md "Does every content-dependent view have a designed empty state — and is supporting UI hidden rather than disabled?"; audit-design-system-consistency.md "Check whether interactive components have consistent: Default, Hover, Focus, Active, Disabled, Loading, Error, Success, Empty states" -->
 
-- **Always import shared primitives (`Button`, `Input`, `Card`, `Dialog`, `DropdownMenu`, `Tooltip`) from `@workspace/ui/components/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
+- **Always import shared primitives (`Button`, `Input`, `Card`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Badge`, `SegmentedTabs`, `EmptyState`, `SearchField`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
   Why: page-local duplicates cause divergent heights, padding, borders, and interaction states across the product.
   <!-- 2026-11-25: audit-design-system-consistency.md "Identify duplicated components... Identify pages that bypass shared components... Don't introduce a new UI library without approval"; refactor-ui-design.md "Never install a dependency, never migrate a styling approach" -->
 
 ## Copy
 
-- **Write short, specific UI copy: never use vague marketing filler ("Seamlessly", "Unlock", "Supercharge"), emojis in UI copy, decorative `01`/`02`/`03` numbered lists, subtitles that restate the heading, an icon next to every label, or redundant `label: value` prefixes where context already implies the label.**
+- **Write short, specific UI copy: never use vague marketing filler ("Seamlessly", "Unlock", "Supercharge"), emojis in UI copy, decorative `01`/`02`/`03` or `Step 1:` numbered lists, subtitles that restate the heading, an icon next to every label, or redundant `label: value` prefixes where context already implies the label.**
   Why: filler copy, repetitive subtitles, and decorative icons clutter operational screens without adding information.
   <!-- 2026-11-25: unslop-ui-design.md "Vague marketing copy in UI text ('Seamlessly', 'Unlock', 'Supercharge')", "no emojis in UI copy", "No numbered list styling", "Subtitles that restate the heading... An icon next to every label"; refactor-ui-design.md "label: value pairs that could be dropped, merged, or demoted?" -->

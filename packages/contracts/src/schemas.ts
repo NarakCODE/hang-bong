@@ -1,0 +1,243 @@
+import { z } from "zod"
+
+import { botUiConfigSchema } from "./bot-ui.js"
+import { paymentConfigSchema } from "./payment-config.js"
+import { uiConfigSchema } from "./ui-config.js"
+
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .min(2)
+  .max(48)
+
+export const registerBodySchema = z.object({
+  email: z.email().max(254),
+  password: z.string().min(10).max(200),
+  displayName: z.string().trim().min(1).max(80),
+})
+
+export const loginBodySchema = z.object({
+  email: z.email().max(254),
+  password: z.string().min(1).max(200),
+})
+
+export const mfaVerifyBodySchema = z.object({
+  challengeToken: z.string().min(20).max(4000),
+  code: z.string().regex(/^\d{6}$/),
+})
+
+export const mfaSetupBodySchema = z.object({
+  password: z.string().min(1).max(200).optional(),
+})
+
+export const mfaConfirmBodySchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
+})
+
+export const googleOAuthStartBodySchema = z.object({
+  redirectUri: z.string().url().max(500).optional(),
+  nextPath: z.string().max(500).optional(),
+})
+
+export const googleOAuthCallbackBodySchema = z.object({
+  code: z.string().min(1).max(2000),
+  state: z.string().min(16).max(512),
+  redirectUri: z.string().url().max(500).optional(),
+})
+
+export const createStoreBodySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  slug: slugSchema,
+  location: z.string().trim().max(120).optional(),
+  currency: z.enum(["USD", "KHR"]),
+})
+
+export const patchStoreBodySchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  slug: slugSchema.optional(),
+  location: z.string().trim().max(120).nullable().optional(),
+  currency: z.enum(["USD", "KHR"]).optional(),
+  supportHandle: z.string().trim().max(64).nullable().optional(),
+})
+
+export const analyticsQuerySchema = z.object({
+  range: z.enum(["today", "7d", "30d"]).default("today"),
+})
+
+export const reviewKycBodySchema = z.object({
+  decision: z.enum(["approved", "rejected"]),
+  note: z.string().trim().max(500).optional(),
+})
+
+export const connectBotBodySchema = z.object({
+  botToken: z
+    .string()
+    .trim()
+    .regex(/^\d{6,16}:[A-Za-z0-9_-]{20,}$/),
+})
+
+export const patchBotUiBodySchema = botUiConfigSchema
+export const patchUiBodySchema = uiConfigSchema
+export const patchPaymentBodySchema = paymentConfigSchema
+
+export const fulfillmentTypeSchema = z.enum([
+  "physical",
+  "digital_key",
+  "service",
+])
+
+export const categoryBodySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  nameKm: z.string().trim().max(80).default(""),
+  sortOrder: z.number().int().min(0).max(10_000).default(0),
+  active: z.boolean().default(true),
+})
+
+export const categoryPatchSchema = categoryBodySchema.partial()
+
+export const variantInputSchema = z.object({
+  id: z.uuid().optional(),
+  title: z.string().trim().min(1).max(80),
+  sku: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/),
+  priceMinor: z.number().int().nonnegative().max(100_000_000_000),
+  stockQty: z.number().int().nonnegative().max(1_000_000).default(0),
+  lowStockThreshold: z.number().int().nonnegative().max(1_000_000).default(0),
+})
+
+export const productBodySchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  nameKm: z.string().trim().max(120).default(""),
+  description: z.string().trim().max(4000).default(""),
+  categoryId: z.uuid().nullable().optional(),
+  fulfillmentType: fulfillmentTypeSchema,
+  active: z.boolean().default(true),
+  imageLabel: z.string().trim().max(80).default(""),
+  imageUrl: z.string().url().max(2000).nullable().optional(),
+  galleryUrls: z.array(z.string().url().max(2000)).max(10).optional(),
+  variants: z.array(variantInputSchema).min(1).max(30),
+})
+
+export const productPatchSchema = productBodySchema.partial().extend({
+  variants: z.array(variantInputSchema).min(1).max(30).optional(),
+})
+
+export const stockAdjustmentBodySchema = z.object({
+  variantId: z.uuid(),
+  delta: z
+    .number()
+    .int()
+    .min(-1_000_000)
+    .max(1_000_000)
+    .refine((value) => value !== 0, {
+      message: "Delta must be non-zero",
+    }),
+  reason: z.enum([
+    "restock",
+    "damaged",
+    "recount",
+    "return",
+    "order_deduction",
+    "correction",
+  ]),
+  note: z.string().trim().max(500).optional(),
+})
+
+export const digitalKeysBulkBodySchema = z.object({
+  keysText: z.string().min(1).max(500_000),
+})
+
+export const checkoutItemSchema = z.object({
+  variantId: z.uuid(),
+  qty: z.number().int().min(1).max(99),
+})
+
+export const createOrderBodySchema = z.object({
+  items: z.array(checkoutItemSchema).min(1).max(20),
+  paymentMethod: z.enum(["khqr_direct", "wallet"]),
+  phone: z.string().trim().max(32).optional(),
+  address: z.string().trim().max(300).optional(),
+  note: z.string().trim().max(500).optional(),
+})
+
+export const verifyPaymentBodySchema = z.object({
+  decision: z.enum(["approve", "reject"]),
+  reason: z.string().trim().max(300).optional(),
+})
+
+export const customerCheckPaymentBodySchema = z.object({}).strict()
+
+export const slipBodySchema = z.object({
+  imageBase64: z.string().min(32).max(8_000_000),
+  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+})
+
+export const fulfillBodySchema = z.object({
+  status: z.enum(["preparing", "shipped", "completed"]),
+})
+
+export const topupBodySchema = z.object({
+  amountMinor: z.number().int().positive().max(100_000_000_000),
+})
+
+export const invitationBodySchema = z.object({
+  email: z.email().max(254),
+  role: z.enum([
+    "owner",
+    "manager",
+    "cashier",
+    "fulfillment",
+    "catalog_editor",
+  ]),
+})
+
+export const memberPatchSchema = z.object({
+  role: z
+    .enum(["owner", "manager", "cashier", "fulfillment", "catalog_editor"])
+    .optional(),
+  receiveOrderAlerts: z.boolean().optional(),
+})
+
+export const suspendStoreBodySchema = z.object({
+  reason: z.string().trim().min(1).max(300),
+})
+
+export const entitlementPatchSchema = z.object({
+  plan: z.enum(["free", "starter", "growth", "pro"]),
+  maxProducts: z.number().int().min(1).max(100_000),
+  khqrTier: z.enum(["tier1", "tier2"]),
+  walletEnabled: z.boolean(),
+  overrides: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const adminStoreQuerySchema = z.object({
+  cursor: z.string().min(1).max(256).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  q: z.string().trim().max(80).optional(),
+  status: z.enum(["draft", "active", "suspended"]).optional(),
+})
+
+export const orderListQuerySchema = z.object({
+  cursor: z.string().min(1).max(256).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z
+    .enum([
+      "pending_payment",
+      "pending_qr",
+      "awaiting_verification",
+      "paid",
+      "preparing",
+      "shipped",
+      "completed",
+      "rejected",
+      "expired",
+      "cancelled",
+    ])
+    .optional(),
+})

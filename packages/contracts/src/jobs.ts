@@ -1,0 +1,35 @@
+import { z } from "zod"
+
+export const QUEUE_NAMES = {
+  telegramOutbound: "telegram-outbound",
+  reservationExpiry: "reservation-expiry",
+  khqrPoller: "khqr-poller",
+} as const
+
+const replyButtonSchema = z.object({
+  text: z.string().min(1).max(64),
+  callbackData: z.string().min(1).max(64),
+})
+
+export const telegramOutboundJobSchema = z.object({
+  groupKey: z.uuid(),
+  storeId: z.uuid(),
+  chatId: z.number().int(),
+  kind: z.enum(["text", "photo", "digital_keys"]),
+  text: z.string().max(4000).optional(),
+  orderId: z.uuid().optional(),
+  photoFileId: z.string().max(256).optional(),
+  photoUrl: z.string().url().max(2000).optional(),
+  photoBase64: z.string().max(8_000_000).optional(),
+  replyRows: z.array(z.array(replyButtonSchema).max(8)).max(8).optional(),
+})
+
+export type TelegramOutboundJob = z.infer<typeof telegramOutboundJobSchema>
+
+export const reservationSweepJobSchema = z.object({
+  limit: z.number().int().min(1).max(200).default(50),
+})
+
+export const khqrPollJobSchema = z.object({
+  limit: z.number().int().min(1).max(100).default(25),
+})

@@ -1,0 +1,351 @@
+import {
+  STORE_ROLES,
+  botUiConfigSchema,
+  fulfillmentTypeSchema,
+  paymentConfigSchema,
+  uiConfigSchema,
+} from "@hangbong/contracts"
+import { z } from "zod"
+
+export const pageMetaSchema = z.object({
+  hasMore: z.boolean(),
+  nextCursor: z.string().nullable(),
+})
+
+export type PageMeta = z.infer<typeof pageMetaSchema>
+
+export type Page<T> = {
+  data: T[]
+  meta: PageMeta
+}
+
+const entitlementSchema = z.object({
+  plan: z.enum(["free", "starter", "growth", "pro"]),
+  maxProducts: z.number().int(),
+  khqrTier: z.enum(["tier1", "tier2"]),
+  walletEnabled: z.boolean(),
+})
+
+export const storeRecordSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  slug: z.string(),
+  location: z.string().nullable(),
+  currency: z.enum(["USD", "KHR"]),
+  status: z.enum(["draft", "active", "suspended"]),
+  logoUrl: z.string().nullable(),
+  supportHandle: z.string().nullable(),
+  botId: z.string().nullable(),
+  botUsername: z.string().nullable(),
+  botConnected: z.boolean(),
+  webhookConfigured: z.boolean(),
+  botUiConfig: botUiConfigSchema,
+  uiConfig: uiConfigSchema,
+  paymentConfig: paymentConfigSchema,
+  entitlement: entitlementSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+export type StoreRecord = z.infer<typeof storeRecordSchema>
+
+export const adminStoreRecordSchema = storeRecordSchema.extend({
+  suspendedReason: z.string().nullable().optional(),
+  suspendedAt: z.string().nullable().optional(),
+  ownerName: z.string().optional(),
+  ownerEmail: z.string().optional(),
+  productCount: z.number().int().optional(),
+  staffCount: z.number().int().optional(),
+  orders24h: z.number().int().optional(),
+  gmv24hMinorUsd: z.number().int().optional(),
+})
+
+export type AdminStoreApiRecord = z.infer<typeof adminStoreRecordSchema>
+
+export const kycSubmissionSchema = z.object({
+  id: z.uuid(),
+  storeId: z.uuid(),
+  storeName: z.string(),
+  slug: z.string(),
+  ownerName: z.string(),
+  ownerEmail: z.string(),
+  businessType: z.string(),
+  registrationNo: z.string(),
+  bakongAccountId: z.string(),
+  bankName: z.string(),
+  submittedAt: z.string(),
+  status: z.enum(["pending", "approved", "rejected"]),
+  reviewedBy: z.string().nullable(),
+  reviewNote: z.string().nullable(),
+  documents: z.array(
+    z.object({
+      label: z.string(),
+      filename: z.string(),
+      uploadedAt: z.string(),
+    })
+  ),
+})
+
+export type KycSubmissionApiRecord = z.infer<typeof kycSubmissionSchema>
+
+export const stockAdjustmentLogSchema = z.object({
+  id: z.uuid(),
+  productId: z.uuid(),
+  variantId: z.uuid(),
+  productName: z.string(),
+  variantTitle: z.string(),
+  delta: z.number().int(),
+  resultingAvailable: z.number().int(),
+  reason: z.string(),
+  note: z.string().nullable(),
+  actorName: z.string(),
+  createdAt: z.string(),
+})
+
+export type StockAdjustmentLogApiRecord = z.infer<
+  typeof stockAdjustmentLogSchema
+>
+
+export const storeAnalyticsSchema = z.object({
+  range: z.enum(["today", "7d", "30d"]),
+  paidRevenueMinor: z.number().int(),
+  paidOrderCount: z.number().int(),
+  totalOrderCount: z.number().int(),
+  awaitingVerificationCount: z.number().int(),
+  conversionRate: z.number(),
+})
+
+export type StoreAnalyticsRecord = z.infer<typeof storeAnalyticsSchema>
+
+export const storeSyncSchema = storeRecordSchema.extend({
+  telegramSynced: z.boolean(),
+})
+
+export const botConnectionSchema = z.object({
+  botId: z.string(),
+  botUsername: z.string().nullable(),
+  webhookUrl: z.string(),
+  status: z.enum(["draft", "active", "suspended"]),
+})
+
+export const ownerLinkSchema = z.object({
+  url: z.string().url(),
+  expiresInSeconds: z.number().int(),
+})
+
+export const memberSchema = z.object({
+  id: z.uuid(),
+  userId: z.uuid(),
+  email: z.string(),
+  displayName: z.string(),
+  role: z.enum(STORE_ROLES),
+  telegramLinked: z.boolean(),
+  telegramUsername: z.string().nullable(),
+  receiveOrderAlerts: z.boolean(),
+  createdAt: z.string(),
+})
+
+export type MemberRecord = z.infer<typeof memberSchema>
+
+export const invitationSchema = z.object({
+  id: z.uuid(),
+  email: z.string(),
+  role: z.enum(STORE_ROLES),
+  expiresAt: z.string(),
+  acceptedAt: z.string().nullable(),
+  createdAt: z.string(),
+})
+
+export type InvitationRecord = z.infer<typeof invitationSchema>
+
+export const createdInvitationSchema = z.object({
+  id: z.uuid(),
+  email: z.string(),
+  role: z.enum(STORE_ROLES),
+  expiresAt: z.string(),
+  token: z.string().min(1),
+})
+
+export const acceptedInvitationSchema = z.object({
+  storeId: z.uuid(),
+  role: z.enum(STORE_ROLES),
+})
+
+export const categorySchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  nameKm: z.string(),
+  sortOrder: z.number().int(),
+  active: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+export type CategoryRecord = z.infer<typeof categorySchema>
+
+export const variantSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  sku: z.string(),
+  priceMinor: z.number().int(),
+  currency: z.enum(["USD", "KHR"]),
+  stockQty: z.number().int(),
+  reservedQty: z.number().int(),
+  availableQty: z.number().int(),
+  lowStockThreshold: z.number().int(),
+})
+
+export const productSchema = z.object({
+  id: z.uuid(),
+  categoryId: z.uuid().nullable(),
+  name: z.string(),
+  nameKm: z.string(),
+  description: z.string(),
+  fulfillmentType: fulfillmentTypeSchema,
+  active: z.boolean(),
+  imageLabel: z.string(),
+  imageUrl: z.string().nullable(),
+  galleryUrls: z.array(z.string()).optional().default([]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  variants: z.array(variantSchema),
+})
+
+export type ProductRecord = z.infer<typeof productSchema>
+
+export const deletedRecordSchema = z.union([
+  z.object({ id: z.uuid(), deleted: z.literal(true) }),
+  z.object({
+    id: z.uuid(),
+    deleted: z.literal(false),
+    active: z.boolean(),
+  }),
+])
+
+export const stockAdjustmentSchema = z.object({
+  variantId: z.uuid(),
+  stockQty: z.number().int(),
+  resultingAvailable: z.number().int(),
+  log: z.object({
+    id: z.uuid(),
+    variantId: z.uuid(),
+    productId: z.uuid(),
+    delta: z.number().int(),
+    resultingAvailable: z.number().int(),
+    reason: z.string(),
+    note: z.string().nullable(),
+    actorUserId: z.uuid().nullable(),
+    createdAt: z.string(),
+  }),
+})
+
+export const digitalKeyImportSchema = z.object({
+  inserted: z.number().int(),
+  stockQty: z.number().int(),
+})
+
+export const orderStatusSchema = z.enum([
+  "pending_payment",
+  "pending_qr",
+  "awaiting_verification",
+  "paid",
+  "preparing",
+  "shipped",
+  "completed",
+  "rejected",
+  "expired",
+  "cancelled",
+])
+
+export type OrderStatus = z.infer<typeof orderStatusSchema>
+
+export const orderSchema = z.object({
+  id: z.uuid(),
+  orderNumber: z.string(),
+  status: orderStatusSchema,
+  paymentMethod: z.enum(["khqr_direct", "wallet"]),
+  khqrTier: z.enum(["tier1", "tier2"]).nullable(),
+  currency: z.enum(["USD", "KHR"]),
+  subtotalMinor: z.number().int(),
+  deliveryFeeMinor: z.number().int(),
+  totalMinor: z.number().int(),
+  totalLabel: z.string(),
+  khqrString: z.string().nullable(),
+  khqrImageUrl: z.string().nullable(),
+  slipImageUrl: z.string().nullable(),
+  checkoutPhone: z.string().nullable(),
+  checkoutAddress: z.string().nullable(),
+  checkoutNote: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  paidAt: z.string().nullable(),
+  createdAt: z.string(),
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      productId: z.uuid(),
+      variantId: z.uuid(),
+      name: z.string(),
+      variantTitle: z.string(),
+      fulfillmentType: fulfillmentTypeSchema,
+      quantity: z.number().int(),
+      unitPriceMinor: z.number().int(),
+      lineTotalMinor: z.number().int(),
+    })
+  ),
+})
+
+export type OrderRecord = z.infer<typeof orderSchema>
+
+export const resendDeliverySchema = z.object({
+  id: z.uuid(),
+  queued: z.literal(true),
+})
+
+export const impersonationSchema = z.object({
+  id: z.uuid(),
+  storeId: z.uuid(),
+  mode: z.string(),
+  expiresAt: z.string(),
+  header: z.string(),
+})
+
+export const auditLogSchema = z.object({
+  id: z.uuid(),
+  actorUserId: z.uuid(),
+  action: z.string(),
+  targetType: z.string(),
+  targetId: z.string(),
+  storeId: z.uuid().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  requestId: z.string().nullable(),
+  createdAt: z.string(),
+})
+
+export type AuditLogRecord = z.infer<typeof auditLogSchema>
+
+export const mfaSetupSchema = z.object({
+  secret: z.string().min(1),
+  otpauthUrl: z.string().min(1),
+})
+
+export const accessUserSchema = z.object({
+  id: z.uuid(),
+  email: z.email(),
+  displayName: z.string().min(1),
+  platformRole: z.enum([
+    "user",
+    "platform_support",
+    "platform_admin",
+    "super_admin",
+  ]),
+  mfaEnabled: z.boolean(),
+})
+
+export type AccessUser = z.infer<typeof accessUserSchema>
+
+/** Server-only parse of a freshly issued session. Do not return this object. */
+export const issuedAccessSchema = z.object({
+  accessToken: z.string().min(20),
+  user: accessUserSchema,
+})

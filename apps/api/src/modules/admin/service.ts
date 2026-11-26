@@ -1,0 +1,694 @@
+import { randomBytes } from "node:crypto"
+import { Api, GrammyError } from "grammy"
+import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm"
+
+import { ERROR_CODES, type PaymentConfig } from "@hangbong/contracts"
+import {
+  adminImpersonationSessions,
+  getDb,
+  hashWebhookSecret,
+  kycSubmissions,
+  orders,
+  platformAuditLogs,
+  products,
+  storeEntitlements,
+  storeMembers,
+  stores,
+  users,
+  type Store,
+  type StoreEntitlement,
+} from "@hangbong/db"
+
+import { env } from "../../env.js"
+import { decodeCursor, encodeCursor, likeContains } from "../../lib/cursor.js"
+import { decryptSecret } from "../../lib/crypto.js"
+import { AppError } from "../../lib/errors.js"
+import { invalidateStoreAccess } from "../../middleware/rbac.js"
+import {
+  loadStore,
+  syncBotLogoFromTelegram,
+  toStoreDto,
+} from "../stores/service.js"
+
+const db = getDb()
+const PAID_ORDER_STATUSES = ["paid", "preparing", "shipped", "completed"] as const
+
+async function enrichAdminStores(
+  items: Array<{ store: Store; entitlement: StoreEntitlement }>
+) {
+  if (items.length === 0) return []
+  const storeIds = items.map((item) => item.store.id)
+  const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000)
+
+  const [productCounts, staffCounts, ownerRows, order24hRows] =
+    await Promise.all([
+      db
+        .select({
+          storeId: products.storeId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(products)
+        .where(inArray(products.storeId, storeIds))
+        .groupBy(products.storeId),
+      db
+        .select({
+          storeId: storeMembers.storeId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(storeMembers)
+        .where(inArray(storeMembers.storeId, storeIds))
+        .groupBy(storeMembers.storeId),
+      db
+        .select({
+          storeId: storeMembers.storeId,
+          displayName: users.displayName,
+          email: users.email,
+        })
+        .from(storeMembers)
+        .innerJoin(users, eq(users.id, storeMembers.userId))
+        .where(
+          and(
+            inArray(storeMembers.storeId, storeIds),
+            eq(storeMembers.role, "owner")
+          )
+        ),
+      db
+        .select({
+          storeId: orders.storeId,
+          currency: orders.currency,
+          totalMinor: orders.totalMinor,
+        })
+        .from(orders)
+        .where(
+          and(
+            inArray(orders.storeId, storeIds),
+            inArray(orders.status, [...PAID_ORDER_STATUSES]),
+            gte(orders.createdAt, since24h)
+          )
+        ),
+    ])
+
+  const productCountMap = new Map(
+    productCounts.map((row) => [row.storeId, row.count])
+  )
+  const staffCountMap = new Map(
+    staffCounts.map((row) => [row.storeId, row.count])
+  )
+  const ownerMap = new Map(ownerRows.map((row) => [row.storeId, row]))
+  const orders24hMap = new Map<string, { count: number; gmvMinorUsd: number }>()
+  for (const row of order24hRows) {
+    const current = orders24hMap.get(row.storeId) ?? {
+      count: 0,
+      gmvMinorUsd: 0,
+    }
+    const usdMinor =
+      row.currency === "KHR" ? Math.round(row.totalMinor / 40) : row.totalMinor
+    orders24hMap.set(row.storeId, {
+      count: current.count + 1,
+      gmvMinorUsd: current.gmvMinorUsd + usdMinor,
+    })
+  }
+
+  return Promise.all(
+    items.map(async ({ store, entitlement }) => {
+      const owner = ownerMap.get(store.id)
+      const stats = orders24hMap.get(store.id) ?? { count: 0, gmvMinorUsd: 0 }
+      return {
+        ...(await toStoreDto(store, entitlement)),
+        suspendedReason: store.suspendedReason,
+        suspendedAt: store.suspendedAt ? store.suspendedAt.toISOString() : null,
+        ownerName: owner?.displayName ?? store.paymentConfigJson.merchantName,
+        ownerEmail: owner?.email ?? "",
+        productCount: productCountMap.get(store.id) ?? 0,
+        staffCount: staffCountMap.get(store.id) ?? 0,
+        orders24h: stats.count,
+        gmv24hMinorUsd: stats.gmvMinorUsd,
+      }
+    })
+  )
+}
+
+export async function listAdminStores(query: {
+  cursor?: string
+  limit: number
+  q?: string
+  status?: "draft" | "active" | "suspended"
+}) {
+  const cursor = query.cursor ? decodeCursor(query.cursor) : null
+  const pattern = query.q ? likeContains(query.q) : null
+  const rows = await db
+    .select({ store: stores, entitlement: storeEntitlements })
+    .from(stores)
+    .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
+    .where(
+      and(
+        query.status ? eq(stores.status, query.status) : undefined,
+        pattern
+          ? or(ilike(stores.name, pattern), ilike(stores.slug, pattern))
+          : undefined,
+        cursor
+          ? or(
+              lt(stores.createdAt, cursor.createdAt),
+              and(
+                eq(stores.createdAt, cursor.createdAt),
+                lt(stores.id, cursor.id)
+              )
+            )
+          : undefined
+      )
+    )
+    .orderBy(desc(stores.createdAt), desc(stores.id))
+    .limit(query.limit + 1)
+  const page = rows.slice(0, query.limit)
+  const last = page.at(-1)
+  return {
+    data: await enrichAdminStores(page),
+    meta: {
+      hasMore: rows.length > query.limit,
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeCursor(last.store.createdAt, last.store.id)
+          : null,
+    },
+  }
+}
+
+export async function adminStore(storeId: string) {
+  const row = await loadStore(storeId)
+  const [enriched] = await enrichAdminStores([row])
+  return enriched ?? toStoreDto(row.store, row.entitlement)
+}
+
+export async function suspendStore(input: {
+  storeId: string
+  actorUserId: string
+  reason: string
+  requestId: string
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  let webhookDeleted = false
+  let telegramErrorCode: number | null = null
+  if (store.botTokenEncrypted) {
+    try {
+      const api = new Api(decryptSecret(store.botTokenEncrypted))
+      await api.deleteWebhook()
+      webhookDeleted = true
+    } catch (error) {
+      telegramErrorCode = error instanceof GrammyError ? error.error_code : 0
+    }
+  }
+  const now = new Date()
+  const [updated] = await db
+    .update(stores)
+    .set({
+      status: "suspended",
+      suspendedReason: input.reason,
+      suspendedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(stores.id, input.storeId))
+    .returning()
+  if (!updated)
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  await invalidateStoreAccess(input.storeId)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.suspend",
+    targetType: "store",
+    targetId: input.storeId,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: {
+      reason: input.reason,
+      previousStatus: store.status,
+      webhookDeleted,
+      telegramErrorCode,
+    },
+  })
+  return toStoreDto(updated, entitlement)
+}
+
+export async function reactivateStore(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  const now = new Date()
+  const [updated] = await db
+    .update(stores)
+    .set({
+      status: "active",
+      suspendedReason: null,
+      suspendedAt: null,
+      updatedAt: now,
+    })
+    .where(eq(stores.id, input.storeId))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  await invalidateStoreAccess(input.storeId)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.reactivate",
+    targetType: "store",
+    targetId: input.storeId,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: { previousStatus: store.status },
+  })
+  return toStoreDto(updated, entitlement)
+}
+
+export async function resyncStoreWebhook(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  if (!store.botTokenEncrypted) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Store has no connected Telegram bot"
+    )
+  }
+  const webhookSecret = randomBytes(32).toString("hex")
+  const webhookUrl = `${env.API_PUBLIC_URL}/webhooks/telegram/${store.id}`
+  const botToken = decryptSecret(store.botTokenEncrypted)
+  const api = new Api(botToken)
+  try {
+    await api.setWebhook(webhookUrl, {
+      secret_token: webhookSecret,
+      allowed_updates: ["message", "callback_query"],
+    })
+  } catch {
+    throw new AppError(
+      ERROR_CODES.TELEGRAM_API_ERROR,
+      502,
+      "Telegram webhook resync failed"
+    )
+  }
+  const botNumericId = store.botId ? Number(store.botId) : null
+  const syncedLogoUrl = await syncBotLogoFromTelegram(
+    store.id,
+    botNumericId !== null && Number.isSafeInteger(botNumericId)
+      ? botNumericId
+      : null,
+    botToken,
+    api
+  )
+  const [updated] = await db
+    .update(stores)
+    .set({
+      webhookSecretHash: hashWebhookSecret(webhookSecret),
+      ...(syncedLogoUrl ? { logoUrl: syncedLogoUrl } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(stores.id, input.storeId))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  await invalidateStoreAccess(input.storeId)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.webhook_resync",
+    targetType: "store",
+    targetId: input.storeId,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: {
+      botUsername: store.botUsername,
+      webhookUrl,
+      logoSynced: Boolean(syncedLogoUrl),
+    },
+  })
+  return toStoreDto(updated, entitlement)
+}
+
+export async function syncAdminStoreBotLogo(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  if (!store.botTokenEncrypted) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Store has no connected Telegram bot"
+    )
+  }
+  const botToken = decryptSecret(store.botTokenEncrypted)
+  const api = new Api(botToken)
+  let me
+  try {
+    me = await api.getMe()
+  } catch {
+    throw new AppError(
+      ERROR_CODES.TELEGRAM_API_ERROR,
+      502,
+      "Telegram rejected the saved bot token"
+    )
+  }
+  const syncedLogoUrl = await syncBotLogoFromTelegram(
+    store.id,
+    me.id,
+    botToken,
+    api
+  )
+  if (!syncedLogoUrl) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "This Telegram bot has no profile photo set in BotFather"
+    )
+  }
+  const [updated] = await db
+    .update(stores)
+    .set({
+      botId: String(me.id),
+      botUsername: me.username ?? store.botUsername,
+      logoUrl: syncedLogoUrl,
+      updatedAt: new Date(),
+    })
+    .where(eq(stores.id, input.storeId))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  await invalidateStoreAccess(input.storeId)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.logo_sync",
+    targetType: "store",
+    targetId: input.storeId,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: {
+      botUsername: updated.botUsername,
+      logoSynced: true,
+    },
+  })
+  return toStoreDto(updated, entitlement)
+}
+
+export async function listKycSubmissions() {
+  const rows = await db
+    .select({
+      submission: kycSubmissions,
+      storeName: stores.name,
+      slug: stores.slug,
+      reviewerEmail: users.email,
+    })
+    .from(kycSubmissions)
+    .innerJoin(stores, eq(stores.id, kycSubmissions.storeId))
+    .leftJoin(users, eq(users.id, kycSubmissions.reviewedByUserId))
+    .orderBy(desc(kycSubmissions.submittedAt))
+    .limit(100)
+
+  if (rows.length === 0) return []
+  const storeIds = [...new Set(rows.map((r) => r.submission.storeId))]
+  const owners = await db
+    .select({
+      storeId: storeMembers.storeId,
+      displayName: users.displayName,
+      email: users.email,
+    })
+    .from(storeMembers)
+    .innerJoin(users, eq(users.id, storeMembers.userId))
+    .where(
+      and(
+        inArray(storeMembers.storeId, storeIds),
+        eq(storeMembers.role, "owner")
+      )
+    )
+  const ownerMap = new Map(owners.map((row) => [row.storeId, row]))
+
+  return rows.map((row) => {
+    const owner = ownerMap.get(row.submission.storeId)
+    return {
+      id: row.submission.id,
+      storeId: row.submission.storeId,
+      storeName: row.storeName,
+      slug: row.slug,
+      ownerName: owner?.displayName ?? row.storeName,
+      ownerEmail: owner?.email ?? "",
+      businessType: row.submission.businessType,
+      registrationNo: row.submission.registrationNo,
+      bakongAccountId: row.submission.bakongAccountId,
+      bankName: row.submission.bankName,
+      submittedAt: row.submission.submittedAt.toISOString(),
+      status: row.submission.status,
+      reviewedBy: row.reviewerEmail ?? null,
+      reviewNote: row.submission.reviewNote ?? null,
+      documents: row.submission.documentsJson,
+    }
+  })
+}
+
+export async function reviewKycSubmission(input: {
+  submissionId: string
+  actorUserId: string
+  decision: "approved" | "rejected"
+  note?: string
+  requestId: string
+}) {
+  const [existing] = await db
+    .select()
+    .from(kycSubmissions)
+    .where(eq(kycSubmissions.id, input.submissionId))
+    .limit(1)
+  if (!existing) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "KYC submission not found")
+  }
+  const now = new Date()
+  const [updated] = await db
+    .update(kycSubmissions)
+    .set({
+      status: input.decision,
+      reviewedByUserId: input.actorUserId,
+      reviewNote: input.note ?? null,
+      reviewedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(kycSubmissions.id, input.submissionId))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "KYC submission not found")
+  }
+  if (input.decision === "approved") {
+    const { store } = await loadStore(existing.storeId)
+    await db
+      .update(storeEntitlements)
+      .set({
+        khqrTier: "tier2",
+        updatedByUserId: input.actorUserId,
+        updatedAt: now,
+      })
+      .where(eq(storeEntitlements.storeId, existing.storeId))
+    await db
+      .update(stores)
+      .set({
+        paymentConfigJson: nextPaymentConfig(store.paymentConfigJson, "tier2"),
+        updatedAt: now,
+      })
+      .where(eq(stores.id, existing.storeId))
+  }
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: input.decision === "approved" ? "kyc.approved" : "kyc.rejected",
+    targetType: "kyc_submission",
+    targetId: existing.id,
+    storeId: existing.storeId,
+    requestId: input.requestId,
+    metadata: {
+      bankName: existing.bankName,
+      note: input.note ?? null,
+    },
+  })
+  const all = await listKycSubmissions()
+  return all.find((item) => item.id === updated.id) ?? null
+}
+
+export async function overrideEntitlement(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+  plan: "free" | "starter" | "growth" | "pro"
+  maxProducts: number
+  khqrTier: "tier1" | "tier2"
+  walletEnabled: boolean
+  overrides?: Record<string, unknown>
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  const paymentConfig = nextPaymentConfig(
+    store.paymentConfigJson,
+    input.khqrTier
+  )
+  const now = new Date()
+  const [updatedEntitlement] = await db
+    .update(storeEntitlements)
+    .set({
+      plan: input.plan,
+      maxProducts: input.maxProducts,
+      khqrTier: input.khqrTier,
+      walletEnabled: input.walletEnabled,
+      overridesJson: input.overrides ?? entitlement.overridesJson,
+      updatedByUserId: input.actorUserId,
+      updatedAt: now,
+    })
+    .where(eq(storeEntitlements.storeId, input.storeId))
+    .returning()
+  const [updatedStore] = await db
+    .update(stores)
+    .set({ paymentConfigJson: paymentConfig, updatedAt: now })
+    .where(eq(stores.id, input.storeId))
+    .returning()
+  if (!updatedEntitlement || !updatedStore) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.entitlement",
+    targetType: "store_entitlement",
+    targetId: updatedEntitlement.id,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: {
+      plan: input.plan,
+      maxProducts: input.maxProducts,
+      khqrTier: input.khqrTier,
+      walletEnabled: input.walletEnabled,
+    },
+  })
+  return toStoreDto(updatedStore, updatedEntitlement)
+}
+
+export async function createImpersonation(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+}) {
+  await loadStore(input.storeId)
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
+  const [session] = await db
+    .insert(adminImpersonationSessions)
+    .values({
+      adminUserId: input.actorUserId,
+      storeId: input.storeId,
+      mode: "read_only",
+      expiresAt,
+    })
+    .returning()
+  if (!session) {
+    throw new AppError(
+      ERROR_CODES.INTERNAL,
+      500,
+      "Impersonation session was not created"
+    )
+  }
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.impersonate",
+    targetType: "admin_impersonation_session",
+    targetId: session.id,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: { mode: "read_only", expiresAt: expiresAt.toISOString() },
+  })
+  return {
+    id: session.id,
+    storeId: session.storeId,
+    mode: session.mode,
+    expiresAt: session.expiresAt.toISOString(),
+    header: "X-Impersonation-Session",
+  }
+}
+
+export async function listAuditLogs(query: {
+  cursor?: string
+  limit: number
+  storeId?: string
+}) {
+  const cursor = query.cursor ? decodeCursor(query.cursor) : null
+  const rows = await db
+    .select()
+    .from(platformAuditLogs)
+    .where(
+      and(
+        query.storeId
+          ? eq(platformAuditLogs.storeId, query.storeId)
+          : undefined,
+        cursor
+          ? or(
+              lt(platformAuditLogs.createdAt, cursor.createdAt),
+              and(
+                eq(platformAuditLogs.createdAt, cursor.createdAt),
+                lt(platformAuditLogs.id, cursor.id)
+              )
+            )
+          : undefined
+      )
+    )
+    .orderBy(desc(platformAuditLogs.createdAt), desc(platformAuditLogs.id))
+    .limit(query.limit + 1)
+  const page = rows.slice(0, query.limit)
+  const last = page.at(-1)
+  return {
+    data: page.map((row) => ({
+      id: row.id,
+      actorUserId: row.actorUserId,
+      action: row.action,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      storeId: row.storeId,
+      metadata: row.metadata,
+      requestId: row.requestId,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    meta: {
+      hasMore: rows.length > query.limit,
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeCursor(last.createdAt, last.id)
+          : null,
+    },
+  }
+}
+
+function nextPaymentConfig(
+  current: PaymentConfig,
+  khqrTier: "tier1" | "tier2"
+): PaymentConfig {
+  if (khqrTier === "tier2") {
+    return { ...current, tier: "tier2", mode: "dynamic_qr_api" }
+  }
+  return {
+    ...current,
+    tier: "tier1",
+    mode: current.mode === "dynamic_qr_api" ? "emvco_khqr" : current.mode,
+  }
+}
+
+async function writeAudit(input: {
+  actorUserId: string
+  action: string
+  targetType: string
+  targetId: string
+  storeId: string
+  requestId: string
+  metadata: Record<string, unknown>
+}) {
+  await db.insert(platformAuditLogs).values({
+    actorUserId: input.actorUserId,
+    action: input.action,
+    targetType: input.targetType,
+    targetId: input.targetId,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: input.metadata,
+  })
+}

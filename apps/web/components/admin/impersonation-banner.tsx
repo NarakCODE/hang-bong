@@ -1,0 +1,70 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { EyeIcon } from "lucide-react"
+
+import { Button } from "@workspace/ui/components/ui/button"
+import { useAdmin } from "@/components/admin/admin-provider"
+import { StoreLogo } from "@/components/brand/store-logo"
+
+function formatRemaining(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+}
+
+/** Persistent amber support banner shown while an admin inspects a merchant store in read-only mode. */
+export function ImpersonationBanner() {
+  const router = useRouter()
+  const { impersonation, exitImpersonation } = useAdmin()
+  const [nowMs, setNowMs] = React.useState(() => Date.now())
+
+  React.useEffect(() => {
+    if (!impersonation) return
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [impersonation])
+
+  if (!impersonation) return null
+
+  const remainingMs = Math.max(0, impersonation.expiresAtMs - nowMs)
+
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-border bg-amber-muted-fill px-4 py-2 text-amber-emphasis"
+    >
+      <div className="flex min-w-0 items-center gap-2 text-body-mini-medium">
+        <EyeIcon aria-hidden="true" className="size-4 shrink-0" />
+        <StoreLogo
+          src={impersonation.storeLogoUrl}
+          name={impersonation.storeName}
+          size="sm"
+        />
+        <span className="truncate">
+          Read-only support mode — viewing {impersonation.storeName}
+        </span>
+        <span className="hidden text-body-mini-regular tabular-nums sm:inline">
+          · {formatRemaining(remainingMs)} remaining
+        </span>
+      </div>
+
+      <Button
+        type="button"
+        mode="secondary"
+        secondarySurface="page"
+        size="micro"
+        onClick={() => {
+          exitImpersonation()
+          router.push("/admin/stores")
+        }}
+      >
+        Exit session
+      </Button>
+    </div>
+  )
+}

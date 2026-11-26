@@ -2,19 +2,14 @@
 
 import { useId, useState } from "react"
 import Image from "next/image"
-import {
-  CheckIcon,
-  LogOutIcon,
-  PlusIcon,
-  SettingsIcon,
-  StoreIcon,
-  UserPlusIcon,
-} from "lucide-react"
+import { CheckIcon, StoreIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { HangBongMark } from "@/components/brand/hangbong-logo"
+import { getStoreLogoUrl } from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 
 export interface StoreOption {
@@ -30,30 +25,35 @@ export const DEFAULT_STORES: StoreOption[] = [
     id: "phnom-penh-flagship",
     name: "HangBong Phnom Penh",
     location: "BKK1, Phnom Penh",
+    logoUrl: getStoreLogoUrl("hangbong-phnom-penh"),
     memberCount: 18,
   },
   {
     id: "toul-kork",
     name: "HangBong Toul Kork",
     location: "Toul Kork, Phnom Penh",
+    logoUrl: getStoreLogoUrl("hangbong-toul-kork"),
     memberCount: 12,
   },
   {
     id: "siem-reap",
     name: "HangBong Siem Reap",
     location: "Pub Street, Siem Reap",
+    logoUrl: getStoreLogoUrl("hangbong-siem-reap"),
     memberCount: 9,
   },
   {
     id: "sihanoukville",
     name: "HangBong Sihanoukville",
     location: "Preah Sihanouk",
+    logoUrl: getStoreLogoUrl("hangbong-sihanoukville"),
     memberCount: 7,
   },
   {
     id: "battambang",
     name: "HangBong Battambang",
     location: "Krong Battambang",
+    logoUrl: getStoreLogoUrl("hangbong-battambang"),
     memberCount: 6,
   },
 ]
@@ -65,16 +65,20 @@ interface StoreThumbProps {
 
 /** Store logo thumbnail framed with an inset ring, or a clean unboxed icon fallback. */
 function StoreThumb({ src, size = "sm" }: StoreThumbProps) {
-  if (src) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const resolved = toSafeMediaUrl(src)
+
+  if (resolved && failedSrc !== resolved) {
     const px = size === "md" ? 32 : 16
     return (
       <Image
-        src={src}
+        src={resolved}
         alt=""
         aria-hidden="true"
         width={px}
         height={px}
         unoptimized
+        onError={() => setFailedSrc(resolved)}
         className={cn(
           "shrink-0 object-cover ring-1 ring-inset ring-border",
           size === "md" ? "size-8 rounded-md" : "size-4 rounded-xs"
@@ -175,6 +179,7 @@ export function StoreSwitcher({
         <Combobox.Trigger
           id={triggerId}
           aria-label="Switch store"
+          mode="ghost"
           fullSizeAndButtonWithChevronToTheRight
           className="w-full"
           iconStart={<StoreThumb src={selectedStore?.logoUrl} size="sm" />}
@@ -189,7 +194,7 @@ export function StoreSwitcher({
         >
           {selectedStore ? (
             <>
-              <div className="flex flex-col gap-2.5 bg-bg-secondary/60 px-3 py-3">
+              <div className="flex flex-col gap-2.5 bg-bg-secondary px-3 py-3">
                 <div className="flex items-center gap-2.5">
                   <StoreThumb src={selectedStore.logoUrl} size="md" />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -210,12 +215,6 @@ export function StoreSwitcher({
                     size="small"
                     href={settingsHref}
                     className="w-full"
-                    iconStart={
-                      <SettingsIcon
-                        aria-hidden="true"
-                        className="size-3.5 text-text-secondary"
-                      />
-                    }
                     onClick={() => {
                       setOpen(false)
                       onSettingsClick?.(selectedStore)
@@ -229,12 +228,6 @@ export function StoreSwitcher({
                     size="small"
                     href={inviteHref}
                     className="w-full"
-                    iconStart={
-                      <UserPlusIcon
-                        aria-hidden="true"
-                        className="size-3.5 text-text-secondary"
-                      />
-                    }
                     onClick={() => {
                       setOpen(false)
                       onInviteClick?.(selectedStore)
@@ -275,7 +268,7 @@ export function StoreSwitcher({
                         isActive ? (
                           <CheckIcon
                             aria-hidden="true"
-                            className="size-3.5 shrink-0 text-brand-cobalt"
+                            className="size-3.5 shrink-0 text-blue-base"
                           />
                         ) : undefined
                       }
@@ -309,12 +302,6 @@ export function StoreSwitcher({
               {createStoreHref ? (
                 <Combobox.StandaloneLink
                   href={createStoreHref}
-                  start={
-                    <PlusIcon
-                      aria-hidden="true"
-                      className="size-3.5 text-text-secondary"
-                    />
-                  }
                   className="transition-none"
                   onClick={() => {
                     setOpen(false)
@@ -325,12 +312,6 @@ export function StoreSwitcher({
                 </Combobox.StandaloneLink>
               ) : (
                 <Combobox.StandaloneButton
-                  start={
-                    <PlusIcon
-                      aria-hidden="true"
-                      className="size-3.5 text-text-secondary"
-                    />
-                  }
                   className="transition-none"
                   onClick={() => {
                     setOpen(false)
@@ -344,12 +325,6 @@ export function StoreSwitcher({
             <Combobox.Separator alwaysRender />
             <div className="p-1">
               <Combobox.StandaloneButton
-                start={
-                  <LogOutIcon
-                    aria-hidden="true"
-                    className="size-3.5 text-text-secondary"
-                  />
-                }
                 className="transition-none"
                 onClick={() => {
                   setOpen(false)

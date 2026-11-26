@@ -3,7 +3,9 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  argon2: true
   esbuild: true
+  msgpackr-extract: true
   sharp: true
   unrs-resolver: true
   msw: false

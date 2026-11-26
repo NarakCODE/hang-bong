@@ -1,0 +1,236 @@
+"use server"
+
+import { uiConfigSchema } from "@hangbong/contracts"
+import { z } from "zod"
+
+import {
+  categorySchema,
+  orderSchema,
+  productSchema,
+  type OrderRecord,
+} from "@/lib/api/schemas"
+import { apiBaseUrl } from "@/lib/auth/dal"
+
+const storefrontStoreSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  slug: z.string(),
+  currency: z.enum(["USD", "KHR"]),
+  logoUrl: z.string().nullable(),
+  botUsername: z.string().nullable(),
+  supportHandle: z.string().nullable(),
+  uiConfig: uiConfigSchema,
+  walletEnabled: z.boolean(),
+  deliveryFeeMinor: z.number().int(),
+})
+
+const publicStorefrontSchema = z.object({
+  store: storefrontStoreSchema,
+  categories: z.array(categorySchema),
+  products: z.array(productSchema),
+})
+
+export type PublicStorefrontData = z.infer<typeof publicStorefrontSchema>
+
+type StorefrontResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; message: string }
+
+function extractError(payload: unknown, fallback: string): string {
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    payload.error &&
+    typeof payload.error === "object" &&
+    "message" in payload.error &&
+    typeof payload.error.message === "string"
+  ) {
+    return payload.error.message
+  }
+  return fallback
+}
+
+export async function loadPublicStorefront(
+  slug: string
+): Promise<StorefrontResult<PublicStorefrontData>> {
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}/api/v1/storefront/${encodeURIComponent(slug)}/catalog`,
+      {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      }
+    )
+    const payload = (await response.json().catch(() => null)) as unknown
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: extractError(payload, "This store is not available."),
+      }
+    }
+    const parsed = z
+      .object({ data: publicStorefrontSchema })
+      .safeParse(payload)
+    if (!parsed.success) {
+      return { ok: false, message: "Storefront data could not be loaded." }
+    }
+    return { ok: true, data: parsed.data.data }
+  } catch {
+    return { ok: false, message: "HangBong API is unavailable." }
+  }
+}
+
+async function tmaPost<T>(
+  path: string,
+  initData: string,
+  schema: z.ZodType<T>,
+  body?: unknown,
+  idempotent = false
+): Promise<StorefrontResult<T>> {
+  if (!initData.trim()) {
+    return {
+      ok: false,
+      message: "Open this shop from Telegram after sending /start to the bot.",
+    }
+  }
+  const headers = new Headers({
+    accept: "application/json",
+    authorization: `tma ${initData.trim()}`,
+  })
+  if (body !== undefined) headers.set("content-type", "application/json")
+  if (idempotent) headers.set("idempotency-key", crypto.randomUUID())
+
+  try {
+    const response = await fetch(`${apiBaseUrl()}${path}`, {
+      method: "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    })
+    const payload = (await response.json().catch(() => null)) as unknown
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: extractError(payload, "Request failed."),
+      }
+    }
+    const parsed = z.object({ data: schema }).safeParse(payload)
+    if (!parsed.success) {
+      return { ok: false, message: "Unexpected API response." }
+    }
+    return { ok: true, data: parsed.data.data }
+  } catch {
+    return { ok: false, message: "HangBong API is unavailable." }
+  }
+}
+
+export async function createStorefrontOrder(
+  slug: string,
+  initData: string,
+  input: {
+    items: Array<{ variantId: string; qty: number }>
+    paymentMethod: "khqr_direct" | "wallet"
+    phone?: string
+    address?: string
+    note?: string
+  }
+): Promise<StorefrontResult<OrderRecord>> {
+  return tmaPost(
+    `/api/v1/storefront/${encodeURIComponent(slug)}/orders`,
+    initData,
+    orderSchema,
+    input,
+    true
+  )
+}
+
+export async function checkStorefrontOrderPayment(
+  slug: string,
+  initData: string,
+  orderId: string
+): Promise<StorefrontResult<OrderRecord>> {
+  return tmaPost(
+    `/api/v1/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderId)}/check-payment`,
+    initData,
+    orderSchema
+  )
+}
+
+const walletSummarySchema = z.object({
+  id: z.uuid(),
+  currency: z.enum(["USD", "KHR"]),
+  balanceMinor: z.number().int(),
+  balanceLabel: z.string(),
+})
+
+const staticTopupSchema = z.object({
+  amountMinor: z.number().int(),
+  amountLabel: z.string(),
+  wallet: walletSummarySchema,
+})
+
+export type WalletSummary = z.infer<typeof walletSummarySchema>
+
+export async function getStorefrontWallet(
+  slug: string,
+  initData: string
+): Promise<StorefrontResult<WalletSummary>> {
+  if (!initData.trim()) {
+    return {
+      ok: false,
+      message: "Open this shop from Telegram after sending /start to the bot.",
+    }
+  }
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}/api/v1/storefront/${encodeURIComponent(slug)}/wallet`,
+      {
+        headers: {
+          accept: "application/json",
+          authorization: `tma ${initData.trim()}`,
+        },
+        cache: "no-store",
+      }
+    )
+    const payload = (await response.json().catch(() => null)) as unknown
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: extractError(payload, "Could not load wallet."),
+      }
+    }
+    const parsed = z.object({ data: walletSummarySchema }).safeParse(payload)
+    if (!parsed.success) {
+      return { ok: false, message: "Unexpected wallet response." }
+    }
+    return { ok: true, data: parsed.data.data }
+  } catch {
+    return { ok: false, message: "HangBong API is unavailable." }
+  }
+}
+
+export async function staticTopupStorefrontWallet(
+  slug: string,
+  initData: string,
+  amountMinor: number
+): Promise<StorefrontResult<z.infer<typeof staticTopupSchema>>> {
+  return tmaPost(
+    `/api/v1/storefront/${encodeURIComponent(slug)}/wallet/static-topup`,
+    initData,
+    staticTopupSchema,
+    { amountMinor }
+  )
+}
+
+export async function cancelStorefrontOrder(
+  slug: string,
+  initData: string,
+  orderId: string
+): Promise<StorefrontResult<OrderRecord>> {
+  return tmaPost(
+    `/api/v1/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderId)}/cancel`,
+    initData,
+    orderSchema
+  )
+}

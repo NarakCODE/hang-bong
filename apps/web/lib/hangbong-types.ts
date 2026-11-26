@@ -1,0 +1,278 @@
+export type Locale = "en" | "km"
+export type Currency = "USD" | "KHR"
+
+import {
+  hasStorePermission,
+  type StorePermission,
+  type StoreRole,
+} from "@hangbong/contracts"
+
+export { hasStorePermission, type StorePermission, type StoreRole }
+
+export const STORE_ROLE_META: Record<
+  StoreRole,
+  { label: string; summary: string }
+> = {
+  owner: {
+    label: "Owner",
+    summary:
+      "Full access to orders, catalog, team, bot token, KHQR payment settings, and billing.",
+  },
+  manager: {
+    label: "Manager",
+    summary:
+      "Manages orders, catalog, stock, builder, and staff below manager. Cannot edit bot or KHQR settings.",
+  },
+  cashier: {
+    label: "Cashier",
+    summary:
+      "Can view orders and approve KHQR slips. Cannot change bank QR or edit products.",
+  },
+  fulfillment: {
+    label: "Fulfillment",
+    summary:
+      "Views paid orders to pack and deliver, and can adjust stock quantities.",
+  },
+  catalog_editor: {
+    label: "Catalog editor",
+    summary:
+      "Can edit products, categories, and the storefront builder. Cannot view orders or payments.",
+  },
+}
+
+export type OrderStatus =
+  | "awaiting_verification"
+  | "pending_qr"
+  | "paid"
+  | "preparing"
+  | "shipped"
+  | "completed"
+  | "rejected"
+  | "expired"
+
+export interface OrderItem {
+  id: string
+  productId: string
+  variantId: string
+  name: string
+  variantTitle: string
+  quantity: number
+  unitPriceMinor: number
+}
+
+export interface OrderPaymentSlip {
+  bankName: string
+  reference: string
+  transferredAt: string
+  transferredMinor: number
+  senderAccount: string
+  verifiedBy?: string
+  verifiedAt?: string
+  rejectionReason?: string
+}
+
+export interface OrderRecord {
+  id: string
+  orderNumber: string
+  createdAt: string
+  status: OrderStatus
+  customerName: string
+  telegramHandle: string
+  phone: string
+  address: string
+  note?: string
+  items: OrderItem[]
+  subtotalMinor: number
+  deliveryFeeMinor: number
+  totalMinor: number
+  paymentMethod: "khqr_slip" | "khqr_dynamic" | "wallet"
+  paidAt?: string
+  slipImageUrl?: string | null
+  slip?: OrderPaymentSlip
+}
+
+export interface ProductVariant {
+  id: string
+  title: string
+  sku: string
+  priceMinor: number
+  onHand: number
+  reserved: number
+  lowStockThreshold: number
+}
+
+export interface ProductRecord {
+  id: string
+  name: string
+  nameKm: string
+  categoryId: string
+  description: string
+  active: boolean
+  imageLabel: string
+  imageUrl?: string | null
+  galleryUrls?: string[]
+  variants: ProductVariant[]
+}
+
+export interface CategoryRecord {
+  id: string
+  name: string
+  nameKm: string
+  active: boolean
+  order: number
+}
+
+export type StockAdjustmentReason =
+  "Restock" | "Damaged" | "Recount" | "Return" | "Order deduction"
+
+export interface StockHistoryEntry {
+  id: string
+  productId: string
+  variantId: string
+  productName: string
+  variantTitle: string
+  delta: number
+  resultingAvailable: number
+  reason: StockAdjustmentReason
+  note?: string
+  actor: string
+  createdAt: string
+}
+
+export type ProductLayoutMode = "grid_2col" | "list_compact" | "featured_cards"
+export type RadiusStyle = "sharp" | "rounded" | "pill"
+export type AccentPreset = "cobalt" | "green" | "orange" | "amber" | "purple"
+
+export interface StorefrontUiConfig {
+  displayName: string
+  tagline: string
+  announcement: string
+  showAnnouncement: boolean
+  accentPreset: AccentPreset
+  productLayout: ProductLayoutMode
+  radius: RadiusStyle
+  outOfStockBehavior: "show_badge" | "hide"
+  checkoutFields: {
+    phone: boolean
+    address: boolean
+    note: boolean
+  }
+}
+
+export interface StaffMember {
+  id: string
+  name: string
+  email: string
+  role: StoreRole
+  telegramHandle?: string
+  telegramLinked: boolean
+  receiveOrderAlerts: boolean
+}
+
+export type PaymentMode = "static_qr" | "emvco_khqr" | "dynamic_khqr_pro"
+
+export type OnboardingStepId = "account" | "basics" | "bot" | "khqr"
+
+export interface OwnerProfile {
+  name: string
+  contact: string
+  telegramLinked: boolean
+  telegramHandle?: string
+  receiveOrderAlerts: boolean
+}
+
+export interface CreateStoreOnboardingInput {
+  ownerName?: string
+  ownerContact?: string
+  storeName: string
+  slug: string
+  location: string
+  currency: Currency
+  botUsername?: string
+  botConnected: boolean
+  ownerTelegramLinked: boolean
+  ownerTelegramHandle?: string
+  receiveOrderAlerts: boolean
+  paymentMode: PaymentMode
+  bakongAccountId: string
+}
+
+export interface StoreWorkspace {
+  id: string
+  name: string
+  slug: string
+  location: string
+  logoUrl: string
+  currency: Currency
+  plan: "Free" | "Starter" | "Growth" | "Pro"
+  maxProducts: number
+  botUsername: string
+  botConnected: boolean
+  webhookHealthy: boolean
+  supportHandle: string
+  paymentMode: PaymentMode
+  bakongAccountId: string
+  kycStatus: "verified" | "pending" | "unsubmitted"
+  onboarding: {
+    basicsDone: boolean
+    botDone: boolean
+    khqrDone: boolean
+    dismissed: boolean
+  }
+  uiConfig: StorefrontUiConfig
+}
+
+export function getStoreLogoUrl(seed: string): string {
+  return `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(seed)}`
+}
+
+/** KHR conversion rate used for client preview formatting (4,000 KHR = $1.00). */
+export const USD_TO_KHR_RATE = 4000
+
+/** Formats USD minor cents into USD ($4.50) or KHR (18,000៛) per Section 1.3. */
+export function formatMoney(
+  amountMinorUsd: number,
+  currency: Currency
+): string {
+  if (currency === "KHR") {
+    const riels = Math.round((amountMinorUsd / 100) * USD_TO_KHR_RATE)
+    return `${riels.toLocaleString("en-US")}៛`
+  }
+  const dollars = amountMinorUsd / 100
+  return `$${dollars.toFixed(2)}`
+}
+
+export const NAV_LABELS: Record<
+  Locale,
+  {
+    overview: string
+    orders: string
+    products: string
+    categories: string
+    builder: string
+    team: string
+    settings: string
+    more: string
+  }
+> = {
+  en: {
+    overview: "Overview",
+    orders: "Orders",
+    products: "Products",
+    categories: "Categories",
+    builder: "Telegram chat shop",
+    team: "Team",
+    settings: "Settings",
+    more: "More",
+  },
+  km: {
+    overview: "ទិដ្ឋភាពទូទៅ",
+    orders: "ការបញ្ជាទិញ",
+    products: "ផលិតផល",
+    categories: "ប្រភេទទំនិញ",
+    builder: "ហាងជជែក Telegram",
+    team: "ក្រុមការងារ",
+    settings: "ការកំណត់",
+    more: "បន្ថែម",
+  },
+}
