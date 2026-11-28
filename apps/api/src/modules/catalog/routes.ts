@@ -31,6 +31,7 @@ import {
   listCategories,
   listProducts,
   listStockAdjustments,
+  publishProductToChannel,
   updateCategory,
   updateProduct,
 } from "./service.js"
@@ -191,6 +192,24 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
     },
     async (request) => ({
       data: await deleteProduct(
+        request.params.storeId,
+        request.params.productId
+      ),
+    })
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/products/:productId/post-to-channel",
+    {
+      preHandler: edit,
+      schema: {
+        params: idParams
+          .required({ productId: true })
+          .pick({ storeId: true, productId: true }),
+      },
+    },
+    async (request) => ({
+      data: await publishProductToChannel(
         request.params.storeId,
         request.params.productId
       ),

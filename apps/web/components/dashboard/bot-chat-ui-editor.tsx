@@ -370,21 +370,21 @@ function BotChatUiEditorInner() {
                       Catalog items per message
                     </span>
                     <span className="text-body-mini-regular text-text-secondary">
-                      Number of products shown per chat page (1 to 8)
+                      Number of products shown per chat page (1 to 20)
                     </span>
                   </div>
                   <div className="w-24 shrink-0">
                     <Input
                       type="number"
                       min={1}
-                      max={8}
+                      max={20}
                       value={String(draft.catalogPageSize)}
                       onChange={(event) => {
                         const parsed = Number.parseInt(event.target.value, 10)
                         if (Number.isNaN(parsed)) return
                         setDraft((prev) => ({
                           ...prev,
-                          catalogPageSize: Math.max(1, Math.min(8, parsed)),
+                          catalogPageSize: Math.max(1, Math.min(20, parsed)),
                         }))
                       }}
                     />

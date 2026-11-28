@@ -17,6 +17,10 @@ import {
 } from "@hangbong/db"
 
 import { decodeCursor, encodeCursor } from "../../lib/cursor.js"
+import {
+  enqueueChannelProductSync,
+  postProductToChannel,
+} from "../../bot/channel.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { loadStore } from "../stores/service.js"
 
@@ -173,6 +177,7 @@ export async function createProduct(
     imageLabel: string
     imageUrl?: string | null
     galleryUrls?: string[]
+    postToChannel?: boolean
     variants: VariantInput[]
   }
 ) {
@@ -189,8 +194,9 @@ export async function createProduct(
     )
   }
   if (input.categoryId) await requireCategory(storeId, input.categoryId)
+  let createdProduct
   try {
-    return await db.transaction(async (tx) => {
+    createdProduct = await db.transaction(async (tx) => {
       const [product] = await tx
         .insert(products)
         .values({
@@ -238,6 +244,26 @@ export async function createProduct(
     }
     throw error
   }
+  if (input.postToChannel && input.active) {
+    try {
+      const posted = await postProductToChannel(storeId, createdProduct.id)
+      return {
+        ...createdProduct,
+        telegramChannelMessageId: posted.channelMessageId,
+        telegramChannelPostedAt: posted.channelPostedAt,
+        channelPostError: null as string | null,
+      }
+    } catch (error) {
+      return {
+        ...createdProduct,
+        channelPostError:
+          error instanceof AppError
+            ? error.message
+            : "Product saved, but posting to Telegram channel failed",
+      }
+    }
+  }
+  return { ...createdProduct, channelPostError: null as string | null }
 }
 
 export async function updateProduct(
@@ -252,79 +278,139 @@ export async function updateProduct(
     imageLabel: string
     imageUrl: string | null
     galleryUrls: string[]
+    postToChannel: boolean
     variants: VariantInput[]
   }>
 ) {
   const { store } = await loadStore(storeId)
   const existing = await requireProduct(storeId, productId)
   if (patch.categoryId) await requireCategory(storeId, patch.categoryId)
-  return db.transaction(async (tx) => {
-    const [product] = await tx
-      .update(products)
-      .set({
-        name: patch.name ?? existing.name,
-        nameKm: patch.nameKm ?? existing.nameKm,
-        description: patch.description ?? existing.description,
-        categoryId:
-          patch.categoryId === undefined
-            ? existing.categoryId
-            : patch.categoryId,
-        active: patch.active ?? existing.active,
-        imageLabel: patch.imageLabel ?? existing.imageLabel,
-        imageUrl:
-          patch.imageUrl === undefined ? existing.imageUrl : patch.imageUrl,
-        galleryUrlsJson:
-          patch.galleryUrls === undefined
-            ? existing.galleryUrlsJson
-            : patch.galleryUrls,
-        updatedAt: new Date(),
-      })
-      .where(eq(products.id, existing.id))
-      .returning()
-    if (!product)
-      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
-    if (patch.variants) {
-      for (const variant of patch.variants) {
-        if (variant.id) {
-          await tx
-            .update(productVariants)
-            .set({
+  let updated
+  try {
+    updated = await db.transaction(async (tx) => {
+      const [product] = await tx
+        .update(products)
+        .set({
+          name: patch.name ?? existing.name,
+          nameKm: patch.nameKm ?? existing.nameKm,
+          description: patch.description ?? existing.description,
+          categoryId:
+            patch.categoryId === undefined
+              ? existing.categoryId
+              : patch.categoryId,
+          active: patch.active ?? existing.active,
+          imageLabel: patch.imageLabel ?? existing.imageLabel,
+          imageUrl:
+            patch.imageUrl === undefined ? existing.imageUrl : patch.imageUrl,
+          galleryUrlsJson:
+            patch.galleryUrls === undefined
+              ? existing.galleryUrlsJson
+              : patch.galleryUrls,
+          updatedAt: new Date(),
+        })
+        .where(eq(products.id, existing.id))
+        .returning()
+      if (!product)
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
+      if (patch.variants) {
+        const currentVariants = await tx
+          .select({ id: productVariants.id })
+          .from(productVariants)
+          .where(eq(productVariants.productId, product.id))
+        const keptIds = new Set(
+          patch.variants
+            .map((variant) => variant.id)
+            .filter((id): id is string => Boolean(id))
+        )
+        for (const row of currentVariants) {
+          if (!keptIds.has(row.id)) {
+            await tx
+              .delete(productVariants)
+              .where(
+                and(
+                  eq(productVariants.id, row.id),
+                  eq(productVariants.productId, product.id)
+                )
+              )
+          }
+        }
+        for (const variant of patch.variants) {
+          if (variant.id) {
+            await tx
+              .update(productVariants)
+              .set({
+                title: variant.title,
+                sku: variant.sku,
+                priceMinor: variant.priceMinor,
+                lowStockThreshold: variant.lowStockThreshold ?? 0,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(productVariants.id, variant.id),
+                  eq(productVariants.productId, product.id)
+                )
+              )
+          } else {
+            await tx.insert(productVariants).values({
+              storeId,
+              productId: product.id,
               title: variant.title,
               sku: variant.sku,
               priceMinor: variant.priceMinor,
+              currency: store.currency,
+              stockQty:
+                existing.fulfillmentType === "digital_key"
+                  ? 0
+                  : (variant.stockQty ?? 0),
+              reservedQty: 0,
               lowStockThreshold: variant.lowStockThreshold ?? 0,
-              updatedAt: new Date(),
             })
-            .where(
-              and(
-                eq(productVariants.id, variant.id),
-                eq(productVariants.productId, product.id)
-              )
-            )
-        } else {
-          await tx.insert(productVariants).values({
-            storeId,
-            productId: product.id,
-            title: variant.title,
-            sku: variant.sku,
-            priceMinor: variant.priceMinor,
-            currency: store.currency,
-            stockQty:
-              existing.fulfillmentType === "digital_key"
-                ? 0
-                : (variant.stockQty ?? 0),
-            reservedQty: 0,
-            lowStockThreshold: variant.lowStockThreshold ?? 0,
-          })
+          }
         }
       }
+      const variants = await tx
+        .select()
+        .from(productVariants)
+        .where(eq(productVariants.productId, product.id))
+      return toProduct(product, variants)
+    })
+  } catch (error) {
+    if (pgErrorCode(error) === "23505") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "SKU already exists in this store"
+      )
     }
-    const variants = await tx
-      .select()
-      .from(productVariants)
-      .where(eq(productVariants.productId, product.id))
-    return toProduct(product, variants)
-  })
+    if (pgErrorCode(error) === "23503") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Cannot remove a variant that already has orders or stock logs"
+      )
+    }
+    throw error
+  }
+  if (existing.telegramChannelMessageId !== null) {
+    await enqueueChannelProductSync(storeId, updated.id)
+  } else if (patch.postToChannel && updated.active) {
+    const posted = await postProductToChannel(storeId, updated.id)
+    return {
+      ...updated,
+      telegramChannelMessageId: posted.channelMessageId,
+      telegramChannelPostedAt: posted.channelPostedAt,
+    }
+  }
+  return updated
+}
+
+export async function publishProductToChannel(
+  storeId: string,
+  productId: string
+) {
+  await postProductToChannel(storeId, productId)
+  return getProduct(storeId, productId)
 }
 
 export async function deleteProduct(storeId: string, productId: string) {
@@ -339,6 +425,9 @@ export async function deleteProduct(storeId: string, productId: string) {
         .set({ active: false, updatedAt: new Date() })
         .where(eq(products.id, existing.id))
         .returning()
+      if (existing.telegramChannelMessageId !== null) {
+        await enqueueChannelProductSync(storeId, existing.id)
+      }
       return { id: existing.id, deleted: false, active: row?.active ?? false }
     }
     throw error
@@ -386,9 +475,23 @@ export async function adjustStock(
   actorUserId: string,
   input: { variantId: string; delta: number; reason: string; note?: string }
 ) {
-  return db.transaction((tx) =>
+  const result = await db.transaction((tx) =>
     adjustVariantStock(tx, { storeId, actorUserId, ...input })
   )
+  const [variant] = await db
+    .select({ productId: productVariants.productId })
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.id, input.variantId),
+        eq(productVariants.storeId, storeId)
+      )
+    )
+    .limit(1)
+  if (variant) {
+    await enqueueChannelProductSync(storeId, variant.productId)
+  }
+  return result
 }
 
 export async function importDigitalKeys(
@@ -425,6 +528,19 @@ export async function importDigitalKeys(
       encryptedPayloads: keys.map((key) => encryptSecret(key)),
     })
   )
+  const [variant] = await db
+    .select({ productId: productVariants.productId })
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.id, variantId),
+        eq(productVariants.storeId, storeId)
+      )
+    )
+    .limit(1)
+  if (variant) {
+    await enqueueChannelProductSync(storeId, variant.productId)
+  }
   return { inserted: result.inserted, stockQty: result.stockQty }
 }
 
@@ -503,6 +619,10 @@ function toProduct(product: Product, variants: ProductVariant[]) {
     imageLabel: product.imageLabel,
     imageUrl: product.imageUrl,
     galleryUrls: product.galleryUrlsJson ?? [],
+    telegramChannelMessageId: product.telegramChannelMessageId ?? null,
+    telegramChannelPostedAt: product.telegramChannelPostedAt
+      ? product.telegramChannelPostedAt.toISOString()
+      : null,
     createdAt: product.createdAt.toISOString(),
     updatedAt: product.updatedAt.toISOString(),
     variants: variants.map((variant) => ({

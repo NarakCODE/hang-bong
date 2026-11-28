@@ -11,6 +11,7 @@ import {
   listCategories,
   listProducts,
   listStockAdjustments,
+  postProductToChannel,
   updateCategory,
   updateProduct,
   uploadProductImage,
@@ -136,6 +137,12 @@ export function useUpdateProduct(storeId: string) {
 export function useDeleteProduct(storeId: string) {
   return useServerMutation((input: { productId: string } & CallFields) =>
     deleteProduct(storeId, input.productId, splitCall(input).call)
+  )
+}
+
+export function usePostProductToChannel(storeId: string) {
+  return useServerMutation((input: { productId: string } & CallFields) =>
+    postProductToChannel(storeId, input.productId, splitCall(input).call)
   )
 }
 

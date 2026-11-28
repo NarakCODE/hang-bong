@@ -10,6 +10,7 @@ import { ChevronLeft } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from '@workspace/ui/components/ui/button';
+import { useIsMobile } from '@workspace/ui/hooks/use-mobile';
 import { cn } from '@workspace/ui/lib/utils';
 
 export type DrawerPlacement = 'left' | 'right' | 'top' | 'bottom';
@@ -60,6 +61,8 @@ export interface DrawerOptions {
   content?: ReactNode;
   /** Side of the screen where the drawer appears. */
   placement?: DrawerPlacement;
+  /** Switches right/bottom drawers to a swipeable Vaul bottom sheet on mobile (< 768px). Defaults to `true`. */
+  mobileBottomDrawer?: boolean;
   /** Maximum width of the drawer in pixels. */
   width?: number;
   /** Header configuration. */
@@ -108,7 +111,7 @@ export interface DrawerStoreState {
 
 type StoreListener = () => void;
 
-const EXIT_ANIMATION_MS = 340;
+const EXIT_ANIMATION_MS = 500;
 const removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const listeners = new Set<StoreListener>();
 
@@ -269,6 +272,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
     isOpen,
     content,
     placement = 'right',
+    mobileBottomDrawer = true,
     width = 1100,
     header,
     hideHeader = false,
@@ -281,6 +285,12 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
     contentClassName,
     scrollAreaClassName,
   } = drawer;
+
+  const isMobile = useIsMobile();
+  const useMobileBottomSheet =
+    mobileBottomDrawer &&
+    isMobile &&
+    (placement === 'right' || placement === 'bottom');
 
   const handleRequestClose = () => {
     useDrawerStore.getState().closeDrawer(id);
@@ -301,6 +311,176 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
     Boolean(header?.showNavigation) &&
     typeof header?.currentIndex === 'number' &&
     typeof header?.totalItems === 'number';
+
+  const headerAndBody = (TitleComponent: typeof DialogPrimitive.Title | typeof DrawerPrimitive.Title) => (
+    <>
+      {hideHeader ? (
+        <TitleComponent className="sr-only">
+          {typeof header?.title === 'string' ? header.title : 'Drawer'}
+        </TitleComponent>
+      ) : header?.customRenderer ? (
+        <>
+          <TitleComponent className="sr-only">
+            {typeof header?.title === 'string' ? header.title : 'Drawer'}
+          </TitleComponent>
+          {header.customRenderer(renderContext)}
+        </>
+      ) : (
+        <div
+          data-slot="drawer-header"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-fill-quaternary px-5 py-4"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {header?.isBackButton ? (
+              <button
+                type="button"
+                data-vaul-no-drag
+                onClick={() =>
+                  header.onBack ? header.onBack() : handleRequestClose()
+                }
+                className="group inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 pl-1 text-left text-title-mini-medium text-text-primary transition-[background-color,transform] duration-150 ease-out hover:bg-control-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ChevronLeft
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-text-secondary transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5 motion-reduce:transition-none"
+                />
+                <TitleComponent className="truncate text-title-mini-medium text-text-primary">
+                  {header?.title ?? 'Drawer'}
+                </TitleComponent>
+              </button>
+            ) : (
+              <TitleComponent className="truncate text-title-mini-medium text-text-primary">
+                {header?.title ?? 'Drawer'}
+              </TitleComponent>
+            )}
+            {header?.headerEnd ? (
+              <div className="flex shrink-0 items-center">{header.headerEnd}</div>
+            ) : null}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5" data-vaul-no-drag>
+            {showNav ? (
+              <div className="flex items-center gap-1">
+                <span className="px-1.5 text-body-mini-regular text-text-secondary tabular-nums">
+                  {header?.labelPrefix ? `${header.labelPrefix} ` : ''}
+                  {(header?.currentIndex ?? 0) + 1} / {header?.totalItems}
+                </span>
+                <Button
+                  mode="ghost"
+                  size="small"
+                  iconStart="chevron-left"
+                  aria-label="Previous item"
+                  disabled={(header?.currentIndex ?? 0) <= 0}
+                  onClick={header?.onPrevious}
+                />
+                <Button
+                  mode="ghost"
+                  size="small"
+                  iconStart="chevron-right"
+                  aria-label="Next item"
+                  disabled={
+                    (header?.currentIndex ?? 0) >= (header?.totalItems ?? 1) - 1
+                  }
+                  onClick={header?.onNext}
+                />
+              </div>
+            ) : null}
+
+            {showCloseBtn ? (
+              <Button
+                mode="ghost"
+                size="small"
+                iconStart="x"
+                aria-label="Close drawer"
+                className="relative before:absolute before:-inset-2 before:content-[''] active:scale-[0.97]"
+                onClick={handleRequestClose}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      <div
+        data-slot="drawer-scroll-area"
+        className={cn(
+          'scrollbar-custom min-h-0 flex-1 overflow-y-auto overscroll-contain',
+          scrollAreaClassName,
+        )}
+      >
+        <div
+          data-slot="drawer-body"
+          className={cn('flex flex-col p-5', contentClassName)}
+        >
+          {content}
+        </div>
+      </div>
+
+      {footer?.customRenderer ? (
+        <div data-slot="drawer-footer" className="shrink-0">
+          {footer.customRenderer(renderContext)}
+        </div>
+      ) : null}
+    </>
+  );
+
+  if (useMobileBottomSheet) {
+    return (
+      <DrawerPrimitive.Root
+        direction="bottom"
+        open={isOpen}
+        modal={withOverlay}
+        dismissible={closeOnOutsideClick}
+        shouldScaleBackground={false}
+        repositionInputs={false}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) handleRequestClose();
+        }}
+      >
+        <DrawerPrimitive.Portal>
+          {withOverlay ? (
+            <DrawerPrimitive.Overlay
+              data-slot="drawer-overlay"
+              className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px]"
+            />
+          ) : null}
+
+          <DrawerPrimitive.Content
+            data-slot="drawer-content"
+            data-placement="bottom"
+            aria-describedby={undefined}
+            onCloseAutoFocus={onCloseAutoFocus}
+            onEscapeKeyDown={(event) => {
+              if (!closeOnEsc) {
+                event.preventDefault();
+              }
+            }}
+            onPointerDownOutside={(event) => {
+              if (!closeOnOutsideClick) {
+                event.preventDefault();
+              }
+            }}
+            onInteractOutside={(event) => {
+              if (!closeOnOutsideClick) {
+                event.preventDefault();
+              }
+            }}
+            className={cn(
+              'fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-border-gray bg-bg-primary pb-[env(safe-area-inset-bottom)] text-text-primary shadow-high outline-none',
+              className,
+            )}
+          >
+            <div
+              data-slot="drawer-handle"
+              className="flex shrink-0 touch-none cursor-grab items-center justify-center pt-2.5 pb-1 active:cursor-grabbing"
+            >
+              <div className="h-1.5 w-10 rounded-full bg-fill-tertiary" />
+            </div>
+            {headerAndBody(DrawerPrimitive.Title)}
+          </DrawerPrimitive.Content>
+        </DrawerPrimitive.Portal>
+      </DrawerPrimitive.Root>
+    );
+  }
 
   return (
     <DialogPrimitive.Root
@@ -346,110 +526,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
             className,
           )}
         >
-          {hideHeader ? (
-            <DialogPrimitive.Title className="sr-only">
-              {typeof header?.title === 'string' ? header.title : 'Drawer'}
-            </DialogPrimitive.Title>
-          ) : header?.customRenderer ? (
-            <>
-              <DialogPrimitive.Title className="sr-only">
-                {typeof header?.title === 'string' ? header.title : 'Drawer'}
-              </DialogPrimitive.Title>
-              {header.customRenderer(renderContext)}
-            </>
-          ) : (
-            <div
-              data-slot="drawer-header"
-              className="flex shrink-0 items-center justify-between gap-3 border-b border-fill-quaternary px-5 py-4"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                {header?.isBackButton ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      header.onBack ? header.onBack() : handleRequestClose()
-                    }
-                    className="group inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 pl-1 text-left text-title-mini-semibold text-text-primary transition-[background-color,transform] duration-150 ease-out hover:bg-control-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <ChevronLeft
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-text-secondary transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5 motion-reduce:transition-none"
-                    />
-                    <DialogPrimitive.Title className="truncate text-title-mini-semibold text-text-primary">
-                      {header?.title ?? 'Drawer'}
-                    </DialogPrimitive.Title>
-                  </button>
-                ) : (
-                  <DialogPrimitive.Title className="truncate text-title-mini-semibold text-text-primary">
-                    {header?.title ?? 'Drawer'}
-                  </DialogPrimitive.Title>
-                )}
-                {header?.headerEnd ? (
-                  <div className="flex shrink-0 items-center">{header.headerEnd}</div>
-                ) : null}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                {showNav ? (
-                  <div className="flex items-center gap-1">
-                    <span className="px-1.5 text-body-mini-regular text-text-secondary tabular-nums">
-                      {header?.labelPrefix ? `${header.labelPrefix} ` : ''}
-                      {(header?.currentIndex ?? 0) + 1} / {header?.totalItems}
-                    </span>
-                    <Button
-                      mode="ghost"
-                      size="small"
-                      iconStart="chevron-left"
-                      aria-label="Previous item"
-                      disabled={(header?.currentIndex ?? 0) <= 0}
-                      onClick={header?.onPrevious}
-                    />
-                    <Button
-                      mode="ghost"
-                      size="small"
-                      iconStart="chevron-right"
-                      aria-label="Next item"
-                      disabled={
-                        (header?.currentIndex ?? 0) >= (header?.totalItems ?? 1) - 1
-                      }
-                      onClick={header?.onNext}
-                    />
-                  </div>
-                ) : null}
-
-                {showCloseBtn ? (
-                  <Button
-                    mode="ghost"
-                    size="small"
-                    iconStart="x"
-                    aria-label="Close drawer"
-                    onClick={handleRequestClose}
-                  />
-                ) : null}
-              </div>
-            </div>
-          )}
-
-          <div
-            data-slot="drawer-scroll-area"
-            className={cn(
-              'scrollbar-custom min-h-0 flex-1 overflow-y-auto',
-              scrollAreaClassName,
-            )}
-          >
-            <div
-              data-slot="drawer-body"
-              className={cn('flex flex-col p-5', contentClassName)}
-            >
-              {content}
-            </div>
-          </div>
-
-          {footer?.customRenderer ? (
-            <div data-slot="drawer-footer" className="shrink-0">
-              {footer.customRenderer(renderContext)}
-            </div>
-          ) : null}
+          {headerAndBody(DialogPrimitive.Title)}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -518,11 +595,17 @@ function DrawerContent({
       <DrawerPrimitive.Content
         data-slot="drawer-content"
         className={cn(
-          'group/drawer-content fixed z-50 flex h-auto flex-col overflow-hidden rounded-[16px] bg-bg-primary text-body-small-regular text-text-primary shadow-high data-[vaul-drawer-direction=bottom]:inset-x-3 data-[vaul-drawer-direction=bottom]:bottom-3 data-[vaul-drawer-direction=left]:inset-y-3 data-[vaul-drawer-direction=left]:left-3 data-[vaul-drawer-direction=right]:inset-y-3 data-[vaul-drawer-direction=right]:right-3 data-[vaul-drawer-direction=top]:inset-x-3 data-[vaul-drawer-direction=top]:top-3',
+          'group/drawer-content fixed z-50 flex h-auto flex-col overflow-hidden bg-bg-primary text-body-small-regular text-text-primary shadow-high outline-none data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:rounded-t-2xl data-[vaul-drawer-direction=bottom]:border-t data-[vaul-drawer-direction=bottom]:border-border-gray data-[vaul-drawer-direction=bottom]:pb-[env(safe-area-inset-bottom)] data-[vaul-drawer-direction=left]:inset-y-3 data-[vaul-drawer-direction=left]:left-3 data-[vaul-drawer-direction=left]:rounded-[16px] data-[vaul-drawer-direction=right]:inset-y-3 data-[vaul-drawer-direction=right]:right-3 data-[vaul-drawer-direction=right]:rounded-[16px] data-[vaul-drawer-direction=top]:inset-x-3 data-[vaul-drawer-direction=top]:top-3 data-[vaul-drawer-direction=top]:rounded-[16px]',
           className,
         )}
         {...props}
       >
+        <div
+          data-slot="drawer-handle"
+          className="hidden shrink-0 touch-none cursor-grab items-center justify-center pt-2.5 pb-1 active:cursor-grabbing group-data-[vaul-drawer-direction=bottom]/drawer-content:flex"
+        >
+          <div className="h-1.5 w-10 rounded-full bg-fill-tertiary" />
+        </div>
         {children}
       </DrawerPrimitive.Content>
     </DrawerPortal>

@@ -5,6 +5,8 @@ import {
   customers,
   digitalStockItems,
   orderItems,
+  productVariants,
+  products,
   storeMembers,
   stores,
   type StoreMember,
@@ -82,4 +84,103 @@ export async function storeBotTokenCiphertext(
     .where(eq(stores.id, storeId))
     .limit(1)
   return row?.botTokenEncrypted ?? null
+}
+
+export async function orderProductIdsForChannelSync(
+  orderId: string
+): Promise<string[]> {
+  const rows = await getDb()
+    .selectDistinct({ productId: products.id })
+    .from(orderItems)
+    .innerJoin(products, eq(products.id, orderItems.productId))
+    .where(
+      and(
+        eq(orderItems.orderId, orderId),
+        isNotNull(products.telegramChannelMessageId),
+        isNotNull(products.telegramChannelChatId)
+      )
+    )
+  return rows.map((row) => row.productId)
+}
+
+export async function productChannelSyncSnapshot(
+  storeId: string,
+  productId: string
+) {
+  const db = getDb()
+  const [store] = await db
+    .select({
+      botUsername: stores.botUsername,
+      botTokenEncrypted: stores.botTokenEncrypted,
+    })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .limit(1)
+  if (!store?.botTokenEncrypted || !store.botUsername) return null
+
+  const [product] = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      nameKm: products.nameKm,
+      description: products.description,
+      active: products.active,
+      telegramChannelChatId: products.telegramChannelChatId,
+      telegramChannelMessageId: products.telegramChannelMessageId,
+      telegramChannelHasPhoto: products.telegramChannelHasPhoto,
+    })
+    .from(products)
+    .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+    .limit(1)
+  if (
+    !product ||
+    !product.telegramChannelChatId ||
+    product.telegramChannelMessageId === null
+  ) {
+    return null
+  }
+
+  const variants = await db
+    .select({
+      title: productVariants.title,
+      priceMinor: productVariants.priceMinor,
+      currency: productVariants.currency,
+      stockQty: productVariants.stockQty,
+      reservedQty: productVariants.reservedQty,
+    })
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.productId, product.id),
+        eq(productVariants.storeId, storeId)
+      )
+    )
+
+  return {
+    botUsername: store.botUsername,
+    botTokenEncrypted: store.botTokenEncrypted,
+    product,
+    variants: variants.map((v) => ({
+      title: v.title,
+      priceMinor: v.priceMinor,
+      currency: v.currency,
+      availableQty: Math.max(0, v.stockQty - v.reservedQty),
+    })),
+  }
+}
+
+export async function clearProductChannelMessage(
+  storeId: string,
+  productId: string
+): Promise<void> {
+  await getDb()
+    .update(products)
+    .set({
+      telegramChannelChatId: null,
+      telegramChannelMessageId: null,
+      telegramChannelHasPhoto: false,
+      telegramChannelPostedAt: null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
 }

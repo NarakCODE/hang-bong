@@ -145,6 +145,7 @@ export async function updateStoreBasics(
     location?: string | null
     currency?: "USD" | "KHR"
     supportHandle?: string | null
+    telegramChannelId?: string | null
   }
 ) {
   const { store, entitlement } = await loadStore(storeId)
@@ -167,6 +168,10 @@ export async function updateStoreBasics(
           input.supportHandle !== undefined
             ? input.supportHandle
             : store.supportHandle,
+        telegramChannelId:
+          input.telegramChannelId !== undefined
+            ? input.telegramChannelId
+            : store.telegramChannelId,
         paymentConfigJson: nextPayment,
         updatedAt: new Date(),
       })
@@ -286,7 +291,6 @@ async function configureBotWebhookAndStore(
       "API_PUBLIC_URL must be an https:// URL to register Telegram webhooks"
     )
   }
-  const isHttpsMiniApp = env.MINI_APP_BASE_URL.startsWith("https://")
   let webhookRegistered = false
   try {
     if (isHttpsApi) {
@@ -296,15 +300,11 @@ async function configureBotWebhookAndStore(
       })
       webhookRegistered = true
     }
-    if (isHttpsMiniApp) {
-      await api.setChatMenuButton({
-        menu_button: {
-          type: "web_app",
-          text: store.botUiConfigJson.menuButtonText,
-          web_app: { url: `${env.MINI_APP_BASE_URL}/s/${store.slug}` },
-        },
-      })
-    }
+    await api.setChatMenuButton({
+      menu_button: {
+        type: "commands",
+      },
+    })
     await api.setMyCommands(store.botUiConfigJson.commands)
   } catch {
     throw new AppError(
@@ -743,7 +743,13 @@ function assertCanAssign(actor: StoreRole, target: StoreRole): void {
 }
 
 export async function toStoreDto(store: Store, entitlement: StoreEntitlement) {
-  const logoUrl = await resolveMediaUrl(store.logoUrl)
+  const [logoUrl, staticQrImageUrl] = await Promise.all([
+    resolveMediaUrl(store.logoUrl),
+    resolveMediaUrl(store.paymentConfigJson.staticQrImageUrl ?? null),
+  ])
+  const paymentConfig = staticQrImageUrl
+    ? { ...store.paymentConfigJson, staticQrImageUrl }
+    : store.paymentConfigJson
   return {
     id: store.id,
     name: store.name,
@@ -753,13 +759,14 @@ export async function toStoreDto(store: Store, entitlement: StoreEntitlement) {
     status: store.status,
     logoUrl,
     supportHandle: store.supportHandle,
+    telegramChannelId: store.telegramChannelId,
     botId: store.botId,
     botUsername: store.botUsername,
     botConnected: Boolean(store.botTokenEncrypted),
     webhookConfigured: Boolean(store.webhookSecretHash),
     botUiConfig: store.botUiConfigJson,
     uiConfig: store.uiConfigJson,
-    paymentConfig: store.paymentConfigJson,
+    paymentConfig,
     entitlement: {
       plan: entitlement.plan,
       maxProducts: entitlement.maxProducts,

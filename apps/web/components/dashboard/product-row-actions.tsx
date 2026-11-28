@@ -1,0 +1,151 @@
+"use client"
+
+import * as React from "react"
+import { buildProductDeepLink } from "@hangbong/contracts"
+import { EllipsisIcon, SendIcon } from "lucide-react"
+
+import { Button } from "@workspace/ui/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/ui/dropdown-menu"
+import { toast } from "@workspace/ui/components/ui/toast"
+import type { ProductRecord, ProductVariant } from "@/lib/hangbong-types"
+
+export interface ProductRowActionsProps {
+  product: ProductRecord
+  variant: ProductVariant
+  botUsername?: string
+  botConnected: boolean
+  telegramChannelId?: string
+  canEditCatalog: boolean
+  canAdjustStock: boolean
+  isTogglingPublish: boolean
+  onEdit: (productId: string) => void
+  onAdjustStock: (product: ProductRecord, variant: ProductVariant) => void
+  onTogglePublish: (product: ProductRecord) => void
+  onPostToChannel: (productId: string) => Promise<boolean>
+}
+
+export function ProductRowActions({
+  product,
+  variant,
+  botUsername,
+  botConnected,
+  telegramChannelId,
+  canEditCatalog,
+  canAdjustStock,
+  isTogglingPublish,
+  onEdit,
+  onAdjustStock,
+  onTogglePublish,
+  onPostToChannel,
+}: ProductRowActionsProps) {
+  const [postingChannel, setPostingChannel] = React.useState(false)
+
+  const hasBotLink = Boolean(botUsername?.trim())
+  const canPostChannel =
+    canEditCatalog &&
+    botConnected &&
+    Boolean(telegramChannelId?.trim()) &&
+    product.active
+  const hasPrimaryGroup = canEditCatalog || canAdjustStock
+  const hasSecondaryGroup = hasBotLink || canEditCatalog
+
+  if (!hasPrimaryGroup && !hasSecondaryGroup) return null
+
+  const handleCopyLink = () => {
+    if (!botUsername) return
+    const url = buildProductDeepLink(botUsername, product.id)
+    void navigator.clipboard.writeText(url).then(() => {
+      toast.success({ heading: "Product link copied" })
+    })
+  }
+
+  const handlePostChannel = () => {
+    if (postingChannel) return
+    setPostingChannel(true)
+    void onPostToChannel(product.id).finally(() => setPostingChannel(false))
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          mode="ghost"
+          size="icon-sm"
+          aria-label={`Actions for ${product.name}`}
+          className="text-text-secondary transition-[background-color,color,transform] duration-150 ease-out hover:text-text-primary active:scale-[0.97] data-[state=open]:bg-control-selected data-[state=open]:text-text-primary motion-reduce:transition-none motion-reduce:active:scale-100"
+        >
+          <EllipsisIcon aria-hidden="true" className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={6}
+        size={208}
+        className="border border-border-gray"
+      >
+        {hasPrimaryGroup ? (
+          <DropdownMenuGroup>
+            {canEditCatalog ? (
+              <DropdownMenuItem
+                start="edit"
+                onSelect={() => onEdit(product.id)}
+              >
+                Edit product
+              </DropdownMenuItem>
+            ) : null}
+            {canAdjustStock ? (
+              <DropdownMenuItem
+                start="sliders"
+                onSelect={() => onAdjustStock(product, variant)}
+              >
+                Adjust stock
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuGroup>
+        ) : null}
+
+        {hasPrimaryGroup && hasSecondaryGroup ? (
+          <DropdownMenuSeparator />
+        ) : null}
+
+        {hasSecondaryGroup ? (
+          <DropdownMenuGroup>
+            {hasBotLink ? (
+              <DropdownMenuItem start="link" onSelect={handleCopyLink}>
+                Copy Telegram link
+              </DropdownMenuItem>
+            ) : null}
+            {canPostChannel ? (
+              <DropdownMenuItem
+                start={<SendIcon aria-hidden="true" className="size-4" />}
+                disabled={postingChannel}
+                onSelect={handlePostChannel}
+              >
+                {product.telegramChannelMessageId
+                  ? "Repost to channel"
+                  : "Post to channel"}
+              </DropdownMenuItem>
+            ) : null}
+            {canEditCatalog ? (
+              <DropdownMenuItem
+                start={product.active ? "archive" : "eye"}
+                disabled={isTogglingPublish}
+                onSelect={() => onTogglePublish(product)}
+              >
+                {product.active ? "Move to draft" : "Publish"}
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuGroup>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

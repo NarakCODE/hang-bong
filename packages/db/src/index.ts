@@ -28,9 +28,12 @@ export {
   type Tier2Settlement,
 } from "./commerce.js"
 export {
+  clearProductChannelMessage,
   customerChatId,
   deliveredKeyCiphertexts,
   orderHasDigitalFulfillment,
+  orderProductIdsForChannelSync,
+  productChannelSyncSnapshot,
   staffAlertChats,
   storeBotTokenCiphertext,
 } from "./delivery.js"

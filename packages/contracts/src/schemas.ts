@@ -66,12 +66,21 @@ export const createStoreBodySchema = z.object({
   currency: z.enum(["USD", "KHR"]),
 })
 
+export const telegramChannelIdSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,20})$/,
+    "Use @channelusername or numeric channel ID (-100...)"
+  )
+
 export const patchStoreBodySchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   slug: slugSchema.optional(),
   location: z.string().trim().max(120).nullable().optional(),
   currency: z.enum(["USD", "KHR"]).optional(),
   supportHandle: z.string().trim().max(64).nullable().optional(),
+  telegramChannelId: telegramChannelIdSchema.nullable().optional(),
 })
 
 export const analyticsQuerySchema = z.object({
@@ -133,6 +142,7 @@ export const productBodySchema = z.object({
   imageLabel: z.string().trim().max(80).default(""),
   imageUrl: z.string().url().max(2000).nullable().optional(),
   galleryUrls: z.array(z.string().url().max(2000)).max(10).optional(),
+  postToChannel: z.boolean().optional(),
   variants: z.array(variantInputSchema).min(1).max(30),
 })
 

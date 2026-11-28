@@ -32,6 +32,7 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ProductDetailsDrawer } from "@/components/dashboard/product-details-drawer"
+import { ProductRowActions } from "@/components/dashboard/product-row-actions"
 import { useUploadProductImage } from "@/hooks"
 import {
   formatMoney,
@@ -40,6 +41,7 @@ import {
   type ProductVariant,
   type StockAdjustmentReason,
 } from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 
 const STOCK_HISTORY_DRAWER_ID = "hangbong-stock-history"
@@ -113,6 +115,7 @@ export default function ProductsPage() {
     adjustStock,
     addProduct,
     updateProduct,
+    postProductToChannel,
     addCategory,
   } = useHangBong()
 
@@ -184,6 +187,7 @@ export default function ProductsPage() {
   const [newPublishStatus, setNewPublishStatus] = React.useState<
     "published" | "draft"
   >("published")
+  const [newPostToChannel, setNewPostToChannel] = React.useState(false)
   const [simplePriceUsd, setSimplePriceUsd] = React.useState("3.50")
   const [simpleStock, setSimpleStock] = React.useState("20")
   const [variantDrafts, setVariantDrafts] = React.useState([
@@ -346,6 +350,7 @@ export default function ProductsPage() {
       imageLabel: newName.trim(),
       imageUrl: newImages[0] ?? null,
       galleryUrls: newImages,
+      postToChannel: newPublishStatus === "published" && newPostToChannel,
       variants: builtVariants,
     })
 
@@ -355,6 +360,7 @@ export default function ProductsPage() {
     setNewImages([])
     setHasMultiVariants(false)
     setNewPublishStatus("published")
+    setNewPostToChannel(false)
     setAddProductOpen(false)
   }
 
@@ -502,9 +508,9 @@ export default function ProductsPage() {
                               onClick={() => setSelectedProductId(product.id)}
                               className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left"
                             >
-                              {product.imageUrl ? (
+                              {toSafeMediaUrl(product.imageUrl) ? (
                                 <Image
-                                  src={product.imageUrl}
+                                  src={toSafeMediaUrl(product.imageUrl) ?? ""}
                                   alt={product.name}
                                   width={36}
                                   height={36}
@@ -555,33 +561,24 @@ export default function ProductsPage() {
                                 res
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5">
-                              {canEditCatalog ? (
-                                <Button
-                                  mode="ghost"
-                                  size="small"
-                                  loading={{
-                                    isLoading: togglingProductId === product.id,
-                                  }}
-                                  onClick={() =>
-                                    void handleTogglePublish(product)
-                                  }
-                                >
-                                  {product.active ? "Draft" : "Publish"}
-                                </Button>
-                              ) : null}
-                              {canAdjustStock ? (
-                                <Button
-                                  mode="secondary"
-                                  size="small"
-                                  onClick={() =>
-                                    openAdjustDialog(product, variant)
-                                  }
-                                >
-                                  Adjust
-                                </Button>
-                              ) : null}
-                            </div>
+                            <ProductRowActions
+                              product={product}
+                              variant={variant}
+                              botUsername={activeStore.botUsername}
+                              botConnected={activeStore.botConnected}
+                              telegramChannelId={activeStore.telegramChannelId}
+                              canEditCatalog={canEditCatalog}
+                              canAdjustStock={canAdjustStock}
+                              isTogglingPublish={
+                                togglingProductId === product.id
+                              }
+                              onEdit={setSelectedProductId}
+                              onAdjustStock={openAdjustDialog}
+                              onTogglePublish={(item) =>
+                                void handleTogglePublish(item)
+                              }
+                              onPostToChannel={postProductToChannel}
+                            />
                           </div>
                         </div>
                       )
@@ -637,9 +634,11 @@ export default function ProductsPage() {
                                   }
                                   className="flex cursor-pointer items-center gap-3 text-left"
                                 >
-                                  {product.imageUrl ? (
+                                  {toSafeMediaUrl(product.imageUrl) ? (
                                     <Image
-                                      src={product.imageUrl}
+                                      src={
+                                        toSafeMediaUrl(product.imageUrl) ?? ""
+                                      }
                                       alt={product.name}
                                       width={36}
                                       height={36}
@@ -700,34 +699,26 @@ export default function ProductsPage() {
                               </td>
                               {canAdjustStock || canEditCatalog ? (
                                 <td className="px-4 py-3 text-right whitespace-nowrap">
-                                  <div className="inline-flex items-center justify-end gap-1.5">
-                                    {canEditCatalog ? (
-                                      <Button
-                                        mode="ghost"
-                                        size="small"
-                                        loading={{
-                                          isLoading:
-                                            togglingProductId === product.id,
-                                        }}
-                                        onClick={() =>
-                                          void handleTogglePublish(product)
-                                        }
-                                      >
-                                        {product.active ? "Move to draft" : "Publish"}
-                                      </Button>
-                                    ) : null}
-                                    {canAdjustStock ? (
-                                      <Button
-                                        mode="secondary"
-                                        size="small"
-                                        onClick={() =>
-                                          openAdjustDialog(product, variant)
-                                        }
-                                      >
-                                        Adjust stock
-                                      </Button>
-                                    ) : null}
-                                  </div>
+                                  <ProductRowActions
+                                    product={product}
+                                    variant={variant}
+                                    botUsername={activeStore.botUsername}
+                                    botConnected={activeStore.botConnected}
+                                    telegramChannelId={
+                                      activeStore.telegramChannelId
+                                    }
+                                    canEditCatalog={canEditCatalog}
+                                    canAdjustStock={canAdjustStock}
+                                    isTogglingPublish={
+                                      togglingProductId === product.id
+                                    }
+                                    onEdit={setSelectedProductId}
+                                    onAdjustStock={openAdjustDialog}
+                                    onTogglePublish={(item) =>
+                                      void handleTogglePublish(item)
+                                    }
+                                    onPostToChannel={postProductToChannel}
+                                  />
                                 </td>
                               ) : null}
                             </tr>
@@ -937,13 +928,16 @@ export default function ProductsPage() {
                 </div>
                 {newImages.length > 0 ? (
                   <div className="grid grid-cols-5 gap-2">
-                    {newImages.map((url, idx) => (
+                    {newImages.map((url, idx) => {
+                      const safeUrl = toSafeMediaUrl(url)
+                      if (!safeUrl) return null
+                      return (
                       <div
                         key={`${url}-${idx}`}
                         className="relative aspect-square overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
                       >
                         <Image
-                          src={url}
+                          src={safeUrl}
                           alt={`Product preview ${idx + 1}`}
                           width={96}
                           height={96}
@@ -963,7 +957,8 @@ export default function ProductsPage() {
                           <XIcon aria-hidden="true" className="size-3" />
                         </button>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 ) : null}
                 {newImages.length < 10 ? (
@@ -1162,6 +1157,32 @@ export default function ProductsPage() {
                   </Button>
                 </div>
               )}
+
+              <Separator />
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-body-small-medium text-text-primary">
+                    Post to Telegram channel
+                  </span>
+                  <span className="text-body-mini-regular text-text-secondary">
+                    {activeStore.telegramChannelId
+                      ? `Share a product card to ${activeStore.telegramChannelId} with an Order Now deep link and auto sold-out sync.`
+                      : "Configure a Telegram channel in Store settings to enable channel publishing."}
+                  </span>
+                </div>
+                <Switch
+                  checked={
+                    newPublishStatus === "published" && newPostToChannel
+                  }
+                  disabled={
+                    newPublishStatus !== "published" ||
+                    !activeStore.botConnected ||
+                    !activeStore.telegramChannelId
+                  }
+                  onCheckedChange={setNewPostToChannel}
+                />
+              </div>
             </form>
           </DialogBody>
           <DialogFooter divider>

@@ -13,6 +13,7 @@ import {
   listPendingTier2Payments,
   markPaymentRaw,
   orderHasDigitalFulfillment,
+  orderProductIdsForChannelSync,
   settleTier2Payment,
   staffAlertChats,
 } from "@hangbong/db"
@@ -96,6 +97,16 @@ async function notifySettlement(
     })
   }
   if (!result.order) return
+  const syncProductIds = await orderProductIdsForChannelSync(result.order.id)
+  for (const productId of syncProductIds) {
+    await enqueueOutbound({
+      groupKey: result.storeId,
+      storeId: result.storeId,
+      chatId: 0,
+      kind: "channel_product_sync",
+      productId,
+    })
+  }
   const staff = await staffAlertChats(result.storeId)
   for (const member of staff) {
     if (!hasStorePermission(member.role as StoreRole, "orders:fulfill"))

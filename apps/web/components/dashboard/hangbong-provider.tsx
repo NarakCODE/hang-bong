@@ -20,6 +20,7 @@ import {
   useMembers,
   useOrders,
   useOwnerLink,
+  usePostProductToChannel,
   useProducts,
   useReconnectBot,
   useStockHistory,
@@ -89,12 +90,15 @@ interface HangBongContextValue {
     reason: StockAdjustmentReason
     note?: string
   }) => void
-  addProduct: (product: Omit<ProductRecord, "id">) => void
+  addProduct: (
+    product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
+  ) => void
   updateProduct: (
     productId: string,
     patch: Partial<Omit<ProductRecord, "id">>
   ) => Promise<boolean>
   deleteProduct: (productId: string) => Promise<boolean>
+  postProductToChannel: (productId: string) => Promise<boolean>
   toggleCategory: (categoryId: string) => void
   reorderCategory: (categoryId: string, direction: "up" | "down") => void
   addCategory: (
@@ -112,11 +116,15 @@ interface HangBongContextValue {
         | "slug"
         | "currency"
         | "supportHandle"
+        | "telegramChannelId"
         | "botUsername"
         | "botConnected"
         | "webhookHealthy"
         | "paymentMode"
         | "bakongAccountId"
+        | "accountInformation"
+        | "acquiringBank"
+        | "staticQrImageUrl"
       >
     >
   ) => void
@@ -217,6 +225,7 @@ export function HangBongProvider({ children }: { children: React.ReactNode }) {
       addProduct: noop,
       updateProduct: async () => false,
       deleteProduct: async () => false,
+      postProductToChannel: async () => false,
       toggleCategory: noop,
       reorderCategory: noop,
       addCategory: async () => null,
@@ -309,6 +318,7 @@ export function MerchantHangBongProvider({
   const createProductMutation = useCreateProduct(storeId)
   const updateProductMutation = useUpdateProduct(storeId)
   const deleteProductMutation = useDeleteProduct(storeId)
+  const postProductToChannelMutation = usePostProductToChannel(storeId)
   const createCategoryMutation = useCreateCategory(storeId)
   const updateCategoryMutation = useUpdateCategory(storeId)
   const updateStorefrontMutation = useUpdateStorefront(storeId)
@@ -519,7 +529,7 @@ export function MerchantHangBongProvider({
   )
 
   const addProduct = React.useCallback(
-    (product: Omit<ProductRecord, "id">) => {
+    (product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }) => {
       void createProductMutation
         .mutate({
           name: product.name,
@@ -531,6 +541,7 @@ export function MerchantHangBongProvider({
           imageLabel: product.imageLabel,
           imageUrl: product.imageUrl ?? null,
           galleryUrls: product.galleryUrls,
+          postToChannel: product.postToChannel,
           variants: product.variants.map((variant) => ({
             title: variant.title,
             sku: variant.sku,
@@ -546,10 +557,40 @@ export function MerchantHangBongProvider({
             return
           }
           void productsQuery.refresh()
-          toast.success({ heading: `Added ${result.data.name}` })
+          if (result.data.channelPostError) {
+            toast.warning({
+              heading: `Added ${result.data.name}, but channel post failed`,
+              description: result.data.channelPostError,
+            })
+            return
+          }
+          toast.success({
+            heading: result.data.telegramChannelMessageId
+              ? `Published ${result.data.name} to Telegram channel`
+              : `Added ${result.data.name}`,
+          })
         })
     },
     [callScope, createProductMutation, productsQuery]
+  )
+
+  const postProductToChannel = React.useCallback(
+    async (productId: string): Promise<boolean> => {
+      const result = await postProductToChannelMutation.mutate({
+        productId,
+        ...callScope,
+      })
+      if (!result.ok) {
+        toast.warning({ heading: result.message })
+        return false
+      }
+      void productsQuery.refresh()
+      toast.success({
+        heading: `Posted ${result.data.name} to Telegram channel`,
+      })
+      return true
+    },
+    [callScope, postProductToChannelMutation, productsQuery]
   )
 
   const updateProduct = React.useCallback(
@@ -569,7 +610,12 @@ export function MerchantHangBongProvider({
         imageUrl: patch.imageUrl,
         galleryUrls: patch.galleryUrls,
         variants: patch.variants?.map((variant) => ({
-          id: variant.id,
+          ...(variant.id &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            variant.id
+          )
+            ? { id: variant.id }
+            : {}),
           title: variant.title,
           sku: variant.sku,
           priceMinor: variant.priceMinor,
@@ -741,11 +787,15 @@ export function MerchantHangBongProvider({
           | "slug"
           | "currency"
           | "supportHandle"
+          | "telegramChannelId"
           | "botUsername"
           | "botConnected"
           | "webhookHealthy"
           | "paymentMode"
           | "bakongAccountId"
+          | "accountInformation"
+          | "acquiringBank"
+          | "staticQrImageUrl"
         >
       >
     ) => {
@@ -777,10 +827,14 @@ export function MerchantHangBongProvider({
         patch.name !== undefined ||
         patch.slug !== undefined ||
         patch.currency !== undefined ||
-        patch.supportHandle !== undefined
+        patch.supportHandle !== undefined ||
+        patch.telegramChannelId !== undefined
       const hasPayment =
         patch.paymentMode !== undefined ||
         patch.bakongAccountId !== undefined ||
+        patch.accountInformation !== undefined ||
+        patch.acquiringBank !== undefined ||
+        patch.staticQrImageUrl !== undefined ||
         patch.currency !== undefined
 
       void (async () => {
@@ -792,6 +846,10 @@ export function MerchantHangBongProvider({
             supportHandle:
               patch.supportHandle !== undefined
                 ? patch.supportHandle || null
+                : undefined,
+            telegramChannelId:
+              patch.telegramChannelId !== undefined
+                ? patch.telegramChannelId || null
                 : undefined,
             ...callScope,
           })
@@ -809,6 +867,12 @@ export function MerchantHangBongProvider({
               paymentMode: patch.paymentMode ?? activeStore.paymentMode,
               bakongAccountId:
                 patch.bakongAccountId ?? activeStore.bakongAccountId,
+              accountInformation:
+                patch.accountInformation ?? activeStore.accountInformation,
+              acquiringBank:
+                patch.acquiringBank ?? activeStore.acquiringBank,
+              staticQrImageUrl:
+                patch.staticQrImageUrl ?? activeStore.staticQrImageUrl,
             }
           )
           const paymentResult = await updatePaymentMutation.mutate({
@@ -828,7 +892,10 @@ export function MerchantHangBongProvider({
       })()
     },
     [
+      activeStore.accountInformation,
+      activeStore.acquiringBank,
       activeStore.bakongAccountId,
+      activeStore.staticQrImageUrl,
       activeStore.currency,
       activeStore.name,
       activeStore.paymentMode,
@@ -943,6 +1010,7 @@ export function MerchantHangBongProvider({
       addProduct,
       updateProduct,
       deleteProduct,
+      postProductToChannel,
       toggleCategory,
       reorderCategory,
       addCategory,
@@ -981,6 +1049,7 @@ export function MerchantHangBongProvider({
       addProduct,
       updateProduct,
       deleteProduct,
+      postProductToChannel,
       toggleCategory,
       reorderCategory,
       addCategory,

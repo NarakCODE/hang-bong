@@ -55,6 +55,12 @@ export function generateKhqr(input: {
     storeLabel: input.storeLabel.slice(0, 25),
     terminalLabel: "HangBong",
     expirationTimestamp: Date.now() + 15 * 60 * 1000,
+    ...(input.config.accountInformation?.trim()
+      ? { accountInformation: input.config.accountInformation.trim().slice(0, 32) }
+      : {}),
+    ...(input.config.acquiringBank?.trim()
+      ? { acquiringBank: input.config.acquiringBank.trim().slice(0, 32) }
+      : {}),
   }
   const merchantName = input.config.merchantName.slice(0, 25)
   const merchantCity = input.config.merchantCity.slice(0, 15)

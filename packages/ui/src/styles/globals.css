@@ -1155,3 +1155,13 @@
   .foundation-icon-pop {
     animation: foundation-icon-pop 180ms var(--ease-out) both;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-vaul-drawer] {
+    transition-duration: 150ms !important;
+    transition-timing-function: ease-out !important;
+  }
+  [data-vaul-overlay] {
+    transition-duration: 150ms !important;
+  }
+}

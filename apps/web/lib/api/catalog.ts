@@ -166,6 +166,20 @@ export async function deleteProduct(
   )
 }
 
+export async function postProductToChannel(
+  storeId: string,
+  productId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}/post-to-channel`,
+      productSchema,
+      { method: "POST", ...call }
+    )
+  )
+}
+
 export async function listStockAdjustments(
   storeId: string,
   limit = 50,

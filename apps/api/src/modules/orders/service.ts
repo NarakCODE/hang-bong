@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto"
-import { and, desc, eq, gte, lt, or } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm"
 
 import { ERROR_CODES, formatMinor, type Currency } from "@hangbong/contracts"
 import {
@@ -21,6 +21,7 @@ import {
   orders,
   releaseOrder,
   reserveLines,
+  stores,
   type Customer,
   type Order,
   type OrderItem,
@@ -28,6 +29,7 @@ import {
   type StoreEntitlement,
 } from "@hangbong/db"
 
+import { enqueueOrderChannelSync } from "../../bot/channel.js"
 import { env } from "../../env.js"
 import { decodeCursor, encodeCursor } from "../../lib/cursor.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
@@ -119,14 +121,19 @@ export async function createCheckout(input: CheckoutInput) {
     )
   }
   const paymentConfig = input.store.paymentConfigJson
+  const staticQrImageUrl =
+    paymentConfig.mode === "static_qr"
+      ? paymentConfig.staticQrImageUrl?.trim() || null
+      : null
   if (
     input.paymentMethod === "khqr_direct" &&
+    !staticQrImageUrl &&
     paymentConfig.bakongAccountId.trim().length === 0
   ) {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Add a Bakong account before taking KHQR payments"
+      "Upload a static QR image or add a Bakong account before taking QR payments"
     )
   }
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -153,7 +160,7 @@ export async function createCheckout(input: CheckoutInput) {
         const orderNumber = newOrderNumber()
         const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
         let khqr: { qr: string; md5: string } | null = null
-        if (input.paymentMethod === "khqr_direct") {
+        if (input.paymentMethod === "khqr_direct" && !staticQrImageUrl) {
           try {
             khqr = generateKhqr({
               config: paymentConfig,
@@ -187,6 +194,8 @@ export async function createCheckout(input: CheckoutInput) {
             totalMinor,
             khqrString: khqr?.qr ?? null,
             khqrMd5: khqr?.md5 ?? null,
+            khqrImageUrl:
+              input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
             checkoutPhone: input.phone,
             checkoutAddress: input.address,
             checkoutNote: input.note,
@@ -214,6 +223,8 @@ export async function createCheckout(input: CheckoutInput) {
           status: "pending",
           khqrMd5: khqr?.md5 ?? null,
           khqrString: khqr?.qr ?? null,
+          khqrImageUrl:
+            input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
           expiresAt,
         })
         if (input.paymentMethod === "wallet") {
@@ -243,6 +254,7 @@ export async function createCheckout(input: CheckoutInput) {
       if (withImage.status === "paid") {
         await notifyPaid(withImage)
       }
+      await enqueueOrderChannelSync(input.store.id, withImage.id)
       const items = await db
         .select()
         .from(orderItems)
@@ -320,12 +332,15 @@ export async function decidePayment(
     const released = await db.transaction((tx) =>
       releaseOrder(tx, order.id, "rejected", reason)
     )
+    await notifyRejected(released.order ?? order, reason)
+    await enqueueOrderChannelSync(storeId, order.id)
     return presentOrder(released.order ?? order, await itemsOf(order.id))
   }
   const paid = await db.transaction((tx) =>
     commitOrderPayment(tx, order.id, { externalRef: "staff" })
   )
   if (!paid.alreadyPaid) await notifyPaid(paid.order)
+  await enqueueOrderChannelSync(storeId, order.id)
   return presentOrder(paid.order, await itemsOf(order.id))
 }
 
@@ -377,7 +392,10 @@ export async function checkTier2Payment(
         externalRef: check.hash,
         raw: check.raw,
       })
-      if (settled.applied && settled.order) await notifyPaid(settled.order)
+      if (settled.applied && settled.order) {
+        await notifyPaid(settled.order)
+        await enqueueOrderChannelSync(storeId, order.id)
+      }
       return presentOrder(settled.order ?? order, await itemsOf(order.id))
     }
   }
@@ -438,6 +456,7 @@ export async function cancelOrder(
   const released = await db.transaction((tx) =>
     releaseOrder(tx, order.id, "cancelled")
   )
+  await enqueueOrderChannelSync(storeId, order.id)
   return presentOrder(released.order ?? order, await itemsOf(order.id))
 }
 
@@ -539,9 +558,24 @@ async function listOrders(
     .orderBy(desc(orders.createdAt), desc(orders.id))
     .limit(query.limit + 1)
   const page = rows.slice(0, query.limit)
+  const customerIds = [...new Set(page.map((o) => o.customerId))]
+  const customerRows =
+    customerIds.length > 0
+      ? await db
+          .select()
+          .from(customers)
+          .where(inArray(customers.id, customerIds))
+      : []
+  const customerById = new Map(customerRows.map((c) => [c.id, c]))
   const presented = []
   for (const order of page) {
-    presented.push(await presentOrder(order, await itemsOf(order.id)))
+    presented.push(
+      await presentOrder(
+        order,
+        await itemsOf(order.id),
+        customerById.get(order.customerId) ?? null
+      )
+    )
   }
   const last = page.at(-1)
   return {
@@ -620,13 +654,84 @@ async function notifyPaid(order: Order): Promise<void> {
   }
 }
 
+async function notifyRejected(order: Order, reason?: string): Promise<void> {
+  const [[customer], [store]] = await Promise.all([
+    db
+      .select()
+      .from(customers)
+      .where(eq(customers.id, order.customerId))
+      .limit(1),
+    db
+      .select({ supportHandle: stores.supportHandle })
+      .from(stores)
+      .where(eq(stores.id, order.storeId))
+      .limit(1),
+  ])
+  if (!customer) return
+  const support = store?.supportHandle?.trim()
+  const supportTag = support
+    ? support.startsWith("@")
+      ? support
+      : `@${support}`
+    : null
+  const lines = [
+    `Payment slip for ${order.orderNumber} (${formatMinor(order.totalMinor, order.currency)}) could not be confirmed.`,
+  ]
+  if (reason?.trim()) {
+    lines.push(`Reason: ${reason.trim()}`)
+  }
+  if (supportTag) {
+    lines.push(`Need help? Message ${supportTag}.`)
+  }
+  try {
+    await enqueueTelegram({
+      groupKey: order.storeId,
+      storeId: order.storeId,
+      chatId: customer.telegramUserId,
+      kind: "text",
+      orderId: order.id,
+      text: lines.join("\n"),
+    })
+  } catch {
+    // Rejection is already committed.
+  }
+}
+
 async function notifySlip(
   order: Order,
   telegramFileId: string | undefined,
   stored: string
 ): Promise<void> {
-  const staff = await alertRecipients(order.storeId, "payment:verify")
-  const caption = `Transfer slip for ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`
+  const [staff, [customer]] = await Promise.all([
+    alertRecipients(order.storeId, "payment:verify"),
+    db
+      .select()
+      .from(customers)
+      .where(eq(customers.id, order.customerId))
+      .limit(1),
+  ])
+  const fullName = [customer?.firstName, customer?.lastName]
+    .filter((part): part is string => Boolean(part && part.trim()))
+    .join(" ")
+  const handle = customer?.telegramUsername
+    ? `@${customer.telegramUsername.replace(/^@/, "")}`
+    : null
+  const customerLine =
+    fullName && handle
+      ? `Customer: ${fullName} (${handle})`
+      : fullName
+        ? `Customer: ${fullName} (ID: ${customer?.telegramUserId})`
+        : handle
+          ? `Customer: ${handle}`
+          : customer
+            ? `Customer ID: ${customer.telegramUserId}`
+            : null
+  const caption = [
+    `Transfer slip for ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`,
+    customerLine,
+  ]
+    .filter(Boolean)
+    .join("\n")
   const replyRows = [
     [{ text: "✅ Confirm Paid", callbackData: `ord:approve:${order.id}` }],
     [{ text: "❌ Reject", callbackData: `ord:reject:${order.id}` }],
@@ -671,7 +776,20 @@ async function itemsOf(orderId: string): Promise<OrderItem[]> {
   return db.select().from(orderItems).where(eq(orderItems.orderId, orderId))
 }
 
-async function presentOrder(order: Order, items: OrderItem[]) {
+async function presentOrder(
+  order: Order,
+  items: OrderItem[],
+  preloadedCustomer?: Customer | null
+) {
+  let customer = preloadedCustomer
+  if (customer === undefined) {
+    const [row] = await db
+      .select()
+      .from(customers)
+      .where(eq(customers.id, order.customerId))
+      .limit(1)
+    customer = row ?? null
+  }
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -693,6 +811,18 @@ async function presentOrder(order: Order, items: OrderItem[]) {
     expiresAt: order.expiresAt.toISOString(),
     paidAt: order.paidAt?.toISOString() ?? null,
     createdAt: order.createdAt.toISOString(),
+    customer: customer
+      ? {
+          id: customer.id,
+          telegramUserId: customer.telegramUserId,
+          telegramUsername: customer.telegramUsername,
+          firstName: customer.firstName,
+          lastName: customer.lastName,
+          phone: customer.phone,
+          avatarUrl: await resolveMediaUrl(customer.avatarUrl),
+          languageCode: customer.languageCode,
+        }
+      : null,
     items: items.map((item) => ({
       id: item.id,
       productId: item.productId,

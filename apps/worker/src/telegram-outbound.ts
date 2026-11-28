@@ -3,12 +3,15 @@ import { Api, GrammyError, InputFile } from "grammy"
 
 import {
   QUEUE_NAMES,
+  buildChannelProductCard,
   telegramOutboundJobSchema,
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
+  clearProductChannelMessage,
   decryptSecret,
   deliveredKeyCiphertexts,
+  productChannelSyncSnapshot,
   storeBotTokenCiphertext,
 } from "@hangbong/db"
 
@@ -57,6 +60,13 @@ async function takeToken(storeId: string): Promise<boolean> {
 }
 
 async function deliver(job: TelegramOutboundJob): Promise<void> {
+  if (job.kind === "channel_product_sync") {
+    if (!job.productId) {
+      throw new UnrecoverableError("channel sync job has no productId")
+    }
+    await syncChannelProduct(job.storeId, job.productId)
+    return
+  }
   const ciphertext = await storeBotTokenCiphertext(job.storeId)
   if (!ciphertext) throw new UnrecoverableError("store bot is not connected")
   const api = new Api(decryptSecret(ciphertext))
@@ -92,6 +102,62 @@ async function deliver(job: TelegramOutboundJob): Promise<void> {
   await api.sendMessage(job.chatId, job.text ?? "Update from the store", {
     reply_markup: replyMarkup,
   })
+}
+
+async function syncChannelProduct(
+  storeId: string,
+  productId: string
+): Promise<void> {
+  const snapshot = await productChannelSyncSnapshot(storeId, productId)
+  if (!snapshot) return
+  const { product, variants, botUsername, botTokenEncrypted } = snapshot
+  const chatId = product.telegramChannelChatId
+  const messageId = product.telegramChannelMessageId
+  if (!chatId || messageId === null) return
+
+  const card = buildChannelProductCard({
+    botUsername,
+    productId: product.id,
+    name: product.name,
+    nameKm: product.nameKm,
+    description: product.description,
+    active: product.active,
+    variants,
+  })
+  const api = new Api(decryptSecret(botTokenEncrypted))
+  const replyMarkup = {
+    inline_keyboard: [[{ text: card.buttonText, url: card.buttonUrl }]],
+  }
+
+  try {
+    if (product.telegramChannelHasPhoto) {
+      await api.editMessageCaption(chatId, messageId, {
+        caption: card.captionHtml,
+        parse_mode: "HTML",
+        reply_markup: replyMarkup,
+      })
+    } else {
+      await api.editMessageText(chatId, messageId, card.captionHtml, {
+        parse_mode: "HTML",
+        reply_markup: replyMarkup,
+      })
+    }
+  } catch (error) {
+    if (error instanceof GrammyError && error.error_code === 400) {
+      const desc = error.description.toLowerCase()
+      if (desc.includes("message is not modified")) {
+        return
+      }
+      if (
+        desc.includes("message to edit not found") ||
+        desc.includes("message_id_invalid")
+      ) {
+        await clearProductChannelMessage(storeId, productId)
+        return
+      }
+    }
+    throw error
+  }
 }
 
 function photoInput(job: TelegramOutboundJob): string | InputFile | null {

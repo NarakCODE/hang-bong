@@ -78,6 +78,9 @@ export interface OrderRecord {
   status: OrderStatus
   customerName: string
   telegramHandle: string
+  telegramUserId?: number
+  customerAvatarUrl?: string | null
+  customerLanguage?: string
   phone: string
   address: string
   note?: string
@@ -111,6 +114,8 @@ export interface ProductRecord {
   imageLabel: string
   imageUrl?: string | null
   galleryUrls?: string[]
+  telegramChannelMessageId?: number | null
+  telegramChannelPostedAt?: string | null
   variants: ProductVariant[]
 }
 
@@ -210,8 +215,12 @@ export interface StoreWorkspace {
   botConnected: boolean
   webhookHealthy: boolean
   supportHandle: string
+  telegramChannelId?: string
   paymentMode: PaymentMode
   bakongAccountId: string
+  accountInformation?: string
+  acquiringBank?: string
+  staticQrImageUrl?: string
   kycStatus: "verified" | "pending" | "unsubmitted"
   onboarding: {
     basicsDone: boolean

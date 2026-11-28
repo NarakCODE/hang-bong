@@ -33,6 +33,7 @@ import {
   type OrderRecord,
   type OrderStatus,
 } from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 
 export const ORDER_STATUS_BADGE: Record<
@@ -191,10 +192,26 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
   const productImageById = React.useMemo(() => {
     const map = new Map<string, string>()
     for (const product of products) {
-      if (product.imageUrl) map.set(product.id, product.imageUrl)
+      const safe = toSafeMediaUrl(product.imageUrl)
+      if (safe) map.set(product.id, safe)
     }
     return map
   }, [products])
+
+  const safeSlipImageUrl = toSafeMediaUrl(order?.slipImageUrl)
+  const safeCustomerAvatarUrl = toSafeMediaUrl(order?.customerAvatarUrl)
+  const [failedAvatarUrl, setFailedAvatarUrl] = React.useState<string | null>(
+    null
+  )
+  const customerInitials = React.useMemo(() => {
+    const raw = (order?.customerName ?? "").replace(/^@/, "").trim()
+    if (!raw) return "TG"
+    const parts = raw.split(/\s+/).filter(Boolean)
+    if (parts.length >= 2) {
+      return `${Array.from(parts[0]!)[0] ?? ""}${Array.from(parts[1]!)[0] ?? ""}`.toUpperCase()
+    }
+    return Array.from(raw).slice(0, 2).join("").toUpperCase()
+  }, [order?.customerName])
 
   if (!order) return null
 
@@ -364,21 +381,65 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           Customer and delivery
         </h2>
         <div className="flex flex-col gap-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-body-small-medium text-text-primary">
-              {order.customerName}
-            </span>
-            {order.telegramHandle ? (
-              <a
-                href={`https://t.me/${order.telegramHandle.replace(/^@/, "")}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
+          <div className="flex items-center gap-3">
+            {safeCustomerAvatarUrl &&
+            failedAvatarUrl !== safeCustomerAvatarUrl ? (
+              <span className="relative inline-flex size-9 shrink-0 overflow-hidden rounded-full bg-bg-secondary ring-1 ring-inset ring-border">
+                <Image
+                  src={safeCustomerAvatarUrl}
+                  alt={order.customerName}
+                  width={36}
+                  height={36}
+                  unoptimized
+                  onError={() => setFailedAvatarUrl(safeCustomerAvatarUrl)}
+                  className="size-full object-cover"
+                />
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-bg-secondary text-body-mini-medium text-text-secondary ring-1 ring-inset ring-border"
               >
-                <span>{order.telegramHandle}</span>
-                <ExternalLinkIcon aria-hidden="true" className="size-3" />
-              </a>
-            ) : null}
+                {customerInitials}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-body-small-medium text-text-primary">
+                  {order.customerName}
+                </span>
+                {order.telegramHandle ? (
+                  <a
+                    href={`https://t.me/${order.telegramHandle.replace(/^@/, "")}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
+                  >
+                    <span>{order.telegramHandle}</span>
+                    <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                  </a>
+                ) : order.telegramUserId ? (
+                  <a
+                    href={`tg://user?id=${order.telegramUserId}`}
+                    className="inline-flex shrink-0 items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
+                  >
+                    <span>Message on Telegram</span>
+                    <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                  </a>
+                ) : null}
+              </div>
+
+              {order.telegramUserId ? (
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-body-mini-regular text-text-tertiary">
+                  <span className="font-mono tabular-nums">
+                    Telegram ID {order.telegramUserId}
+                  </span>
+                  {order.customerLanguage ? (
+                    <span>· {order.customerLanguage.toLowerCase()}</span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           {order.phone ? (
@@ -422,7 +483,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-body-mini-medium text-text-secondary">Payment</h2>
-          {order.slipImageUrl ? (
+          {safeSlipImageUrl ? (
             <Button
               type="button"
               mode="ghost"
@@ -455,7 +516,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           </div>
         ) : order.slip ? (
           <div className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-4">
-            {order.slipImageUrl ? (
+            {safeSlipImageUrl ? (
               <div
                 className={cn(
                   "overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border transition-[max-height] duration-200 ease-out motion-reduce:transition-none",
@@ -463,7 +524,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                 )}
               >
                 <Image
-                  src={order.slipImageUrl}
+                  src={safeSlipImageUrl}
                   alt={`Transfer slip for ${order.orderNumber}`}
                   width={440}
                   height={380}

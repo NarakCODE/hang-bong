@@ -35,6 +35,7 @@ export const storeRecordSchema = z.object({
   status: z.enum(["draft", "active", "suspended"]),
   logoUrl: z.string().nullable(),
   supportHandle: z.string().nullable(),
+  telegramChannelId: z.string().nullable().optional(),
   botId: z.string().nullable(),
   botUsername: z.string().nullable(),
   botConnected: z.boolean(),
@@ -206,6 +207,9 @@ export const productSchema = z.object({
   imageLabel: z.string(),
   imageUrl: z.string().nullable(),
   galleryUrls: z.array(z.string()).optional().default([]),
+  telegramChannelMessageId: z.number().int().nullable().optional(),
+  telegramChannelPostedAt: z.string().nullable().optional(),
+  channelPostError: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   variants: z.array(variantSchema),
@@ -259,6 +263,17 @@ export const orderStatusSchema = z.enum([
 
 export type OrderStatus = z.infer<typeof orderStatusSchema>
 
+export const orderCustomerSchema = z.object({
+  id: z.uuid(),
+  telegramUserId: z.number().int(),
+  telegramUsername: z.string().nullable(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+  phone: z.string().nullable(),
+  avatarUrl: z.string().nullable().optional(),
+  languageCode: z.string().nullable(),
+})
+
 export const orderSchema = z.object({
   id: z.uuid(),
   orderNumber: z.string(),
@@ -280,6 +295,7 @@ export const orderSchema = z.object({
   expiresAt: z.string().nullable(),
   paidAt: z.string().nullable(),
   createdAt: z.string(),
+  customer: orderCustomerSchema.nullable().optional(),
   items: z.array(
     z.object({
       id: z.uuid(),

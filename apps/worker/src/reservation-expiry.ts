@@ -1,7 +1,11 @@
 import { Worker } from "bullmq"
 
 import { QUEUE_NAMES, reservationSweepJobSchema } from "@hangbong/contracts"
-import { customerChatId, expireDueReservations } from "@hangbong/db"
+import {
+  customerChatId,
+  expireDueReservations,
+  orderProductIdsForChannelSync,
+} from "@hangbong/db"
 
 import { enqueueOutbound, reservationQueue } from "./queues.js"
 import { bullConnection } from "./redis.js"
@@ -22,6 +26,16 @@ export function startReservationWorker(): Worker {
       const expired = await expireDueReservations(data.limit)
       for (const order of expired) {
         try {
+          const syncProductIds = await orderProductIdsForChannelSync(order.id)
+          for (const productId of syncProductIds) {
+            await enqueueOutbound({
+              groupKey: order.storeId,
+              storeId: order.storeId,
+              chatId: 0,
+              kind: "channel_product_sync",
+              productId,
+            })
+          }
           const chatId = await customerChatId(order.customerId)
           if (chatId === null) continue
           await enqueueOutbound({

@@ -79,6 +79,9 @@ export function buildPaymentConfigPatch(
     currency?: "USD" | "KHR"
     paymentMode?: PaymentMode
     bakongAccountId?: string
+    accountInformation?: string
+    acquiringBank?: string
+    staticQrImageUrl?: string
   }
 ): PaymentConfig {
   const base =
@@ -94,6 +97,18 @@ export function buildPaymentConfigPatch(
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 25)
+  const nextAccountInfo =
+    patch.accountInformation !== undefined
+      ? patch.accountInformation.trim().slice(0, 32)
+      : (base.accountInformation ?? "")
+  const nextAcquiringBank =
+    patch.acquiringBank !== undefined
+      ? patch.acquiringBank.trim().slice(0, 32)
+      : (base.acquiringBank ?? "")
+  const nextStaticQrUrl =
+    patch.staticQrImageUrl !== undefined
+      ? patch.staticQrImageUrl.trim().slice(0, 2000)
+      : (base.staticQrImageUrl ?? "")
   return {
     ...base,
     mode,
@@ -102,6 +117,9 @@ export function buildPaymentConfigPatch(
       patch.bakongAccountId !== undefined
         ? patch.bakongAccountId.trim().slice(0, 32)
         : base.bakongAccountId,
+    accountInformation: nextAccountInfo || undefined,
+    acquiringBank: nextAcquiringBank || undefined,
+    staticQrImageUrl: nextStaticQrUrl || undefined,
     merchantName: merchantName.length > 0 ? merchantName : "HangBong Store",
     currency: patch.currency ?? base.currency,
   }
@@ -124,8 +142,12 @@ export function mapStoreRecordToWorkspace(
     botConnected: store.botConnected,
     webhookHealthy: store.webhookConfigured,
     supportHandle: store.supportHandle ?? "",
+    telegramChannelId: store.telegramChannelId ?? "",
     paymentMode: apiToUiPaymentMode(store.paymentConfig.mode),
     bakongAccountId: store.paymentConfig.bakongAccountId,
+    accountInformation: store.paymentConfig.accountInformation ?? "",
+    acquiringBank: store.paymentConfig.acquiringBank ?? "",
+    staticQrImageUrl: store.paymentConfig.staticQrImageUrl ?? "",
     kycStatus:
       store.entitlement.khqrTier === "tier2"
         ? "verified"
@@ -156,14 +178,39 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
       order.paidAt ||
       status === "awaiting_verification"
   )
+  const telegramFullName = [
+    order.customer?.firstName?.trim(),
+    order.customer?.lastName?.trim(),
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const telegramHandle = normalizeHandle(order.customer?.telegramUsername)
+  const phone = order.checkoutPhone || order.customer?.phone || ""
+  const customerName =
+    telegramFullName ||
+    telegramHandle ||
+    phone ||
+    (order.customer?.telegramUserId
+      ? `Telegram #${order.customer.telegramUserId}`
+      : "Telegram shopper")
+  const senderLabel =
+    telegramHandle ||
+    telegramFullName ||
+    phone ||
+    (order.customer?.telegramUserId
+      ? `Telegram #${order.customer.telegramUserId}`
+      : "Telegram customer")
   return {
     id: order.id,
     orderNumber: order.orderNumber,
     createdAt: formatShortTimestamp(order.createdAt),
     status,
-    customerName: order.checkoutPhone || "Telegram shopper",
-    telegramHandle: "",
-    phone: order.checkoutPhone ?? "",
+    customerName,
+    telegramHandle,
+    telegramUserId: order.customer?.telegramUserId,
+    customerAvatarUrl: toSafeMediaUrl(order.customer?.avatarUrl),
+    customerLanguage: order.customer?.languageCode ?? undefined,
+    phone,
     address: order.checkoutAddress ?? "",
     note: order.checkoutNote ?? undefined,
     items: order.items.map((item) => ({
@@ -185,7 +232,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
           ? "khqr_dynamic"
           : "khqr_slip",
     paidAt: order.paidAt ? formatShortTimestamp(order.paidAt) : undefined,
-    slipImageUrl: order.slipImageUrl,
+    slipImageUrl: toSafeMediaUrl(order.slipImageUrl),
     slip:
       order.paymentMethod === "wallet"
         ? undefined
@@ -197,7 +244,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
                 order.paidAt ?? order.createdAt
               ),
               transferredMinor: order.totalMinor,
-              senderAccount: order.checkoutPhone ?? "Telegram customer",
+              senderAccount: senderLabel,
               verifiedAt: order.paidAt
                 ? formatShortTimestamp(order.paidAt)
                 : undefined,
@@ -218,6 +265,8 @@ export function mapApiProductToUi(product: ApiProductRecord): ProductRecord {
     imageLabel: product.imageLabel || product.name.slice(0, 2).toUpperCase(),
     imageUrl: product.imageUrl,
     galleryUrls: product.galleryUrls ?? [],
+    telegramChannelMessageId: product.telegramChannelMessageId ?? null,
+    telegramChannelPostedAt: product.telegramChannelPostedAt ?? null,
     variants: product.variants.map((variant) => ({
       id: variant.id,
       title: variant.title,

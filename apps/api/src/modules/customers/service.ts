@@ -53,6 +53,16 @@ export async function upsertTelegramCustomer(input: {
   return customer
 }
 
+export async function updateCustomerAvatar(
+  customerId: string,
+  avatarUrl: string | null
+): Promise<void> {
+  await db
+    .update(customers)
+    .set({ avatarUrl, updatedAt: new Date() })
+    .where(eq(customers.id, customerId))
+}
+
 export async function requireCustomer(
   storeId: string,
   customerId: string

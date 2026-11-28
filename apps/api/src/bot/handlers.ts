@@ -3,15 +3,20 @@ import { GrammyError, InputFile, type Bot, type Context, type InlineKeyboard } f
 import {
   formatMinor,
   hasStorePermission,
+  parseProductDeepLink,
   type BotMenuAction,
 } from "@hangbong/contracts"
 import { CommerceError, type Customer, type Store } from "@hangbong/db"
 
 import { env } from "../env.js"
 import { AppError } from "../lib/errors.js"
-import { readLocalMedia } from "../lib/media.js"
+import { readLocalMedia, uploadMedia } from "../lib/media.js"
+import { redis } from "../lib/redis.js"
 import { publicCatalog } from "../modules/catalog/service.js"
-import { upsertTelegramCustomer } from "../modules/customers/service.js"
+import {
+  updateCustomerAvatar,
+  upsertTelegramCustomer,
+} from "../modules/customers/service.js"
 import {
   attachSlip,
   cancelOrder,
@@ -53,7 +58,7 @@ import {
 } from "./state.js"
 
 const BACK_TO_MENU = [{ text: "← Menu", data: "m:home" }]
-const MAX_FEED_PAGE_SIZE = 5
+const CATALOG_PAGE_SIZE = 10
 
 type CatalogSnapshot = Awaited<ReturnType<typeof publicCatalog>>
 type CatalogProduct = CatalogSnapshot["products"][number]
@@ -65,7 +70,7 @@ export function registerBotHandlers(bot: Bot, store: Store): void {
     await handleStart(ctx, store)
   })
   bot.command("catalog", async (ctx) => {
-    await deleteIncoming(ctx)
+    if (!isPrivate(ctx)) return
     if (!(await requireStarted(ctx, store))) return
     await openAction(ctx, store, "catalog")
   })
@@ -88,34 +93,34 @@ export function registerBotHandlers(bot: Bot, store: Store): void {
     await showCatalog(ctx, store, customer)
   })
   bot.command("cart", async (ctx) => {
-    await deleteIncoming(ctx)
+    if (!isPrivate(ctx)) return
     if (!(await requireStarted(ctx, store))) return
     const customer = await ensureCustomer(ctx, store.id)
     if (!customer) return
-    await showCart(ctx, store, customer, true)
+    await showCart(ctx, store, customer, false)
   })
   bot.command("orders", async (ctx) => {
-    await deleteIncoming(ctx)
+    if (!isPrivate(ctx)) return
     if (!(await requireStarted(ctx, store))) return
     await openAction(ctx, store, "orders")
   })
   bot.command("wallet", async (ctx) => {
-    await deleteIncoming(ctx)
+    if (!isPrivate(ctx)) return
     if (!(await requireStarted(ctx, store))) return
     await openAction(ctx, store, "wallet")
   })
   bot.command("transactions", async (ctx) => {
-    await deleteIncoming(ctx)
+    if (!isPrivate(ctx)) return
     if (!(await requireStarted(ctx, store))) return
     await openAction(ctx, store, "transactions")
   })
   bot.command("keys", async (ctx) => {
-    await deleteIncoming(ctx)
+    if (!isPrivate(ctx)) return
     if (!(await requireStarted(ctx, store))) return
     await openAction(ctx, store, "keys")
   })
   bot.command("support", async (ctx) => {
-    await deleteIncoming(ctx)
+    if (!isPrivate(ctx)) return
     if (!(await requireStarted(ctx, store))) return
     await openAction(ctx, store, "support")
   })
@@ -129,7 +134,6 @@ export function registerBotHandlers(bot: Bot, store: Store): void {
       (entry) => entry.label === text
     )
     if (item) {
-      await deleteIncoming(ctx)
       await openAction(ctx, store, item.action)
       return
     }
@@ -146,10 +150,7 @@ export function registerBotHandlers(bot: Bot, store: Store): void {
 
   bot.on("message:photo", async (ctx) => {
     if (!isPrivate(ctx)) return
-    if (!(await requireStarted(ctx, store))) {
-      await deleteIncoming(ctx)
-      return
-    }
+    if (!(await requireStarted(ctx, store))) return
     await ingestSlip(ctx, store)
   })
 
@@ -229,6 +230,26 @@ async function handleStart(ctx: Context, store: Store): Promise<void> {
         reply_markup: persistentKeyboard(store.botUiConfigJson),
       })
       .catch(() => undefined)
+  }
+  const deepLinkedProductId = parseProductDeepLink(payload)
+  if (deepLinkedProductId) {
+    await showProduct(ctx, store, deepLinkedProductId)
+    return
+  }
+  if (payload === "catalog") {
+    await openAction(ctx, store, "catalog")
+    return
+  }
+  const customer = await ensureCustomer(ctx, store.id)
+  if (customer && chat) {
+    await patchScreen(store.id, chat, {
+      categoryId: null,
+      searchQuery: null,
+      awaitingSearch: false,
+      page: 0,
+    })
+    await showCatalog(ctx, store, customer, false)
+    return
   }
   await showHome(ctx, store, true)
 }
@@ -339,7 +360,7 @@ async function openAction(
       awaitingSearch: false,
       page: 0,
     })
-    await showCatalog(ctx, store, customer)
+    await showCatalog(ctx, store, customer, Boolean(ctx.callbackQuery))
     return
   }
   if (action === "orders") {
@@ -429,20 +450,17 @@ async function onCallback(ctx: Context, store: Store): Promise<void> {
         categoryId: null,
         page: 0,
       })
-      await showCatalog(ctx, store, customer)
+      await showCatalog(ctx, store, customer, true)
     } else if (data === "q:page") {
       const [catalog, screen] = await Promise.all([
         publicCatalog(store.id),
         readScreen(store.id, chat),
       ])
       const filtered = filterCatalogProducts(catalog, screen)
-      const pageSize = Math.min(
-        MAX_FEED_PAGE_SIZE,
-        Math.max(1, store.botUiConfigJson.catalogPageSize)
-      )
-      const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+      const pageCount = Math.max(1, Math.ceil(filtered.length / CATALOG_PAGE_SIZE))
+      const current = Math.min(screen.page, pageCount - 1) + 1
       await ctx.answerCallbackQuery({
-        text: `Page ${Math.min(screen.page, pageCount - 1) + 1} of ${pageCount} (${filtered.length} products)`,
+        text: `Page ${current} of ${pageCount} (${filtered.length} products)`,
       })
       return
     } else if (data.startsWith("m:")) {
@@ -455,7 +473,7 @@ async function onCallback(ctx: Context, store: Store): Promise<void> {
         awaitingSearch: false,
         page: 0,
       })
-      await showCatalog(ctx, store, customer)
+      await showCatalog(ctx, store, customer, true)
     } else if (data.startsWith("n:")) {
       const screen = await readScreen(store.id, chat)
       const page = Number(data.slice(2))
@@ -463,7 +481,7 @@ async function onCallback(ctx: Context, store: Store): Promise<void> {
         categoryId: screen.categoryId,
         page: Number.isInteger(page) && page >= 0 ? page : 0,
       })
-      await showCatalog(ctx, store, customer)
+      await showCatalog(ctx, store, customer, true)
     } else if (data.startsWith("ac:")) {
       await handleFeedCartDelta(ctx, store, data.slice(3), 1)
       return
@@ -503,7 +521,7 @@ async function onCallback(ctx: Context, store: Store): Promise<void> {
     } else if (data === "co:clear") {
       await clearCart(store.id, chat)
       await ctx.answerCallbackQuery({ text: "Cart cleared" })
-      await showCart(ctx, store, customer, false)
+      await showCart(ctx, store, customer, true)
       return
     } else if (data.startsWith("p:")) {
       await showProduct(ctx, store, data.slice(2))
@@ -521,7 +539,7 @@ async function onCallback(ctx: Context, store: Store): Promise<void> {
       await ctx.answerCallbackQuery({ text: `Quantity: ${screen.qty}` })
       return
     } else if (data.startsWith("b:")) {
-      await showCatalog(ctx, store, customer)
+      await showCatalog(ctx, store, customer, true)
     } else if (data.startsWith("k:") || data.startsWith("w:")) {
       const method = data.startsWith("k:") ? "khqr_direct" : "wallet"
       const parts = data.slice(2).split(":")
@@ -592,15 +610,7 @@ async function onCallback(ctx: Context, store: Store): Promise<void> {
         customer,
         amountMinor,
       })
-      const walletMsgId = ctx.callbackQuery?.message?.message_id
-      if (walletMsgId) {
-        await ctx.api.deleteMessage(chat, walletMsgId).catch(() => undefined)
-      }
       await clearKhqrMessage(ctx, store, chat)
-      const screen = await readScreen(store.id, chat)
-      if (walletMsgId && screen.anchorMessageId === walletMsgId) {
-        await patchScreen(store.id, chat, { anchorMessageId: null })
-      }
       await ctx.answerCallbackQuery({
         text: `Added ${credited.amountLabel} to wallet`,
       })
@@ -651,13 +661,6 @@ async function onCallback(ctx: Context, store: Store): Promise<void> {
       )
       if (result.payment.status === "succeeded") {
         await clearKhqrMessage(ctx, store, chat)
-        const screen = await readScreen(store.id, chat)
-        if (screen.anchorMessageId) {
-          await ctx.api
-            .deleteMessage(chat, screen.anchorMessageId)
-            .catch(() => undefined)
-          await patchScreen(store.id, chat, { anchorMessageId: null })
-        }
         await ctx.answerCallbackQuery({
           text: "Top-up confirmed!",
         })
@@ -773,56 +776,10 @@ async function staffDecision(
   }
 }
 
-function buildFeedCardCaption(product: CatalogProduct): string {
-  const inStock = product.variants.filter((v) => v.availableQty > 0)
-  const prices = (inStock.length > 0 ? inStock : product.variants).map(
-    (v) => v.priceMinor
-  )
-  const currency = product.variants[0]?.currency ?? "USD"
-  let priceLine = ""
-  if (prices.length > 0) {
-    const min = Math.min(...prices)
-    const max = Math.max(...prices)
-    priceLine =
-      min === max
-        ? `<b>${escapeHtml(formatMinor(min, currency))}</b>`
-        : `<b>${escapeHtml(formatMinor(min, currency))} – ${escapeHtml(formatMinor(max, currency))}</b>`
-  }
-  const totalAvailable = inStock.reduce((sum, v) => sum + v.availableQty, 0)
-  const stockLabel =
-    totalAvailable === 0
-      ? "Out of stock"
-      : totalAvailable <= 5
-        ? `Only ${totalAvailable} left`
-        : `${totalAvailable} in stock`
-  const title =
-    product.nameKm.trim() && product.nameKm.trim() !== product.name.trim()
-      ? `<b>${escapeHtml(product.name)}</b> · ${escapeHtml(product.nameKm.trim())}`
-      : `<b>${escapeHtml(product.name)}</b>`
-  const parts = [title]
-  if (product.description.trim()) {
-    const desc = product.description.trim()
-    parts.push(
-      escapeHtml(desc.length > 160 ? `${desc.slice(0, 157)}...` : desc)
-    )
-  }
-  if (inStock.length > 1) {
-    const optionNames = inStock
-      .slice(0, 5)
-      .map((v) => v.title)
-      .join(", ")
-    const suffix = inStock.length > 5 ? ` +${inStock.length - 5}` : ""
-    parts.push(`<i>Options: ${escapeHtml(optionNames)}${suffix}</i>`)
-  }
-  const meta = [priceLine, stockLabel].filter(Boolean).join(" · ")
-  if (meta) parts.push(meta)
-  return parts.join("\n")
-}
-
-function buildFeedCardKeyboard(
+function buildFeedCardRows(
   product: CatalogProduct,
   cart: readonly CartEntry[]
-): InlineKeyboard {
+): Array<Array<{ text: string; data: string }>> {
   const inStock = product.variants.filter((v) => v.availableQty > 0)
   const rows: Array<Array<{ text: string; data: string }>> = []
 
@@ -881,6 +838,69 @@ function buildFeedCardKeyboard(
       { text: `🖼 Gallery (${galleryCount} photos)`, data: `p:${product.id}` },
     ])
   }
+
+  return rows
+}
+
+function buildInPlaceCatalogKeyboard(input: {
+  product: CatalogProduct
+  catalog: CatalogSnapshot
+  screen: {
+    categoryId: string | null
+    searchQuery: string | null
+    page: number
+    cart: readonly CartEntry[]
+  }
+  index: number
+  totalCount: number
+}): InlineKeyboard {
+  const rows = buildFeedCardRows(input.product, input.screen.cart)
+
+  if (input.totalCount > 1) {
+    const prevIdx =
+      input.index > 0 ? input.index - 1 : input.totalCount - 1
+    const nextIdx =
+      input.index + 1 < input.totalCount ? input.index + 1 : 0
+    rows.push([
+      { text: "◀ Prev", data: `n:${prevIdx}` },
+      { text: `${input.index + 1} / ${input.totalCount}`, data: "q:page" },
+      { text: "Next ▶", data: `n:${nextIdx}` },
+    ])
+  }
+
+  const cats = input.catalog.categories.slice(0, 3).map((category) => ({
+    text: `${input.screen.categoryId === category.id ? "✓ " : ""}${category.name}`.slice(
+      0,
+      18
+    ),
+    data: `g:${category.id}`,
+  }))
+  if (cats.length > 0) {
+    rows.push([
+      {
+        text: input.screen.categoryId === null ? "✓ All" : "All",
+        data: "g:all",
+      },
+      ...cats,
+    ])
+  }
+
+  const utilRow: Array<{ text: string; data: string }> = []
+  if (input.screen.searchQuery) {
+    const label =
+      input.screen.searchQuery.length > 12
+        ? `${input.screen.searchQuery.slice(0, 11)}…`
+        : input.screen.searchQuery
+    utilRow.push({ text: `✖ ${label}`, data: "sc:clear" })
+  } else {
+    utilRow.push({ text: "🔍 Search", data: "m:search" })
+  }
+  const cartQty = totalCartQty(input.screen.cart)
+  if (cartQty > 0) {
+    utilRow.push({ text: `🛒 Cart (${cartQty})`, data: "m:cart" })
+  }
+  utilRow.push({ text: "← Menu", data: "m:home" })
+  rows.push(utilRow)
 
   return inlineRows(rows)
 }
@@ -988,38 +1008,6 @@ async function sendActionHint(
   await ctx.api.sendChatAction(chatId, action).catch(() => undefined)
 }
 
-async function refreshCatalogFooter(
-  ctx: Context,
-  store: Store,
-  chatId: number
-): Promise<void> {
-  const [catalog, screen] = await Promise.all([
-    publicCatalog(store.id),
-    readScreen(store.id, chatId),
-  ])
-  if (!screen.catalogFooterMessageId) return
-  const products = filterCatalogProducts(catalog, screen)
-  const pageSize = Math.min(
-    MAX_FEED_PAGE_SIZE,
-    Math.max(1, store.botUiConfigJson.catalogPageSize)
-  )
-  const pageCount = Math.max(1, Math.ceil(products.length / pageSize))
-  const page = Math.min(screen.page, pageCount - 1)
-  const keyboard = buildCatalogFooterKeyboard({
-    categories: catalog.categories,
-    activeCategoryId: screen.categoryId,
-    searchQuery: screen.searchQuery,
-    page,
-    pageCount,
-    cartQty: totalCartQty(screen.cart),
-  })
-  await ctx.api
-    .editMessageReplyMarkup(chatId, screen.catalogFooterMessageId, {
-      reply_markup: keyboard,
-    })
-    .catch(() => undefined)
-}
-
 function findVariantInCatalog(
   catalog: CatalogSnapshot,
   variantId: string
@@ -1061,11 +1049,22 @@ async function handleFeedCartDelta(
     match.variant.availableQty
   )
 
-  const keyboard = buildFeedCardKeyboard(match.product, cart)
+  const screen = await readScreen(store.id, chatId)
+  const filtered = filterCatalogProducts(catalog, screen)
+  const index = Math.max(
+    0,
+    filtered.findIndex((item) => item.id === match.product.id)
+  )
+  const keyboard = buildInPlaceCatalogKeyboard({
+    product: match.product,
+    catalog,
+    screen: { ...screen, cart },
+    index,
+    totalCount: Math.max(1, filtered.length),
+  })
   await ctx
     .editMessageReplyMarkup({ reply_markup: keyboard })
     .catch(() => undefined)
-  await refreshCatalogFooter(ctx, store, chatId)
   const toastText =
     delta < 0
       ? itemQty === 0
@@ -1260,9 +1259,20 @@ async function restoreFeedCardMarkup(
     await ctx.answerCallbackQuery({ text: "This item is no longer published." })
     return
   }
+  const filtered = filterCatalogProducts(catalog, screen)
+  const index = Math.max(
+    0,
+    filtered.findIndex((item) => item.id === product.id)
+  )
   await ctx
     .editMessageReplyMarkup({
-      reply_markup: buildFeedCardKeyboard(product, screen.cart),
+      reply_markup: buildInPlaceCatalogKeyboard({
+        product,
+        catalog,
+        screen,
+        index,
+        totalCount: Math.max(1, filtered.length),
+      }),
     })
     .catch(() => undefined)
   await ctx.answerCallbackQuery()
@@ -1319,7 +1329,7 @@ async function showCart(
   ctx: Context,
   store: Store,
   customer: Customer,
-  forceNew = false
+  inPlace = false
 ): Promise<void> {
   const chatId = ctx.chat?.id
   if (!chatId) return
@@ -1340,7 +1350,7 @@ async function showCart(
         ],
         BACK_TO_MENU,
       ]),
-      { forceNew }
+      { inPlace }
     )
     return
   }
@@ -1411,7 +1421,7 @@ async function showCart(
     store,
     `<b>🛒 Your Cart</b>\n\n${bodyLines.join("\n")}`,
     inlineRows(rows),
-    { forceNew }
+    { inPlace }
   )
 }
 
@@ -1434,7 +1444,7 @@ async function handleCartItemAdjust(
   const target = lines[index]
   if (!target) {
     await ctx.answerCallbackQuery({ text: "Cart updated" })
-    await showCart(ctx, store, customer, false)
+    await showCart(ctx, store, customer, true)
     return
   }
   const { clamped } = await updateCartItem(
@@ -1449,7 +1459,7 @@ async function handleCartItemAdjust(
       ? `Only ${target.variant.availableQty} in stock`
       : undefined,
   })
-  await showCart(ctx, store, customer, false)
+  await showCart(ctx, store, customer, true)
 }
 
 async function checkoutCart(
@@ -1482,29 +1492,151 @@ async function checkoutCart(
   )
 }
 
+function formatProductPriceSummary(product: CatalogProduct): string {
+  const inStock = product.variants.filter((v) => v.availableQty > 0)
+  const pool = inStock.length > 0 ? inStock : product.variants
+  if (pool.length === 0) return ""
+  const currency = pool[0]?.currency ?? "USD"
+  const prices = pool.map((v) => v.priceMinor)
+  const min = Math.min(...prices)
+  const max = Math.max(...prices)
+  return min === max
+    ? formatMinor(min, currency)
+    : `${formatMinor(min, currency)}–${formatMinor(max, currency)}`
+}
+
+function buildCatalogListText(input: {
+  storeName: string
+  searchQuery: string | null
+  products: CatalogProduct[]
+  start: number
+  page: number
+  pageCount: number
+  totalCount: number
+}): string {
+  const end = input.start + input.products.length
+  const header = input.searchQuery
+    ? `<b>🔍 "${escapeHtml(input.searchQuery)}"</b> · ${input.start + 1}–${end} of ${input.totalCount} (Page ${input.page + 1}/${input.pageCount})`
+    : `<b>🛍 ${escapeHtml(input.storeName)}</b> · ${input.start + 1}–${end} of ${input.totalCount} (Page ${input.page + 1}/${input.pageCount})`
+
+  const lines = input.products.map((product, idx) => {
+    const num = input.start + idx + 1
+    const totalAvailable = product.variants.reduce(
+      (sum, v) => sum + Math.max(0, v.availableQty),
+      0
+    )
+    const price = formatProductPriceSummary(product)
+    const stock =
+      totalAvailable <= 0
+        ? "Out of stock"
+        : totalAvailable <= 5
+          ? `Only ${totalAvailable} left`
+          : `${totalAvailable} in stock`
+    const pricePart = price ? ` — <b>${escapeHtml(price)}</b>` : ""
+    return `${num}. <b>${escapeHtml(product.name)}</b>${pricePart} · ${stock}`
+  })
+
+  return [
+    header,
+    "",
+    ...lines,
+    "",
+    "<i>Tap any product below to view photo, pick options, or buy.</i>",
+  ].join("\n")
+}
+
+function buildCatalogListKeyboard(input: {
+  items: CatalogProduct[]
+  start: number
+  catalog: CatalogSnapshot
+  screen: {
+    categoryId: string | null
+    searchQuery: string | null
+    cart: readonly CartEntry[]
+  }
+  page: number
+  pageCount: number
+}): InlineKeyboard {
+  const rows: Array<Array<{ text: string; data: string }>> = []
+
+  // Up to 10 products per page, 2 buttons per row (5 rows)
+  for (let i = 0; i < input.items.length; i += 2) {
+    const pair = input.items.slice(i, i + 2).map((product, offset) => {
+      const num = input.start + i + offset + 1
+      const price = formatProductPriceSummary(product)
+      const label = price
+        ? `${num}. ${product.name} · ${price}`
+        : `${num}. ${product.name}`
+      return {
+        text: label.slice(0, 30),
+        data: `p:${product.id}`,
+      }
+    })
+    rows.push(pair)
+  }
+
+  if (input.pageCount > 1) {
+    const prevPage = input.page > 0 ? input.page - 1 : input.pageCount - 1
+    const nextPage = input.page + 1 < input.pageCount ? input.page + 1 : 0
+    rows.push([
+      { text: "◀ Prev", data: `n:${prevPage}` },
+      { text: `Page ${input.page + 1} / ${input.pageCount}`, data: "q:page" },
+      { text: "Next ▶", data: `n:${nextPage}` },
+    ])
+  }
+
+  const cats = input.catalog.categories.slice(0, 3).map((category) => ({
+    text: `${input.screen.categoryId === category.id ? "✓ " : ""}${category.name}`.slice(
+      0,
+      18
+    ),
+    data: `g:${category.id}`,
+  }))
+  if (cats.length > 0) {
+    rows.push([
+      {
+        text: input.screen.categoryId === null ? "✓ All" : "All",
+        data: "g:all",
+      },
+      ...cats,
+    ])
+  }
+
+  const utilRow: Array<{ text: string; data: string }> = []
+  if (input.screen.searchQuery) {
+    const label =
+      input.screen.searchQuery.length > 12
+        ? `${input.screen.searchQuery.slice(0, 11)}…`
+        : input.screen.searchQuery
+    utilRow.push({ text: `✖ ${label}`, data: "sc:clear" })
+  } else {
+    utilRow.push({ text: "🔍 Search", data: "m:search" })
+  }
+  const cartQty = totalCartQty(input.screen.cart)
+  if (cartQty > 0) {
+    utilRow.push({ text: `🛒 Cart (${cartQty})`, data: "m:cart" })
+  }
+  utilRow.push({ text: "← Menu", data: "m:home" })
+  rows.push(utilRow)
+
+  return inlineRows(rows)
+}
+
 async function showCatalog(
   ctx: Context,
   store: Store,
-  _customer: Customer
+  _customer: Customer,
+  inPlace = false
 ): Promise<void> {
   const chat = ctx.chat?.id
   if (!chat) return
-  await sendActionHint(ctx, "upload_photo")
   const [catalog, screen] = await Promise.all([
     publicCatalog(store.id),
     readScreen(store.id, chat),
   ])
   const products = filterCatalogProducts(catalog, screen)
-  const pageSize = Math.min(
-    MAX_FEED_PAGE_SIZE,
-    Math.max(1, store.botUiConfigJson.catalogPageSize)
-  )
-  const pageCount = Math.max(1, Math.ceil(products.length / pageSize))
-  const page = Math.min(screen.page, pageCount - 1)
-  const start = page * pageSize
-  const slice = products.slice(start, start + pageSize)
 
-  if (slice.length === 0) {
+  if (products.length === 0) {
     const emptyFooter = buildCatalogFooterKeyboard({
       categories: catalog.categories,
       activeCategoryId: screen.categoryId,
@@ -1516,64 +1648,55 @@ async function showCatalog(
     const emptyMessage = screen.searchQuery
       ? `<b>🔍 No results for "${escapeHtml(screen.searchQuery)}"</b>\n\n<i>Try another keyword, clear the search, or browse a category below.</i>`
       : `<b>🛍 ${escapeHtml(store.name)}</b>\n\n<i>No published products in this view yet.</i>`
-    const sentEmpty = await ctx.reply(emptyMessage, {
+    await renderAnchorText(ctx, store, emptyMessage, emptyFooter, { inPlace })
+    return
+  }
+
+  const pageCount = Math.max(1, Math.ceil(products.length / CATALOG_PAGE_SIZE))
+  const page = Math.max(0, Math.min(screen.page, pageCount - 1))
+  const start = page * CATALOG_PAGE_SIZE
+  const slice = products.slice(start, start + CATALOG_PAGE_SIZE)
+
+  const text = buildCatalogListText({
+    storeName: store.name,
+    searchQuery: screen.searchQuery,
+    products: slice,
+    start,
+    page,
+    pageCount,
+    totalCount: products.length,
+  })
+  const keyboard = buildCatalogListKeyboard({
+    items: slice,
+    start,
+    catalog,
+    screen,
+    page,
+    pageCount,
+  })
+
+  const callbackMessage = ctx.callbackQuery?.message
+  const callbackMsgId = callbackMessage?.message_id ?? null
+  const callbackHasPhoto = Boolean(
+    callbackMessage && "photo" in callbackMessage && callbackMessage.photo
+  )
+
+  if (inPlace && callbackMsgId && callbackHasPhoto) {
+    const sent = await ctx.reply(text, {
       parse_mode: "HTML",
-      reply_markup: emptyFooter,
+      reply_markup: keyboard,
     })
+    await ctx.api.deleteMessage(chat, callbackMsgId).catch(() => undefined)
     await patchScreen(store.id, chat, {
-      catalogFooterMessageId: sentEmpty.message_id,
+      anchorMessageId: sent.message_id,
+      anchorKind: "text",
+      page,
     })
     return
   }
 
-  const sentFeedIds: number[] = []
-  for (const product of slice) {
-    const caption = buildFeedCardCaption(product)
-    const keyboard = buildFeedCardKeyboard(product, screen.cart)
-    const source = await photoSource(
-      product.imageUrl ?? product.galleryUrls?.[0] ?? null
-    )
-    if (source) {
-      try {
-        const sent = await ctx.replyWithPhoto(source, {
-          caption: caption.slice(0, 1000),
-          parse_mode: "HTML",
-          reply_markup: keyboard,
-        })
-        sentFeedIds.push(sent.message_id)
-        continue
-      } catch {
-        // Fall through to text card if Telegram rejects the photo
-      }
-    }
-    const sent = await ctx.reply(caption, {
-      parse_mode: "HTML",
-      reply_markup: keyboard,
-    })
-    sentFeedIds.push(sent.message_id)
-  }
-
-  const end = start + slice.length
-  const titlePrefix = screen.searchQuery
-    ? `<b>🔍 "${escapeHtml(screen.searchQuery)}"</b>`
-    : `<b>🛍 ${escapeHtml(store.name)}</b>`
-  const footerText = `${titlePrefix} · Showing ${start + 1}–${end} of ${products.length} (Page ${page + 1}/${pageCount})\n<i>Tip: type any keyword in chat to search products.</i>`
-  const footerKeyboard = buildCatalogFooterKeyboard({
-    categories: catalog.categories,
-    activeCategoryId: screen.categoryId,
-    searchQuery: screen.searchQuery,
-    page,
-    pageCount,
-    cartQty: totalCartQty(screen.cart),
-  })
-  const sentFooter = await ctx.reply(footerText, {
-    parse_mode: "HTML",
-    reply_markup: footerKeyboard,
-  })
-  await patchScreen(store.id, chat, {
-    feedMessageIds: sentFeedIds,
-    catalogFooterMessageId: sentFooter.message_id,
-  })
+  await renderAnchorText(ctx, store, text, keyboard, { inPlace })
+  await patchScreen(store.id, chat, { page })
 }
 
 function buildProductKeyboard(input: {
@@ -1874,26 +1997,50 @@ async function checkoutItems(
     )
     return
   }
-  const qrCaption = [
-    `<b>💳 Pay with KHQR · ${escapeHtml(order.totalLabel)}</b>`,
-    `Order: <code>${escapeHtml(order.orderNumber)}</code>`,
-    "",
-    "1. Scan this QR in your Bakong / bank app.",
-    "2. Send your transfer slip photo here or tap <b>Check Payment</b>.",
-  ].join("\n")
+  const isStaticImageQr =
+    store.paymentConfigJson.mode === "static_qr" &&
+    Boolean(store.paymentConfigJson.staticQrImageUrl?.trim())
+  const supportRaw = store.supportHandle?.trim()
+  const supportTag = supportRaw
+    ? supportRaw.startsWith("@")
+      ? supportRaw
+      : `@${supportRaw}`
+    : null
+  const qrCaptionLines = isStaticImageQr
+    ? [
+        `<b>💳 Pay · ${escapeHtml(order.totalLabel)}</b>`,
+        `Order: <code>${escapeHtml(order.orderNumber)}</code>`,
+        "",
+        `1. Scan this QR in your banking app and pay <b>${escapeHtml(order.totalLabel)}</b>.`,
+        "2. Send your transfer slip photo in this chat so the shop can confirm.",
+      ]
+    : [
+        `<b>💳 Pay with KHQR · ${escapeHtml(order.totalLabel)}</b>`,
+        `Order: <code>${escapeHtml(order.orderNumber)}</code>`,
+        "",
+        "1. Scan this QR in your Bakong / bank app.",
+        "2. Send your transfer slip photo here or tap <b>Check Payment</b>.",
+      ]
+  if (supportTag) {
+    qrCaptionLines.push("", `💬 Payment issue? Contact ${escapeHtml(supportTag)}`)
+  }
+  const qrCaption = qrCaptionLines.join("\n")
+  const qrRows: Array<Array<{ text: string; data: string }>> = [
+    [{ text: "📎 Send Transfer Slip", data: `s:${order.id}` }],
+  ]
+  if (!isStaticImageQr) {
+    qrRows.push([{ text: "🔄 Check Payment", data: `c:${order.id}` }])
+  }
+  qrRows.push([
+    { text: "❌ Cancel", data: `x:${order.id}` },
+    { text: "← Menu", data: "m:home" },
+  ])
   await sendQr(
     ctx,
     store,
     order.khqrImageUrl,
     order.khqrString,
-    [
-      [{ text: "📎 Send Transfer Slip", data: `s:${order.id}` }],
-      [{ text: "🔄 Check Payment", data: `c:${order.id}` }],
-      [
-        { text: "❌ Cancel", data: `x:${order.id}` },
-        { text: "← Menu", data: "m:home" },
-      ],
-    ],
+    qrRows,
     qrCaption
   )
 }
@@ -2142,10 +2289,25 @@ async function ingestSlip(ctx: Context, store: Store): Promise<void> {
   if (ctx.chat?.id) {
     await clearKhqrMessage(ctx, store, ctx.chat.id)
   }
+  const slipSupportRaw = store.supportHandle?.trim()
+  const slipSupportTag = slipSupportRaw
+    ? slipSupportRaw.startsWith("@")
+      ? slipSupportRaw
+      : `@${slipSupportRaw}`
+    : null
+  const slipReceivedText = [
+    `<b>🧾 Transfer slip received</b>`,
+    `Order: <code>${escapeHtml(order.orderNumber)}</code>`,
+    "",
+    "The store has been notified and will confirm your payment shortly.",
+    ...(slipSupportTag
+      ? ["", `💬 Need help? Contact ${escapeHtml(slipSupportTag)}`]
+      : []),
+  ].join("\n")
   await renderAnchorText(
     ctx,
     store,
-    `<b>🧾 Transfer slip received</b>\nOrder: <code>${escapeHtml(order.orderNumber)}</code>\n\nThe store has been notified and will confirm your payment shortly.`,
+    slipReceivedText,
     inlineRows([
       [
         { text: "📦 My Orders", data: "m:orders" },
@@ -2234,39 +2396,26 @@ async function renderAnchorText(
   store: Store,
   text: string,
   keyboard: InlineKeyboard,
-  options: boolean | { forceNew?: boolean; preservePrevious?: boolean } = false
+  options:
+    | boolean
+    | { forceNew?: boolean; preservePrevious?: boolean; inPlace?: boolean } = false
 ): Promise<void> {
   const chatId = ctx.chat?.id
   if (!chatId) return
-  const forceNew = typeof options === "boolean" ? options : Boolean(options.forceNew)
-  const preservePrevious =
-    typeof options === "boolean" ? options : Boolean(options.preservePrevious)
-  const screen = await readScreen(store.id, chatId)
-  const currentId =
-    ctx.callbackQuery?.message?.message_id ?? screen.anchorMessageId
-  const isProtectedFeedMessage =
-    currentId !== null &&
-    (currentId === screen.catalogFooterMessageId ||
-      screen.feedMessageIds.includes(currentId))
+  const inPlace =
+    typeof options === "object" && Boolean(options.inPlace)
+  const callbackMsgId = ctx.callbackQuery?.message?.message_id ?? null
 
-  if (
-    !forceNew &&
-    currentId &&
-    !isProtectedFeedMessage &&
-    currentId !== screen.khqrMessageId &&
-    screen.anchorKind === "text"
-  ) {
+  if (inPlace && callbackMsgId) {
     try {
-      await ctx.api.editMessageText(chatId, currentId, text, {
+      await ctx.api.editMessageText(chatId, callbackMsgId, text, {
         parse_mode: "HTML",
         reply_markup: keyboard,
       })
-      if (screen.anchorMessageId !== currentId) {
-        await patchScreen(store.id, chatId, {
-          anchorMessageId: currentId,
-          anchorKind: "text",
-        })
-      }
+      await patchScreen(store.id, chatId, {
+        anchorMessageId: callbackMsgId,
+        anchorKind: "text",
+      })
       return
     } catch (error) {
       if (
@@ -2276,19 +2425,6 @@ async function renderAnchorText(
         return
       }
     }
-  }
-
-  if (
-    forceNew &&
-    !preservePrevious &&
-    screen.anchorMessageId &&
-    screen.anchorMessageId !== screen.khqrMessageId &&
-    screen.anchorMessageId !== screen.catalogFooterMessageId &&
-    !screen.feedMessageIds.includes(screen.anchorMessageId)
-  ) {
-    await ctx.api
-      .deleteMessage(chatId, screen.anchorMessageId)
-      .catch(() => undefined)
   }
 
   const sent = await ctx.reply(text, {
@@ -2328,18 +2464,13 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;")
 }
 
-async function deleteIncoming(ctx: Context): Promise<void> {
-  if (!ctx.message) return
-  await ctx.deleteMessage().catch(() => undefined)
-}
-
 async function ensureCustomer(
   ctx: Context,
   storeId: string
 ): Promise<Customer | null> {
   const from = ctx.from
   if (!from) return null
-  return upsertTelegramCustomer({
+  const customer = await upsertTelegramCustomer({
     storeId,
     telegramUserId: from.id,
     username: from.username ?? null,
@@ -2347,6 +2478,44 @@ async function ensureCustomer(
     lastName: from.last_name ?? null,
     languageCode: from.language_code ?? null,
   })
+  void syncCustomerAvatar(ctx, storeId, customer)
+  return customer
+}
+
+async function syncCustomerAvatar(
+  ctx: Context,
+  storeId: string,
+  customer: Customer
+): Promise<void> {
+  const cacheKey = `custavatar:${storeId}:${customer.telegramUserId}`
+  try {
+    const acquired = await redis.set(cacheKey, "1", "EX", 86_400, "NX")
+    if (!acquired) return
+    const result = await ctx.api.getUserProfilePhotos(
+      customer.telegramUserId,
+      { limit: 1 }
+    )
+    const sizes = result.photos[0]
+    const chosen = sizes?.[1] ?? sizes?.[0]
+    if (!chosen?.file_id) {
+      if (customer.avatarUrl !== null) {
+        await updateCustomerAvatar(customer.id, null)
+      }
+      return
+    }
+    const bytes = await downloadTelegramFile(ctx, chosen.file_id)
+    const stored = await uploadMedia(
+      `stores/${storeId}/customers/${customer.telegramUserId}.jpg`,
+      bytes,
+      "image/jpeg"
+    )
+    const normalized = stored.includes("/media/stores/")
+      ? `/media/${stored.slice(stored.indexOf("/media/") + "/media/".length)}`
+      : stored
+    await updateCustomerAvatar(customer.id, normalized)
+  } catch {
+    // Non-fatal: avatar falls back to initials when unavailable or private.
+  }
 }
 
 async function downloadTelegramFile(

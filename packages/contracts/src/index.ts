@@ -65,6 +65,16 @@ export {
   type TelegramOutboundJob,
 } from "./jobs.js"
 export {
+  buildCatalogDeepLink,
+  buildChannelProductCard,
+  buildProductDeepLink,
+  normalizeBotUsername,
+  parseProductDeepLink,
+  type ChannelProductCard,
+  type ChannelProductCardInput,
+  type ChannelProductVariantSnapshot,
+} from "./telegram-channel.js"
+export {
   adminStoreQuerySchema,
   analyticsQuerySchema,
   categoryBodySchema,
@@ -101,6 +111,7 @@ export {
   slugSchema,
   stockAdjustmentBodySchema,
   suspendStoreBodySchema,
+  telegramChannelIdSchema,
   topupBodySchema,
   variantInputSchema,
   verifyPaymentBodySchema,

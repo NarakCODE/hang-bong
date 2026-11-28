@@ -200,6 +200,7 @@ export const stores = pgTable(
     status: storeStatusEnum("status").notNull().default("draft"),
     logoUrl: text("logo_url"),
     supportHandle: text("support_handle"),
+    telegramChannelId: text("telegram_channel_id"),
     botId: text("bot_id"),
     botUsername: text("bot_username"),
     botTokenEncrypted: text("bot_token_encrypted"),
@@ -382,6 +383,16 @@ export const products = pgTable(
       .notNull()
       .default([]),
     imageLabel: text("image_label").notNull().default(""),
+    telegramChannelChatId: text("telegram_channel_chat_id"),
+    telegramChannelMessageId: bigint("telegram_channel_message_id", {
+      mode: "number",
+    }),
+    telegramChannelHasPhoto: boolean("telegram_channel_has_photo")
+      .notNull()
+      .default(false),
+    telegramChannelPostedAt: timestamp("telegram_channel_posted_at", {
+      withTimezone: true,
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -465,6 +476,7 @@ export const customers = pgTable(
     firstName: text("first_name"),
     lastName: text("last_name"),
     phone: text("phone"),
+    avatarUrl: text("avatar_url"),
     languageCode: text("language_code"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

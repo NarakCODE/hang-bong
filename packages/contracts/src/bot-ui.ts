@@ -32,7 +32,7 @@ export const botUiConfigSchema = z.object({
     )
     .min(1)
     .max(6),
-  catalogPageSize: z.number().int().min(1).max(8),
+  catalogPageSize: z.number().int().min(1).max(20),
   commands: z.array(botCommandSchema).min(1).max(20),
   menuButtonText: z.string().trim().min(1).max(30),
   supportText: z.string().trim().max(500).optional(),
@@ -53,7 +53,7 @@ export function defaultBotUiConfig(storeName: string): BotUiConfig {
       { label: "👛 Wallet", action: "wallet" },
       { label: "💬 Support", action: "support" },
     ],
-    catalogPageSize: 4,
+    catalogPageSize: 10,
     commands: [
       { command: "start", description: "Open store menu" },
       { command: "catalog", description: "Browse products" },

@@ -8,6 +8,7 @@ export {
   useDeleteCategory,
   useDeleteProduct,
   useImportDigitalKeys,
+  usePostProductToChannel,
   useProduct,
   useProducts,
   useStockHistory,

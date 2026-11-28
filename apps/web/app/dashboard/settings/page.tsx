@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { LockIcon } from "lucide-react"
+import Image from "next/image"
+import { LockIcon, Trash2Icon, UploadIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -26,11 +27,13 @@ import {
   useHangBong,
 } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
+import { useUploadProductImage } from "@/hooks"
 import {
   hasStorePermission,
   type Currency,
   type PaymentMode,
 } from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 
 const PAYMENT_MODES: PaymentMode[] = [
@@ -56,12 +59,27 @@ function SettingsPageInner() {
   const [supportHandle, setSupportHandle] = React.useState(
     activeStore.supportHandle
   )
+  const [telegramChannelId, setTelegramChannelId] = React.useState(
+    activeStore.telegramChannelId ?? ""
+  )
   const [paymentMode, setPaymentMode] = React.useState<PaymentMode>(
     activeStore.paymentMode
   )
   const [bakongAccountId, setBakongAccountId] = React.useState(
     activeStore.bakongAccountId
   )
+  const [accountInformation, setAccountInformation] = React.useState(
+    activeStore.accountInformation ?? ""
+  )
+  const [acquiringBank, setAcquiringBank] = React.useState(
+    activeStore.acquiringBank ?? ""
+  )
+  const [staticQrImageUrl, setStaticQrImageUrl] = React.useState(
+    activeStore.staticQrImageUrl ?? ""
+  )
+  const [uploadingQr, setUploadingQr] = React.useState(false)
+  const qrFileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const uploadMediaMutation = useUploadProductImage(activeStore.id)
   const [connectOpen, setConnectOpen] = React.useState(false)
   const [botToken, setBotToken] = React.useState("")
   const [botConnecting, setBotConnecting] = React.useState(false)
@@ -100,9 +118,57 @@ function SettingsPageInner() {
       slug: slug.trim() || activeStore.slug,
       currency: storeCurrency,
       supportHandle: supportHandle.trim().replace(/^@/, ""),
+      telegramChannelId: telegramChannelId.trim(),
       paymentMode,
       bakongAccountId: bakongAccountId.trim(),
+      accountInformation: accountInformation.trim(),
+      acquiringBank: acquiringBank.trim(),
+      staticQrImageUrl: staticQrImageUrl.trim(),
     })
+  }
+
+  const handleStaticQrUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+    const allowed = ["image/jpeg", "image/png", "image/webp"] as const
+    const contentType = allowed.includes(file.type as (typeof allowed)[number])
+      ? (file.type as (typeof allowed)[number])
+      : null
+    if (!contentType) {
+      toast.warning({ heading: "Use a JPG, PNG, or WebP QR image" })
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.warning({ heading: "QR image must be 5 MB or smaller" })
+      return
+    }
+    setUploadingQr(true)
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result ?? ""))
+        reader.onerror = () => reject(new Error("Failed to read file"))
+        reader.readAsDataURL(file)
+      })
+      const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] ?? "" : dataUrl
+      const uploaded = await uploadMediaMutation.mutate({
+        imageBase64: base64,
+        contentType,
+      })
+      if (!uploaded.ok) {
+        toast.warning({ heading: uploaded.message })
+        return
+      }
+      setStaticQrImageUrl(uploaded.data.url)
+      toast.success({ heading: "QR image uploaded — click Save settings" })
+    } catch {
+      toast.warning({ heading: "Could not upload QR image" })
+    } finally {
+      setUploadingQr(false)
+    }
   }
 
   if (!canManageSettings) {
@@ -212,6 +278,18 @@ function SettingsPageInner() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3 pt-3">
+                <Separator />
+                <Input
+                  label="Telegram channel"
+                  placeholder="@yourshopchannel or -1001234567890"
+                  value={telegramChannelId}
+                  hint={
+                    activeStore.botUsername
+                      ? `Add ${activeStore.botUsername} as a channel admin with Post Messages permission to publish product cards and sync sold-out status.`
+                      : "Connect your Telegram bot, add it as a channel admin, then enter @channelusername or -100... channel ID."
+                  }
+                  onChange={(event) => setTelegramChannelId(event.target.value)}
+                />
                 <Separator />
                 <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2.5">
@@ -353,13 +431,77 @@ function SettingsPageInner() {
 
                 <Separator />
 
-                <Input
-                  label="Bakong account ID"
-                  placeholder="yourshop@aclb"
-                  value={bakongAccountId}
-                  hint="Used to generate exact-amount EMVCo KHQR codes for each order."
-                  onChange={(event) => setBakongAccountId(event.target.value)}
-                />
+                {paymentMode === "static_qr" ? (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-body-small-medium text-text-primary">
+                        Your bank QR image
+                      </span>
+                      <span className="text-body-mini-regular text-text-secondary">
+                        Sent directly to customers on checkout without
+                        modifying the QR or pre-filling an amount.
+                      </span>
+                    </div>
+                    <input
+                      ref={qrFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(event) => void handleStaticQrUpload(event)}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        mode="secondary"
+                        size="small"
+                        iconStart={<UploadIcon aria-hidden="true" />}
+                        loading={{ isLoading: uploadingQr }}
+                        onClick={() => qrFileInputRef.current?.click()}
+                      >
+                        {staticQrImageUrl ? "Replace QR image" : "Upload QR image"}
+                      </Button>
+                      {staticQrImageUrl ? (
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="small"
+                          iconStart={<Trash2Icon aria-hidden="true" />}
+                          onClick={() => setStaticQrImageUrl("")}
+                        >
+                          Remove
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Input
+                      label="Bakong account ID"
+                      placeholder="yourshop@aclb or khqr@aclb"
+                      value={bakongAccountId}
+                      hint="Used to generate exact-amount EMVCo KHQR codes for each order."
+                      onChange={(event) => setBakongAccountId(event.target.value)}
+                    />
+                    <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+                      <Input
+                        label="Account information (optional)"
+                        placeholder="0964104230"
+                        value={accountInformation}
+                        hint="Required by banks like ACLEDA that use a shared ID (khqr@aclb)."
+                        onChange={(event) =>
+                          setAccountInformation(event.target.value)
+                        }
+                      />
+                      <Input
+                        label="Acquiring bank (optional)"
+                        placeholder="ACLEDA"
+                        value={acquiringBank}
+                        hint="Bank name encoded in your KHQR (e.g. ACLEDA, ABA)."
+                        onChange={(event) => setAcquiringBank(event.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -370,13 +512,28 @@ function SettingsPageInner() {
                 Live KHQR checkout preview
               </span>
             </div>
-            <KhqrCard
-              merchantName={name || activeStore.name}
-              bakongAccountId={bakongAccountId || activeStore.bakongAccountId}
-              amountMinorUsd={650}
-              currency={storeCurrency}
-              orderNumber="HB-1042"
-            />
+            {paymentMode === "static_qr" &&
+            toSafeMediaUrl(staticQrImageUrl) ? (
+              <div className="w-full max-w-xs overflow-hidden rounded-xl border border-border-gray bg-text-white p-2">
+                <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg">
+                  <Image
+                    src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
+                    alt="Uploaded store payment QR"
+                    fill
+                    unoptimized
+                    className="object-contain"
+                  />
+                </div>
+              </div>
+            ) : (
+              <KhqrCard
+                merchantName={name || activeStore.name}
+                bakongAccountId={bakongAccountId || activeStore.bakongAccountId}
+                amountMinorUsd={650}
+                currency={storeCurrency}
+                orderNumber="HB-1042"
+              />
+            )}
           </div>
         </div>
       </form>

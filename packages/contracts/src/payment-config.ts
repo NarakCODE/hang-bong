@@ -16,7 +16,9 @@ export const paymentConfigSchema = z.object({
   merchantName: z.string().trim().min(1).max(25),
   merchantCity: z.string().trim().min(1).max(15),
   merchantId: z.string().trim().max(32).optional(),
+  accountInformation: z.string().trim().max(32).optional(),
   acquiringBank: z.string().trim().max(32).optional(),
+  staticQrImageUrl: z.string().trim().max(2000).optional(),
   currency: z.enum(["USD", "KHR"]),
   deliveryFeeMinor: z.number().int().nonnegative().max(100_000_000),
 })

@@ -2,7 +2,15 @@
 
 import * as React from "react"
 import Image from "next/image"
-import { Trash2Icon, UploadIcon, XIcon } from "lucide-react"
+import {
+  CopyIcon,
+  PlusIcon,
+  SendIcon,
+  Trash2Icon,
+  UploadIcon,
+  XIcon,
+} from "lucide-react"
+import { buildProductDeepLink } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -37,6 +45,7 @@ import {
   type ProductRecord,
   type ProductVariant,
 } from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
 
 export function ProductDetailsDrawer({
   product,
@@ -58,6 +67,30 @@ export function ProductDetailsDrawer({
   )
 }
 
+type EditableVariantDraft = {
+  id: string
+  isNew: boolean
+  title: string
+  sku: string
+  priceInput: string
+  lowStockThreshold: string
+  initialStock: string
+  onHand: number
+  reserved: number
+}
+
+function formatPriceInput(priceMinor: number, storeCurrency: "USD" | "KHR"): string {
+  if (storeCurrency === "KHR") return String(priceMinor)
+  return (priceMinor / 100).toFixed(2)
+}
+
+function parsePriceInput(raw: string, storeCurrency: "USD" | "KHR"): number {
+  const cleaned = raw.replace(/,/g, "").trim()
+  const value = Number.parseFloat(cleaned)
+  if (!Number.isFinite(value) || value < 0) return 0
+  return storeCurrency === "KHR" ? Math.round(value) : Math.round(value * 100)
+}
+
 function ProductDetailsDrawerInner({
   product,
   onClose,
@@ -76,6 +109,7 @@ function ProductDetailsDrawerInner({
     addCategory,
     updateProduct,
     deleteProduct,
+    postProductToChannel,
   } = useHangBong()
 
   const canEditCatalog = hasStorePermission(role, "catalog:edit")
@@ -93,8 +127,24 @@ function ProductDetailsDrawerInner({
     ]
     return [...new Set(initial.filter(Boolean))]
   })
+  const [variantDrafts, setVariantDrafts] = React.useState<
+    EditableVariantDraft[]
+  >(() =>
+    product.variants.map((variant) => ({
+      id: variant.id,
+      isNew: false,
+      title: variant.title,
+      sku: variant.sku,
+      priceInput: formatPriceInput(variant.priceMinor, activeStore.currency),
+      lowStockThreshold: String(variant.lowStockThreshold),
+      initialStock: String(variant.onHand),
+      onHand: variant.onHand,
+      reserved: variant.reserved,
+    }))
+  )
   const [uploadingImage, setUploadingImage] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
+  const [postingChannel, setPostingChannel] = React.useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
@@ -165,6 +215,35 @@ function ProductDetailsDrawerInner({
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!canEditCatalog || saving || !name.trim()) return
+    const cleanedVariants = variantDrafts.map((draft, idx) => ({
+      id: draft.id,
+      title: draft.title.trim() || `Option ${idx + 1}`,
+      sku: draft.sku.trim(),
+      priceMinor: parsePriceInput(draft.priceInput, activeStore.currency),
+      onHand: draft.isNew
+        ? Math.max(0, Number.parseInt(draft.initialStock, 10) || 0)
+        : draft.onHand,
+      reserved: draft.reserved,
+      lowStockThreshold: Math.max(
+        0,
+        Number.parseInt(draft.lowStockThreshold, 10) || 0
+      ),
+    }))
+    if (cleanedVariants.length === 0) {
+      toast.warning({ heading: "Add at least one variant" })
+      return
+    }
+    const invalidSku = cleanedVariants.find(
+      (variant) => !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(variant.sku)
+    )
+    if (invalidSku) {
+      toast.warning({
+        heading: "Invalid SKU format",
+        description:
+          "Use letters, numbers, dots, underscores, or hyphens starting with a letter or number.",
+      })
+      return
+    }
     setSaving(true)
     const ok = await updateProduct(product.id, {
       name: name.trim(),
@@ -174,6 +253,7 @@ function ProductDetailsDrawerInner({
       active,
       imageUrl: images[0] ?? null,
       galleryUrls: images,
+      variants: cleanedVariants,
     })
     setSaving(false)
     if (ok) onClose()
@@ -230,13 +310,16 @@ function ProductDetailsDrawerInner({
               </div>
               {images.length > 0 ? (
                 <div className="grid grid-cols-4 gap-2">
-                  {images.map((url, idx) => (
+                  {images.map((url, idx) => {
+                    const safeUrl = toSafeMediaUrl(url)
+                    if (!safeUrl) return null
+                    return (
                     <div
                       key={`${url}-${idx}`}
                       className="relative aspect-square overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
                     >
                       <Image
-                        src={url}
+                        src={safeUrl}
                         alt={`${product.name} photo ${idx + 1}`}
                         width={120}
                         height={120}
@@ -244,19 +327,46 @@ function ProductDetailsDrawerInner({
                         className="size-full object-cover"
                       />
                       {canEditCatalog ? (
-                        <button
-                          type="button"
-                          aria-label="Remove photo"
-                          onClick={() =>
-                            setImages((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="absolute top-1 right-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-bg-primary/90 text-text-primary hover:bg-bg-primary"
-                        >
-                          <XIcon aria-hidden="true" className="size-3" />
-                        </button>
+                        <>
+                          {idx > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setImages((prev) => {
+                                  const picked = prev[idx]
+                                  if (!picked) return prev
+                                  return [
+                                    picked,
+                                    ...prev.filter((_, i) => i !== idx),
+                                  ]
+                                })
+                              }
+                              className="absolute bottom-1 left-1 cursor-pointer rounded-sm bg-bg-primary/90 px-1.5 py-0.5 text-body-micro-medium text-text-primary hover:bg-bg-primary"
+                            >
+                              Cover
+                            </button>
+                          ) : (
+                            <span className="absolute bottom-1 left-1 rounded-sm bg-bg-primary/90 px-1.5 py-0.5 text-body-micro-medium text-text-secondary">
+                              Cover
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            aria-label="Remove photo"
+                            onClick={() =>
+                              setImages((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="absolute top-1 right-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-bg-primary/90 text-text-primary hover:bg-bg-primary"
+                          >
+                            <XIcon aria-hidden="true" className="size-3" />
+                          </button>
+                        </>
                       ) : null}
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ) : null}
               {canEditCatalog && images.length < 10 ? (
@@ -357,59 +467,304 @@ function ProductDetailsDrawerInner({
 
             <Separator />
 
+            {/* Telegram sharing & channel publishing */}
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Telegram sharing
+                </span>
+                {product.telegramChannelMessageId ? (
+                  <Badge
+                    title="Posted to channel"
+                    type="green"
+                    size="micro"
+                  />
+                ) : null}
+              </div>
+              {activeStore.botUsername ? (
+                <div className="flex items-center gap-2">
+                  <Input
+                    readOnly
+                    value={buildProductDeepLink(
+                      activeStore.botUsername,
+                      product.id
+                    )}
+                    aria-label="Telegram product deep link"
+                    className="font-mono text-body-mini-regular"
+                  />
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    iconStart={<CopyIcon aria-hidden="true" />}
+                    onClick={() => {
+                      const url = buildProductDeepLink(
+                        activeStore.botUsername,
+                        product.id
+                      )
+                      void navigator.clipboard.writeText(url).then(() => {
+                        toast.success({ heading: "Product link copied" })
+                      })
+                    }}
+                  >
+                    Copy link
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-body-mini-regular text-text-secondary">
+                  Connect your Telegram bot in Store settings to generate a
+                  shareable product link.
+                </p>
+              )}
+              {canEditCatalog ? (
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="text-body-mini-regular text-text-secondary">
+                    {activeStore.telegramChannelId
+                      ? `Channel ${activeStore.telegramChannelId} · caption syncs automatically when stock changes.`
+                      : "Set a Telegram channel in Store settings to publish product cards."}
+                  </span>
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    iconStart={<SendIcon aria-hidden="true" />}
+                    disabled={
+                      !activeStore.botConnected ||
+                      !activeStore.telegramChannelId ||
+                      !active
+                    }
+                    loading={{ isLoading: postingChannel }}
+                    onClick={() => {
+                      setPostingChannel(true)
+                      void postProductToChannel(product.id).finally(() =>
+                        setPostingChannel(false)
+                      )
+                    }}
+                  >
+                    {product.telegramChannelMessageId
+                      ? "Repost to channel"
+                      : "Post to channel"}
+                  </Button>
+                </div>
+              ) : null}
+            </section>
+
+            <Separator />
+
             {/* Variants & stock */}
             <section className="flex flex-col gap-3">
-              <span className="text-body-small-medium text-text-primary">
-                Variants and inventory
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Variants and pricing
+                </span>
+                {canEditCatalog ? (
+                  <Button
+                    type="button"
+                    mode="ghost"
+                    size="micro"
+                    iconStart={<PlusIcon aria-hidden="true" />}
+                    onClick={() =>
+                      setVariantDrafts((prev) => [
+                        ...prev,
+                        {
+                          id: `new-${Date.now()}-${prev.length}`,
+                          isNew: true,
+                          title: `Option ${prev.length + 1}`,
+                          sku: `HB-${Date.now().toString().slice(-4)}-${prev.length + 1}`,
+                          priceInput:
+                            activeStore.currency === "KHR" ? "10000" : "3.50",
+                          lowStockThreshold: "5",
+                          initialStock: "10",
+                          onHand: 10,
+                          reserved: 0,
+                        },
+                      ])
+                    }
+                  >
+                    Add variant
+                  </Button>
+                ) : null}
+              </div>
               <div className="divide-y divide-border-gray">
-                {product.variants.map((variant) => {
-                  const available = Math.max(
-                    0,
-                    variant.onHand - variant.reserved
+                {variantDrafts.map((draft, idx) => {
+                  const existingVariant = product.variants.find(
+                    (item) => item.id === draft.id
                   )
-                  const isOut = available === 0
+                  const available = Math.max(0, draft.onHand - draft.reserved)
+                  const lowThreshold =
+                    Number.parseInt(draft.lowStockThreshold, 10) || 0
+                  const isOut = !draft.isNew && available === 0
                   const isLow =
-                    !isOut && available <= variant.lowStockThreshold
+                    !draft.isNew && !isOut && available <= lowThreshold
                   return (
                     <div
-                      key={variant.id}
-                      className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                      key={draft.id}
+                      className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline gap-2">
-                          <span className="truncate text-body-small-medium text-text-primary">
-                            {variant.title}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-body-mini-medium text-text-secondary">
+                            {draft.isNew ? "New variant" : `Variant ${idx + 1}`}
                           </span>
-                          <span className="font-mono text-body-mini-regular text-text-tertiary">
-                            {variant.sku}
-                          </span>
+                          {!draft.isNew ? (
+                            <Badge
+                              title={
+                                isOut
+                                  ? "Out of stock"
+                                  : `${available} available`
+                              }
+                              type={isOut ? "red" : isLow ? "amber" : "green"}
+                              size="micro"
+                            />
+                          ) : null}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <span className="text-body-mini-medium text-text-primary tabular-nums">
-                            {formatMoney(variant.priceMinor, currency)}
-                          </span>
-                          <Badge
-                            title={
-                              isOut
-                                ? "Out of stock"
-                                : `${available} available`
-                            }
-                            type={isOut ? "red" : isLow ? "amber" : "green"}
-                            size="micro"
-                          />
+                        <div className="flex items-center gap-1.5">
+                          {canAdjustStock && existingVariant ? (
+                            <Button
+                              type="button"
+                              mode="secondary"
+                              size="micro"
+                              onClick={() =>
+                                onAdjustStock(product, existingVariant)
+                              }
+                            >
+                              Adjust stock
+                            </Button>
+                          ) : null}
+                          {canEditCatalog && variantDrafts.length > 1 ? (
+                            <Button
+                              type="button"
+                              mode="ghost"
+                              size="micro"
+                              aria-label={`Remove ${draft.title || "variant"}`}
+                              iconStart={<XIcon aria-hidden="true" />}
+                              onClick={() =>
+                                setVariantDrafts((prev) =>
+                                  prev.filter((item) => item.id !== draft.id)
+                                )
+                              }
+                            >
+                              Remove
+                            </Button>
+                          ) : null}
                         </div>
                       </div>
-                      {canAdjustStock ? (
-                        <Button
-                          type="button"
-                          mode="secondary"
-                          size="micro"
-                          onClick={() => onAdjustStock(product, variant)}
-                        >
-                          Adjust stock
-                        </Button>
-                      ) : null}
+
+                      {canEditCatalog ? (
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <Input
+                            label="Option title"
+                            size="small"
+                            value={draft.title}
+                            required
+                            onChange={(event) =>
+                              setVariantDrafts((prev) =>
+                                prev.map((item) =>
+                                  item.id === draft.id
+                                    ? { ...item, title: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                          <Input
+                            label="SKU"
+                            size="small"
+                            value={draft.sku}
+                            required
+                            onChange={(event) =>
+                              setVariantDrafts((prev) =>
+                                prev.map((item) =>
+                                  item.id === draft.id
+                                    ? { ...item, sku: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                          <Input
+                            label={
+                              activeStore.currency === "KHR"
+                                ? "Price (KHR)"
+                                : "Price (USD)"
+                            }
+                            size="small"
+                            type="number"
+                            step={activeStore.currency === "KHR" ? "100" : "0.01"}
+                            min="0"
+                            value={draft.priceInput}
+                            required
+                            onChange={(event) =>
+                              setVariantDrafts((prev) =>
+                                prev.map((item) =>
+                                  item.id === draft.id
+                                    ? { ...item, priceInput: event.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                          {draft.isNew ? (
+                            <Input
+                              label="Initial stock"
+                              size="small"
+                              type="number"
+                              min="0"
+                              value={draft.initialStock}
+                              onChange={(event) =>
+                                setVariantDrafts((prev) =>
+                                  prev.map((item) =>
+                                    item.id === draft.id
+                                      ? {
+                                          ...item,
+                                          initialStock: event.target.value,
+                                        }
+                                      : item
+                                  )
+                                )
+                              }
+                            />
+                          ) : (
+                            <Input
+                              label="Low stock alert"
+                              size="small"
+                              type="number"
+                              min="0"
+                              value={draft.lowStockThreshold}
+                              onChange={(event) =>
+                                setVariantDrafts((prev) =>
+                                  prev.map((item) =>
+                                    item.id === draft.id
+                                      ? {
+                                          ...item,
+                                          lowStockThreshold: event.target.value,
+                                        }
+                                      : item
+                                  )
+                                )
+                              }
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="truncate text-body-small-medium text-text-primary">
+                            {draft.title}{" "}
+                            <span className="font-mono text-body-mini-regular text-text-tertiary">
+                              {draft.sku}
+                            </span>
+                          </span>
+                          <span className="text-body-mini-medium text-text-primary tabular-nums">
+                            {formatMoney(
+                              parsePriceInput(
+                                draft.priceInput,
+                                activeStore.currency
+                              ),
+                              currency
+                            )}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )
                 })}
