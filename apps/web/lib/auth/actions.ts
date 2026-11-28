@@ -3,9 +3,11 @@
 import { redirect } from "next/navigation"
 
 import {
+  forgotPasswordBodySchema,
   loginBodySchema,
   mfaVerifyBodySchema,
   registerBodySchema,
+  resetPasswordBodySchema,
 } from "@hangbong/contracts"
 
 import { landingPath, safeNextPath } from "@/lib/models/access"
@@ -13,9 +15,11 @@ import {
   apiBaseUrl,
   clearMfaChallengeToken,
   clearSession,
+  confirmPasswordReset,
   loginWithPassword,
   readSessionToken,
   registerWithPassword,
+  requestPasswordReset,
   verifyMfaCode,
   writeSession,
 } from "@/lib/auth/dal"
@@ -121,4 +125,111 @@ export async function logoutAction() {
   }
   await clearSession()
   redirect("/login")
+}
+
+export type ForgotPasswordFormState = {
+  submitted?: boolean
+  email?: string
+  message?: string
+  error?: string
+  fieldErrors?: {
+    email?: string
+  }
+}
+
+export async function forgotPasswordAction(
+  _state: ForgotPasswordFormState,
+  formData: FormData
+): Promise<ForgotPasswordFormState> {
+  const rawEmail = formData.get("email")
+  const email = typeof rawEmail === "string" ? rawEmail.trim() : ""
+  const parsed = forgotPasswordBodySchema.safeParse({ email })
+  if (!parsed.success) {
+    const message = "Enter a valid work email address."
+    return {
+      error: message,
+      fieldErrors: { email: message },
+    }
+  }
+  const result = await requestPasswordReset(parsed.data.email)
+  if (!result.ok) {
+    return { error: result.message }
+  }
+  return {
+    submitted: true,
+    email: parsed.data.email,
+    message: result.message,
+  }
+}
+
+export type ResetPasswordFormState = {
+  succeeded?: boolean
+  error?: string
+  tokenInvalid?: boolean
+  fieldErrors?: {
+    password?: string
+    confirmPassword?: string
+  }
+}
+
+export async function resetPasswordAction(
+  _state: ResetPasswordFormState,
+  formData: FormData
+): Promise<ResetPasswordFormState> {
+  const rawToken = formData.get("token")
+  const token = typeof rawToken === "string" ? rawToken.trim() : ""
+  const rawPassword = formData.get("password")
+  const password = typeof rawPassword === "string" ? rawPassword : ""
+  const rawConfirm = formData.get("confirmPassword")
+  const confirmPassword = typeof rawConfirm === "string" ? rawConfirm : ""
+
+  const parsed = resetPasswordBodySchema.safeParse({ token, password })
+  if (!parsed.success) {
+    const tokenIssue = parsed.error.issues.some(
+      (issue) => issue.path[0] === "token"
+    )
+    if (tokenIssue) {
+      return {
+        error: "Password reset link is invalid or has expired.",
+        tokenInvalid: true,
+      }
+    }
+    const passwordMessage =
+      password.length < 10
+        ? "Password must be at least 10 characters."
+        : "Password must be 200 characters or fewer."
+    const fieldErrors: NonNullable<ResetPasswordFormState["fieldErrors"]> = {
+      password: passwordMessage,
+    }
+    if (password !== confirmPassword) {
+      fieldErrors.confirmPassword = "Passwords do not match."
+    }
+    return {
+      error: passwordMessage,
+      fieldErrors,
+    }
+  }
+
+  if (password !== confirmPassword) {
+    const mismatchMessage = "Passwords do not match."
+    return {
+      error: mismatchMessage,
+      fieldErrors: { confirmPassword: mismatchMessage },
+    }
+  }
+
+  const result = await confirmPasswordReset({
+    token: parsed.data.token,
+    password: parsed.data.password,
+  })
+  if (!result.ok) {
+    return {
+      error: result.message,
+      tokenInvalid: result.status === 400,
+    }
+  }
+
+  await clearSession()
+  await clearMfaChallengeToken()
+  return { succeeded: true }
 }

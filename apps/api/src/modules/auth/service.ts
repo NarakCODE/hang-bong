@@ -1,10 +1,14 @@
-import { and, eq } from "drizzle-orm"
+import { randomBytes } from "node:crypto"
+
+import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm"
 import argon2 from "argon2"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import { getDb, oauthAccounts, users } from "@hangbong/db"
+import { getDb, oauthAccounts, passwordResetTokens, users } from "@hangbong/db"
 
-import { decryptSecret, encryptSecret } from "../../lib/crypto.js"
+import { env } from "../../env.js"
+import { decryptSecret, encryptSecret, sha256Hex } from "../../lib/crypto.js"
+import { defaultEmailTransport, type EmailTransport } from "../../lib/email.js"
 import { AppError } from "../../lib/errors.js"
 import {
   buildGoogleAuthUrl,
@@ -100,6 +104,7 @@ export async function loginUser(input: { email: string; password: string }) {
         mfaEnabled: true,
         amr: ["pwd"],
         typ: "mfa",
+        sv: user.sessionVersion,
       },
       5 * 60
     )
@@ -323,6 +328,7 @@ export async function completeGoogleOAuth(input: {
         mfaEnabled: true,
         amr: ["oauth"],
         typ: "mfa",
+        sv: user.sessionVersion,
       },
       5 * 60
     )
@@ -366,7 +372,18 @@ export async function verifyMfa(input: {
     .from(users)
     .where(eq(users.id, claims.sub))
     .limit(1)
-  if (!user?.mfaSecretEncrypted) {
+  if (
+    !user ||
+    typeof claims.sv !== "number" ||
+    claims.sv !== user.sessionVersion
+  ) {
+    throw new AppError(
+      ERROR_CODES.UNAUTHENTICATED,
+      401,
+      "MFA challenge expired"
+    )
+  }
+  if (!user.mfaSecretEncrypted) {
     throw new AppError(ERROR_CODES.MFA_REQUIRED, 401, "MFA is not configured")
   }
   const secret = decryptSecret(user.mfaSecretEncrypted)
@@ -439,6 +456,192 @@ export async function confirmMfa(userId: string, code: string) {
   return issueAccess({ ...user, mfaEnabled: true }, ["pwd", "otp"])
 }
 
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000
+const FORGOT_PASSWORD_MESSAGE =
+  "If an account with that email exists, we sent a password reset link."
+const INVALID_RESET_LINK_MESSAGE =
+  "Password reset link is invalid or has expired"
+
+export type AuthLogger = {
+  info: (obj: Record<string, unknown>, msg: string) => void
+  error: (obj: Record<string, unknown>, msg: string) => void
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+}
+
+function buildPasswordResetEmailHtml(
+  displayName: string,
+  resetUrl: string
+): string {
+  const safeName = escapeHtml(displayName)
+  const safeUrl = escapeHtml(resetUrl)
+  return [
+    `<p>Hi ${safeName},</p>`,
+    "<p>We received a request to reset your HangBong password. This link expires in 30 minutes and can only be used once.</p>",
+    `<p><a href="${safeUrl}">Reset password</a></p>`,
+    `<p>If the button does not work, copy and paste this URL into your browser:<br />${safeUrl}</p>`,
+    "<p>If you did not request a password reset, you can safely ignore this email.</p>",
+  ].join("\n")
+}
+
+function buildPasswordResetEmailText(
+  displayName: string,
+  resetUrl: string
+): string {
+  return [
+    `Hi ${displayName},`,
+    "",
+    "We received a request to reset your HangBong password. This link expires in 30 minutes and can only be used once.",
+    "",
+    `Reset password: ${resetUrl}`,
+    "",
+    "If you did not request a password reset, you can safely ignore this email.",
+  ].join("\n")
+}
+
+export async function requestPasswordReset(
+  input: { email: string },
+  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+) {
+  const email = input.email.trim().toLowerCase()
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  const logger = deps?.logger
+
+  const [user] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      displayName: users.displayName,
+      passwordHash: users.passwordHash,
+    })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1)
+
+  if (!user || user.passwordHash === null) {
+    return { ok: true as const, message: FORGOT_PASSWORD_MESSAGE }
+  }
+
+  const rawToken = randomBytes(32).toString("base64url")
+  const tokenHash = sha256Hex(rawToken)
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS)
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(passwordResetTokens)
+      .set({ usedAt: sql`NOW()` })
+      .where(
+        and(
+          eq(passwordResetTokens.userId, user.id),
+          isNull(passwordResetTokens.usedAt)
+        )
+      )
+    await tx.insert(passwordResetTokens).values({
+      userId: user.id,
+      tokenHash,
+      expiresAt,
+    })
+  })
+
+  if (!emailTransport.isEmailConfigured()) {
+    if (env.NODE_ENV !== "production") {
+      logger?.info(
+        { userId: user.id },
+        "Email not configured; skipping password reset email in non-production"
+      )
+    }
+    return { ok: true as const, message: FORGOT_PASSWORD_MESSAGE }
+  }
+
+  const resetUrl = `${env.MINI_APP_BASE_URL}/reset-password?token=${encodeURIComponent(rawToken)}`
+  try {
+    await emailTransport.sendEmail({
+      to: user.email,
+      subject: "Reset your HangBong password",
+      html: buildPasswordResetEmailHtml(user.displayName, resetUrl),
+      text: buildPasswordResetEmailText(user.displayName, resetUrl),
+    })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Unknown error"
+    logger?.error(
+      { userId: user.id, error: detail },
+      "Failed to send password reset email"
+    )
+    await db
+      .update(passwordResetTokens)
+      .set({ usedAt: sql`NOW()` })
+      .where(
+        and(
+          eq(passwordResetTokens.tokenHash, tokenHash),
+          isNull(passwordResetTokens.usedAt)
+        )
+      )
+      .catch(() => undefined)
+  }
+
+  return { ok: true as const, message: FORGOT_PASSWORD_MESSAGE }
+}
+
+export async function resetPassword(input: {
+  token: string
+  password: string
+}) {
+  const rawToken = input.token.trim()
+  const tokenHash = sha256Hex(rawToken)
+
+  await db.transaction(async (tx) => {
+    const [claimed] = await tx
+      .update(passwordResetTokens)
+      .set({ usedAt: sql`NOW()` })
+      .where(
+        and(
+          eq(passwordResetTokens.tokenHash, tokenHash),
+          isNull(passwordResetTokens.usedAt),
+          gt(passwordResetTokens.expiresAt, sql`NOW()`)
+        )
+      )
+      .returning({ userId: passwordResetTokens.userId })
+
+    if (!claimed) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        INVALID_RESET_LINK_MESSAGE
+      )
+    }
+
+    const passwordHash = await argon2.hash(input.password)
+    const [updatedUser] = await tx
+      .update(users)
+      .set({
+        passwordHash,
+        sessionVersion: sql`${users.sessionVersion} + 1`,
+        updatedAt: sql`NOW()`,
+      })
+      .where(
+        and(eq(users.id, claimed.userId), isNotNull(users.passwordHash))
+      )
+      .returning({ id: users.id })
+
+    if (!updatedUser) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        INVALID_RESET_LINK_MESSAGE
+      )
+    }
+  })
+
+  return { ok: true as const }
+}
+
 function issueAccess(
   user: {
     id: string
@@ -446,6 +649,7 @@ function issueAccess(
     displayName: string
     platformRole: "user" | "platform_support" | "platform_admin" | "super_admin"
     mfaEnabled: boolean
+    sessionVersion: number
   },
   amr: AuthMethod[] = ["pwd"]
 ) {
@@ -457,6 +661,7 @@ function issueAccess(
       mfaEnabled: user.mfaEnabled,
       amr,
       typ: "access",
+      sv: user.sessionVersion,
     },
     12 * 60 * 60
   )

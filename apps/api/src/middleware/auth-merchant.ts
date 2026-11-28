@@ -49,7 +49,11 @@ export async function requireUser(
     .from(users)
     .where(eq(users.id, claims.sub))
     .limit(1)
-  if (!user) {
+  if (
+    !user ||
+    typeof claims.sv !== "number" ||
+    claims.sv !== user.sessionVersion
+  ) {
     throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
   }
   const auth: AuthContext = {

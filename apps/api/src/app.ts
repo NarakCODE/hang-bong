@@ -13,6 +13,7 @@ import { ERROR_CODES } from "@hangbong/contracts"
 
 import { registerWebhookRoutes } from "./bot/routes.js"
 import { env } from "./env.js"
+import type { EmailTransport } from "./lib/email.js"
 import { readLocalMedia } from "./lib/media.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
@@ -23,7 +24,9 @@ import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerStorefrontRoutes } from "./modules/storefront/routes.js"
 import { registerStoreRoutes } from "./modules/stores/routes.js"
 
-export async function buildApp() {
+export async function buildApp(options?: {
+  emailTransport?: EmailTransport
+}) {
   const app = Fastify({
     logger: {
       level: env.LOG_LEVEL,
@@ -87,7 +90,7 @@ export async function buildApp() {
     return reply.type(type).send(body)
   })
 
-  await registerAuthRoutes(app)
+  await registerAuthRoutes(app, { emailTransport: options?.emailTransport })
   await registerStoreRoutes(app)
   await registerCatalogRoutes(app)
   await registerOrderRoutes(app)

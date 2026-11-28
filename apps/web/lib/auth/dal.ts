@@ -1,6 +1,7 @@
 import { hasPlatformPermission } from "@hangbong/contracts"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { z } from "zod"
 
 import { issuedAccessSchema } from "@/lib/api/schemas"
 import { parseMembershipList } from "@/lib/models/membership"
@@ -320,6 +321,104 @@ export async function verifyMfaCode(challengeToken: string, code: string) {
     }
   }
   return { ok: true as const, result: parsed.data }
+}
+
+const forgotPasswordResponseSchema = z.object({
+  ok: z.literal(true),
+  message: z.string().min(1),
+})
+
+const resetPasswordResponseSchema = z.object({
+  ok: z.literal(true),
+})
+
+export async function requestPasswordReset(email: string): Promise<
+  | { ok: true; message: string }
+  | { ok: false; message: string; status?: number }
+> {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    const fallback =
+      response.status === 429
+        ? "Too many reset attempts. Try again shortly."
+        : "Could not send reset instructions"
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, fallback),
+    }
+  }
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  const parsed = forgotPasswordResponseSchema.safeParse(data)
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Password reset response was not recognized",
+    }
+  }
+  return { ok: true as const, message: parsed.data.message }
+}
+
+export async function confirmPasswordReset(input: {
+  token: string
+  password: string
+}): Promise<{ ok: true } | { ok: false; message: string; status?: number }> {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({
+        token: input.token,
+        password: input.password,
+      }),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    const fallback =
+      response.status === 429
+        ? "Too many reset attempts. Try again shortly."
+        : response.status === 400
+          ? "Password reset link is invalid or has expired"
+          : "Could not reset password"
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, fallback),
+    }
+  }
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  const parsed = resetPasswordResponseSchema.safeParse(data)
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Password reset response was not recognized",
+    }
+  }
+  return { ok: true as const }
 }
 
 export async function requireUserSession(): Promise<{

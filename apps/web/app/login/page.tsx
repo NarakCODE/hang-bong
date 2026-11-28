@@ -31,12 +31,16 @@ export default async function LoginPage({
   searchParams: Promise<{
     next?: string | string[]
     expired?: string
+    reset?: string | string[]
     oauth_error?: string | string[]
     mfa?: string
   }>
 }) {
   const params = await searchParams
   const nextValue = Array.isArray(params.next) ? params.next[0] : params.next
+  const resetParam = Array.isArray(params.reset)
+    ? params.reset[0]
+    : params.reset
   const oauthErrorParam = Array.isArray(params.oauth_error)
     ? params.oauth_error[0]
     : params.oauth_error
@@ -50,6 +54,7 @@ export default async function LoginPage({
     <LoginForm
       nextPath={safeNextPath(nextValue)}
       expired={params.expired === "1"}
+      resetSuccess={resetParam === "1"}
       googleEnabled={providers.google}
       oauthError={formatOAuthError(oauthErrorParam)}
       initialChallengeToken={initialChallengeToken ?? null}

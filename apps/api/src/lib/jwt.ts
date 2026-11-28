@@ -13,6 +13,7 @@ export type JwtClaims = {
   mfaEnabled: boolean
   amr: AuthMethod[]
   typ: "access" | "mfa"
+  sv: number
   iat: number
   exp: number
 }
@@ -58,6 +59,9 @@ export function verifyJwt(token: string): JwtClaims {
     typeof payload.sub !== "string" ||
     typeof payload.email !== "string" ||
     typeof payload.exp !== "number" ||
+    typeof payload.sv !== "number" ||
+    !Number.isInteger(payload.sv) ||
+    payload.sv < 1 ||
     (payload.typ !== "access" && payload.typ !== "mfa") ||
     !Array.isArray(payload.amr)
   ) {

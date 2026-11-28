@@ -38,6 +38,9 @@ export const env = {
   GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),
   GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET"),
   GOOGLE_REDIRECT_URI: optional("GOOGLE_REDIRECT_URI")?.replace(/\/$/, ""),
+  RESEND_API_KEY: optional("RESEND_API_KEY"),
+  EMAIL_FROM: optional("EMAIL_FROM") ?? "HangBong <onboarding@resend.dev>",
+  EMAIL_REPLY_TO: optional("EMAIL_REPLY_TO"),
 }
 
 if (!Number.isInteger(env.PORT) || env.PORT <= 0) {

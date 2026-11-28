@@ -23,6 +23,18 @@ export const loginBodySchema = z.object({
   password: z.string().min(1).max(200),
 })
 
+export const forgotPasswordBodySchema = z.object({
+  email: z.email().max(254),
+})
+
+export const resetPasswordBodySchema = z.object({
+  token: z.string().trim().min(20).max(512),
+  password: z.string().min(10).max(200),
+})
+
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordBodySchema>
+export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>
+
 export const mfaVerifyBodySchema = z.object({
   challengeToken: z.string().min(20).max(4000),
   code: z.string().regex(/^\d{6}$/),

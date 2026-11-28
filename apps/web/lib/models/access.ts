@@ -93,19 +93,91 @@ export function landingPath(
   return "/dashboard"
 }
 
+const SAFE_NEXT_SENTINEL_ORIGIN = "https://hangbong.invalid"
+
+const EXCLUDED_NEXT_PREFIXES = [
+  "/login",
+  "/session/end",
+  "/forgot-password",
+  "/reset-password",
+] as const
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+function isExcludedNextPathname(pathname: string): boolean {
+  const normalized = pathname.toLowerCase()
+  if (normalized === "/") return true
+  return EXCLUDED_NEXT_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  )
+}
+
 export function safeNextPath(value: unknown): string | null {
   if (typeof value !== "string") return null
+  if (hasControlChars(value)) return null
   if (!value.startsWith("/") || value.startsWith("//")) return null
   if (value.includes("://") || value.includes("\\")) return null
+
+  let url: URL
+  try {
+    url = new URL(value, SAFE_NEXT_SENTINEL_ORIGIN)
+  } catch {
+    return null
+  }
   if (
-    value === "/" ||
-    value === "/login" ||
-    value.startsWith("/login/") ||
-    value.startsWith("/login?") ||
-    value === "/session/end" ||
-    value.startsWith("/session/end/")
+    url.origin !== SAFE_NEXT_SENTINEL_ORIGIN ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.pathname.startsWith("//")
   ) {
     return null
   }
+
+  let decodedPathname: string
+  try {
+    decodedPathname = decodeURIComponent(url.pathname)
+  } catch {
+    return null
+  }
+  if (
+    hasControlChars(decodedPathname) ||
+    !decodedPathname.startsWith("/") ||
+    decodedPathname.startsWith("//") ||
+    decodedPathname.includes("://") ||
+    decodedPathname.includes("\\")
+  ) {
+    return null
+  }
+
+  let decodedUrl: URL
+  try {
+    decodedUrl = new URL(decodedPathname, SAFE_NEXT_SENTINEL_ORIGIN)
+  } catch {
+    return null
+  }
+  if (
+    decodedUrl.origin !== SAFE_NEXT_SENTINEL_ORIGIN ||
+    decodedUrl.username !== "" ||
+    decodedUrl.password !== "" ||
+    decodedUrl.pathname.startsWith("//")
+  ) {
+    return null
+  }
+
+  const decodedPathOnly = decodedPathname.split(/[?#]/, 1)[0] ?? decodedPathname
+  if (
+    isExcludedNextPathname(url.pathname) ||
+    isExcludedNextPathname(decodedPathOnly) ||
+    isExcludedNextPathname(decodedUrl.pathname)
+  ) {
+    return null
+  }
+
   return value
 }

@@ -76,6 +76,7 @@ export {
   customerCheckPaymentBodySchema,
   digitalKeysBulkBodySchema,
   entitlementPatchSchema,
+  forgotPasswordBodySchema,
   fulfillBodySchema,
   fulfillmentTypeSchema,
   googleOAuthCallbackBodySchema,
@@ -94,6 +95,7 @@ export {
   productBodySchema,
   productPatchSchema,
   registerBodySchema,
+  resetPasswordBodySchema,
   reviewKycBodySchema,
   slipBodySchema,
   slugSchema,
@@ -102,4 +104,6 @@ export {
   topupBodySchema,
   variantInputSchema,
   verifyPaymentBodySchema,
+  type ForgotPasswordBody,
+  type ResetPasswordBody,
 } from "./schemas.js"

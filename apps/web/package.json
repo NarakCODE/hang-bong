@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
+    "test": "node --import ./test/loader.ts --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

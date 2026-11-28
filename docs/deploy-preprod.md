@@ -93,6 +93,9 @@ Create one Northflank project (e.g. `hangbong-preprod`) linked to your GitHub re
   - `S3_ACCESS_KEY_ID=<key-id>`
   - `S3_SECRET_ACCESS_KEY=<secret-key>`
   - `S3_PUBLIC_BASE_URL=<optional-public-base-url>`
+  - `RESEND_API_KEY=<resend-api-key>`
+  - `EMAIL_FROM=HangBong <onboarding@resend.dev>` *(or your verified sender domain)*
+  - `EMAIL_REPLY_TO=<optional-support-email>`
   - `SEED_ON_BOOT=true` *(idempotent; switch to `false` after first successful boot)*
   - `SEED_SUPER_ADMIN_EMAIL=<your-admin-email>`
   - `SEED_SUPER_ADMIN_PASSWORD=<strong-password>`

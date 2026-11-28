@@ -134,6 +134,7 @@ export const users = pgTable(
     platformRole: platformRoleEnum("platform_role").notNull().default("user"),
     mfaEnabled: boolean("mfa_enabled").notNull().default(false),
     mfaSecretEncrypted: text("mfa_secret_encrypted"),
+    sessionVersion: integer("session_version").notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -164,6 +165,27 @@ export const oauthAccounts = pgTable(
       table.provider
     ),
     index("oauth_accounts_user_idx").on(table.userId),
+  ]
+)
+
+export const passwordResetTokens = pgTable(
+  "password_reset_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("password_reset_tokens_token_hash_uidx").on(table.tokenHash),
+    index("password_reset_tokens_user_created_idx").on(
+      table.userId,
+      table.createdAt
+    ),
   ]
 )
 
@@ -759,6 +781,7 @@ export const kycSubmissions = pgTable(
 export const usersRelations = relations(users, ({ many }) => ({
   memberships: many(storeMembers),
   oauthAccounts: many(oauthAccounts),
+  passwordResetTokens: many(passwordResetTokens),
 }))
 
 export const oauthAccountsRelations = relations(oauthAccounts, ({ one }) => ({
@@ -767,6 +790,16 @@ export const oauthAccountsRelations = relations(oauthAccounts, ({ one }) => ({
     references: [users.id],
   }),
 }))
+
+export const passwordResetTokensRelations = relations(
+  passwordResetTokens,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [passwordResetTokens.userId],
+      references: [users.id],
+    }),
+  })
+)
 
 export const storesRelations = relations(stores, ({ many, one }) => ({
   members: many(storeMembers),
@@ -870,6 +903,7 @@ export const categoriesRelations = relations(categories, ({ one, many }) => ({
 
 export type User = typeof users.$inferSelect
 export type OAuthAccount = typeof oauthAccounts.$inferSelect
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect
 export type Store = typeof stores.$inferSelect
 export type StoreMember = typeof storeMembers.$inferSelect
 export type StoreEntitlement = typeof storeEntitlements.$inferSelect

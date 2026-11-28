@@ -1,6 +1,7 @@
 import type { ZodApp } from "../../types.js"
 
 import {
+  forgotPasswordBodySchema,
   googleOAuthCallbackBodySchema,
   googleOAuthStartBodySchema,
   loginBodySchema,
@@ -8,9 +9,11 @@ import {
   mfaSetupBodySchema,
   mfaVerifyBodySchema,
   registerBodySchema,
+  resetPasswordBodySchema,
 } from "@hangbong/contracts"
 
 import { env } from "../../env.js"
+import type { EmailTransport } from "../../lib/email.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 
 import {
@@ -20,6 +23,8 @@ import {
   getAuthProviders,
   loginUser,
   registerUser,
+  requestPasswordReset,
+  resetPassword,
   startGoogleOAuth,
   verifyMfa,
 } from "./service.js"
@@ -32,7 +37,10 @@ const cookie = {
   maxAge: 12 * 60 * 60,
 }
 
-export async function registerAuthRoutes(app: ZodApp): Promise<void> {
+export async function registerAuthRoutes(
+  app: ZodApp,
+  options?: { emailTransport?: EmailTransport }
+): Promise<void> {
   app.post(
     "/api/v1/auth/register",
     {
@@ -124,6 +132,34 @@ export async function registerAuthRoutes(app: ZodApp): Promise<void> {
       const session = await confirmMfa(request.auth!.userId, request.body.code)
       reply.setCookie("hb_session", session.accessToken, cookie)
       return { data: session }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/forgot-password",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: forgotPasswordBodySchema },
+    },
+    async (request) => {
+      const data = await requestPasswordReset(request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      })
+      return { data }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/reset-password",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: resetPasswordBodySchema },
+    },
+    async (request, reply) => {
+      const data = await resetPassword(request.body)
+      reply.clearCookie("hb_session", { path: "/" })
+      return { data }
     }
   )
 
