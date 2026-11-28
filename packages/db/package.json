@@ -17,7 +17,9 @@
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push --force",
     "db:migrate": "tsx src/migrate.ts",
-    "db:seed": "tsx src/seed.ts"
+    "db:migrate:prod": "node dist/migrate.js",
+    "db:seed": "tsx src/seed.ts",
+    "db:seed:prod": "node dist/seed.js"
   },
   "dependencies": {
     "@hangbong/contracts": "workspace:*",

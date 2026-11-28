@@ -2,9 +2,36 @@ import { Redis } from "ioredis"
 
 import { env } from "./env.js"
 
+function decodePemCa(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed) return undefined
+  if (trimmed.includes("BEGIN CERTIFICATE")) {
+    return trimmed.replace(/\\n/g, "\n")
+  }
+  const decoded = Buffer.from(trimmed, "base64").toString("utf8").trim()
+  return decoded.includes("BEGIN CERTIFICATE") ? decoded : trimmed
+}
+
+function buildRedisTls(
+  protocol: string
+): { ca?: string; rejectUnauthorized?: boolean } | undefined {
+  if (protocol !== "rediss:") return undefined
+  const ca = decodePemCa(process.env.REDIS_TLS_CA)
+  const disableVerify = process.env.REDIS_TLS_REJECT_UNAUTHORIZED === "false"
+  return {
+    ...(ca ? { ca } : {}),
+    ...(disableVerify ? { rejectUnauthorized: false } : {}),
+  }
+}
+
+const parsedRedisUrl = new URL(env.REDIS_URL)
+const redisTls = buildRedisTls(parsedRedisUrl.protocol)
+
 export const redis = new Redis(env.REDIS_URL, {
   maxRetriesPerRequest: 2,
   enableReadyCheck: true,
+  family: 0,
+  ...(redisTls ? { tls: redisTls } : {}),
 })
 
 export function bullConnection(): {
@@ -12,14 +39,22 @@ export function bullConnection(): {
   port: number
   username?: string
   password?: string
+  db?: number
+  tls?: { ca?: string; rejectUnauthorized?: boolean }
+  family: 0
   maxRetriesPerRequest: null
 } {
   const url = new URL(env.REDIS_URL)
+  const dbPath = url.pathname.replace(/^\//, "")
+  const db = dbPath && /^\d+$/.test(dbPath) ? Number(dbPath) : undefined
   return {
     host: url.hostname,
     port: Number(url.port || 6379),
-    username: url.username || undefined,
-    password: url.password || undefined,
+    username: url.username ? decodeURIComponent(url.username) : undefined,
+    password: url.password ? decodeURIComponent(url.password) : undefined,
+    db,
+    tls: buildRedisTls(url.protocol),
+    family: 0,
     maxRetriesPerRequest: null,
   }
 }
