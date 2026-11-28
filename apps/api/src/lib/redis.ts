@@ -13,19 +13,20 @@ function decodePemCa(raw: string | undefined): string | undefined {
 }
 
 function buildRedisTls(
-  protocol: string
-): { ca?: string; rejectUnauthorized?: boolean } | undefined {
-  if (protocol !== "rediss:") return undefined
+  url: URL
+): { servername: string; ca?: string; rejectUnauthorized?: boolean } | undefined {
+  if (url.protocol !== "rediss:") return undefined
   const ca = decodePemCa(process.env.REDIS_TLS_CA)
   const disableVerify = process.env.REDIS_TLS_REJECT_UNAUTHORIZED === "false"
   return {
+    servername: url.hostname,
     ...(ca ? { ca } : {}),
     ...(disableVerify ? { rejectUnauthorized: false } : {}),
   }
 }
 
 const parsedRedisUrl = new URL(env.REDIS_URL)
-const redisTls = buildRedisTls(parsedRedisUrl.protocol)
+const redisTls = buildRedisTls(parsedRedisUrl)
 
 export const redis = new Redis(env.REDIS_URL, {
   maxRetriesPerRequest: 2,
@@ -40,7 +41,7 @@ export function bullConnection(): {
   username?: string
   password?: string
   db?: number
-  tls?: { ca?: string; rejectUnauthorized?: boolean }
+  tls?: { servername: string; ca?: string; rejectUnauthorized?: boolean }
   family: 0
   maxRetriesPerRequest: null
 } {
@@ -53,7 +54,7 @@ export function bullConnection(): {
     username: url.username ? decodeURIComponent(url.username) : undefined,
     password: url.password ? decodeURIComponent(url.password) : undefined,
     db,
-    tls: buildRedisTls(url.protocol),
+    tls: buildRedisTls(url),
     family: 0,
     maxRetriesPerRequest: null,
   }
