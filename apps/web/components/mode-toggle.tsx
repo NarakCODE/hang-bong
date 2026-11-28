@@ -12,7 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu"
 
-export function ModeToggle() {
+import { cn } from "@/lib/utils"
+
+export function ModeToggle({ className }: { className?: string } = {}) {
   const { theme, setTheme } = useTheme()
 
   return (
@@ -22,7 +24,7 @@ export function ModeToggle() {
           mode="ghost"
           size="icon-sm"
           aria-label="Toggle theme"
-          className="relative"
+          className={cn("relative", className)}
         >
           <SunIcon
             aria-hidden="true"

@@ -47,17 +47,10 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  if ((login || pathname === "/") && claims) {
+  if (login && claims) {
     const url = request.nextUrl.clone()
     const next = safeNextPath(request.nextUrl.searchParams.get("next"))
     url.pathname = next ?? landingPath(claims.platformRole, claims.amr)
-    url.search = ""
-    return NextResponse.redirect(url)
-  }
-
-  if (pathname === "/" && !signedIn) {
-    const url = request.nextUrl.clone()
-    url.pathname = "/login"
     url.search = ""
     return NextResponse.redirect(url)
   }
