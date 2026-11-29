@@ -19,6 +19,12 @@ import {
   AdjustStockDialog,
   type StockAdjustTarget,
 } from "@/components/dashboard/adjust-stock-dialog"
+import {
+  DashboardInlineError,
+  DashboardInlineListSkeleton,
+  DashboardListSkeleton,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ProductDetailsDrawer } from "@/components/dashboard/product-details-drawer"
 import { ProductRowActions } from "@/components/dashboard/product-row-actions"
@@ -34,14 +40,23 @@ import { cn } from "@/lib/utils"
 const STOCK_HISTORY_DRAWER_ID = "hangbong-stock-history"
 
 function StockHistoryDrawerBody() {
-  const { stockHistory } = useHangBong()
+  const { stockHistory, stockHistoryStatus } = useHangBong()
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-body-mini-regular text-text-secondary">
         Every manual adjustment and order reservation recorded for this store.
       </p>
-      {stockHistory.length === 0 ? (
+      {stockHistoryStatus.loading ? (
+        <DashboardInlineListSkeleton label="Loading stock history" rows={5} />
+      ) : stockHistoryStatus.error && stockHistory.length === 0 ? (
+        <DashboardQueryError
+          title="Could not load stock history"
+          message={stockHistoryStatus.error}
+          onRetry={() => void stockHistoryStatus.retry()}
+          retrying={stockHistoryStatus.refreshing}
+        />
+      ) : stockHistory.length === 0 ? (
         <p className="py-6 text-body-small-regular text-text-tertiary">
           No stock adjustments recorded yet.
         </p>
@@ -91,21 +106,20 @@ export default function ProductsPage() {
     locale,
     currency,
     products,
+    productsStatus,
     categories,
     adjustStock,
     addProduct,
     updateProduct,
     postProductToChannel,
     addCategory,
+    isActionPending,
   } = useHangBong()
 
   const [search, setSearch] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState<
     "all" | "published" | "draft"
   >("all")
-  const [togglingProductId, setTogglingProductId] = React.useState<
-    string | null
-  >(null)
 
   const openHistoryDrawer = React.useCallback(() => {
     useDrawerStore.getState().openDrawer({
@@ -170,10 +184,8 @@ export default function ProductsPage() {
   )
   const draftCount = products.length - publishedCount
 
-  const handleTogglePublish = async (product: ProductRecord) => {
-    setTogglingProductId(product.id)
-    await updateProduct(product.id, { active: !product.active })
-    setTogglingProductId(null)
+  const handleTogglePublish = (product: ProductRecord) => {
+    void updateProduct(product.id, { active: !product.active })
   }
 
   const quotaPct = Math.min(
@@ -273,7 +285,24 @@ export default function ProductsPage() {
           </SegmentedToggleGroup>
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {productsStatus.error && products.length > 0 ? (
+          <DashboardInlineError
+            message={productsStatus.error}
+            onRetry={() => void productsStatus.retry()}
+            retrying={productsStatus.refreshing}
+          />
+        ) : null}
+
+        {productsStatus.loading ? (
+          <DashboardListSkeleton label="Loading products" rows={6} />
+        ) : productsStatus.error && products.length === 0 ? (
+          <DashboardQueryError
+            title="Could not load products"
+            message={productsStatus.error}
+            onRetry={() => void productsStatus.retry()}
+            retrying={productsStatus.refreshing}
+          />
+        ) : filteredProducts.length === 0 ? (
               <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
                 <EmptyState
                   size="section"
@@ -377,14 +406,12 @@ export default function ProductsPage() {
                               telegramChannelId={activeStore.telegramChannelId}
                               canEditCatalog={canEditCatalog}
                               canAdjustStock={canAdjustStock}
-                              isTogglingPublish={
-                                togglingProductId === product.id
-                              }
+                              isTogglingPublish={isActionPending(
+                                `product:${product.id}`
+                              )}
                               onEdit={setSelectedProductId}
                               onAdjustStock={openAdjustDialog}
-                              onTogglePublish={(item) =>
-                                void handleTogglePublish(item)
-                              }
+                              onTogglePublish={handleTogglePublish}
                               onPostToChannel={postProductToChannel}
                             />
                           </div>
@@ -517,14 +544,12 @@ export default function ProductsPage() {
                                     }
                                     canEditCatalog={canEditCatalog}
                                     canAdjustStock={canAdjustStock}
-                                    isTogglingPublish={
-                                      togglingProductId === product.id
-                                    }
+                                    isTogglingPublish={isActionPending(
+                                      `product:${product.id}`
+                                    )}
                                     onEdit={setSelectedProductId}
                                     onAdjustStock={openAdjustDialog}
-                                    onTogglePublish={(item) =>
-                                      void handleTogglePublish(item)
-                                    }
+                                    onTogglePublish={handleTogglePublish}
                                     onPostToChannel={postProductToChannel}
                                   />
                                 </td>
@@ -536,6 +561,20 @@ export default function ProductsPage() {
                     </tbody>
                   </table>
                 </div>
+
+                {productsStatus.hasMore ? (
+                  <div className="flex justify-center pt-1">
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      loading={{ isLoading: productsStatus.loadingMore }}
+                      onClick={() => void productsStatus.loadMore()}
+                    >
+                      Load more products
+                    </Button>
+                  </div>
+                ) : null}
               </>
             )}
       </div>

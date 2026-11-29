@@ -52,13 +52,15 @@ export function AdjustStockDialog({
     delta: number
     reason: StockAdjustmentReason
     note?: string
-  }) => void
+  }) => Promise<boolean>
 }) {
+  const [submitting, setSubmitting] = React.useState(false)
+
   return (
     <Dialog
       open={Boolean(target)}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose()
+        if (!nextOpen && !submitting) onClose()
       }}
     >
       <DialogContent
@@ -74,6 +76,7 @@ export function AdjustStockDialog({
             target={target}
             onClose={onClose}
             onConfirm={onConfirm}
+            onSubmittingChange={setSubmitting}
           />
         ) : null}
       </DialogContent>
@@ -85,6 +88,7 @@ function AdjustStockDialogBody({
   target,
   onClose,
   onConfirm,
+  onSubmittingChange,
 }: {
   target: StockAdjustTarget
   onClose: () => void
@@ -94,12 +98,15 @@ function AdjustStockDialogBody({
     delta: number
     reason: StockAdjustmentReason
     note?: string
-  }) => void
+  }) => Promise<boolean>
+  onSubmittingChange: (submitting: boolean) => void
 }) {
   const [direction, setDirection] = React.useState<"add" | "remove">("add")
   const [amount, setAmount] = React.useState("10")
   const [reason, setReason] = React.useState<StockAdjustmentReason>("Restock")
   const [note, setNote] = React.useState("")
+  const [submitting, setSubmitting] = React.useState(false)
+  const submittingRef = React.useRef(false)
 
   const parsedQty = Math.max(0, Number.parseInt(amount, 10) || 0)
   const signedDelta = direction === "add" ? parsedQty : -parsedQty
@@ -109,16 +116,25 @@ function AdjustStockDialogBody({
   const resultingOnHand = Math.max(currentReserved, currentOnHand + signedDelta)
   const resultingAvailable = Math.max(0, resultingOnHand - currentReserved)
 
-  const handleConfirm = () => {
-    if (parsedQty === 0) return
-    onConfirm({
-      productId: target.product.id,
-      variantId: target.variant.id,
-      delta: signedDelta,
-      reason,
-      note: note.trim() || undefined,
-    })
-    onClose()
+  const handleConfirm = async () => {
+    if (parsedQty === 0 || submittingRef.current) return
+    submittingRef.current = true
+    setSubmitting(true)
+    onSubmittingChange(true)
+    try {
+      const ok = await onConfirm({
+        productId: target.product.id,
+        variantId: target.variant.id,
+        delta: signedDelta,
+        reason,
+        note: note.trim() || undefined,
+      })
+      if (ok) onClose()
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+      onSubmittingChange(false)
+    }
   }
 
   return (
@@ -225,14 +241,20 @@ function AdjustStockDialogBody({
         </div>
       </DialogBody>
       <DialogFooter divider>
-        <Button type="button" mode="secondary" onClick={onClose}>
+        <Button
+          type="button"
+          mode="secondary"
+          disabled={submitting}
+          onClick={onClose}
+        >
           Cancel
         </Button>
         <Button
           type="button"
           mode="primary"
           disabled={parsedQty === 0}
-          onClick={handleConfirm}
+          loading={{ isLoading: submitting }}
+          onClick={() => void handleConfirm()}
         >
           Save adjustment
         </Button>

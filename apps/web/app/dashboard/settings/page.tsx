@@ -22,6 +22,11 @@ import {
 } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
+import {
+  DashboardCardsSkeleton,
+  DashboardInlineError,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useUploadProductImage } from "@/hooks"
@@ -42,13 +47,35 @@ const PAYMENT_MODES: PaymentMode[] = [
 ]
 
 export default function SettingsPage() {
-  const { activeStore } = useHangBong()
+  const { activeStore, storeStatus } = useHangBong()
+  if (storeStatus.loading) {
+    return <DashboardCardsSkeleton label="Loading store settings" />
+  }
+  if (storeStatus.error && !activeStore.id) {
+    return (
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col p-4 md:p-6">
+        <DashboardQueryError
+          title="Could not load store settings"
+          message={storeStatus.error}
+          onRetry={() => void storeStatus.retry()}
+          retrying={storeStatus.refreshing}
+        />
+      </div>
+    )
+  }
   return <SettingsPageInner key={activeStore.id} />
 }
 
 function SettingsPageInner() {
-  const { activeStore, role, locale, updateStoreSettings, connectStoreBotToken } =
-    useHangBong()
+  const {
+    activeStore,
+    storeStatus,
+    role,
+    locale,
+    updateStoreSettings,
+    connectStoreBotToken,
+    isActionPending,
+  } = useHangBong()
 
   const [name, setName] = React.useState(activeStore.name)
   const [slug, setSlug] = React.useState(activeStore.slug)
@@ -78,41 +105,72 @@ function SettingsPageInner() {
   )
   const [uploadingQr, setUploadingQr] = React.useState(false)
   const qrFileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const uploadingQrRef = React.useRef(false)
   const uploadMediaMutation = useUploadProductImage(activeStore.id)
   const [connectOpen, setConnectOpen] = React.useState(false)
   const [botToken, setBotToken] = React.useState("")
   const [botConnecting, setBotConnecting] = React.useState(false)
+  const botConnectingRef = React.useRef(false)
   const [botError, setBotError] = React.useState<string | null>(null)
+  const [pendingAction, setPendingAction] = React.useState<
+    "save" | "reconnect" | "disconnect" | null
+  >(null)
+  const pendingActionRef = React.useRef<
+    "save" | "reconnect" | "disconnect" | null
+  >(null)
+  const settingsBusy =
+    pendingAction !== null || isActionPending("store:settings")
 
   const canManageSettings = hasStorePermission(role, "settings:payment")
 
   const handleConnectSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (botConnectingRef.current) return
     const trimmed = botToken.trim()
     if (!trimmed) {
       setBotError("Paste the bot token from @BotFather.")
       return
     }
     setBotError(null)
+    botConnectingRef.current = true
     setBotConnecting(true)
-    const result = await connectStoreBotToken(trimmed)
-    setBotConnecting(false)
-    if (!result.ok) {
-      setBotError(result.message)
-      return
+    try {
+      const result = await connectStoreBotToken(trimmed)
+      if (!result.ok) {
+        setBotError(result.message)
+        return
+      }
+      setBotToken("")
+      setConnectOpen(false)
+      toast.success({
+        heading: result.botUsername
+          ? `Connected @${result.botUsername}`
+          : "Telegram bot connected",
+      })
+    } finally {
+      botConnectingRef.current = false
+      setBotConnecting(false)
     }
-    setBotToken("")
-    setConnectOpen(false)
-    toast.success({
-      heading: result.botUsername
-        ? `Connected @${result.botUsername}`
-        : "Telegram bot connected",
-    })
+  }
+
+  const runSettingsAction = async (
+    action: "save" | "reconnect" | "disconnect",
+    patch: Parameters<typeof updateStoreSettings>[0]
+  ) => {
+    if (pendingActionRef.current || isActionPending("store:settings")) return
+    pendingActionRef.current = action
+    setPendingAction(action)
+    try {
+      await updateStoreSettings(patch)
+    } finally {
+      pendingActionRef.current = null
+      setPendingAction(null)
+    }
   }
 
   const handleSave = (event: React.FormEvent) => {
     event.preventDefault()
-    updateStoreSettings({
+    void runSettingsAction("save", {
       name: name.trim() || activeStore.name,
       slug: slug.trim() || activeStore.slug,
       currency: storeCurrency,
@@ -131,7 +189,8 @@ function SettingsPageInner() {
   ) => {
     const file = event.target.files?.[0]
     event.target.value = ""
-    if (!file) return
+    if (!file || uploadingQrRef.current) return
+    uploadingQrRef.current = true
     setUploadingQr(true)
     try {
       const uploaded = await uploadValidatedImages({
@@ -146,6 +205,7 @@ function SettingsPageInner() {
         toast.success({ heading: "QR image uploaded — click Save settings" })
       }
     } finally {
+      uploadingQrRef.current = false
       setUploadingQr(false)
     }
   }
@@ -170,6 +230,13 @@ function SettingsPageInner() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
+      {storeStatus.error ? (
+        <DashboardInlineError
+          message={storeStatus.error}
+          onRetry={() => void storeStatus.retry()}
+          retrying={storeStatus.refreshing}
+        />
+      ) : null}
       <form onSubmit={handleSave} className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h1
@@ -182,7 +249,13 @@ function SettingsPageInner() {
               ? "ការកំណត់ហាង Bot និង KHQR"
               : "Store, Telegram bot & KHQR settings"}
           </h1>
-          <Button mode="primary" size="small" type="submit">
+          <Button
+            mode="primary"
+            size="small"
+            type="submit"
+            disabled={settingsBusy && pendingAction !== "save"}
+            loading={{ isLoading: pendingAction === "save" }}
+          >
             Save settings
           </Button>
         </div>
@@ -293,9 +366,14 @@ function SettingsPageInner() {
                     <Button
                       mode="secondary"
                       size="small"
+                      disabled={
+                        (settingsBusy && pendingAction !== "reconnect") ||
+                        botConnecting
+                      }
+                      loading={{ isLoading: pendingAction === "reconnect" }}
                       onClick={() => {
                         if (activeStore.botConnected) {
-                          updateStoreSettings({
+                          void runSettingsAction("reconnect", {
                             botConnected: true,
                             webhookHealthy: true,
                           })
@@ -311,8 +389,10 @@ function SettingsPageInner() {
                       <Button
                         mode="ghost"
                         size="small"
+                        disabled={settingsBusy && pendingAction !== "disconnect"}
+                        loading={{ isLoading: pendingAction === "disconnect" }}
                         onClick={() =>
-                          updateStoreSettings({
+                          void runSettingsAction("disconnect", {
                             botConnected: false,
                             webhookHealthy: false,
                           })
@@ -444,6 +524,7 @@ function SettingsPageInner() {
                           type="button"
                           mode="ghost"
                           size="small"
+                          disabled={uploadingQr || settingsBusy}
                           iconStart={<Trash2Icon aria-hidden="true" />}
                           onClick={() => setStaticQrImageUrl("")}
                         >
@@ -520,6 +601,7 @@ function SettingsPageInner() {
       <Dialog
         open={connectOpen}
         onOpenChange={(nextOpen) => {
+          if (botConnectingRef.current && !nextOpen) return
           setConnectOpen(nextOpen)
           if (!nextOpen) {
             setBotError(null)
@@ -568,6 +650,7 @@ function SettingsPageInner() {
             <Button
               mode="ghost"
               type="button"
+              disabled={botConnecting}
               onClick={() => setConnectOpen(false)}
             >
               Cancel

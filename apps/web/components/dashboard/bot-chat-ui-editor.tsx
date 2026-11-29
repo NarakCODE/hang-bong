@@ -27,6 +27,11 @@ import {
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { StoreLogo } from "@/components/brand/store-logo"
+import {
+  DashboardCardsSkeleton,
+  DashboardInlineError,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
@@ -44,14 +49,27 @@ const MENU_ACTION_OPTIONS: { value: BotMenuAction; label: string }[] = [
 type ChatPreviewScreen = "welcome" | "catalog" | "support" | "commands"
 
 export function BotChatUiEditor() {
-  const { activeStore, botUiConfig } = useHangBong()
+  const { activeStore, botUiConfig, storeStatus } = useHangBong()
   const serializedConfig = React.useMemo(
     () => JSON.stringify(botUiConfig),
     [botUiConfig]
   )
+  if (storeStatus.loading) {
+    return <DashboardCardsSkeleton label="Loading Telegram chat shop" />
+  }
+  if (storeStatus.error && !activeStore.id) {
+    return (
+      <DashboardQueryError
+        title="Could not load Telegram chat shop"
+        message={storeStatus.error}
+        onRetry={() => void storeStatus.retry()}
+        retrying={storeStatus.refreshing}
+      />
+    )
+  }
   return (
     <BotChatUiEditorInner
-      key={`${activeStore.id}:${serializedConfig}`}
+      key={activeStore.id}
       serializedConfig={serializedConfig}
     />
   )
@@ -64,6 +82,7 @@ function BotChatUiEditorInner({
 }) {
   const {
     activeStore,
+    storeStatus,
     botUiConfig,
     role,
     currency,
@@ -74,9 +93,18 @@ function BotChatUiEditorInner({
   const canManageBot = hasStorePermission(role, "settings:bot")
   const [draft, setDraft] = React.useState<BotUiConfig>(botUiConfig)
   const [saving, setSaving] = React.useState(false)
+  const savingRef = React.useRef(false)
+  const lastSyncedConfigRef = React.useRef(serializedConfig)
   const [previewDark, setPreviewDark] = React.useState(false)
   const [previewScreen, setPreviewScreen] =
     React.useState<ChatPreviewScreen>("welcome")
+
+  React.useEffect(() => {
+    if (serializedConfig === lastSyncedConfigRef.current) return
+    const prevSynced = lastSyncedConfigRef.current
+    lastSyncedConfigRef.current = serializedConfig
+    setDraft((prev) => (JSON.stringify(prev) === prevSynced ? botUiConfig : prev))
+  }, [botUiConfig, serializedConfig])
 
   const hasUnsavedChanges = React.useMemo(
     () => JSON.stringify(draft) !== serializedConfig,
@@ -84,10 +112,15 @@ function BotChatUiEditorInner({
   )
 
   const handleSave = async () => {
-    if (saving) return
+    if (savingRef.current) return
+    savingRef.current = true
     setSaving(true)
-    await updateStoreBotUiConfig(draft)
-    setSaving(false)
+    try {
+      await updateStoreBotUiConfig(draft)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   const updateMenuItem = (
@@ -192,6 +225,13 @@ function BotChatUiEditorInner({
 
   return (
     <div className="flex flex-col gap-5">
+      {storeStatus.error ? (
+        <DashboardInlineError
+          message={storeStatus.error}
+          onRetry={() => void storeStatus.retry()}
+          retrying={storeStatus.refreshing}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Badge
@@ -215,6 +255,7 @@ function BotChatUiEditorInner({
               type="button"
               mode="ghost"
               size="small"
+              disabled={saving}
               onClick={() => setDraft(botUiConfig)}
             >
               Reset

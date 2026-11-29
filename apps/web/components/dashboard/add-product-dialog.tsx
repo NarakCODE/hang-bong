@@ -63,7 +63,7 @@ export function AddProductDialog({
   onAddCategory: (name: string, nameKm?: string) => Promise<CategoryRecord | null>
   onCreateProduct: (
     product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
-  ) => void
+  ) => Promise<boolean>
 }) {
   const [newName, setNewName] = React.useState("")
   const [newNameKm, setNewNameKm] = React.useState("")
@@ -73,7 +73,10 @@ export function AddProductDialog({
   const [newDescription, setNewDescription] = React.useState("")
   const [newImages, setNewImages] = React.useState<string[]>([])
   const [uploadingImage, setUploadingImage] = React.useState(false)
+  const [submitting, setSubmitting] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const uploadingRef = React.useRef(false)
+  const submittingRef = React.useRef(false)
   const uploadImageMutation = useUploadProductImage(storeId)
   const [hasMultiVariants, setHasMultiVariants] = React.useState(false)
   const [newPublishStatus, setNewPublishStatus] = React.useState<
@@ -91,29 +94,34 @@ export function AddProductDialog({
   ) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ""
-    if (files.length === 0) return
+    if (files.length === 0 || uploadingRef.current) return
+    uploadingRef.current = true
     setUploadingImage(true)
-    const uploaded = await uploadValidatedImages({
-      files,
-      maxRemaining: 10 - newImages.length,
-      maxReachedMessage: "Maximum 10 photos per product",
-      upload: uploadImageMutation.mutate,
-    })
-    setUploadingImage(false)
-    if (uploaded.length > 0) {
-      setNewImages((prev) => [...prev, ...uploaded].slice(0, 10))
-      toast.success({
-        heading:
-          uploaded.length === 1
-            ? "Product image uploaded"
-            : `Uploaded ${uploaded.length} photos`,
+    try {
+      const uploaded = await uploadValidatedImages({
+        files,
+        maxRemaining: 10 - newImages.length,
+        maxReachedMessage: "Maximum 10 photos per product",
+        upload: uploadImageMutation.mutate,
       })
+      if (uploaded.length > 0) {
+        setNewImages((prev) => [...prev, ...uploaded].slice(0, 10))
+        toast.success({
+          heading:
+            uploaded.length === 1
+              ? "Product image uploaded"
+              : `Uploaded ${uploaded.length} photos`,
+        })
+      }
+    } finally {
+      uploadingRef.current = false
+      setUploadingImage(false)
     }
   }
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!newName.trim()) return
+    if (submittingRef.current || uploadingRef.current || !newName.trim()) return
 
     const builtVariants: ProductVariant[] = hasMultiVariants
       ? variantDrafts.map((draft, idx) => ({
@@ -143,31 +151,45 @@ export function AddProductDialog({
           },
         ]
 
-    onCreateProduct({
-      name: newName.trim(),
-      nameKm: newNameKm.trim() || newName.trim(),
-      categoryId: newCategoryId,
-      description: newDescription.trim() || "Freshly stocked in HangBong.",
-      active: newPublishStatus === "published",
-      imageLabel: newName.trim(),
-      imageUrl: newImages[0] ?? null,
-      galleryUrls: newImages,
-      postToChannel: newPublishStatus === "published" && newPostToChannel,
-      variants: builtVariants,
-    })
+    submittingRef.current = true
+    setSubmitting(true)
+    try {
+      const ok = await onCreateProduct({
+        name: newName.trim(),
+        nameKm: newNameKm.trim() || newName.trim(),
+        categoryId: newCategoryId,
+        description: newDescription.trim() || "Freshly stocked in HangBong.",
+        active: newPublishStatus === "published",
+        imageLabel: newName.trim(),
+        imageUrl: newImages[0] ?? null,
+        galleryUrls: newImages,
+        postToChannel: newPublishStatus === "published" && newPostToChannel,
+        variants: builtVariants,
+      })
+      if (!ok) return
 
-    setNewName("")
-    setNewNameKm("")
-    setNewDescription("")
-    setNewImages([])
-    setHasMultiVariants(false)
-    setNewPublishStatus("published")
-    setNewPostToChannel(false)
-    onOpenChange(false)
+      setNewName("")
+      setNewNameKm("")
+      setNewDescription("")
+      setNewImages([])
+      setHasMultiVariants(false)
+      setNewPublishStatus("published")
+      setNewPostToChannel(false)
+      onOpenChange(false)
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && submittingRef.current) return
+        onOpenChange(nextOpen)
+      }}
+    >
       <DialogContent
         variant="structured"
         size="lg"
@@ -188,7 +210,7 @@ export function AddProductDialog({
         <DialogBody>
           <form
             id="add-product-form"
-            onSubmit={handleSubmit}
+            onSubmit={(event) => void handleSubmit(event)}
             className="flex flex-col gap-4"
           >
             <div className="grid gap-3 sm:grid-cols-2">
@@ -475,11 +497,18 @@ export function AddProductDialog({
           <Button
             type="button"
             mode="secondary"
+            disabled={submitting}
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
-          <Button mode="primary" type="submit" form="add-product-form">
+          <Button
+            mode="primary"
+            type="submit"
+            form="add-product-form"
+            disabled={uploadingImage || !newName.trim()}
+            loading={{ isLoading: submitting }}
+          >
             {newPublishStatus === "published"
               ? "Publish product"
               : "Save draft"}

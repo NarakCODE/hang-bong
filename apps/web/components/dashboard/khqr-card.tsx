@@ -71,6 +71,14 @@ export function KhqrCard({
   className,
 }: KhqrCardProps) {
   const [copied, setCopied] = React.useState(false)
+  const copyTimerRef = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
   const formattedAmount = formatMoney(amountMinorUsd, currency)
   const cells = React.useMemo(
     () =>
@@ -86,7 +94,13 @@ export function KhqrCard({
     }
     setCopied(true)
     toast.success({ heading: `Copied ${formattedAmount}` })
-    window.setTimeout(() => setCopied(false), 1800)
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null
+      setCopied(false)
+    }, 1800)
   }
 
   const handleSavePreview = () => {

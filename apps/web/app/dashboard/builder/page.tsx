@@ -19,6 +19,15 @@ export default function TelegramChatShopBuilderPage() {
 function TelegramChatShopBuilderInner() {
   const { activeStore, role, locale } = useHangBong()
   const [copiedBotLink, setCopiedBotLink] = React.useState(false)
+  const copyTimerRef = React.useRef<number | null>(null)
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
 
   const canEditBuilder = hasStorePermission(role, "builder:edit")
   const botHandle = activeStore.botUsername.replace(/^@/, "").trim()
@@ -31,7 +40,13 @@ function TelegramChatShopBuilderInner() {
     }
     setCopiedBotLink(true)
     toast.success({ heading: `Copied https://${botUrl}` })
-    window.setTimeout(() => setCopiedBotLink(false), 1800)
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null
+      setCopiedBotLink(false)
+    }, 1800)
   }
 
   if (!canEditBuilder) {
