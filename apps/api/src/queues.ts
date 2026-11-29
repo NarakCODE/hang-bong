@@ -11,8 +11,8 @@ export const telegramOutboundQueue = new Queue<TelegramOutboundJob>(
     defaultJobOptions: {
       attempts: 8,
       backoff: { type: "exponential", delay: 1000 },
-      removeOnComplete: 1000,
-      removeOnFail: 5000,
+      removeOnComplete: { count: 100, age: 3600 },
+      removeOnFail: { count: 500, age: 86400 },
     },
   }
 )
@@ -22,4 +22,20 @@ export async function enqueueTelegram(job: TelegramOutboundJob): Promise<void> {
     ...job,
     groupKey: job.storeId,
   })
+}
+
+export async function enqueueTelegramBulk(
+  jobs: readonly TelegramOutboundJob[]
+): Promise<void> {
+  if (jobs.length === 0) return
+  if (jobs.length === 1) {
+    await enqueueTelegram(jobs[0]!)
+    return
+  }
+  await telegramOutboundQueue.addBulk(
+    jobs.map((job) => ({
+      name: job.kind,
+      data: { ...job, groupKey: job.storeId },
+    }))
+  )
 }

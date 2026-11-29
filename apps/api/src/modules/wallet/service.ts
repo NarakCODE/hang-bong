@@ -215,7 +215,7 @@ export async function createWalletTopup(input: {
   if (!payment)
     throw new AppError(ERROR_CODES.INTERNAL, 500, "Top-up was not created")
   const withImage = await attachTopupCard(
-    payment.id,
+    payment,
     input.store.name,
     input.amountMinor,
     input.store.currency,
@@ -284,19 +284,12 @@ async function requireTopup(
 }
 
 async function attachTopupCard(
-  paymentId: string,
+  current: typeof paymentTransactions.$inferSelect,
   merchantName: string,
   amountMinor: number,
   currency: Currency,
   payload: string
 ) {
-  const [current] = await db
-    .select()
-    .from(paymentTransactions)
-    .where(eq(paymentTransactions.id, paymentId))
-    .limit(1)
-  if (!current)
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Top-up not found")
   try {
     const png = await renderKhqrCard({
       payload,

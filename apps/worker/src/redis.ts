@@ -28,12 +28,37 @@ function buildRedisTls(
 const parsedRedisUrl = new URL(env.REDIS_URL)
 const redisTls = buildRedisTls(parsedRedisUrl)
 
-export const redis = new Redis(env.REDIS_URL, {
-  maxRetriesPerRequest: 2,
-  enableReadyCheck: true,
-  family: 0,
-  ...(redisTls ? { tls: redisTls } : {}),
-})
+function attachErrorLog(client: Redis, scope: string): Redis {
+  client.on("error", (error) => {
+    console.error(
+      JSON.stringify({
+        scope,
+        message: error instanceof Error ? error.message : "Redis error",
+      })
+    )
+  })
+  return client
+}
+
+export const redis = attachErrorLog(
+  new Redis(env.REDIS_URL, {
+    maxRetriesPerRequest: 2,
+    enableReadyCheck: true,
+    family: 0,
+    ...(redisTls ? { tls: redisTls } : {}),
+  }),
+  "worker-redis"
+)
+
+export const queueConnection = attachErrorLog(
+  new Redis(env.REDIS_URL, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: true,
+    family: 0,
+    ...(redisTls ? { tls: redisTls } : {}),
+  }),
+  "worker-bull-queue-redis"
+)
 
 export function bullConnection(): {
   host: string
@@ -45,16 +70,19 @@ export function bullConnection(): {
   family: 0
   maxRetriesPerRequest: null
 } {
-  const url = new URL(env.REDIS_URL)
-  const dbPath = url.pathname.replace(/^\//, "")
+  const dbPath = parsedRedisUrl.pathname.replace(/^\//, "")
   const db = dbPath && /^\d+$/.test(dbPath) ? Number(dbPath) : undefined
   return {
-    host: url.hostname,
-    port: Number(url.port || 6379),
-    username: url.username ? decodeURIComponent(url.username) : undefined,
-    password: url.password ? decodeURIComponent(url.password) : undefined,
+    host: parsedRedisUrl.hostname,
+    port: Number(parsedRedisUrl.port || 6379),
+    username: parsedRedisUrl.username
+      ? decodeURIComponent(parsedRedisUrl.username)
+      : undefined,
+    password: parsedRedisUrl.password
+      ? decodeURIComponent(parsedRedisUrl.password)
+      : undefined,
     db,
-    tls: buildRedisTls(url),
+    tls: redisTls,
     family: 0,
     maxRetriesPerRequest: null,
   }

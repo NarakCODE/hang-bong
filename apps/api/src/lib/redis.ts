@@ -35,6 +35,15 @@ export const redis = new Redis(env.REDIS_URL, {
   ...(redisTls ? { tls: redisTls } : {}),
 })
 
+redis.on("error", (error) => {
+  console.error(
+    JSON.stringify({
+      scope: "api-redis",
+      message: error instanceof Error ? error.message : "Redis error",
+    })
+  )
+})
+
 export function bullConnection(): {
   host: string
   port: number

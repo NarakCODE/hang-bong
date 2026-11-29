@@ -41,6 +41,11 @@ export const env = {
   RESEND_API_KEY: optional("RESEND_API_KEY"),
   EMAIL_FROM: optional("EMAIL_FROM") ?? "HangBong <onboarding@resend.dev>",
   EMAIL_REPLY_TO: optional("EMAIL_REPLY_TO"),
+  ALLOW_TEST_WALLET_TOPUP: process.env.ALLOW_TEST_WALLET_TOPUP === "true",
+}
+
+export function isTestWalletTopupEnabled(): boolean {
+  return env.NODE_ENV !== "production" || env.ALLOW_TEST_WALLET_TOPUP
 }
 
 if (!Number.isInteger(env.PORT) || env.PORT <= 0) {

@@ -4,8 +4,18 @@ import { ERROR_CODES } from "@hangbong/contracts"
 import { customers, getDb, type Customer } from "@hangbong/db"
 
 import { AppError } from "../../lib/errors.js"
+import { TtlCache } from "../../lib/ttl-cache.js"
 
 const db = getDb()
+
+const customerCache = new TtlCache<Customer>({
+  maxEntries: 10_000,
+  ttlMs: 60_000,
+})
+
+function customerKey(storeId: string, telegramUserId: number): string {
+  return `${storeId}:${telegramUserId}`
+}
 
 export async function upsertTelegramCustomer(input: {
   storeId: string
@@ -15,6 +25,18 @@ export async function upsertTelegramCustomer(input: {
   lastName: string | null
   languageCode: string | null
 }): Promise<Customer> {
+  const key = customerKey(input.storeId, input.telegramUserId)
+  const cached = customerCache.get(key)
+  if (
+    cached &&
+    cached.telegramUsername === input.username &&
+    cached.firstName === input.firstName &&
+    cached.lastName === input.lastName &&
+    cached.languageCode === input.languageCode
+  ) {
+    return cached
+  }
+
   const [customer] = await db
     .insert(customers)
     .values({
@@ -48,8 +70,10 @@ export async function upsertTelegramCustomer(input: {
       )
       .limit(1)
     if (!existing) throw new Error("Customer upsert failed")
+    customerCache.set(key, existing)
     return existing
   }
+  customerCache.set(key, customer)
   return customer
 }
 
@@ -57,10 +81,17 @@ export async function updateCustomerAvatar(
   customerId: string,
   avatarUrl: string | null
 ): Promise<void> {
-  await db
+  const [updated] = await db
     .update(customers)
     .set({ avatarUrl, updatedAt: new Date() })
     .where(eq(customers.id, customerId))
+    .returning()
+  if (updated) {
+    customerCache.set(
+      customerKey(updated.storeId, updated.telegramUserId),
+      updated
+    )
+  }
 }
 
 export async function requireCustomer(

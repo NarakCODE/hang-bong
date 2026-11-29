@@ -7,7 +7,11 @@ import { telegramOutboundQueue } from "./queues.js"
 
 const app = await buildApp()
 
+let shuttingDown = false
+
 async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return
+  shuttingDown = true
   app.log.info({ signal }, "shutting down")
   await app.close()
   await telegramOutboundQueue.close()
@@ -15,11 +19,15 @@ async function shutdown(signal: string): Promise<void> {
   await closeDb()
 }
 
-process.on("SIGINT", () => {
-  void shutdown("SIGINT").then(() => process.exit(0))
-})
-process.on("SIGTERM", () => {
-  void shutdown("SIGTERM").then(() => process.exit(0))
-})
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    void shutdown(signal)
+      .then(() => process.exit(0))
+      .catch((error) => {
+        app.log.error({ err: error, signal }, "shutdown failed")
+        process.exit(1)
+      })
+  })
+}
 
 await app.listen({ port: env.PORT, host: "0.0.0.0" })

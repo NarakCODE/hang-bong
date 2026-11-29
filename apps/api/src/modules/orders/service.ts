@@ -1,7 +1,12 @@
 import { randomInt, randomUUID } from "node:crypto"
-import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm"
 
-import { ERROR_CODES, formatMinor, type Currency } from "@hangbong/contracts"
+import {
+  ERROR_CODES,
+  formatMinor,
+  type Currency,
+  type TelegramOutboundJob,
+} from "@hangbong/contracts"
 import {
   RESERVATION_TTL_MS,
   checkTransactionByMd5,
@@ -36,12 +41,10 @@ import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { generateKhqr } from "../../lib/khqr.js"
 import { renderKhqrCard } from "../../lib/khqr-card.js"
 import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
-import { enqueueTelegram } from "../../queues.js"
+import { enqueueTelegram, enqueueTelegramBulk } from "../../queues.js"
 import { alertRecipients } from "../stores/service.js"
 
 const db = getDb()
-
-const PAID_STATUSES = new Set(["paid", "preparing", "shipped", "completed"])
 
 export async function getStoreAnalytics(
   storeId: string,
@@ -59,26 +62,20 @@ export async function getStoreAnalytics(
     since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
   }
 
-  const rows = await db
+  const [stats] = await db
     .select({
-      status: orders.status,
-      totalMinor: orders.totalMinor,
+      totalOrderCount: sql<number>`count(*)::int`,
+      paidOrderCount: sql<number>`count(*) filter (where ${orders.status} in ('paid', 'preparing', 'shipped', 'completed'))::int`,
+      paidRevenueMinor: sql<string>`coalesce(sum(${orders.totalMinor}) filter (where ${orders.status} in ('paid', 'preparing', 'shipped', 'completed')), 0)::bigint`,
+      awaitingVerificationCount: sql<number>`count(*) filter (where ${orders.status} = 'awaiting_verification')::int`,
     })
     .from(orders)
     .where(and(eq(orders.storeId, storeId), gte(orders.createdAt, since)))
 
-  let paidRevenueMinor = 0
-  let paidOrderCount = 0
-  let awaitingVerificationCount = 0
-  for (const row of rows) {
-    if (PAID_STATUSES.has(row.status)) {
-      paidOrderCount += 1
-      paidRevenueMinor += row.totalMinor
-    } else if (row.status === "awaiting_verification") {
-      awaitingVerificationCount += 1
-    }
-  }
-  const totalOrderCount = rows.length
+  const totalOrderCount = stats?.totalOrderCount ?? 0
+  const paidOrderCount = stats?.paidOrderCount ?? 0
+  const paidRevenueMinor = Number(stats?.paidRevenueMinor ?? 0)
+  const awaitingVerificationCount = stats?.awaitingVerificationCount ?? 0
   const conversionRate =
     totalOrderCount > 0
       ? Math.round((paidOrderCount / totalOrderCount) * 1000) / 10
@@ -255,11 +252,8 @@ export async function createCheckout(input: CheckoutInput) {
         await notifyPaid(withImage)
       }
       await enqueueOrderChannelSync(input.store.id, withImage.id)
-      const items = await db
-        .select()
-        .from(orderItems)
-        .where(eq(orderItems.orderId, withImage.id))
-      return presentOrder(withImage, items)
+      const items = await itemsOf(withImage.id)
+      return presentOrder(withImage, items, input.customer)
     } catch (error) {
       if (pgErrorCode(error) === "23505") continue
       if (error instanceof AppError) throw error
@@ -367,7 +361,7 @@ export async function checkTier2Payment(
       token: env.BAKONG_API_TOKEN,
       baseUrl: env.BAKONG_API_BASE_URL,
     })
-    if (check.state === "mismatch") {
+    if (check.state === "mismatch" || check.state === "settled") {
       const [payment] = await db
         .select({ id: paymentTransactions.id })
         .from(paymentTransactions)
@@ -378,29 +372,20 @@ export async function checkTier2Payment(
           )
         )
         .limit(1)
-      if (payment) await markPaymentRaw(payment.id, check.raw)
-    }
-    if (check.state === "settled") {
-      const [payment] = await db
-        .select({ id: paymentTransactions.id })
-        .from(paymentTransactions)
-        .where(
-          and(
-            eq(paymentTransactions.orderId, order.id),
-            eq(paymentTransactions.status, "pending")
-          )
-        )
-        .limit(1)
-      if (!payment) return presentOrder(order, await itemsOf(order.id))
-      const settled = await settleTier2Payment(payment.id, {
-        externalRef: check.hash,
-        raw: check.raw,
-      })
-      if (settled.applied && settled.order) {
-        await notifyPaid(settled.order)
-        await enqueueOrderChannelSync(storeId, order.id)
+      if (check.state === "mismatch") {
+        if (payment) await markPaymentRaw(payment.id, check.raw)
+      } else {
+        if (!payment) return presentOrder(order, await itemsOf(order.id))
+        const settled = await settleTier2Payment(payment.id, {
+          externalRef: check.hash,
+          raw: check.raw,
+        })
+        if (settled.applied && settled.order) {
+          await notifyPaid(settled.order)
+          await enqueueOrderChannelSync(storeId, order.id)
+        }
+        return presentOrder(settled.order ?? order, await itemsOf(order.id))
       }
-      return presentOrder(settled.order ?? order, await itemsOf(order.id))
     }
   }
   return presentOrder(order, await itemsOf(order.id))
@@ -614,15 +599,18 @@ async function attachKhqrCard(order: Order): Promise<Order> {
       png,
       "image/png"
     )
-    const [updated] = await db
-      .update(orders)
-      .set({ khqrImageUrl: stored, updatedAt: new Date() })
-      .where(eq(orders.id, order.id))
-      .returning()
-    await db
-      .update(paymentTransactions)
-      .set({ khqrImageUrl: stored, updatedAt: new Date() })
-      .where(eq(paymentTransactions.orderId, order.id))
+    const now = new Date()
+    const [[updated]] = await Promise.all([
+      db
+        .update(orders)
+        .set({ khqrImageUrl: stored, updatedAt: now })
+        .where(eq(orders.id, order.id))
+        .returning(),
+      db
+        .update(paymentTransactions)
+        .set({ khqrImageUrl: stored, updatedAt: now })
+        .where(eq(paymentTransactions.orderId, order.id)),
+    ])
     return updated ?? order
   } catch {
     return order
@@ -630,16 +618,19 @@ async function attachKhqrCard(order: Order): Promise<Order> {
 }
 
 async function notifyPaid(order: Order): Promise<void> {
-  const [customer] = await db
-    .select()
-    .from(customers)
-    .where(eq(customers.id, order.customerId))
-    .limit(1)
+  const [[customer], items, staff] = await Promise.all([
+    db
+      .select()
+      .from(customers)
+      .where(eq(customers.id, order.customerId))
+      .limit(1),
+    itemsOf(order.id),
+    alertRecipients(order.storeId, "orders:fulfill"),
+  ])
   if (!customer) return
-  const items = await itemsOf(order.id)
   const digital = items.some((item) => item.fulfillmentType === "digital_key")
-  try {
-    await enqueueTelegram({
+  const jobs: TelegramOutboundJob[] = [
+    {
       groupKey: order.storeId,
       storeId: order.storeId,
       chatId: customer.telegramUserId,
@@ -648,18 +639,20 @@ async function notifyPaid(order: Order): Promise<void> {
       text: digital
         ? undefined
         : `Payment received for ${order.orderNumber}. The store is preparing your order.`,
+    },
+  ]
+  for (const member of staff) {
+    if (member.telegramChatId === null) continue
+    jobs.push({
+      groupKey: order.storeId,
+      storeId: order.storeId,
+      chatId: member.telegramChatId,
+      kind: "text",
+      text: `Paid ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`,
     })
-    const staff = await alertRecipients(order.storeId, "orders:fulfill")
-    for (const member of staff) {
-      if (member.telegramChatId === null) continue
-      await enqueueTelegram({
-        groupKey: order.storeId,
-        storeId: order.storeId,
-        chatId: member.telegramChatId,
-        kind: "text",
-        text: `Paid ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`,
-      })
-    }
+  }
+  try {
+    await enqueueTelegramBulk(jobs)
   } catch {
     // The order is already paid. A later resend can deliver the chat message.
   }
@@ -747,9 +740,10 @@ async function notifySlip(
     [{ text: "✅ Confirm Paid", callbackData: `ord:approve:${order.id}` }],
     [{ text: "❌ Reject", callbackData: `ord:reject:${order.id}` }],
   ]
+  const jobs: TelegramOutboundJob[] = []
   for (const member of staff) {
     if (member.telegramChatId === null) continue
-    await enqueueTelegram({
+    jobs.push({
       groupKey: order.storeId,
       storeId: order.storeId,
       chatId: member.telegramChatId,
@@ -761,6 +755,7 @@ async function notifySlip(
       replyRows,
     })
   }
+  await enqueueTelegramBulk(jobs)
 }
 
 async function requireOrder(

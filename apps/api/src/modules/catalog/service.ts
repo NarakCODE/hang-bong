@@ -138,13 +138,16 @@ export async function listProducts(
           )
         )
     : []
+  const variantsByProduct = new Map<string, ProductVariant[]>()
+  for (const variant of variants) {
+    const list = variantsByProduct.get(variant.productId) ?? []
+    list.push(variant)
+    variantsByProduct.set(variant.productId, list)
+  }
   const last = page.at(-1)
   return {
     data: page.map((product) =>
-      toProduct(
-        product,
-        variants.filter((variant) => variant.productId === product.id)
-      )
+      toProduct(product, variantsByProduct.get(product.id) ?? [])
     ),
     meta: {
       hasMore: rows.length > query.limit,
@@ -478,19 +481,7 @@ export async function adjustStock(
   const result = await db.transaction((tx) =>
     adjustVariantStock(tx, { storeId, actorUserId, ...input })
   )
-  const [variant] = await db
-    .select({ productId: productVariants.productId })
-    .from(productVariants)
-    .where(
-      and(
-        eq(productVariants.id, input.variantId),
-        eq(productVariants.storeId, storeId)
-      )
-    )
-    .limit(1)
-  if (variant) {
-    await enqueueChannelProductSync(storeId, variant.productId)
-  }
+  await syncChannelIfPostedByVariant(storeId, input.variantId)
   return result
 }
 
@@ -528,9 +519,21 @@ export async function importDigitalKeys(
       encryptedPayloads: keys.map((key) => encryptSecret(key)),
     })
   )
-  const [variant] = await db
-    .select({ productId: productVariants.productId })
+  await syncChannelIfPostedByVariant(storeId, variantId)
+  return { inserted: result.inserted, stockQty: result.stockQty }
+}
+
+async function syncChannelIfPostedByVariant(
+  storeId: string,
+  variantId: string
+): Promise<void> {
+  const [row] = await db
+    .select({
+      productId: productVariants.productId,
+      channelMessageId: products.telegramChannelMessageId,
+    })
     .from(productVariants)
+    .innerJoin(products, eq(products.id, productVariants.productId))
     .where(
       and(
         eq(productVariants.id, variantId),
@@ -538,10 +541,9 @@ export async function importDigitalKeys(
       )
     )
     .limit(1)
-  if (variant) {
-    await enqueueChannelProductSync(storeId, variant.productId)
+  if (row && row.channelMessageId !== null) {
+    await enqueueChannelProductSync(storeId, row.productId)
   }
-  return { inserted: result.inserted, stockQty: result.stockQty }
 }
 
 export async function publicCatalog(storeId: string) {

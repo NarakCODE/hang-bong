@@ -1,11 +1,12 @@
 import { createServer, type Server } from "node:http"
+import type { Worker } from "bullmq"
 
 import { closeDb } from "@hangbong/db"
 
 import { env } from "./env.js"
 import { scheduleKhqrPoller, startKhqrWorker } from "./khqr-poller.js"
 import { khqrQueue, reservationQueue, telegramOutboundQueue } from "./queues.js"
-import { redis } from "./redis.js"
+import { queueConnection, redis } from "./redis.js"
 import {
   scheduleReservationSweep,
   startReservationWorker,
@@ -15,12 +16,51 @@ import {
   startTelegramOutboundWorker,
 } from "./telegram-outbound.js"
 
+function attachWorkerErrorLog(worker: Worker, scope: string): void {
+  worker.on("error", (error) => {
+    console.error(
+      JSON.stringify({
+        scope,
+        event: "worker-error",
+        name: error.name,
+        message: error.message,
+      })
+    )
+  })
+}
+
 const telegramWorker = startTelegramOutboundWorker()
 const reservationWorker = startReservationWorker()
-const khqrWorker = startKhqrWorker()
+const khqrWorker = env.BAKONG_API_TOKEN ? startKhqrWorker() : null
+
+attachWorkerErrorLog(telegramWorker, "telegram-outbound")
+attachWorkerErrorLog(reservationWorker, "reservation-expiry")
+if (khqrWorker) {
+  attachWorkerErrorLog(khqrWorker, "khqr-poller")
+  khqrWorker.on("failed", (job, error) => {
+    console.error(
+      JSON.stringify({
+        scope: "khqr-poller",
+        jobId: job?.id ?? null,
+        name: error.name,
+        message: error.message,
+      })
+    )
+  })
+}
 
 telegramWorker.on("failed", (job, error) => {
   logJobFailure(job, error)
+})
+reservationWorker.on("failed", (job, error) => {
+  console.error(
+    JSON.stringify({
+      scope: "reservation-expiry",
+      jobId: job?.id ?? null,
+      name: error.name,
+      message: error.message,
+    })
+  )
 })
 
 await scheduleReservationSweep()
@@ -51,24 +91,40 @@ console.log(
   })
 )
 
+let shuttingDown = false
+
 async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return
+  shuttingDown = true
   console.log(JSON.stringify({ scope: "worker", event: "shutdown", signal }))
   await telegramWorker.close()
   await reservationWorker.close()
-  await khqrWorker.close()
+  if (khqrWorker) await khqrWorker.close()
   await telegramOutboundQueue.close()
   await reservationQueue.close()
   await khqrQueue.close()
   await new Promise<void>((resolve, reject) => {
     health.close((error) => (error ? reject(error) : resolve()))
   })
+  await queueConnection.quit()
   await redis.quit()
   await closeDb()
 }
 
-process.on("SIGINT", () => {
-  void shutdown("SIGINT").then(() => process.exit(0))
-})
-process.on("SIGTERM", () => {
-  void shutdown("SIGTERM").then(() => process.exit(0))
-})
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    void shutdown(signal)
+      .then(() => process.exit(0))
+      .catch((error) => {
+        console.error(
+          JSON.stringify({
+            scope: "worker",
+            event: "shutdown-error",
+            signal,
+            message: error instanceof Error ? error.message : "Unknown error",
+          })
+        )
+        process.exit(1)
+      })
+  })
+}

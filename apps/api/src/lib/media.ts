@@ -8,6 +8,12 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, resolve, sep } from "node:path"
 
 import { env } from "../env.js"
+import {
+  isTelegramBotFileUrl,
+  redactTelegramSecrets,
+} from "./telegram-redact.js"
+
+export { isTelegramBotFileUrl, redactTelegramSecrets }
 
 const localRoot = resolve(process.cwd(), "var/media")
 
@@ -57,27 +63,6 @@ export async function uploadMedia(
   return `r2:${key}`
 }
 
-const TELEGRAM_BOT_FILE_URL_PATTERN =
-  /(?:api\.telegram\.org\/file\/bot|\/file\/bot\d{5,}:|bot\d{5,}:[A-Za-z0-9_-]{15,})/i
-const TELEGRAM_SECRET_SCRUB_PATTERN =
-  /(?:https?:\/\/api\.telegram\.org\/file\/bot[^\s"'<>]+|\bbot\d{5,}:[A-Za-z0-9_-]{15,}\b|\b\d{6,16}:[A-Za-z0-9_-]{20,}\b)/gi
-
-export function isTelegramBotFileUrl(value: string | null | undefined): boolean {
-  if (!value) return false
-  try {
-    if (TELEGRAM_BOT_FILE_URL_PATTERN.test(decodeURIComponent(value))) {
-      return true
-    }
-  } catch {
-    // Ignore malformed URI encoding and fall back to raw check
-  }
-  return TELEGRAM_BOT_FILE_URL_PATTERN.test(value)
-}
-
-export function redactTelegramSecrets(value: string): string {
-  return value.replace(TELEGRAM_SECRET_SCRUB_PATTERN, "[REDACTED_TELEGRAM_SECRET]")
-}
-
 export async function resolveMediaUrl(
   stored: string | null
 ): Promise<string | null> {
@@ -90,6 +75,37 @@ export async function resolveMediaUrl(
     new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: stored.slice(3) }),
     { expiresIn: 900 }
   )
+}
+
+export async function resolveLocalMediaBuffer(
+  url: string | null
+): Promise<{ buffer: Buffer; filename: string } | null> {
+  if (!url) return null
+  const trimmed = url.trim()
+  if (!trimmed || isTelegramBotFileUrl(trimmed)) return null
+  const mediaMatch = trimmed.match(/\/media\/([^?#]+)$/)
+  if (
+    !mediaMatch?.[1] ||
+    !(
+      trimmed.startsWith("/media/") ||
+      trimmed.startsWith(`${env.API_PUBLIC_URL}/media/`) ||
+      trimmed.startsWith("http://localhost:") ||
+      trimmed.startsWith("http://127.0.0.1:") ||
+      /^https:\/\/[^/]+\.ngrok(?:-free)?\.app\/media\//i.test(trimmed)
+    )
+  ) {
+    return null
+  }
+  let key: string
+  try {
+    key = decodeURIComponent(mediaMatch[1])
+  } catch {
+    key = mediaMatch[1]
+  }
+  const buffer = await readLocalMedia(key)
+  if (!buffer) return null
+  const filename = key.split("/").pop() || "image.jpg"
+  return { buffer, filename }
 }
 
 export async function readLocalMedia(key: string): Promise<Buffer | null> {

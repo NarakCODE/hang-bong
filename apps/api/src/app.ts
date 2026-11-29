@@ -15,6 +15,7 @@ import { registerWebhookRoutes } from "./bot/routes.js"
 import { env } from "./env.js"
 import type { EmailTransport } from "./lib/email.js"
 import { readLocalMedia } from "./lib/media.js"
+import { redis } from "./lib/redis.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
@@ -28,6 +29,7 @@ export async function buildApp(options?: {
   emailTransport?: EmailTransport
 }) {
   const app = Fastify({
+    disableRequestLogging: true,
     logger: {
       level: env.LOG_LEVEL,
       redact: [
@@ -59,7 +61,11 @@ export async function buildApp(options?: {
     credentials: true,
   })
   await app.register(cookie)
-  await app.register(rateLimit, { max: 300, timeWindow: "1 minute" })
+  await app.register(rateLimit, {
+    max: 300,
+    timeWindow: "1 minute",
+    redis,
+  })
   registerErrorHandler(app)
   registerIdempotencyPersistence(app)
 

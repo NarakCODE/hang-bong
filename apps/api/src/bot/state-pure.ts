@@ -1,0 +1,128 @@
+export type CartEntry = {
+  variantId: string
+  qty: number
+}
+
+export type BotScreen = {
+  started: boolean
+  categoryId: string | null
+  searchQuery: string | null
+  awaitingSearch: boolean
+  page: number
+  khqrMessageId: number | null
+  productId: string | null
+  variantId: string | null
+  qty: number
+  cart: CartEntry[]
+}
+
+export const DEFAULT_SCREEN: BotScreen = {
+  started: false,
+  categoryId: null,
+  searchQuery: null,
+  awaitingSearch: false,
+  page: 0,
+  khqrMessageId: null,
+  productId: null,
+  variantId: null,
+  qty: 1,
+  cart: [],
+}
+
+export function sanitizeCart(value: unknown): CartEntry[] {
+  if (!Array.isArray(value)) return []
+  const byVariant = new Map<string, number>()
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue
+    const candidate = item as { variantId?: unknown; qty?: unknown }
+    if (typeof candidate.variantId !== "string" || !candidate.variantId) {
+      continue
+    }
+    const qty =
+      typeof candidate.qty === "number" &&
+      Number.isInteger(candidate.qty) &&
+      candidate.qty >= 1
+        ? Math.min(99, candidate.qty)
+        : 0
+    if (qty <= 0) continue
+    byVariant.set(
+      candidate.variantId,
+      Math.min(99, (byVariant.get(candidate.variantId) ?? 0) + qty)
+    )
+  }
+  return Array.from(byVariant.entries()).map(([variantId, qty]) => ({
+    variantId,
+    qty,
+  }))
+}
+
+export function sanitizeScreen(raw: unknown): BotScreen {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_SCREEN, cart: [] }
+  }
+  const parsed = raw as Partial<BotScreen>
+  const page =
+    typeof parsed.page === "number" &&
+    Number.isInteger(parsed.page) &&
+    parsed.page >= 0
+      ? parsed.page
+      : 0
+  const khqrMessageId =
+    typeof parsed.khqrMessageId === "number" &&
+    Number.isInteger(parsed.khqrMessageId) &&
+    parsed.khqrMessageId > 0
+      ? parsed.khqrMessageId
+      : null
+  const qty =
+    typeof parsed.qty === "number" &&
+    Number.isInteger(parsed.qty) &&
+    parsed.qty >= 1 &&
+    parsed.qty <= 99
+      ? parsed.qty
+      : 1
+  return {
+    started: Boolean(parsed.started),
+    categoryId:
+      typeof parsed.categoryId === "string" ? parsed.categoryId : null,
+    searchQuery:
+      typeof parsed.searchQuery === "string" && parsed.searchQuery.trim()
+        ? parsed.searchQuery.trim().slice(0, 80)
+        : null,
+    awaitingSearch: Boolean(parsed.awaitingSearch),
+    page,
+    khqrMessageId,
+    productId: typeof parsed.productId === "string" ? parsed.productId : null,
+    variantId: typeof parsed.variantId === "string" ? parsed.variantId : null,
+    qty,
+    cart: sanitizeCart(parsed.cart),
+  }
+}
+
+export function totalCartQty(cart: readonly CartEntry[]): number {
+  return cart.reduce((sum, entry) => sum + entry.qty, 0)
+}
+
+export function applyCartDelta(
+  cart: readonly CartEntry[],
+  variantId: string,
+  delta: number,
+  maxQty: number
+): { cart: CartEntry[]; itemQty: number; clamped: boolean } {
+  const nextCart = cart.map((entry) => ({ ...entry }))
+  const index = nextCart.findIndex((entry) => entry.variantId === variantId)
+  const currentQty = index >= 0 ? nextCart[index]!.qty : 0
+  const cap = Math.max(0, Math.min(99, maxQty))
+  const rawNext = currentQty + delta
+  const clamped = delta > 0 && rawNext > cap
+  const nextQty = Math.max(0, Math.min(cap, rawNext))
+
+  if (nextQty <= 0) {
+    if (index >= 0) nextCart.splice(index, 1)
+  } else if (index >= 0) {
+    nextCart[index]!.qty = nextQty
+  } else {
+    nextCart.push({ variantId, qty: nextQty })
+  }
+
+  return { cart: sanitizeCart(nextCart), itemQty: nextQty, clamped }
+}

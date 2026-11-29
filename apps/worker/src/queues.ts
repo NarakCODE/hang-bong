@@ -2,27 +2,35 @@ import { Queue } from "bullmq"
 
 import { QUEUE_NAMES, type TelegramOutboundJob } from "@hangbong/contracts"
 
-import { bullConnection } from "./redis.js"
+import { queueConnection } from "./redis.js"
 
 export const telegramOutboundQueue = new Queue<TelegramOutboundJob>(
   QUEUE_NAMES.telegramOutbound,
   {
-    connection: bullConnection(),
+    connection: queueConnection,
     defaultJobOptions: {
       attempts: 8,
       backoff: { type: "exponential", delay: 1000 },
-      removeOnComplete: 1000,
-      removeOnFail: 5000,
+      removeOnComplete: { count: 100, age: 3600 },
+      removeOnFail: { count: 500, age: 86400 },
     },
   }
 )
 
 export const reservationQueue = new Queue(QUEUE_NAMES.reservationExpiry, {
-  connection: bullConnection(),
+  connection: queueConnection,
+  defaultJobOptions: {
+    removeOnComplete: { count: 20 },
+    removeOnFail: { count: 50 },
+  },
 })
 
 export const khqrQueue = new Queue(QUEUE_NAMES.khqrPoller, {
-  connection: bullConnection(),
+  connection: queueConnection,
+  defaultJobOptions: {
+    removeOnComplete: { count: 20 },
+    removeOnFail: { count: 50 },
+  },
 })
 
 export async function enqueueOutbound(job: TelegramOutboundJob): Promise<void> {
@@ -30,4 +38,20 @@ export async function enqueueOutbound(job: TelegramOutboundJob): Promise<void> {
     ...job,
     groupKey: job.storeId,
   })
+}
+
+export async function enqueueOutboundBulk(
+  jobs: readonly TelegramOutboundJob[]
+): Promise<void> {
+  if (jobs.length === 0) return
+  if (jobs.length === 1) {
+    await enqueueOutbound(jobs[0]!)
+    return
+  }
+  await telegramOutboundQueue.addBulk(
+    jobs.map((job) => ({
+      name: job.kind,
+      data: { ...job, groupKey: job.storeId },
+    }))
+  )
 }

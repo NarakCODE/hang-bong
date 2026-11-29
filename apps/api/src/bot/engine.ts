@@ -1,17 +1,31 @@
-import { Bot, GrammyError } from "grammy"
+import { Bot, GrammyError, webhookCallback } from "grammy"
 import type { BotFullInfo } from "grammy/types"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import { decryptSecret, type Store } from "@hangbong/db"
+import { decryptSecret, type Store, type StoreEntitlement } from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
-import { redis } from "../lib/redis.js"
+import { redactTelegramSecrets } from "../lib/telegram-redact.js"
 
 import { registerBotHandlers } from "./handlers.js"
 
-const bots = new Map<string, Bot>()
+function createWebhookHandler(bot: Bot) {
+  return webhookCallback(bot, "fastify")
+}
 
-export async function botForStore(store: Store): Promise<Bot> {
+type CachedBotEntry = {
+  version: string
+  bot: Bot
+  webhookHandler: ReturnType<typeof createWebhookHandler>
+}
+
+const MAX_CACHED_BOTS = 200
+const bots = new Map<string, CachedBotEntry>()
+
+export function botWebhookForStore(
+  store: Store,
+  entitlement: StoreEntitlement
+): CachedBotEntry {
   if (!store.botTokenEncrypted || !store.botId) {
     throw new AppError(
       ERROR_CODES.BOT_TOKEN_INVALID,
@@ -19,44 +33,44 @@ export async function botForStore(store: Store): Promise<Bot> {
       "Bot is not connected"
     )
   }
-  const cacheKey = `${store.id}:${store.botId}:${store.updatedAt.getTime()}`
-  const cached = bots.get(cacheKey)
-  if (cached) return cached
+  const version = `${store.botId}:${store.updatedAt.getTime()}:${entitlement.updatedAt.getTime()}`
+  const existing = bots.get(store.id)
+  if (existing && existing.version === version) {
+    return existing
+  }
+
   const token = decryptSecret(store.botTokenEncrypted)
-  const botInfo = await cachedBotInfo(store)
+  const botInfo = syntheticBotInfo(store)
   const bot = new Bot(token, { botInfo })
-  registerBotHandlers(bot, store)
+  registerBotHandlers(bot, store, entitlement)
   bot.catch((error) => {
     const code = error.error instanceof GrammyError ? error.error.error_code : 0
+    const rawMessage =
+      error.error instanceof Error ? error.error.message : "Unknown bot error"
     console.error(
       JSON.stringify({
         scope: "telegram-bot",
+        storeId: store.id,
         code,
         updateId: error.ctx.update.update_id,
+        message: redactTelegramSecrets(rawMessage),
       })
     )
   })
-  bots.set(cacheKey, bot)
-  if (bots.size > 200) {
-    const oldest = bots.keys().next().value
-    if (oldest) bots.delete(oldest)
-  }
-  return bot
-}
 
-async function cachedBotInfo(store: Store): Promise<BotFullInfo> {
-  const raw = await redis.get(`botinfo:${store.id}`)
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as BotFullInfo
-      if (parsed && typeof parsed.id === "number") return parsed
-    } catch {
-      // Fall through to the stored bot id.
-    }
+  const entry: CachedBotEntry = {
+    version,
+    bot,
+    webhookHandler: createWebhookHandler(bot),
   }
-  const info = syntheticBotInfo(store)
-  await redis.set(`botinfo:${store.id}`, JSON.stringify(info), "EX", 86_400)
-  return info
+  if (existing) {
+    bots.delete(store.id)
+  } else if (bots.size >= MAX_CACHED_BOTS) {
+    const oldest = bots.keys().next().value
+    if (oldest !== undefined) bots.delete(oldest)
+  }
+  bots.set(store.id, entry)
+  return entry
 }
 
 function syntheticBotInfo(store: Store): BotFullInfo {

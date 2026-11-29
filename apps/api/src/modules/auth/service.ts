@@ -4,12 +4,20 @@ import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm"
 import argon2 from "argon2"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import { getDb, oauthAccounts, passwordResetTokens, users } from "@hangbong/db"
+import {
+  decryptSecret,
+  encryptSecret,
+  getDb,
+  oauthAccounts,
+  passwordResetTokens,
+  sha256Hex,
+  users,
+} from "@hangbong/db"
 
 import { env } from "../../env.js"
-import { decryptSecret, encryptSecret, sha256Hex } from "../../lib/crypto.js"
 import { defaultEmailTransport, type EmailTransport } from "../../lib/email.js"
 import { AppError } from "../../lib/errors.js"
+import { escapeHtml } from "../../lib/html.js"
 import {
   buildGoogleAuthUrl,
   createOAuthRandomToken,
@@ -468,15 +476,6 @@ const INVALID_RESET_LINK_MESSAGE =
 export type AuthLogger = {
   info: (obj: Record<string, unknown>, msg: string) => void
   error: (obj: Record<string, unknown>, msg: string) => void
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;")
 }
 
 function buildPasswordResetEmailHtml(

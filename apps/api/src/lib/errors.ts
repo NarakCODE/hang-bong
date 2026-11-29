@@ -30,10 +30,12 @@ const COMMERCE_STATUS: Record<string, number> = {
   INTERNAL: 500,
 }
 
+const ERROR_CODE_SET = new Set<string>(Object.values(ERROR_CODES))
+
 export function toAppError(error: unknown): AppError | null {
   if (error instanceof AppError) return error
   if (error instanceof CommerceError) {
-    const code = (Object.values(ERROR_CODES) as string[]).includes(error.code)
+    const code = ERROR_CODE_SET.has(error.code)
       ? (error.code as ErrorCode)
       : ERROR_CODES.CONFLICT
     return new AppError(

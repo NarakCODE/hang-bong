@@ -6,6 +6,7 @@ import {
   hasStorePermission,
   khqrPollJobSchema,
   type StoreRole,
+  type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
   checkTransactionByMd5,
@@ -19,10 +20,16 @@ import {
 } from "@hangbong/db"
 
 import { env } from "./env.js"
-import { enqueueOutbound, khqrQueue } from "./queues.js"
+import { enqueueOutboundBulk, khqrQueue } from "./queues.js"
 import { bullConnection } from "./redis.js"
 
+const POLL_CONCURRENCY = 5
+
 export async function scheduleKhqrPoller(): Promise<void> {
+  if (!env.BAKONG_API_TOKEN) {
+    await khqrQueue.removeJobScheduler("khqr-poller").catch(() => undefined)
+    return
+  }
   await khqrQueue.upsertJobScheduler(
     "khqr-poller",
     { every: 20_000 },
@@ -34,34 +41,57 @@ export function startKhqrWorker(): Worker {
   return new Worker(
     QUEUE_NAMES.khqrPoller,
     async (job) => {
-      if (!env.BAKONG_API_TOKEN) return { skipped: true }
+      const token = env.BAKONG_API_TOKEN
+      if (!token) return { skipped: true }
       const data = khqrPollJobSchema.parse(job.data ?? {})
       const payments = await listPendingTier2Payments(data.limit)
+      const candidates = payments.filter(
+        (payment): payment is typeof payment & { khqrMd5: string } =>
+          Boolean(payment.khqrMd5)
+      )
       let settled = 0
-      for (const payment of payments) {
-        if (!payment.khqrMd5) continue
-        const check = await checkTransactionByMd5({
-          md5: payment.khqrMd5,
-          expectedAmountMinor: payment.amountMinor,
-          expectedCurrency: payment.currency,
-          token: env.BAKONG_API_TOKEN,
-          baseUrl: env.BAKONG_API_BASE_URL,
-        })
-        if (check.state === "skipped") return { skipped: true, settled }
-        if (check.state === "mismatch") {
-          await markPaymentRaw(payment.id, check.raw)
-          continue
+      let skipped = false
+      let cursor = 0
+
+      async function workerLoop(): Promise<void> {
+        while (!skipped) {
+          const index = cursor
+          cursor += 1
+          const payment = candidates[index]
+          if (!payment) return
+
+          const check = await checkTransactionByMd5({
+            md5: payment.khqrMd5,
+            expectedAmountMinor: payment.amountMinor,
+            expectedCurrency: payment.currency,
+            token,
+            baseUrl: env.BAKONG_API_BASE_URL,
+          })
+          if (check.state === "skipped") {
+            skipped = true
+            return
+          }
+          if (check.state === "mismatch") {
+            await markPaymentRaw(payment.id, check.raw)
+            continue
+          }
+          if (check.state !== "settled") continue
+          const result = await settleTier2Payment(payment.id, {
+            externalRef: check.hash,
+            raw: check.raw,
+          })
+          if (!result.applied) continue
+          settled += 1
+          await notifySettlement(payment.amountMinor, payment.currency, result)
         }
-        if (check.state !== "settled") continue
-        const result = await settleTier2Payment(payment.id, {
-          externalRef: check.hash,
-          raw: check.raw,
-        })
-        if (!result.applied) continue
-        settled += 1
-        await notifySettlement(payment.amountMinor, payment.currency, result)
       }
-      return { settled }
+
+      const workers = Array.from(
+        { length: Math.min(POLL_CONCURRENCY, candidates.length) },
+        () => workerLoop()
+      )
+      await Promise.all(workers)
+      return skipped ? { skipped: true, settled } : { settled }
     },
     { connection: bullConnection(), concurrency: 1 }
   )
@@ -73,50 +103,60 @@ async function notifySettlement(
   result: Awaited<ReturnType<typeof settleTier2Payment>>
 ): Promise<void> {
   if (!result.storeId || !result.customerId) return
-  const chatId = await customerChatId(result.customerId)
+  const storeId = result.storeId
+  const order = result.order
+
+  const [chatId, digital, syncProductIds, staff] = await Promise.all([
+    customerChatId(result.customerId),
+    order ? orderHasDigitalFulfillment(order.id) : Promise.resolve(false),
+    order ? orderProductIdsForChannelSync(order.id) : Promise.resolve([]),
+    order ? staffAlertChats(storeId) : Promise.resolve([]),
+  ])
+
+  const jobs: TelegramOutboundJob[] = []
   if (chatId !== null && result.purpose === "wallet_topup") {
-    await enqueueOutbound({
-      groupKey: result.storeId,
-      storeId: result.storeId,
+    jobs.push({
+      groupKey: storeId,
+      storeId,
       chatId,
       kind: "text",
       text: `Wallet top-up of ${formatMinor(amountMinor, currency)} was added.`,
     })
   }
-  if (chatId !== null && result.order) {
-    const digital = await orderHasDigitalFulfillment(result.order.id)
-    await enqueueOutbound({
-      groupKey: result.storeId,
-      storeId: result.storeId,
+  if (chatId !== null && order) {
+    jobs.push({
+      groupKey: storeId,
+      storeId,
       chatId,
       kind: digital ? "digital_keys" : "text",
-      orderId: result.order.id,
+      orderId: order.id,
       text: digital
         ? undefined
-        : `Payment received for ${result.order.orderNumber}.`,
+        : `Payment received for ${order.orderNumber}.`,
     })
   }
-  if (!result.order) return
-  const syncProductIds = await orderProductIdsForChannelSync(result.order.id)
-  for (const productId of syncProductIds) {
-    await enqueueOutbound({
-      groupKey: result.storeId,
-      storeId: result.storeId,
-      chatId: 0,
-      kind: "channel_product_sync",
-      productId,
-    })
+  if (order) {
+    for (const productId of syncProductIds) {
+      jobs.push({
+        groupKey: storeId,
+        storeId,
+        chatId: 0,
+        kind: "channel_product_sync",
+        productId,
+      })
+    }
+    for (const member of staff) {
+      if (!hasStorePermission(member.role as StoreRole, "orders:fulfill")) {
+        continue
+      }
+      jobs.push({
+        groupKey: storeId,
+        storeId,
+        chatId: member.chatId,
+        kind: "text",
+        text: `Paid ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`,
+      })
+    }
   }
-  const staff = await staffAlertChats(result.storeId)
-  for (const member of staff) {
-    if (!hasStorePermission(member.role as StoreRole, "orders:fulfill"))
-      continue
-    await enqueueOutbound({
-      groupKey: result.storeId,
-      storeId: result.storeId,
-      chatId: member.chatId,
-      kind: "text",
-      text: `Paid ${result.order.orderNumber} · ${formatMinor(result.order.totalMinor, result.order.currency)}`,
-    })
-  }
+  await enqueueOutboundBulk(jobs)
 }
