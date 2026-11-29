@@ -1,4 +1,4 @@
-import { relations, sql } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import {
   bigint,
   boolean,
@@ -164,7 +164,6 @@ export const oauthAccounts = pgTable(
       table.userId,
       table.provider
     ),
-    index("oauth_accounts_user_idx").on(table.userId),
   ]
 )
 
@@ -186,6 +185,7 @@ export const passwordResetTokens = pgTable(
       table.userId,
       table.createdAt
     ),
+    index("password_reset_tokens_expires_at_idx").on(table.expiresAt),
   ]
 )
 
@@ -244,6 +244,7 @@ export const storeMembers = pgTable(
       .on(table.storeId, table.telegramChatId)
       .where(sql`${table.telegramChatId} IS NOT NULL`),
     index("store_members_store_role_idx").on(table.storeId, table.role),
+    index("store_members_user_idx").on(table.userId),
   ]
 )
 
@@ -339,6 +340,10 @@ export const platformAuditLogs = pgTable(
     index("platform_audit_logs_actor_created_idx").on(
       table.actorUserId,
       table.createdAt
+    ),
+    index("platform_audit_logs_created_id_idx").on(
+      table.createdAt.desc(),
+      table.id.desc()
     ),
   ]
 )
@@ -598,6 +603,11 @@ export const orders = pgTable(
       table.customerId,
       table.createdAt
     ),
+    index("orders_store_created_id_idx").on(
+      table.storeId,
+      table.createdAt.desc(),
+      table.id.desc()
+    ),
     check(
       "orders_totals_check",
       sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.totalMinor} >= 0`
@@ -631,6 +641,7 @@ export const orderItems = pgTable(
   },
   (table) => [
     index("order_items_store_order_idx").on(table.storeId, table.orderId),
+    index("order_items_order_idx").on(table.orderId),
     check(
       "order_items_qty_check",
       sql`${table.quantity} > 0 AND ${table.unitPriceMinor} >= 0 AND ${table.lineTotalMinor} >= 0`
@@ -658,11 +669,6 @@ export const stockReservations = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    index("stock_reservations_store_status_expires_idx").on(
-      table.storeId,
-      table.status,
-      table.expiresAt
-    ),
     index("stock_reservations_active_expires_idx")
       .on(table.expiresAt)
       .where(sql`${table.status} = 'active'`),
@@ -745,6 +751,9 @@ export const digitalStockItems = pgTable(
       table.variantId,
       table.status
     ),
+    index("digital_stock_items_delivered_order_idx")
+      .on(table.deliveredOrderId)
+      .where(sql`${table.deliveredOrderId} IS NOT NULL`),
   ]
 )
 
@@ -789,129 +798,6 @@ export const kycSubmissions = pgTable(
     ),
   ]
 )
-
-export const usersRelations = relations(users, ({ many }) => ({
-  memberships: many(storeMembers),
-  oauthAccounts: many(oauthAccounts),
-  passwordResetTokens: many(passwordResetTokens),
-}))
-
-export const oauthAccountsRelations = relations(oauthAccounts, ({ one }) => ({
-  user: one(users, {
-    fields: [oauthAccounts.userId],
-    references: [users.id],
-  }),
-}))
-
-export const passwordResetTokensRelations = relations(
-  passwordResetTokens,
-  ({ one }) => ({
-    user: one(users, {
-      fields: [passwordResetTokens.userId],
-      references: [users.id],
-    }),
-  })
-)
-
-export const storesRelations = relations(stores, ({ many, one }) => ({
-  members: many(storeMembers),
-  entitlement: one(storeEntitlements, {
-    fields: [stores.id],
-    references: [storeEntitlements.storeId],
-  }),
-  categories: many(categories),
-  products: many(products),
-  customers: many(customers),
-  orders: many(orders),
-}))
-
-export const storeMembersRelations = relations(storeMembers, ({ one }) => ({
-  store: one(stores, {
-    fields: [storeMembers.storeId],
-    references: [stores.id],
-  }),
-  user: one(users, {
-    fields: [storeMembers.userId],
-    references: [users.id],
-  }),
-}))
-
-export const productsRelations = relations(products, ({ one, many }) => ({
-  store: one(stores, { fields: [products.storeId], references: [stores.id] }),
-  category: one(categories, {
-    fields: [products.categoryId],
-    references: [categories.id],
-  }),
-  variants: many(productVariants),
-}))
-
-export const productVariantsRelations = relations(
-  productVariants,
-  ({ one, many }) => ({
-    product: one(products, {
-      fields: [productVariants.productId],
-      references: [products.id],
-    }),
-    digitalItems: many(digitalStockItems),
-  })
-)
-
-export const customersRelations = relations(customers, ({ one, many }) => ({
-  store: one(stores, { fields: [customers.storeId], references: [stores.id] }),
-  wallets: many(customerWallets),
-  orders: many(orders),
-}))
-
-export const customerWalletsRelations = relations(
-  customerWallets,
-  ({ one, many }) => ({
-    customer: one(customers, {
-      fields: [customerWallets.customerId],
-      references: [customers.id],
-    }),
-    transactions: many(walletTransactions),
-  })
-)
-
-export const ordersRelations = relations(orders, ({ one, many }) => ({
-  store: one(stores, { fields: [orders.storeId], references: [stores.id] }),
-  customer: one(customers, {
-    fields: [orders.customerId],
-    references: [customers.id],
-  }),
-  items: many(orderItems),
-  reservations: many(stockReservations),
-  payments: many(paymentTransactions),
-}))
-
-export const orderItemsRelations = relations(orderItems, ({ one }) => ({
-  order: one(orders, { fields: [orderItems.orderId], references: [orders.id] }),
-}))
-
-export const stockReservationsRelations = relations(
-  stockReservations,
-  ({ one }) => ({
-    order: one(orders, {
-      fields: [stockReservations.orderId],
-      references: [orders.id],
-    }),
-  })
-)
-
-export const digitalStockItemsRelations = relations(
-  digitalStockItems,
-  ({ one }) => ({
-    variant: one(productVariants, {
-      fields: [digitalStockItems.variantId],
-      references: [productVariants.id],
-    }),
-  })
-)
-
-export const categoriesRelations = relations(categories, ({ one, many }) => ({
-  store: one(stores, { fields: [categories.storeId], references: [stores.id] }),
-  products: many(products),
-}))
 
 export type User = typeof users.$inferSelect
 export type OAuthAccount = typeof oauthAccounts.$inferSelect

@@ -10,18 +10,25 @@ const ALGORITHM = "aes-256-gcm"
 const IV_LENGTH = 12
 const TAG_LENGTH = 16
 
+let cachedRawKey: string | undefined
+let cachedMasterKey: Buffer | undefined
+
 function masterKey(): Buffer {
   const raw = process.env.MASTER_ENCRYPTION_KEY?.trim()
   if (!raw) {
     throw new Error("MASTER_ENCRYPTION_KEY is required")
   }
-  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
-    return Buffer.from(raw, "hex")
+  if (raw === cachedRawKey && cachedMasterKey) {
+    return cachedMasterKey
   }
-  const decoded = Buffer.from(raw, "base64")
+  const decoded = /^[0-9a-fA-F]{64}$/.test(raw)
+    ? Buffer.from(raw, "hex")
+    : Buffer.from(raw, "base64")
   if (decoded.length !== 32) {
     throw new Error("MASTER_ENCRYPTION_KEY must decode to 32 bytes")
   }
+  cachedRawKey = raw
+  cachedMasterKey = decoded
   return decoded
 }
 

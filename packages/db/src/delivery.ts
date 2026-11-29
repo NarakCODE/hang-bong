@@ -108,58 +108,64 @@ export async function productChannelSyncSnapshot(
   productId: string
 ) {
   const db = getDb()
-  const [store] = await db
-    .select({
-      botUsername: stores.botUsername,
-      botTokenEncrypted: stores.botTokenEncrypted,
-    })
-    .from(stores)
-    .where(eq(stores.id, storeId))
-    .limit(1)
-  if (!store?.botTokenEncrypted || !store.botUsername) return null
+  const [productRows, variants] = await Promise.all([
+    db
+      .select({
+        botUsername: stores.botUsername,
+        botTokenEncrypted: stores.botTokenEncrypted,
+        id: products.id,
+        name: products.name,
+        nameKm: products.nameKm,
+        description: products.description,
+        active: products.active,
+        telegramChannelChatId: products.telegramChannelChatId,
+        telegramChannelMessageId: products.telegramChannelMessageId,
+        telegramChannelHasPhoto: products.telegramChannelHasPhoto,
+      })
+      .from(products)
+      .innerJoin(stores, eq(stores.id, products.storeId))
+      .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+      .limit(1),
+    db
+      .select({
+        title: productVariants.title,
+        priceMinor: productVariants.priceMinor,
+        currency: productVariants.currency,
+        stockQty: productVariants.stockQty,
+        reservedQty: productVariants.reservedQty,
+      })
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.productId, productId),
+          eq(productVariants.storeId, storeId)
+        )
+      ),
+  ])
 
-  const [product] = await db
-    .select({
-      id: products.id,
-      name: products.name,
-      nameKm: products.nameKm,
-      description: products.description,
-      active: products.active,
-      telegramChannelChatId: products.telegramChannelChatId,
-      telegramChannelMessageId: products.telegramChannelMessageId,
-      telegramChannelHasPhoto: products.telegramChannelHasPhoto,
-    })
-    .from(products)
-    .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
-    .limit(1)
+  const row = productRows[0]
   if (
-    !product ||
-    !product.telegramChannelChatId ||
-    product.telegramChannelMessageId === null
+    !row?.botTokenEncrypted ||
+    !row.botUsername ||
+    !row.telegramChannelChatId ||
+    row.telegramChannelMessageId === null
   ) {
     return null
   }
 
-  const variants = await db
-    .select({
-      title: productVariants.title,
-      priceMinor: productVariants.priceMinor,
-      currency: productVariants.currency,
-      stockQty: productVariants.stockQty,
-      reservedQty: productVariants.reservedQty,
-    })
-    .from(productVariants)
-    .where(
-      and(
-        eq(productVariants.productId, product.id),
-        eq(productVariants.storeId, storeId)
-      )
-    )
-
   return {
-    botUsername: store.botUsername,
-    botTokenEncrypted: store.botTokenEncrypted,
-    product,
+    botUsername: row.botUsername,
+    botTokenEncrypted: row.botTokenEncrypted,
+    product: {
+      id: row.id,
+      name: row.name,
+      nameKm: row.nameKm,
+      description: row.description,
+      active: row.active,
+      telegramChannelChatId: row.telegramChannelChatId,
+      telegramChannelMessageId: row.telegramChannelMessageId,
+      telegramChannelHasPhoto: row.telegramChannelHasPhoto,
+    },
     variants: variants.map((v) => ({
       title: v.title,
       priceMinor: v.priceMinor,

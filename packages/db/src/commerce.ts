@@ -1,19 +1,22 @@
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm"
 
 import type { Currency } from "@hangbong/contracts"
 
 import type { Transaction } from "./client.js"
 import { getDb } from "./client.js"
 import {
+  adminImpersonationSessions,
   customerWallets,
   digitalStockItems,
   orderItems,
   orders,
+  passwordResetTokens,
   paymentTransactions,
   productVariants,
   products,
   stockAdjustmentLogs,
   stockReservations,
+  storeInvitations,
   walletTransactions,
   type Order,
   type PaymentTransaction,
@@ -125,7 +128,7 @@ export async function addDigitalKeyStock(
   const variant = await lockVariant(tx, input.storeId, input.variantId)
   if (!variant) throw new CommerceError("NOT_FOUND", "Variant not found")
   const [product] = await tx
-    .select()
+    .select({ fulfillmentType: products.fulfillmentType })
     .from(products)
     .where(eq(products.id, variant.productId))
   if (product?.fulfillmentType !== "digital_key") {
@@ -147,7 +150,11 @@ export async function addDigitalKeyStock(
     .update(productVariants)
     .set({ stockQty: nextStock, updatedAt: new Date() })
     .where(eq(productVariants.id, variant.id))
-  return { inserted: input.encryptedPayloads.length, stockQty: nextStock }
+  return {
+    productId: variant.productId,
+    inserted: input.encryptedPayloads.length,
+    stockQty: nextStock,
+  }
 }
 
 type LockedLine = {
@@ -354,53 +361,68 @@ export async function commitOrderPayment(
       status: order.status,
     })
   }
+  const now = new Date()
   const reservations = await tx
     .select()
     .from(stockReservations)
     .where(
       and(
+        eq(stockReservations.storeId, order.storeId),
         eq(stockReservations.orderId, orderId),
         eq(stockReservations.status, "active")
       )
     )
     .for("update")
-  for (const reservation of reservations) {
-    const variant = await lockVariant(tx, order.storeId, reservation.variantId)
-    if (!variant) {
-      throw new CommerceError("NOT_FOUND", "Reserved variant is missing")
+  if (reservations.length > 0) {
+    const qtyByVariant = new Map<string, number>()
+    const digitalItemIds: string[] = []
+    const reservationIds: string[] = []
+    for (const reservation of reservations) {
+      qtyByVariant.set(
+        reservation.variantId,
+        (qtyByVariant.get(reservation.variantId) ?? 0) + reservation.qty
+      )
+      if (reservation.digitalStockItemId) {
+        digitalItemIds.push(reservation.digitalStockItemId)
+      }
+      reservationIds.push(reservation.id)
     }
-    if (
-      variant.reservedQty < reservation.qty ||
-      variant.stockQty < reservation.qty
-    ) {
-      throw new CommerceError("INSUFFICIENT_STOCK", "Stock invariant failed", {
-        variantId: variant.id,
-      })
+    const sortedVariantIds = [...qtyByVariant.keys()].sort()
+    for (const variantId of sortedVariantIds) {
+      const qty = qtyByVariant.get(variantId) ?? 0
+      const variant = await lockVariant(tx, order.storeId, variantId)
+      if (!variant) {
+        throw new CommerceError("NOT_FOUND", "Reserved variant is missing")
+      }
+      if (variant.reservedQty < qty || variant.stockQty < qty) {
+        throw new CommerceError("INSUFFICIENT_STOCK", "Stock invariant failed", {
+          variantId: variant.id,
+        })
+      }
+      await tx
+        .update(productVariants)
+        .set({
+          stockQty: variant.stockQty - qty,
+          reservedQty: variant.reservedQty - qty,
+          updatedAt: now,
+        })
+        .where(eq(productVariants.id, variant.id))
     }
-    await tx
-      .update(productVariants)
-      .set({
-        stockQty: variant.stockQty - reservation.qty,
-        reservedQty: variant.reservedQty - reservation.qty,
-        updatedAt: new Date(),
-      })
-      .where(eq(productVariants.id, variant.id))
-    if (reservation.digitalStockItemId) {
+    if (digitalItemIds.length > 0) {
       await tx
         .update(digitalStockItems)
         .set({
           status: "delivered",
           deliveredOrderId: orderId,
-          deliveredAt: new Date(),
+          deliveredAt: now,
         })
-        .where(eq(digitalStockItems.id, reservation.digitalStockItemId))
+        .where(inArray(digitalStockItems.id, digitalItemIds))
     }
     await tx
       .update(stockReservations)
       .set({ status: "committed" })
-      .where(eq(stockReservations.id, reservation.id))
+      .where(inArray(stockReservations.id, reservationIds))
   }
-  const now = new Date()
   const [updated] = await tx
     .update(orders)
     .set({ status: "paid", paidAt: now, updatedAt: now })
@@ -415,6 +437,7 @@ export async function commitOrderPayment(
     })
     .where(
       and(
+        eq(paymentTransactions.storeId, order.storeId),
         eq(paymentTransactions.orderId, orderId),
         eq(paymentTransactions.status, "pending")
       )
@@ -441,40 +464,59 @@ export async function releaseOrder(
   ) {
     return { released: false, order }
   }
+  const now = new Date()
   const reservations = await tx
     .select()
     .from(stockReservations)
     .where(
       and(
+        eq(stockReservations.storeId, order.storeId),
         eq(stockReservations.orderId, orderId),
         eq(stockReservations.status, "active")
       )
     )
     .for("update")
-  for (const reservation of reservations) {
-    const variant = await lockVariant(tx, order.storeId, reservation.variantId)
-    if (!variant) continue
-    const nextReserved = variant.reservedQty - reservation.qty
-    if (nextReserved < 0) {
-      throw new CommerceError(
-        "INSUFFICIENT_STOCK",
-        "Reserved quantity underflow",
-        {
-          variantId: variant.id,
-        }
+  if (reservations.length > 0) {
+    const qtyByVariant = new Map<string, number>()
+    const digitalItemIds: string[] = []
+    const reservationIds: string[] = []
+    for (const reservation of reservations) {
+      qtyByVariant.set(
+        reservation.variantId,
+        (qtyByVariant.get(reservation.variantId) ?? 0) + reservation.qty
       )
+      if (reservation.digitalStockItemId) {
+        digitalItemIds.push(reservation.digitalStockItemId)
+      }
+      reservationIds.push(reservation.id)
     }
-    await tx
-      .update(productVariants)
-      .set({ reservedQty: nextReserved, updatedAt: new Date() })
-      .where(eq(productVariants.id, variant.id))
-    if (reservation.digitalStockItemId) {
+    const sortedVariantIds = [...qtyByVariant.keys()].sort()
+    for (const variantId of sortedVariantIds) {
+      const qty = qtyByVariant.get(variantId) ?? 0
+      const variant = await lockVariant(tx, order.storeId, variantId)
+      if (!variant) continue
+      const nextReserved = variant.reservedQty - qty
+      if (nextReserved < 0) {
+        throw new CommerceError(
+          "INSUFFICIENT_STOCK",
+          "Reserved quantity underflow",
+          {
+            variantId: variant.id,
+          }
+        )
+      }
+      await tx
+        .update(productVariants)
+        .set({ reservedQty: nextReserved, updatedAt: now })
+        .where(eq(productVariants.id, variant.id))
+    }
+    if (digitalItemIds.length > 0) {
       await tx
         .update(digitalStockItems)
         .set({ status: "available", reservedOrderId: null })
         .where(
           and(
-            eq(digitalStockItems.id, reservation.digitalStockItemId),
+            inArray(digitalStockItems.id, digitalItemIds),
             eq(digitalStockItems.status, "reserved")
           )
         )
@@ -482,9 +524,8 @@ export async function releaseOrder(
     await tx
       .update(stockReservations)
       .set({ status: "released" })
-      .where(eq(stockReservations.id, reservation.id))
+      .where(inArray(stockReservations.id, reservationIds))
   }
-  const now = new Date()
   const [updated] = await tx
     .update(orders)
     .set({
@@ -502,6 +543,7 @@ export async function releaseOrder(
     })
     .where(
       and(
+        eq(paymentTransactions.storeId, order.storeId),
         eq(paymentTransactions.orderId, orderId),
         eq(paymentTransactions.status, "pending")
       )
@@ -601,7 +643,22 @@ export async function ensureWallet(
   tx: Transaction,
   input: { storeId: string; customerId: string; currency: Currency }
 ) {
-  const [existing] = await tx
+  await tx
+    .insert(customerWallets)
+    .values({
+      storeId: input.storeId,
+      customerId: input.customerId,
+      currency: input.currency,
+      balanceMinor: 0,
+    })
+    .onConflictDoNothing({
+      target: [
+        customerWallets.storeId,
+        customerWallets.customerId,
+        customerWallets.currency,
+      ],
+    })
+  const [wallet] = await tx
     .select()
     .from(customerWallets)
     .where(
@@ -611,19 +668,41 @@ export async function ensureWallet(
         eq(customerWallets.currency, input.currency)
       )
     )
-    .for("update")
-  if (existing) return existing
-  const [created] = await tx
-    .insert(customerWallets)
-    .values({
-      storeId: input.storeId,
-      customerId: input.customerId,
-      currency: input.currency,
-      balanceMinor: 0,
-    })
-    .returning()
-  if (!created) throw new CommerceError("INTERNAL", "Wallet was not created")
-  return created
+    .limit(1)
+  if (!wallet) throw new CommerceError("INTERNAL", "Wallet was not created")
+  return wallet
+}
+
+export async function expireStalePayments(limit = 200): Promise<number> {
+  const db = getDb()
+  const now = new Date()
+  const stale = await db
+    .select({ id: paymentTransactions.id })
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.status, "pending"),
+        eq(paymentTransactions.purpose, "wallet_topup"),
+        isNotNull(paymentTransactions.expiresAt),
+        lt(paymentTransactions.expiresAt, now)
+      )
+    )
+    .limit(limit)
+  if (stale.length === 0) return 0
+  const updated = await db
+    .update(paymentTransactions)
+    .set({ status: "failed", updatedAt: now })
+    .where(
+      and(
+        inArray(
+          paymentTransactions.id,
+          stale.map((row) => row.id)
+        ),
+        eq(paymentTransactions.status, "pending")
+      )
+    )
+    .returning({ id: paymentTransactions.id })
+  return updated.length
 }
 
 export async function expireDueReservations(limit = 50): Promise<Order[]> {
@@ -646,7 +725,95 @@ export async function expireDueReservations(limit = 50): Promise<Order[]> {
     )
     if (result.released && result.order) expired.push(result.order)
   }
+  await expireStalePayments()
   return expired
+}
+
+export async function pruneOperationalRecords(options?: {
+  retentionDays?: number
+  batchSize?: number
+}): Promise<{
+  stockReservations: number
+  passwordResetTokens: number
+  adminImpersonationSessions: number
+  storeInvitations: number
+}> {
+  const retentionDays = Math.max(1, options?.retentionDays ?? 30)
+  const batchSize = Math.min(5_000, Math.max(1, options?.batchSize ?? 1_000))
+  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
+  const db = getDb()
+
+  const [
+    deletedReservations,
+    deletedResetTokens,
+    deletedImpersonations,
+    deletedInvitations,
+  ] = await Promise.all([
+    db
+      .delete(stockReservations)
+      .where(
+        inArray(
+          stockReservations.id,
+          db
+            .select({ id: stockReservations.id })
+            .from(stockReservations)
+            .where(
+              and(
+                inArray(stockReservations.status, ["committed", "released"]),
+                lt(stockReservations.expiresAt, cutoff)
+              )
+            )
+            .limit(batchSize)
+        )
+      )
+      .returning({ id: stockReservations.id }),
+    db
+      .delete(passwordResetTokens)
+      .where(
+        inArray(
+          passwordResetTokens.id,
+          db
+            .select({ id: passwordResetTokens.id })
+            .from(passwordResetTokens)
+            .where(lt(passwordResetTokens.expiresAt, cutoff))
+            .limit(batchSize)
+        )
+      )
+      .returning({ id: passwordResetTokens.id }),
+    db
+      .delete(adminImpersonationSessions)
+      .where(
+        inArray(
+          adminImpersonationSessions.id,
+          db
+            .select({ id: adminImpersonationSessions.id })
+            .from(adminImpersonationSessions)
+            .where(lt(adminImpersonationSessions.expiresAt, cutoff))
+            .limit(batchSize)
+        )
+      )
+      .returning({ id: adminImpersonationSessions.id }),
+    db
+      .delete(storeInvitations)
+      .where(
+        inArray(
+          storeInvitations.id,
+          db
+            .select({ id: storeInvitations.id })
+            .from(storeInvitations)
+            .where(lt(storeInvitations.expiresAt, cutoff))
+            .limit(batchSize)
+        )
+      )
+      .returning({ id: storeInvitations.id }),
+  ])
+
+  return {
+    stockReservations: deletedReservations.length,
+    passwordResetTokens: deletedResetTokens.length,
+    adminImpersonationSessions: deletedImpersonations.length,
+    storeInvitations: deletedInvitations.length,
+  }
 }
 
 export async function listPendingTier2Payments(

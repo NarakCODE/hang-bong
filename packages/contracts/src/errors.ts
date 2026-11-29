@@ -22,7 +22,6 @@ export const ERROR_CODES = {
   TELEGRAM_API_ERROR: "TELEGRAM_API_ERROR",
   PAYMENT_NOT_CONFIGURED: "PAYMENT_NOT_CONFIGURED",
   PAYMENT_QR_FAILED: "PAYMENT_QR_FAILED",
-  PAYMENT_AMOUNT_MISMATCH: "PAYMENT_AMOUNT_MISMATCH",
   INSUFFICIENT_STOCK: "INSUFFICIENT_STOCK",
   INSUFFICIENT_WALLET: "INSUFFICIENT_WALLET",
   ORDER_NOT_PAYABLE: "ORDER_NOT_PAYABLE",
@@ -31,12 +30,3 @@ export const ERROR_CODES = {
 } as const
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
-
-export type ApiErrorBody = {
-  error: {
-    code: ErrorCode | string
-    message: string
-    details: unknown
-    requestId: string
-  }
-}

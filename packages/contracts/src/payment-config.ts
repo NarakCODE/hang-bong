@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { CURRENCIES, type Currency } from "./money.js"
+
 export const paymentModeSchema = z.enum([
   "static_qr",
   "emvco_khqr",
@@ -19,7 +21,7 @@ export const paymentConfigSchema = z.object({
   accountInformation: z.string().trim().max(32).optional(),
   acquiringBank: z.string().trim().max(32).optional(),
   staticQrImageUrl: z.string().trim().max(2000).optional(),
-  currency: z.enum(["USD", "KHR"]),
+  currency: z.enum(CURRENCIES),
   deliveryFeeMinor: z.number().int().nonnegative().max(100_000_000),
 })
 
@@ -29,7 +31,7 @@ export type KhqrTier = z.infer<typeof khqrTierSchema>
 
 export function defaultPaymentConfig(input: {
   merchantName: string
-  currency: "USD" | "KHR"
+  currency: Currency
 }): PaymentConfig {
   const merchantName = input.merchantName
     .replace(/\s+/g, " ")

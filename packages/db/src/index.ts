@@ -1,9 +1,7 @@
-export { applyAuditTrigger } from "./audit-trigger.js"
-export { checkTransactionByMd5, type BakongCheck } from "./bakong.js"
+export { checkTransactionByMd5 } from "./bakong.js"
 export {
   closeDb,
   getDb,
-  getPool,
   type Database,
   type Transaction,
 } from "./client.js"
@@ -17,15 +15,15 @@ export {
   debitWallet,
   ensureWallet,
   expireDueReservations,
+  expireStalePayments,
   insertOrderItems,
   insertReservations,
   listPendingTier2Payments,
-  lockVariant,
   markPaymentRaw,
+  pruneOperationalRecords,
   releaseOrder,
   reserveLines,
   settleTier2Payment,
-  type Tier2Settlement,
 } from "./commerce.js"
 export {
   clearProductChannelMessage,
