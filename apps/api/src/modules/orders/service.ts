@@ -314,11 +314,15 @@ export async function getOrder(
   customerId?: string
 ) {
   const order = await requireOrder(storeId, orderId, customerId)
-  const items = await db
-    .select()
-    .from(orderItems)
-    .where(eq(orderItems.orderId, order.id))
-  return presentOrder(order, items)
+  const [items, [customer]] = await Promise.all([
+    db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
+    db
+      .select()
+      .from(customers)
+      .where(eq(customers.id, order.customerId))
+      .limit(1),
+  ])
+  return presentOrder(order, items, customer ?? null)
 }
 
 export async function decidePayment(
@@ -558,25 +562,32 @@ async function listOrders(
     .orderBy(desc(orders.createdAt), desc(orders.id))
     .limit(query.limit + 1)
   const page = rows.slice(0, query.limit)
+  const orderIds = page.map((o) => o.id)
   const customerIds = [...new Set(page.map((o) => o.customerId))]
-  const customerRows =
+  const [customerRows, itemRows] = await Promise.all([
     customerIds.length > 0
-      ? await db
-          .select()
-          .from(customers)
-          .where(inArray(customers.id, customerIds))
-      : []
+      ? db.select().from(customers).where(inArray(customers.id, customerIds))
+      : Promise.resolve([]),
+    orderIds.length > 0
+      ? db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds))
+      : Promise.resolve([]),
+  ])
   const customerById = new Map(customerRows.map((c) => [c.id, c]))
-  const presented = []
-  for (const order of page) {
-    presented.push(
-      await presentOrder(
+  const itemsByOrderId = new Map<string, OrderItem[]>()
+  for (const item of itemRows) {
+    const list = itemsByOrderId.get(item.orderId) ?? []
+    list.push(item)
+    itemsByOrderId.set(item.orderId, list)
+  }
+  const presented = await Promise.all(
+    page.map((order) =>
+      presentOrder(
         order,
-        await itemsOf(order.id),
+        itemsByOrderId.get(order.id) ?? [],
         customerById.get(order.customerId) ?? null
       )
     )
-  }
+  )
   const last = page.at(-1)
   return {
     data: presented,
@@ -790,6 +801,11 @@ async function presentOrder(
       .limit(1)
     customer = row ?? null
   }
+  const [khqrImageUrl, slipImageUrl, customerAvatarUrl] = await Promise.all([
+    resolveMediaUrl(order.khqrImageUrl),
+    resolveMediaUrl(order.slipImageUrl),
+    customer ? resolveMediaUrl(customer.avatarUrl) : Promise.resolve(null),
+  ])
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -802,8 +818,8 @@ async function presentOrder(
     totalMinor: order.totalMinor,
     totalLabel: formatMinor(order.totalMinor, order.currency as Currency),
     khqrString: order.khqrString,
-    khqrImageUrl: await resolveMediaUrl(order.khqrImageUrl),
-    slipImageUrl: await resolveMediaUrl(order.slipImageUrl),
+    khqrImageUrl,
+    slipImageUrl,
     checkoutPhone: order.checkoutPhone,
     checkoutAddress: order.checkoutAddress,
     checkoutNote: order.checkoutNote,
@@ -819,7 +835,7 @@ async function presentOrder(
           firstName: customer.firstName,
           lastName: customer.lastName,
           phone: customer.phone,
-          avatarUrl: await resolveMediaUrl(customer.avatarUrl),
+          avatarUrl: customerAvatarUrl,
           languageCode: customer.languageCode,
         }
       : null,

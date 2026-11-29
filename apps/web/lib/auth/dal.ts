@@ -480,3 +480,57 @@ export async function loadMemberships(
   const payload = (await response.json().catch(() => null)) as unknown
   return parseMembershipList(payload)
 }
+
+export async function loadDashboardBootstrap(): Promise<{
+  session: { token: string; user: SessionUser }
+  memberships: StoreMembership[]
+  requestedStoreId: string | undefined
+}> {
+  const token = await readSessionToken()
+  if (!token || !readAccessClaims(token)) redirect("/session/end")
+
+  const [meRes, storesRes, profileName, requestedStoreId] = await Promise.all([
+    apiFetch("/api/v1/auth/me", { token }).catch(() => null),
+    apiFetch("/api/v1/stores", { token }).catch(() => null),
+    readProfileName(),
+    readActiveStoreId(),
+  ])
+
+  if (!meRes || !storesRes) {
+    throw new Error("HangBong API is unavailable")
+  }
+  if (meRes.status === 401 || storesRes.status === 401) {
+    redirect("/session/end")
+  }
+  if (!meRes.ok || !storesRes.ok) {
+    throw new Error("HangBong API is unavailable")
+  }
+
+  const [mePayload, storesPayload] = (await Promise.all([
+    meRes.json().catch(() => null),
+    storesRes.json().catch(() => null),
+  ])) as [unknown, unknown]
+
+  const meData =
+    mePayload && typeof mePayload === "object" && "data" in mePayload
+      ? (mePayload as { data: unknown }).data
+      : null
+  const parsedMe = meSchema.safeParse(meData)
+  if (!parsedMe.success) throw new Error("Session response was not recognized")
+
+  return {
+    session: {
+      token,
+      user: {
+        id: parsedMe.data.userId,
+        email: parsedMe.data.email,
+        displayName: profileName ?? parsedMe.data.email,
+        platformRole: parsedMe.data.platformRole,
+        mfaEnabled: parsedMe.data.mfaEnabled,
+        amr: parsedMe.data.amr,
+      },
+    },
+    memberships: parseMembershipList(storesPayload),
+    requestedStoreId,
+  }
+}

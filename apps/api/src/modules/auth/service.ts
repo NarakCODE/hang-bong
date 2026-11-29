@@ -23,6 +23,7 @@ import {
 import { signJwt, verifyJwt, type AuthMethod } from "../../lib/jwt.js"
 import { redis } from "../../lib/redis.js"
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "../../lib/totp.js"
+import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
 
 const db = getDb()
 const OAUTH_STATE_TTL_SECONDS = 10 * 60
@@ -429,6 +430,7 @@ export async function beginMfaSetup(userId: string, password?: string) {
       updatedAt: new Date(),
     })
     .where(eq(users.id, user.id))
+  invalidateUserAuthCache(user.id)
   return { secret, otpauthUrl: otpauthUrl(secret, user.email) }
 }
 
@@ -453,6 +455,7 @@ export async function confirmMfa(userId: string, code: string) {
     .update(users)
     .set({ mfaEnabled: true, updatedAt: new Date() })
     .where(eq(users.id, user.id))
+  invalidateUserAuthCache(user.id)
   return issueAccess({ ...user, mfaEnabled: true }, ["pwd", "otp"])
 }
 
@@ -596,7 +599,7 @@ export async function resetPassword(input: {
   const rawToken = input.token.trim()
   const tokenHash = sha256Hex(rawToken)
 
-  await db.transaction(async (tx) => {
+  const resetUserId = await db.transaction(async (tx) => {
     const [claimed] = await tx
       .update(passwordResetTokens)
       .set({ usedAt: sql`NOW()` })
@@ -637,7 +640,10 @@ export async function resetPassword(input: {
         INVALID_RESET_LINK_MESSAGE
       )
     }
+    return updatedUser.id
   })
+
+  invalidateUserAuthCache(resetUserId)
 
   return { ok: true as const }
 }

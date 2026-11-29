@@ -545,25 +545,28 @@ export async function importDigitalKeys(
 }
 
 export async function publicCatalog(storeId: string) {
-  const rows = await db
-    .select()
-    .from(products)
-    .where(and(eq(products.storeId, storeId), eq(products.active, true)))
-    .orderBy(asc(products.name))
-  const cats = await listCategories(storeId)
-  const variantRows = rows.length
-    ? await db
-        .select()
-        .from(productVariants)
-        .where(eq(productVariants.storeId, storeId))
-    : []
+  const [rows, cats, variantRows] = await Promise.all([
+    db
+      .select()
+      .from(products)
+      .where(and(eq(products.storeId, storeId), eq(products.active, true)))
+      .orderBy(asc(products.name)),
+    listCategories(storeId),
+    db
+      .select()
+      .from(productVariants)
+      .where(eq(productVariants.storeId, storeId)),
+  ])
+  const variantsByProduct = new Map<string, ProductVariant[]>()
+  for (const variant of variantRows) {
+    const list = variantsByProduct.get(variant.productId) ?? []
+    list.push(variant)
+    variantsByProduct.set(variant.productId, list)
+  }
   return {
     categories: cats.filter((category) => category.active),
     products: rows.map((product) =>
-      toProduct(
-        product,
-        variantRows.filter((variant) => variant.productId === product.id)
-      )
+      toProduct(product, variantsByProduct.get(product.id) ?? [])
     ),
   }
 }

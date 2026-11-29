@@ -13,6 +13,54 @@ import { verifyJwt } from "../lib/jwt.js"
 import type { AuthContext } from "../types.js"
 
 const db = getDb()
+const USER_AUTH_CACHE_TTL_MS = 15_000
+const USER_AUTH_CACHE_MAX_ENTRIES = 5_000
+
+type CachedUserAuth = {
+  id: string
+  email: string
+  platformRole: AuthContext["platformRole"]
+  mfaEnabled: boolean
+  sessionVersion: number
+}
+
+const userAuthCache = new Map<
+  string,
+  { value: CachedUserAuth; expiresAt: number }
+>()
+
+export function invalidateUserAuthCache(userId: string): void {
+  userAuthCache.delete(userId)
+}
+
+async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
+  const hit = userAuthCache.get(userId)
+  if (hit) {
+    if (hit.expiresAt > Date.now()) return hit.value
+    userAuthCache.delete(userId)
+  }
+  const [user] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      platformRole: users.platformRole,
+      mfaEnabled: users.mfaEnabled,
+      sessionVersion: users.sessionVersion,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+  if (!user) return null
+  if (userAuthCache.size >= USER_AUTH_CACHE_MAX_ENTRIES) {
+    const oldest = userAuthCache.keys().next().value
+    if (oldest !== undefined) userAuthCache.delete(oldest)
+  }
+  userAuthCache.set(userId, {
+    value: user,
+    expiresAt: Date.now() + USER_AUTH_CACHE_TTL_MS,
+  })
+  return user
+}
 
 function readToken(request: FastifyRequest): string | null {
   const header = request.headers.authorization
@@ -44,11 +92,7 @@ export async function requireUser(
       "Finish multi-factor sign-in"
     )
   }
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, claims.sub))
-    .limit(1)
+  const user = await loadUserAuth(claims.sub)
   if (
     !user ||
     typeof claims.sv !== "number" ||

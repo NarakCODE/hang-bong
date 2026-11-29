@@ -12,19 +12,15 @@ import {
   SidebarInset,
   SidebarProvider,
 } from "@workspace/ui/components/ui/sidebar"
-import {
-  loadMemberships,
-  readActiveStoreId,
-  requireUserSession,
-} from "@/lib/auth/dal"
+import { loadDashboardBootstrap } from "@/lib/auth/dal"
 
 export default async function DashboardLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const session = await requireUserSession()
-  const memberships = await loadMemberships(session.token)
+  const { session, memberships, requestedStoreId: requested } =
+    await loadDashboardBootstrap()
   if (memberships.length === 0) {
     if (
       session.user.mfaEnabled &&
@@ -35,7 +31,6 @@ export default async function DashboardLayout({
     }
     redirect("/onboarding")
   }
-  const requested = await readActiveStoreId()
   const initialStore =
     memberships.find((store) => store.id === requested) ??
     memberships.find((store) => store.status === "active") ??
