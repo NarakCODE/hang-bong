@@ -21,6 +21,7 @@
   "menuColor": "default",
   "menuAccent": "subtle",
   "registries": {
-    "@narakui": "https://ui.narakcode.dev/r/{name}.json"
+    "@narakui": "https://ui.narakcode.dev/r/{name}.json",
+    "@ncdai": "https://chanhdai.com/r/{name}.json"
   }
 }

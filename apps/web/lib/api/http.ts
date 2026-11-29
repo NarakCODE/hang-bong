@@ -1,11 +1,16 @@
 import { z } from "zod"
 import { redirect } from "next/navigation"
 
-import { apiBaseUrl, readSessionToken } from "@/lib/auth/dal"
+import {
+  apiBaseUrl,
+  applyNgrokBypassHeader,
+  readSessionToken,
+} from "@/lib/auth/dal"
 import { ApiClientError, type ApiCall } from "@/lib/api/result"
-import { pageMetaSchema, type Page } from "@/lib/api/schemas"
+import { pageMetaSchema, type Page, type PageMeta } from "@/lib/api/schemas"
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9:_-]{8,128}$/
+const API_TIMEOUT_MS = 15_000
 
 type SendOptions = ApiCall & {
   method?: "GET" | "POST" | "PATCH" | "DELETE"
@@ -30,14 +35,28 @@ export async function apiData<T>(
   return parsed.data.data
 }
 
-export async function apiPage<T>(
+export function apiPage<T>(
   path: string,
   item: z.ZodType<T>,
   options?: SendOptions
-): Promise<Page<T>> {
-  const payload = await send(path, options)
+): Promise<Page<T>>
+export function apiPage<T, TMeta>(
+  path: string,
+  item: z.ZodType<T>,
+  options: SendOptions & { metaSchema: z.ZodType<TMeta> }
+): Promise<Page<T, TMeta>>
+export async function apiPage<T, TMeta = PageMeta>(
+  path: string,
+  item: z.ZodType<T>,
+  options?: SendOptions & { metaSchema?: z.ZodType<TMeta> }
+): Promise<Page<T, TMeta>> {
+  const { metaSchema, ...sendOptions } = options ?? {}
+  const payload = await send(path, sendOptions)
   const parsed = z
-    .object({ data: z.array(item), meta: pageMetaSchema })
+    .object({
+      data: z.array(item),
+      meta: (metaSchema ?? pageMetaSchema) as z.ZodType<TMeta>,
+    })
     .safeParse(payload)
   if (!parsed.success) {
     throw new ApiClientError(
@@ -63,12 +82,14 @@ async function send(path: string, options: SendOptions = {}): Promise<unknown> {
     )
   }
 
-  const url = new URL(path, apiBaseUrl())
+  const baseUrl = apiBaseUrl()
+  const url = new URL(path, baseUrl)
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== undefined) url.searchParams.set(key, String(value))
   }
 
   const headers = new Headers({ accept: "application/json" })
+  applyNgrokBypassHeader(baseUrl, headers)
   headers.set("authorization", `Bearer ${token}`)
   if (options.body !== undefined)
     headers.set("content-type", "application/json")
@@ -87,6 +108,7 @@ async function send(path: string, options: SendOptions = {}): Promise<unknown> {
       body:
         options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     })
   } catch {
     throw new ApiClientError(0, "UNAVAILABLE", "HangBong API is unavailable")

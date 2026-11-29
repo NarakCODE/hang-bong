@@ -18,6 +18,44 @@ import {
 import { bullConnection, redis } from "./redis.js"
 
 const PER_SECOND = 25
+const API_CACHE_TTL_MS = 30_000
+const API_CACHE_MAX_ENTRIES = 500
+
+const TAKE_TOKEN_LUA = `
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+  redis.call('EXPIRE', KEYS[1], 2)
+end
+return count
+`
+
+const TELEGRAM_SECRET_PATTERN =
+  /(?:https?:\/\/api\.telegram\.org\/file\/bot[^\s"'<>]+|\bbot\d{5,}:[A-Za-z0-9_-]{15,}\b|\b\d{6,16}:[A-Za-z0-9_-]{20,}\b)/gi
+
+const storeApiCache = new Map<string, { api: Api; expiresAt: number }>()
+
+function redactSecrets(value: string): string {
+  return value.replace(TELEGRAM_SECRET_PATTERN, "[REDACTED_TELEGRAM_SECRET]")
+}
+
+async function getStoreApi(storeId: string): Promise<Api> {
+  const now = Date.now()
+  const hit = storeApiCache.get(storeId)
+  if (hit && hit.expiresAt > now) {
+    return hit.api
+  }
+  const ciphertext = await storeBotTokenCiphertext(storeId)
+  if (!ciphertext) throw new UnrecoverableError("store bot is not connected")
+  const api = new Api(decryptSecret(ciphertext))
+  if (storeApiCache.has(storeId)) {
+    storeApiCache.delete(storeId)
+  } else if (storeApiCache.size >= API_CACHE_MAX_ENTRIES) {
+    const oldest = storeApiCache.keys().next().value
+    if (oldest !== undefined) storeApiCache.delete(oldest)
+  }
+  storeApiCache.set(storeId, { api, expiresAt: now + API_CACHE_TTL_MS })
+  return api
+}
 
 export function startTelegramOutboundWorker(): Worker<TelegramOutboundJob> {
   return new Worker<TelegramOutboundJob>(
@@ -42,6 +80,9 @@ export function startTelegramOutboundWorker(): Worker<TelegramOutboundJob> {
             error.error_code === 401 ||
             error.error_code === 403)
         ) {
+          if (error.error_code === 401) {
+            storeApiCache.delete(data.storeId)
+          }
           throw new UnrecoverableError(`telegram ${error.error_code}`)
         }
         throw error
@@ -54,8 +95,7 @@ export function startTelegramOutboundWorker(): Worker<TelegramOutboundJob> {
 async function takeToken(storeId: string): Promise<boolean> {
   const bucket = Math.floor(Date.now() / 1000)
   const key = `tg:rate:${storeId}:${bucket}`
-  const count = await redis.incr(key)
-  if (count === 1) await redis.expire(key, 2)
+  const count = Number(await redis.eval(TAKE_TOKEN_LUA, 1, key))
   return count <= PER_SECOND
 }
 
@@ -67,9 +107,7 @@ async function deliver(job: TelegramOutboundJob): Promise<void> {
     await syncChannelProduct(job.storeId, job.productId)
     return
   }
-  const ciphertext = await storeBotTokenCiphertext(job.storeId)
-  if (!ciphertext) throw new UnrecoverableError("store bot is not connected")
-  const api = new Api(decryptSecret(ciphertext))
+  const api = await getStoreApi(job.storeId)
   const replyMarkup = job.replyRows
     ? {
         inline_keyboard: job.replyRows.map((row) =>
@@ -178,7 +216,8 @@ export function logJobFailure(
       scope: "telegram-outbound",
       jobId: job?.id ?? null,
       storeId: job?.data.storeId ?? null,
-      message: error.name,
+      name: error.name,
+      message: redactSecrets(error.message),
     })
   )
 }

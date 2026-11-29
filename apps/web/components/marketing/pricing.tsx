@@ -1,0 +1,104 @@
+"use client"
+
+import * as React from "react"
+
+import { Button } from "@workspace/ui/components/ui/button"
+import { PRICING_TIERS } from "@/components/marketing/demo-data"
+import "@/components/marketing/pricing.css"
+
+const ART_BY_ID: Record<string, "dots" | "rings" | "grid"> = {
+  starter: "dots",
+  pro: "rings",
+  "multi-branch": "grid",
+}
+
+export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
+  const [period, setPeriod] = React.useState<"monthly" | "annual">("annual")
+
+  return (
+    <section id="pricing" className="dh-pricing scroll-mt-20">
+      <header className="dh-pricing-head">
+        <div>
+          <h2>Clear plans for every stage</h2>
+          <p>Zero per-order commission on every tier.</p>
+        </div>
+        <div
+          className="dh-pricing-switch"
+          role="radiogroup"
+          aria-label="Billing period"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={period === "monthly"}
+            onClick={() => setPeriod("monthly")}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={period === "annual"}
+            onClick={() => setPeriod("annual")}
+          >
+            Yearly <span>save 17%</span>
+          </button>
+        </div>
+      </header>
+      <div className="dh-pricing-plans">
+        {PRICING_TIERS.map((tier) => {
+          const price = period === "annual" ? tier.annualUsd : tier.monthlyUsd
+          const art = ART_BY_ID[tier.id] ?? "dots"
+
+          return (
+            <article key={tier.id}>
+              <div
+                className={`dh-pricing-art dh-pricing-art--${art}`}
+                aria-hidden="true"
+              />
+              {tier.recommended ? (
+                <span className="dh-pricing-flag">Popular</span>
+              ) : null}
+              <div className="dh-pricing-body">
+                <div className="dh-pricing-title">
+                  <h3>{tier.name}</h3>
+                  <p className="dh-pricing-price">
+                    <b>${price}</b> a month
+                  </p>
+                </div>
+                <p>{tier.summary}</p>
+                {tier.ctaHref === "#demo-booking" ? (
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="regular"
+                    onClick={onBookDemo}
+                    className="mt-auto w-full"
+                  >
+                    {tier.ctaLabel}
+                  </Button>
+                ) : (
+                  <Button
+                    mode={tier.recommended ? "primary" : "secondary"}
+                    size="regular"
+                    href="/signup?next=/onboarding"
+                    className="mt-auto w-full"
+                  >
+                    {tier.ctaLabel}
+                  </Button>
+                )}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+      <p className="dh-pricing-foot">
+        Running multiple branches?{" "}
+        <button type="button" onClick={onBookDemo}>
+          Book a walkthrough with an engineer
+        </button>
+        .
+      </p>
+    </section>
+  )
+}

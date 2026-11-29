@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { toast } from "@workspace/ui/components/ui/toast"
+import { clearQueryCache } from "@/hooks/query-cache"
 import type { SessionUser } from "@/lib/models/session"
 import {
   membershipToWorkspace,
@@ -16,6 +17,7 @@ type AccessValue = {
   dismiss: (storeId: string) => void
   activeStoreId: string
   setActiveStoreId: (id: string) => void
+  isSwitchingStore: boolean
 }
 
 const AccessContext = React.createContext<AccessValue | null>(null)
@@ -33,16 +35,28 @@ export function AccessProvider({
 }) {
   const [activeStoreId, setActiveStoreIdState] = React.useState(initialStoreId)
   const [dismissed, setDismissed] = React.useState<Record<string, boolean>>({})
+  const [isSwitchingStore, startTransition] = React.useTransition()
+  const lastUserIdRef = React.useRef(user.id)
+
+  React.useEffect(() => {
+    if (lastUserIdRef.current !== user.id) {
+      lastUserIdRef.current = user.id
+      clearQueryCache()
+    }
+  }, [user.id])
 
   const setActiveStoreId = React.useCallback(
     (id: string) => {
+      if (id === activeStoreId) return
       const next = memberships.find((store) => store.id === id)
       if (!next) return
-      setActiveStoreIdState(id)
       document.cookie = `hb_active_store=${encodeURIComponent(id)}; Path=/; Max-Age=31536000; SameSite=Lax`
+      startTransition(() => {
+        setActiveStoreIdState(id)
+      })
       toast.success({ heading: `Switched to ${next.name}` })
     },
-    [memberships]
+    [activeStoreId, memberships]
   )
 
   const dismiss = React.useCallback((storeId: string) => {
@@ -57,8 +71,17 @@ export function AccessProvider({
       dismiss,
       activeStoreId,
       setActiveStoreId,
+      isSwitchingStore,
     }),
-    [user, memberships, dismissed, dismiss, activeStoreId, setActiveStoreId]
+    [
+      user,
+      memberships,
+      dismissed,
+      dismiss,
+      activeStoreId,
+      setActiveStoreId,
+      isSwitchingStore,
+    ]
   )
 
   return (
@@ -85,6 +108,7 @@ export function useMerchantWorkspace() {
         membershipToWorkspace(store, Boolean(access.dismissed[store.id]))
       ),
       setActiveStoreId: access.setActiveStoreId,
+      isSwitchingStore: access.isSwitchingStore,
       dismiss: access.dismiss,
     }
   }, [access])

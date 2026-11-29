@@ -50,7 +50,7 @@ export type OrderStatus =
   | "rejected"
   | "expired"
 
-export interface OrderItem {
+interface OrderItem {
   id: string
   productId: string
   variantId: string
@@ -60,7 +60,7 @@ export interface OrderItem {
   unitPriceMinor: number
 }
 
-export interface OrderPaymentSlip {
+interface OrderPaymentSlip {
   bankName: string
   reference: string
   transferredAt: string
@@ -144,7 +144,7 @@ export interface StockHistoryEntry {
   createdAt: string
 }
 
-export type ProductLayoutMode = "grid_2col" | "list_compact" | "featured_cards"
+type ProductLayoutMode = "grid_2col" | "list_compact" | "featured_cards"
 export type RadiusStyle = "sharp" | "rounded" | "pill"
 export type AccentPreset = "cobalt" | "green" | "orange" | "amber" | "purple"
 
@@ -176,7 +176,28 @@ export interface StaffMember {
 
 export type PaymentMode = "static_qr" | "emvco_khqr" | "dynamic_khqr_pro"
 
-export type OnboardingStepId = "account" | "basics" | "bot" | "khqr"
+export const PAYMENT_MODE_LABELS: Record<
+  PaymentMode,
+  { title: string; description: string }
+> = {
+  static_qr: {
+    title: "Static QR image",
+    description:
+      "Upload your bank QR image. Shoppers upload a transfer slip for 1-tap Telegram approval.",
+  },
+  emvco_khqr: {
+    title: "EMVCo KHQR (Bakong ID)",
+    description:
+      "Generates an exact-amount KHQR code per order from your Bakong account ID.",
+  },
+  dynamic_khqr_pro: {
+    title: "Automated dynamic KHQR",
+    description:
+      "Instant Bakong payment confirmation with zero manual slip verification (Pro + KYC).",
+  },
+}
+
+export type OnboardingStepId = "basics" | "bot" | "khqr"
 
 export interface OwnerProfile {
   name: string
@@ -184,22 +205,6 @@ export interface OwnerProfile {
   telegramLinked: boolean
   telegramHandle?: string
   receiveOrderAlerts: boolean
-}
-
-export interface CreateStoreOnboardingInput {
-  ownerName?: string
-  ownerContact?: string
-  storeName: string
-  slug: string
-  location: string
-  currency: Currency
-  botUsername?: string
-  botConnected: boolean
-  ownerTelegramLinked: boolean
-  ownerTelegramHandle?: string
-  receiveOrderAlerts: boolean
-  paymentMode: PaymentMode
-  bakongAccountId: string
 }
 
 export interface StoreWorkspace {
@@ -236,7 +241,7 @@ export function getStoreLogoUrl(seed: string): string {
 }
 
 /** KHR conversion rate used for client preview formatting (4,000 KHR = $1.00). */
-export const USD_TO_KHR_RATE = 4000
+const USD_TO_KHR_RATE = 4000
 
 /** Formats USD minor cents into USD ($4.50) or KHR (18,000៛) per Section 1.3. */
 export function formatMoney(

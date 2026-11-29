@@ -41,16 +41,39 @@ export function GoogleOAuthButton({
   label?: string
   className?: string
 }) {
+  const [pending, setPending] = React.useState(false)
+  const clickedRef = React.useRef(false)
   const href = nextPath
     ? `/api/auth/google?next=${encodeURIComponent(nextPath)}`
     : "/api/auth/google"
 
+  React.useEffect(() => {
+    const reset = () => {
+      clickedRef.current = false
+      setPending(false)
+    }
+    window.addEventListener("pageshow", reset)
+    return () => window.removeEventListener("pageshow", reset)
+  }, [])
+
+  const handleClick = () => {
+    if (clickedRef.current) return
+    clickedRef.current = true
+    setPending(true)
+    window.location.assign(href)
+  }
+
   return (
-    <Button mode="secondary" asChild className={cn("w-full", className)}>
-      <a href={href}>
-        <GoogleMark />
-        <span>{label}</span>
-      </a>
+    <Button
+      type="button"
+      mode="secondary"
+      size="large"
+      loading={{ isLoading: pending }}
+      iconStart={pending ? undefined : <GoogleMark />}
+      onClick={handleClick}
+      className={cn("w-full", className)}
+    >
+      {pending ? "Redirecting" : label}
     </Button>
   )
 }

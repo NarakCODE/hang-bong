@@ -1,20 +1,14 @@
-import { eq } from "drizzle-orm"
-import { webhookCallback } from "grammy"
 import { z } from "zod"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import {
-  getDb,
-  hashWebhookSecret,
-  stores,
-  timingSafeEqualHex,
-} from "@hangbong/db"
+import { hashWebhookSecret, timingSafeEqualHex } from "@hangbong/db"
 
+import { AppError } from "../lib/errors.js"
+import { loadStoreCached } from "../modules/stores/service.js"
 import type { ZodApp } from "../types.js"
 
-import { botForStore } from "./engine.js"
+import { botWebhookForStore } from "./engine.js"
 
-const db = getDb()
 const paramsSchema = z.object({ storeId: z.uuid() })
 
 export async function registerWebhookRoutes(app: ZodApp): Promise<void> {
@@ -25,21 +19,23 @@ export async function registerWebhookRoutes(app: ZodApp): Promise<void> {
       schema: { params: paramsSchema },
     },
     async (request, reply) => {
-      const [store] = await db
-        .select()
-        .from(stores)
-        .where(eq(stores.id, request.params.storeId))
-        .limit(1)
-      if (!store) {
-        return reply.code(404).send({
-          error: {
-            code: ERROR_CODES.NOT_FOUND,
-            message: "Store not found",
-            details: null,
-            requestId: request.id,
-          },
-        })
+      let loaded
+      try {
+        loaded = await loadStoreCached(request.params.storeId)
+      } catch (error) {
+        if (error instanceof AppError && error.statusCode === 404) {
+          return reply.code(404).send({
+            error: {
+              code: ERROR_CODES.NOT_FOUND,
+              message: "Store not found",
+              details: null,
+              requestId: request.id,
+            },
+          })
+        }
+        throw error
       }
+      const { store, entitlement } = loaded
       const header = request.headers["x-telegram-bot-api-secret-token"]
       const presented = typeof header === "string" ? header : ""
       const authorized = store.webhookSecretHash
@@ -58,9 +54,8 @@ export async function registerWebhookRoutes(app: ZodApp): Promise<void> {
           },
         })
       }
-      const bot = await botForStore(store)
-      const handle = webhookCallback(bot, "fastify")
-      await handle(request, reply)
+      const { webhookHandler } = botWebhookForStore(store, entitlement)
+      await webhookHandler(request, reply)
       return reply
     }
   )

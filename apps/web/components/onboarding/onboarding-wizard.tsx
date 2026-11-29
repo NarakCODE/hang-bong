@@ -1,8 +1,12 @@
 "use client"
 
 import * as React from "react"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from "lucide-react"
+import {
+  CheckIcon,
+  UploadIcon,
+} from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -12,30 +16,28 @@ import { List, ListItem } from "@workspace/ui/components/ui/list"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
-import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
-import {
-  PAYMENT_MODE_LABELS,
-  useHangBong,
-} from "@/components/dashboard/hangbong-provider"
 import { ONBOARDING_COPY } from "@/components/onboarding/onboarding-copy"
+import { OnboardingShell } from "@/components/onboarding/onboarding-shell"
 import { useCreateStore, useServerMutation } from "@/hooks"
+import { uploadProductImage } from "@/lib/api/catalog"
 import { buildPaymentConfigPatch, normalizeHandle } from "@/lib/api/mappers"
 import {
   connectStoreBot,
   createOwnerTelegramLink,
   updatePaymentConfig,
 } from "@/lib/api/stores"
-import { registerAccountAction } from "@/lib/auth/actions"
-import type {
-  Currency,
-  Locale,
-  OnboardingStepId,
-  PaymentMode,
-  StoreWorkspace,
+import {
+  PAYMENT_MODE_LABELS,
+  type Currency,
+  type Locale,
+  type OnboardingStepId,
+  type PaymentMode,
+  type StoreWorkspace,
 } from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
+import { uploadValidatedImages, type AllowedImageType } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
 
-const ALL_STEPS: OnboardingStepId[] = ["account", "basics", "bot", "khqr"]
 const STORE_ONLY_STEPS: OnboardingStepId[] = ["basics", "bot", "khqr"]
 const PAYMENT_MODES: PaymentMode[] = ["static_qr", "emvco_khqr"]
 
@@ -46,22 +48,6 @@ function slugifyStoreName(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
-}
-
-function getPasswordStrength(password: string): {
-  level: "weak" | "fair" | "strong"
-  scale: number
-} {
-  if (password.length < 8) {
-    return { level: "weak", scale: password.length === 0 ? 0.08 : 0.33 }
-  }
-  const hasMix =
-    /[a-zA-Z]/.test(password) &&
-    (/[0-9]/.test(password) || /[^a-zA-Z0-9]/.test(password))
-  if (password.length >= 10 && hasMix) {
-    return { level: "strong", scale: 1 }
-  }
-  return { level: "fair", scale: 0.66 }
 }
 
 function isValidSlug(value: string): boolean {
@@ -188,22 +174,16 @@ function RadioChoiceList<T extends string>({
   )
 }
 
-/** Multi-step first-user registration & Telegram store onboarding wizard. */
+/** Multi-step Telegram store onboarding wizard. */
 export function OnboardingWizard({
-  isAuthenticated = false,
   initialStores = [],
-  googleOAuthEnabled = false,
 }: {
-  isAuthenticated?: boolean
   initialStores?: StoreWorkspace[]
-  googleOAuthEnabled?: boolean
 } = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { ownerProfile, stores: contextStores, locale } = useHangBong()
-
-  const stores = initialStores.length > 0 ? initialStores : contextStores
-  const modeParam = searchParams.get("mode")
+  const locale = "en" as Locale
+  const stores = initialStores
   const storeParam = searchParams.get("store")
   const stepParam = searchParams.get("step") as OnboardingStepId | null
 
@@ -212,15 +192,11 @@ export function OnboardingWizard({
     [storeParam, stores]
   )
 
-  const [authenticated, setAuthenticated] = React.useState(isAuthenticated)
   const [createdStoreId, setCreatedStoreId] = React.useState<string | null>(
     existingStore?.id ?? null
   )
 
-  const [isStoreOnlyFlow] = React.useState(
-    () => isAuthenticated || modeParam === "new-store" || Boolean(existingStore)
-  )
-  const steps = isStoreOnlyFlow ? STORE_ONLY_STEPS : ALL_STEPS
+  const steps = STORE_ONLY_STEPS
 
   const createStoreMutation = useCreateStore()
   const connectBotMutation = useServerMutation(
@@ -235,6 +211,17 @@ export function OnboardingWizard({
       storeId: string
       config: Parameters<typeof updatePaymentConfig>[1]
     }) => updatePaymentConfig(input.storeId, input.config)
+  )
+  const uploadQrMutation = useServerMutation(
+    (input: {
+      storeId: string
+      imageBase64: string
+      contentType: AllowedImageType
+    }) =>
+      uploadProductImage(input.storeId, {
+        imageBase64: input.imageBase64,
+        contentType: input.contentType,
+      })
   )
 
   const initialStepIndex = React.useMemo(() => {
@@ -261,16 +248,6 @@ export function OnboardingWizard({
     return initial
   })
 
-  // Account fields
-  const [ownerName, setOwnerName] = React.useState(
-    isStoreOnlyFlow ? ownerProfile.name : ""
-  )
-  const [ownerContact, setOwnerContact] = React.useState(
-    isStoreOnlyFlow ? ownerProfile.contact : ""
-  )
-  const [password, setPassword] = React.useState("")
-  const [showPassword, setShowPassword] = React.useState(false)
-
   // Store basics fields
   const [storeName, setStoreName] = React.useState(existingStore?.name ?? "")
   const [slug, setSlug] = React.useState(existingStore?.slug ?? "")
@@ -295,12 +272,8 @@ export function OnboardingWizard({
 
   // Owner Telegram alerts & KHQR fields
   const [linkingTelegram, setLinkingTelegram] = React.useState(false)
-  const [ownerTelegramLinked, setOwnerTelegramLinked] = React.useState(
-    isStoreOnlyFlow ? ownerProfile.telegramLinked : false
-  )
-  const [ownerTelegramHandle, setOwnerTelegramHandle] = React.useState(
-    ownerProfile.telegramHandle ?? ""
-  )
+  const [ownerTelegramLinked, setOwnerTelegramLinked] = React.useState(false)
+  const [ownerTelegramHandle, setOwnerTelegramHandle] = React.useState("")
   const [receiveOrderAlerts, setReceiveOrderAlerts] = React.useState(true)
   const [paymentMode, setPaymentMode] = React.useState<PaymentMode>(
     existingStore?.paymentMode === "dynamic_khqr_pro"
@@ -311,15 +284,24 @@ export function OnboardingWizard({
     existingStore?.bakongAccountId ?? ""
   )
   const [bakongEdited, setBakongEdited] = React.useState(Boolean(existingStore))
+  const [staticQrImageUrl, setStaticQrImageUrl] = React.useState(
+    existingStore?.staticQrImageUrl ?? ""
+  )
+  const [uploadingQr, setUploadingQr] = React.useState(false)
   const [submitting, setSubmitting] = React.useState(false)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
 
+  const submittingRef = React.useRef(false)
+  const botVerifyingRef = React.useRef(false)
+  const linkingTelegramRef = React.useRef(false)
+  const uploadingQrRef = React.useRef(false)
+  const qrFileInputRef = React.useRef<HTMLInputElement | null>(null)
   const primaryFieldRef = React.useRef<HTMLInputElement | null>(null)
+  const isBusy = submitting || botVerifying || uploadingQr
 
   const activeStep = steps[stepIndex] ?? steps[0]!
   const copy = ONBOARDING_COPY[locale]
   const stageMeta = copy.stages[activeStep]
-  const passwordStrength = getPasswordStrength(password)
 
   React.useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
@@ -339,18 +321,6 @@ export function OnboardingWizard({
 
   const validateCurrentStep = (allowSkipBot = false): boolean => {
     const nextErrors: Record<string, string> = {}
-
-    if (activeStep === "account") {
-      if (!ownerName.trim()) {
-        nextErrors.ownerName = copy.account.errors.nameRequired
-      }
-      if (ownerContact.trim().length < 5) {
-        nextErrors.ownerContact = copy.account.errors.contactRequired
-      }
-      if (password.length < 10) {
-        nextErrors.password = copy.account.errors.passwordTooShort
-      }
-    }
 
     if (activeStep === "basics") {
       if (!storeName.trim()) {
@@ -372,6 +342,7 @@ export function OnboardingWizard({
   }
 
   const goToIndex = (nextIdx: number) => {
+    if (submittingRef.current || botVerifyingRef.current) return
     const clamped = Math.max(0, Math.min(steps.length - 1, nextIdx))
     setDirection(clamped >= stepIndex ? 1 : -1)
     setStepIndex(clamped)
@@ -415,6 +386,7 @@ export function OnboardingWizard({
     tokenOverride?: string,
     advanceAfter = false
   ) => {
+    if (botVerifyingRef.current || submittingRef.current) return
     const candidate = (tokenOverride ?? botToken).trim()
     if (!isValidBotToken(candidate)) {
       setErrors((prev) => ({ ...prev, botToken: copy.bot.errors.tokenInvalid }))
@@ -428,127 +400,175 @@ export function OnboardingWizard({
       return
     }
     clearError("botToken")
+    botVerifyingRef.current = true
     setBotVerifying(true)
-    const result = await connectBotMutation.mutate({
-      storeId: targetStoreId,
-      botToken: candidate,
-    })
-    setBotVerifying(false)
-    if (!result.ok) {
-      setErrors((prev) => ({ ...prev, botToken: result.message }))
-      toast.warning({ heading: result.message })
-      return
-    }
-    const resolvedBot = normalizeHandle(result.data.botUsername) || botUsername
-    setBotUsername(resolvedBot)
-    setBotConnected(true)
-    setCompletedSteps((prev) => new Set(prev).add("bot"))
-    toast.success({
-      heading: `Connected ${resolvedBot || "Telegram bot"}`,
-      description: "Webhook registered and Mini App menu button configured.",
-    })
-    if (advanceAfter && stepIndex < steps.length - 1) {
-      goToIndex(stepIndex + 1)
+    try {
+      const result = await connectBotMutation.mutate({
+        storeId: targetStoreId,
+        botToken: candidate,
+      })
+      if (!result.ok) {
+        setErrors((prev) => ({ ...prev, botToken: result.message }))
+        toast.warning({ heading: result.message })
+        return
+      }
+      const resolvedBot = normalizeHandle(result.data.botUsername) || botUsername
+      setBotUsername(resolvedBot)
+      setBotConnected(true)
+      setCompletedSteps((prev) => new Set(prev).add("bot"))
+      toast.success({
+        heading: `Connected ${resolvedBot || "Telegram bot"}`,
+        description: "Webhook registered and Mini App menu button configured.",
+      })
+      if (advanceAfter && stepIndex < steps.length - 1) {
+        botVerifyingRef.current = false
+        setBotVerifying(false)
+        goToIndex(stepIndex + 1)
+      }
+    } finally {
+      botVerifyingRef.current = false
+      setBotVerifying(false)
     }
   }
 
   const handleLinkOwnerTelegram = async () => {
+    if (linkingTelegramRef.current) return
     const targetStoreId = createdStoreId ?? existingStore?.id
     if (!targetStoreId) {
       toast.warning({ heading: "Create your store first" })
       return
     }
+    linkingTelegramRef.current = true
     setLinkingTelegram(true)
-    const result = await ownerLinkMutation.mutate(targetStoreId)
-    setLinkingTelegram(false)
-    if (!result.ok) {
-      toast.warning({ heading: result.message })
+    try {
+      const result = await ownerLinkMutation.mutate(targetStoreId)
+      if (!result.ok) {
+        toast.warning({ heading: result.message })
+        return
+      }
+      window.open(result.data.url, "_blank", "noopener,noreferrer")
+      setOwnerTelegramLinked(true)
+      setReceiveOrderAlerts(true)
+      toast.success({
+        heading: "Telegram link opened",
+        description: "Tap Start in Telegram to receive instant payment alerts.",
+      })
+    } finally {
+      linkingTelegramRef.current = false
+      setLinkingTelegram(false)
+    }
+  }
+
+  const handleStaticQrUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file || uploadingQrRef.current || submittingRef.current) return
+    const targetStoreId = createdStoreId ?? existingStore?.id
+    if (!targetStoreId) {
+      toast.warning({ heading: "Create your store first" })
       return
     }
-    window.open(result.data.url, "_blank", "noopener,noreferrer")
-    setOwnerTelegramLinked(true)
-    setReceiveOrderAlerts(true)
-    toast.success({
-      heading: "Telegram link opened",
-      description: "Tap Start in Telegram to receive instant payment alerts.",
-    })
+    uploadingQrRef.current = true
+    setUploadingQr(true)
+    try {
+      const uploaded = await uploadValidatedImages({
+        files: [file],
+        maxRemaining: 1,
+        maxReachedMessage: "Select one QR image",
+        upload: (payload) =>
+          uploadQrMutation.mutate({ storeId: targetStoreId, ...payload }),
+      })
+      const url = uploaded[0]
+      if (url) {
+        setStaticQrImageUrl(url)
+        clearError("form")
+        toast.success({ heading: copy.khqr.qrUploadedSummary })
+      }
+    } finally {
+      uploadingQrRef.current = false
+      setUploadingQr(false)
+    }
   }
 
   const handleCompleteOnboarding = async () => {
-    if (submitting) return
+    if (submittingRef.current || uploadingQrRef.current) return
     const targetStoreId = createdStoreId ?? existingStore?.id
     if (!targetStoreId) {
       toast.warning({ heading: "Store has not been created yet" })
       return
     }
+    clearError("form")
+    submittingRef.current = true
     setSubmitting(true)
-    const paymentConfig = buildPaymentConfigPatch(undefined, {
-      merchantName: storeName.trim() || "HangBong Store",
-      currency,
-      paymentMode,
-      bakongAccountId: bakongAccountId.trim(),
-    })
-    const result = await updatePaymentMutation.mutate({
-      storeId: targetStoreId,
-      config: paymentConfig,
-    })
-    if (!result.ok) {
-      setSubmitting(false)
-      toast.warning({ heading: result.message })
-      return
+    let succeeded = false
+    try {
+      const paymentConfig = buildPaymentConfigPatch(undefined, {
+        merchantName: storeName.trim() || "HangBong Store",
+        currency,
+        paymentMode,
+        bakongAccountId:
+          paymentMode === "static_qr" ? "" : bakongAccountId.trim(),
+        staticQrImageUrl:
+          paymentMode === "static_qr" ? staticQrImageUrl.trim() : "",
+      })
+      const result = await updatePaymentMutation.mutate({
+        storeId: targetStoreId,
+        config: paymentConfig,
+      })
+      if (!result.ok) {
+        setErrors((prev) => ({ ...prev, form: result.message }))
+        toast.warning({ heading: result.message })
+        return
+      }
+      succeeded = true
+      document.cookie = `hb_active_store=${encodeURIComponent(targetStoreId)}; Path=/; Max-Age=31536000; SameSite=Lax`
+      toast.success({
+        heading: `${storeName.trim() || "Store"} is ready`,
+        description: botConnected
+          ? `Connected to ${botUsername || "your Telegram bot"}`
+          : "Finish connecting your Telegram bot anytime from the dashboard.",
+      })
+      router.push("/dashboard")
+      router.refresh()
+    } finally {
+      if (!succeeded) {
+        submittingRef.current = false
+        setSubmitting(false)
+      }
     }
-    document.cookie = `hb_active_store=${encodeURIComponent(targetStoreId)}; Path=/; Max-Age=31536000; SameSite=Lax`
-    toast.success({
-      heading: `${storeName.trim() || "Store"} is ready`,
-      description: botConnected
-        ? `Connected to ${botUsername || "your Telegram bot"}`
-        : "Finish connecting your Telegram bot anytime from the dashboard.",
-    })
-    router.push("/dashboard")
-    router.refresh()
   }
 
   const handleNext = async (allowSkipBot = false) => {
-    if (submitting || botVerifying) return
+    if (submittingRef.current || botVerifyingRef.current) return
     if (!validateCurrentStep(allowSkipBot)) return
 
-    if (activeStep === "account" && !authenticated) {
-      setSubmitting(true)
-      const registered = await registerAccountAction({
-        email: ownerContact.trim(),
-        password,
-        displayName: ownerName.trim(),
-      })
-      setSubmitting(false)
-      if (!registered.ok) {
-        setErrors((prev) => ({ ...prev, ownerContact: registered.message }))
-        toast.warning({ heading: registered.message })
-        return
-      }
-      setAuthenticated(true)
-      setCompletedSteps((prev) => new Set(prev).add("account"))
-      goToIndex(stepIndex + 1)
-      return
-    }
-
     if (activeStep === "basics" && !createdStoreId) {
+      submittingRef.current = true
       setSubmitting(true)
-      const created = await createStoreMutation.mutate({
-        name: storeName.trim(),
-        slug: slug.trim(),
-        location: location.trim() || undefined,
-        currency,
-      })
-      setSubmitting(false)
-      if (!created.ok) {
-        setErrors((prev) => ({ ...prev, slug: created.message }))
-        toast.warning({ heading: created.message })
-        return
+      try {
+        const created = await createStoreMutation.mutate({
+          name: storeName.trim(),
+          slug: slug.trim(),
+          location: location.trim() || undefined,
+          currency,
+        })
+        if (!created.ok) {
+          setErrors((prev) => ({ ...prev, slug: created.message }))
+          toast.warning({ heading: created.message })
+          return
+        }
+        setCreatedStoreId(created.data.id)
+        document.cookie = `hb_active_store=${encodeURIComponent(created.data.id)}; Path=/; Max-Age=31536000; SameSite=Lax`
+        setCompletedSteps((prev) => new Set(prev).add("basics"))
+        submittingRef.current = false
+        setSubmitting(false)
+        goToIndex(stepIndex + 1)
+      } finally {
+        submittingRef.current = false
+        setSubmitting(false)
       }
-      setCreatedStoreId(created.data.id)
-      document.cookie = `hb_active_store=${encodeURIComponent(created.data.id)}; Path=/; Max-Age=31536000; SameSite=Lax`
-      setCompletedSteps((prev) => new Set(prev).add("basics"))
-      goToIndex(stepIndex + 1)
       return
     }
 
@@ -579,9 +599,6 @@ export function OnboardingWizard({
     : copy.khqr.bakongIdPlaceholder
 
   const getStepSummary = (stepId: OnboardingStepId): string | null => {
-    if (stepId === "account") {
-      return ownerName.trim() || ownerContact.trim() || null
-    }
     if (stepId === "basics") {
       if (!storeName.trim() && !slug.trim()) return null
       return storeName.trim()
@@ -592,246 +609,146 @@ export function OnboardingWizard({
       return botConnected && botUsername ? botUsername : null
     }
     if (stepId === "khqr") {
+      if (paymentMode === "static_qr") {
+        return staticQrImageUrl.trim() ? copy.khqr.qrUploadedSummary : null
+      }
       return bakongAccountId.trim() || null
     }
     return null
   }
 
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary">
-      <main className="flex w-full max-w-4xl flex-col gap-8 p-4 md:flex-row md:items-start md:gap-12 md:p-8">
-        <aside className="flex shrink-0 flex-col gap-4 md:sticky md:top-8 md:w-56">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-body-mini-medium text-text-tertiary tabular-nums">
-              {stepIndex + 1} / {steps.length}
-            </span>
-          </div>
+    <OnboardingShell
+      mainLabel="Store setup"
+      backHref={stores.length > 0 ? "/dashboard" : undefined}
+      backLabel={copy.header.backToDashboard}
+    >
+      <aside className="flex shrink-0 flex-col gap-4 md:sticky md:top-8 md:w-56">
+        <div className="flex items-center justify-between gap-2">
+          <Badge
+            title={`${stepIndex + 1} / ${steps.length}`}
+            type="blue"
+            size="micro"
+          />
+        </div>
 
-          <nav aria-label="Onboarding steps">
-            <ol className="flex flex-col">
-              {steps.map((stepId, idx) => {
-                const isCurrent = idx === stepIndex
-                const isDone = completedSteps.has(stepId) && !isCurrent
-                const canJump = isDone || idx < stepIndex
-                const isLast = idx === steps.length - 1
-                const summary = isDone ? getStepSummary(stepId) : null
+        <nav aria-label="Onboarding steps">
+          <ol className="flex flex-col">
+            {steps.map((stepId, idx) => {
+              const isCurrent = idx === stepIndex
+              const isDone = completedSteps.has(stepId) && !isCurrent
+              const canJump = isDone || idx < stepIndex
+              const isLast = idx === steps.length - 1
+              const summary = isDone ? getStepSummary(stepId) : null
 
-                return (
-                  <li key={stepId} className="relative flex items-stretch gap-3">
-                    <div className="flex w-4 shrink-0 flex-col items-center">
-                      <span className="flex h-5 items-center justify-center">
-                        {isDone ? (
-                          <CheckIcon
-                            aria-hidden="true"
-                            className="size-3.5 text-green-emphasis"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "rounded-full",
-                              isCurrent
-                                ? "size-2 bg-blue-base"
-                                : "size-1.5 bg-text-quaternary"
-                            )}
-                          />
-                        )}
-                      </span>
-                      {!isLast ? (
+              return (
+                <li key={stepId} className="relative flex items-stretch gap-3">
+                  <div className="flex w-4 shrink-0 flex-col items-center">
+                    <span className="flex h-5 items-center justify-center">
+                      {isDone ? (
+                        <CheckIcon
+                          aria-hidden="true"
+                          className="size-3.5 text-green-emphasis"
+                        />
+                      ) : (
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "my-0.5 w-px flex-1 min-h-4",
-                            isDone ? "bg-green-border" : "bg-border-gray"
+                            "rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
+                            isCurrent
+                              ? "size-2.5 bg-blue-base ring-4 ring-blue-muted-fill"
+                              : "size-1.5 bg-text-quaternary"
                           )}
                         />
-                      ) : null}
-                    </div>
+                      )}
+                    </span>
+                    {!isLast ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "my-0.5 min-h-4 w-px flex-1 transition-colors duration-200 ease-out motion-reduce:transition-none",
+                          isDone ? "bg-green-border" : "bg-border-gray"
+                        )}
+                      />
+                    ) : null}
+                  </div>
 
-                    <button
-                      type="button"
-                      disabled={!canJump}
-                      aria-current={isCurrent ? "step" : undefined}
-                      onClick={() => {
-                        if (canJump) goToIndex(idx)
-                      }}
+                  <button
+                    type="button"
+                    disabled={!canJump || isBusy}
+                    aria-current={isCurrent ? "step" : undefined}
+                    onClick={() => {
+                      if (canJump && !isBusy) goToIndex(idx)
+                    }}
+                    className={cn(
+                      "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-2 py-0.5 pb-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isLast && "pb-0.5",
+                      canJump && !isBusy
+                        ? "cursor-pointer transition-[background-color,color,transform] duration-150 ease-out hover:bg-control-hover/60 hover:text-blue-emphasis active:scale-[0.985] motion-reduce:transition-none motion-reduce:active:scale-100"
+                        : "cursor-default"
+                    )}
+                  >
+                    <span
                       className={cn(
-                        "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-2 py-0.5 pb-4 text-left transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        isLast && "pb-0.5",
-                        canJump
-                          ? "cursor-pointer hover:text-blue-emphasis"
-                          : "cursor-default"
+                        "text-body-small-medium",
+                        isCurrent
+                          ? "text-blue-emphasis"
+                          : isDone
+                            ? "text-text-primary"
+                            : "text-text-tertiary",
+                        locale === "km" && "leading-relaxed"
                       )}
                     >
-                      <span
-                        className={cn(
-                          "text-body-small-medium",
-                          isCurrent
-                            ? "text-blue-emphasis"
-                            : isDone
-                              ? "text-text-primary"
-                              : "text-text-tertiary",
-                          locale === "km" && "leading-relaxed"
-                        )}
-                      >
-                        {copy.stages[stepId].pill}
+                      {copy.stages[stepId].pill}
+                    </span>
+                    {summary ? (
+                      <span className="w-full truncate text-body-mini-regular text-text-tertiary">
+                        {summary}
                       </span>
-                      {summary ? (
-                        <span className="w-full truncate text-body-mini-regular text-text-tertiary">
-                          {summary}
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                )
-              })}
-            </ol>
-          </nav>
-        </aside>
+                    ) : null}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </nav>
+      </aside>
 
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            handleNext()
-          }}
-          onKeyDown={handleFormKeyDown}
-          className="flex min-w-0 flex-1 max-w-xl flex-col gap-7"
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          handleNext()
+        }}
+        onKeyDown={handleFormKeyDown}
+        className="flex min-w-0 flex-1 max-w-xl flex-col gap-8"
+      >
+        <div
+          key={activeStep}
+          className={cn(
+            "flex flex-col gap-6 starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-200 ease-out motion-reduce:transition-none",
+            direction >= 0
+              ? "starting:translate-x-2"
+              : "starting:-translate-x-2"
+          )}
         >
-            <div
-              key={activeStep}
+          <div className="flex flex-col gap-1.5">
+            <h1
               className={cn(
-                "flex flex-col gap-6 starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-200 ease-out motion-reduce:transition-none",
-                direction >= 0
-                  ? "starting:translate-x-2"
-                  : "starting:-translate-x-2"
+                "text-title-small-medium text-text-primary",
+                locale === "km" && "leading-relaxed"
               )}
             >
-              <div className="flex flex-col gap-1.5">
-                <h1
-                  className={cn(
-                    "text-title-small-medium text-text-primary",
-                    locale === "km" && "leading-relaxed"
-                  )}
-                >
-                  {stageMeta.title}
-                </h1>
-                <p
-                  className={cn(
-                    "max-w-prose text-body-regular text-text-secondary",
-                    locale === "km" && "leading-relaxed"
-                  )}
-                >
-                  {stageMeta.description}
-                </p>
-              </div>
-
-                {activeStep === "account" ? (
-                  <div className="flex flex-col gap-4">
-                    {googleOAuthEnabled && !authenticated ? (
-                      <div className="flex flex-col gap-4">
-                        <GoogleOAuthButton
-                          nextPath="/onboarding"
-                          label={copy.account.continueWithGoogle}
-                        />
-                        <div className="flex items-center gap-3">
-                          <Separator decorative className="flex-1" />
-                          <span
-                            className={cn(
-                              "text-body-mini-regular text-text-tertiary",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {copy.account.orWithEmail}
-                          </span>
-                          <Separator decorative className="flex-1" />
-                        </div>
-                      </div>
-                    ) : null}
-                    <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
-                      <Input
-                        ref={primaryFieldRef}
-                        label={copy.account.fullNameLabel}
-                        placeholder={copy.account.fullNamePlaceholder}
-                        value={ownerName}
-                        autoComplete="name"
-                        error={Boolean(errors.ownerName)}
-                        errorMessage={errors.ownerName}
-                        onChange={(event) => {
-                          setOwnerName(event.target.value)
-                          clearError("ownerName")
-                        }}
-                      />
-                      <Input
-                        label={copy.account.contactLabel}
-                        placeholder={copy.account.contactPlaceholder}
-                        hint={copy.account.contactHint}
-                        value={ownerContact}
-                        autoComplete="email"
-                        error={Boolean(errors.ownerContact)}
-                        errorMessage={errors.ownerContact}
-                        onChange={(event) => {
-                          setOwnerContact(event.target.value)
-                          clearError("ownerContact")
-                        }}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <Input
-                        label={copy.account.passwordLabel}
-                        placeholder={copy.account.passwordPlaceholder}
-                        hint={copy.account.passwordHint}
-                        type={showPassword ? "text" : "password"}
-                        value={password}
-                        autoComplete="new-password"
-                        iconEnd={showPassword ? "eye-off" : "eye"}
-                        endIconLabel={
-                          showPassword ? "Hide password" : "Show password"
-                        }
-                        onEndIconClick={() => setShowPassword((prev) => !prev)}
-                        error={Boolean(errors.password)}
-                        errorMessage={errors.password}
-                        onChange={(event) => {
-                          setPassword(event.target.value)
-                          clearError("password")
-                        }}
-                      />
-
-                      {password.length > 0 ? (
-                        <div className="flex items-center gap-3 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-                          <div className="h-1 flex-1 overflow-hidden rounded-full bg-fill-quinary">
-                            <div
-                              style={{
-                                transform: `scaleX(${passwordStrength.scale})`,
-                              }}
-                              className={cn(
-                                "h-full w-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
-                                passwordStrength.level === "strong"
-                                  ? "bg-green-base"
-                                  : passwordStrength.level === "fair"
-                                    ? "bg-amber-base"
-                                    : "bg-red-base"
-                              )}
-                            />
-                          </div>
-                          <span
-                            className={cn(
-                              "text-body-mini-medium",
-                              passwordStrength.level === "strong"
-                                ? "text-green-emphasis"
-                                : passwordStrength.level === "fair"
-                                  ? "text-amber-emphasis"
-                                  : "text-text-tertiary",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {copy.account.strengthLabels[passwordStrength.level]}
-                          </span>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
+              {stageMeta.title}
+            </h1>
+            <p
+              className={cn(
+                "max-w-prose text-body-regular text-text-secondary",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {stageMeta.description}
+            </p>
+          </div>
 
                 {activeStep === "basics" ? (
                   <div className="flex flex-col gap-4">
@@ -940,7 +857,7 @@ export function OnboardingWizard({
 
                 {activeStep === "bot" ? (
                   <div className="flex flex-col gap-5">
-                    <div className="flex flex-col gap-2 border-l-2 border-border-gray pl-4">
+                    <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary px-4 py-3">
                       <span
                         className={cn(
                           "text-body-small-medium text-text-primary",
@@ -1117,74 +1034,152 @@ export function OnboardingWizard({
                       />
                     </div>
 
-                    <Input
-                      ref={primaryFieldRef}
-                      label={copy.khqr.bakongIdLabel}
-                      placeholder={derivedBakongPlaceholder}
-                      hint={copy.khqr.bakongIdHint}
-                      value={bakongAccountId}
-                      onChange={(event) => {
-                        const next = event.target.value
-                        setBakongAccountId(next)
-                        setBakongEdited(next.trim().length > 0)
-                      }}
-                    />
+                    {paymentMode === "static_qr" ? (
+                      <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-1">
+                          <span
+                            className={cn(
+                              "text-body-small-medium text-text-primary",
+                              locale === "km" && "leading-relaxed"
+                            )}
+                          >
+                            {copy.khqr.staticQrTitle}
+                          </span>
+                          <span
+                            className={cn(
+                              "text-body-mini-regular text-text-secondary",
+                              locale === "km" && "leading-relaxed"
+                            )}
+                          >
+                            {copy.khqr.staticQrDescription}
+                          </span>
+                        </div>
+                        <input
+                          ref={qrFileInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                          className="hidden"
+                          onChange={(event) => void handleStaticQrUpload(event)}
+                        />
+                        {toSafeMediaUrl(staticQrImageUrl) ? (
+                          <div className="w-44 overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
+                            <LightboxImage
+                              src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
+                              alt="Uploaded store payment QR"
+                              fill
+                              surface="light"
+                              buttonClassName="aspect-[3/4] w-full rounded-md"
+                              className="object-contain"
+                            />
+                          </div>
+                        ) : null}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            mode="secondary"
+                            size="small"
+                            disabled={submitting}
+                            iconStart={<UploadIcon aria-hidden="true" />}
+                            loading={{ isLoading: uploadingQr }}
+                            onClick={() => qrFileInputRef.current?.click()}
+                          >
+                            {staticQrImageUrl
+                              ? copy.khqr.replaceQrAction
+                              : copy.khqr.uploadQrAction}
+                          </Button>
+                          {staticQrImageUrl ? (
+                            <Button
+                              type="button"
+                              mode="ghost"
+                              size="small"
+                              disabled={isBusy}
+                              iconStart="trash"
+                              onClick={() => setStaticQrImageUrl("")}
+                            >
+                              {copy.khqr.removeQrAction}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : (
+                      <Input
+                        ref={primaryFieldRef}
+                        label={copy.khqr.bakongIdLabel}
+                        placeholder={derivedBakongPlaceholder}
+                        hint={copy.khqr.bakongIdHint}
+                        value={bakongAccountId}
+                        onChange={(event) => {
+                          const next = event.target.value
+                          setBakongAccountId(next)
+                          setBakongEdited(next.trim().length > 0)
+                          clearError("form")
+                        }}
+                      />
+                    )}
+
+                    {errors.form ? (
+                      <p
+                        role="alert"
+                        className="rounded-lg bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
+                      >
+                        {errors.form}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
-            </div>
+        </div>
 
-          <Separator />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            {stepIndex > 0 ? (
+              <Button
+                type="button"
+                mode="ghost"
+                size="regular"
+                disabled={isBusy}
+                iconStart="arrow-left"
+                onClick={() => goToIndex(stepIndex - 1)}
+              >
+                {copy.actions.back}
+              </Button>
+            ) : null}
+          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                {stepIndex > 0 ? (
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    size="regular"
-                    iconStart={<ArrowLeftIcon aria-hidden="true" />}
-                    onClick={() => goToIndex(stepIndex - 1)}
-                  >
-                    {copy.actions.back}
-                  </Button>
-                ) : null}
-              </div>
+          <div className="flex items-center gap-2">
+            {activeStep === "bot" && !botConnected ? (
+              <Button
+                type="button"
+                mode="ghost"
+                size="regular"
+                disabled={isBusy}
+                onClick={() => handleNext(true)}
+              >
+                {copy.bot.skipStep}
+              </Button>
+            ) : null}
 
-              <div className="flex items-center gap-2">
-                {activeStep === "bot" && !botConnected ? (
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    size="regular"
-                    onClick={() => handleNext(true)}
-                  >
-                    {copy.bot.skipStep}
-                  </Button>
-                ) : null}
-
-                <Button
-                  type="submit"
-                  mode="primary"
-                  size="regular"
-                  loading={{ isLoading: submitting }}
-                  iconEnd={
-                    stepIndex < steps.length - 1 ? (
-                      <ArrowRightIcon aria-hidden="true" />
-                    ) : (
-                      <Kbd keys={["mod", "Enter"]} variant="dark" />
-                    )
-                  }
-                >
-                  {stepIndex < steps.length - 1
-                    ? copy.actions.next
-                    : existingStore
-                      ? copy.actions.saveAndReturn
-                      : copy.actions.launchStore}
-                </Button>
-              </div>
-            </div>
-          </form>
-      </main>
-    </div>
+            <Button
+              type="submit"
+              mode="primary"
+              size="regular"
+              loading={{ isLoading: isBusy }}
+              iconEnd={
+                stepIndex < steps.length - 1 ? (
+                  "arrow-right"
+                ) : (
+                  <Kbd keys={["mod", "Enter"]} variant="dark" />
+                )
+              }
+            >
+              {stepIndex < steps.length - 1
+                ? copy.actions.next
+                : existingStore
+                  ? copy.actions.saveAndReturn
+                  : copy.actions.launchStore}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </OnboardingShell>
   )
 }

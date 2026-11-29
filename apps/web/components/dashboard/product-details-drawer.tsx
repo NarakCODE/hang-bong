@@ -1,7 +1,10 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
+import {
+  LightboxImage,
+  type LightboxMediaItem,
+} from "@/components/ui/image-lightbox"
 import {
   CopyIcon,
   PlusIcon,
@@ -46,6 +49,7 @@ import {
   type ProductVariant,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { uploadValidatedImages } from "@/lib/upload-image"
 
 export function ProductDetailsDrawer({
   product,
@@ -148,6 +152,10 @@ function ProductDetailsDrawerInner({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const uploadingRef = React.useRef(false)
+  const savingRef = React.useRef(false)
+  const postingChannelRef = React.useRef(false)
+  const deletingRef = React.useRef(false)
   const uploadImageMutation = useUploadProductImage(activeStore.id)
 
   const sortedCategories = React.useMemo(
@@ -160,61 +168,34 @@ function ProductDetailsDrawerInner({
   ) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ""
-    if (files.length === 0) return
-    const allowed = ["image/jpeg", "image/png", "image/webp"] as const
-    const remainingSlots = Math.max(0, 10 - images.length)
-    const batch = files.slice(0, remainingSlots)
-    if (batch.length === 0) {
-      toast.warning({ heading: "Maximum 10 images per product" })
-      return
-    }
+    if (files.length === 0 || uploadingRef.current) return
+    uploadingRef.current = true
     setUploadingImage(true)
-    const uploaded: string[] = []
-    for (const file of batch) {
-      if (!allowed.includes(file.type as (typeof allowed)[number])) {
-        toast.warning({ heading: `Skipped ${file.name} (use JPG, PNG, or WebP)` })
-        continue
-      }
-      if (file.size > 5_000_000) {
-        toast.warning({ heading: `Skipped ${file.name} (max 5 MB)` })
-        continue
-      }
-      const dataUrl = await new Promise<string | null>((resolve) => {
-        const reader = new FileReader()
-        reader.onload = () =>
-          resolve(typeof reader.result === "string" ? reader.result : null)
-        reader.onerror = () => resolve(null)
-        reader.readAsDataURL(file)
+    try {
+      const uploaded = await uploadValidatedImages({
+        files,
+        maxRemaining: 10 - images.length,
+        maxReachedMessage: "Maximum 10 images per product",
+        upload: uploadImageMutation.mutate,
       })
-      if (!dataUrl) continue
-      const base64 = dataUrl.includes(",")
-        ? (dataUrl.split(",")[1] ?? "")
-        : dataUrl
-      const result = await uploadImageMutation.mutate({
-        imageBase64: base64,
-        contentType: file.type as (typeof allowed)[number],
-      })
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        continue
+      if (uploaded.length > 0) {
+        setImages((prev) => [...prev, ...uploaded].slice(0, 10))
+        toast.success({
+          heading:
+            uploaded.length === 1
+              ? "Image uploaded"
+              : `Uploaded ${uploaded.length} images`,
+        })
       }
-      uploaded.push(result.data.url)
-    }
-    setUploadingImage(false)
-    if (uploaded.length > 0) {
-      setImages((prev) => [...prev, ...uploaded].slice(0, 10))
-      toast.success({
-        heading:
-          uploaded.length === 1
-            ? "Image uploaded"
-            : `Uploaded ${uploaded.length} images`,
-      })
+    } finally {
+      uploadingRef.current = false
+      setUploadingImage(false)
     }
   }
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!canEditCatalog || saving || !name.trim()) return
+    if (!canEditCatalog || savingRef.current || deletingRef.current || !name.trim()) return
     const cleanedVariants = variantDrafts.map((draft, idx) => ({
       id: draft.id,
       title: draft.title.trim() || `Option ${idx + 1}`,
@@ -244,35 +225,62 @@ function ProductDetailsDrawerInner({
       })
       return
     }
+    savingRef.current = true
     setSaving(true)
-    const ok = await updateProduct(product.id, {
-      name: name.trim(),
-      nameKm: nameKm.trim() || name.trim(),
-      categoryId,
-      description: description.trim(),
-      active,
-      imageUrl: images[0] ?? null,
-      galleryUrls: images,
-      variants: cleanedVariants,
-    })
-    setSaving(false)
-    if (ok) onClose()
+    try {
+      const ok = await updateProduct(product.id, {
+        name: name.trim(),
+        nameKm: nameKm.trim() || name.trim(),
+        categoryId,
+        description: description.trim(),
+        active,
+        imageUrl: images[0] ?? null,
+        galleryUrls: images,
+        variants: cleanedVariants,
+      })
+      if (ok) onClose()
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  const handlePostChannel = async () => {
+    if (postingChannelRef.current) return
+    postingChannelRef.current = true
+    setPostingChannel(true)
+    try {
+      await postProductToChannel(product.id)
+    } finally {
+      postingChannelRef.current = false
+      setPostingChannel(false)
+    }
   }
 
   const handleConfirmDelete = async () => {
-    if (deleting) return
+    if (deletingRef.current || savingRef.current) return
+    deletingRef.current = true
     setDeleting(true)
-    const ok = await deleteProduct(product.id)
-    setDeleting(false)
-    if (ok) {
-      setDeleteConfirmOpen(false)
-      onClose()
+    try {
+      const ok = await deleteProduct(product.id)
+      if (ok) {
+        setDeleteConfirmOpen(false)
+        onClose()
+      }
+    } finally {
+      deletingRef.current = false
+      setDeleting(false)
     }
   }
 
   return (
     <>
-      <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <Sheet
+        open
+        onOpenChange={(open) => {
+          if (!open && !savingRef.current && !deletingRef.current) onClose()
+        }}
+      >
         <SheetContent
           side="right"
           className="w-full gap-0 overflow-y-auto border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
@@ -310,20 +318,30 @@ function ProductDetailsDrawerInner({
               </div>
               {images.length > 0 ? (
                 <div className="grid grid-cols-4 gap-2">
-                  {images.map((url, idx) => {
-                    const safeUrl = toSafeMediaUrl(url)
-                    if (!safeUrl) return null
-                    return (
+                  {(() => {
+                    const gallery: LightboxMediaItem[] = images
+                      .map((raw, i) => ({
+                        src: toSafeMediaUrl(raw) ?? "",
+                        alt: `${product.name} photo ${i + 1}`,
+                      }))
+                      .filter((item) => Boolean(item.src))
+                    return gallery.map((item, idx) => {
+                      const safeUrl = item.src
+                      const url = images[idx] ?? safeUrl
+                      return (
                     <div
                       key={`${url}-${idx}`}
                       className="relative aspect-square overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
                     >
-                      <Image
+                      <LightboxImage
                         src={safeUrl}
-                        alt={`${product.name} photo ${idx + 1}`}
+                        alt={item.alt ?? product.name}
                         width={120}
                         height={120}
-                        unoptimized
+                        gallery={gallery}
+                        initialIndex={idx}
+                        overDrawer
+                        buttonClassName="size-full"
                         className="size-full object-cover"
                       />
                       {canEditCatalog ? (
@@ -365,8 +383,9 @@ function ProductDetailsDrawerInner({
                         </>
                       ) : null}
                     </div>
-                    )
-                  })}
+                      )
+                    })
+                  })()}
                 </div>
               ) : null}
               {canEditCatalog && images.length < 10 ? (
@@ -375,7 +394,7 @@ function ProductDetailsDrawerInner({
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                     className="hidden"
                     onChange={(event) => void handleFileChange(event)}
                   />
@@ -531,15 +550,12 @@ function ProductDetailsDrawerInner({
                     disabled={
                       !activeStore.botConnected ||
                       !activeStore.telegramChannelId ||
-                      !active
+                      !active ||
+                      saving ||
+                      deleting
                     }
                     loading={{ isLoading: postingChannel }}
-                    onClick={() => {
-                      setPostingChannel(true)
-                      void postProductToChannel(product.id).finally(() =>
-                        setPostingChannel(false)
-                      )
-                    }}
+                    onClick={() => void handlePostChannel()}
                   >
                     {product.telegramChannelMessageId
                       ? "Repost to channel"
@@ -779,6 +795,7 @@ function ProductDetailsDrawerInner({
                     type="button"
                     mode="ghost"
                     size="small"
+                    disabled={saving || deleting}
                     iconStart={<Trash2Icon aria-hidden="true" />}
                     onClick={() => setDeleteConfirmOpen(true)}
                   >
@@ -789,6 +806,7 @@ function ProductDetailsDrawerInner({
                       type="button"
                       mode="secondary"
                       size="small"
+                      disabled={saving || deleting}
                       onClick={onClose}
                     >
                       Close
@@ -797,6 +815,7 @@ function ProductDetailsDrawerInner({
                       type="submit"
                       mode="primary"
                       size="small"
+                      disabled={deleting}
                       loading={{ isLoading: saving }}
                     >
                       Save changes
@@ -809,7 +828,12 @@ function ProductDetailsDrawerInner({
         </SheetContent>
       </Sheet>
 
-      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+      <Dialog
+        open={deleteConfirmOpen}
+        onOpenChange={(open) => {
+          if (!deletingRef.current) setDeleteConfirmOpen(open)
+        }}
+      >
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Delete product</DialogTitle>
@@ -830,6 +854,7 @@ function ProductDetailsDrawerInner({
               type="button"
               mode="secondary"
               size="small"
+              disabled={deleting}
               onClick={() => setDeleteConfirmOpen(false)}
             >
               Cancel

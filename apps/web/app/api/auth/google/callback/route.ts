@@ -8,6 +8,7 @@ import {
   OAUTH_STATE_COOKIE,
   writeSession,
 } from "@/lib/auth/dal"
+import { isHttpsOrigin, resolvePublicOrigin } from "@/lib/auth/oauth-origin"
 import { landingPath, safeNextPath } from "@/lib/models/access"
 
 function statesMatch(left: string, right: string): boolean {
@@ -16,14 +17,17 @@ function statesMatch(left: string, right: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-function redirectToLoginError(origin: string, reason: string) {
-  const url = new URL("/login", origin)
-  url.searchParams.set("oauth_error", reason)
-  return NextResponse.redirect(url)
+function redirectToLoginError(reason: string) {
+  const params = new URLSearchParams({ oauth_error: reason })
+  return new NextResponse(null, {
+    status: 307,
+    headers: { location: `/login?${params.toString()}` },
+  })
 }
 
 export async function GET(request: NextRequest) {
-  const origin = request.nextUrl.origin
+  const origin = resolvePublicOrigin(request.headers, request.nextUrl.origin)
+  const secureCookies = isHttpsOrigin(origin)
   const error = request.nextUrl.searchParams.get("error")
   const code = request.nextUrl.searchParams.get("code")
   const state = request.nextUrl.searchParams.get("state")
@@ -34,13 +38,12 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     return redirectToLoginError(
-      origin,
       error === "access_denied" ? "cancelled" : "failed"
     )
   }
 
   if (!code || !state || !cookieState || !statesMatch(state, cookieState)) {
-    return redirectToLoginError(origin, "invalid_state")
+    return redirectToLoginError("invalid_state")
   }
 
   const redirectUri = new URL(
@@ -55,7 +58,7 @@ export async function GET(request: NextRequest) {
   })
 
   if (!completed.ok) {
-    return redirectToLoginError(origin, "failed")
+    return redirectToLoginError(completed.code)
   }
 
   const nextPath = safeNextPath(completed.result.nextPath)
@@ -64,22 +67,28 @@ export async function GET(request: NextRequest) {
     jar.set(MFA_CHALLENGE_COOKIE, completed.result.challengeToken, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: secureCookies,
       path: "/login",
       maxAge: 5 * 60,
     })
-    const mfaUrl = new URL("/login", origin)
-    mfaUrl.searchParams.set("mfa", "1")
-    if (nextPath) mfaUrl.searchParams.set("next", nextPath)
-    return NextResponse.redirect(mfaUrl)
+    const params = new URLSearchParams({ mfa: "1" })
+    if (nextPath) params.set("next", nextPath)
+    return new NextResponse(null, {
+      status: 307,
+      headers: { location: `/login?${params.toString()}` },
+    })
   }
 
   await writeSession(
     completed.result.accessToken,
-    completed.result.user.displayName
+    completed.result.user.displayName,
+    { secure: secureCookies }
   )
 
   const destination =
     nextPath ?? landingPath(completed.result.user.platformRole, ["oauth"])
-  return NextResponse.redirect(new URL(destination, origin))
+  return new NextResponse(null, {
+    status: 307,
+    headers: { location: destination },
+  })
 }

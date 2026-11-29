@@ -4,11 +4,15 @@ export const botMenuActionSchema = z.enum([
   "catalog",
   "orders",
   "wallet",
+  "profile",
+  "language",
   "transactions",
   "keys",
   "support",
   "miniapp",
 ])
+
+export const catalogViewModeSchema = z.enum(["list", "image"])
 
 export const botCommandSchema = z.object({
   command: z
@@ -28,11 +32,19 @@ export const botUiConfigSchema = z.object({
       z.object({
         label: z.string().trim().min(1).max(32),
         action: botMenuActionSchema,
+        customEmojiId: z.string().trim().regex(/^\d+$/).max(32).optional(),
       })
     )
     .min(1)
-    .max(6),
+    .max(8),
+  customEmojis: z
+    .record(
+      z.string().trim().min(1).max(32),
+      z.string().trim().regex(/^\d+$/).max(32)
+    )
+    .optional(),
   catalogPageSize: z.number().int().min(1).max(20),
+  catalogView: catalogViewModeSchema.optional(),
   commands: z.array(botCommandSchema).min(1).max(20),
   menuButtonText: z.string().trim().min(1).max(30),
   supportText: z.string().trim().max(500).optional(),
@@ -40,6 +52,7 @@ export const botUiConfigSchema = z.object({
 
 export type BotUiConfig = z.infer<typeof botUiConfigSchema>
 export type BotMenuAction = z.infer<typeof botMenuActionSchema>
+export type CatalogViewMode = z.infer<typeof catalogViewModeSchema>
 
 export function defaultBotUiConfig(storeName: string): BotUiConfig {
   return {
@@ -48,15 +61,19 @@ export function defaultBotUiConfig(storeName: string): BotUiConfig {
     welcomeTextKm: `សូមស្វាគមន៍មកកាន់ ${storeName}។ មើលទំនិញ ពិនិត្យការបញ្ជាទិញ ឬទូទាត់តាមកាបូប និង KHQR។`,
     inputPlaceholder: "Message the store",
     persistentMenu: [
-      { label: "🛍 Shop", action: "catalog" },
-      { label: "📦 Orders", action: "orders" },
-      { label: "👛 Wallet", action: "wallet" },
+      { label: "🛒 Products", action: "catalog" },
+      { label: "💼 Add Funds", action: "wallet" },
+      { label: "👤 Profile", action: "profile" },
+      { label: "📦 Order History", action: "orders" },
+      { label: "🌐 Language", action: "language" },
+      { label: "🔑 My Keys", action: "keys" },
       { label: "💬 Support", action: "support" },
     ],
     catalogPageSize: 10,
+    catalogView: "list",
     commands: [
       { command: "start", description: "Open store menu" },
-      { command: "catalog", description: "Browse products" },
+      { command: "products", description: "Browse products" },
       { command: "orders", description: "View my orders" },
     ],
     menuButtonText: "Open shop",

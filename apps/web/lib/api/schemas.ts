@@ -2,22 +2,40 @@ import {
   STORE_ROLES,
   botUiConfigSchema,
   fulfillmentTypeSchema,
+  numberedPageMetaSchema,
+  pageMetaSchema,
   paymentConfigSchema,
+  productListMetaSchema,
+  productStatusCountsSchema,
+  productStatusFilterSchema,
   uiConfigSchema,
+  type NumberedPageMeta,
+  type PageMeta,
+  type ProductListMeta,
+  type ProductStatusCounts,
+  type ProductStatusFilter,
 } from "@hangbong/contracts"
 import { z } from "zod"
 
-export const pageMetaSchema = z.object({
-  hasMore: z.boolean(),
-  nextCursor: z.string().nullable(),
-})
-
-export type PageMeta = z.infer<typeof pageMetaSchema>
-
-export type Page<T> = {
-  data: T[]
-  meta: PageMeta
+export {
+  numberedPageMetaSchema,
+  pageMetaSchema,
+  productListMetaSchema,
+  productStatusCountsSchema,
+  productStatusFilterSchema,
+  type NumberedPageMeta,
+  type PageMeta,
+  type ProductListMeta,
+  type ProductStatusCounts,
+  type ProductStatusFilter,
 }
+
+export type Page<T, TMeta = PageMeta> = {
+  data: T[]
+  meta: TMeta
+}
+
+export const PRODUCT_STATUS_FILTERS = productStatusFilterSchema.options
 
 const entitlementSchema = z.object({
   plan: z.enum(["free", "starter", "growth", "pro"]),

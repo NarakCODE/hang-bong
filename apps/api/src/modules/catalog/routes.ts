@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto"
+import sharp from "sharp"
 import { z } from "zod"
 
 import {
   ERROR_CODES,
   categoryBodySchema,
   categoryPatchSchema,
-  cursorQuerySchema,
   digitalKeysBulkBodySchema,
   productBodySchema,
+  productListQuerySchema,
   productPatchSchema,
   slipBodySchema,
   stockAdjustmentBodySchema,
+  stockAdjustmentListQuerySchema,
 } from "@hangbong/contracts"
 
 import type { ZodApp } from "../../types.js"
@@ -124,7 +126,7 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
       preHandler: read,
       schema: {
         params: idParams.pick({ storeId: true }),
-        querystring: cursorQuerySchema,
+        querystring: productListQuerySchema,
       },
     },
     async (request) => listProducts(request.params.storeId, request.query)
@@ -222,15 +224,11 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
       preHandler: read,
       schema: {
         params: idParams.pick({ storeId: true }),
-        querystring: cursorQuerySchema,
+        querystring: stockAdjustmentListQuerySchema,
       },
     },
-    async (request) => ({
-      data: await listStockAdjustments(
-        request.params.storeId,
-        request.query.limit
-      ),
-    })
+    async (request) =>
+      listStockAdjustments(request.params.storeId, request.query)
   )
 
   app.post(
@@ -278,14 +276,33 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
           "Image must be 5 MB or smaller"
         )
       }
-      const ext =
-        request.body.contentType === "image/png"
-          ? "png"
-          : request.body.contentType === "image/webp"
-            ? "webp"
-            : "jpg"
+      let keepPng = request.body.contentType === "image/png"
+      try {
+        const metadata = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata()
+        if (!metadata.width || !metadata.height) {
+          throw new Error("Missing dimensions")
+        }
+        if (metadata.hasAlpha) {
+          keepPng = true
+        }
+      } catch {
+        throw new AppError(
+          ERROR_CODES.VALIDATION_ERROR,
+          400,
+          "Unsupported or corrupted image file"
+        )
+      }
+
+      const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 })
+        .rotate()
+        .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+      const normalized = keepPng
+        ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
+        : await pipeline.jpeg({ quality: 86, mozjpeg: true }).toBuffer()
+      const ext = keepPng ? "png" : "jpg"
+      const outContentType = keepPng ? "image/png" : "image/jpeg"
       const key = `stores/${request.params.storeId}/products/${randomUUID()}.${ext}`
-      const stored = await uploadMedia(key, buffer, request.body.contentType)
+      const stored = await uploadMedia(key, normalized, outContentType)
       const url = (await resolveMediaUrl(stored)) ?? stored
       return reply.code(201).send({ data: { url } })
     }

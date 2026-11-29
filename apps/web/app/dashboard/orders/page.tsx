@@ -19,6 +19,11 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
+import {
+  DashboardInlineError,
+  DashboardListSkeleton,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   ORDER_STATUS_BADGE,
@@ -46,7 +51,15 @@ const REJECT_REASONS = [
 ] as const
 
 export default function OrdersPage() {
-  const { role, locale, currency, orders, rejectOrderPayment } = useHangBong()
+  const {
+    role,
+    locale,
+    currency,
+    orders,
+    ordersStatus,
+    rejectOrderPayment,
+    isActionPending,
+  } = useHangBong()
 
   const [filter, setFilter] = React.useState<StatusFilter>("all")
   const [search, setSearch] = React.useState("")
@@ -57,6 +70,8 @@ export default function OrdersPage() {
     REJECT_REASONS[0]
   )
   const [rejectNote, setRejectNote] = React.useState("")
+  const [rejecting, setRejecting] = React.useState(false)
+  const rejectingRef = React.useRef(false)
 
   const canViewOrders = hasStorePermission(role, "orders:view")
   const canViewAllOrders = hasStorePermission(role, "orders:view_all")
@@ -149,14 +164,24 @@ export default function OrdersPage() {
       : []),
   ]
 
-  const handleConfirmReject = () => {
-    if (!rejectTargetId) return
+  const handleConfirmReject = async () => {
+    if (!rejectTargetId || rejectingRef.current || isActionPending(`order:${rejectTargetId}`)) {
+      return
+    }
     const reasonText = rejectNote.trim()
       ? `${rejectReason} — ${rejectNote.trim()}`
       : rejectReason
-    rejectOrderPayment(rejectTargetId, reasonText)
-    setRejectTargetId(null)
-    setRejectNote("")
+    rejectingRef.current = true
+    setRejecting(true)
+    try {
+      const ok = await rejectOrderPayment(rejectTargetId, reasonText)
+      if (!ok) return
+      setRejectTargetId(null)
+      setRejectNote("")
+    } finally {
+      rejectingRef.current = false
+      setRejecting(false)
+    }
   }
 
   if (!canViewOrders) {
@@ -180,22 +205,35 @@ export default function OrdersPage() {
   return (
     <>
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
-        <div className="flex flex-col gap-0.5">
-          <h1
-            className={cn(
-              "text-title-mini-medium text-text-primary",
-              locale === "km" && "leading-relaxed"
-            )}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h1
+              className={cn(
+                "text-title-mini-medium text-text-primary",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km"
+                ? "ការបញ្ជាទិញ និងផ្ទៀងផ្ទាត់ KHQR"
+                : "Orders & KHQR verification"}
+            </h1>
+            {isFulfillmentOnly ? (
+              <p className="text-body-small-regular text-text-secondary">
+                Showing paid orders ready for packing and delivery.
+              </p>
+            ) : null}
+          </div>
+          <Button
+            type="button"
+            mode="secondary"
+            size="regular"
+            iconStart="refresh"
+            loading={{ isLoading: ordersStatus.refreshing }}
+            disabled={ordersStatus.loading || ordersStatus.refreshing}
+            onClick={() => void ordersStatus.retry()}
           >
-            {locale === "km"
-              ? "ការបញ្ជាទិញ និងផ្ទៀងផ្ទាត់ KHQR"
-              : "Orders & KHQR verification"}
-          </h1>
-          {isFulfillmentOnly ? (
-            <p className="text-body-small-regular text-text-secondary">
-              Showing paid orders ready for packing and delivery.
-            </p>
-          ) : null}
+            Refresh
+          </Button>
         </div>
 
         <div className="flex flex-col gap-3">
@@ -233,7 +271,24 @@ export default function OrdersPage() {
           </Tabs>
         </div>
 
-        {filteredOrders.length === 0 ? (
+        {ordersStatus.error && orders.length > 0 ? (
+          <DashboardInlineError
+            message={ordersStatus.error}
+            onRetry={() => void ordersStatus.retry()}
+            retrying={ordersStatus.refreshing}
+          />
+        ) : null}
+
+        {ordersStatus.loading ? (
+          <DashboardListSkeleton label="Loading orders" rows={6} />
+        ) : ordersStatus.error && orders.length === 0 ? (
+          <DashboardQueryError
+            title="Could not load orders"
+            message={ordersStatus.error}
+            onRetry={() => void ordersStatus.retry()}
+            retrying={ordersStatus.refreshing}
+          />
+        ) : filteredOrders.length === 0 ? (
           <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
             <EmptyState
               size="section"
@@ -386,6 +441,20 @@ export default function OrdersPage() {
                 </tbody>
               </table>
             </div>
+
+            {ordersStatus.hasMore ? (
+              <div className="flex justify-center pt-1">
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  loading={{ isLoading: ordersStatus.loadingMore }}
+                  onClick={() => void ordersStatus.loadMore()}
+                >
+                  Load more orders
+                </Button>
+              </div>
+            ) : null}
           </>
         )}
       </div>
@@ -393,7 +462,7 @@ export default function OrdersPage() {
       <Dialog
         open={Boolean(rejectTargetId)}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen) setRejectTargetId(null)
+          if (!nextOpen && !rejectingRef.current) setRejectTargetId(null)
         }}
       >
         <DialogContent
@@ -446,6 +515,7 @@ export default function OrdersPage() {
             <Button
               type="button"
               mode="secondary"
+              disabled={rejecting}
               onClick={() => setRejectTargetId(null)}
             >
               Cancel
@@ -453,7 +523,8 @@ export default function OrdersPage() {
             <Button
               type="button"
               mode="destructive"
-              onClick={handleConfirmReject}
+              loading={{ isLoading: rejecting }}
+              onClick={() => void handleConfirmReject()}
             >
               Confirm rejection
             </Button>

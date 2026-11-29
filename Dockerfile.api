@@ -19,7 +19,8 @@ COPY packages/eslint-config/package.json packages/eslint-config/package.json
 COPY packages/typescript-config/package.json packages/typescript-config/package.json
 COPY packages/ui/package.json packages/ui/package.json
 
-RUN pnpm install --frozen-lockfile --filter @hangbong/api...
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm install --frozen-lockfile --filter @hangbong/api...
 
 COPY packages/typescript-config packages/typescript-config
 COPY packages/contracts packages/contracts
@@ -43,12 +44,12 @@ COPY packages/eslint-config/package.json packages/eslint-config/package.json
 COPY packages/typescript-config/package.json packages/typescript-config/package.json
 COPY packages/ui/package.json packages/ui/package.json
 
-RUN pnpm install --frozen-lockfile --prod --filter @hangbong/api...
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm install --frozen-lockfile --prod --filter @hangbong/api...
 
 COPY --from=build /app/packages/contracts/dist packages/contracts/dist
 COPY --from=build /app/packages/db/dist packages/db/dist
 COPY --from=build /app/packages/db/drizzle packages/db/drizzle
-COPY --from=build /app/packages/db/src/sql packages/db/src/sql
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/scripts/api-entrypoint.sh scripts/api-entrypoint.sh
 

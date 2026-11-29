@@ -18,15 +18,15 @@ import {
 
 import { AppError } from "../lib/errors.js"
 import { redis } from "../lib/redis.js"
+import { TtlCache } from "../lib/ttl-cache.js"
 
 const db = getDb()
-const LOCAL_RBAC_TTL_MS = 15_000
-const LOCAL_RBAC_MAX_ENTRIES = 5_000
+const RBAC_VERSION_TTL_SECONDS = 7 * 24 * 60 * 60
 
-const LOAD_RBAC_LUA = `
-local ver = redis.call('GET', KEYS[1]) or '0'
-local val = redis.call('GET', 'rbac:' .. ARGV[1] .. ':' .. ver .. ':' .. ARGV[2])
-return { ver, val }
+const BUMP_RBAC_VERSION_LUA = `
+local ver = redis.call('INCR', KEYS[1])
+redis.call('EXPIRE', KEYS[1], ARGV[1])
+return ver
 `
 
 type CachedMember = {
@@ -35,71 +35,49 @@ type CachedMember = {
   storeStatus: "draft" | "active" | "suspended"
 }
 
-const localMemberCache = new Map<
-  string,
-  { value: CachedMember; expiresAt: number }
->()
+const localMemberCache = new TtlCache<CachedMember>({
+  maxEntries: 5_000,
+  ttlMs: 15_000,
+})
 
 function localCacheKey(storeId: string, userId: string): string {
   return `${storeId}:${userId}`
 }
 
-function readLocalMember(storeId: string, userId: string): CachedMember | null {
-  const key = localCacheKey(storeId, userId)
-  const hit = localMemberCache.get(key)
-  if (!hit) return null
-  if (hit.expiresAt <= Date.now()) {
-    localMemberCache.delete(key)
-    return null
-  }
-  return hit.value
+function rbacVersionKey(storeId: string): string {
+  return `rbac:{${storeId}}:ver`
 }
 
-function writeLocalMember(
-  storeId: string,
-  userId: string,
-  value: CachedMember
-): void {
-  if (localMemberCache.size >= LOCAL_RBAC_MAX_ENTRIES) {
-    const oldest = localMemberCache.keys().next().value
-    if (oldest !== undefined) localMemberCache.delete(oldest)
-  }
-  localMemberCache.set(localCacheKey(storeId, userId), {
-    value,
-    expiresAt: Date.now() + LOCAL_RBAC_TTL_MS,
-  })
+function rbacEntryKey(storeId: string, version: string, userId: string): string {
+  return `rbac:{${storeId}}:${version}:${userId}`
 }
 
 export async function invalidateStoreAccess(storeId: string): Promise<void> {
-  const prefix = `${storeId}:`
-  for (const key of localMemberCache.keys()) {
-    if (key.startsWith(prefix)) localMemberCache.delete(key)
-  }
-  await redis.incr(`rbacver:${storeId}`)
+  localMemberCache.deleteByPrefix(`${storeId}:`)
+  await redis.eval(
+    BUMP_RBAC_VERSION_LUA,
+    1,
+    rbacVersionKey(storeId),
+    String(RBAC_VERSION_TTL_SECONDS)
+  )
 }
 
 async function loadMember(
   storeId: string,
   userId: string
 ): Promise<CachedMember | null> {
-  const local = readLocalMember(storeId, userId)
+  const local = localMemberCache.get(localCacheKey(storeId, userId))
   if (local) return local
 
-  const [rawVersion, cached] = (await redis.eval(
-    LOAD_RBAC_LUA,
-    1,
-    `rbacver:${storeId}`,
-    storeId,
-    userId
-  )) as [string | null, string | null]
-  const version = rawVersion ?? "0"
+  const version = (await redis.get(rbacVersionKey(storeId))) ?? "0"
+  const key = rbacEntryKey(storeId, version, userId)
+  const cached = await redis.get(key)
   if (cached) {
     const parsed = JSON.parse(cached) as CachedMember
-    writeLocalMember(storeId, userId, parsed)
+    localMemberCache.set(localCacheKey(storeId, userId), parsed)
     return parsed
   }
 
-  const key = `rbac:${storeId}:${version}:${userId}`
   const [row] = await db
     .select({
       memberId: storeMembers.id,
@@ -118,7 +96,7 @@ async function loadMember(
     role: row.role,
     storeStatus: row.storeStatus,
   }
-  writeLocalMember(storeId, userId, value)
+  localMemberCache.set(localCacheKey(storeId, userId), value)
   await redis.set(key, JSON.stringify(value), "EX", 60)
   return value
 }

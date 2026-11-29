@@ -5,7 +5,7 @@ const TELEGRAM_BOT_TOKEN_URL_PATTERN =
  * Detects any Telegram file URL or string embedding a Telegram bot token so
  * clients never render or request URLs that could leak a bot secret.
  */
-export function isTelegramBotTokenUrl(url: string): boolean {
+function isTelegramBotTokenUrl(url: string): boolean {
   try {
     if (TELEGRAM_BOT_TOKEN_URL_PATTERN.test(decodeURIComponent(url))) {
       return true

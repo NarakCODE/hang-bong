@@ -5,7 +5,7 @@ export type Currency = (typeof CURRENCIES)[number]
  * Money is always an integer in minor units.
  * USD minor units are cents. KHR minor units are riels (KHR has no subunit).
  */
-export function assertMinor(amountMinor: number, currency: Currency): void {
+function assertMinor(amountMinor: number, currency: Currency): void {
   if (!Number.isSafeInteger(amountMinor)) {
     throw new Error(`Amount for ${currency} must be a safe integer minor unit`)
   }

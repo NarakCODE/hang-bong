@@ -9,6 +9,8 @@
     "DATABASE_URL",
     "DATABASE_SSL_CA",
     "DATABASE_SSL_REJECT_UNAUTHORIZED",
+    "DATABASE_POOL_MAX",
+    "DATABASE_STATEMENT_TIMEOUT_MS",
     "REDIS_URL",
     "REDIS_TLS_CA",
     "REDIS_TLS_REJECT_UNAUTHORIZED",
@@ -37,7 +39,8 @@
     "GOOGLE_REDIRECT_URI",
     "RESEND_API_KEY",
     "EMAIL_FROM",
-    "EMAIL_REPLY_TO"
+    "EMAIL_REPLY_TO",
+    "ALLOW_TEST_WALLET_TOPUP"
   ],
   "tasks": {
     "build": {
@@ -45,11 +48,10 @@
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
     },
-    "lint": {
-      "dependsOn": ["^lint"]
-    },
-    "format": {
-      "dependsOn": ["^format"]
+    "lint": {},
+    "format": {},
+    "test": {
+      "dependsOn": ["^build"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

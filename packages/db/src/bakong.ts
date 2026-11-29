@@ -25,6 +25,8 @@ type BakongPayload = {
   } | null
 }
 
+const BAKONG_TIMEOUT_MS = 10_000
+
 export async function checkTransactionByMd5(input: {
   md5: string
   expectedAmountMinor: number
@@ -44,11 +46,25 @@ export async function checkTransactionByMd5(input: {
         "content-type": "application/json",
       },
       body: JSON.stringify({ md5: input.md5 }),
+      signal: AbortSignal.timeout(BAKONG_TIMEOUT_MS),
     }
   )
-  const raw = (await response.json()) as BakongPayload
-  if (!response.ok || raw.responseCode !== 0 || !raw.data) {
-    return { state: "pending", raw: raw as Record<string, unknown> }
+  const text = await response.text()
+  let raw: BakongPayload
+  try {
+    raw = JSON.parse(text) as BakongPayload
+  } catch {
+    return {
+      state: "pending",
+      raw: {
+        status: response.status,
+        nonJson: true,
+        body: text.slice(0, 500),
+      },
+    }
+  }
+  if (!response.ok || !raw || raw.responseCode !== 0 || !raw.data) {
+    return { state: "pending", raw: (raw ?? {}) as Record<string, unknown> }
   }
   const currency =
     raw.data.currency === "KHR"

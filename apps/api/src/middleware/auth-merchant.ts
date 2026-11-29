@@ -10,11 +10,10 @@ import { getDb, users } from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
 import { verifyJwt } from "../lib/jwt.js"
+import { TtlCache } from "../lib/ttl-cache.js"
 import type { AuthContext } from "../types.js"
 
 const db = getDb()
-const USER_AUTH_CACHE_TTL_MS = 15_000
-const USER_AUTH_CACHE_MAX_ENTRIES = 5_000
 
 type CachedUserAuth = {
   id: string
@@ -24,10 +23,10 @@ type CachedUserAuth = {
   sessionVersion: number
 }
 
-const userAuthCache = new Map<
-  string,
-  { value: CachedUserAuth; expiresAt: number }
->()
+const userAuthCache = new TtlCache<CachedUserAuth>({
+  maxEntries: 5_000,
+  ttlMs: 15_000,
+})
 
 export function invalidateUserAuthCache(userId: string): void {
   userAuthCache.delete(userId)
@@ -35,10 +34,7 @@ export function invalidateUserAuthCache(userId: string): void {
 
 async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
   const hit = userAuthCache.get(userId)
-  if (hit) {
-    if (hit.expiresAt > Date.now()) return hit.value
-    userAuthCache.delete(userId)
-  }
+  if (hit) return hit
   const [user] = await db
     .select({
       id: users.id,
@@ -51,14 +47,7 @@ async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
     .where(eq(users.id, userId))
     .limit(1)
   if (!user) return null
-  if (userAuthCache.size >= USER_AUTH_CACHE_MAX_ENTRIES) {
-    const oldest = userAuthCache.keys().next().value
-    if (oldest !== undefined) userAuthCache.delete(oldest)
-  }
-  userAuthCache.set(userId, {
-    value: user,
-    expiresAt: Date.now() + USER_AUTH_CACHE_TTL_MS,
-  })
+  userAuthCache.set(userId, user)
   return user
 }
 
@@ -100,14 +89,13 @@ export async function requireUser(
   ) {
     throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
   }
-  const auth: AuthContext = {
+  request.auth = {
     userId: user.id,
     email: user.email,
     platformRole: user.platformRole,
     mfaEnabled: user.mfaEnabled,
     amr: claims.amr,
   }
-  request.auth = auth
 }
 
 export function requirePlatformPermission(permission: PlatformPermission) {

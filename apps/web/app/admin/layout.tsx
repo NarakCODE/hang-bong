@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 
-import { AdminIdentityLock } from "@/components/admin/admin-provider"
+import { AdminProvider } from "@/components/admin/admin-provider"
 import { AdminShell } from "@/components/admin/admin-shell"
-import { AdminRouteGuard } from "@/components/auth/route-guard"
+import { AdminRouteGuard } from "@/components/auth/admin-route-guard"
 import { requireAdminSession } from "@/lib/auth/dal"
 
 export const metadata: Metadata = {
@@ -25,13 +25,13 @@ export default async function AdminLayout({
     return null
   }
   return (
-    <AdminIdentityLock
+    <AdminProvider
       role={session.user.platformRole}
       email={session.user.email}
     >
       <AdminShell>
         <AdminRouteGuard>{children}</AdminRouteGuard>
       </AdminShell>
-    </AdminIdentityLock>
+    </AdminProvider>
   )
 }

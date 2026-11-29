@@ -16,8 +16,11 @@ import {
   type UiConfig,
 } from "@hangbong/contracts"
 import {
+  decryptSecret,
+  encryptSecret,
   getDb,
   hashWebhookSecret,
+  sha256Hex,
   storeEntitlements,
   storeInvitations,
   storeMembers,
@@ -29,7 +32,6 @@ import {
 } from "@hangbong/db"
 
 import { env } from "../../env.js"
-import { decryptSecret, encryptSecret, sha256Hex } from "../../lib/crypto.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import {
   isTelegramBotFileUrl,
@@ -37,9 +39,34 @@ import {
   uploadMedia,
 } from "../../lib/media.js"
 import { redis } from "../../lib/redis.js"
+import { TtlCache } from "../../lib/ttl-cache.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
+import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
 
 const db = getDb()
+type LoadedStore = { store: Store; entitlement: StoreEntitlement }
+
+const storeByIdCache = new TtlCache<LoadedStore>({
+  maxEntries: 1_000,
+  ttlMs: 30_000,
+})
+const storeBySlugCache = new TtlCache<LoadedStore>({
+  maxEntries: 1_000,
+  ttlMs: 30_000,
+})
+
+function cacheLoadedStore(row: LoadedStore): LoadedStore {
+  storeByIdCache.set(row.store.id, row)
+  storeBySlugCache.set(row.store.slug, row)
+  return row
+}
+
+export function invalidateStoreCache(storeId: string, slug?: string): void {
+  const existing = storeByIdCache.get(storeId)
+  storeByIdCache.delete(storeId)
+  if (existing) storeBySlugCache.delete(existing.store.slug)
+  if (slug) storeBySlugCache.delete(slug)
+}
 const RESERVED_SLUGS = new Set([
   "admin",
   "api",
@@ -180,6 +207,8 @@ export async function updateStoreBasics(
     if (!updated) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
     }
+    invalidateStoreCache(storeId, store.slug)
+    invalidateStoreCache(storeId, updated.slug)
     await invalidateStoreAccess(storeId)
     return toStoreDto(updated, entitlement)
   } catch (error) {
@@ -216,8 +245,9 @@ export async function disconnectBot(storeId: string) {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
-  await redis.del(`botinfo:${storeId}`)
+  invalidateStoreCache(storeId, store.slug)
   await invalidateStoreAccess(storeId)
+  await clearStoreTelegramFileCache(storeId)
   return toStoreDto(updated, entitlement)
 }
 
@@ -300,10 +330,17 @@ async function configureBotWebhookAndStore(
       })
       webhookRegistered = true
     }
+    const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${store.slug}`
     await api.setChatMenuButton({
-      menu_button: {
-        type: "commands",
-      },
+      menu_button: miniAppUrl.startsWith("https://")
+        ? {
+            type: "web_app",
+            text: store.botUiConfigJson.menuButtonText,
+            web_app: { url: miniAppUrl },
+          }
+        : {
+            type: "commands",
+          },
     })
     await api.setMyCommands(store.botUiConfigJson.commands)
   } catch {
@@ -334,8 +371,9 @@ async function configureBotWebhookAndStore(
     })
     .where(eq(stores.id, store.id))
     .returning()
-  await redis.set(`botinfo:${store.id}`, JSON.stringify(me), "EX", 60 * 60 * 24)
+  invalidateStoreCache(store.id, store.slug)
   await invalidateStoreAccess(store.id)
+  await clearStoreTelegramFileCache(store.id)
   return {
     botId: String(me.id),
     botUsername: me.username ?? null,
@@ -452,6 +490,7 @@ export async function updateBotUi(storeId: string, config: BotUiConfig) {
     .set({ botUiConfigJson: config, updatedAt: new Date() })
     .where(eq(stores.id, storeId))
     .returning()
+  invalidateStoreCache(storeId, store.slug)
   const telegramSynced = await syncTelegram(updated ?? store)
   return {
     ...(await toStoreDto(updated ?? store, entitlement)),
@@ -460,7 +499,7 @@ export async function updateBotUi(storeId: string, config: BotUiConfig) {
 }
 
 export async function updateUi(storeId: string, config: UiConfig) {
-  const { entitlement } = await loadStore(storeId)
+  const { store, entitlement } = await loadStore(storeId)
   const [updated] = await db
     .update(stores)
     .set({ uiConfigJson: config, updatedAt: new Date() })
@@ -468,6 +507,7 @@ export async function updateUi(storeId: string, config: UiConfig) {
     .returning()
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  invalidateStoreCache(storeId, store.slug)
   return toStoreDto(updated, entitlement)
 }
 
@@ -492,6 +532,7 @@ export async function updatePayment(storeId: string, config: PaymentConfig) {
     .update(storeEntitlements)
     .set({ khqrTier: next.tier, updatedAt: new Date() })
     .where(eq(storeEntitlements.storeId, storeId))
+  invalidateStoreCache(storeId, store.slug)
   return toStoreDto(updated, { ...entitlement, khqrTier: next.tier })
 }
 
@@ -549,7 +590,7 @@ export async function updateMember(
     .returning()
   await invalidateStoreAccess(storeId)
   const [user] = await db
-    .select()
+    .select({ email: users.email, displayName: users.displayName })
     .from(users)
     .where(eq(users.id, member.userId))
     .limit(1)
@@ -696,7 +737,7 @@ export async function alertRecipients(
   )
 }
 
-export async function loadStore(storeId: string) {
+export async function loadStore(storeId: string): Promise<LoadedStore> {
   const [row] = await db
     .select({ store: stores, entitlement: storeEntitlements })
     .from(stores)
@@ -704,10 +745,16 @@ export async function loadStore(storeId: string) {
     .where(eq(stores.id, storeId))
     .limit(1)
   if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
-  return row
+  return cacheLoadedStore(row)
 }
 
-export async function loadStoreBySlug(slug: string) {
+export async function loadStoreCached(storeId: string): Promise<LoadedStore> {
+  const hit = storeByIdCache.get(storeId)
+  if (hit) return hit
+  return loadStore(storeId)
+}
+
+export async function loadStoreBySlug(slug: string): Promise<LoadedStore> {
   const [row] = await db
     .select({ store: stores, entitlement: storeEntitlements })
     .from(stores)
@@ -715,7 +762,13 @@ export async function loadStoreBySlug(slug: string) {
     .where(eq(stores.slug, slug))
     .limit(1)
   if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
-  return row
+  return cacheLoadedStore(row)
+}
+
+export async function loadStoreBySlugCached(slug: string): Promise<LoadedStore> {
+  const hit = storeBySlugCache.get(slug)
+  if (hit) return hit
+  return loadStoreBySlug(slug)
 }
 
 async function syncTelegram(store: Store): Promise<boolean> {
@@ -723,12 +776,17 @@ async function syncTelegram(store: Store): Promise<boolean> {
   try {
     const api = new Api(decryptSecret(store.botTokenEncrypted))
     await api.setMyCommands(store.botUiConfigJson.commands)
+    const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${store.slug}`
     await api.setChatMenuButton({
-      menu_button: {
-        type: "web_app",
-        text: store.botUiConfigJson.menuButtonText,
-        web_app: { url: `${env.MINI_APP_BASE_URL}/s/${store.slug}` },
-      },
+      menu_button: miniAppUrl.startsWith("https://")
+        ? {
+            type: "web_app",
+            text: store.botUiConfigJson.menuButtonText,
+            web_app: { url: miniAppUrl },
+          }
+        : {
+            type: "commands",
+          },
     })
     return true
   } catch {

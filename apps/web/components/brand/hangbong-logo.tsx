@@ -91,7 +91,7 @@ export function HangBongLogo({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 1128 176"
+      viewBox="0 0 1164 176"
       fill="currentColor"
       role="img"
       aria-label="HangBong"
@@ -101,7 +101,7 @@ export function HangBongLogo({
       <g transform="scale(.6875)">
         <path d={ISOTYPE_PATH} />
       </g>
-      <g transform="translate(188 34.8)">
+      <g transform="translate(224 34.8)">
         <g transform="translate(-10.797 103.203)">
           {WORDMARK_PATHS.map((letter) => (
             <path

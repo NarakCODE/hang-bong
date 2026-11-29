@@ -1,12 +1,28 @@
 import { drizzle } from "drizzle-orm/node-postgres"
 import pg from "pg"
 
-import * as schema from "./schema.js"
-
 const { Pool } = pg
 
+const DEFAULT_POOL_MAX = 20
+const DEFAULT_IDLE_TIMEOUT_MS = 30_000
+const DEFAULT_CONNECTION_TIMEOUT_MS = 5_000
+const DEFAULT_STATEMENT_TIMEOUT_MS = 30_000
+
 let pool: pg.Pool | undefined
-let database: ReturnType<typeof drizzle<typeof schema>> | undefined
+let database: ReturnType<typeof drizzle> | undefined
+
+function parsePositiveInt(
+  raw: string | undefined,
+  fallback: number,
+  allowZero = false
+): number {
+  const trimmed = raw?.trim()
+  if (!trimmed) return fallback
+  const parsed = Number(trimmed)
+  if (!Number.isInteger(parsed)) return fallback
+  if (allowZero ? parsed < 0 : parsed <= 0) return fallback
+  return parsed
+}
 
 function decodePemCa(raw: string | undefined): string | undefined {
   const trimmed = raw?.trim()
@@ -21,14 +37,26 @@ function decodePemCa(raw: string | undefined): string | undefined {
 export function buildPoolConfig(connectionString: string): pg.PoolConfig {
   const ca = decodePemCa(process.env.DATABASE_SSL_CA)
   const disableVerify = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === "false"
+  const statementTimeout = parsePositiveInt(
+    process.env.DATABASE_STATEMENT_TIMEOUT_MS,
+    DEFAULT_STATEMENT_TIMEOUT_MS,
+    true
+  )
+  const base: pg.PoolConfig = {
+    max: parsePositiveInt(process.env.DATABASE_POOL_MAX, DEFAULT_POOL_MAX),
+    idleTimeoutMillis: DEFAULT_IDLE_TIMEOUT_MS,
+    connectionTimeoutMillis: DEFAULT_CONNECTION_TIMEOUT_MS,
+    keepAlive: true,
+    ...(statementTimeout > 0 ? { statement_timeout: statementTimeout } : {}),
+  }
   if (!ca && !disableVerify) {
-    return { connectionString, max: 10 }
+    return { ...base, connectionString }
   }
   const parsed = new URL(connectionString)
   parsed.searchParams.delete("sslmode")
   return {
+    ...base,
     connectionString: parsed.toString(),
-    max: 10,
     ssl: {
       ...(ca ? { ca } : {}),
       rejectUnauthorized: !disableVerify,
@@ -43,13 +71,22 @@ export function getPool(): pg.Pool {
       throw new Error("DATABASE_URL is required")
     }
     pool = new Pool(buildPoolConfig(connectionString))
+    pool.on("error", (error) => {
+      console.error(
+        JSON.stringify({
+          scope: "pg-pool",
+          name: error.name,
+          message: error.message,
+        })
+      )
+    })
   }
   return pool
 }
 
 export function getDb() {
   if (!database) {
-    database = drizzle(getPool(), { schema })
+    database = drizzle(getPool())
   }
   return database
 }

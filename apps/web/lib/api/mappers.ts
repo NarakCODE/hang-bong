@@ -44,7 +44,7 @@ const PLAN_LABEL = {
   pro: "Pro",
 } as const
 
-export function formatShortTimestamp(iso: string): string {
+function formatShortTimestamp(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
   return date.toLocaleString("en-US", {
@@ -62,12 +62,12 @@ export function normalizeHandle(handle?: string | null): string {
   return trimmed.startsWith("@") ? trimmed : `@${trimmed}`
 }
 
-export function apiToUiPaymentMode(mode: ApiPaymentMode): PaymentMode {
+function apiToUiPaymentMode(mode: ApiPaymentMode): PaymentMode {
   if (mode === "dynamic_qr_api") return "dynamic_khqr_pro"
   return mode
 }
 
-export function uiToApiPaymentMode(mode: PaymentMode): ApiPaymentMode {
+function uiToApiPaymentMode(mode: PaymentMode): ApiPaymentMode {
   if (mode === "dynamic_khqr_pro") return "dynamic_qr_api"
   return mode
 }
@@ -157,7 +157,10 @@ export function mapStoreRecordToWorkspace(
     onboarding: {
       basicsDone: store.status !== "draft",
       botDone: store.botConnected,
-      khqrDone: store.paymentConfig.bakongAccountId.trim().length > 0,
+      khqrDone:
+        store.paymentConfig.mode === "static_qr"
+          ? Boolean(store.paymentConfig.staticQrImageUrl?.trim())
+          : store.paymentConfig.bakongAccountId.trim().length > 0,
       dismissed,
     },
     uiConfig: store.uiConfig,
@@ -322,7 +325,7 @@ export function mapStockReasonToApi(
   }
 }
 
-export function mapApiStockReasonToUi(reason: string): StockAdjustmentReason {
+function mapApiStockReasonToUi(reason: string): StockAdjustmentReason {
   switch (reason) {
     case "restock":
       return "Restock"

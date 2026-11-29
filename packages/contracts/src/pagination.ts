@@ -8,17 +8,24 @@ export const cursorQuerySchema = z.object({
 
 export type CursorQuery = z.infer<typeof cursorQuerySchema>
 
-export type PageMeta = {
-  nextCursor: string | null
-  hasMore: boolean
-}
+export const pageMetaSchema = z.object({
+  hasMore: z.boolean(),
+  nextCursor: z.string().nullable(),
+  page: z.number().int().min(1).optional(),
+  limit: z.number().int().min(1).optional(),
+  total: z.number().int().min(0).optional(),
+  totalPages: z.number().int().min(0).optional(),
+})
 
-export function pageEnvelope<T>(
-  data: T[],
-  meta: PageMeta
-): {
-  data: T[]
-  meta: PageMeta
-} {
-  return { data, meta }
-}
+export type PageMeta = z.infer<typeof pageMetaSchema>
+
+export const numberedPageMetaSchema = z.object({
+  hasMore: z.boolean(),
+  nextCursor: z.string().nullable(),
+  page: z.number().int().min(1),
+  limit: z.number().int().min(1),
+  total: z.number().int().min(0),
+  totalPages: z.number().int().min(1),
+})
+
+export type NumberedPageMeta = z.infer<typeof numberedPageMetaSchema>

@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import { useRouter } from "next/navigation"
 import { ChevronsUpDownIcon } from "lucide-react"
 
@@ -19,6 +20,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@workspace/ui/components/ui/sidebar"
+import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -44,8 +46,11 @@ export function NavUser({
 }) {
   const router = useRouter()
   const { isMobile } = useSidebar()
-  const { role, linkCurrentStaffTelegram } = useHangBong()
+  const { role, linkCurrentStaffTelegram, isActionPending } = useHangBong()
   const access = useAccess()
+  const [isLoggingOut, startLogoutTransition] = React.useTransition()
+  const logoutLockRef = React.useRef(false)
+  const linkingTelegram = isActionPending("staff:telegram-link")
   const canOpenSettings = hasStorePermission(role, "settings:payment")
   const canOpenTeam = hasStorePermission(role, "team:view")
   const canOpenAdmin = access
@@ -120,9 +125,26 @@ export function NavUser({
             <DropdownMenuGroup>
               <DropdownMenuItem
                 className="transition-none"
-                onSelect={() => linkCurrentStaffTelegram()}
+                disabled={linkingTelegram}
+                onSelect={(event) => {
+                  if (linkingTelegram) {
+                    event.preventDefault()
+                    return
+                  }
+                  void linkCurrentStaffTelegram()
+                }}
               >
-                Link Telegram alerts
+                {linkingTelegram ? (
+                  <>
+                    <Spinner
+                      aria-hidden="true"
+                      className="size-3.5 text-text-secondary"
+                    />
+                    <span>Opening Telegram...</span>
+                  </>
+                ) : (
+                  "Link Telegram alerts"
+                )}
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="transition-none"
@@ -161,6 +183,7 @@ export function NavUser({
               {canOpenAdmin ? (
                 <DropdownMenuItem
                   className="transition-none"
+                  disabled={isLoggingOut}
                   onSelect={() => router.push("/admin")}
                 >
                   Platform admin
@@ -168,11 +191,31 @@ export function NavUser({
               ) : null}
               <DropdownMenuItem
                 className="transition-none"
-                onSelect={() => {
-                  void logoutAction()
+                disabled={isLoggingOut}
+                onSelect={(event) => {
+                  event.preventDefault()
+                  if (logoutLockRef.current || isLoggingOut) return
+                  logoutLockRef.current = true
+                  startLogoutTransition(async () => {
+                    try {
+                      await logoutAction()
+                    } finally {
+                      logoutLockRef.current = false
+                    }
+                  })
                 }}
               >
-                Log out
+                {isLoggingOut ? (
+                  <>
+                    <Spinner
+                      aria-hidden="true"
+                      className="size-3.5 text-text-secondary"
+                    />
+                    <span>Logging out...</span>
+                  </>
+                ) : (
+                  "Log out"
+                )}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

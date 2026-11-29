@@ -20,6 +20,11 @@ import {
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
+import {
+  DashboardListSkeleton,
+  DashboardQueryError,
+  DashboardRouteSkeleton,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   hasStorePermission,
@@ -42,9 +47,11 @@ function TeamContent() {
     role,
     locale,
     staff,
+    membersStatus,
     toggleStaffAlerts,
     linkCurrentStaffTelegram,
     inviteStaff,
+    isActionPending,
   } = useHangBong()
 
   const canViewTeam = hasStorePermission(role, "team:view")
@@ -64,21 +71,33 @@ function TeamContent() {
   const [inviteName, setInviteName] = React.useState("")
   const [inviteEmail, setInviteEmail] = React.useState("")
   const [inviteRole, setInviteRole] = React.useState<StoreRole>("cashier")
+  const [inviting, setInviting] = React.useState(false)
+  const invitingRef = React.useRef(false)
+  const linkingTelegram = isActionPending("staff:telegram-link")
 
-  const hasUnlinkedMember = staff.some((m) => !m.telegramLinked)
+  const hasUnlinkedMember =
+    !membersStatus.loading && staff.some((m) => !m.telegramLinked)
 
-  const handleInviteSubmit = (event: React.FormEvent) => {
+  const handleInviteSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!inviteEmail.trim() || !inviteName.trim()) return
-    inviteStaff({
-      name: inviteName.trim(),
-      email: inviteEmail.trim(),
-      role: inviteRole,
-    })
-    setInviteName("")
-    setInviteEmail("")
-    setInviteRole("cashier")
-    setInviteOpen(false)
+    if (invitingRef.current || !inviteEmail.trim() || !inviteName.trim()) return
+    invitingRef.current = true
+    setInviting(true)
+    try {
+      const ok = await inviteStaff({
+        name: inviteName.trim(),
+        email: inviteEmail.trim(),
+        role: inviteRole,
+      })
+      if (!ok) return
+      setInviteName("")
+      setInviteEmail("")
+      setInviteRole("cashier")
+      setInviteOpen(false)
+    } finally {
+      invitingRef.current = false
+      setInviting(false)
+    }
   }
 
   if (!canViewTeam) {
@@ -139,14 +158,26 @@ function TeamContent() {
             <Button
               mode="secondary"
               size="small"
-              onClick={linkCurrentStaffTelegram}
+              loading={{ isLoading: linkingTelegram }}
+              onClick={() => void linkCurrentStaffTelegram()}
             >
               Link Telegram
             </Button>
           </div>
         ) : null}
 
-        {/* Mobile stacked list (< sm) */}
+        {membersStatus.loading ? (
+          <DashboardListSkeleton label="Loading team members" rows={4} />
+        ) : membersStatus.error && staff.length === 0 ? (
+          <DashboardQueryError
+            title="Could not load team members"
+            message={membersStatus.error}
+            onRetry={() => void membersStatus.retry()}
+            retrying={membersStatus.refreshing}
+          />
+        ) : (
+          <>
+            {/* Mobile stacked list (< sm) */}
         <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
           {staff.map((member) => (
             <div key={member.id} className="flex flex-col gap-3 p-3.5">
@@ -193,8 +224,9 @@ function TeamContent() {
                   <Switch
                     checked={member.receiveOrderAlerts}
                     disabled={!member.telegramLinked}
+                    isLoading={isActionPending(`staff:${member.id}`)}
                     aria-label={`Toggle order alerts for ${member.name}`}
-                    onCheckedChange={() => toggleStaffAlerts(member.id)}
+                    onCheckedChange={() => void toggleStaffAlerts(member.id)}
                   />
                 </div>
               </div>
@@ -265,8 +297,9 @@ function TeamContent() {
                       <Switch
                         checked={member.receiveOrderAlerts}
                         disabled={!member.telegramLinked}
+                        isLoading={isActionPending(`staff:${member.id}`)}
                         aria-label={`Toggle order alerts for ${member.name}`}
-                        onCheckedChange={() => toggleStaffAlerts(member.id)}
+                        onCheckedChange={() => void toggleStaffAlerts(member.id)}
                       />
                     </div>
                   </td>
@@ -275,9 +308,17 @@ function TeamContent() {
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </div>
 
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+      <Dialog
+        open={inviteOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && invitingRef.current) return
+          setInviteOpen(nextOpen)
+        }}
+      >
         <DialogContent
           variant="structured"
           size="lg"
@@ -297,7 +338,7 @@ function TeamContent() {
           <DialogBody>
             <form
               id="invite-staff-form"
-              onSubmit={handleInviteSubmit}
+              onSubmit={(event) => void handleInviteSubmit(event)}
               className="flex flex-col gap-4"
             >
               <div className="grid gap-3 sm:grid-cols-2">
@@ -362,11 +403,18 @@ function TeamContent() {
             <Button
               type="button"
               mode="secondary"
+              disabled={inviting}
               onClick={() => setInviteOpen(false)}
             >
               Cancel
             </Button>
-            <Button mode="primary" type="submit" form="invite-staff-form">
+            <Button
+              mode="primary"
+              type="submit"
+              form="invite-staff-form"
+              disabled={!inviteEmail.trim() || !inviteName.trim()}
+              loading={{ isLoading: inviting }}
+            >
               Send invitation
             </Button>
           </DialogFooter>
@@ -378,7 +426,14 @@ function TeamContent() {
 
 export default function TeamPage() {
   return (
-    <React.Suspense fallback={null}>
+    <React.Suspense
+      fallback={
+        <DashboardRouteSkeleton
+          label="Loading team members"
+          showToolbar={false}
+        />
+      }
+    >
       <TeamContent />
     </React.Suspense>
   )

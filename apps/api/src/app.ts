@@ -14,7 +14,8 @@ import { ERROR_CODES } from "@hangbong/contracts"
 import { registerWebhookRoutes } from "./bot/routes.js"
 import { env } from "./env.js"
 import type { EmailTransport } from "./lib/email.js"
-import { readLocalMedia } from "./lib/media.js"
+import { readMedia } from "./lib/media.js"
+import { redis } from "./lib/redis.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
@@ -28,6 +29,7 @@ export async function buildApp(options?: {
   emailTransport?: EmailTransport
 }) {
   const app = Fastify({
+    disableRequestLogging: true,
     logger: {
       level: env.LOG_LEVEL,
       redact: [
@@ -59,7 +61,11 @@ export async function buildApp(options?: {
     credentials: true,
   })
   await app.register(cookie)
-  await app.register(rateLimit, { max: 300, timeWindow: "1 minute" })
+  await app.register(rateLimit, {
+    max: 300,
+    timeWindow: "1 minute",
+    redis,
+  })
   registerErrorHandler(app)
   registerIdempotencyPersistence(app)
 
@@ -69,8 +75,8 @@ export async function buildApp(options?: {
 
   app.get("/media/*", async (request, reply) => {
     const key = (request.params as { "*": string })["*"]
-    const body = await readLocalMedia(key)
-    if (!body) {
+    const media = await readMedia(key)
+    if (!media) {
       return reply.code(404).send({
         error: {
           code: ERROR_CODES.NOT_FOUND,
@@ -80,14 +86,11 @@ export async function buildApp(options?: {
         },
       })
     }
-    const extension = key.split(".").pop()?.toLowerCase()
-    const type =
-      extension === "png"
-        ? "image/png"
-        : extension === "webp"
-          ? "image/webp"
-          : "image/jpeg"
-    return reply.type(type).send(body)
+    return reply
+      .header("cache-control", "public, max-age=31536000, immutable")
+      .header("x-content-type-options", "nosniff")
+      .type(media.contentType)
+      .send(media.body)
   })
 
   await registerAuthRoutes(app, { emailTransport: options?.emailTransport })

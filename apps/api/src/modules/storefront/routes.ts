@@ -1,3 +1,4 @@
+import type { FastifyRequest } from "fastify"
 import { z } from "zod"
 
 import {
@@ -8,13 +9,13 @@ import {
   topupBodySchema,
 } from "@hangbong/contracts"
 
-import type { ZodApp } from "../../types.js"
-import { requireTma } from "../../middleware/auth-tma.js"
-import { requireIdempotency } from "../../middleware/idempotency.js"
+import { isTestWalletTopupEnabled } from "../../env.js"
 import { AppError } from "../../lib/errors.js"
 import { resolveMediaUrl } from "../../lib/media.js"
+import { requireTma } from "../../middleware/auth-tma.js"
+import { requireIdempotency } from "../../middleware/idempotency.js"
+import type { ZodApp } from "../../types.js"
 import { publicCatalog } from "../catalog/service.js"
-import { requireCustomer } from "../customers/service.js"
 import {
   attachSlip,
   cancelOrder,
@@ -23,7 +24,7 @@ import {
   getOrder,
   listCustomerOrders,
 } from "../orders/service.js"
-import { loadStoreBySlug } from "../stores/service.js"
+import { loadStoreBySlugCached } from "../stores/service.js"
 import {
   checkWalletTopup,
   createWalletTopup,
@@ -41,7 +42,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     "/api/v1/storefront/:storeSlug/catalog",
     { schema: { params: slugParams } },
     async (request) => {
-      const { store, entitlement } = await loadStoreBySlug(
+      const { store, entitlement } = await loadStoreBySlugCached(
         request.params.storeSlug
       )
       if (store.status !== "active") {
@@ -51,8 +52,10 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
           "This store is not accepting orders"
         )
       }
-      const catalog = await publicCatalog(store.id)
-      const logoUrl = await resolveMediaUrl(store.logoUrl)
+      const [catalog, logoUrl] = await Promise.all([
+        publicCatalog(store.id),
+        resolveMediaUrl(store.logoUrl),
+      ])
       return {
         data: {
           store: {
@@ -80,10 +83,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
       schema: { params: slugParams, body: createOrderBodySchema },
     },
     async (request, reply) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       const order = await createCheckout({
         store: loaded.store,
         entitlement: loaded.entitlement,
@@ -105,10 +105,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
       schema: { params: slugParams, querystring: cursorQuerySchema },
     },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       return listCustomerOrders(loaded.store.id, loaded.customer.id, {
         cursor: request.query.cursor,
         limit: request.query.limit,
@@ -120,10 +117,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     "/api/v1/storefront/:storeSlug/orders/:orderId",
     { preHandler: requireTma, schema: { params: orderParams } },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       return {
         data: await getOrder(
           loaded.store.id,
@@ -138,10 +132,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     "/api/v1/storefront/:storeSlug/orders/:orderId/check-payment",
     { preHandler: requireTma, schema: { params: orderParams } },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       return {
         data: await checkTier2Payment(
           loaded.store.id,
@@ -159,10 +150,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
       schema: { params: orderParams, body: slipBodySchema },
     },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       const image = Buffer.from(request.body.imageBase64, "base64")
       if (image.length < 32) {
         throw new AppError(
@@ -187,10 +175,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     "/api/v1/storefront/:storeSlug/orders/:orderId/cancel",
     { preHandler: requireTma, schema: { params: orderParams } },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       return {
         data: await cancelOrder(
           loaded.store.id,
@@ -205,10 +190,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     "/api/v1/storefront/:storeSlug/wallet",
     { preHandler: requireTma, schema: { params: slugParams } },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       if (!loaded.entitlement.walletEnabled) {
         throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Wallet is not enabled")
       }
@@ -229,10 +211,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
       schema: { params: slugParams, querystring: cursorQuerySchema },
     },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       return listWalletTransactions(loaded.store.id, loaded.customer.id, {
         cursor: request.query.cursor,
         limit: request.query.limit,
@@ -247,10 +226,14 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
       schema: { params: slugParams, body: topupBodySchema },
     },
     async (request, reply) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      if (!isTestWalletTopupEnabled()) {
+        throw new AppError(
+          ERROR_CODES.FORBIDDEN,
+          403,
+          "Test wallet top-up is disabled in production"
+        )
+      }
+      const loaded = requireShopperContext(request)
       if (!loaded.entitlement.walletEnabled) {
         throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Wallet is not enabled")
       }
@@ -270,10 +253,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
       schema: { params: slugParams, body: topupBodySchema },
     },
     async (request, reply) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       if (!loaded.entitlement.walletEnabled) {
         throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Wallet is not enabled")
       }
@@ -290,10 +270,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     "/api/v1/storefront/:storeSlug/wallet/topups/:paymentId/check",
     { preHandler: requireTma, schema: { params: topupParams } },
     async (request) => {
-      const loaded = await shopper(
-        request.params.storeSlug,
-        request.customer?.id
-      )
+      const loaded = requireShopperContext(request)
       return {
         data: await checkWalletTopup(
           loaded.store.id,
@@ -305,11 +282,13 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
   )
 }
 
-async function shopper(slug: string, customerId: string | undefined) {
-  if (!customerId) {
+function requireShopperContext(request: FastifyRequest) {
+  if (!request.tmaStore || !request.tmaCustomer) {
     throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
   }
-  const { store, entitlement } = await loadStoreBySlug(slug)
-  const customer = await requireCustomer(store.id, customerId)
-  return { store, entitlement, customer }
+  return {
+    store: request.tmaStore.store,
+    entitlement: request.tmaStore.entitlement,
+    customer: request.tmaCustomer,
+  }
 }

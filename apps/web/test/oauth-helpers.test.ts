@@ -1,0 +1,131 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { completeGoogleOAuthFlow } from "@/lib/auth/dal"
+import { formatOAuthError } from "@/lib/auth/oauth-error"
+import { isHttpsOrigin, resolvePublicOrigin } from "@/lib/auth/oauth-origin"
+
+test("resolvePublicOrigin handles trusted proxy headers, loopback hosts, and ignores spoofed forwarded hosts", () => {
+  assert.equal(
+    resolvePublicOrigin(
+      new Headers({
+        "x-forwarded-proto": "https, http",
+        "x-forwarded-host": "hangbong-preprod.vercel.app, internal:3000",
+      }),
+      "http://0.0.0.0:3000",
+      { trustForwardedHeaders: true }
+    ),
+    "https://hangbong-preprod.vercel.app"
+  )
+
+  assert.equal(
+    resolvePublicOrigin(
+      new Headers({
+        host: "localhost:3000",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.example.com",
+      }),
+      "http://localhost:3000",
+      { trustForwardedHeaders: false }
+    ),
+    "http://localhost:3000"
+  )
+
+  assert.equal(
+    resolvePublicOrigin(
+      new Headers({ host: "127.0.0.1:3000" }),
+      "http://localhost:3000",
+      { trustForwardedHeaders: false }
+    ),
+    "http://127.0.0.1:3000"
+  )
+
+  assert.equal(
+    resolvePublicOrigin(
+      new Headers({ "x-forwarded-host": "evil.com/path@victim" }),
+      "https://hangbong-preprod.vercel.app",
+      { trustForwardedHeaders: true }
+    ),
+    "https://hangbong-preprod.vercel.app"
+  )
+
+  assert.equal(isHttpsOrigin("https://hangbong-preprod.vercel.app"), true)
+  assert.equal(isHttpsOrigin("http://localhost:3000"), false)
+})
+
+test("formatOAuthError formats conflict and standard error reasons", () => {
+  assert.equal(
+    formatOAuthError("conflict"),
+    "This email is already linked to a different Google account."
+  )
+  assert.equal(
+    formatOAuthError("not_configured"),
+    "Google sign-in is not configured for this environment."
+  )
+  assert.equal(
+    formatOAuthError("invalid_state"),
+    "Google sign-in expired. Try again."
+  )
+})
+
+test("completeGoogleOAuthFlow maps API status codes and network errors cleanly", async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "CONFLICT",
+            message: "This email is already linked to a different Google account",
+          },
+        }),
+        { status: 409, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+
+    const conflict = await completeGoogleOAuthFlow({
+      code: "oauth-code",
+      state: "oauth-state",
+      redirectUri: "https://hangbong-preprod.vercel.app/api/auth/google/callback",
+    })
+    assert.deepEqual(conflict, {
+      ok: false,
+      code: "conflict",
+      message: "This email is already linked to a different Google account",
+    })
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({ error: { message: "Google OAuth is not configured" } }),
+        { status: 503, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+
+    const unconfigured = await completeGoogleOAuthFlow({
+      code: "oauth-code",
+      state: "oauth-state",
+      redirectUri: "https://hangbong-preprod.vercel.app/api/auth/google/callback",
+    })
+    assert.deepEqual(unconfigured, {
+      ok: false,
+      code: "not_configured",
+      message: "Google OAuth is not configured",
+    })
+
+    globalThis.fetch = (async () => {
+      throw new Error("ECONNREFUSED")
+    }) as typeof fetch
+
+    const unavailable = await completeGoogleOAuthFlow({
+      code: "oauth-code",
+      state: "oauth-state",
+      redirectUri: "https://hangbong-preprod.vercel.app/api/auth/google/callback",
+    })
+    assert.deepEqual(unavailable, {
+      ok: false,
+      code: "unavailable",
+      message: "HangBong API is unavailable",
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

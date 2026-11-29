@@ -19,6 +19,10 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Switch } from "@workspace/ui/components/ui/switch"
+import {
+  DashboardListSkeleton,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
@@ -29,15 +33,21 @@ export default function CategoriesPage() {
     locale,
     products,
     categories,
+    categoriesStatus,
     toggleCategory,
     reorderCategory,
     addCategory,
+    isActionPending,
   } = useHangBong()
 
   const [search, setSearch] = React.useState("")
   const [addOpen, setAddOpen] = React.useState(false)
   const [newCategoryName, setNewCategoryName] = React.useState("")
   const [newCategoryKm, setNewCategoryKm] = React.useState("")
+  const [creating, setCreating] = React.useState(false)
+  const creatingRef = React.useRef(false)
+  const [reorderingKey, setReorderingKey] = React.useState<string | null>(null)
+  const reorderingRef = React.useRef(false)
 
   const canEditCatalog = hasStorePermission(role, "catalog:edit")
   const isSearching = search.trim().length > 0
@@ -57,13 +67,40 @@ export default function CategoriesPage() {
     )
   }, [sortedCategories, search])
 
-  const handleAddCategory = (event: React.FormEvent) => {
+  const handleAddCategory = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!newCategoryName.trim()) return
-    addCategory(newCategoryName.trim(), newCategoryKm.trim())
-    setNewCategoryName("")
-    setNewCategoryKm("")
-    setAddOpen(false)
+    if (creatingRef.current || !newCategoryName.trim()) return
+    creatingRef.current = true
+    setCreating(true)
+    try {
+      const created = await addCategory(
+        newCategoryName.trim(),
+        newCategoryKm.trim()
+      )
+      if (!created) return
+      setNewCategoryName("")
+      setNewCategoryKm("")
+      setAddOpen(false)
+    } finally {
+      creatingRef.current = false
+      setCreating(false)
+    }
+  }
+
+  const handleReorder = async (
+    categoryId: string,
+    direction: "up" | "down"
+  ) => {
+    if (reorderingRef.current || isActionPending("category:reorder")) return
+    const key = `${categoryId}:${direction}`
+    reorderingRef.current = true
+    setReorderingKey(key)
+    try {
+      await reorderCategory(categoryId, direction)
+    } finally {
+      reorderingRef.current = false
+      setReorderingKey(null)
+    }
   }
 
   return (
@@ -106,7 +143,16 @@ export default function CategoriesPage() {
           />
         </div>
 
-        {filteredCategories.length === 0 ? (
+        {categoriesStatus.loading ? (
+          <DashboardListSkeleton label="Loading categories" rows={5} />
+        ) : categoriesStatus.error && categories.length === 0 ? (
+          <DashboardQueryError
+            title="Could not load categories"
+            message={categoriesStatus.error}
+            onRetry={() => void categoriesStatus.retry()}
+            retrying={categoriesStatus.refreshing}
+          />
+        ) : filteredCategories.length === 0 ? (
           <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
             <EmptyState
               size="section"
@@ -144,8 +190,16 @@ export default function CategoriesPage() {
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} up`}
-                          disabled={isSearching || index === 0}
-                          onClick={() => reorderCategory(category.id, "up")}
+                          loading={{
+                            isLoading: reorderingKey === `${category.id}:up`,
+                          }}
+                          disabled={
+                            isSearching ||
+                            index === 0 ||
+                            reorderingKey !== null ||
+                            isActionPending("category:reorder")
+                          }
+                          onClick={() => void handleReorder(category.id, "up")}
                         >
                           <ArrowUpIcon aria-hidden="true" />
                         </Button>
@@ -153,11 +207,18 @@ export default function CategoriesPage() {
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} down`}
+                          loading={{
+                            isLoading: reorderingKey === `${category.id}:down`,
+                          }}
                           disabled={
                             isSearching ||
-                            index === filteredCategories.length - 1
+                            index === filteredCategories.length - 1 ||
+                            reorderingKey !== null ||
+                            isActionPending("category:reorder")
                           }
-                          onClick={() => reorderCategory(category.id, "down")}
+                          onClick={() =>
+                            void handleReorder(category.id, "down")
+                          }
                         >
                           <ArrowDownIcon aria-hidden="true" />
                         </Button>
@@ -181,8 +242,9 @@ export default function CategoriesPage() {
                     <Switch
                       checked={category.active}
                       disabled={!canEditCatalog}
+                      isLoading={isActionPending(`category:${category.id}`)}
                       aria-label={`Toggle ${category.name} visibility`}
-                      onCheckedChange={() => toggleCategory(category.id)}
+                      onCheckedChange={() => void toggleCategory(category.id)}
                     />
                   </div>
                 </div>
@@ -192,7 +254,13 @@ export default function CategoriesPage() {
         )}
       </div>
 
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+      <Dialog
+        open={addOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && creatingRef.current) return
+          setAddOpen(nextOpen)
+        }}
+      >
         <DialogContent
           variant="structured"
           size="md"
@@ -213,7 +281,7 @@ export default function CategoriesPage() {
           <DialogBody>
             <form
               id="add-category-form"
-              onSubmit={handleAddCategory}
+              onSubmit={(event) => void handleAddCategory(event)}
               className="flex flex-col gap-4"
             >
               <Input
@@ -235,11 +303,18 @@ export default function CategoriesPage() {
             <Button
               type="button"
               mode="secondary"
+              disabled={creating}
               onClick={() => setAddOpen(false)}
             >
               Cancel
             </Button>
-            <Button mode="primary" type="submit" form="add-category-form">
+            <Button
+              mode="primary"
+              type="submit"
+              form="add-category-form"
+              disabled={!newCategoryName.trim()}
+              loading={{ isLoading: creating }}
+            >
               Add category
             </Button>
           </DialogFooter>

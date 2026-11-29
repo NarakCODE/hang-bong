@@ -36,25 +36,32 @@ import {
   SegmentedToggleGroup,
   SegmentedToggleGroupItem,
 } from "@workspace/ui/components/ui/segmented-tabs"
-import { useAdmin } from "@/components/admin/admin-provider"
+import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
+import {
+  DashboardInlineListSkeleton,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useStoreAnalytics } from "@/hooks"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
+import { useImpersonationSession } from "@/lib/impersonation-session"
 import { cn } from "@/lib/utils"
 
 type Timeframe = "today" | "7d" | "30d"
 
 export default function DashboardOverviewPage() {
-  const { impersonation } = useAdmin()
+  const impersonation = useImpersonationSession()
   const {
     activeStore,
     role,
     locale,
     currency,
     orders,
+    ordersStatus,
+    ordersRevision,
     products,
-    completeOnboardingStep,
+    productsStatus,
     dismissOnboarding,
   } = useHangBong()
 
@@ -67,6 +74,12 @@ export default function DashboardOverviewPage() {
     enabled: Boolean(activeStore.id) && canViewAnalytics,
     impersonationSessionId: impersonation?.id,
   })
+  const refreshAnalytics = analyticsQuery.refresh
+
+  React.useEffect(() => {
+    if (ordersRevision === 0) return
+    void refreshAnalytics()
+  }, [ordersRevision, refreshAnalytics])
 
   const pendingOrders = React.useMemo(
     () => orders.filter((o) => o.status === "awaiting_verification"),
@@ -268,13 +281,6 @@ export default function DashboardOverviewPage() {
                             Open setup
                           </Button>
                         )}
-                        <Button
-                          mode="ghost"
-                          size="small"
-                          onClick={() => completeOnboardingStep(step.key)}
-                        >
-                          Mark done
-                        </Button>
                       </div>
                     ) : null}
                   </div>
@@ -296,12 +302,34 @@ export default function DashboardOverviewPage() {
               <span className="text-body-mini-medium text-text-secondary">
                 {timeframe === "today" ? "Today's revenue" : "Period revenue"}
               </span>
-              <span className="text-title-small-medium text-text-primary tabular-nums">
-                {formatMoney(displayRevenueMinor, currency)}
-              </span>
-              <span className="text-body-mini-regular text-green-emphasis tabular-nums">
-                +14.2% vs prior period
-              </span>
+              {analyticsQuery.loading ? (
+                <>
+                  <SkeletonText variant="text-title-small-medium" width="55%" />
+                  <SkeletonText variant="text-body-mini-regular" width="65%" />
+                </>
+              ) : analyticsQuery.error ? (
+                <>
+                  <span className="text-title-small-medium text-text-tertiary tabular-nums">
+                    —
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void analyticsQuery.refresh()}
+                    className="w-fit cursor-pointer text-left text-body-mini-medium text-blue-emphasis hover:underline"
+                  >
+                    Retry analytics
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-title-small-medium text-text-primary tabular-nums">
+                    {formatMoney(displayRevenueMinor, currency)}
+                  </span>
+                  <span className="text-body-mini-regular text-text-tertiary">
+                    {timeframe === "today" ? "Paid today" : "Paid in period"}
+                  </span>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -313,9 +341,17 @@ export default function DashboardOverviewPage() {
               <span className="text-body-mini-medium text-text-secondary">
                 Paid orders
               </span>
-              <span className="text-title-small-medium text-text-primary tabular-nums">
-                {displayPaidCount}
-              </span>
+              {analyticsQuery.loading ? (
+                <SkeletonText variant="text-title-small-medium" width="35%" />
+              ) : analyticsQuery.error ? (
+                <span className="text-title-small-medium text-text-tertiary tabular-nums">
+                  —
+                </span>
+              ) : (
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  {displayPaidCount}
+                </span>
+              )}
               <span className="text-body-mini-regular text-text-tertiary">
                 Confirmed via KHQR
               </span>
@@ -330,16 +366,20 @@ export default function DashboardOverviewPage() {
               <span className="text-body-mini-medium text-text-secondary">
                 Awaiting verification
               </span>
-              <div className="flex items-baseline gap-2">
-                <span className="text-title-small-medium text-text-primary tabular-nums">
-                  {pendingOrders.length}
-                </span>
-                {pendingOrders.length > 0 ? (
-                  <Badge title="Needs review" type="amber" size="small" />
-                ) : (
-                  <Badge title="All clear" type="green" size="small" />
-                )}
-              </div>
+              {ordersStatus.loading ? (
+                <Skeleton width="88px" height="28px" />
+              ) : (
+                <div className="flex items-baseline gap-2">
+                  <span className="text-title-small-medium text-text-primary tabular-nums">
+                    {pendingOrders.length}
+                  </span>
+                  {pendingOrders.length > 0 ? (
+                    <Badge title="Needs review" type="amber" size="small" />
+                  ) : (
+                    <Badge title="All clear" type="green" size="small" />
+                  )}
+                </div>
+              )}
               <span className="text-body-mini-regular text-text-tertiary">
                 Tier-1 KHQR bank slips
               </span>
@@ -354,9 +394,17 @@ export default function DashboardOverviewPage() {
               <span className="text-body-mini-medium text-text-secondary">
                 Checkout conversion
               </span>
-              <span className="text-title-small-medium text-text-primary tabular-nums">
-                {conversionRate}
-              </span>
+              {analyticsQuery.loading ? (
+                <SkeletonText variant="text-title-small-medium" width="42%" />
+              ) : analyticsQuery.error ? (
+                <span className="text-title-small-medium text-text-tertiary tabular-nums">
+                  —
+                </span>
+              ) : (
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  {conversionRate}
+                </span>
+              )}
               <span className="text-body-mini-regular text-text-tertiary">
                 Mini App cart to paid
               </span>
@@ -380,7 +428,19 @@ export default function DashboardOverviewPage() {
               </CardAction>
             </CardHeader>
             <CardContent className="pt-3">
-              {pendingOrders.length === 0 ? (
+              {ordersStatus.loading ? (
+                <DashboardInlineListSkeleton
+                  label="Loading pending orders"
+                  rows={3}
+                />
+              ) : ordersStatus.error && orders.length === 0 ? (
+                <DashboardQueryError
+                  title="Could not load pending slips"
+                  message={ordersStatus.error}
+                  onRetry={() => void ordersStatus.retry()}
+                  retrying={ordersStatus.refreshing}
+                />
+              ) : pendingOrders.length === 0 ? (
                 <EmptyState
                   size="inline"
                   icon={<ReceiptTextIcon aria-hidden="true" />}
@@ -439,7 +499,19 @@ export default function DashboardOverviewPage() {
               </CardAction>
             </CardHeader>
             <CardContent className="pt-3">
-              {lowStockVariants.length === 0 ? (
+              {productsStatus.loading ? (
+                <DashboardInlineListSkeleton
+                  label="Loading low-stock alerts"
+                  rows={3}
+                />
+              ) : productsStatus.error && products.length === 0 ? (
+                <DashboardQueryError
+                  title="Could not load inventory"
+                  message={productsStatus.error}
+                  onRetry={() => void productsStatus.retry()}
+                  retrying={productsStatus.refreshing}
+                />
+              ) : lowStockVariants.length === 0 ? (
                 <EmptyState
                   size="inline"
                   icon={<PackageIcon aria-hidden="true" />}
@@ -531,12 +603,9 @@ export default function DashboardOverviewPage() {
             <Button
               type="button"
               mode="primary"
-              onClick={() => {
-                completeOnboardingStep("khqrDone")
-                setKhqrPreviewOpen(false)
-              }}
+              onClick={() => setKhqrPreviewOpen(false)}
             >
-              Confirm KHQR works
+              Done
             </Button>
           </DialogFooter>
         </DialogContent>

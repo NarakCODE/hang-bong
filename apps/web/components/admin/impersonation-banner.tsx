@@ -5,8 +5,12 @@ import { useRouter } from "next/navigation"
 import { EyeIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
-import { useAdmin } from "@/components/admin/admin-provider"
+import { toast } from "@workspace/ui/components/ui/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
+import {
+  clearImpersonationSession,
+  useImpersonationSession,
+} from "@/lib/impersonation-session"
 
 function formatRemaining(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -18,13 +22,25 @@ function formatRemaining(ms: number): string {
 /** Persistent amber support banner shown while an admin inspects a merchant store in read-only mode. */
 export function ImpersonationBanner() {
   const router = useRouter()
-  const { impersonation, exitImpersonation } = useAdmin()
+  const impersonation = useImpersonationSession()
   const [nowMs, setNowMs] = React.useState(() => Date.now())
+  const [exiting, setExiting] = React.useState(false)
+  const exitingRef = React.useRef(false)
 
   React.useEffect(() => {
     if (!impersonation) return
+    const expiresAtMs = impersonation.expiresAtMs
+    if (Date.now() >= expiresAtMs) {
+      clearImpersonationSession()
+      return
+    }
     const timer = window.setInterval(() => {
-      setNowMs(Date.now())
+      const now = Date.now()
+      setNowMs(now)
+      if (now >= expiresAtMs) {
+        window.clearInterval(timer)
+        clearImpersonationSession()
+      }
     }, 1000)
     return () => window.clearInterval(timer)
   }, [impersonation])
@@ -58,8 +74,13 @@ export function ImpersonationBanner() {
         mode="secondary"
         secondarySurface="page"
         size="micro"
+        loading={{ isLoading: exiting }}
         onClick={() => {
-          exitImpersonation()
+          if (exitingRef.current) return
+          exitingRef.current = true
+          setExiting(true)
+          clearImpersonationSession()
+          toast({ heading: "Exited read-only support mode" })
           router.push("/admin/stores")
         }}
       >

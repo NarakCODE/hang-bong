@@ -2,26 +2,27 @@
 
 import * as React from "react"
 import Image from "next/image"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CheckIcon,
   ExternalLinkIcon,
   MinusIcon,
   PlusIcon,
   ShoppingBagIcon,
+  XIcon,
 } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
@@ -30,6 +31,7 @@ import {
   SegmentedToggleGroupItem,
 } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { Skeleton } from "@workspace/ui/components/ui/skeleton"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import type { OrderRecord } from "@/lib/api/schemas"
@@ -58,8 +60,52 @@ type TelegramWebAppWindow = Window & {
       colorScheme?: "light" | "dark"
       ready?: () => void
       expand?: () => void
+      onEvent?: (eventType: string, callback: () => void) => void
+      offEvent?: (eventType: string, callback: () => void) => void
     }
   }
+}
+
+type TelegramWebAppSnapshot = {
+  initData: string
+  telegramDark: boolean
+}
+
+const SERVER_TELEGRAM_SNAPSHOT: TelegramWebAppSnapshot = {
+  initData: "",
+  telegramDark: false,
+}
+
+let cachedTelegramSnapshot: TelegramWebAppSnapshot = SERVER_TELEGRAM_SNAPSHOT
+
+function readTelegramSnapshot(): TelegramWebAppSnapshot {
+  if (typeof window === "undefined") return SERVER_TELEGRAM_SNAPSHOT
+  const tg = (window as TelegramWebAppWindow).Telegram?.WebApp
+  const initData = tg?.initData ?? ""
+  const telegramDark = tg?.colorScheme === "dark"
+  if (
+    cachedTelegramSnapshot.initData === initData &&
+    cachedTelegramSnapshot.telegramDark === telegramDark
+  ) {
+    return cachedTelegramSnapshot
+  }
+  cachedTelegramSnapshot = { initData, telegramDark }
+  return cachedTelegramSnapshot
+}
+
+function subscribeTelegramWebApp(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {}
+  const tg = (window as TelegramWebAppWindow).Telegram?.WebApp
+  tg?.onEvent?.("themeChanged", callback)
+  window.addEventListener("load", callback, { once: true })
+  return () => {
+    tg?.offEvent?.("themeChanged", callback)
+    window.removeEventListener("load", callback)
+  }
+}
+
+function getServerTelegramSnapshot(): TelegramWebAppSnapshot {
+  return SERVER_TELEGRAM_SNAPSHOT
 }
 
 const ACCENT_CLASSES: Record<AccentPreset, { button: string; pill: string }> = {
@@ -100,8 +146,11 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
   const botHandle = store.botUsername?.replace(/^@/, "") ?? ""
   const startBotUrl = botHandle ? `https://t.me/${botHandle}?start=shop` : null
 
-  const [initData, setInitData] = React.useState("")
-  const [telegramDark, setTelegramDark] = React.useState(false)
+  const { initData, telegramDark } = React.useSyncExternalStore(
+    subscribeTelegramWebApp,
+    readTelegramSnapshot,
+    getServerTelegramSnapshot
+  )
   const [activeCategory, setActiveCategory] = React.useState<string>("all")
   const [search, setSearch] = React.useState("")
   const [cart, setCart] = React.useState<Record<string, number>>({})
@@ -117,21 +166,30 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     "khqr_direct" | "wallet"
   >(store.walletEnabled ? "wallet" : "khqr_direct")
   const [wallet, setWallet] = React.useState<WalletSummary | null>(null)
-  const [toppingUp, setToppingUp] = React.useState(false)
+  const [walletLoading, setWalletLoading] = React.useState(false)
+  const [walletError, setWalletError] = React.useState<string | null>(null)
+  const [toppingUpAmount, setToppingUpAmount] = React.useState<number | null>(
+    null
+  )
   const [phone, setPhone] = React.useState("")
   const [address, setAddress] = React.useState("")
   const [note, setNote] = React.useState("")
   const [submitting, setSubmitting] = React.useState(false)
   const [activeOrder, setActiveOrder] = React.useState<OrderRecord | null>(null)
-  const [checkingOrder, setCheckingOrder] = React.useState(false)
+  const [orderAction, setOrderAction] = React.useState<"check" | "cancel" | null>(
+    null
+  )
+
+  const walletReqIdRef = React.useRef(0)
+  const toppingUpRef = React.useRef(false)
+  const submittingRef = React.useRef(false)
+  const orderActionRef = React.useRef(false)
 
   React.useEffect(() => {
     const tg = (window as TelegramWebAppWindow).Telegram?.WebApp
     if (!tg) return
     tg.ready?.()
     tg.expand?.()
-    if (tg.initData) setInitData(tg.initData)
-    if (tg.colorScheme === "dark") setTelegramDark(true)
   }, [])
 
   const variantLookup = React.useMemo(() => {
@@ -208,87 +266,132 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     })
   }
 
+  const fetchWallet = React.useCallback(async () => {
+    if (!initData || !store.walletEnabled) return
+    const reqId = ++walletReqIdRef.current
+    await Promise.resolve()
+    if (reqId !== walletReqIdRef.current) return
+    setWalletLoading(true)
+    setWalletError(null)
+    try {
+      const res = await getStorefrontWallet(store.slug, initData)
+      if (reqId !== walletReqIdRef.current) return
+      if (res.ok) {
+        setWallet(res.data)
+      } else {
+        setWalletError(res.message)
+      }
+    } finally {
+      if (reqId === walletReqIdRef.current) {
+        setWalletLoading(false)
+      }
+    }
+  }, [initData, store.slug, store.walletEnabled])
+
   React.useEffect(() => {
     if (!checkoutOpen || !initData || !store.walletEnabled) return
-    void getStorefrontWallet(store.slug, initData).then((res) => {
-      if (res.ok) setWallet(res.data)
-    })
-  }, [checkoutOpen, initData, store.slug, store.walletEnabled])
+    void fetchWallet()
+    return () => {
+      walletReqIdRef.current += 1
+    }
+  }, [checkoutOpen, fetchWallet, initData, store.walletEnabled])
 
   const handleStaticTopup = async (amountMinor: number) => {
-    if (!initData || toppingUp) return
-    setToppingUp(true)
-    const res = await staticTopupStorefrontWallet(
-      store.slug,
-      initData,
-      amountMinor
-    )
-    setToppingUp(false)
-    if (!res.ok) {
-      toast.warning({ heading: res.message })
-      return
+    if (!initData || toppingUpRef.current) return
+    toppingUpRef.current = true
+    setToppingUpAmount(amountMinor)
+    try {
+      const res = await staticTopupStorefrontWallet(
+        store.slug,
+        initData,
+        amountMinor
+      )
+      if (!res.ok) {
+        toast.warning({ heading: res.message })
+        return
+      }
+      setWallet(res.data.wallet)
+      setWalletError(null)
+      toast.success({ heading: `Added ${res.data.amountLabel} to wallet` })
+    } finally {
+      toppingUpRef.current = false
+      setToppingUpAmount(null)
     }
-    setWallet(res.data.wallet)
-    toast.success({ heading: `Added ${res.data.amountLabel} to wallet` })
   }
 
   const handleCheckoutSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (submitting || cartSummary.count === 0) return
+    if (submittingRef.current || toppingUpRef.current || cartSummary.count === 0)
+      return
     const items = Object.entries(cart)
       .filter(([, qty]) => qty > 0)
       .map(([variantId, qty]) => ({ variantId, qty }))
+    submittingRef.current = true
     setSubmitting(true)
-    const result = await createStorefrontOrder(store.slug, initData, {
-      items,
-      paymentMethod,
-      phone: phone.trim() || undefined,
-      address: address.trim() || undefined,
-      note: note.trim() || undefined,
-    })
-    setSubmitting(false)
-    if (!result.ok) {
-      toast.warning({ heading: result.message })
-      return
+    try {
+      const result = await createStorefrontOrder(store.slug, initData, {
+        items,
+        paymentMethod,
+        phone: phone.trim() || undefined,
+        address: address.trim() || undefined,
+        note: note.trim() || undefined,
+      })
+      if (!result.ok) {
+        toast.warning({ heading: result.message })
+        return
+      }
+      setActiveOrder(result.data)
+      setCart({})
+      setCheckoutOpen(false)
+      toast.success({ heading: `Order ${result.data.orderNumber} created` })
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
     }
-    setActiveOrder(result.data)
-    setCart({})
-    setCheckoutOpen(false)
-    toast.success({ heading: `Order ${result.data.orderNumber} created` })
   }
 
   const handleCheckPayment = async () => {
-    if (!activeOrder || checkingOrder) return
-    setCheckingOrder(true)
-    const result = await checkStorefrontOrderPayment(
-      store.slug,
-      initData,
-      activeOrder.id
-    )
-    setCheckingOrder(false)
-    if (!result.ok) {
-      toast.warning({ heading: result.message })
-      return
+    if (!activeOrder || orderActionRef.current) return
+    orderActionRef.current = true
+    setOrderAction("check")
+    try {
+      const result = await checkStorefrontOrderPayment(
+        store.slug,
+        initData,
+        activeOrder.id
+      )
+      if (!result.ok) {
+        toast.warning({ heading: result.message })
+        return
+      }
+      setActiveOrder(result.data)
+      toast.success({ heading: `Status: ${result.data.status}` })
+    } finally {
+      orderActionRef.current = false
+      setOrderAction(null)
     }
-    setActiveOrder(result.data)
-    toast.success({ heading: `Status: ${result.data.status}` })
   }
 
   const handleCancelOrder = async () => {
-    if (!activeOrder || checkingOrder) return
-    setCheckingOrder(true)
-    const result = await cancelStorefrontOrder(
-      store.slug,
-      initData,
-      activeOrder.id
-    )
-    setCheckingOrder(false)
-    if (!result.ok) {
-      toast.warning({ heading: result.message })
-      return
+    if (!activeOrder || orderActionRef.current) return
+    orderActionRef.current = true
+    setOrderAction("cancel")
+    try {
+      const result = await cancelStorefrontOrder(
+        store.slug,
+        initData,
+        activeOrder.id
+      )
+      if (!result.ok) {
+        toast.warning({ heading: result.message })
+        return
+      }
+      setActiveOrder(null)
+      toast.warning({ heading: `Order ${result.data.orderNumber} cancelled` })
+    } finally {
+      orderActionRef.current = false
+      setOrderAction(null)
     }
-    setActiveOrder(null)
-    toast.warning({ heading: `Order ${result.data.orderNumber} cancelled` })
   }
 
   return (
@@ -308,13 +411,13 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         {/* Store header */}
         <header className="flex flex-col gap-3 border-b border-border-gray bg-bg-primary px-4 py-4">
           <div className="flex items-center gap-3">
-            <Image
+            <LightboxImage
               src={logoUrl}
               alt={ui.displayName || store.name}
               width={44}
               height={44}
-              unoptimized
-              className="size-11 rounded-full border border-border-gray bg-bg-secondary object-cover"
+              buttonClassName="size-11 shrink-0 rounded-full border border-border-gray bg-bg-secondary"
+              className="size-full object-cover"
             />
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-title-mini-medium text-text-primary">
@@ -350,7 +453,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                 type="button"
                 onClick={() => setActiveCategory("all")}
                 className={cn(
-                  "shrink-0 cursor-pointer rounded-full px-3 py-1 text-body-mini-medium transition-none",
+                  "shrink-0 cursor-pointer rounded-full px-3 py-1 text-body-mini-medium transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none",
                   activeCategory === "all"
                     ? accent.pill
                     : "bg-bg-secondary text-text-secondary"
@@ -364,7 +467,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                   type="button"
                   onClick={() => setActiveCategory(category.id)}
                   className={cn(
-                    "shrink-0 cursor-pointer rounded-full px-3 py-1 text-body-mini-medium transition-none",
+                    "shrink-0 cursor-pointer rounded-full px-3 py-1 text-body-mini-medium transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none",
                     activeCategory === category.id
                       ? accent.pill
                       : "bg-bg-secondary text-text-secondary"
@@ -379,7 +482,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
 
         {/* Active order KHQR payment panel */}
         {activeOrder ? (
-          <section className="mx-4 mt-4 flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-4">
+          <section className="mx-4 mt-4 flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-4 starting:opacity-0 starting:translate-y-1 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-body-small-medium text-text-primary">
                 {activeOrder.orderNumber}
@@ -398,24 +501,30 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
             <p className="text-body-small-regular text-text-secondary tabular-nums">
               Total: {activeOrder.totalLabel}
             </p>
-            {activeOrder.khqrImageUrl ? (
-              <div className="flex justify-center rounded-lg border border-border-gray bg-text-white p-3 text-text-black">
-                <Image
-                  src={activeOrder.khqrImageUrl}
-                  alt="KHQR payment code"
-                  width={220}
-                  height={220}
-                  unoptimized
-                  className="size-52 object-contain"
-                />
-              </div>
-            ) : null}
+            {(() => {
+              const safeKhqrUrl = toSafeMediaUrl(activeOrder.khqrImageUrl)
+              if (!safeKhqrUrl) return null
+              return (
+                <div className="flex justify-center rounded-lg border border-border-gray bg-text-white p-3 text-text-black">
+                  <LightboxImage
+                    src={safeKhqrUrl}
+                    alt="KHQR payment code"
+                    width={220}
+                    height={220}
+                    surface="light"
+                    buttonClassName="size-52 rounded-md"
+                    className="size-full object-contain"
+                  />
+                </div>
+              )
+            })()}
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 mode="primary"
                 size="small"
-                loading={{ isLoading: checkingOrder }}
+                disabled={orderAction === "cancel"}
+                loading={{ isLoading: orderAction === "check" }}
                 onClick={() => void handleCheckPayment()}
                 className="flex-1"
               >
@@ -427,7 +536,8 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                   type="button"
                   mode="ghost"
                   size="small"
-                  disabled={checkingOrder}
+                  disabled={orderAction === "check"}
+                  loading={{ isLoading: orderAction === "cancel" }}
                   onClick={() => void handleCancelOrder()}
                 >
                   Cancel
@@ -477,18 +587,22 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                       }}
                       className="flex cursor-pointer flex-col gap-1.5 text-left"
                     >
-                      {product.imageUrl ? (
-                        <div className="aspect-square w-full overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
-                          <Image
-                            src={product.imageUrl}
-                            alt={product.name}
-                            width={240}
-                            height={240}
-                            unoptimized
-                            className="size-full object-cover"
-                          />
-                        </div>
-                      ) : null}
+                      {(() => {
+                        const safeProductImage = toSafeMediaUrl(product.imageUrl)
+                        if (!safeProductImage) return null
+                        return (
+                          <div className="aspect-square w-full overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
+                            <Image
+                              src={safeProductImage}
+                              alt={product.name}
+                              width={240}
+                              height={240}
+                              unoptimized
+                              className="size-full object-cover"
+                            />
+                          </div>
+                        )
+                      })()}
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-body-small-medium text-text-primary">
                           {product.name}
@@ -519,7 +633,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                             )
                           }
                           className={cn(
-                            "flex h-7 cursor-pointer items-center gap-1 px-2.5 text-body-mini-medium transition-opacity duration-150 ease-out hover:opacity-90",
+                            "flex h-7 cursor-pointer items-center gap-1 px-2.5 text-body-mini-medium transition-[transform,opacity] duration-150 ease-out hover:opacity-90 active:scale-[0.97] motion-reduce:transition-none",
                             accent.button,
                             radius.button
                           )}
@@ -539,7 +653,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                                 defaultVariant.availableQty
                               )
                             }
-                            className="flex size-7 cursor-pointer items-center justify-center rounded-md bg-bg-secondary text-text-primary"
+                            className="flex size-7 cursor-pointer items-center justify-center rounded-md bg-bg-secondary text-text-primary transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none"
                           >
                             <MinusIcon aria-hidden="true" className="size-3.5" />
                           </button>
@@ -557,7 +671,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                               )
                             }
                             className={cn(
-                              "flex size-7 cursor-pointer items-center justify-center rounded-md",
+                              "flex size-7 cursor-pointer items-center justify-center rounded-md transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none",
                               accent.button
                             )}
                           >
@@ -575,7 +689,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
 
         {/* Sticky cart footer */}
         {cartSummary.count > 0 ? (
-          <div className="fixed inset-x-0 bottom-0 border-t border-border-gray bg-bg-primary p-3">
+          <div className="fixed inset-x-0 bottom-0 border-t border-border-gray bg-bg-primary p-3 starting:opacity-0 starting:translate-y-2 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none">
             <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-3">
               <div className="flex flex-col">
                 <span className="text-body-mini-regular text-text-secondary tabular-nums">
@@ -598,7 +712,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         ) : null}
       </div>
 
-      {/* Product Details Dialog */}
+      {/* Product Details Drawer */}
       {(() => {
         const detailProduct = detailProductId
           ? products.find((item) => item.id === detailProductId) ?? null
@@ -616,7 +730,9 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                 [
                   detailProduct.imageUrl,
                   ...(detailProduct.galleryUrls ?? []),
-                ].filter((u): u is string => Boolean(u))
+                ]
+                  .map((u) => toSafeMediaUrl(u))
+                  .filter((u): u is string => Boolean(u))
               ),
             ]
           : []
@@ -624,7 +740,8 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
           detailPhotos[detailImageIdx] ?? detailPhotos[0] ?? null
 
         return (
-          <Dialog
+          <Drawer
+            direction="bottom"
             open={Boolean(detailProduct)}
             onOpenChange={(open) => {
               if (!open) {
@@ -634,29 +751,49 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
               }
             }}
           >
-            <DialogContent className="sm:max-w-md">
+            <DrawerContent className="mx-auto w-full max-w-lg">
               {detailProduct && activeVariant ? (
                 <>
-                  <DialogHeader>
-                    <DialogTitle>{detailProduct.name}</DialogTitle>
-                    {detailProduct.nameKm &&
-                    detailProduct.nameKm !== detailProduct.name ? (
-                      <DialogDescription className="leading-relaxed">
-                        {detailProduct.nameKm}
-                      </DialogDescription>
-                    ) : null}
-                    <DialogCloseButton />
-                  </DialogHeader>
-                  <DialogBody className="flex flex-col gap-4">
+                  <DrawerHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b border-border-gray px-5 pt-2 pb-4 text-left">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <DrawerTitle className="text-title-mini-medium">
+                        {detailProduct.name}
+                      </DrawerTitle>
+                      {detailProduct.nameKm &&
+                      detailProduct.nameKm !== detailProduct.name ? (
+                        <DrawerDescription className="leading-relaxed">
+                          {detailProduct.nameKm}
+                        </DrawerDescription>
+                      ) : null}
+                    </div>
+                    <DrawerClose asChild>
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="icon-sm"
+                        aria-label="Close product details"
+                        className="shrink-0"
+                      >
+                        <XIcon aria-hidden="true" className="size-4" />
+                      </Button>
+                    </DrawerClose>
+                  </DrawerHeader>
+                  <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
                     {activePhoto ? (
                       <div className="flex flex-col gap-2">
                         <div className="aspect-square w-full overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
-                          <Image
+                          <LightboxImage
                             src={activePhoto}
                             alt={detailProduct.name}
                             width={400}
                             height={400}
-                            unoptimized
+                            gallery={detailPhotos.map((url, idx) => ({
+                              src: url,
+                              alt: `${detailProduct.name} ${idx + 1}`,
+                            }))}
+                            initialIndex={detailImageIdx}
+                            overDrawer
+                            buttonClassName="size-full"
                             className="size-full object-cover"
                           />
                         </div>
@@ -709,7 +846,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                                 type="button"
                                 onClick={() => setDetailVariantId(variant.id)}
                                 className={cn(
-                                  "cursor-pointer rounded-lg border px-3 py-1.5 text-body-mini-medium transition-none",
+                                  "cursor-pointer rounded-lg border px-3 py-1.5 text-body-mini-medium transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none",
                                   selected
                                     ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                                     : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover"
@@ -738,8 +875,8 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                         size="small"
                       />
                     </div>
-                  </DialogBody>
-                  <DialogFooter>
+                  </div>
+                  <DrawerFooter className="mt-0 shrink-0 flex-row items-center justify-end gap-2 border-t border-border-gray px-5 py-4">
                     {detailOut ? (
                       <Button
                         type="button"
@@ -812,27 +949,52 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                         </Button>
                       </div>
                     )}
-                  </DialogFooter>
+                  </DrawerFooter>
                 </>
               ) : null}
-            </DialogContent>
-          </Dialog>
+            </DrawerContent>
+          </Drawer>
         )
       })()}
 
-      {/* Checkout Dialog */}
-      <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Confirm order</DialogTitle>
-            <DialogDescription>
-              {cartSummary.count} {cartSummary.count === 1 ? "item" : "items"} ·{" "}
-              {formatMoney(cartSummary.totalMinor, store.currency)}
-            </DialogDescription>
-            <DialogCloseButton />
-          </DialogHeader>
-          <form onSubmit={(event) => void handleCheckoutSubmit(event)}>
-            <DialogBody className="flex flex-col gap-4">
+      {/* Checkout Drawer */}
+      <Drawer
+        direction="bottom"
+        dismissible={!submitting}
+        open={checkoutOpen}
+        onOpenChange={(next) => {
+          if (!submitting) setCheckoutOpen(next)
+        }}
+      >
+        <DrawerContent className="mx-auto w-full max-w-lg">
+          <DrawerHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b border-border-gray px-5 pt-2 pb-4 text-left">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <DrawerTitle className="text-title-mini-medium">
+                Confirm order
+              </DrawerTitle>
+              <DrawerDescription>
+                {cartSummary.count} {cartSummary.count === 1 ? "item" : "items"} ·{" "}
+                {formatMoney(cartSummary.totalMinor, store.currency)}
+              </DrawerDescription>
+            </div>
+            <DrawerClose asChild>
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-sm"
+                disabled={submitting}
+                aria-label="Close checkout"
+                className="shrink-0"
+              >
+                <XIcon aria-hidden="true" className="size-4" />
+              </Button>
+            </DrawerClose>
+          </DrawerHeader>
+          <form
+            onSubmit={(event) => void handleCheckoutSubmit(event)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
               {!initData ? (
                 <div className="flex flex-col gap-2 rounded-lg bg-amber-muted-fill p-3 text-amber-emphasis">
                   <span className="text-body-small-medium">
@@ -877,9 +1039,28 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                   </SegmentedToggleGroup>
                   {paymentMethod === "wallet" && initData ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3 py-2">
-                      <span className="text-body-mini-medium text-text-primary tabular-nums">
-                        Balance: {wallet?.balanceLabel ?? formatMoney(0, store.currency)}
-                      </span>
+                      {walletLoading ? (
+                        <Skeleton width="120px" height="16px" />
+                      ) : walletError ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-body-mini-regular text-red-emphasis">
+                            {walletError}
+                          </span>
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="micro"
+                            onClick={() => void fetchWallet()}
+                          >
+                            Retry
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-body-mini-medium text-text-primary tabular-nums">
+                          Balance:{" "}
+                          {wallet?.balanceLabel ?? formatMoney(0, store.currency)}
+                        </span>
+                      )}
                       <div className="flex items-center gap-1.5">
                         {(store.currency === "KHR"
                           ? [40_000, 200_000]
@@ -890,7 +1071,12 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                             type="button"
                             mode="secondary"
                             size="micro"
-                            disabled={toppingUp}
+                            disabled={
+                              walletLoading ||
+                              (toppingUpAmount !== null &&
+                                toppingUpAmount !== amt)
+                            }
+                            loading={{ isLoading: toppingUpAmount === amt }}
                             onClick={() => void handleStaticTopup(amt)}
                           >
                             +{formatMoney(amt, store.currency)}
@@ -944,12 +1130,13 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                 <span>Total</span>
                 <span>{formatMoney(cartSummary.totalMinor, store.currency)}</span>
               </div>
-            </DialogBody>
-            <DialogFooter>
+            </div>
+            <DrawerFooter className="mt-0 shrink-0 flex-row items-center justify-end gap-2 border-t border-border-gray px-5 py-4">
               <Button
                 type="button"
                 mode="ghost"
                 size="small"
+                disabled={submitting}
                 onClick={() => setCheckoutOpen(false)}
               >
                 Cancel
@@ -958,16 +1145,16 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                 type="submit"
                 mode="primary"
                 size="small"
-                disabled={!initData}
+                disabled={!initData || toppingUpAmount !== null}
                 loading={{ isLoading: submitting }}
                 iconStart={<CheckIcon aria-hidden="true" />}
               >
                 Place order
               </Button>
-            </DialogFooter>
+            </DrawerFooter>
           </form>
-        </DialogContent>
-      </Dialog>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }

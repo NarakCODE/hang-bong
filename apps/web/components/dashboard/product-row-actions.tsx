@@ -46,6 +46,8 @@ export function ProductRowActions({
   onPostToChannel,
 }: ProductRowActionsProps) {
   const [postingChannel, setPostingChannel] = React.useState(false)
+  const postingChannelRef = React.useRef(false)
+  const isRowPending = postingChannel || isTogglingPublish
 
   const hasBotLink = Boolean(botUsername?.trim())
   const canPostChannel =
@@ -67,9 +69,13 @@ export function ProductRowActions({
   }
 
   const handlePostChannel = () => {
-    if (postingChannel) return
+    if (postingChannelRef.current) return
+    postingChannelRef.current = true
     setPostingChannel(true)
-    void onPostToChannel(product.id).finally(() => setPostingChannel(false))
+    void onPostToChannel(product.id).finally(() => {
+      postingChannelRef.current = false
+      setPostingChannel(false)
+    })
   }
 
   return (
@@ -79,8 +85,9 @@ export function ProductRowActions({
           type="button"
           mode="ghost"
           size="icon-sm"
+          loading={{ isLoading: isRowPending }}
           aria-label={`Actions for ${product.name}`}
-          className="text-text-secondary transition-[background-color,color,transform] duration-150 ease-out hover:text-text-primary active:scale-[0.97] data-[state=open]:bg-control-selected data-[state=open]:text-text-primary motion-reduce:transition-none motion-reduce:active:scale-100"
+          className="text-text-secondary transition-[background-color,color] duration-150 ease-out hover:text-text-primary data-[state=open]:bg-control-selected data-[state=open]:text-text-primary motion-reduce:transition-none"
         >
           <EllipsisIcon aria-hidden="true" className="size-4" />
         </Button>

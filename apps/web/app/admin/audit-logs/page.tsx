@@ -4,12 +4,14 @@ import * as React from "react"
 import { ChevronDownIcon, ScrollTextIcon } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import {
   SegmentedToggleGroup,
   SegmentedToggleGroupItem,
 } from "@workspace/ui/components/ui/segmented-tabs"
+import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { useAdmin } from "@/components/admin/admin-provider"
 import type { PlatformAuditLogRecord } from "@/lib/admin-types"
 import { cn } from "@/lib/utils"
@@ -31,7 +33,7 @@ const ACTION_BADGE_MAP: Record<
 }
 
 export default function AdminAuditLogsPage() {
-  const { auditLogs } = useAdmin()
+  const { auditLogs, auditLogsStatus } = useAdmin()
   const [query, setQuery] = React.useState("")
   const [actionFilter, setActionFilter] = React.useState<ActionFilter>("all")
   const [expandedId, setExpandedId] = React.useState<string | null>(
@@ -102,7 +104,41 @@ export default function AdminAuditLogsPage() {
         />
       </div>
 
-      {filtered.length === 0 ? (
+      {auditLogsStatus.loading ? (
+        <SkeletonGroup
+          label="Loading audit logs"
+          className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary"
+        >
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div
+              key={index}
+              className="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div className="flex flex-col gap-1.5">
+                <Skeleton width="220px" height="16px" />
+                <Skeleton width="260px" height="12px" />
+              </div>
+              <Skeleton width="16px" height="16px" />
+            </div>
+          ))}
+        </SkeletonGroup>
+      ) : auditLogsStatus.error && auditLogs.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
+          <span className="text-body-small-regular text-red-emphasis">
+            {auditLogsStatus.error}
+          </span>
+          <Button
+            type="button"
+            mode="secondary"
+            secondarySurface="page"
+            size="small"
+            loading={{ isLoading: auditLogsStatus.refreshing }}
+            onClick={() => void auditLogsStatus.retry()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : filtered.length === 0 ? (
         <EmptyState
           size="page"
           icon={<ScrollTextIcon aria-hidden="true" />}
@@ -110,72 +146,106 @@ export default function AdminAuditLogsPage() {
           description="Try another filter or search query."
         />
       ) : (
-        <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
-          {filtered.map((entry) => {
-            const isExpanded = expandedId === entry.id
-            const badge = ACTION_BADGE_MAP[entry.action]
-            return (
-              <div key={entry.id} className="flex flex-col">
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  onClick={() =>
-                    setExpandedId((prev) =>
-                      prev === entry.id ? null : entry.id
-                    )
-                  }
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        title={badge.label}
-                        type={badge.type}
-                        size="small"
-                      />
-                      <span className="truncate text-body-small-medium text-text-primary">
-                        {entry.storeName}
-                      </span>
-                      <span className="hidden font-mono text-body-mini-regular text-text-tertiary sm:inline">
-                        {entry.requestId}
+        <div className="flex flex-col gap-4">
+          <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+            {filtered.map((entry) => {
+              const isExpanded = expandedId === entry.id
+              const badge = ACTION_BADGE_MAP[entry.action]
+              return (
+                <div key={entry.id} className="flex flex-col">
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpandedId((prev) =>
+                        prev === entry.id ? null : entry.id
+                      )
+                    }
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          title={badge.label}
+                          type={badge.type}
+                          size="small"
+                        />
+                        <span className="truncate text-body-small-medium text-text-primary">
+                          {entry.storeName}
+                        </span>
+                        <span className="hidden font-mono text-body-mini-regular text-text-tertiary sm:inline">
+                          {entry.requestId}
+                        </span>
+                      </div>
+                      <span className="truncate text-body-mini-regular text-text-secondary">
+                        {entry.actorEmail} ({entry.actorRole}) · {entry.createdAt}
                       </span>
                     </div>
-                    <span className="truncate text-body-mini-regular text-text-secondary">
-                      {entry.actorEmail} ({entry.actorRole}) · {entry.createdAt}
-                    </span>
-                  </div>
 
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className={cn(
-                      "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
-                      isExpanded && "rotate-180"
-                    )}
-                  />
-                </button>
-
-                {isExpanded ? (
-                  <div className="px-4 pb-4 starting:opacity-0 starting:blur-[2px] transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none">
-                    <pre className="overflow-x-auto rounded-lg bg-bg-secondary p-3 font-mono text-body-mini-regular text-text-primary">
-                      {JSON.stringify(
-                        {
-                          id: entry.id,
-                          requestId: entry.requestId,
-                          actor: entry.actorEmail,
-                          role: entry.actorRole,
-                          storeId: entry.storeId,
-                          action: entry.action,
-                          metadata: entry.metadata,
-                        },
-                        null,
-                        2
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn(
+                        "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
+                        isExpanded && "rotate-180"
                       )}
-                    </pre>
-                  </div>
-                ) : null}
-              </div>
-            )
-          })}
+                    />
+                  </button>
+
+                  {isExpanded ? (
+                    <div className="px-4 pb-4 starting:opacity-0 starting:blur-[2px] transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none">
+                      <pre className="overflow-x-auto rounded-lg bg-bg-secondary p-3 font-mono text-body-mini-regular text-text-primary">
+                        {JSON.stringify(
+                          {
+                            id: entry.id,
+                            requestId: entry.requestId,
+                            actor: entry.actorEmail,
+                            role: entry.actorRole,
+                            storeId: entry.storeId,
+                            action: entry.action,
+                            metadata: entry.metadata,
+                          },
+                          null,
+                          2
+                        )}
+                      </pre>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+
+          {auditLogsStatus.error ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-2.5">
+              <span className="text-body-mini-regular text-red-emphasis">
+                {auditLogsStatus.error}
+              </span>
+              <Button
+                type="button"
+                mode="secondary"
+                secondarySurface="page"
+                size="micro"
+                loading={{ isLoading: auditLogsStatus.refreshing }}
+                onClick={() => void auditLogsStatus.retry()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : null}
+
+          {auditLogsStatus.hasMore ? (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                loading={{ isLoading: auditLogsStatus.loadingMore }}
+                onClick={() => void auditLogsStatus.loadMore()}
+              >
+                Load more events
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

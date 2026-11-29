@@ -23,12 +23,22 @@ export function proxy(request: NextRequest) {
   const signedIn = Boolean(claims)
   const merchant =
     pathname === "/dashboard" || pathname.startsWith("/dashboard/")
+  const onboarding =
+    pathname === "/onboarding" || pathname.startsWith("/onboarding/")
   const admin = pathname === "/admin" || pathname.startsWith("/admin/")
-  const login = pathname === "/login"
+  const authEntry = pathname === "/login" || pathname === "/signup"
 
   if ((merchant || admin) && !signedIn) {
     const url = request.nextUrl.clone()
     url.pathname = "/login"
+    url.search = ""
+    url.searchParams.set("next", pathname)
+    return NextResponse.redirect(url)
+  }
+
+  if (onboarding && !signedIn) {
+    const url = request.nextUrl.clone()
+    url.pathname = "/signup"
     url.search = ""
     url.searchParams.set("next", pathname)
     return NextResponse.redirect(url)
@@ -47,7 +57,7 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  if (login && claims) {
+  if (authEntry && claims) {
     const url = request.nextUrl.clone()
     const next = safeNextPath(request.nextUrl.searchParams.get("next"))
     url.pathname = next ?? landingPath(claims.platformRole, claims.amr)

@@ -1,3 +1,4 @@
+import { cache } from "react"
 import type { Metadata } from "next"
 import Script from "next/script"
 import { StoreIcon } from "lucide-react"
@@ -6,13 +7,15 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { MiniAppStorefront } from "@/components/storefront/mini-app-storefront"
 import { loadPublicStorefront } from "@/lib/api/storefront"
 
+const getCachedStorefront = cache((slug: string) => loadPublicStorefront(slug))
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ slug: string }>
 }): Promise<Metadata> {
   const { slug } = await params
-  const loaded = await loadPublicStorefront(slug)
+  const loaded = await getCachedStorefront(slug)
   if (!loaded.ok) {
     return { title: "Storefront" }
   }
@@ -30,7 +33,7 @@ export default async function StorefrontPage({
   params: Promise<{ slug: string }>
 }) {
   const { slug } = await params
-  const loaded = await loadPublicStorefront(slug)
+  const loaded = await getCachedStorefront(slug)
 
   if (!loaded.ok) {
     return (

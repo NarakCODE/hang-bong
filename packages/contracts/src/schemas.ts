@@ -1,7 +1,10 @@
 import { z } from "zod"
 
 import { botUiConfigSchema } from "./bot-ui.js"
+import { CURRENCIES } from "./money.js"
+import { cursorQuerySchema, pageMetaSchema } from "./pagination.js"
 import { paymentConfigSchema } from "./payment-config.js"
+import { STORE_ROLES } from "./rbac.js"
 import { uiConfigSchema } from "./ui-config.js"
 
 export const slugSchema = z
@@ -32,9 +35,6 @@ export const resetPasswordBodySchema = z.object({
   password: z.string().min(10).max(200),
 })
 
-export type ForgotPasswordBody = z.infer<typeof forgotPasswordBodySchema>
-export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>
-
 export const mfaVerifyBodySchema = z.object({
   challengeToken: z.string().min(20).max(4000),
   code: z.string().regex(/^\d{6}$/),
@@ -63,7 +63,7 @@ export const createStoreBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
   slug: slugSchema,
   location: z.string().trim().max(120).optional(),
-  currency: z.enum(["USD", "KHR"]),
+  currency: z.enum(CURRENCIES),
 })
 
 export const telegramChannelIdSchema = z
@@ -78,7 +78,7 @@ export const patchStoreBodySchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   slug: slugSchema.optional(),
   location: z.string().trim().max(120).nullable().optional(),
-  currency: z.enum(["USD", "KHR"]).optional(),
+  currency: z.enum(CURRENCIES).optional(),
   supportHandle: z.string().trim().max(64).nullable().optional(),
   telegramChannelId: telegramChannelIdSchema.nullable().optional(),
 })
@@ -193,11 +193,17 @@ export const verifyPaymentBodySchema = z.object({
   reason: z.string().trim().max(300).optional(),
 })
 
-export const customerCheckPaymentBodySchema = z.object({}).strict()
-
 export const slipBodySchema = z.object({
   imageBase64: z.string().min(32).max(8_000_000),
-  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  contentType: z.enum([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+    "image/heic",
+    "image/heif",
+  ]),
 })
 
 export const fulfillBodySchema = z.object({
@@ -210,19 +216,11 @@ export const topupBodySchema = z.object({
 
 export const invitationBodySchema = z.object({
   email: z.email().max(254),
-  role: z.enum([
-    "owner",
-    "manager",
-    "cashier",
-    "fulfillment",
-    "catalog_editor",
-  ]),
+  role: z.enum(STORE_ROLES),
 })
 
 export const memberPatchSchema = z.object({
-  role: z
-    .enum(["owner", "manager", "cashier", "fulfillment", "catalog_editor"])
-    .optional(),
+  role: z.enum(STORE_ROLES).optional(),
   receiveOrderAlerts: z.boolean().optional(),
 })
 
@@ -238,16 +236,46 @@ export const entitlementPatchSchema = z.object({
   overrides: z.record(z.string(), z.unknown()).optional(),
 })
 
-export const adminStoreQuerySchema = z.object({
-  cursor: z.string().min(1).max(256).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  q: z.string().trim().max(80).optional(),
+export const adminStoreQuerySchema = cursorQuerySchema.extend({
   status: z.enum(["draft", "active", "suspended"]).optional(),
 })
 
-export const orderListQuerySchema = z.object({
+export const productStatusFilterSchema = z.enum(["all", "published", "draft"])
+
+export type ProductStatusFilter = z.infer<typeof productStatusFilterSchema>
+
+export const productListQuerySchema = cursorQuerySchema.extend({
+  status: productStatusFilterSchema.optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+})
+
+export type ProductListQuery = z.infer<typeof productListQuerySchema>
+
+export const productStatusCountsSchema = z.object({
+  all: z.number().int().min(0),
+  published: z.number().int().min(0),
+  draft: z.number().int().min(0),
+})
+
+export type ProductStatusCounts = z.infer<typeof productStatusCountsSchema>
+
+export const productListMetaSchema = pageMetaSchema.extend({
+  counts: productStatusCountsSchema.optional(),
+})
+
+export type ProductListMeta = z.infer<typeof productListMetaSchema>
+
+export const stockAdjustmentListQuerySchema = z.object({
   cursor: z.string().min(1).max(256).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+export type StockAdjustmentListQuery = z.infer<
+  typeof stockAdjustmentListQuerySchema
+>
+
+export const orderListQuerySchema = cursorQuerySchema.omit({ q: true }).extend({
   status: z
     .enum([
       "pending_payment",

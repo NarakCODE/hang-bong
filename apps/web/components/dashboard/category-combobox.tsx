@@ -56,6 +56,7 @@ export function CategoryCombobox({
 
   const triggerRef = React.useRef<HTMLButtonElement | null>(null)
   const createInputRef = React.useRef<HTMLInputElement | null>(null)
+  const creatingRef = React.useRef(false)
 
   const mergedCategories = React.useMemo(() => {
     const map = new Map<string, CategoryRecord>()
@@ -120,7 +121,7 @@ export function CategoryCombobox({
   }
 
   const performCreate = async (name: string, nameKm = "") => {
-    if (!onCreateCategory || creating) return
+    if (!onCreateCategory || creatingRef.current) return
     const trimmed = name.trim()
     if (!trimmed) {
       setDraftError("Enter a category name.")
@@ -135,20 +136,25 @@ export function CategoryCombobox({
       setOpen(false)
       return
     }
+    creatingRef.current = true
     setCreating(true)
     setDraftError(null)
-    const created = await onCreateCategory(trimmed, nameKm.trim())
-    setCreating(false)
-    if (!created) return
-    setRecentlyCreated((prev) => [
-      ...prev.filter((item) => item.id !== created.id),
-      created,
-    ])
-    onValueChange(created.id)
-    setOpen(false)
-    requestAnimationFrame(() => {
-      triggerRef.current?.focus()
-    })
+    try {
+      const created = await onCreateCategory(trimmed, nameKm.trim())
+      if (!created) return
+      setRecentlyCreated((prev) => [
+        ...prev.filter((item) => item.id !== created.id),
+        created,
+      ])
+      onValueChange(created.id)
+      setOpen(false)
+      requestAnimationFrame(() => {
+        triggerRef.current?.focus()
+      })
+    } finally {
+      creatingRef.current = false
+      setCreating(false)
+    }
   }
 
   const enterCreateMode = () => {

@@ -27,14 +27,21 @@ import {
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { StoreLogo } from "@/components/brand/store-logo"
+import {
+  DashboardCardsSkeleton,
+  DashboardInlineError,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 
 const MENU_ACTION_OPTIONS: { value: BotMenuAction; label: string }[] = [
-  { value: "catalog", label: "Catalog" },
-  { value: "orders", label: "Orders" },
-  { value: "wallet", label: "Wallet" },
+  { value: "catalog", label: "Products" },
+  { value: "wallet", label: "Add Funds" },
+  { value: "profile", label: "Profile" },
+  { value: "orders", label: "Order History" },
+  { value: "language", label: "Language" },
   { value: "transactions", label: "Transactions" },
   { value: "keys", label: "My keys" },
   { value: "support", label: "Support" },
@@ -44,17 +51,40 @@ const MENU_ACTION_OPTIONS: { value: BotMenuAction; label: string }[] = [
 type ChatPreviewScreen = "welcome" | "catalog" | "support" | "commands"
 
 export function BotChatUiEditor() {
-  const { activeStore, botUiConfig } = useHangBong()
+  const { activeStore, botUiConfig, storeStatus } = useHangBong()
+  const serializedConfig = React.useMemo(
+    () => JSON.stringify(botUiConfig),
+    [botUiConfig]
+  )
+  if (storeStatus.loading) {
+    return <DashboardCardsSkeleton label="Loading Telegram chat shop" />
+  }
+  if (storeStatus.error && !activeStore.id) {
+    return (
+      <DashboardQueryError
+        title="Could not load Telegram chat shop"
+        message={storeStatus.error}
+        onRetry={() => void storeStatus.retry()}
+        retrying={storeStatus.refreshing}
+      />
+    )
+  }
   return (
     <BotChatUiEditorInner
-      key={`${activeStore.id}:${JSON.stringify(botUiConfig)}`}
+      key={activeStore.id}
+      serializedConfig={serializedConfig}
     />
   )
 }
 
-function BotChatUiEditorInner() {
+function BotChatUiEditorInner({
+  serializedConfig,
+}: {
+  serializedConfig: string
+}) {
   const {
     activeStore,
+    storeStatus,
     botUiConfig,
     role,
     currency,
@@ -65,18 +95,34 @@ function BotChatUiEditorInner() {
   const canManageBot = hasStorePermission(role, "settings:bot")
   const [draft, setDraft] = React.useState<BotUiConfig>(botUiConfig)
   const [saving, setSaving] = React.useState(false)
+  const savingRef = React.useRef(false)
+  const lastSyncedConfigRef = React.useRef(serializedConfig)
   const [previewDark, setPreviewDark] = React.useState(false)
   const [previewScreen, setPreviewScreen] =
     React.useState<ChatPreviewScreen>("welcome")
 
-  const hasUnsavedChanges =
-    JSON.stringify(draft) !== JSON.stringify(botUiConfig)
+  React.useEffect(() => {
+    if (serializedConfig === lastSyncedConfigRef.current) return
+    const prevSynced = lastSyncedConfigRef.current
+    lastSyncedConfigRef.current = serializedConfig
+    setDraft((prev) => (JSON.stringify(prev) === prevSynced ? botUiConfig : prev))
+  }, [botUiConfig, serializedConfig])
+
+  const hasUnsavedChanges = React.useMemo(
+    () => JSON.stringify(draft) !== serializedConfig,
+    [draft, serializedConfig]
+  )
 
   const handleSave = async () => {
-    if (saving) return
+    if (savingRef.current) return
+    savingRef.current = true
     setSaving(true)
-    await updateStoreBotUiConfig(draft)
-    setSaving(false)
+    try {
+      await updateStoreBotUiConfig(draft)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   const updateMenuItem = (
@@ -104,7 +150,7 @@ function BotChatUiEditorInner() {
   }
 
   const addMenuItem = () => {
-    if (draft.persistentMenu.length >= 6) return
+    if (draft.persistentMenu.length >= 8) return
     setDraft((prev) => ({
       ...prev,
       persistentMenu: [
@@ -181,6 +227,13 @@ function BotChatUiEditorInner() {
 
   return (
     <div className="flex flex-col gap-5">
+      {storeStatus.error ? (
+        <DashboardInlineError
+          message={storeStatus.error}
+          onRetry={() => void storeStatus.retry()}
+          retrying={storeStatus.refreshing}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Badge
@@ -204,6 +257,7 @@ function BotChatUiEditorInner() {
               type="button"
               mode="ghost"
               size="small"
+              disabled={saving}
               onClick={() => setDraft(botUiConfig)}
             >
               Reset
@@ -367,7 +421,36 @@ function BotChatUiEditorInner() {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-body-small-medium text-text-primary">
-                      Catalog items per message
+                      Default product view
+                    </span>
+                    <span className="text-body-mini-regular text-text-secondary">
+                      Customers can switch between list and image view in chat
+                    </span>
+                  </div>
+                  <SegmentedToggleGroup
+                    value={draft.catalogView ?? "list"}
+                    onValueChange={(value) => {
+                      if (value === "list" || value === "image") {
+                        setDraft((prev) => ({
+                          ...prev,
+                          catalogView: value,
+                        }))
+                      }
+                    }}
+                  >
+                    <SegmentedToggleGroupItem value="list">
+                      List view
+                    </SegmentedToggleGroupItem>
+                    <SegmentedToggleGroupItem value="image">
+                      Image view
+                    </SegmentedToggleGroupItem>
+                  </SegmentedToggleGroup>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-body-small-medium text-text-primary">
+                      Products per page
                     </span>
                     <span className="text-body-mini-regular text-text-secondary">
                       Number of products shown per chat page (1 to 20)
@@ -398,9 +481,9 @@ function BotChatUiEditorInner() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-body-small-regular text-text-secondary">
-                    Persistent reply keyboard buttons ({draft.persistentMenu.length} / 6)
+                    Persistent reply keyboard buttons ({draft.persistentMenu.length} / 8)
                   </span>
-                  {draft.persistentMenu.length < 6 ? (
+                  {draft.persistentMenu.length < 8 ? (
                     <Button
                       type="button"
                       mode="secondary"
@@ -629,7 +712,7 @@ function BotChatUiEditorInner() {
             <div className="flex min-h-80 flex-col gap-3 bg-bg-secondary/50 p-4">
               <div className="self-end rounded-xl bg-blue-muted-fill px-3 py-2 text-body-small-regular text-blue-emphasis">
                 {previewScreen === "catalog"
-                  ? "/catalog"
+                  ? "/products"
                   : previewScreen === "support"
                     ? "Support"
                     : previewScreen === "commands"
@@ -652,42 +735,77 @@ function BotChatUiEditorInner() {
 
               {previewScreen === "catalog" ? (
                 <div className="flex flex-col gap-2 self-start rounded-xl border border-border-gray bg-bg-primary p-3 text-body-small-regular text-text-primary">
-                  <span className="text-body-small-medium text-text-primary">
-                    Published catalog ({sampleProducts.length} shown · up to{" "}
-                    {Math.min(draft.catalogPageSize, 5)} per page)
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-body-small-medium text-text-primary">
+                      {(draft.catalogView ?? "list") === "image"
+                        ? "Image view"
+                        : `Available products (${sampleProducts.length})`}
+                    </span>
+                    <span className="rounded-full bg-bg-secondary px-2 py-0.5 text-body-micro-medium text-text-secondary">
+                      {(draft.catalogView ?? "list") === "image"
+                        ? "List view"
+                        : "Image view"}
+                    </span>
+                  </div>
                   {sampleProducts.length > 0 ? (
-                    <div className="divide-y divide-border-gray">
-                      {sampleProducts.map((product) => (
-                        <div
-                          key={product.id}
-                          className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0 text-body-mini-regular"
-                        >
-                          <div className="flex items-baseline justify-between gap-3">
-                            <span className="truncate text-body-mini-medium text-text-primary">
-                              {product.name}
-                            </span>
-                            <span className="shrink-0 tabular-nums text-text-secondary">
-                              {formatMoney(
-                                product.variants[0]?.priceMinor ?? 0,
-                                currency
-                              )}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <span className="rounded-md bg-bg-secondary px-2 py-1 text-center text-body-micro-medium text-text-primary">
-                              Add to cart
-                            </span>
-                            <span className="rounded-md bg-blue-muted-fill px-2 py-1 text-center text-body-micro-medium text-blue-emphasis">
-                              Buy now
-                            </span>
-                          </div>
+                    (draft.catalogView ?? "list") === "image" ? (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex aspect-video items-center justify-center rounded-lg border border-border-gray bg-bg-secondary text-body-mini-regular text-text-tertiary">
+                          Product photo (1 / {sampleProducts.length})
                         </div>
-                      ))}
-                    </div>
+                        <div className="flex items-baseline justify-between gap-3 text-body-mini-regular">
+                          <span className="truncate text-body-mini-medium text-text-primary">
+                            {sampleProducts[0]!.name}
+                          </span>
+                          <span className="shrink-0 tabular-nums text-text-secondary">
+                            {formatMoney(
+                              sampleProducts[0]!.variants[0]?.priceMinor ?? 0,
+                              currency
+                            )}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <span className="rounded-md bg-bg-secondary px-2 py-1 text-center text-body-micro-medium text-text-primary">
+                            Prev
+                          </span>
+                          <span className="rounded-md bg-blue-muted-fill px-2 py-1 text-center text-body-micro-medium text-blue-emphasis">
+                            Next
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border-gray">
+                        {sampleProducts.map((product) => (
+                          <div
+                            key={product.id}
+                            className="flex flex-col gap-1.5 py-2 first:pt-0 last:pb-0 text-body-mini-regular"
+                          >
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="truncate text-body-mini-medium text-text-primary">
+                                {product.name}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-text-secondary">
+                                {formatMoney(
+                                  product.variants[0]?.priceMinor ?? 0,
+                                  currency
+                                )}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <span className="rounded-md bg-bg-secondary px-2 py-1 text-center text-body-micro-medium text-text-primary">
+                                Add to cart
+                              </span>
+                              <span className="rounded-md bg-blue-muted-fill px-2 py-1 text-center text-body-micro-medium text-blue-emphasis">
+                                Buy now
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
                   ) : (
                     <span className="text-body-mini-regular text-text-secondary">
-                      No published products yet. Publish products in the catalog
+                      No published products yet. Publish products in your store
                       to show them in Telegram chat.
                     </span>
                   )}

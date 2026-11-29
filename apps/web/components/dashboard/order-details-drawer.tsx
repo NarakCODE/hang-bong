@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -187,6 +187,15 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
   const { orders, products, currency } = useHangBong()
   const [copiedRef, setCopiedRef] = React.useState(false)
   const [slipExpanded, setSlipExpanded] = React.useState(false)
+  const copyTimerRef = React.useRef<number | null>(null)
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
 
   const order = orders.find((o) => o.id === orderId)
   const productImageById = React.useMemo(() => {
@@ -227,7 +236,13 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
     }
     setCopiedRef(true)
     toast.success({ heading: `Copied ${order.orderNumber}` })
-    window.setTimeout(() => setCopiedRef(false), 1600)
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      copyTimerRef.current = null
+      setCopiedRef(false)
+    }, 1600)
   }
 
   return (
@@ -323,13 +338,14 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                 className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
               >
                 {thumb ? (
-                  <Image
+                  <LightboxImage
                     src={thumb}
                     alt={item.name}
                     width={40}
                     height={40}
-                    unoptimized
-                    className="size-10 shrink-0 rounded-lg bg-bg-secondary object-cover ring-1 ring-inset ring-border"
+                    overDrawer
+                    buttonClassName="size-10 shrink-0 rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
+                    className="size-full object-cover"
                   />
                 ) : null}
                 <div className="min-w-0 flex-1">
@@ -384,17 +400,16 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           <div className="flex items-center gap-3">
             {safeCustomerAvatarUrl &&
             failedAvatarUrl !== safeCustomerAvatarUrl ? (
-              <span className="relative inline-flex size-9 shrink-0 overflow-hidden rounded-full bg-bg-secondary ring-1 ring-inset ring-border">
-                <Image
-                  src={safeCustomerAvatarUrl}
-                  alt={order.customerName}
-                  width={36}
-                  height={36}
-                  unoptimized
-                  onError={() => setFailedAvatarUrl(safeCustomerAvatarUrl)}
-                  className="size-full object-cover"
-                />
-              </span>
+              <LightboxImage
+                src={safeCustomerAvatarUrl}
+                alt={order.customerName}
+                width={36}
+                height={36}
+                overDrawer
+                onError={() => setFailedAvatarUrl(safeCustomerAvatarUrl)}
+                buttonClassName="size-9 shrink-0 rounded-full bg-bg-secondary ring-1 ring-inset ring-border"
+                className="size-full object-cover"
+              />
             ) : (
               <span
                 aria-hidden="true"
@@ -523,12 +538,13 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                   slipExpanded ? "max-h-96" : "max-h-48"
                 )}
               >
-                <Image
+                <LightboxImage
                   src={safeSlipImageUrl}
                   alt={`Transfer slip for ${order.orderNumber}`}
                   width={440}
                   height={380}
-                  unoptimized
+                  overDrawer
+                  buttonClassName="w-full"
                   className="size-full object-contain"
                 />
               </div>
@@ -591,9 +607,18 @@ export function OrderDrawerFooter({
   orderId: string
   onRequestReject: (id: string) => void
 }) {
-  const { role, orders, approveOrderPayment, advanceOrderStatus } =
-    useHangBong()
+  const {
+    role,
+    orders,
+    approveOrderPayment,
+    advanceOrderStatus,
+    isActionPending,
+  } = useHangBong()
   const [confirmingCancel, setConfirmingCancel] = React.useState(false)
+  const [pendingAction, setPendingAction] = React.useState<
+    "approve" | "fulfill" | "cancel" | null
+  >(null)
+  const actionRef = React.useRef(false)
 
   const order = orders.find((o) => o.id === orderId)
   if (!order) return null
@@ -604,6 +629,26 @@ export function OrderDrawerFooter({
   const nextStep = nextFulfillmentStep(order.status)
   const cancellable =
     canCancel && !["completed", "rejected", "expired"].includes(order.status)
+  const isOrderBusy =
+    pendingAction !== null || isActionPending(`order:${order.id}`)
+
+  const runFooterAction = async (
+    action: "approve" | "fulfill" | "cancel",
+    work: () => Promise<boolean>
+  ) => {
+    if (actionRef.current || isActionPending(`order:${order.id}`)) return
+    actionRef.current = true
+    setPendingAction(action)
+    try {
+      const ok = await work()
+      if (ok && action === "cancel") {
+        setConfirmingCancel(false)
+      }
+    } finally {
+      actionRef.current = false
+      setPendingAction(null)
+    }
+  }
 
   return (
     <div className="flex w-full flex-col gap-2">
@@ -613,6 +658,7 @@ export function OrderDrawerFooter({
             type="button"
             mode="secondary"
             className="flex-1"
+            disabled={isOrderBusy}
             onClick={() => onRequestReject(order.id)}
           >
             Reject slip
@@ -621,7 +667,13 @@ export function OrderDrawerFooter({
             type="button"
             mode="primary"
             className="flex-1"
-            onClick={() => approveOrderPayment(order.id)}
+            disabled={isOrderBusy && pendingAction !== "approve"}
+            loading={{ isLoading: pendingAction === "approve" }}
+            onClick={() =>
+              void runFooterAction("approve", () =>
+                approveOrderPayment(order.id)
+              )
+            }
           >
             Approve payment
           </Button>
@@ -633,7 +685,13 @@ export function OrderDrawerFooter({
           type="button"
           mode="primary"
           className="w-full"
-          onClick={() => advanceOrderStatus(order.id, nextStep.next)}
+          disabled={isOrderBusy && pendingAction !== "fulfill"}
+          loading={{ isLoading: pendingAction === "fulfill" }}
+          onClick={() =>
+            void runFooterAction("fulfill", () =>
+              advanceOrderStatus(order.id, nextStep.next)
+            )
+          }
         >
           {nextStep.label}
         </Button>
@@ -647,6 +705,7 @@ export function OrderDrawerFooter({
               mode="secondary"
               size="small"
               className="flex-1"
+              disabled={isOrderBusy}
               onClick={() => setConfirmingCancel(false)}
             >
               Keep order
@@ -656,10 +715,13 @@ export function OrderDrawerFooter({
               mode="destructive"
               size="small"
               className="flex-1"
-              onClick={() => {
-                setConfirmingCancel(false)
-                advanceOrderStatus(order.id, "expired")
-              }}
+              disabled={isOrderBusy && pendingAction !== "cancel"}
+              loading={{ isLoading: pendingAction === "cancel" }}
+              onClick={() =>
+                void runFooterAction("cancel", () =>
+                  advanceOrderStatus(order.id, "expired")
+                )
+              }
             >
               Confirm cancel
             </Button>
@@ -670,6 +732,7 @@ export function OrderDrawerFooter({
             mode="ghost"
             size="small"
             className="w-full text-text-secondary"
+            disabled={isOrderBusy}
             onClick={() => setConfirmingCancel(true)}
           >
             Cancel order

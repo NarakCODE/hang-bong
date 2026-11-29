@@ -6,8 +6,6 @@ import "@workspace/ui/globals.css"
 import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 import { ToastProvider } from "@workspace/ui/components/ui/toast"
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
-import { AdminProvider } from "@/components/admin/admin-provider"
-import { HangBongProvider } from "@/components/dashboard/hangbong-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -55,16 +53,19 @@ export default function RootLayout({
         geistMono.variable
       )}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("theme")||"system";var r=t==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):t;var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;}catch(e){}})()`,
+          }}
+        />
+      </head>
       <body>
         <ThemeProvider>
           <TooltipProvider>
             <ToastProvider>
-              <AdminProvider>
-                <HangBongProvider>
-                  {children}
-                  <DrawerProvider />
-                </HangBongProvider>
-              </AdminProvider>
+              {children}
+              <DrawerProvider />
             </ToastProvider>
           </TooltipProvider>
         </ThemeProvider>

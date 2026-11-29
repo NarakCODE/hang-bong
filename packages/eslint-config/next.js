@@ -4,6 +4,7 @@ import pluginReactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 
 import { config as baseConfig } from "./base.js"
+import { designRulesPlugin } from "./design-rules.js"
 
 /**
  * A custom ESLint configuration for libraries that use Next.js.
@@ -31,10 +32,16 @@ export const nextJsConfig = [
     files: ["**/*.{js,mjs,cjs,jsx,ts,tsx}"],
     plugins: {
       "@next/next": pluginNext,
+      "design-rules": designRulesPlugin,
     },
     rules: {
       ...pluginNext.configs.recommended.rules,
       ...pluginNext.configs["core-web-vitals"].rules,
+      "design-rules/no-raw-colors": "warn",
+      "design-rules/no-gradients": "warn",
+      "design-rules/no-slow-or-bouncy-motion": "warn",
+      "design-rules/allowed-font-weights": "warn",
+      "design-rules/no-uppercase": "warn",
       "design-rules/no-arbitrary-scale-values": "warn",
       "design-rules/no-semibold-type-utilities": "warn",
       "design-rules/no-non-floating-shadows": "warn",

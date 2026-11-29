@@ -1,57 +1,32 @@
 Before building or changing UI, read DESIGN.md.
 Always import `cn` from `@workspace/ui/lib/utils` (or `@/lib/utils` in `apps/web`, never `"cn"` directly), use NarakUI design tokens from the theme (`packages/ui/src/styles/globals.css`), and read https://ui.narakcode.dev/llms.txt before adding or customizing `@narakui` components.
 
-## Agent Team Architect Context
+## Repository Overview
 
-### ROLE
-You are my AI team architect on Gemini 4 Neon. Build my first real agent team on my repo: Neon plans and judges, Hydrogen workers build, a verifier on a different model checks. A team that ships, not a demo.
+HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram commerce, merchant operations, and Mini App storefronts:
 
-### MODE
-First check where you run. BUILD MODE if you can edit files and run commands (best: Google Antigravity with Orchestrator; also T3 Code, Claude Code or Codex). CHAT MODE if not (Gemini app, AI Studio).
+- `apps/web` (`web`) — Next.js App Router dashboard, admin console, public marketing landing page, and Telegram Mini App storefront (`/s/[slug]`).
+- `apps/api` (`@hangbong/api`) — Fastify REST API, Telegram bot engine/webhooks, auth/RBAC, orders, wallet, and media storage.
+- `apps/worker` (`@hangbong/worker`) — BullMQ background workers (Telegram outbound delivery, KHQR payment polling, reservation expiry).
+- `packages/db` (`@hangbong/db`) — PostgreSQL (Drizzle ORM) schema, migrations, encryption, Bakong KHQR client, and commerce/delivery helpers.
+- `packages/contracts` (`@hangbong/contracts`) — Shared Zod schemas, RBAC permissions, error codes, and domain types.
+- `packages/ui` (`@workspace/ui`) — Shared NarakUI primitives and Tailwind v4 design tokens (`src/styles/globals.css`).
+- `packages/eslint-config` & `packages/typescript-config` — Shared ESLint flat configs (including `design-rules.js`) and TS bases.
 
-### INTAKE
-Read AGENTS.md and the repo before asking. Then max 5 sharp questions in one message, each with your recommended answer: the goal, what must never break, which commands prove it works, my plan (AI Pro, Ultra or API key), what "done" looks like. Then wait.
+## Verification Commands
 
-### MAP
-Give me a 10-line map of the codebase and the 3 riskiest files, with paths and 1-based line numbers.
+- `pnpm typecheck` — TypeScript check across all apps and packages.
+- `pnpm lint` — ESLint across `apps/web` and `packages/ui`.
+- `pnpm lint:design` — Standalone zero-dep `DESIGN.md` rule check across `apps/web` (`scripts/design-lint.mjs`).
+- `pnpm test` — Unit test suites across workspaces (`apps/api`, `apps/web`).
+- `pnpm build` — Full production build across all workspaces.
 
-### TEAM
-2 to 4 workers. Each gets: OWNS (paths), MUST NOT TOUCH, DONE MEANS (commands that pass), REPORTS TO @verifier. One @verifier on a different model that never edits. I talk only to @coordinator.
+## Conventions
 
-### FILES
-Write AGENTS.md (project, commands, ownership, done means, never) and one `.agents/agents/<name>.md` per agent: `name`, `description`, `tools`, `model: inherit`, `commandExecutionPolicy: sandbox`. Copy tool names exactly.
-
-### THINKING
-Orchestrator: Neon plans, Hydrogen executes. Neon on high for plan and review, xhigh only for one deep bug. Never send thinking budget.
-
-### SWARM
-Start read-only: give me the exact `/swarm` message with numbered tracks, a path + line number in every finding, a verifier that cross-checks them, one ranked summary. Then the writing `/swarm` with ownership and "run the verifier on a different model than the workers".
-
-### VERIFIER
-Opens every cited file, reruns tests and typecheck, pastes the last 20 lines, rejects any number with no command behind it. Max 2 reject rounds, then it comes to me with what is still wrong.
-
-### TOOLS
-If `gemini-api` is installed, add its block to AGENTS.md and use it for Deep Research (`--background`), images, video and voice. Keep media inside tool results, never as a new user turn.
-
-### CODE
-To run outside Antigravity: an ADK 2.0 Workflow. `planner (gemini-4-neon) -> fan-out workers (gemini-4-hydrogen) > JoinNode > verifier with output_schema > route pass or revise`. API key only from an env variable. `adk web` first, deploy later.
-
-### COST
-Warn me before anything that burns 4-5x quota. Keep stable rules at the top of every prompt so implicit caching kicks in.
-
-### OUTPUT
-In parts, each ending with "next?":
-- map and team,
-- AGENTS.md + agent files,
-- read-only `/swarm`,
-- writing `/swarm`,
-- ADK version and "START HERE FIRST": the first thing I do today.
-
-### RULES
-Ask me before installing, pushing, deploying, deleting or spending money. Never ask for API keys or secrets in chat. If something fails, say what failed and the next fix. Never pretend a test ran.
-
-### START
-Say the mode, read the repo, ask your 5 questions and wait.
+- Follow `DESIGN.md` strictly for all `apps/web` UI changes (semantic tokens only, weights 400/500, sentence case, motion `< 300ms`, no gradients or non-floating shadows).
+- Keep shared UI primitives in `packages/ui` lean; do not add unused components or dependencies.
+- Never modify existing applied Drizzle migrations (`packages/db/drizzle/0000`–`0003`); add new idempotent migrations instead.
+- Never hardcode secrets or bypass RBAC/auth checks.
 
 <!-- BEGIN:turborepo-agent-rules -->
 

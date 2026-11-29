@@ -6,6 +6,16 @@ import { AppError } from "../lib/errors.js"
 import { redis } from "../lib/redis.js"
 
 const KEY_PATTERN = /^[A-Za-z0-9:_-]{8,128}$/
+const PENDING_TTL_SECONDS = 60
+const COMPLETED_TTL_SECONDS = 86_400
+
+type StoredIdempotency = {
+  state: "pending" | "done"
+  statusCode?: number
+  contentType?: string
+  rawBody?: string | null
+  body?: unknown
+}
 
 export async function requireIdempotency(
   request: FastifyRequest,
@@ -28,38 +38,39 @@ export async function requireIdempotency(
     header,
   ].join(":")
   const redisKey = `idemp:${scope}`
-  const existing = await redis.get(redisKey)
-  if (existing) {
-    const stored = JSON.parse(existing) as {
-      state: string
-      statusCode?: number
-      body?: unknown
-    }
-    if (stored.state === "done" && stored.statusCode) {
-      await reply.code(stored.statusCode).send(stored.body)
-      return
-    }
-    throw new AppError(
-      ERROR_CODES.IDEMPOTENCY_IN_PROGRESS,
-      409,
-      "A request with this idempotency key is still running"
-    )
-  }
+
   const locked = await redis.set(
     redisKey,
     JSON.stringify({ state: "pending" }),
     "EX",
-    86400,
+    PENDING_TTL_SECONDS,
     "NX"
   )
-  if (locked !== "OK") {
-    throw new AppError(
-      ERROR_CODES.IDEMPOTENCY_IN_PROGRESS,
-      409,
-      "A request with this idempotency key is still running"
-    )
+  if (locked === "OK") {
+    request.idempotencyRedisKey = redisKey
+    return
   }
-  request.idempotencyRedisKey = redisKey
+
+  const existing = await redis.get(redisKey)
+  if (existing) {
+    const stored = JSON.parse(existing) as StoredIdempotency
+    if (stored.state === "done" && stored.statusCode) {
+      if (stored.rawBody !== undefined) {
+        if (stored.contentType) {
+          reply.type(stored.contentType)
+        }
+        await reply.code(stored.statusCode).send(stored.rawBody)
+        return
+      }
+      await reply.code(stored.statusCode).send(stored.body)
+      return
+    }
+  }
+  throw new AppError(
+    ERROR_CODES.IDEMPOTENCY_IN_PROGRESS,
+    409,
+    "A request with this idempotency key is still running"
+  )
 }
 
 export function registerIdempotencyPersistence(app: FastifyInstance): void {
@@ -69,25 +80,28 @@ export function registerIdempotencyPersistence(app: FastifyInstance): void {
       await redis.del(request.idempotencyRedisKey)
       return payload
     }
-    const text =
+    const rawBody =
       typeof payload === "string"
         ? payload
         : Buffer.isBuffer(payload)
           ? payload.toString("utf8")
           : null
-    let body: unknown = text
-    if (text) {
-      try {
-        body = JSON.parse(text) as unknown
-      } catch {
-        body = text
-      }
+    const contentTypeHeader = reply.getHeader("content-type")
+    const contentType =
+      typeof contentTypeHeader === "string"
+        ? contentTypeHeader
+        : "application/json; charset=utf-8"
+    const entry: StoredIdempotency = {
+      state: "done",
+      statusCode: reply.statusCode,
+      contentType,
+      rawBody,
     }
     await redis.set(
       request.idempotencyRedisKey,
-      JSON.stringify({ state: "done", statusCode: reply.statusCode, body }),
+      JSON.stringify(entry),
       "EX",
-      86400
+      COMPLETED_TTL_SECONDS
     )
     return payload
   })

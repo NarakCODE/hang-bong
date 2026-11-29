@@ -15,28 +15,6 @@ export interface OnboardingCopy {
       description: string
     }
   >
-  account: {
-    continueWithGoogle: string
-    orWithEmail: string
-    fullNameLabel: string
-    fullNamePlaceholder: string
-    contactLabel: string
-    contactPlaceholder: string
-    contactHint: string
-    passwordLabel: string
-    passwordPlaceholder: string
-    passwordHint: string
-    strengthLabels: {
-      weak: string
-      fair: string
-      strong: string
-    }
-    errors: {
-      nameRequired: string
-      contactRequired: string
-      passwordTooShort: string
-    }
-  }
   basics: {
     storeNameLabel: string
     storeNamePlaceholder: string
@@ -79,6 +57,12 @@ export interface OnboardingCopy {
     bakongIdLabel: string
     bakongIdPlaceholder: string
     bakongIdHint: string
+    staticQrTitle: string
+    staticQrDescription: string
+    uploadQrAction: string
+    replaceQrAction: string
+    removeQrAction: string
+    qrUploadedSummary: string
   }
   actions: {
     back: string
@@ -114,12 +98,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       clearForm: "Clear form",
     },
     stages: {
-      account: {
-        pill: "Account",
-        title: "Create your owner account",
-        description:
-          "Register as the store owner to manage orders, Telegram bots, and KHQR payouts.",
-      },
       basics: {
         pill: "Store",
         title: "Name your store workspace",
@@ -137,28 +115,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
         title: "Receive order alerts and KHQR payments",
         description:
           "Link your Telegram account for instant slip verification and test your $1.00 KHQR card.",
-      },
-    },
-    account: {
-      continueWithGoogle: "Continue with Google",
-      orWithEmail: "or create with email",
-      fullNameLabel: "Full name",
-      fullNamePlaceholder: "Sok Dara",
-      contactLabel: "Email or phone number",
-      contactPlaceholder: "dara@roastco.kh",
-      contactHint: "Used to sign in and receive account recovery links.",
-      passwordLabel: "Password",
-      passwordPlaceholder: "At least 8 characters",
-      passwordHint: "Use letters and numbers for stronger protection.",
-      strengthLabels: {
-        weak: "Too short",
-        fair: "Fair",
-        strong: "Strong",
-      },
-      errors: {
-        nameRequired: "Enter your full name.",
-        contactRequired: "Enter a valid email address or phone number.",
-        passwordTooShort: "Password must be at least 8 characters.",
       },
     },
     basics: {
@@ -210,6 +166,13 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       bakongIdPlaceholder: "yourshop@aclb",
       bakongIdHint:
         "Generates exact-amount KHQR cards for ABA, ACLEDA, Wing, and Bakong.",
+      staticQrTitle: "Your bank QR image",
+      staticQrDescription:
+        "Sent directly to customers on checkout without modifying the QR or pre-filling an amount.",
+      uploadQrAction: "Upload QR image",
+      replaceQrAction: "Replace QR image",
+      removeQrAction: "Remove",
+      qrUploadedSummary: "Static QR image ready",
     },
     actions: {
       back: "Back",
@@ -244,12 +207,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       clearForm: "សម្អាតទិន្នន័យ",
     },
     stages: {
-      account: {
-        pill: "គណនី",
-        title: "បង្កើតគណនីម្ចាស់ហាង",
-        description:
-          "ចុះឈ្មោះជាម្ចាស់ហាង ដើម្បីគ្រប់គ្រងការបញ្ជាទិញ Telegram bot និងការទូទាត់ KHQR។",
-      },
       basics: {
         pill: "ហាង",
         title: "កំណត់ឈ្មោះ និងតំណហាង",
@@ -267,28 +224,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
         title: "ទទួលការជូនដំណឹង និងការទូទាត់ KHQR",
         description:
           "ភ្ជាប់គណនី Telegram ដើម្បីពិនិត្យវិក្កយបត្រផ្ទេរប្រាក់ និងសាកល្បងកាត KHQR។",
-      },
-    },
-    account: {
-      continueWithGoogle: "បន្តជាមួយ Google",
-      orWithEmail: "ឬបង្កើតដោយអ៊ីមែល",
-      fullNameLabel: "ឈ្មោះពេញ",
-      fullNamePlaceholder: "សុខ តារា",
-      contactLabel: "អ៊ីមែល ឬលេខទូរស័ព្ទ",
-      contactPlaceholder: "dara@roastco.kh",
-      contactHint: "ប្រើសម្រាប់ចូលគណនី និងស្តារសុវត្ថិភាពគណនី។",
-      passwordLabel: "ពាក្យសម្ងាត់",
-      passwordPlaceholder: "យ៉ាងតិច ៨ តួអក្សរ",
-      passwordHint: "ប្រើអក្សរ និងលេខរួមគ្នាសម្រាប់សុវត្ថិភាពខ្ពស់។",
-      strengthLabels: {
-        weak: "ខ្លីពេក",
-        fair: "មធ្យម",
-        strong: "រឹងមាំ",
-      },
-      errors: {
-        nameRequired: "សូមបញ្ចូលឈ្មោះពេញរបស់អ្នក។",
-        contactRequired: "សូមបញ្ចូលអ៊ីមែល ឬលេខទូរស័ព្ទត្រឹមត្រូវ។",
-        passwordTooShort: "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ៨ តួអក្សរ។",
       },
     },
     basics: {
@@ -339,6 +274,13 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       bakongIdPlaceholder: "yourshop@aclb",
       bakongIdHint:
         "បង្កើតកាត KHQR តាមចំនួនទឹកប្រាក់ពិតប្រាកដសម្រាប់ ABA, ACLEDA, Wing និង Bakong។",
+      staticQrTitle: "រូបភាព QR ធនាគាររបស់អ្នក",
+      staticQrDescription:
+        "ផ្ញើជូនអតិថិជនដោយផ្ទាល់ពេលទូទាត់ ដោយមិនកែប្រែ QR ឬកំណត់ចំនួនទឹកប្រាក់ជាមុនទេ។",
+      uploadQrAction: "ផ្ទុករូបភាព QR",
+      replaceQrAction: "ប្តូររូបភាព QR",
+      removeQrAction: "លុបចេញ",
+      qrUploadedSummary: "បានរៀបចំរូបភាព QR",
     },
     actions: {
       back: "ថយក្រោយ",

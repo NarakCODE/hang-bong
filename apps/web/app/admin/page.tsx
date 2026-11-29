@@ -19,6 +19,7 @@ import {
   CardTitle,
 } from "@workspace/ui/components/ui/card"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
 import type { PlatformAuditLogRecord } from "@/lib/admin-types"
@@ -39,7 +40,14 @@ const ACTION_BADGE_MAP: Record<
 }
 
 export default function AdminOverviewPage() {
-  const { stores, auditLogs, pendingKycCount } = useAdmin()
+  const {
+    stores,
+    storesStatus,
+    auditLogs,
+    auditLogsStatus,
+    pendingKycCount,
+    kycStatus,
+  } = useAdmin()
 
   const activeCount = stores.filter((s) => s.status === "active").length
   const draftCount = stores.filter((s) => s.status === "draft").length
@@ -89,12 +97,30 @@ export default function AdminOverviewPage() {
             <span className="text-body-mini-medium text-text-secondary">
               Active stores
             </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {activeCount} / {stores.length}
-            </span>
-            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-              {draftCount} draft · {suspendedCount} suspended
-            </span>
+            {storesStatus.loading ? (
+              <>
+                <Skeleton width="96px" height="28px" />
+                <Skeleton width="132px" height="14px" />
+              </>
+            ) : storesStatus.error && stores.length === 0 ? (
+              <>
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  --
+                </span>
+                <span className="text-body-mini-regular text-red-emphasis">
+                  Unavailable
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  {activeCount} / {stores.length}
+                </span>
+                <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                  {draftCount} draft · {suspendedCount} suspended
+                </span>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -106,12 +132,30 @@ export default function AdminOverviewPage() {
             <span className="text-body-mini-medium text-text-secondary">
               24h platform GMV
             </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {formatMoney(totalGmvMinor, "USD")}
-            </span>
-            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-              {totalOrders24h} paid orders across bots
-            </span>
+            {storesStatus.loading ? (
+              <>
+                <Skeleton width="112px" height="28px" />
+                <Skeleton width="144px" height="14px" />
+              </>
+            ) : storesStatus.error && stores.length === 0 ? (
+              <>
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  --
+                </span>
+                <span className="text-body-mini-regular text-red-emphasis">
+                  Unavailable
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  {formatMoney(totalGmvMinor, "USD")}
+                </span>
+                <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                  {totalOrders24h} paid orders across bots
+                </span>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -123,16 +167,27 @@ export default function AdminOverviewPage() {
             <span className="text-body-mini-medium text-text-secondary">
               Webhook health
             </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-title-small-medium text-text-primary tabular-nums">
-                {unhealthyWebhooks.length}
-              </span>
-              {unhealthyWebhooks.length > 0 ? (
-                <Badge title="Degraded" type="amber" size="small" />
-              ) : (
-                <Badge title="All healthy" type="green" size="small" />
-              )}
-            </div>
+            {storesStatus.loading ? (
+              <Skeleton width="120px" height="28px" />
+            ) : storesStatus.error && stores.length === 0 ? (
+              <div className="flex items-baseline gap-2">
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  --
+                </span>
+                <Badge title="Unavailable" type="red" size="small" />
+              </div>
+            ) : (
+              <div className="flex items-baseline gap-2">
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  {unhealthyWebhooks.length}
+                </span>
+                {unhealthyWebhooks.length > 0 ? (
+                  <Badge title="Degraded" type="amber" size="small" />
+                ) : (
+                  <Badge title="All healthy" type="green" size="small" />
+                )}
+              </div>
+            )}
             <span className="text-body-mini-regular text-text-tertiary">
               BullMQ Telegram delivery queue
             </span>
@@ -147,16 +202,27 @@ export default function AdminOverviewPage() {
             <span className="text-body-mini-medium text-text-secondary">
               Pending KYC reviews
             </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-title-small-medium text-text-primary tabular-nums">
-                {pendingKycCount}
-              </span>
-              {pendingKycCount > 0 ? (
-                <Badge title="Needs review" type="amber" size="small" />
-              ) : (
-                <Badge title="Queue clear" type="green" size="small" />
-              )}
-            </div>
+            {kycStatus.loading ? (
+              <Skeleton width="120px" height="28px" />
+            ) : kycStatus.error ? (
+              <div className="flex items-baseline gap-2">
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  --
+                </span>
+                <Badge title="Unavailable" type="red" size="small" />
+              </div>
+            ) : (
+              <div className="flex items-baseline gap-2">
+                <span className="text-title-small-medium text-text-primary tabular-nums">
+                  {pendingKycCount}
+                </span>
+                {pendingKycCount > 0 ? (
+                  <Badge title="Needs review" type="amber" size="small" />
+                ) : (
+                  <Badge title="Queue clear" type="green" size="small" />
+                )}
+              </div>
+            )}
             <span className="text-body-mini-regular text-text-tertiary">
               Dynamic Bakong KHQR upgrades
             </span>
@@ -180,7 +246,44 @@ export default function AdminOverviewPage() {
             </CardAction>
           </CardHeader>
           <CardContent className="pt-3">
-            {attentionStores.length === 0 ? (
+            {storesStatus.loading ? (
+              <SkeletonGroup
+                label="Loading stores needing attention"
+                className="flex flex-col divide-y divide-border-gray"
+              >
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center justify-between gap-3 py-2.5"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Skeleton width="36px" height="36px" className="rounded-full" />
+                      <div className="flex flex-col gap-1.5">
+                        <Skeleton width="130px" height="14px" />
+                        <Skeleton width="170px" height="12px" />
+                      </div>
+                    </div>
+                    <Skeleton width="72px" height="20px" className="rounded-full" />
+                  </div>
+                ))}
+              </SkeletonGroup>
+            ) : storesStatus.error && stores.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-3">
+                <span className="text-body-small-regular text-red-emphasis">
+                  {storesStatus.error}
+                </span>
+                <Button
+                  type="button"
+                  mode="secondary"
+                  secondarySurface="page"
+                  size="small"
+                  loading={{ isLoading: storesStatus.refreshing }}
+                  onClick={() => void storesStatus.retry()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : attentionStores.length === 0 ? (
               <EmptyState
                 size="inline"
                 icon={<CheckIcon aria-hidden="true" />}
@@ -257,7 +360,41 @@ export default function AdminOverviewPage() {
             </CardAction>
           </CardHeader>
           <CardContent className="pt-3">
-            {auditLogs.length === 0 ? (
+            {auditLogsStatus.loading ? (
+              <SkeletonGroup
+                label="Loading recent audit log"
+                className="flex flex-col divide-y divide-border-gray"
+              >
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center justify-between gap-3 py-2.5"
+                  >
+                    <div className="flex flex-col gap-1.5">
+                      <Skeleton width="150px" height="14px" />
+                      <Skeleton width="200px" height="12px" />
+                    </div>
+                    <Skeleton width="72px" height="12px" />
+                  </div>
+                ))}
+              </SkeletonGroup>
+            ) : auditLogsStatus.error && auditLogs.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-3">
+                <span className="text-body-small-regular text-red-emphasis">
+                  {auditLogsStatus.error}
+                </span>
+                <Button
+                  type="button"
+                  mode="secondary"
+                  secondarySurface="page"
+                  size="small"
+                  loading={{ isLoading: auditLogsStatus.refreshing }}
+                  onClick={() => void auditLogsStatus.retry()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : auditLogs.length === 0 ? (
               <EmptyState
                 size="inline"
                 icon={<ScrollTextIcon aria-hidden="true" />}
@@ -300,7 +437,7 @@ export default function AdminOverviewPage() {
         </Card>
       </section>
 
-      {stores.length === 0 ? (
+      {!storesStatus.loading && !storesStatus.error && stores.length === 0 ? (
         <EmptyState
           size="page"
           icon={<StoreIcon aria-hidden="true" />}

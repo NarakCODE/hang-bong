@@ -1,10 +1,7 @@
 import { and, eq } from "drizzle-orm"
-import { Api, GrammyError, InputFile } from "grammy"
+import { Api, GrammyError } from "grammy"
 
-import {
-  ERROR_CODES,
-  buildChannelProductCard,
-} from "@hangbong/contracts"
+import { ERROR_CODES, buildChannelProductCard } from "@hangbong/contracts"
 import {
   decryptSecret,
   getDb,
@@ -15,31 +12,11 @@ import {
 } from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
-import { readLocalMedia } from "../lib/media.js"
-import { enqueueTelegram } from "../queues.js"
+import { enqueueTelegram, enqueueTelegramBulk } from "../queues.js"
+
+import { cacheTelegramPhotoId, photoSource } from "./telegram-ui.js"
 
 const db = getDb()
-
-async function resolveChannelPhoto(
-  imageUrl: string | null
-): Promise<string | InputFile | null> {
-  if (!imageUrl || !imageUrl.trim()) return null
-  const trimmed = imageUrl.trim()
-  const marker = "/media/"
-  const idx = trimmed.indexOf(marker)
-  if (idx !== -1) {
-    const key = trimmed.slice(idx + marker.length).split("?")[0] ?? ""
-    if (key) {
-      const bytes = await readLocalMedia(key)
-      if (bytes) {
-        const filename = key.split("/").pop() || "product.jpg"
-        return new InputFile(bytes, filename)
-      }
-    }
-  }
-  if (/^https:\/\//i.test(trimmed)) return trimmed
-  return null
-}
 
 export async function postProductToChannel(
   storeId: string,
@@ -49,11 +26,23 @@ export async function postProductToChannel(
   channelMessageId: number
   channelPostedAt: string
 }> {
-  const [store] = await db
-    .select()
-    .from(stores)
-    .where(eq(stores.id, storeId))
-    .limit(1)
+  const [[store], [product], variants] = await Promise.all([
+    db.select().from(stores).where(eq(stores.id, storeId)).limit(1),
+    db
+      .select()
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+      .limit(1),
+    db
+      .select()
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.productId, productId),
+          eq(productVariants.storeId, storeId)
+        )
+      ),
+  ])
   if (!store) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
@@ -72,25 +61,9 @@ export async function postProductToChannel(
       "Configure a Telegram Channel in Store Settings first"
     )
   }
-
-  const [product] = await db
-    .select()
-    .from(products)
-    .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
-    .limit(1)
   if (!product) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
   }
-
-  const variants = await db
-    .select()
-    .from(productVariants)
-    .where(
-      and(
-        eq(productVariants.productId, product.id),
-        eq(productVariants.storeId, storeId)
-      )
-    )
 
   const card = buildChannelProductCard({
     botUsername: store.botUsername,
@@ -111,9 +84,9 @@ export async function postProductToChannel(
   const replyMarkup = {
     inline_keyboard: [[{ text: card.buttonText, url: card.buttonUrl }]],
   }
-  const photo = await resolveChannelPhoto(
+  const channelPhotoUrl =
     product.imageUrl ?? product.galleryUrlsJson?.[0] ?? null
-  )
+  const photo = await photoSource(channelPhotoUrl, storeId)
 
   let sentMessageId: number
   let hasPhoto = false
@@ -124,6 +97,7 @@ export async function postProductToChannel(
         parse_mode: "HTML",
         reply_markup: replyMarkup,
       })
+      await cacheTelegramPhotoId(storeId, channelPhotoUrl, sent.photo)
       sentMessageId = sent.message_id
       hasPhoto = true
     } else {
@@ -200,9 +174,16 @@ export async function enqueueOrderChannelSync(
 ): Promise<void> {
   try {
     const productIds = await orderProductIdsForChannelSync(orderId)
-    for (const productId of productIds) {
-      await enqueueChannelProductSync(storeId, productId)
-    }
+    if (productIds.length === 0) return
+    await enqueueTelegramBulk(
+      productIds.map((productId) => ({
+        groupKey: storeId,
+        storeId,
+        chatId: 0,
+        kind: "channel_product_sync" as const,
+        productId,
+      }))
+    )
   } catch (error) {
     console.error(
       JSON.stringify({

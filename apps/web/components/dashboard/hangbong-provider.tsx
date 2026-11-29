@@ -1,111 +1,144 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 
 import { defaultBotUiConfig, type BotUiConfig } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
-import { useAdmin } from "@/components/admin/admin-provider"
 import { useMerchantWorkspace } from "@/components/auth/access-provider"
 import {
-  useAdjustStock,
-  useCancelOrder,
+  invalidateQueryCache,
+  productPageKeyPrefix,
+  productsKeyPrefix,
+  runServerAction,
+  stockHistoryKeyPrefix,
   useCategories,
-  useConnectBot,
-  useCreateCategory,
-  useCreateInvitation,
-  useCreateProduct,
-  useDeleteProduct,
-  useDisconnectBot,
-  useFulfillOrder,
+  useCursorQueryStatus,
   useMembers,
   useOrders,
-  useOwnerLink,
-  usePostProductToChannel,
+  usePendingKeys,
   useProducts,
-  useReconnectBot,
-  useStockHistory,
+  useQueryStatus,
   useStore,
-  useUpdateBotUi,
-  useUpdateCategory,
-  useUpdateMember,
-  useUpdatePayment,
-  useUpdateProduct,
-  useUpdateStoreBasics,
-  useUpdateStorefront,
-  useVerifyPayment,
+  type CursorQueryStatus,
+  type QueryStatus,
 } from "@/hooks"
+import {
+  adjustStock as adjustStockAction,
+  createCategory as createCategoryAction,
+  createProduct as createProductAction,
+  deleteProduct as deleteProductAction,
+  postProductToChannel as postProductToChannelAction,
+  updateCategory as updateCategoryAction,
+  updateProduct as updateProductAction,
+} from "@/lib/api/catalog"
 import {
   buildPaymentConfigPatch,
   mapApiCategoryToUi,
   mapApiMemberToStaff,
   mapApiOrderToUi,
   mapApiProductToUi,
-  mapStockAdjustmentLogToUi,
   mapStockReasonToApi,
   mapStoreRecordToWorkspace,
 } from "@/lib/api/mappers"
 import {
+  cancelOrder as cancelOrderAction,
+  fulfillOrder as fulfillOrderAction,
+  verifyOrderPayment as verifyOrderPaymentAction,
+} from "@/lib/api/orders"
+import {
+  connectStoreBot as connectStoreBotAction,
+  createOwnerTelegramLink as createOwnerTelegramLinkAction,
+  disconnectStoreBot as disconnectStoreBotAction,
+  reconnectStoreBot as reconnectStoreBotAction,
+  updateBotUi as updateBotUiAction,
+  updatePaymentConfig as updatePaymentConfigAction,
+  updateStoreBasics as updateStoreBasicsAction,
+} from "@/lib/api/stores"
+import {
+  createInvitation as createInvitationAction,
+  updateMember as updateMemberAction,
+} from "@/lib/api/team"
+import { useImpersonationSession } from "@/lib/impersonation-session"
+import {
+  formatMoney,
   getStoreLogoUrl,
   hasStorePermission,
   type CategoryRecord,
-  type CreateStoreOnboardingInput,
   type Currency,
   type Locale,
   type OrderRecord,
   type OrderStatus,
   type OwnerProfile,
-  type PaymentMode,
   type ProductRecord,
   type StaffMember,
   type StockAdjustmentReason,
-  type StockHistoryEntry,
-  type StorefrontUiConfig,
   type StoreRole,
   type StoreWorkspace,
 } from "@/lib/hangbong-types"
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export type CatalogScope = {
+  storeId: string
+  impersonationSessionId?: string
+  enabled: boolean
+}
 
 interface HangBongContextValue {
   ownerProfile: OwnerProfile
   stores: StoreWorkspace[]
   activeStore: StoreWorkspace
   setActiveStoreId: (id: string) => void
+  isSwitchingStore: boolean
   role: StoreRole
-  setRole: (role: StoreRole) => void
   locale: Locale
   setLocale: (locale: Locale) => void
   currency: Currency
   setCurrency: (currency: Currency) => void
+  storeStatus: QueryStatus
   orders: OrderRecord[]
+  ordersStatus: CursorQueryStatus
+  ordersRevision: number
   awaitingVerificationCount: number
-  approveOrderPayment: (orderId: string) => void
-  rejectOrderPayment: (orderId: string, reason: string) => void
-  advanceOrderStatus: (orderId: string, nextStatus: OrderStatus) => void
+  approveOrderPayment: (orderId: string) => Promise<boolean>
+  rejectOrderPayment: (orderId: string, reason: string) => Promise<boolean>
+  advanceOrderStatus: (
+    orderId: string,
+    nextStatus: OrderStatus
+  ) => Promise<boolean>
   products: ProductRecord[]
+  productsStatus: CursorQueryStatus
   categories: CategoryRecord[]
-  stockHistory: StockHistoryEntry[]
+  categoriesStatus: QueryStatus
+  /** Scope for page-level catalog queries (paged products, stock history). */
+  catalogScope: CatalogScope
   adjustStock: (input: {
     productId: string
     variantId: string
     delta: number
     reason: StockAdjustmentReason
     note?: string
-  }) => void
+  }) => Promise<boolean>
   addProduct: (
     product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
-  ) => void
+  ) => Promise<boolean>
   updateProduct: (
     productId: string,
     patch: Partial<Omit<ProductRecord, "id">>
   ) => Promise<boolean>
   deleteProduct: (productId: string) => Promise<boolean>
   postProductToChannel: (productId: string) => Promise<boolean>
-  toggleCategory: (categoryId: string) => void
-  reorderCategory: (categoryId: string, direction: "up" | "down") => void
+  toggleCategory: (categoryId: string) => Promise<boolean>
+  reorderCategory: (
+    categoryId: string,
+    direction: "up" | "down"
+  ) => Promise<boolean>
   addCategory: (
     name: string,
     nameKm?: string
   ) => Promise<CategoryRecord | null>
-  updateStoreUiConfig: (config: StorefrontUiConfig) => void
   botUiConfig: BotUiConfig
   updateStoreBotUiConfig: (config: BotUiConfig) => Promise<boolean>
   updateStoreSettings: (
@@ -127,23 +160,27 @@ interface HangBongContextValue {
         | "staticQrImageUrl"
       >
     >
-  ) => void
+  ) => Promise<boolean>
   connectStoreBotToken: (
     botToken: string
-  ) => Promise<{ ok: true; botUsername: string | null } | { ok: false; message: string }>
-  registerStoreFromOnboarding: (
-    input: CreateStoreOnboardingInput
-  ) => StoreWorkspace
-  updateStoreOnboarding: (
-    storeId: string,
-    input: Partial<CreateStoreOnboardingInput>
-  ) => void
-  completeOnboardingStep: (step: "basicsDone" | "botDone" | "khqrDone") => void
+  ) => Promise<
+    { ok: true; botUsername: string | null } | { ok: false; message: string }
+  >
   dismissOnboarding: () => void
   staff: StaffMember[]
-  toggleStaffAlerts: (staffId: string) => void
-  linkCurrentStaffTelegram: () => void
-  inviteStaff: (input: { name: string; email: string; role: StoreRole }) => void
+  membersStatus: QueryStatus
+  toggleStaffAlerts: (staffId: string) => Promise<boolean>
+  linkCurrentStaffTelegram: () => Promise<boolean>
+  inviteStaff: (input: {
+    name: string
+    email: string
+    role: StoreRole
+  }) => Promise<boolean>
+  pendingKeys: ReadonlySet<string>
+  isActionPending: (key: string) => boolean
+  isRefreshingData: boolean
+  lastSyncedAt: number | null
+  refreshWorkspace: () => Promise<void>
 }
 
 const EMPTY_STORE: StoreWorkspace = {
@@ -187,83 +224,15 @@ const EMPTY_STORE: StoreWorkspace = {
 
 const HangBongContext = React.createContext<HangBongContextValue | null>(null)
 
-function noop() {
-  return undefined
-}
-
-/** Lightweight shell provider mounted in RootLayout for non-dashboard routes (/login, /onboarding, /admin). */
-export function HangBongProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocale] = React.useState<Locale>("en")
-  const [currency, setCurrency] = React.useState<Currency>("USD")
-
-  const value = React.useMemo<HangBongContextValue>(
-    () => ({
-      ownerProfile: {
-        name: "",
-        contact: "",
-        telegramLinked: false,
-        receiveOrderAlerts: true,
-      },
-      stores: [],
-      activeStore: EMPTY_STORE,
-      setActiveStoreId: noop,
-      role: "owner",
-      setRole: noop,
-      locale,
-      setLocale,
-      currency,
-      setCurrency,
-      orders: [],
-      awaitingVerificationCount: 0,
-      approveOrderPayment: noop,
-      rejectOrderPayment: noop,
-      advanceOrderStatus: noop,
-      products: [],
-      categories: [],
-      stockHistory: [],
-      adjustStock: noop,
-      addProduct: noop,
-      updateProduct: async () => false,
-      deleteProduct: async () => false,
-      postProductToChannel: async () => false,
-      toggleCategory: noop,
-      reorderCategory: noop,
-      addCategory: async () => null,
-      updateStoreUiConfig: noop,
-      botUiConfig: defaultBotUiConfig("HangBong"),
-      updateStoreBotUiConfig: async () => false,
-      updateStoreSettings: noop,
-      connectStoreBotToken: async () => ({
-        ok: false as const,
-        message: "No active store",
-      }),
-      registerStoreFromOnboarding: () => EMPTY_STORE,
-      updateStoreOnboarding: noop,
-      completeOnboardingStep: noop,
-      dismissOnboarding: noop,
-      staff: [],
-      toggleStaffAlerts: noop,
-      linkCurrentStaffTelegram: noop,
-      inviteStaff: noop,
-    }),
-    [currency, locale]
-  )
-
-  return (
-    <HangBongContext.Provider value={value}>
-      {children}
-    </HangBongContext.Provider>
-  )
-}
-
 /** Live API-backed merchant provider mounted inside DashboardLayout (within AccessProvider). */
 export function MerchantHangBongProvider({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const pathname = usePathname()
   const merchant = useMerchantWorkspace()
-  const { impersonation } = useAdmin()
+  const impersonation = useImpersonationSession()
   const [locale, setLocale] = React.useState<Locale>("en")
   const [currencyOverride, setCurrencyOverride] =
     React.useState<Currency | null>(null)
@@ -272,7 +241,7 @@ export function MerchantHangBongProvider({
   const role: StoreRole = merchant?.role ?? "owner"
   const impersonationSessionId = impersonation?.id
   const callScope = React.useMemo(
-    () => (impersonationSessionId ? { impersonationSessionId } : {}),
+    () => (impersonationSessionId ? { impersonationSessionId } : undefined),
     [impersonationSessionId]
   )
 
@@ -282,6 +251,23 @@ export function MerchantHangBongProvider({
     Boolean(impersonation) || hasStorePermission(role, "catalog:view")
   const canViewTeam =
     Boolean(impersonation) || hasStorePermission(role, "team:view")
+
+  // The products list page pages against the API itself; only detail/new
+  // routes still read the preloaded catalog.
+  const needsProducts =
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/products/") ||
+    pathname.startsWith("/dashboard/categories") ||
+    pathname.startsWith("/dashboard/orders") ||
+    pathname.startsWith("/dashboard/builder")
+  const needsCategories =
+    pathname.startsWith("/dashboard/products") ||
+    pathname.startsWith("/dashboard/categories")
+  const needsMembers = pathname.startsWith("/dashboard/team")
+
+  const pending = usePendingKeys()
+  const runAction = pending.run
+  const isSwitchingStore = merchant?.isSwitchingStore ?? false
 
   const storeQuery = useStore(storeId, {
     enabled: Boolean(storeId),
@@ -293,44 +279,47 @@ export function MerchantHangBongProvider({
     limit: 100,
   })
   const productsQuery = useProducts(storeId, {
-    enabled: Boolean(storeId) && canViewCatalog,
+    enabled: Boolean(storeId) && canViewCatalog && needsProducts,
     impersonationSessionId,
     limit: 100,
   })
   const categoriesQuery = useCategories(storeId, {
-    enabled: Boolean(storeId) && canViewCatalog,
+    enabled: Boolean(storeId) && canViewCatalog && needsCategories,
     impersonationSessionId,
   })
   const membersQuery = useMembers(storeId, {
-    enabled: Boolean(storeId) && canViewTeam,
+    enabled: Boolean(storeId) && canViewTeam && needsMembers,
     impersonationSessionId,
-  })
-  const stockHistoryQuery = useStockHistory(storeId, {
-    enabled: Boolean(storeId) && canViewCatalog,
-    impersonationSessionId,
-    limit: 50,
   })
 
-  const verifyPaymentMutation = useVerifyPayment(storeId)
-  const fulfillOrderMutation = useFulfillOrder(storeId)
-  const cancelOrderMutation = useCancelOrder(storeId)
-  const adjustStockMutation = useAdjustStock(storeId)
-  const createProductMutation = useCreateProduct(storeId)
-  const updateProductMutation = useUpdateProduct(storeId)
-  const deleteProductMutation = useDeleteProduct(storeId)
-  const postProductToChannelMutation = usePostProductToChannel(storeId)
-  const createCategoryMutation = useCreateCategory(storeId)
-  const updateCategoryMutation = useUpdateCategory(storeId)
-  const updateStorefrontMutation = useUpdateStorefront(storeId)
-  const updateBotUiMutation = useUpdateBotUi(storeId)
-  const updateStoreBasicsMutation = useUpdateStoreBasics(storeId)
-  const connectBotMutation = useConnectBot(storeId)
-  const disconnectBotMutation = useDisconnectBot(storeId)
-  const reconnectBotMutation = useReconnectBot(storeId)
-  const updatePaymentMutation = useUpdatePayment(storeId)
-  const ownerLinkMutation = useOwnerLink(storeId)
-  const updateMemberMutation = useUpdateMember(storeId)
-  const createInvitationMutation = useCreateInvitation(storeId)
+  const storeStatus = useQueryStatus(storeQuery)
+  const ordersStatus = useCursorQueryStatus(ordersQuery)
+  const productsStatus = useCursorQueryStatus(productsQuery)
+  const categoriesStatus = useQueryStatus(categoriesQuery)
+  const membersStatus = useQueryStatus(membersQuery)
+
+  const refreshStore = storeQuery.refresh
+  const refreshOrders = ordersQuery.refresh
+  const refreshProducts = productsQuery.refresh
+  const refreshCategories = categoriesQuery.refresh
+  const refreshMembers = membersQuery.refresh
+
+  const catalogScope = React.useMemo<CatalogScope>(
+    () => ({
+      storeId,
+      impersonationSessionId,
+      enabled: Boolean(storeId) && canViewCatalog,
+    }),
+    [canViewCatalog, impersonationSessionId, storeId]
+  )
+
+  // Marks every cached product list (preloaded and paged) stale; mounted,
+  // enabled queries refetch, unmounted ones refetch on next mount.
+  const invalidateProducts = React.useCallback(() => {
+    if (!storeId) return
+    invalidateQueryCache(productsKeyPrefix(storeId))
+    invalidateQueryCache(productPageKeyPrefix(storeId))
+  }, [storeId])
 
   const activeStore = React.useMemo<StoreWorkspace>(() => {
     const fallback =
@@ -383,6 +372,127 @@ export function MerchantHangBongProvider({
     [orders]
   )
 
+  const [ordersRevision, setOrdersRevision] = React.useState(0)
+  const seenOrdersRef = React.useRef<{
+    storeId: string
+    seeded: boolean
+    statuses: Map<string, OrderStatus>
+    awaitLoad: boolean
+    staleItems: typeof ordersQuery.items | null
+  }>({
+    storeId: "",
+    seeded: false,
+    statuses: new Map(),
+    awaitLoad: false,
+    staleItems: null,
+  })
+
+  React.useEffect(() => {
+    if (!storeId || !canViewOrders) return
+
+    const params = new URLSearchParams()
+    if (impersonationSessionId) {
+      params.set("impersonationSessionId", impersonationSessionId)
+    }
+    const query = params.toString()
+    const streamUrl = `/api/stores/${encodeURIComponent(storeId)}/orders/events${
+      query ? `?${query}` : ""
+    }`
+
+    let closed = false
+    let es: EventSource | null = null
+    if (typeof EventSource !== "undefined") {
+      es = new EventSource(streamUrl)
+      es.addEventListener("order", () => {
+        if (closed) return
+        setOrdersRevision((n) => n + 1)
+        void refreshOrders()
+      })
+    }
+
+    return () => {
+      closed = true
+      es?.close()
+    }
+  }, [canViewOrders, impersonationSessionId, refreshOrders, storeId])
+
+  React.useEffect(() => {
+    if (!storeId || !canViewOrders) return
+    let current = seenOrdersRef.current
+    if (current.storeId !== storeId) {
+      current = {
+        storeId,
+        seeded: false,
+        statuses: new Map(),
+        awaitLoad: current.storeId !== "",
+        staleItems: ordersQuery.items,
+      }
+      seenOrdersRef.current = current
+    }
+
+    if (ordersStatus.loading || ordersStatus.refreshing || ordersStatus.error) {
+      current.awaitLoad = false
+      current.staleItems = null
+      return
+    }
+    if (current.awaitLoad) {
+      if (ordersQuery.items === current.staleItems) {
+        return
+      }
+      current.awaitLoad = false
+      current.staleItems = null
+    }
+
+    if (!current.seeded) {
+      for (const order of orders) {
+        current.statuses.set(order.id, order.status)
+      }
+      current.seeded = true
+      return
+    }
+
+    const newOrders: OrderRecord[] = []
+    let changed = false
+    for (const order of orders) {
+      const prevStatus = current.statuses.get(order.id)
+      if (prevStatus === undefined) {
+        newOrders.push(order)
+      } else if (prevStatus !== order.status) {
+        changed = true
+      }
+      current.statuses.set(order.id, order.status)
+    }
+
+    if (newOrders.length > 0 || changed) {
+      setOrdersRevision((n) => n + 1)
+    }
+
+    if (newOrders.length === 1) {
+      const incoming = newOrders[0]!
+      toast.success({
+        heading: `New order ${incoming.orderNumber}`,
+        description: `${incoming.customerName} · ${formatMoney(incoming.totalMinor, currency)}`,
+        duration: 6000,
+      })
+    } else if (newOrders.length > 1) {
+      const latest = newOrders[0]!
+      toast.success({
+        heading: `${newOrders.length} new orders received`,
+        description: `Latest: ${latest.orderNumber} (${latest.customerName})`,
+        duration: 6000,
+      })
+    }
+  }, [
+    canViewOrders,
+    currency,
+    orders,
+    ordersQuery.items,
+    ordersStatus.error,
+    ordersStatus.loading,
+    ordersStatus.refreshing,
+    storeId,
+  ])
+
   const products = React.useMemo(
     () => productsQuery.items.map(mapApiProductToUi),
     [productsQuery.items]
@@ -396,11 +506,6 @@ export function MerchantHangBongProvider({
   const staff = React.useMemo(
     () => (membersQuery.data ?? []).map(mapApiMemberToStaff),
     [membersQuery.data]
-  )
-
-  const stockHistory = React.useMemo(
-    () => (stockHistoryQuery.data ?? []).map(mapStockAdjustmentLogToUi),
-    [stockHistoryQuery.data]
   )
 
   const ownerProfile = React.useMemo<OwnerProfile>(() => {
@@ -420,177 +525,229 @@ export function MerchantHangBongProvider({
     }
   }, [membersQuery.data, merchant?.user])
 
+  const botUiConfig = React.useMemo<BotUiConfig>(
+    () => storeQuery.data?.botUiConfig ?? defaultBotUiConfig(activeStore.name),
+    [activeStore.name, storeQuery.data?.botUiConfig]
+  )
+
+  // Keep refs to volatile state read only inside imperative event handlers
+  // so action callbacks stay referentially stable across data refreshes.
+  const activeStoreRef = React.useRef(activeStore)
+  const paymentConfigRef = React.useRef(storeQuery.data?.paymentConfig)
+  const categoriesRef = React.useRef(categories)
+  const staffRef = React.useRef(staff)
+  React.useEffect(() => {
+    activeStoreRef.current = activeStore
+    paymentConfigRef.current = storeQuery.data?.paymentConfig
+    categoriesRef.current = categories
+    staffRef.current = staff
+  }, [activeStore, categories, staff, storeQuery.data?.paymentConfig])
+
   const approveOrderPayment = React.useCallback(
-    (orderId: string) => {
-      void verifyPaymentMutation
-        .mutate({ orderId, decision: "approve", ...callScope })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void ordersQuery.refresh()
-          toast.success({
-            heading: "Payment verified — customer notified on Telegram",
+    async (orderId: string): Promise<boolean> => {
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          verifyOrderPaymentAction(storeId, orderId, {
+            decision: "approve",
+            ...callScope,
           })
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshOrders()
+        toast.success({
+          heading: "Payment verified — customer notified on Telegram",
         })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, ordersQuery, verifyPaymentMutation]
+    [callScope, refreshOrders, runAction, storeId]
   )
 
   const rejectOrderPayment = React.useCallback(
-    (orderId: string, reason: string) => {
-      void verifyPaymentMutation
-        .mutate({ orderId, decision: "reject", reason, ...callScope })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void ordersQuery.refresh()
-          toast.warning({ heading: `Payment slip rejected (${reason})` })
-        })
+    async (orderId: string, reason: string): Promise<boolean> => {
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          verifyOrderPaymentAction(storeId, orderId, {
+            decision: "reject",
+            reason,
+            ...callScope,
+          })
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshOrders()
+        toast.warning({ heading: `Payment slip rejected (${reason})` })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, ordersQuery, verifyPaymentMutation]
+    [callScope, refreshOrders, runAction, storeId]
   )
 
   const advanceOrderStatus = React.useCallback(
-    (orderId: string, nextStatus: OrderStatus) => {
+    async (orderId: string, nextStatus: OrderStatus): Promise<boolean> => {
       if (nextStatus === "expired") {
-        void cancelOrderMutation
-          .mutate({ orderId, ...callScope })
-          .then((result) => {
-            if (!result.ok) {
-              toast.warning({ heading: result.message })
-              return
-            }
-            void ordersQuery.refresh()
-            toast.success({ heading: "Order cancelled" })
-          })
-        return
+        const res = await runAction(`order:${orderId}`, async () => {
+          const result = await runServerAction(() =>
+            cancelOrderAction(storeId, orderId, callScope)
+          )
+          if (!result.ok) {
+            toast.warning({ heading: result.message })
+            return false
+          }
+          void refreshOrders()
+          toast.success({ heading: "Order cancelled" })
+          return true
+        })
+        return res.ok ? res.value : false
       }
       if (
         nextStatus !== "preparing" &&
         nextStatus !== "shipped" &&
         nextStatus !== "completed"
       ) {
-        return
+        return false
       }
-      void fulfillOrderMutation
-        .mutate({ orderId, status: nextStatus, ...callScope })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          fulfillOrderAction(storeId, orderId, {
+            status: nextStatus,
+            ...callScope,
+          })
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshOrders()
+        const labelMap: Record<"preparing" | "shipped" | "completed", string> =
+          {
+            preparing: "Order marked as preparing",
+            shipped: "Order marked as out for delivery",
+            completed: "Order completed",
           }
-          void ordersQuery.refresh()
-          const labelMap: Record<"preparing" | "shipped" | "completed", string> =
-            {
-              preparing: "Order marked as preparing",
-              shipped: "Order marked as out for delivery",
-              completed: "Order completed",
-            }
-          toast.success({ heading: labelMap[nextStatus] })
-        })
+        toast.success({ heading: labelMap[nextStatus] })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, cancelOrderMutation, fulfillOrderMutation, ordersQuery]
+    [callScope, refreshOrders, runAction, storeId]
   )
 
   const adjustStock = React.useCallback(
-    (input: {
+    async (input: {
       productId: string
       variantId: string
       delta: number
       reason: StockAdjustmentReason
       note?: string
-    }) => {
-      void adjustStockMutation
-        .mutate({
-          variantId: input.variantId,
-          delta: input.delta,
-          reason: mapStockReasonToApi(input.reason),
-          note: input.note,
-          ...callScope,
-        })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void productsQuery.refresh()
-          void stockHistoryQuery.refresh()
-          const sign = input.delta > 0 ? `+${input.delta}` : `${input.delta}`
-          toast.success({
-            heading: `Stock adjusted (${sign}) · ${input.reason}`,
+    }): Promise<boolean> => {
+      const res = await runAction(`stock:${input.variantId}`, async () => {
+        const result = await runServerAction(() =>
+          adjustStockAction(storeId, {
+            variantId: input.variantId,
+            delta: input.delta,
+            reason: mapStockReasonToApi(input.reason),
+            note: input.note,
+            ...callScope,
           })
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateProducts()
+        invalidateQueryCache(stockHistoryKeyPrefix(storeId))
+        const sign = input.delta > 0 ? `+${input.delta}` : `${input.delta}`
+        toast.success({
+          heading: `Stock adjusted (${sign}) · ${input.reason}`,
         })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [adjustStockMutation, callScope, productsQuery, stockHistoryQuery]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const addProduct = React.useCallback(
-    (product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }) => {
-      void createProductMutation
-        .mutate({
-          name: product.name,
-          nameKm: product.nameKm,
-          description: product.description,
-          categoryId: product.categoryId || null,
-          fulfillmentType: "physical",
-          active: product.active,
-          imageLabel: product.imageLabel,
-          imageUrl: product.imageUrl ?? null,
-          galleryUrls: product.galleryUrls,
-          postToChannel: product.postToChannel,
-          variants: product.variants.map((variant) => ({
-            title: variant.title,
-            sku: variant.sku,
-            priceMinor: variant.priceMinor,
-            stockQty: variant.onHand,
-            lowStockThreshold: variant.lowStockThreshold,
-          })),
-          ...callScope,
-        })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void productsQuery.refresh()
-          if (result.data.channelPostError) {
-            toast.warning({
-              heading: `Added ${result.data.name}, but channel post failed`,
-              description: result.data.channelPostError,
-            })
-            return
-          }
-          toast.success({
-            heading: result.data.telegramChannelMessageId
-              ? `Published ${result.data.name} to Telegram channel`
-              : `Added ${result.data.name}`,
+    async (
+      product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
+    ): Promise<boolean> => {
+      const res = await runAction("product:create", async () => {
+        const result = await runServerAction(() =>
+          createProductAction(
+            storeId,
+            {
+              name: product.name,
+              nameKm: product.nameKm,
+              description: product.description,
+              categoryId: product.categoryId || null,
+              fulfillmentType: "physical",
+              active: product.active,
+              imageLabel: product.imageLabel,
+              imageUrl: product.imageUrl ?? null,
+              galleryUrls: product.galleryUrls,
+              postToChannel: product.postToChannel,
+              variants: product.variants.map((variant) => ({
+                title: variant.title,
+                sku: variant.sku,
+                priceMinor: variant.priceMinor,
+                stockQty: variant.onHand,
+                lowStockThreshold: variant.lowStockThreshold,
+              })),
+            },
+            callScope
+          )
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateProducts()
+        if (result.data.channelPostError) {
+          toast.warning({
+            heading: `Added ${result.data.name}, but channel post failed`,
+            description: result.data.channelPostError,
           })
+          return true
+        }
+        toast.success({
+          heading: result.data.telegramChannelMessageId
+            ? `Published ${result.data.name} to Telegram channel`
+            : `Added ${result.data.name}`,
         })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, createProductMutation, productsQuery]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const postProductToChannel = React.useCallback(
     async (productId: string): Promise<boolean> => {
-      const result = await postProductToChannelMutation.mutate({
-        productId,
-        ...callScope,
+      const res = await runAction(`product:channel:${productId}`, async () => {
+        const result = await runServerAction(() =>
+          postProductToChannelAction(storeId, productId, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateProducts()
+        toast.success({
+          heading: `Posted ${result.data.name} to Telegram channel`,
+        })
+        return true
       })
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void productsQuery.refresh()
-      toast.success({
-        heading: `Posted ${result.data.name} to Telegram channel`,
-      })
-      return true
+      return res.ok ? res.value : false
     },
-    [callScope, postProductToChannelMutation, productsQuery]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const updateProduct = React.useCallback(
@@ -598,115 +755,141 @@ export function MerchantHangBongProvider({
       productId: string,
       patch: Partial<Omit<ProductRecord, "id">>
     ): Promise<boolean> => {
-      const result = await updateProductMutation.mutate({
-        productId,
-        name: patch.name,
-        nameKm: patch.nameKm,
-        description: patch.description,
-        categoryId:
-          patch.categoryId !== undefined ? patch.categoryId || null : undefined,
-        active: patch.active,
-        imageLabel: patch.imageLabel,
-        imageUrl: patch.imageUrl,
-        galleryUrls: patch.galleryUrls,
-        variants: patch.variants?.map((variant) => ({
-          ...(variant.id &&
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-            variant.id
+      const res = await runAction(`product:${productId}`, async () => {
+        const result = await runServerAction(() =>
+          updateProductAction(
+            storeId,
+            productId,
+            {
+              name: patch.name,
+              nameKm: patch.nameKm,
+              description: patch.description,
+              categoryId:
+                patch.categoryId !== undefined
+                  ? patch.categoryId || null
+                  : undefined,
+              active: patch.active,
+              imageLabel: patch.imageLabel,
+              imageUrl: patch.imageUrl,
+              galleryUrls: patch.galleryUrls,
+              variants: patch.variants?.map((variant) => ({
+                ...(variant.id && UUID_PATTERN.test(variant.id)
+                  ? { id: variant.id }
+                  : {}),
+                title: variant.title,
+                sku: variant.sku,
+                priceMinor: variant.priceMinor,
+                stockQty: variant.onHand,
+                lowStockThreshold: variant.lowStockThreshold,
+              })),
+            },
+            callScope
           )
-            ? { id: variant.id }
-            : {}),
-          title: variant.title,
-          sku: variant.sku,
-          priceMinor: variant.priceMinor,
-          stockQty: variant.onHand,
-          lowStockThreshold: variant.lowStockThreshold,
-        })),
-        ...callScope,
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateProducts()
+        toast.success({ heading: `Saved ${result.data.name}` })
+        return true
       })
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void productsQuery.refresh()
-      toast.success({ heading: `Saved ${result.data.name}` })
-      return true
+      return res.ok ? res.value : false
     },
-    [callScope, productsQuery, updateProductMutation]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const deleteProduct = React.useCallback(
     async (productId: string): Promise<boolean> => {
-      const result = await deleteProductMutation.mutate({
-        productId,
-        ...callScope,
+      const res = await runAction(`product:${productId}`, async () => {
+        const result = await runServerAction(() =>
+          deleteProductAction(storeId, productId, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateProducts()
+        toast.success({
+          heading: result.data.deleted ? "Product deleted" : "Product archived",
+        })
+        return true
       })
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void productsQuery.refresh()
-      toast.success({
-        heading: result.data.deleted ? "Product deleted" : "Product archived",
-      })
-      return true
+      return res.ok ? res.value : false
     },
-    [callScope, deleteProductMutation, productsQuery]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const toggleCategory = React.useCallback(
-    (categoryId: string) => {
-      const target = categories.find((cat) => cat.id === categoryId)
-      if (!target) return
-      void updateCategoryMutation
-        .mutate({
-          categoryId,
-          active: !target.active,
-          ...callScope,
-        })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void categoriesQuery.refresh()
-        })
+    async (categoryId: string): Promise<boolean> => {
+      const res = await runAction(`category:${categoryId}`, async () => {
+        const target = categoriesRef.current.find(
+          (cat) => cat.id === categoryId
+        )
+        if (!target) return false
+        const result = await runServerAction(() =>
+          updateCategoryAction(
+            storeId,
+            categoryId,
+            { active: !target.active },
+            callScope
+          )
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshCategories()
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, categories, categoriesQuery, updateCategoryMutation]
+    [callScope, refreshCategories, runAction, storeId]
   )
 
   const reorderCategory = React.useCallback(
-    (categoryId: string, direction: "up" | "down") => {
-      const sorted = [...categories].sort((a, b) => a.order - b.order)
-      const idx = sorted.findIndex((cat) => cat.id === categoryId)
-      const swapIdx = direction === "up" ? idx - 1 : idx + 1
-      if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return
-      const current = sorted[idx]!
-      const target = sorted[swapIdx]!
-      void Promise.all([
-        updateCategoryMutation.mutate({
-          categoryId: current.id,
-          sortOrder: target.order,
-          ...callScope,
-        }),
-        updateCategoryMutation.mutate({
-          categoryId: target.id,
-          sortOrder: current.order,
-          ...callScope,
-        }),
-      ]).then(([first, second]) => {
+    async (categoryId: string, direction: "up" | "down"): Promise<boolean> => {
+      const res = await runAction("category:reorder", async () => {
+        const sorted = [...categoriesRef.current].sort(
+          (a, b) => a.order - b.order
+        )
+        const idx = sorted.findIndex((cat) => cat.id === categoryId)
+        const swapIdx = direction === "up" ? idx - 1 : idx + 1
+        if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return false
+        const current = sorted[idx]!
+        const target = sorted[swapIdx]!
+        const [first, second] = await Promise.all([
+          runServerAction(() =>
+            updateCategoryAction(
+              storeId,
+              current.id,
+              { sortOrder: target.order },
+              callScope
+            )
+          ),
+          runServerAction(() =>
+            updateCategoryAction(
+              storeId,
+              target.id,
+              { sortOrder: current.order },
+              callScope
+            )
+          ),
+        ])
         if (!first.ok) {
           toast.warning({ heading: first.message })
-          return
+          return false
         }
         if (!second.ok) {
           toast.warning({ heading: second.message })
-          return
+          return false
         }
-        void categoriesQuery.refresh()
+        void refreshCategories()
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, categories, categoriesQuery, updateCategoryMutation]
+    [callScope, refreshCategories, runAction, storeId]
   )
 
   const addCategory = React.useCallback(
@@ -714,72 +897,59 @@ export function MerchantHangBongProvider({
       const trimmedName = name.trim()
       const trimmedKm = nameKm.trim()
       if (!trimmedName) return null
-      const result = await createCategoryMutation.mutate({
-        name: trimmedName,
-        nameKm: trimmedKm || trimmedName,
-        sortOrder: categories.length,
-        active: true,
-        ...callScope,
+      const res = await runAction("category:create", async () => {
+        const result = await runServerAction(() =>
+          createCategoryAction(
+            storeId,
+            {
+              name: trimmedName,
+              nameKm: trimmedKm || trimmedName,
+              sortOrder: categoriesRef.current.length,
+              active: true,
+            },
+            callScope
+          )
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return null
+        }
+        const created = mapApiCategoryToUi(result.data)
+        void refreshCategories()
+        toast.success({ heading: `Category "${created.name}" added` })
+        return created
       })
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return null
-      }
-      const created = mapApiCategoryToUi(result.data)
-      void categoriesQuery.refresh()
-      toast.success({ heading: `Category "${created.name}" added` })
-      return created
+      return res.ok ? res.value : null
     },
-    [callScope, categories.length, categoriesQuery, createCategoryMutation]
-  )
-
-  const botUiConfig = React.useMemo<BotUiConfig>(
-    () => storeQuery.data?.botUiConfig ?? defaultBotUiConfig(activeStore.name),
-    [activeStore.name, storeQuery.data?.botUiConfig]
+    [callScope, refreshCategories, runAction, storeId]
   )
 
   const updateStoreBotUiConfig = React.useCallback(
     async (config: BotUiConfig): Promise<boolean> => {
-      const result = await updateBotUiMutation.mutate({
-        ...config,
-        ...callScope,
-      })
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void storeQuery.refresh()
-      toast.success({
-        heading: "Bot chat UI saved",
-        description: result.data.telegramSynced
-          ? "Commands and menu button synced to Telegram."
-          : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
-      })
-      return true
-    },
-    [callScope, storeQuery, updateBotUiMutation]
-  )
-
-  const updateStoreUiConfig = React.useCallback(
-    (config: StorefrontUiConfig) => {
-      void updateStorefrontMutation
-        .mutate({ ...config, ...callScope })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void storeQuery.refresh()
-          toast.success({
-            heading: "Storefront design published to Telegram Mini App",
-          })
+      const res = await runAction("store:bot-ui", async () => {
+        const result = await runServerAction(() =>
+          updateBotUiAction(storeId, config, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshStore()
+        toast.success({
+          heading: "Bot chat UI saved",
+          description: result.data.telegramSynced
+            ? "Commands and menu button synced to Telegram."
+            : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
         })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, storeQuery, updateStorefrontMutation]
+    [callScope, refreshStore, runAction, storeId]
   )
 
   const updateStoreSettings = React.useCallback(
-    (
+    async (
       patch: Partial<
         Pick<
           StoreWorkspace,
@@ -798,114 +968,108 @@ export function MerchantHangBongProvider({
           | "staticQrImageUrl"
         >
       >
-    ) => {
-      if (patch.botConnected === false) {
-        void disconnectBotMutation.mutate(callScope).then((result) => {
+    ): Promise<boolean> => {
+      const res = await runAction("store:settings", async () => {
+        if (patch.botConnected === false) {
+          const result = await runServerAction(() =>
+            disconnectStoreBotAction(storeId, callScope)
+          )
           if (!result.ok) {
             toast.warning({ heading: result.message })
-            return
+            return false
           }
-          void storeQuery.refresh()
+          void refreshStore()
           toast.warning({ heading: "Telegram bot disconnected" })
-        })
-        return
-      }
+          return true
+        }
 
-      if (patch.botConnected === true) {
-        void reconnectBotMutation.mutate(callScope).then((result) => {
+        if (patch.botConnected === true) {
+          const result = await runServerAction(() =>
+            reconnectStoreBotAction(storeId, callScope)
+          )
           if (!result.ok) {
             toast.warning({ heading: result.message })
-            return
+            return false
           }
-          void storeQuery.refresh()
+          void refreshStore()
           toast.success({ heading: "Telegram webhook connected" })
-        })
-        return
-      }
+          return true
+        }
 
-      const hasBasics =
-        patch.name !== undefined ||
-        patch.slug !== undefined ||
-        patch.currency !== undefined ||
-        patch.supportHandle !== undefined ||
-        patch.telegramChannelId !== undefined
-      const hasPayment =
-        patch.paymentMode !== undefined ||
-        patch.bakongAccountId !== undefined ||
-        patch.accountInformation !== undefined ||
-        patch.acquiringBank !== undefined ||
-        patch.staticQrImageUrl !== undefined ||
-        patch.currency !== undefined
+        const hasBasics =
+          patch.name !== undefined ||
+          patch.slug !== undefined ||
+          patch.currency !== undefined ||
+          patch.supportHandle !== undefined ||
+          patch.telegramChannelId !== undefined
+        const hasPayment =
+          patch.paymentMode !== undefined ||
+          patch.bakongAccountId !== undefined ||
+          patch.accountInformation !== undefined ||
+          patch.acquiringBank !== undefined ||
+          patch.staticQrImageUrl !== undefined ||
+          patch.currency !== undefined
 
-      void (async () => {
+        const currentStore = activeStoreRef.current
         if (hasBasics) {
-          const basicsResult = await updateStoreBasicsMutation.mutate({
-            name: patch.name,
-            slug: patch.slug,
-            currency: patch.currency,
-            supportHandle:
-              patch.supportHandle !== undefined
-                ? patch.supportHandle || null
-                : undefined,
-            telegramChannelId:
-              patch.telegramChannelId !== undefined
-                ? patch.telegramChannelId || null
-                : undefined,
-            ...callScope,
-          })
+          const basicsResult = await runServerAction(() =>
+            updateStoreBasicsAction(
+              storeId,
+              {
+                name: patch.name,
+                slug: patch.slug,
+                currency: patch.currency,
+                supportHandle:
+                  patch.supportHandle !== undefined
+                    ? patch.supportHandle || null
+                    : undefined,
+                telegramChannelId:
+                  patch.telegramChannelId !== undefined
+                    ? patch.telegramChannelId || null
+                    : undefined,
+              },
+              callScope
+            )
+          )
           if (!basicsResult.ok) {
             toast.warning({ heading: basicsResult.message })
-            return
+            return false
           }
         }
         if (hasPayment) {
           const paymentPayload = buildPaymentConfigPatch(
-            storeQuery.data?.paymentConfig,
+            paymentConfigRef.current,
             {
-              merchantName: patch.name ?? activeStore.name,
-              currency: patch.currency ?? activeStore.currency,
-              paymentMode: patch.paymentMode ?? activeStore.paymentMode,
+              merchantName: patch.name ?? currentStore.name,
+              currency: patch.currency ?? currentStore.currency,
+              paymentMode: patch.paymentMode ?? currentStore.paymentMode,
               bakongAccountId:
-                patch.bakongAccountId ?? activeStore.bakongAccountId,
+                patch.bakongAccountId ?? currentStore.bakongAccountId,
               accountInformation:
-                patch.accountInformation ?? activeStore.accountInformation,
-              acquiringBank:
-                patch.acquiringBank ?? activeStore.acquiringBank,
+                patch.accountInformation ?? currentStore.accountInformation,
+              acquiringBank: patch.acquiringBank ?? currentStore.acquiringBank,
               staticQrImageUrl:
-                patch.staticQrImageUrl ?? activeStore.staticQrImageUrl,
+                patch.staticQrImageUrl ?? currentStore.staticQrImageUrl,
             }
           )
-          const paymentResult = await updatePaymentMutation.mutate({
-            ...paymentPayload,
-            ...callScope,
-          })
+          const paymentResult = await runServerAction(() =>
+            updatePaymentConfigAction(storeId, paymentPayload, callScope)
+          )
           if (!paymentResult.ok) {
             toast.warning({ heading: paymentResult.message })
-            return
+            return false
           }
         }
         if (patch.currency) {
           setCurrencyOverride(patch.currency)
         }
-        void storeQuery.refresh()
+        void refreshStore()
         toast.success({ heading: "Store settings saved" })
-      })()
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [
-      activeStore.accountInformation,
-      activeStore.acquiringBank,
-      activeStore.bakongAccountId,
-      activeStore.staticQrImageUrl,
-      activeStore.currency,
-      activeStore.name,
-      activeStore.paymentMode,
-      callScope,
-      disconnectBotMutation,
-      reconnectBotMutation,
-      storeQuery,
-      updatePaymentMutation,
-      updateStoreBasicsMutation,
-    ]
+    [callScope, refreshStore, runAction, storeId]
   )
 
   const connectStoreBotToken = React.useCallback(
@@ -914,17 +1078,22 @@ export function MerchantHangBongProvider({
     ): Promise<
       { ok: true; botUsername: string | null } | { ok: false; message: string }
     > => {
-      const result = await connectBotMutation.mutate({
-        botToken,
-        ...callScope,
+      const res = await runAction("store:bot-connect", async () => {
+        const result = await runServerAction(() =>
+          connectStoreBotAction(storeId, { botToken }, callScope)
+        )
+        if (!result.ok) {
+          return { ok: false as const, message: result.message }
+        }
+        await refreshStore()
+        return { ok: true as const, botUsername: result.data.botUsername }
       })
-      if (!result.ok) {
-        return { ok: false, message: result.message }
+      if (!res.ok) {
+        return { ok: false, message: "Bot connection is already in progress." }
       }
-      await storeQuery.refresh()
-      return { ok: true, botUsername: result.data.botUsername }
+      return res.value
     },
-    [callScope, connectBotMutation, storeQuery]
+    [callScope, refreshStore, runAction, storeId]
   )
 
   const dismissOnboarding = React.useCallback(() => {
@@ -932,59 +1101,126 @@ export function MerchantHangBongProvider({
   }, [merchant, storeId])
 
   const toggleStaffAlerts = React.useCallback(
-    (staffId: string) => {
-      const target = staff.find((member) => member.id === staffId)
-      if (!target) return
-      void updateMemberMutation
-        .mutate({
-          memberId: staffId,
-          receiveOrderAlerts: !target.receiveOrderAlerts,
-          ...callScope,
-        })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void membersQuery.refresh()
-        })
+    async (staffId: string): Promise<boolean> => {
+      const res = await runAction(`staff:${staffId}`, async () => {
+        const target = staffRef.current.find((member) => member.id === staffId)
+        if (!target) return false
+        const result = await runServerAction(() =>
+          updateMemberAction(
+            storeId,
+            staffId,
+            { receiveOrderAlerts: !target.receiveOrderAlerts },
+            callScope
+          )
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshMembers()
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, membersQuery, staff, updateMemberMutation]
+    [callScope, refreshMembers, runAction, storeId]
   )
 
-  const linkCurrentStaffTelegram = React.useCallback(() => {
-    void ownerLinkMutation.mutate(callScope).then((result) => {
+  const linkCurrentStaffTelegram = React.useCallback(async (): Promise<boolean> => {
+    const res = await runAction("staff:telegram-link", async () => {
+      const result = await runServerAction(() =>
+        createOwnerTelegramLinkAction(storeId, callScope)
+      )
       if (!result.ok) {
         toast.warning({ heading: result.message })
-        return
+        return false
       }
       window.open(result.data.url, "_blank", "noopener,noreferrer")
       toast.success({
         heading: "Telegram link opened",
         description: "Tap Start in Telegram to receive instant order alerts.",
       })
+      return true
     })
-  }, [callScope, ownerLinkMutation])
+    return res.ok ? res.value : false
+  }, [callScope, runAction, storeId])
 
   const inviteStaff = React.useCallback(
-    (input: { name: string; email: string; role: StoreRole }) => {
-      void createInvitationMutation
-        .mutate({
-          email: input.email,
-          role: input.role,
-          ...callScope,
-        })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void membersQuery.refresh()
-          toast.success({ heading: `Invitation sent to ${result.data.email}` })
-        })
+    async (input: {
+      name: string
+      email: string
+      role: StoreRole
+    }): Promise<boolean> => {
+      const res = await runAction("staff:invite", async () => {
+        const result = await runServerAction(() =>
+          createInvitationAction(
+            storeId,
+            { email: input.email, role: input.role },
+            callScope
+          )
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshMembers()
+        toast.success({ heading: `Invitation sent to ${result.data.email}` })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, createInvitationMutation, membersQuery]
+    [callScope, refreshMembers, runAction, storeId]
   )
+
+  const isRefreshingData =
+    storeStatus.refreshing ||
+    ordersStatus.refreshing ||
+    productsStatus.refreshing ||
+    categoriesStatus.refreshing ||
+    membersStatus.refreshing
+
+  const lastSyncedAt = React.useMemo(() => {
+    const timestamps = [
+      storeStatus.updatedAt,
+      ordersStatus.updatedAt,
+      productsStatus.updatedAt,
+      categoriesStatus.updatedAt,
+      membersStatus.updatedAt,
+    ].filter((t): t is number => typeof t === "number" && t > 0)
+    return timestamps.length > 0 ? Math.max(...timestamps) : null
+  }, [
+    categoriesStatus.updatedAt,
+    membersStatus.updatedAt,
+    ordersStatus.updatedAt,
+    productsStatus.updatedAt,
+    storeStatus.updatedAt,
+  ])
+
+  const refreshWorkspace = React.useCallback(async () => {
+    if (!storeId) return
+    const tasks: Promise<unknown>[] = [refreshStore()]
+    if (canViewOrders) tasks.push(refreshOrders())
+    if (canViewCatalog && needsProducts) tasks.push(refreshProducts())
+    if (canViewCatalog && needsCategories) tasks.push(refreshCategories())
+    if (canViewTeam && needsMembers) tasks.push(refreshMembers())
+    if (canViewCatalog) {
+      invalidateQueryCache(productPageKeyPrefix(storeId))
+      invalidateQueryCache(stockHistoryKeyPrefix(storeId))
+    }
+    await Promise.all(tasks)
+  }, [
+    canViewCatalog,
+    canViewOrders,
+    canViewTeam,
+    needsCategories,
+    needsMembers,
+    needsProducts,
+    refreshCategories,
+    refreshMembers,
+    refreshOrders,
+    refreshProducts,
+    refreshStore,
+    storeId,
+  ])
 
   const value = React.useMemo<HangBongContextValue>(
     () => ({
@@ -992,20 +1228,25 @@ export function MerchantHangBongProvider({
       stores,
       activeStore,
       setActiveStoreId,
+      isSwitchingStore,
       role,
-      setRole: noop,
       locale,
       setLocale,
       currency,
       setCurrency,
+      storeStatus,
       orders,
+      ordersStatus,
+      ordersRevision,
       awaitingVerificationCount,
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,
       products,
+      productsStatus,
       categories,
-      stockHistory,
+      categoriesStatus,
+      catalogScope,
       adjustStock,
       addProduct,
       updateProduct,
@@ -1014,37 +1255,45 @@ export function MerchantHangBongProvider({
       toggleCategory,
       reorderCategory,
       addCategory,
-      updateStoreUiConfig,
       botUiConfig,
       updateStoreBotUiConfig,
       updateStoreSettings,
       connectStoreBotToken,
-      registerStoreFromOnboarding: () => activeStore,
-      updateStoreOnboarding: noop,
-      completeOnboardingStep: noop,
       dismissOnboarding,
       staff,
+      membersStatus,
       toggleStaffAlerts,
       linkCurrentStaffTelegram,
       inviteStaff,
+      pendingKeys: pending.pendingKeys,
+      isActionPending: pending.isPending,
+      isRefreshingData,
+      lastSyncedAt,
+      refreshWorkspace,
     }),
     [
       ownerProfile,
       stores,
       activeStore,
       setActiveStoreId,
+      isSwitchingStore,
       role,
       locale,
       currency,
       setCurrency,
+      storeStatus,
       orders,
+      ordersStatus,
+      ordersRevision,
       awaitingVerificationCount,
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,
       products,
+      productsStatus,
       categories,
-      stockHistory,
+      categoriesStatus,
+      catalogScope,
       adjustStock,
       addProduct,
       updateProduct,
@@ -1053,16 +1302,21 @@ export function MerchantHangBongProvider({
       toggleCategory,
       reorderCategory,
       addCategory,
-      updateStoreUiConfig,
       botUiConfig,
       updateStoreBotUiConfig,
       updateStoreSettings,
       connectStoreBotToken,
       dismissOnboarding,
       staff,
+      membersStatus,
       toggleStaffAlerts,
       linkCurrentStaffTelegram,
       inviteStaff,
+      pending.pendingKeys,
+      pending.isPending,
+      isRefreshingData,
+      lastSyncedAt,
+      refreshWorkspace,
     ]
   )
 
@@ -1076,28 +1330,9 @@ export function MerchantHangBongProvider({
 export function useHangBong() {
   const ctx = React.useContext(HangBongContext)
   if (!ctx) {
-    throw new Error("useHangBong must be used within a HangBongProvider.")
+    throw new Error(
+      "useHangBong must be used within a MerchantHangBongProvider."
+    )
   }
   return ctx
-}
-
-export const PAYMENT_MODE_LABELS: Record<
-  PaymentMode,
-  { title: string; description: string }
-> = {
-  static_qr: {
-    title: "Static QR image",
-    description:
-      "Upload your bank QR image. Shoppers upload a transfer slip for 1-tap Telegram approval.",
-  },
-  emvco_khqr: {
-    title: "EMVCo KHQR (Bakong ID)",
-    description:
-      "Generates an exact-amount KHQR code per order from your Bakong account ID.",
-  },
-  dynamic_khqr_pro: {
-    title: "Automated dynamic KHQR",
-    description:
-      "Instant Bakong payment confirmation with zero manual slip verification (Pro + KYC).",
-  },
 }

@@ -162,11 +162,3 @@ export function hasStorePermission(
 ): boolean {
   return STORE_SETS[role].has(permission)
 }
-
-export function isStoreRole(value: string): value is StoreRole {
-  return (STORE_ROLES as readonly string[]).includes(value)
-}
-
-export function isPlatformRole(value: string): value is PlatformRole {
-  return (PLATFORM_ROLES as readonly string[]).includes(value)
-}

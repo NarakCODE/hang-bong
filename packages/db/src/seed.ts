@@ -118,274 +118,300 @@ if (existing.length === 0) {
     argon2.hash(adminPassword),
     argon2.hash(ownerPassword),
   ])
-  await db.insert(users).values([
-    {
-      id: ADMIN_ID,
-      email: adminEmail.toLowerCase(),
-      passwordHash: adminHash,
-      displayName: "HangBong Super Admin",
-      platformRole: "super_admin",
-      mfaEnabled: true,
-      mfaSecretEncrypted: encryptSecret(adminTotp),
-    },
-    {
-      id: OWNER_ID,
-      email: ownerEmail.toLowerCase(),
-      passwordHash: ownerHash,
-      displayName: "Sok Dara",
-      platformRole: "user",
-      mfaEnabled: false,
-    },
-  ])
-  await db.insert(stores).values({
-    id: STORE_ID,
-    slug: "roastco",
-    name: "Roast & Co. Coffee",
-    location: "BKK1, Phnom Penh",
-    currency: "USD",
-    status: "active",
-    supportHandle: "roastco_support",
-    botId: "1000000001",
-    botUsername: "roastco_kh_bot",
-    botTokenEncrypted: encryptSecret(
-      "1000000001:AASeedBotTokenNotValidForTelegramCalls"
-    ),
-    webhookSecretHash: hashWebhookSecret(webhookSecret),
-    botUiConfigJson: defaultBotUiConfig("Roast & Co. Coffee"),
-    uiConfigJson: uiConfig,
-    paymentConfigJson: paymentConfig,
-  })
-  await db.insert(storeMembers).values({
-    id: MEMBER_ID,
-    storeId: STORE_ID,
-    userId: OWNER_ID,
-    role: "owner",
-    receiveOrderAlerts: true,
-  })
-  await db.insert(storeEntitlements).values({
-    id: ENTITLEMENT_ID,
-    storeId: STORE_ID,
-    plan: "free",
-    maxProducts: 50,
-    khqrTier: "tier1",
-    walletEnabled: true,
-  })
-  await db.insert(categories).values([
-    {
-      id: CAT_ICED,
-      storeId: STORE_ID,
-      name: "Iced coffee",
-      nameKm: "កាហ្វេទឹកកក",
-      sortOrder: 0,
-      active: true,
-    },
-    {
-      id: CAT_BEANS,
-      storeId: STORE_ID,
-      name: "Roasted beans",
-      nameKm: "គ្រាប់កាហ្វេលីង",
-      sortOrder: 1,
-      active: true,
-    },
-    {
-      id: CAT_PASTRY,
-      storeId: STORE_ID,
-      name: "Pastry",
-      nameKm: "នំប៉័ង និងនំផ្អែម",
-      sortOrder: 2,
-      active: true,
-    },
-    {
-      id: CAT_TEA,
-      storeId: STORE_ID,
-      name: "Matcha & tea",
-      nameKm: "ម៉ាត់ឆា និងតែ",
-      sortOrder: 3,
-      active: true,
-    },
-  ])
-  await db.insert(products).values([
-    {
-      id: PROD_LATTE,
-      storeId: STORE_ID,
-      categoryId: CAT_ICED,
-      name: "Iced Khmer latte",
-      nameKm: "កាហ្វេទឹកដោះគោទឹកកក",
-      description:
-        "Double espresso pulled over Kampong Speu palm sugar condensed milk and cold-filtered milk.",
-      fulfillmentType: "physical",
-      active: true,
-      imageLabel: "Iced latte",
-    },
-    {
-      id: PROD_COLD,
-      storeId: STORE_ID,
-      categoryId: CAT_ICED,
-      name: "Cold brew bottle 500ml",
-      nameKm: "កាហ្វេត្រជាក់ដប ៥០០មល",
-      description:
-        "18-hour slow-steeped Mondulkiri arabica, bottled fresh every morning.",
-      fulfillmentType: "physical",
-      active: true,
-      imageLabel: "Cold brew",
-    },
-    {
-      id: PROD_MATCHA,
-      storeId: STORE_ID,
-      categoryId: CAT_TEA,
-      name: "Uji oat matcha",
-      nameKm: "ម៉ាត់ឆាទឹកដោះគោស្រូវសាលី",
-      description:
-        "Ceremonial Uji matcha whisked to order with creamy oat milk.",
-      fulfillmentType: "physical",
-      active: true,
-      imageLabel: "Matcha",
-    },
-    {
-      id: PROD_BEANS,
-      storeId: STORE_ID,
-      categoryId: CAT_BEANS,
-      name: "Mondulkiri house roast 250g",
-      nameKm: "គ្រាប់កាហ្វេមណ្ឌលគិរី ២៥០ក្រាម",
-      description:
-        "Medium roast with dark chocolate and roasted hazelnut notes.",
-      fulfillmentType: "physical",
-      active: true,
-      imageLabel: "House beans",
-    },
-    {
-      id: PROD_CROISSANT,
-      storeId: STORE_ID,
-      categoryId: CAT_PASTRY,
-      name: "Butter croissant",
-      nameKm: "នំក្រូសង់ប័រ",
-      description:
-        "Flaky French-butter laminated pastry baked every morning at 6 AM.",
-      fulfillmentType: "physical",
-      active: true,
-      imageLabel: "Croissant",
-    },
-    {
-      id: PROD_CAKE,
-      storeId: STORE_ID,
-      categoryId: CAT_PASTRY,
-      name: "Palm sugar pound cake",
-      nameKm: "នំខេកស្ករត្នោត",
-      description:
-        "Moist loaf slice glazed with toasted sesame and Kampong Speu palm caramel.",
-      fulfillmentType: "physical",
-      active: true,
-      imageLabel: "Pound cake",
-    },
-    {
-      id: PROD_GIFT,
-      storeId: STORE_ID,
-      categoryId: CAT_BEANS,
-      name: "Roast club e-gift card",
-      nameKm: "កាតអំណោយក្លឹបកាហ្វេ",
-      description: "A single-use digital code for one bag of house roast.",
-      fulfillmentType: "digital_key",
-      active: true,
-      imageLabel: "Gift card",
-    },
-    {
-      id: PROD_WORKSHOP,
-      storeId: STORE_ID,
-      categoryId: null,
-      name: "Latte art workshop seat",
-      nameKm: "វគ្គសិល្បៈឡាតេ",
-      description: "A two-hour Saturday seat at the BKK1 bar.",
-      fulfillmentType: "service",
-      active: true,
-      imageLabel: "Workshop",
-    },
-  ])
-  const variant = (
-    id: string,
-    productId: string,
-    title: string,
-    sku: string,
-    priceMinor: number,
-    stockQty: number,
-    lowStockThreshold: number
-  ) => ({
-    id,
-    storeId: STORE_ID,
-    productId,
-    title,
-    sku,
-    priceMinor,
-    currency: "USD" as const,
-    stockQty,
-    reservedQty: 0,
-    lowStockThreshold,
-  })
-  await db
-    .insert(productVariants)
-    .values([
-      variant(VAR_LATTE_REG, PROD_LATTE, "Regular", "RC-LAT-REG", 250, 5, 5),
-      variant(VAR_LATTE_LRG, PROD_LATTE, "Large", "RC-LAT-LRG", 325, 22, 5),
-      variant(VAR_COLD, PROD_COLD, "500ml bottle", "RC-CB-500", 400, 0, 4),
-      variant(VAR_MATCHA_REG, PROD_MATCHA, "Regular", "RC-MAT-REG", 300, 18, 5),
-      variant(VAR_MATCHA_LRG, PROD_MATCHA, "Large", "RC-MAT-LRG", 375, 4, 5),
-      variant(VAR_BEANS_WHL, PROD_BEANS, "Whole bean", "RC-BN-WHL", 850, 14, 5),
-      variant(
-        VAR_BEANS_ESP,
-        PROD_BEANS,
-        "Espresso grind",
-        "RC-BN-ESP",
-        850,
-        3,
-        5
-      ),
-      variant(VAR_CROISSANT, PROD_CROISSANT, "Single", "RC-CRS-01", 225, 16, 6),
-      variant(VAR_CAKE, PROD_CAKE, "Slice", "RC-CAK-01", 275, 11, 4),
-      variant(VAR_GIFT, PROD_GIFT, "Digital code", "RC-GIFT-01", 850, 3, 1),
-      variant(
-        VAR_WORKSHOP,
-        PROD_WORKSHOP,
-        "Saturday seat",
-        "RC-WS-SAT",
-        1800,
-        12,
-        2
-      ),
+  await db.transaction(async (tx) => {
+    await tx.insert(users).values([
+      {
+        id: ADMIN_ID,
+        email: adminEmail.toLowerCase(),
+        passwordHash: adminHash,
+        displayName: "HangBong Super Admin",
+        platformRole: "super_admin",
+        mfaEnabled: true,
+        mfaSecretEncrypted: encryptSecret(adminTotp),
+      },
+      {
+        id: OWNER_ID,
+        email: ownerEmail.toLowerCase(),
+        passwordHash: ownerHash,
+        displayName: "Sok Dara",
+        platformRole: "user",
+        mfaEnabled: false,
+      },
     ])
-  const testKeys = ["RC-GIFT-TEST-001", "RC-GIFT-TEST-002", "RC-GIFT-TEST-003"]
-  await db.insert(digitalStockItems).values(
-    testKeys.map((key) => ({
+    await tx.insert(stores).values({
+      id: STORE_ID,
+      slug: "roastco",
+      name: "Roast & Co. Coffee",
+      location: "BKK1, Phnom Penh",
+      currency: "USD",
+      status: "active",
+      supportHandle: "roastco_support",
+      botId: "1000000001",
+      botUsername: "roastco_kh_bot",
+      botTokenEncrypted: encryptSecret(
+        "1000000001:AASeedBotTokenNotValidForTelegramCalls"
+      ),
+      webhookSecretHash: hashWebhookSecret(webhookSecret),
+      botUiConfigJson: defaultBotUiConfig("Roast & Co. Coffee"),
+      uiConfigJson: uiConfig,
+      paymentConfigJson: paymentConfig,
+    })
+    await tx.insert(storeMembers).values({
+      id: MEMBER_ID,
       storeId: STORE_ID,
-      variantId: VAR_GIFT,
-      payloadEncrypted: encryptSecret(key),
-      status: "available" as const,
-    }))
-  )
-  await db.insert(customers).values({
-    id: CUSTOMER_ID,
-    storeId: STORE_ID,
-    telegramUserId: 900000001,
-    telegramUsername: "vanna_kh",
-    firstName: "Vanna",
-    lastName: "Sok",
-    languageCode: "km",
-  })
-  await db.insert(customerWallets).values({
-    id: WALLET_ID,
-    storeId: STORE_ID,
-    customerId: CUSTOMER_ID,
-    currency: "USD",
-    balanceMinor: 2500,
-  })
-  await db.insert(walletTransactions).values({
-    id: WALLET_TX_ID,
-    storeId: STORE_ID,
-    walletId: WALLET_ID,
-    customerId: CUSTOMER_ID,
-    type: "topup",
-    amountMinor: 2500,
-    balanceAfterMinor: 2500,
-    currency: "USD",
-    note: "Seed opening balance",
+      userId: OWNER_ID,
+      role: "owner",
+      receiveOrderAlerts: true,
+    })
+    await tx.insert(storeEntitlements).values({
+      id: ENTITLEMENT_ID,
+      storeId: STORE_ID,
+      plan: "free",
+      maxProducts: 50,
+      khqrTier: "tier1",
+      walletEnabled: true,
+    })
+    await tx.insert(categories).values([
+      {
+        id: CAT_ICED,
+        storeId: STORE_ID,
+        name: "Iced coffee",
+        nameKm: "កាហ្វេទឹកកក",
+        sortOrder: 0,
+        active: true,
+      },
+      {
+        id: CAT_BEANS,
+        storeId: STORE_ID,
+        name: "Roasted beans",
+        nameKm: "គ្រាប់កាហ្វេលីង",
+        sortOrder: 1,
+        active: true,
+      },
+      {
+        id: CAT_PASTRY,
+        storeId: STORE_ID,
+        name: "Pastry",
+        nameKm: "នំប៉័ង និងនំផ្អែម",
+        sortOrder: 2,
+        active: true,
+      },
+      {
+        id: CAT_TEA,
+        storeId: STORE_ID,
+        name: "Matcha & tea",
+        nameKm: "ម៉ាត់ឆា និងតែ",
+        sortOrder: 3,
+        active: true,
+      },
+    ])
+    await tx.insert(products).values([
+      {
+        id: PROD_LATTE,
+        storeId: STORE_ID,
+        categoryId: CAT_ICED,
+        name: "Iced Khmer latte",
+        nameKm: "កាហ្វេទឹកដោះគោទឹកកក",
+        description:
+          "Double espresso pulled over Kampong Speu palm sugar condensed milk and cold-filtered milk.",
+        fulfillmentType: "physical",
+        active: true,
+        imageLabel: "Iced latte",
+      },
+      {
+        id: PROD_COLD,
+        storeId: STORE_ID,
+        categoryId: CAT_ICED,
+        name: "Cold brew bottle 500ml",
+        nameKm: "កាហ្វេត្រជាក់ដប ៥០០មល",
+        description:
+          "18-hour slow-steeped Mondulkiri arabica, bottled fresh every morning.",
+        fulfillmentType: "physical",
+        active: true,
+        imageLabel: "Cold brew",
+      },
+      {
+        id: PROD_MATCHA,
+        storeId: STORE_ID,
+        categoryId: CAT_TEA,
+        name: "Uji oat matcha",
+        nameKm: "ម៉ាត់ឆាទឹកដោះគោស្រូវសាលី",
+        description:
+          "Ceremonial Uji matcha whisked to order with creamy oat milk.",
+        fulfillmentType: "physical",
+        active: true,
+        imageLabel: "Matcha",
+      },
+      {
+        id: PROD_BEANS,
+        storeId: STORE_ID,
+        categoryId: CAT_BEANS,
+        name: "Mondulkiri house roast 250g",
+        nameKm: "គ្រាប់កាហ្វេមណ្ឌលគិរី ២៥០ក្រាម",
+        description:
+          "Medium roast with dark chocolate and roasted hazelnut notes.",
+        fulfillmentType: "physical",
+        active: true,
+        imageLabel: "House beans",
+      },
+      {
+        id: PROD_CROISSANT,
+        storeId: STORE_ID,
+        categoryId: CAT_PASTRY,
+        name: "Butter croissant",
+        nameKm: "នំក្រូសង់ប័រ",
+        description:
+          "Flaky French-butter laminated pastry baked every morning at 6 AM.",
+        fulfillmentType: "physical",
+        active: true,
+        imageLabel: "Croissant",
+      },
+      {
+        id: PROD_CAKE,
+        storeId: STORE_ID,
+        categoryId: CAT_PASTRY,
+        name: "Palm sugar pound cake",
+        nameKm: "នំខេកស្ករត្នោត",
+        description:
+          "Moist loaf slice glazed with toasted sesame and Kampong Speu palm caramel.",
+        fulfillmentType: "physical",
+        active: true,
+        imageLabel: "Pound cake",
+      },
+      {
+        id: PROD_GIFT,
+        storeId: STORE_ID,
+        categoryId: CAT_BEANS,
+        name: "Roast club e-gift card",
+        nameKm: "កាតអំណោយក្លឹបកាហ្វេ",
+        description: "A single-use digital code for one bag of house roast.",
+        fulfillmentType: "digital_key",
+        active: true,
+        imageLabel: "Gift card",
+      },
+      {
+        id: PROD_WORKSHOP,
+        storeId: STORE_ID,
+        categoryId: null,
+        name: "Latte art workshop seat",
+        nameKm: "វគ្គសិល្បៈឡាតេ",
+        description: "A two-hour Saturday seat at the BKK1 bar.",
+        fulfillmentType: "service",
+        active: true,
+        imageLabel: "Workshop",
+      },
+    ])
+    const variant = (
+      id: string,
+      productId: string,
+      title: string,
+      sku: string,
+      priceMinor: number,
+      stockQty: number,
+      lowStockThreshold: number
+    ) => ({
+      id,
+      storeId: STORE_ID,
+      productId,
+      title,
+      sku,
+      priceMinor,
+      currency: "USD" as const,
+      stockQty,
+      reservedQty: 0,
+      lowStockThreshold,
+    })
+    await tx
+      .insert(productVariants)
+      .values([
+        variant(VAR_LATTE_REG, PROD_LATTE, "Regular", "RC-LAT-REG", 250, 5, 5),
+        variant(VAR_LATTE_LRG, PROD_LATTE, "Large", "RC-LAT-LRG", 325, 22, 5),
+        variant(VAR_COLD, PROD_COLD, "500ml bottle", "RC-CB-500", 400, 0, 4),
+        variant(
+          VAR_MATCHA_REG,
+          PROD_MATCHA,
+          "Regular",
+          "RC-MAT-REG",
+          300,
+          18,
+          5
+        ),
+        variant(VAR_MATCHA_LRG, PROD_MATCHA, "Large", "RC-MAT-LRG", 375, 4, 5),
+        variant(
+          VAR_BEANS_WHL,
+          PROD_BEANS,
+          "Whole bean",
+          "RC-BN-WHL",
+          850,
+          14,
+          5
+        ),
+        variant(
+          VAR_BEANS_ESP,
+          PROD_BEANS,
+          "Espresso grind",
+          "RC-BN-ESP",
+          850,
+          3,
+          5
+        ),
+        variant(
+          VAR_CROISSANT,
+          PROD_CROISSANT,
+          "Single",
+          "RC-CRS-01",
+          225,
+          16,
+          6
+        ),
+        variant(VAR_CAKE, PROD_CAKE, "Slice", "RC-CAK-01", 275, 11, 4),
+        variant(VAR_GIFT, PROD_GIFT, "Digital code", "RC-GIFT-01", 850, 3, 1),
+        variant(
+          VAR_WORKSHOP,
+          PROD_WORKSHOP,
+          "Saturday seat",
+          "RC-WS-SAT",
+          1800,
+          12,
+          2
+        ),
+      ])
+    const testKeys = ["RC-GIFT-TEST-001", "RC-GIFT-TEST-002", "RC-GIFT-TEST-003"]
+    await tx.insert(digitalStockItems).values(
+      testKeys.map((key) => ({
+        storeId: STORE_ID,
+        variantId: VAR_GIFT,
+        payloadEncrypted: encryptSecret(key),
+        status: "available" as const,
+      }))
+    )
+    await tx.insert(customers).values({
+      id: CUSTOMER_ID,
+      storeId: STORE_ID,
+      telegramUserId: 900000001,
+      telegramUsername: "vanna_kh",
+      firstName: "Vanna",
+      lastName: "Sok",
+      languageCode: "km",
+    })
+    await tx.insert(customerWallets).values({
+      id: WALLET_ID,
+      storeId: STORE_ID,
+      customerId: CUSTOMER_ID,
+      currency: "USD",
+      balanceMinor: 2500,
+    })
+    await tx.insert(walletTransactions).values({
+      id: WALLET_TX_ID,
+      storeId: STORE_ID,
+      walletId: WALLET_ID,
+      customerId: CUSTOMER_ID,
+      type: "topup",
+      amountMinor: 2500,
+      balanceAfterMinor: 2500,
+      currency: "USD",
+      note: "Seed opening balance",
+    })
   })
   console.log("Seeded HangBong demo data")
 } else {

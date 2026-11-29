@@ -5,6 +5,7 @@ import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm"
 import { ERROR_CODES, type PaymentConfig } from "@hangbong/contracts"
 import {
   adminImpersonationSessions,
+  decryptSecret,
   getDb,
   hashWebhookSecret,
   kycSubmissions,
@@ -21,10 +22,10 @@ import {
 
 import { env } from "../../env.js"
 import { decodeCursor, encodeCursor, likeContains } from "../../lib/cursor.js"
-import { decryptSecret } from "../../lib/crypto.js"
 import { AppError } from "../../lib/errors.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import {
+  invalidateStoreCache,
   loadStore,
   syncBotLogoFromTelegram,
   toStoreDto,
@@ -76,7 +77,8 @@ async function enrichAdminStores(
         .select({
           storeId: orders.storeId,
           currency: orders.currency,
-          totalMinor: orders.totalMinor,
+          orderCount: sql<number>`count(*)::int`,
+          totalMinorSum: sql<string>`coalesce(sum(${orders.totalMinor}), 0)::bigint`,
         })
         .from(orders)
         .where(
@@ -85,7 +87,8 @@ async function enrichAdminStores(
             inArray(orders.status, [...PAID_ORDER_STATUSES]),
             gte(orders.createdAt, since24h)
           )
-        ),
+        )
+        .groupBy(orders.storeId, orders.currency),
     ])
 
   const productCountMap = new Map(
@@ -101,10 +104,11 @@ async function enrichAdminStores(
       count: 0,
       gmvMinorUsd: 0,
     }
+    const sumMinor = Number(row.totalMinorSum ?? 0)
     const usdMinor =
-      row.currency === "KHR" ? Math.round(row.totalMinor / 40) : row.totalMinor
+      row.currency === "KHR" ? Math.round(sumMinor / 40) : sumMinor
     orders24hMap.set(row.storeId, {
-      count: current.count + 1,
+      count: current.count + row.orderCount,
       gmvMinorUsd: current.gmvMinorUsd + usdMinor,
     })
   }
@@ -210,6 +214,7 @@ export async function suspendStore(input: {
     .returning()
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)
   await writeAudit({
     actorUserId: input.actorUserId,
@@ -248,6 +253,7 @@ export async function reactivateStore(input: {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)
   await writeAudit({
     actorUserId: input.actorUserId,
@@ -311,6 +317,7 @@ export async function resyncStoreWebhook(input: {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)
   await writeAudit({
     actorUserId: input.actorUserId,
@@ -379,6 +386,7 @@ export async function syncAdminStoreBotLogo(input: {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)
   await writeAudit({
     actorUserId: input.actorUserId,
@@ -481,21 +489,24 @@ export async function reviewKycSubmission(input: {
   }
   if (input.decision === "approved") {
     const { store } = await loadStore(existing.storeId)
-    await db
-      .update(storeEntitlements)
-      .set({
-        khqrTier: "tier2",
-        updatedByUserId: input.actorUserId,
-        updatedAt: now,
-      })
-      .where(eq(storeEntitlements.storeId, existing.storeId))
-    await db
-      .update(stores)
-      .set({
-        paymentConfigJson: nextPaymentConfig(store.paymentConfigJson, "tier2"),
-        updatedAt: now,
-      })
-      .where(eq(stores.id, existing.storeId))
+    await Promise.all([
+      db
+        .update(storeEntitlements)
+        .set({
+          khqrTier: "tier2",
+          updatedByUserId: input.actorUserId,
+          updatedAt: now,
+        })
+        .where(eq(storeEntitlements.storeId, existing.storeId)),
+      db
+        .update(stores)
+        .set({
+          paymentConfigJson: nextPaymentConfig(store.paymentConfigJson, "tier2"),
+          updatedAt: now,
+        })
+        .where(eq(stores.id, existing.storeId)),
+    ])
+    invalidateStoreCache(existing.storeId, store.slug)
   }
   await writeAudit({
     actorUserId: input.actorUserId,
@@ -509,8 +520,54 @@ export async function reviewKycSubmission(input: {
       note: input.note ?? null,
     },
   })
-  const all = await listKycSubmissions()
-  return all.find((item) => item.id === updated.id) ?? null
+  return loadKycSubmissionDto(updated.id)
+}
+
+async function loadKycSubmissionDto(submissionId: string) {
+  const [row] = await db
+    .select({
+      submission: kycSubmissions,
+      storeName: stores.name,
+      slug: stores.slug,
+      reviewerEmail: users.email,
+    })
+    .from(kycSubmissions)
+    .innerJoin(stores, eq(stores.id, kycSubmissions.storeId))
+    .leftJoin(users, eq(users.id, kycSubmissions.reviewedByUserId))
+    .where(eq(kycSubmissions.id, submissionId))
+    .limit(1)
+  if (!row) return null
+  const [owner] = await db
+    .select({
+      displayName: users.displayName,
+      email: users.email,
+    })
+    .from(storeMembers)
+    .innerJoin(users, eq(users.id, storeMembers.userId))
+    .where(
+      and(
+        eq(storeMembers.storeId, row.submission.storeId),
+        eq(storeMembers.role, "owner")
+      )
+    )
+    .limit(1)
+  return {
+    id: row.submission.id,
+    storeId: row.submission.storeId,
+    storeName: row.storeName,
+    slug: row.slug,
+    ownerName: owner?.displayName ?? row.storeName,
+    ownerEmail: owner?.email ?? "",
+    businessType: row.submission.businessType,
+    registrationNo: row.submission.registrationNo,
+    bakongAccountId: row.submission.bakongAccountId,
+    bankName: row.submission.bankName,
+    submittedAt: row.submission.submittedAt.toISOString(),
+    status: row.submission.status,
+    reviewedBy: row.reviewerEmail ?? null,
+    reviewNote: row.submission.reviewNote ?? null,
+    documents: row.submission.documentsJson,
+  }
 }
 
 export async function overrideEntitlement(input: {
@@ -550,6 +607,7 @@ export async function overrideEntitlement(input: {
   if (!updatedEntitlement || !updatedStore) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  invalidateStoreCache(input.storeId, store.slug)
   await writeAudit({
     actorUserId: input.actorUserId,
     action: "store.entitlement",

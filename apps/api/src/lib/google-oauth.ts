@@ -11,6 +11,7 @@ import { ERROR_CODES } from "@hangbong/contracts"
 
 import { env } from "../env.js"
 import { AppError } from "./errors.js"
+import { resolveGoogleRedirectUriWithConfig } from "./google-oauth-pure.js"
 
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
@@ -46,35 +47,20 @@ export function isGoogleOAuthConfigured(): boolean {
   return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
 }
 
-function allowedRedirectUris(): Set<string> {
-  const allowed = new Set<string>()
-  if (env.GOOGLE_REDIRECT_URI) {
-    allowed.add(env.GOOGLE_REDIRECT_URI)
-  }
-  allowed.add(`${env.MINI_APP_BASE_URL}/api/auth/google/callback`)
-  for (const raw of env.CORS_ORIGIN.split(",")) {
-    const origin = raw.trim().replace(/\/$/, "")
-    if (origin) {
-      allowed.add(`${origin}/api/auth/google/callback`)
-    }
-  }
-  return allowed
-}
-
 export function resolveGoogleRedirectUri(requested?: string): string {
-  const fallback =
-    env.GOOGLE_REDIRECT_URI ??
-    `${env.MINI_APP_BASE_URL}/api/auth/google/callback`
-  if (!requested) return fallback
-  const normalized = requested.trim().replace(/\/$/, "")
-  if (!allowedRedirectUris().has(normalized)) {
-    throw new AppError(
-      ERROR_CODES.VALIDATION_ERROR,
-      400,
-      "Google OAuth redirect URI is not allowed"
-    )
+  const resolved = resolveGoogleRedirectUriWithConfig(
+    {
+      googleRedirectUri: env.GOOGLE_REDIRECT_URI,
+      miniAppBaseUrl: env.MINI_APP_BASE_URL,
+      corsOrigin: env.CORS_ORIGIN,
+      nodeEnv: env.NODE_ENV,
+    },
+    requested
+  )
+  if (!resolved.ok) {
+    throw new AppError(ERROR_CODES.VALIDATION_ERROR, 400, resolved.message)
   }
-  return normalized
+  return resolved.redirectUri
 }
 
 export function sanitizeNextPath(value?: string): string | null {
