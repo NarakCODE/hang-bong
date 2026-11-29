@@ -8,6 +8,7 @@ import { scheduleKhqrPoller, startKhqrWorker } from "./khqr-poller.js"
 import { khqrQueue, reservationQueue, telegramOutboundQueue } from "./queues.js"
 import { queueConnection, redis } from "./redis.js"
 import {
+  scheduleOperationalPrune,
   scheduleReservationSweep,
   startReservationWorker,
 } from "./reservation-expiry.js"
@@ -64,6 +65,7 @@ reservationWorker.on("failed", (job, error) => {
 })
 
 await scheduleReservationSweep()
+await scheduleOperationalPrune()
 await scheduleKhqrPoller()
 
 const health: Server = createServer((request, response) => {

@@ -9,10 +9,15 @@ import {
   customerChatId,
   expireDueReservations,
   orderProductIdsForChannelSync,
+  pruneOperationalRecords,
 } from "@hangbong/db"
 
 import { enqueueOutboundBulk, reservationQueue } from "./queues.js"
 import { bullConnection } from "./redis.js"
+
+const OPERATIONAL_PRUNE_JOB_NAME = "prune"
+const OPERATIONAL_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
+const DEFAULT_RETENTION_DAYS = 30
 
 export async function scheduleReservationSweep(): Promise<void> {
   await reservationQueue.upsertJobScheduler(
@@ -22,10 +27,52 @@ export async function scheduleReservationSweep(): Promise<void> {
   )
 }
 
+export async function scheduleOperationalPrune(): Promise<void> {
+  await reservationQueue.upsertJobScheduler(
+    "operational-prune",
+    { every: OPERATIONAL_PRUNE_INTERVAL_MS },
+    {
+      name: OPERATIONAL_PRUNE_JOB_NAME,
+      data: { retentionDays: DEFAULT_RETENTION_DAYS },
+      opts: {
+        removeOnComplete: { count: 10 },
+        removeOnFail: { count: 20 },
+      },
+    }
+  )
+}
+
 export function startReservationWorker(): Worker {
   return new Worker(
     QUEUE_NAMES.reservationExpiry,
     async (job) => {
+      if (job.name === OPERATIONAL_PRUNE_JOB_NAME) {
+        const rawRetention = (
+          job.data as { retentionDays?: unknown } | undefined
+        )?.retentionDays
+        const retentionDays =
+          typeof rawRetention === "number" &&
+          Number.isInteger(rawRetention) &&
+          rawRetention >= 1
+            ? rawRetention
+            : DEFAULT_RETENTION_DAYS
+        const pruned = await pruneOperationalRecords({ retentionDays })
+        const total =
+          pruned.stockReservations +
+          pruned.passwordResetTokens +
+          pruned.adminImpersonationSessions +
+          pruned.storeInvitations
+        if (total > 0) {
+          console.log(
+            JSON.stringify({
+              scope: "operational-prune",
+              retentionDays,
+              ...pruned,
+            })
+          )
+        }
+        return pruned
+      }
       const data = reservationSweepJobSchema.parse(job.data ?? {})
       const expired = await expireDueReservations(data.limit)
       const jobs: TelegramOutboundJob[] = []

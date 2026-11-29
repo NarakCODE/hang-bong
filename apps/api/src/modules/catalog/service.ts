@@ -481,7 +481,7 @@ export async function adjustStock(
   const result = await db.transaction((tx) =>
     adjustVariantStock(tx, { storeId, actorUserId, ...input })
   )
-  await syncChannelIfPostedByVariant(storeId, input.variantId)
+  await syncChannelIfPosted(storeId, result.log.productId)
   return result
 }
 
@@ -519,30 +519,21 @@ export async function importDigitalKeys(
       encryptedPayloads: keys.map((key) => encryptSecret(key)),
     })
   )
-  await syncChannelIfPostedByVariant(storeId, variantId)
+  await syncChannelIfPosted(storeId, result.productId)
   return { inserted: result.inserted, stockQty: result.stockQty }
 }
 
-async function syncChannelIfPostedByVariant(
+async function syncChannelIfPosted(
   storeId: string,
-  variantId: string
+  productId: string
 ): Promise<void> {
   const [row] = await db
-    .select({
-      productId: productVariants.productId,
-      channelMessageId: products.telegramChannelMessageId,
-    })
-    .from(productVariants)
-    .innerJoin(products, eq(products.id, productVariants.productId))
-    .where(
-      and(
-        eq(productVariants.id, variantId),
-        eq(productVariants.storeId, storeId)
-      )
-    )
+    .select({ channelMessageId: products.telegramChannelMessageId })
+    .from(products)
+    .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
     .limit(1)
   if (row && row.channelMessageId !== null) {
-    await enqueueChannelProductSync(storeId, row.productId)
+    await enqueueChannelProductSync(storeId, productId)
   }
 }
 
