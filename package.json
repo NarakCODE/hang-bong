@@ -8,6 +8,7 @@
     "lint": "turbo lint",
     "lint:design": "node scripts/design-lint.mjs",
     "format": "turbo format",
+    "test": "turbo test",
     "typecheck": "turbo typecheck"
   },
   "devDependencies": {

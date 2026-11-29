@@ -5,8 +5,6 @@ import eslintConfigPrettier from "eslint-config-prettier"
 import onlyWarn from "eslint-plugin-only-warn"
 import turboPlugin from "eslint-plugin-turbo"
 
-import { designRulesPlugin } from "./design-rules.js"
-
 const require = createRequire(import.meta.url)
 
 /**
@@ -33,15 +31,9 @@ export const config = [
     },
     plugins: {
       turbo: turboPlugin,
-      "design-rules": designRulesPlugin,
     },
     rules: {
       "turbo/no-undeclared-env-vars": "warn",
-      "design-rules/no-raw-colors": "warn",
-      "design-rules/no-gradients": "warn",
-      "design-rules/no-slow-or-bouncy-motion": "warn",
-      "design-rules/allowed-font-weights": "warn",
-      "design-rules/no-uppercase": "warn",
     },
   },
   {
