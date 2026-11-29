@@ -1,12 +1,13 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import Image from "next/image"
 import { CheckIcon, StoreIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { HangBongMark } from "@/components/brand/hangbong-logo"
 import { getStoreLogoUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -115,13 +116,15 @@ export interface StoreSwitcherProps {
   value?: string
   defaultValue?: string
   onValueChange?: (storeId: string) => void
+  isSwitching?: boolean
+  isLoggingOut?: boolean
   settingsHref?: string
   inviteHref?: string
   onSettingsClick?: (store: StoreOption) => void
   onInviteClick?: (store: StoreOption) => void
   createStoreHref?: string
   onCreateStore?: () => void
-  onLogout?: () => void
+  onLogout?: () => void | Promise<unknown>
   className?: string
 }
 
@@ -131,6 +134,8 @@ export function StoreSwitcher({
   value: controlledValue,
   defaultValue,
   onValueChange,
+  isSwitching = false,
+  isLoggingOut = false,
   settingsHref,
   inviteHref,
   onSettingsClick,
@@ -143,16 +148,26 @@ export function StoreSwitcher({
   const triggerId = useId()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
+  const [internalLoggingOut, setInternalLoggingOut] = useState(false)
+  const logoutLockRef = useRef(false)
   const [internalValue, setInternalValue] = useState(
     defaultValue ?? stores[0]?.id ?? ""
   )
 
+  const logoutPending = Boolean(isLoggingOut || internalLoggingOut)
+  const triggerBusy = Boolean(isSwitching || logoutPending)
   const selectedId = controlledValue ?? internalValue
   const selectedStore =
     stores.find((store) => store.id === selectedId) ?? stores[0]
   const activeMeta = selectedStore ? formatStoreMeta(selectedStore) : null
 
   const handleSelect = (storeId: string) => {
+    if (logoutPending || isSwitching) return
+    if (storeId === selectedId) {
+      setOpen(false)
+      setSearch("")
+      return
+    }
     if (controlledValue === undefined) {
       setInternalValue(storeId)
     }
@@ -162,9 +177,23 @@ export function StoreSwitcher({
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (logoutPending && nextOpen) return
     setOpen(nextOpen)
     if (!nextOpen) {
       setSearch("")
+    }
+  }
+
+  const handleLogoutClick = async () => {
+    if (logoutLockRef.current || logoutPending || !onLogout) return
+    logoutLockRef.current = true
+    setInternalLoggingOut(true)
+    try {
+      await onLogout()
+    } finally {
+      logoutLockRef.current = false
+      setInternalLoggingOut(false)
+      setOpen(false)
     }
   }
 
@@ -181,6 +210,8 @@ export function StoreSwitcher({
           aria-label="Switch store"
           mode="ghost"
           fullSizeAndButtonWithChevronToTheRight
+          loading={{ isLoading: triggerBusy }}
+          disabled={logoutPending}
           className="w-full"
           iconStart={<StoreThumb src={selectedStore?.logoUrl} size="sm" />}
         >
@@ -326,12 +357,21 @@ export function StoreSwitcher({
             <div className="p-1">
               <Combobox.StandaloneButton
                 className="transition-none"
+                disabled={logoutPending}
+                aria-busy={logoutPending || undefined}
+                end={
+                  logoutPending ? (
+                    <Spinner
+                      aria-hidden="true"
+                      className="size-3.5 text-text-tertiary"
+                    />
+                  ) : undefined
+                }
                 onClick={() => {
-                  setOpen(false)
-                  onLogout?.()
+                  void handleLogoutClick()
                 }}
               >
-                Log out
+                {logoutPending ? "Logging out..." : "Log out"}
               </Combobox.StandaloneButton>
             </div>
           </Combobox.Command>

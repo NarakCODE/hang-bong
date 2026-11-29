@@ -9,11 +9,16 @@ import { useMerchantWorkspace } from "@/components/auth/access-provider"
 import {
   runServerAction,
   useCategories,
+  useCursorQueryStatus,
   useMembers,
   useOrders,
+  usePendingKeys,
   useProducts,
+  useQueryStatus,
   useStockHistory,
   useStore,
+  type CursorQueryStatus,
+  type QueryStatus,
 } from "@/hooks"
 import {
   adjustStock as adjustStockAction,
@@ -78,37 +83,49 @@ interface HangBongContextValue {
   stores: StoreWorkspace[]
   activeStore: StoreWorkspace
   setActiveStoreId: (id: string) => void
+  isSwitchingStore: boolean
   role: StoreRole
   locale: Locale
   setLocale: (locale: Locale) => void
   currency: Currency
   setCurrency: (currency: Currency) => void
+  storeStatus: QueryStatus
   orders: OrderRecord[]
+  ordersStatus: CursorQueryStatus
   awaitingVerificationCount: number
-  approveOrderPayment: (orderId: string) => void
-  rejectOrderPayment: (orderId: string, reason: string) => void
-  advanceOrderStatus: (orderId: string, nextStatus: OrderStatus) => void
+  approveOrderPayment: (orderId: string) => Promise<boolean>
+  rejectOrderPayment: (orderId: string, reason: string) => Promise<boolean>
+  advanceOrderStatus: (
+    orderId: string,
+    nextStatus: OrderStatus
+  ) => Promise<boolean>
   products: ProductRecord[]
+  productsStatus: CursorQueryStatus
   categories: CategoryRecord[]
+  categoriesStatus: QueryStatus
   stockHistory: StockHistoryEntry[]
+  stockHistoryStatus: QueryStatus
   adjustStock: (input: {
     productId: string
     variantId: string
     delta: number
     reason: StockAdjustmentReason
     note?: string
-  }) => void
+  }) => Promise<boolean>
   addProduct: (
     product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
-  ) => void
+  ) => Promise<boolean>
   updateProduct: (
     productId: string,
     patch: Partial<Omit<ProductRecord, "id">>
   ) => Promise<boolean>
   deleteProduct: (productId: string) => Promise<boolean>
   postProductToChannel: (productId: string) => Promise<boolean>
-  toggleCategory: (categoryId: string) => void
-  reorderCategory: (categoryId: string, direction: "up" | "down") => void
+  toggleCategory: (categoryId: string) => Promise<boolean>
+  reorderCategory: (
+    categoryId: string,
+    direction: "up" | "down"
+  ) => Promise<boolean>
   addCategory: (
     name: string,
     nameKm?: string
@@ -134,7 +151,7 @@ interface HangBongContextValue {
         | "staticQrImageUrl"
       >
     >
-  ) => void
+  ) => Promise<boolean>
   connectStoreBotToken: (
     botToken: string
   ) => Promise<
@@ -142,9 +159,16 @@ interface HangBongContextValue {
   >
   dismissOnboarding: () => void
   staff: StaffMember[]
-  toggleStaffAlerts: (staffId: string) => void
-  linkCurrentStaffTelegram: () => void
-  inviteStaff: (input: { name: string; email: string; role: StoreRole }) => void
+  membersStatus: QueryStatus
+  toggleStaffAlerts: (staffId: string) => Promise<boolean>
+  linkCurrentStaffTelegram: () => Promise<boolean>
+  inviteStaff: (input: {
+    name: string
+    email: string
+    role: StoreRole
+  }) => Promise<boolean>
+  pendingKeys: ReadonlySet<string>
+  isActionPending: (key: string) => boolean
 }
 
 const EMPTY_STORE: StoreWorkspace = {
@@ -228,6 +252,10 @@ export function MerchantHangBongProvider({
   const needsStockHistory = pathname.startsWith("/dashboard/products")
   const needsMembers = pathname.startsWith("/dashboard/team")
 
+  const pending = usePendingKeys()
+  const runAction = pending.run
+  const isSwitchingStore = merchant?.isSwitchingStore ?? false
+
   const storeQuery = useStore(storeId, {
     enabled: Boolean(storeId),
     impersonationSessionId,
@@ -255,6 +283,13 @@ export function MerchantHangBongProvider({
     impersonationSessionId,
     limit: 50,
   })
+
+  const storeStatus = useQueryStatus(storeQuery)
+  const ordersStatus = useCursorQueryStatus(ordersQuery)
+  const productsStatus = useCursorQueryStatus(productsQuery)
+  const categoriesStatus = useQueryStatus(categoriesQuery)
+  const membersStatus = useQueryStatus(membersQuery)
+  const stockHistoryStatus = useQueryStatus(stockHistoryQuery)
 
   const refreshStore = storeQuery.refresh
   const refreshOrders = ordersQuery.refresh
@@ -370,77 +405,86 @@ export function MerchantHangBongProvider({
   }, [activeStore, categories, staff, storeQuery.data?.paymentConfig])
 
   const approveOrderPayment = React.useCallback(
-    (orderId: string) => {
-      void runServerAction(() =>
-        verifyOrderPaymentAction(storeId, orderId, {
-          decision: "approve",
-          ...callScope,
-        })
-      ).then((result) => {
+    async (orderId: string): Promise<boolean> => {
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          verifyOrderPaymentAction(storeId, orderId, {
+            decision: "approve",
+            ...callScope,
+          })
+        )
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshOrders()
         toast.success({
           heading: "Payment verified — customer notified on Telegram",
         })
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, storeId]
+    [callScope, refreshOrders, runAction, storeId]
   )
 
   const rejectOrderPayment = React.useCallback(
-    (orderId: string, reason: string) => {
-      void runServerAction(() =>
-        verifyOrderPaymentAction(storeId, orderId, {
-          decision: "reject",
-          reason,
-          ...callScope,
-        })
-      ).then((result) => {
+    async (orderId: string, reason: string): Promise<boolean> => {
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          verifyOrderPaymentAction(storeId, orderId, {
+            decision: "reject",
+            reason,
+            ...callScope,
+          })
+        )
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshOrders()
         toast.warning({ heading: `Payment slip rejected (${reason})` })
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, storeId]
+    [callScope, refreshOrders, runAction, storeId]
   )
 
   const advanceOrderStatus = React.useCallback(
-    (orderId: string, nextStatus: OrderStatus) => {
+    async (orderId: string, nextStatus: OrderStatus): Promise<boolean> => {
       if (nextStatus === "expired") {
-        void runServerAction(() =>
-          cancelOrderAction(storeId, orderId, callScope)
-        ).then((result) => {
+        const res = await runAction(`order:${orderId}`, async () => {
+          const result = await runServerAction(() =>
+            cancelOrderAction(storeId, orderId, callScope)
+          )
           if (!result.ok) {
             toast.warning({ heading: result.message })
-            return
+            return false
           }
           void refreshOrders()
           toast.success({ heading: "Order cancelled" })
+          return true
         })
-        return
+        return res.ok ? res.value : false
       }
       if (
         nextStatus !== "preparing" &&
         nextStatus !== "shipped" &&
         nextStatus !== "completed"
       ) {
-        return
+        return false
       }
-      void runServerAction(() =>
-        fulfillOrderAction(storeId, orderId, {
-          status: nextStatus,
-          ...callScope,
-        })
-      ).then((result) => {
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          fulfillOrderAction(storeId, orderId, {
+            status: nextStatus,
+            ...callScope,
+          })
+        )
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshOrders()
         const labelMap: Record<"preparing" | "shipped" | "completed", string> =
@@ -450,31 +494,34 @@ export function MerchantHangBongProvider({
             completed: "Order completed",
           }
         toast.success({ heading: labelMap[nextStatus] })
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, storeId]
+    [callScope, refreshOrders, runAction, storeId]
   )
 
   const adjustStock = React.useCallback(
-    (input: {
+    async (input: {
       productId: string
       variantId: string
       delta: number
       reason: StockAdjustmentReason
       note?: string
-    }) => {
-      void runServerAction(() =>
-        adjustStockAction(storeId, {
-          variantId: input.variantId,
-          delta: input.delta,
-          reason: mapStockReasonToApi(input.reason),
-          note: input.note,
-          ...callScope,
-        })
-      ).then((result) => {
+    }): Promise<boolean> => {
+      const res = await runAction(`stock:${input.variantId}`, async () => {
+        const result = await runServerAction(() =>
+          adjustStockAction(storeId, {
+            variantId: input.variantId,
+            delta: input.delta,
+            reason: mapStockReasonToApi(input.reason),
+            note: input.note,
+            ...callScope,
+          })
+        )
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshProducts()
         void refreshStockHistory()
@@ -482,41 +529,46 @@ export function MerchantHangBongProvider({
         toast.success({
           heading: `Stock adjusted (${sign}) · ${input.reason}`,
         })
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, refreshStockHistory, storeId]
+    [callScope, refreshProducts, refreshStockHistory, runAction, storeId]
   )
 
   const addProduct = React.useCallback(
-    (product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }) => {
-      void runServerAction(() =>
-        createProductAction(
-          storeId,
-          {
-            name: product.name,
-            nameKm: product.nameKm,
-            description: product.description,
-            categoryId: product.categoryId || null,
-            fulfillmentType: "physical",
-            active: product.active,
-            imageLabel: product.imageLabel,
-            imageUrl: product.imageUrl ?? null,
-            galleryUrls: product.galleryUrls,
-            postToChannel: product.postToChannel,
-            variants: product.variants.map((variant) => ({
-              title: variant.title,
-              sku: variant.sku,
-              priceMinor: variant.priceMinor,
-              stockQty: variant.onHand,
-              lowStockThreshold: variant.lowStockThreshold,
-            })),
-          },
-          callScope
+    async (
+      product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
+    ): Promise<boolean> => {
+      const res = await runAction("product:create", async () => {
+        const result = await runServerAction(() =>
+          createProductAction(
+            storeId,
+            {
+              name: product.name,
+              nameKm: product.nameKm,
+              description: product.description,
+              categoryId: product.categoryId || null,
+              fulfillmentType: "physical",
+              active: product.active,
+              imageLabel: product.imageLabel,
+              imageUrl: product.imageUrl ?? null,
+              galleryUrls: product.galleryUrls,
+              postToChannel: product.postToChannel,
+              variants: product.variants.map((variant) => ({
+                title: variant.title,
+                sku: variant.sku,
+                priceMinor: variant.priceMinor,
+                stockQty: variant.onHand,
+                lowStockThreshold: variant.lowStockThreshold,
+              })),
+            },
+            callScope
+          )
         )
-      ).then((result) => {
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshProducts()
         if (result.data.channelPostError) {
@@ -524,34 +576,39 @@ export function MerchantHangBongProvider({
             heading: `Added ${result.data.name}, but channel post failed`,
             description: result.data.channelPostError,
           })
-          return
+          return true
         }
         toast.success({
           heading: result.data.telegramChannelMessageId
             ? `Published ${result.data.name} to Telegram channel`
             : `Added ${result.data.name}`,
         })
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, storeId]
+    [callScope, refreshProducts, runAction, storeId]
   )
 
   const postProductToChannel = React.useCallback(
     async (productId: string): Promise<boolean> => {
-      const result = await runServerAction(() =>
-        postProductToChannelAction(storeId, productId, callScope)
-      )
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void refreshProducts()
-      toast.success({
-        heading: `Posted ${result.data.name} to Telegram channel`,
+      const res = await runAction(`product:channel:${productId}`, async () => {
+        const result = await runServerAction(() =>
+          postProductToChannelAction(storeId, productId, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshProducts()
+        toast.success({
+          heading: `Posted ${result.data.name} to Telegram channel`,
+        })
+        return true
       })
-      return true
+      return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, storeId]
+    [callScope, refreshProducts, runAction, storeId]
   )
 
   const updateProduct = React.useCallback(
@@ -559,125 +616,141 @@ export function MerchantHangBongProvider({
       productId: string,
       patch: Partial<Omit<ProductRecord, "id">>
     ): Promise<boolean> => {
-      const result = await runServerAction(() =>
-        updateProductAction(
-          storeId,
-          productId,
-          {
-            name: patch.name,
-            nameKm: patch.nameKm,
-            description: patch.description,
-            categoryId:
-              patch.categoryId !== undefined
-                ? patch.categoryId || null
-                : undefined,
-            active: patch.active,
-            imageLabel: patch.imageLabel,
-            imageUrl: patch.imageUrl,
-            galleryUrls: patch.galleryUrls,
-            variants: patch.variants?.map((variant) => ({
-              ...(variant.id && UUID_PATTERN.test(variant.id)
-                ? { id: variant.id }
-                : {}),
-              title: variant.title,
-              sku: variant.sku,
-              priceMinor: variant.priceMinor,
-              stockQty: variant.onHand,
-              lowStockThreshold: variant.lowStockThreshold,
-            })),
-          },
-          callScope
+      const res = await runAction(`product:${productId}`, async () => {
+        const result = await runServerAction(() =>
+          updateProductAction(
+            storeId,
+            productId,
+            {
+              name: patch.name,
+              nameKm: patch.nameKm,
+              description: patch.description,
+              categoryId:
+                patch.categoryId !== undefined
+                  ? patch.categoryId || null
+                  : undefined,
+              active: patch.active,
+              imageLabel: patch.imageLabel,
+              imageUrl: patch.imageUrl,
+              galleryUrls: patch.galleryUrls,
+              variants: patch.variants?.map((variant) => ({
+                ...(variant.id && UUID_PATTERN.test(variant.id)
+                  ? { id: variant.id }
+                  : {}),
+                title: variant.title,
+                sku: variant.sku,
+                priceMinor: variant.priceMinor,
+                stockQty: variant.onHand,
+                lowStockThreshold: variant.lowStockThreshold,
+              })),
+            },
+            callScope
+          )
         )
-      )
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void refreshProducts()
-      toast.success({ heading: `Saved ${result.data.name}` })
-      return true
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshProducts()
+        toast.success({ heading: `Saved ${result.data.name}` })
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, storeId]
+    [callScope, refreshProducts, runAction, storeId]
   )
 
   const deleteProduct = React.useCallback(
     async (productId: string): Promise<boolean> => {
-      const result = await runServerAction(() =>
-        deleteProductAction(storeId, productId, callScope)
-      )
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void refreshProducts()
-      toast.success({
-        heading: result.data.deleted ? "Product deleted" : "Product archived",
+      const res = await runAction(`product:${productId}`, async () => {
+        const result = await runServerAction(() =>
+          deleteProductAction(storeId, productId, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshProducts()
+        toast.success({
+          heading: result.data.deleted ? "Product deleted" : "Product archived",
+        })
+        return true
       })
-      return true
+      return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, storeId]
+    [callScope, refreshProducts, runAction, storeId]
   )
 
   const toggleCategory = React.useCallback(
-    (categoryId: string) => {
-      const target = categoriesRef.current.find((cat) => cat.id === categoryId)
-      if (!target) return
-      void runServerAction(() =>
-        updateCategoryAction(
-          storeId,
-          categoryId,
-          { active: !target.active },
-          callScope
+    async (categoryId: string): Promise<boolean> => {
+      const res = await runAction(`category:${categoryId}`, async () => {
+        const target = categoriesRef.current.find(
+          (cat) => cat.id === categoryId
         )
-      ).then((result) => {
+        if (!target) return false
+        const result = await runServerAction(() =>
+          updateCategoryAction(
+            storeId,
+            categoryId,
+            { active: !target.active },
+            callScope
+          )
+        )
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshCategories()
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshCategories, storeId]
+    [callScope, refreshCategories, runAction, storeId]
   )
 
   const reorderCategory = React.useCallback(
-    (categoryId: string, direction: "up" | "down") => {
-      const sorted = [...categoriesRef.current].sort((a, b) => a.order - b.order)
-      const idx = sorted.findIndex((cat) => cat.id === categoryId)
-      const swapIdx = direction === "up" ? idx - 1 : idx + 1
-      if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return
-      const current = sorted[idx]!
-      const target = sorted[swapIdx]!
-      void Promise.all([
-        runServerAction(() =>
-          updateCategoryAction(
-            storeId,
-            current.id,
-            { sortOrder: target.order },
-            callScope
-          )
-        ),
-        runServerAction(() =>
-          updateCategoryAction(
-            storeId,
-            target.id,
-            { sortOrder: current.order },
-            callScope
-          )
-        ),
-      ]).then(([first, second]) => {
+    async (categoryId: string, direction: "up" | "down"): Promise<boolean> => {
+      const res = await runAction("category:reorder", async () => {
+        const sorted = [...categoriesRef.current].sort(
+          (a, b) => a.order - b.order
+        )
+        const idx = sorted.findIndex((cat) => cat.id === categoryId)
+        const swapIdx = direction === "up" ? idx - 1 : idx + 1
+        if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return false
+        const current = sorted[idx]!
+        const target = sorted[swapIdx]!
+        const [first, second] = await Promise.all([
+          runServerAction(() =>
+            updateCategoryAction(
+              storeId,
+              current.id,
+              { sortOrder: target.order },
+              callScope
+            )
+          ),
+          runServerAction(() =>
+            updateCategoryAction(
+              storeId,
+              target.id,
+              { sortOrder: current.order },
+              callScope
+            )
+          ),
+        ])
         if (!first.ok) {
           toast.warning({ heading: first.message })
-          return
+          return false
         }
         if (!second.ok) {
           toast.warning({ heading: second.message })
-          return
+          return false
         }
         void refreshCategories()
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshCategories, storeId]
+    [callScope, refreshCategories, runAction, storeId]
   )
 
   const addCategory = React.useCallback(
@@ -685,53 +758,59 @@ export function MerchantHangBongProvider({
       const trimmedName = name.trim()
       const trimmedKm = nameKm.trim()
       if (!trimmedName) return null
-      const result = await runServerAction(() =>
-        createCategoryAction(
-          storeId,
-          {
-            name: trimmedName,
-            nameKm: trimmedKm || trimmedName,
-            sortOrder: categoriesRef.current.length,
-            active: true,
-          },
-          callScope
+      const res = await runAction("category:create", async () => {
+        const result = await runServerAction(() =>
+          createCategoryAction(
+            storeId,
+            {
+              name: trimmedName,
+              nameKm: trimmedKm || trimmedName,
+              sortOrder: categoriesRef.current.length,
+              active: true,
+            },
+            callScope
+          )
         )
-      )
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return null
-      }
-      const created = mapApiCategoryToUi(result.data)
-      void refreshCategories()
-      toast.success({ heading: `Category "${created.name}" added` })
-      return created
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return null
+        }
+        const created = mapApiCategoryToUi(result.data)
+        void refreshCategories()
+        toast.success({ heading: `Category "${created.name}" added` })
+        return created
+      })
+      return res.ok ? res.value : null
     },
-    [callScope, refreshCategories, storeId]
+    [callScope, refreshCategories, runAction, storeId]
   )
 
   const updateStoreBotUiConfig = React.useCallback(
     async (config: BotUiConfig): Promise<boolean> => {
-      const result = await runServerAction(() =>
-        updateBotUiAction(storeId, config, callScope)
-      )
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        return false
-      }
-      void refreshStore()
-      toast.success({
-        heading: "Bot chat UI saved",
-        description: result.data.telegramSynced
-          ? "Commands and menu button synced to Telegram."
-          : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
+      const res = await runAction("store:bot-ui", async () => {
+        const result = await runServerAction(() =>
+          updateBotUiAction(storeId, config, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshStore()
+        toast.success({
+          heading: "Bot chat UI saved",
+          description: result.data.telegramSynced
+            ? "Commands and menu button synced to Telegram."
+            : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
+        })
+        return true
       })
-      return true
+      return res.ok ? res.value : false
     },
-    [callScope, refreshStore, storeId]
+    [callScope, refreshStore, runAction, storeId]
   )
 
   const updateStoreSettings = React.useCallback(
-    (
+    async (
       patch: Partial<
         Pick<
           StoreWorkspace,
@@ -750,51 +829,49 @@ export function MerchantHangBongProvider({
           | "staticQrImageUrl"
         >
       >
-    ) => {
-      if (patch.botConnected === false) {
-        void runServerAction(() =>
-          disconnectStoreBotAction(storeId, callScope)
-        ).then((result) => {
+    ): Promise<boolean> => {
+      const res = await runAction("store:settings", async () => {
+        if (patch.botConnected === false) {
+          const result = await runServerAction(() =>
+            disconnectStoreBotAction(storeId, callScope)
+          )
           if (!result.ok) {
             toast.warning({ heading: result.message })
-            return
+            return false
           }
           void refreshStore()
           toast.warning({ heading: "Telegram bot disconnected" })
-        })
-        return
-      }
+          return true
+        }
 
-      if (patch.botConnected === true) {
-        void runServerAction(() =>
-          reconnectStoreBotAction(storeId, callScope)
-        ).then((result) => {
+        if (patch.botConnected === true) {
+          const result = await runServerAction(() =>
+            reconnectStoreBotAction(storeId, callScope)
+          )
           if (!result.ok) {
             toast.warning({ heading: result.message })
-            return
+            return false
           }
           void refreshStore()
           toast.success({ heading: "Telegram webhook connected" })
-        })
-        return
-      }
+          return true
+        }
 
-      const hasBasics =
-        patch.name !== undefined ||
-        patch.slug !== undefined ||
-        patch.currency !== undefined ||
-        patch.supportHandle !== undefined ||
-        patch.telegramChannelId !== undefined
-      const hasPayment =
-        patch.paymentMode !== undefined ||
-        patch.bakongAccountId !== undefined ||
-        patch.accountInformation !== undefined ||
-        patch.acquiringBank !== undefined ||
-        patch.staticQrImageUrl !== undefined ||
-        patch.currency !== undefined
+        const hasBasics =
+          patch.name !== undefined ||
+          patch.slug !== undefined ||
+          patch.currency !== undefined ||
+          patch.supportHandle !== undefined ||
+          patch.telegramChannelId !== undefined
+        const hasPayment =
+          patch.paymentMode !== undefined ||
+          patch.bakongAccountId !== undefined ||
+          patch.accountInformation !== undefined ||
+          patch.acquiringBank !== undefined ||
+          patch.staticQrImageUrl !== undefined ||
+          patch.currency !== undefined
 
-      const currentStore = activeStoreRef.current
-      void (async () => {
+        const currentStore = activeStoreRef.current
         if (hasBasics) {
           const basicsResult = await runServerAction(() =>
             updateStoreBasicsAction(
@@ -817,7 +894,7 @@ export function MerchantHangBongProvider({
           )
           if (!basicsResult.ok) {
             toast.warning({ heading: basicsResult.message })
-            return
+            return false
           }
         }
         if (hasPayment) {
@@ -841,7 +918,7 @@ export function MerchantHangBongProvider({
           )
           if (!paymentResult.ok) {
             toast.warning({ heading: paymentResult.message })
-            return
+            return false
           }
         }
         if (patch.currency) {
@@ -849,9 +926,11 @@ export function MerchantHangBongProvider({
         }
         void refreshStore()
         toast.success({ heading: "Store settings saved" })
-      })()
+        return true
+      })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshStore, storeId]
+    [callScope, refreshStore, runAction, storeId]
   )
 
   const connectStoreBotToken = React.useCallback(
@@ -860,16 +939,22 @@ export function MerchantHangBongProvider({
     ): Promise<
       { ok: true; botUsername: string | null } | { ok: false; message: string }
     > => {
-      const result = await runServerAction(() =>
-        connectStoreBotAction(storeId, { botToken }, callScope)
-      )
-      if (!result.ok) {
-        return { ok: false, message: result.message }
+      const res = await runAction("store:bot-connect", async () => {
+        const result = await runServerAction(() =>
+          connectStoreBotAction(storeId, { botToken }, callScope)
+        )
+        if (!result.ok) {
+          return { ok: false as const, message: result.message }
+        }
+        await refreshStore()
+        return { ok: true as const, botUsername: result.data.botUsername }
+      })
+      if (!res.ok) {
+        return { ok: false, message: "Bot connection is already in progress." }
       }
-      await refreshStore()
-      return { ok: true, botUsername: result.data.botUsername }
+      return res.value
     },
-    [callScope, refreshStore, storeId]
+    [callScope, refreshStore, runAction, storeId]
   )
 
   const dismissOnboarding = React.useCallback(() => {
@@ -877,61 +962,74 @@ export function MerchantHangBongProvider({
   }, [merchant, storeId])
 
   const toggleStaffAlerts = React.useCallback(
-    (staffId: string) => {
-      const target = staffRef.current.find((member) => member.id === staffId)
-      if (!target) return
-      void runServerAction(() =>
-        updateMemberAction(
-          storeId,
-          staffId,
-          { receiveOrderAlerts: !target.receiveOrderAlerts },
-          callScope
+    async (staffId: string): Promise<boolean> => {
+      const res = await runAction(`staff:${staffId}`, async () => {
+        const target = staffRef.current.find((member) => member.id === staffId)
+        if (!target) return false
+        const result = await runServerAction(() =>
+          updateMemberAction(
+            storeId,
+            staffId,
+            { receiveOrderAlerts: !target.receiveOrderAlerts },
+            callScope
+          )
         )
-      ).then((result) => {
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshMembers()
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshMembers, storeId]
+    [callScope, refreshMembers, runAction, storeId]
   )
 
-  const linkCurrentStaffTelegram = React.useCallback(() => {
-    void runServerAction(() =>
-      createOwnerTelegramLinkAction(storeId, callScope)
-    ).then((result) => {
+  const linkCurrentStaffTelegram = React.useCallback(async (): Promise<boolean> => {
+    const res = await runAction("staff:telegram-link", async () => {
+      const result = await runServerAction(() =>
+        createOwnerTelegramLinkAction(storeId, callScope)
+      )
       if (!result.ok) {
         toast.warning({ heading: result.message })
-        return
+        return false
       }
       window.open(result.data.url, "_blank", "noopener,noreferrer")
       toast.success({
         heading: "Telegram link opened",
         description: "Tap Start in Telegram to receive instant order alerts.",
       })
+      return true
     })
-  }, [callScope, storeId])
+    return res.ok ? res.value : false
+  }, [callScope, runAction, storeId])
 
   const inviteStaff = React.useCallback(
-    (input: { name: string; email: string; role: StoreRole }) => {
-      void runServerAction(() =>
-        createInvitationAction(
-          storeId,
-          { email: input.email, role: input.role },
-          callScope
+    async (input: {
+      name: string
+      email: string
+      role: StoreRole
+    }): Promise<boolean> => {
+      const res = await runAction("staff:invite", async () => {
+        const result = await runServerAction(() =>
+          createInvitationAction(
+            storeId,
+            { email: input.email, role: input.role },
+            callScope
+          )
         )
-      ).then((result) => {
         if (!result.ok) {
           toast.warning({ heading: result.message })
-          return
+          return false
         }
         void refreshMembers()
         toast.success({ heading: `Invitation sent to ${result.data.email}` })
+        return true
       })
+      return res.ok ? res.value : false
     },
-    [callScope, refreshMembers, storeId]
+    [callScope, refreshMembers, runAction, storeId]
   )
 
   const value = React.useMemo<HangBongContextValue>(
@@ -940,19 +1038,25 @@ export function MerchantHangBongProvider({
       stores,
       activeStore,
       setActiveStoreId,
+      isSwitchingStore,
       role,
       locale,
       setLocale,
       currency,
       setCurrency,
+      storeStatus,
       orders,
+      ordersStatus,
       awaitingVerificationCount,
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,
       products,
+      productsStatus,
       categories,
+      categoriesStatus,
       stockHistory,
+      stockHistoryStatus,
       adjustStock,
       addProduct,
       updateProduct,
@@ -967,27 +1071,36 @@ export function MerchantHangBongProvider({
       connectStoreBotToken,
       dismissOnboarding,
       staff,
+      membersStatus,
       toggleStaffAlerts,
       linkCurrentStaffTelegram,
       inviteStaff,
+      pendingKeys: pending.pendingKeys,
+      isActionPending: pending.isPending,
     }),
     [
       ownerProfile,
       stores,
       activeStore,
       setActiveStoreId,
+      isSwitchingStore,
       role,
       locale,
       currency,
       setCurrency,
+      storeStatus,
       orders,
+      ordersStatus,
       awaitingVerificationCount,
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,
       products,
+      productsStatus,
       categories,
+      categoriesStatus,
       stockHistory,
+      stockHistoryStatus,
       adjustStock,
       addProduct,
       updateProduct,
@@ -1002,9 +1115,12 @@ export function MerchantHangBongProvider({
       connectStoreBotToken,
       dismissOnboarding,
       staff,
+      membersStatus,
       toggleStaffAlerts,
       linkCurrentStaffTelegram,
       inviteStaff,
+      pending.pendingKeys,
+      pending.isPending,
     ]
   )
 
