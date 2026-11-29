@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { botUiConfigSchema } from "./bot-ui.js"
 import { CURRENCIES } from "./money.js"
-import { cursorQuerySchema } from "./pagination.js"
+import { cursorQuerySchema, pageMetaSchema } from "./pagination.js"
 import { paymentConfigSchema } from "./payment-config.js"
 import { STORE_ROLES } from "./rbac.js"
 import { uiConfigSchema } from "./ui-config.js"
@@ -239,6 +239,41 @@ export const entitlementPatchSchema = z.object({
 export const adminStoreQuerySchema = cursorQuerySchema.extend({
   status: z.enum(["draft", "active", "suspended"]).optional(),
 })
+
+export const productStatusFilterSchema = z.enum(["all", "published", "draft"])
+
+export type ProductStatusFilter = z.infer<typeof productStatusFilterSchema>
+
+export const productListQuerySchema = cursorQuerySchema.extend({
+  status: productStatusFilterSchema.optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+})
+
+export type ProductListQuery = z.infer<typeof productListQuerySchema>
+
+export const productStatusCountsSchema = z.object({
+  all: z.number().int().min(0),
+  published: z.number().int().min(0),
+  draft: z.number().int().min(0),
+})
+
+export type ProductStatusCounts = z.infer<typeof productStatusCountsSchema>
+
+export const productListMetaSchema = pageMetaSchema.extend({
+  counts: productStatusCountsSchema.optional(),
+})
+
+export type ProductListMeta = z.infer<typeof productListMetaSchema>
+
+export const stockAdjustmentListQuerySchema = z.object({
+  cursor: z.string().min(1).max(256).optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+export type StockAdjustmentListQuery = z.infer<
+  typeof stockAdjustmentListQuerySchema
+>
 
 export const orderListQuerySchema = cursorQuerySchema.omit({ q: true }).extend({
   status: z

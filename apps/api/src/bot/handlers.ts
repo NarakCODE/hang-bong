@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { Bot, Context } from "grammy"
 
 import {
@@ -15,22 +16,28 @@ import {
 import { env } from "../env.js"
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
+import { redis } from "../lib/redis.js"
 import { publicCatalog } from "../modules/catalog/service.js"
 import { bindStaffLink } from "../modules/stores/service.js"
 
 import {
   handleCheckWalletTopup,
   handleKhqrTopup,
+  handleSelectLanguage,
   handleStaticTestTopup,
+  handleTopupAmountText,
   showKeys,
+  showLanguage,
   showOrders,
+  showProfile,
+  showTopupAmountPrompt,
   showTransactions,
   showWallet,
 } from "./account.js"
 import { handleCartItemAdjust, handleProductAddToCart, showCart } from "./cart.js"
 import {
-  CATALOG_PAGE_SIZE,
   filterCatalogProducts,
+  resolveCatalogPageSize,
   showCatalog,
   showHome,
   showProduct,
@@ -45,6 +52,11 @@ import {
   payVariant,
   staffDecision,
 } from "./checkout.js"
+import {
+  getBotCopy,
+  resolveBotLocale,
+  resolvePersistentActionFromText,
+} from "./i18n.js"
 import { inlineRows, miniAppKeyboard, persistentKeyboard } from "./renderer.js"
 import {
   clearCart,
@@ -60,6 +72,7 @@ import {
   renderText,
   type BotStoreContext,
 } from "./telegram-ui.js"
+import { isExpiredCallbackError } from "./update-guard.js"
 
 export function registerBotHandlers(
   bot: Bot,
@@ -72,7 +85,7 @@ export function registerBotHandlers(
     if (!isPrivate(ctx)) return
     await handleStart(ctx, botCtx)
   })
-  bot.command("catalog", async (ctx) => {
+  bot.command(["products", "catalog"], async (ctx) => {
     if (!isPrivate(ctx)) return
     const screen = await requireStarted(ctx, store.id)
     if (!screen) return
@@ -97,6 +110,7 @@ export function registerBotHandlers(
           searchQuery: query.slice(0, 80),
           awaitingSearch: false,
           categoryId: null,
+          imageIndex: 0,
           page: 0,
         },
         screen
@@ -115,6 +129,8 @@ export function registerBotHandlers(
   for (const cmd of [
     "orders",
     "wallet",
+    "profile",
+    "language",
     "transactions",
     "keys",
     "support",
@@ -136,11 +152,13 @@ export function registerBotHandlers(
     if (!screen || !ctx.chat) return
     const customer = await ensureCustomer(ctx, store.id)
     if (!customer) return
-    const item = store.botUiConfigJson.persistentMenu.find(
-      (entry) => entry.label === text
-    )
-    if (item) {
-      await openAction(ctx, botCtx, item.action, customer, screen)
+    const action = resolvePersistentActionFromText(store.botUiConfigJson, text)
+    if (action) {
+      await openAction(ctx, botCtx, action, customer, screen)
+      return
+    }
+    if (screen.awaitingTopupAmount) {
+      await handleTopupAmountText(ctx, botCtx, customer, text, screen)
       return
     }
     const nextScreen = await patchScreen(
@@ -150,6 +168,7 @@ export function registerBotHandlers(
         searchQuery: text.slice(0, 80),
         awaitingSearch: false,
         categoryId: null,
+        imageIndex: 0,
         page: 0,
       },
       screen
@@ -206,6 +225,7 @@ async function handleStart(
           categoryId: null,
           searchQuery: null,
           awaitingSearch: false,
+          awaitingTopupAmount: false,
           page: 0,
         })
       : Promise.resolve(null),
@@ -234,14 +254,15 @@ async function handleStart(
   }
 
   if (chat) {
-    const firstName = ctx.from?.first_name?.trim()
-    const greeting = firstName
-      ? `👋 Hi <b>${escapeHtml(firstName)}</b>! Quick menu is ready below.`
-      : `👋 Welcome to <b>${escapeHtml(store.name)}</b>! Quick menu is ready below.`
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen,
+      customer?.languageCode
+    )
+    const copy = getBotCopy(locale)
     await ctx
-      .reply(greeting, {
-        parse_mode: "HTML",
-        reply_markup: persistentKeyboard(store.botUiConfigJson),
+      .reply(copy.interfaceSynced, {
+        reply_markup: persistentKeyboard(store.botUiConfigJson, locale),
       })
       .catch(() => undefined)
   }
@@ -251,11 +272,7 @@ async function handleStart(
     await showProduct(ctx, botCtx, deepLinkedProductId, screen ?? undefined)
     return
   }
-  if (payload === "catalog" && customer && screen) {
-    await showCatalog(ctx, botCtx, false, screen)
-    return
-  }
-  if (customer && screen) {
+  if ((payload === "products" || payload === "catalog") && customer && screen) {
     await showCatalog(ctx, botCtx, false, screen)
     return
   }
@@ -281,6 +298,8 @@ async function openAction(
         categoryId: null,
         searchQuery: null,
         awaitingSearch: false,
+        awaitingTopupAmount: false,
+        imageIndex: 0,
         page: 0,
       },
       screen
@@ -289,19 +308,27 @@ async function openAction(
     return
   }
   if (action === "orders") {
-    await showOrders(ctx, store, customer)
+    await showOrders(ctx, store, customer, screen)
     return
   }
   if (action === "wallet") {
-    await showWallet(ctx, botCtx, customer)
+    await showWallet(ctx, botCtx, customer, screen)
+    return
+  }
+  if (action === "profile") {
+    await showProfile(ctx, botCtx, customer, screen)
+    return
+  }
+  if (action === "language") {
+    await showLanguage(ctx, botCtx, customer, screen)
     return
   }
   if (action === "transactions") {
-    await showTransactions(ctx, store, customer)
+    await showTransactions(ctx, store, customer, screen)
     return
   }
   if (action === "keys") {
-    await showKeys(ctx, store, customer)
+    await showKeys(ctx, store, customer, screen)
     return
   }
   if (action === "miniapp") {
@@ -329,22 +356,28 @@ async function openAction(
     return
   }
 
+  const locale = resolveBotLocale(
+    store.botUiConfigJson,
+    screen,
+    customer.languageCode
+  )
+  const copy = getBotCopy(locale)
   const supportTag = formatSupportTag(store.supportHandle)
   const supportLines = [
-    "<b>💬 Support</b>",
+    `<b>${copy.supportTitle}</b>`,
     "",
-    escapeHtml(
-      store.botUiConfigJson.supportText ||
-        "Send a message here and the store will reply in this chat."
-    ),
+    escapeHtml(store.botUiConfigJson.supportText || copy.supportDefault),
   ]
   if (supportTag) {
-    supportLines.push("", `Direct contact: ${escapeHtml(supportTag)}`)
+    supportLines.push("", `${copy.directContact}: ${escapeHtml(supportTag)}`)
   }
   await renderText(
     ctx,
     supportLines.join("\n"),
-    inlineRows([[{ text: "🛍 Browse shop", data: "m:catalog" }], BACK_TO_MENU])
+    inlineRows([
+      [{ text: copy.browseShop, data: "m:catalog" }],
+      [{ text: copy.menuButton, data: "m:home" }],
+    ])
   )
 }
 
@@ -371,14 +404,47 @@ async function onCallback(
     return
   }
 
+  let answered = false
+  let expiredCallback = false
+  const answerOnce = async (
+    options?: Parameters<Context["answerCallbackQuery"]>[0]
+  ): Promise<boolean> => {
+    if (answered) return !expiredCallback
+    answered = true
+    try {
+      await ctx.answerCallbackQuery(options)
+      return true
+    } catch (error) {
+      if (isExpiredCallbackError(error)) {
+        expiredCallback = true
+        return false
+      }
+      return true
+    }
+  }
+
+  const lockKey = `botlock:${store.id}:${chat}`
+  const lockToken = randomUUID()
+  const acquired = await redis
+    .set(lockKey, lockToken, "PX", 10_000, "NX")
+    .catch(() => "OK")
+  if (acquired !== "OK") {
+    await answerOnce({ text: "Updating..." })
+    return
+  }
+
   try {
     if (data === "m:home") {
+      if (!(await answerOnce())) return
       await showHome(ctx, botCtx, customer, screen)
     } else if (data === "m:cart") {
+      if (!(await answerOnce())) return
       await showCart(ctx, botCtx, customer, false, screen)
     } else if (data === "m:search") {
+      if (!(await answerOnce())) return
       await showSearchPrompt(ctx, botCtx, screen)
     } else if (data === "sc:clear") {
+      if (!(await answerOnce())) return
       const nextScreen = await patchScreen(
         store.id,
         chat,
@@ -386,17 +452,72 @@ async function onCallback(
           searchQuery: null,
           awaitingSearch: false,
           categoryId: null,
+          imageIndex: 0,
           page: 0,
         },
         screen
       )
       await showCatalog(ctx, botCtx, true, nextScreen)
+    } else if (data === "lang:en" || data === "lang:km") {
+      await handleSelectLanguage(
+        ctx,
+        botCtx,
+        customer,
+        data === "lang:km" ? "km" : "en",
+        screen
+      )
+      return
+    } else if (data === "cv:list" || data === "cv:image") {
+      if (!(await answerOnce())) return
+      const catalogView = data === "cv:image" ? "image" : "list"
+      const nextScreen = await patchScreen(
+        store.id,
+        chat,
+        { catalogView, imageIndex: 0, page: 0 },
+        screen
+      )
+      await showCatalog(ctx, botCtx, true, nextScreen)
+    } else if (data === "cvp:list" || data === "cvp:image") {
+      const catalogView = data === "cvp:image" ? "image" : "list"
+      const nextScreen = await patchScreen(
+        store.id,
+        chat,
+        { catalogView, imageIndex: 0, page: 0 },
+        screen
+      )
+      await ctx.answerCallbackQuery({
+        text:
+          catalogView === "image"
+            ? "Switched to Image view"
+            : "Switched to List view",
+      })
+      await showProfile(ctx, botCtx, customer, nextScreen, true)
+      return
+    } else if (data.startsWith("iv:")) {
+      if (!(await answerOnce())) return
+      const parsed = Number.parseInt(data.slice(3), 10)
+      const nextScreen = await patchScreen(
+        store.id,
+        chat,
+        { imageIndex: Number.isInteger(parsed) && parsed >= 0 ? parsed : 0 },
+        screen
+      )
+      await showCatalog(ctx, botCtx, true, nextScreen)
+    } else if (data === "q:imgpage") {
+      const catalog = await publicCatalog(store.id)
+      const filtered = filterCatalogProducts(catalog, screen)
+      const current = Math.min(screen.imageIndex, Math.max(0, filtered.length - 1)) + 1
+      await ctx.answerCallbackQuery({
+        text: `Product ${current} of ${filtered.length}`,
+      })
+      return
     } else if (data === "q:page") {
       const catalog = await publicCatalog(store.id)
       const filtered = filterCatalogProducts(catalog, screen)
+      const pageSize = resolveCatalogPageSize(store.botUiConfigJson)
       const pageCount = Math.max(
         1,
-        Math.ceil(filtered.length / CATALOG_PAGE_SIZE)
+        Math.ceil(filtered.length / pageSize)
       )
       const current = Math.min(screen.page, pageCount - 1) + 1
       await ctx.answerCallbackQuery({
@@ -418,6 +539,7 @@ async function onCallback(
       await updateProductSelection(ctx, botCtx, { qtyDelta: 1 }, screen)
       return
     } else if (data.startsWith("m:")) {
+      if (!(await answerOnce())) return
       await openAction(
         ctx,
         botCtx,
@@ -426,15 +548,17 @@ async function onCallback(
         screen
       )
     } else if (data.startsWith("g:")) {
+      if (!(await answerOnce())) return
       const categoryId = data.slice(2) === "all" ? null : data.slice(2)
       const nextScreen = await patchScreen(
         store.id,
         chat,
-        { categoryId, awaitingSearch: false, page: 0 },
+        { categoryId, awaitingSearch: false, imageIndex: 0, page: 0 },
         screen
       )
       await showCatalog(ctx, botCtx, true, nextScreen)
     } else if (data.startsWith("n:")) {
+      if (!(await answerOnce())) return
       const page = Number(data.slice(2))
       const nextScreen = await patchScreen(
         store.id,
@@ -466,11 +590,13 @@ async function onCallback(
       await showCart(ctx, botCtx, customer, true, cleared)
       return
     } else if (data.startsWith("p:")) {
+      if (!(await answerOnce())) return
       await showProduct(ctx, botCtx, data.slice(2), screen)
     } else if (data.startsWith("v:")) {
       await updateProductSelection(ctx, botCtx, { variantId: data.slice(2) }, screen)
       return
     } else if (data.startsWith("b:")) {
+      if (!(await answerOnce())) return
       await showCatalog(ctx, botCtx, true, screen)
     } else if (data.startsWith("k:") || data.startsWith("w:")) {
       const method = data.startsWith("k:") ? "khqr_direct" : "wallet"
@@ -493,6 +619,14 @@ async function onCallback(
     } else if (data.startsWith("x:")) {
       await handleCancelOrder(ctx, store.id, customer, data.slice(2), screen)
       return
+    } else if (data === "wpg:khqr") {
+      await showTopupAmountPrompt(ctx, botCtx, screen)
+      return
+    } else if (data.startsWith("us:")) {
+      await ctx.answerCallbackQuery({
+        text: "Send your transfer slip photo in this chat.",
+      })
+      return
     } else if (data.startsWith("ft:")) {
       await handleStaticTestTopup(ctx, botCtx, customer, Number(data.slice(3)), screen)
       return
@@ -503,10 +637,10 @@ async function onCallback(
       await handleCheckWalletTopup(ctx, store.id, customer, data.slice(2), screen)
       return
     } else {
-      await ctx.answerCallbackQuery()
+      await answerOnce()
       return
     }
-    await ctx.answerCallbackQuery()
+    await answerOnce()
   } catch (error) {
     if (error instanceof CommerceError && error.code === "INSUFFICIENT_WALLET") {
       const details = error.details as
@@ -525,23 +659,29 @@ async function onCallback(
         : data === "co:wallet"
           ? "co:khqr"
           : null
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode
+      )
+      const copy = getBotCopy(locale)
       const actionRows: Array<Array<{ text: string; data: string }>> = []
       if (fallbackKhqrData) {
         actionRows.push([
-          { text: "💳 Pay with KHQR instead", data: fallbackKhqrData },
+          { text: copy.payKhqrShort, data: fallbackKhqrData },
         ])
       }
-      actionRows.push([{ text: "👛 Top up Wallet", data: "m:wallet" }])
+      actionRows.push([{ text: copy.topUpWallet, data: "m:wallet" }])
       actionRows.push([
-        { text: "🛍 Shop", data: "m:catalog" },
-        { text: "← Menu", data: "m:home" },
+        { text: copy.shopButton, data: "m:catalog" },
+        { text: copy.menuButton, data: "m:home" },
       ])
-      await ctx.answerCallbackQuery({ text: "Not enough wallet credit." })
+      await answerOnce({ text: copy.notEnoughWalletTitle })
       await renderText(
         ctx,
         neededLabel
-          ? `<b>Not enough wallet balance</b>\nBalance: <b>${escapeHtml(balanceLabel)}</b> · Order total: <b>${escapeHtml(neededLabel)}</b>\n\nPay with KHQR right away or top up your wallet below.`
-          : `<b>Not enough wallet balance</b>\nBalance: <b>${escapeHtml(balanceLabel)}</b>\n\nPay with KHQR right away or top up your wallet below.`,
+          ? `<b>${copy.notEnoughWalletTitle}</b>\n${copy.walletBalance}: <b>${escapeHtml(balanceLabel)}</b> · ${copy.total}: <b>${escapeHtml(neededLabel)}</b>`
+          : `<b>${copy.notEnoughWalletTitle}</b>\n${copy.walletBalance}: <b>${escapeHtml(balanceLabel)}</b>`,
         inlineRows(actionRows)
       )
       return
@@ -550,6 +690,15 @@ async function onCallback(
       error instanceof AppError || error instanceof CommerceError
         ? error.message
         : "That action failed."
-    await ctx.answerCallbackQuery({ text: message.slice(0, 180) })
+    await answerOnce({ text: message.slice(0, 180) })
+  } finally {
+    await redis
+      .eval(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        1,
+        lockKey,
+        lockToken
+      )
+      .catch(() => undefined)
   }
 }

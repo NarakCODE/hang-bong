@@ -205,22 +205,35 @@ export default function OrdersPage() {
   return (
     <>
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
-        <div className="flex flex-col gap-0.5">
-          <h1
-            className={cn(
-              "text-title-mini-medium text-text-primary",
-              locale === "km" && "leading-relaxed"
-            )}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h1
+              className={cn(
+                "text-title-mini-medium text-text-primary",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km"
+                ? "ការបញ្ជាទិញ និងផ្ទៀងផ្ទាត់ KHQR"
+                : "Orders & KHQR verification"}
+            </h1>
+            {isFulfillmentOnly ? (
+              <p className="text-body-small-regular text-text-secondary">
+                Showing paid orders ready for packing and delivery.
+              </p>
+            ) : null}
+          </div>
+          <Button
+            type="button"
+            mode="secondary"
+            size="regular"
+            iconStart="refresh"
+            loading={{ isLoading: ordersStatus.refreshing }}
+            disabled={ordersStatus.loading || ordersStatus.refreshing}
+            onClick={() => void ordersStatus.retry()}
           >
-            {locale === "km"
-              ? "ការបញ្ជាទិញ និងផ្ទៀងផ្ទាត់ KHQR"
-              : "Orders & KHQR verification"}
-          </h1>
-          {isFulfillmentOnly ? (
-            <p className="text-body-small-regular text-text-secondary">
-              Showing paid orders ready for packing and delivery.
-            </p>
-          ) : null}
+            Refresh
+          </Button>
         </div>
 
         <div className="flex flex-col gap-3">

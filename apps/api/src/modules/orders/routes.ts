@@ -9,6 +9,7 @@ import {
 } from "@hangbong/contracts"
 
 import type { ZodApp } from "../../types.js"
+import { subscribeStoreOrderEvents } from "../../lib/order-events.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireIdempotency } from "../../middleware/idempotency.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
@@ -58,12 +59,15 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
       ],
       schema: { params: storeParams, querystring: analyticsQuerySchema },
     },
-    async (request) => ({
-      data: await getStoreAnalytics(
-        request.params.storeId,
-        request.query.range
-      ),
-    })
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await getStoreAnalytics(
+          request.params.storeId,
+          request.query.range
+        ),
+      }
+    }
   )
 
   app.get(
@@ -72,12 +76,81 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
       preHandler: view,
       schema: { params: storeParams, querystring: orderListQuerySchema },
     },
-    async (request) =>
-      listStoreOrders(request.params.storeId, {
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return listStoreOrders(request.params.storeId, {
         cursor: request.query.cursor,
         limit: request.query.limit,
         status: request.query.status,
       })
+    }
+  )
+
+  app.get(
+    "/api/v1/stores/:storeId/orders/events",
+    {
+      preHandler: view,
+      schema: { params: storeParams },
+    },
+    async (request, reply) => {
+      reply.hijack()
+      const raw = reply.raw
+      raw.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+        "x-accel-buffering": "no",
+      })
+      raw.write(": connected\n\n")
+
+      let closed = false
+      let heartbeat: ReturnType<typeof setInterval> | null = null
+      let unsubscribe: (() => Promise<void>) | null = null
+
+      const cleanup = () => {
+        if (closed) return
+        closed = true
+        if (heartbeat) {
+          clearInterval(heartbeat)
+          heartbeat = null
+        }
+        if (unsubscribe) {
+          const fn = unsubscribe
+          unsubscribe = null
+          void fn()
+        }
+        if (!raw.writableEnded) {
+          raw.end()
+        }
+      }
+
+      request.raw.on("close", cleanup)
+      request.raw.on("error", cleanup)
+
+      try {
+        unsubscribe = await subscribeStoreOrderEvents(
+          request.params.storeId,
+          (event) => {
+            if (closed || raw.writableEnded) return
+            raw.write(`event: order\ndata: ${JSON.stringify(event)}\n\n`)
+          }
+        )
+        if (closed) {
+          await unsubscribe()
+          unsubscribe = null
+          return
+        }
+        heartbeat = setInterval(() => {
+          if (closed || raw.writableEnded) {
+            cleanup()
+            return
+          }
+          raw.write(": ping\n\n")
+        }, 25_000)
+      } catch {
+        cleanup()
+      }
+    }
   )
 
   app.post(

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import ForgotPasswordPage from "@/app/forgot-password/page"
 import LoginPage from "@/app/login/page"
 import ResetPasswordPage from "@/app/reset-password/page"
+import SignupPage from "@/app/signup/page"
 import { MFA_CHALLENGE_COOKIE } from "@/lib/auth/dal"
 import { __resetCookies, __seedCookie } from "./stubs/next-headers"
 
@@ -96,4 +97,40 @@ test("ResetPasswordPage handles missing, whitespace, array, and valid token para
   )
   assert.match(validHtml, /name="token" value="valid_reset_token_1234567890"/)
   assert.match(validHtml, /Create a new password/)
+})
+
+test("SignupPage renders account registration inside AuthShell and LoginPage links to /signup", async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    __resetCookies()
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: { google: false } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch
+
+    const signupHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({ next: "/onboarding" }),
+      })
+    )
+    assert.match(signupHtml, /aria-label="Create account"/)
+    assert.match(signupHtml, /Create your account/)
+    assert.match(signupHtml, /name="displayName"/)
+    assert.match(signupHtml, /name="email"/)
+    assert.match(signupHtml, /name="password"/)
+    assert.match(signupHtml, /href="\/login\?next=%2Fonboarding"/)
+
+    const loginHtml = renderToStaticMarkup(
+      await LoginPage({
+        searchParams: Promise.resolve({}),
+      })
+    )
+    assert.match(loginHtml, /href="\/signup"/)
+    assert.match(loginHtml, /Create an account/)
+  } finally {
+    __resetCookies()
+    globalThis.fetch = originalFetch
+  }
 })

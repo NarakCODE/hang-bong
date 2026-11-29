@@ -171,11 +171,7 @@ export function ForgotPasswordForm() {
   const [attemptKey, setAttemptKey] = React.useState(0)
 
   return (
-    <AuthShell
-      mainLabel="Forgot password"
-      logoHref="/login"
-      demoEmail={email}
-    >
+    <AuthShell mainLabel="Forgot password" logoHref="/login">
       <ForgotPasswordFlow
         key={attemptKey}
         email={email}

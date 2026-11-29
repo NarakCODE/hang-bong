@@ -1,5 +1,5 @@
 import { Bot, GrammyError, webhookCallback } from "grammy"
-import type { BotFullInfo } from "grammy/types"
+import type { BotFullInfo, Update } from "grammy/types"
 
 import { ERROR_CODES } from "@hangbong/contracts"
 import { decryptSecret, type Store, type StoreEntitlement } from "@hangbong/db"
@@ -8,9 +8,29 @@ import { AppError } from "../lib/errors.js"
 import { redactTelegramSecrets } from "../lib/telegram-redact.js"
 
 import { registerBotHandlers } from "./handlers.js"
+import { guardIncomingWebhookUpdate } from "./update-guard.js"
 
-function createWebhookHandler(bot: Bot) {
-  return webhookCallback(bot, "fastify")
+function createWebhookHandler(storeId: string, bot: Bot) {
+  const rawHandler = webhookCallback(bot, "fastify")
+  type WebhookFn = typeof rawHandler
+  return (async (request, reply) => {
+    const body = request.body as Update | undefined
+    if (body && typeof body.update_id === "number") {
+      const decision = await guardIncomingWebhookUpdate({
+        storeId,
+        bot,
+        update: body,
+      })
+      if (decision !== "handled_immediately") {
+        void reply
+          .headers({ "content-type": "application/json" })
+          .code(200)
+          .send('{"ok":true}')
+        return
+      }
+    }
+    return rawHandler(request, reply)
+  }) as WebhookFn
 }
 
 type CachedBotEntry = {
@@ -61,7 +81,7 @@ export function botWebhookForStore(
   const entry: CachedBotEntry = {
     version,
     bot,
-    webhookHandler: createWebhookHandler(bot),
+    webhookHandler: createWebhookHandler(store.id, bot),
   }
   if (existing) {
     bots.delete(store.id)

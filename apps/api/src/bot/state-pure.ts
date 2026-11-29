@@ -1,13 +1,21 @@
+import type { CatalogViewMode } from "@hangbong/contracts"
+
 export type CartEntry = {
   variantId: string
   qty: number
 }
+
+export type BotLanguage = "en" | "km"
 
 export type BotScreen = {
   started: boolean
   categoryId: string | null
   searchQuery: string | null
   awaitingSearch: boolean
+  awaitingTopupAmount: boolean
+  catalogView: CatalogViewMode | null
+  language: BotLanguage | null
+  imageIndex: number
   page: number
   khqrMessageId: number | null
   productId: string | null
@@ -21,6 +29,10 @@ export const DEFAULT_SCREEN: BotScreen = {
   categoryId: null,
   searchQuery: null,
   awaitingSearch: false,
+  awaitingTopupAmount: false,
+  catalogView: null,
+  language: null,
+  imageIndex: 0,
   page: 0,
   khqrMessageId: null,
   productId: null,
@@ -67,6 +79,20 @@ export function sanitizeScreen(raw: unknown): BotScreen {
     parsed.page >= 0
       ? parsed.page
       : 0
+  const imageIndex =
+    typeof parsed.imageIndex === "number" &&
+    Number.isInteger(parsed.imageIndex) &&
+    parsed.imageIndex >= 0
+      ? parsed.imageIndex
+      : 0
+  const catalogView: CatalogViewMode | null =
+    parsed.catalogView === "list" || parsed.catalogView === "image"
+      ? parsed.catalogView
+      : null
+  const language: BotLanguage | null =
+    parsed.language === "en" || parsed.language === "km"
+      ? parsed.language
+      : null
   const khqrMessageId =
     typeof parsed.khqrMessageId === "number" &&
     Number.isInteger(parsed.khqrMessageId) &&
@@ -89,6 +115,10 @@ export function sanitizeScreen(raw: unknown): BotScreen {
         ? parsed.searchQuery.trim().slice(0, 80)
         : null,
     awaitingSearch: Boolean(parsed.awaitingSearch),
+    awaitingTopupAmount: Boolean(parsed.awaitingTopupAmount),
+    catalogView,
+    language,
+    imageIndex,
     page,
     khqrMessageId,
     productId: typeof parsed.productId === "string" ? parsed.productId : null,

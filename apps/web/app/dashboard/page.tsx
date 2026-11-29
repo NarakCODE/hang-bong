@@ -59,6 +59,7 @@ export default function DashboardOverviewPage() {
     currency,
     orders,
     ordersStatus,
+    ordersRevision,
     products,
     productsStatus,
     dismissOnboarding,
@@ -73,6 +74,12 @@ export default function DashboardOverviewPage() {
     enabled: Boolean(activeStore.id) && canViewAnalytics,
     impersonationSessionId: impersonation?.id,
   })
+  const refreshAnalytics = analyticsQuery.refresh
+
+  React.useEffect(() => {
+    if (ordersRevision === 0) return
+    void refreshAnalytics()
+  }, [ordersRevision, refreshAnalytics])
 
   const pendingOrders = React.useMemo(
     () => orders.filter((o) => o.status === "awaiting_verification"),

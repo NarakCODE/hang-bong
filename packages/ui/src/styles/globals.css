@@ -243,7 +243,7 @@
     --card-foreground: var(--text-primary);
     --popover: var(--bg-primary);
     --popover-foreground: var(--text-primary);
-    --primary: #18181a;
+    --primary: #1647ff;
     --primary-foreground: #ffffff;
     --secondary: var(--bg-tertiary);
     --secondary-foreground: var(--text-primary);
@@ -254,7 +254,7 @@
     --destructive: var(--red-base);
     --border: var(--border-gray);
     --input: var(--border-gray);
-    --ring: var(--text-tertiary);
+    --ring: #1647ff;
     --chart-1: oklch(0.809 0.105 251.813);
     --chart-2: oklch(0.623 0.214 259.815);
     --chart-3: oklch(0.546 0.245 262.881);
@@ -263,12 +263,12 @@
     --radius: 0.625rem;
     --sidebar: var(--bg-sidebar);
     --sidebar-foreground: var(--text-primary);
-    --sidebar-primary: #18181a;
+    --sidebar-primary: #1647ff;
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: var(--bg-tertiary);
     --sidebar-accent-foreground: var(--text-primary);
     --sidebar-border: var(--border-gray);
-    --sidebar-ring: var(--text-tertiary);
+    --sidebar-ring: #1647ff;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -299,8 +299,8 @@
     --bg-cyan: oklch(97% 0.02 200);
     --bg-pink: oklch(97.5% 0.018 0);
     --color-dot-grid: #cccccc;
-    --fill-primary: #18181a;
-    --fill-primary-hover: #2c2c2e;
+    --fill-primary: #1647ff;
+    --fill-primary-hover: #123be0;
     --fill-secondary: #969696;
     --fill-tertiary: #d4d4d8;
     --fill-quaternary: #e8e8e8;
@@ -321,8 +321,8 @@
     --control-bg: #ffffff;
     --control-hover: #f5f5f5;
     --control-selected: #f1f1f1;
-    --control-primary: #18181a;
-    --control-primary-hover: #2c2c2e;
+    --control-primary: #1647ff;
+    --control-primary-hover: #123be0;
     --text-primary: #18181a;
     --text-secondary: #787878;
     --text-tertiary: #969696;
@@ -407,8 +407,8 @@
     --card-foreground: var(--text-primary);
     --popover: var(--bg-primary);
     --popover-foreground: var(--text-primary);
-    --primary: #f5f4f2;
-    --primary-foreground: #121110;
+    --primary: #2563ff;
+    --primary-foreground: #ffffff;
     --secondary: var(--bg-tertiary);
     --secondary-foreground: var(--text-primary);
     --muted: var(--bg-secondary);
@@ -418,7 +418,7 @@
     --destructive: var(--red-base);
     --border: var(--border-gray);
     --input: var(--border-gray);
-    --ring: var(--text-tertiary);
+    --ring: #3b7bff;
     --chart-1: oklch(0.809 0.105 251.813);
     --chart-2: oklch(0.623 0.214 259.815);
     --chart-3: oklch(0.546 0.245 262.881);
@@ -426,12 +426,12 @@
     --chart-5: oklch(0.424 0.199 265.638);
     --sidebar: var(--bg-sidebar);
     --sidebar-foreground: var(--text-primary);
-    --sidebar-primary: #f5f4f2;
-    --sidebar-primary-foreground: #121110;
+    --sidebar-primary: #2563ff;
+    --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: var(--bg-tertiary);
     --sidebar-accent-foreground: var(--text-primary);
     --sidebar-border: var(--border-gray);
-    --sidebar-ring: var(--text-tertiary);
+    --sidebar-ring: #3b7bff;
     --bg-base: #121110;
     --bg-primary: #171615;
     --bg-secondary: #1e1d1c;
@@ -455,8 +455,8 @@
     --bg-cyan: oklch(0.28 0.08 200 / 0.7);
     --bg-pink: oklch(0.28 0.06 0 / 0.7);
     --color-dot-grid: #cccccc;
-    --fill-primary: #f5f4f2;
-    --fill-primary-hover: #ecebe9;
+    --fill-primary: #2563ff;
+    --fill-primary-hover: #3b7bff;
     --fill-secondary: #75736f;
     --fill-tertiary: #5a5855;
     --fill-quaternary: #232221;
@@ -477,13 +477,13 @@
     --control-bg: #252423;
     --control-hover: #31302e;
     --control-selected: #383735;
-    --control-primary: #f5f4f2;
-    --control-primary-hover: #ecebe9;
+    --control-primary: #2563ff;
+    --control-primary-hover: #3b7bff;
     --text-primary: #ecebe9;
     --text-secondary: #aaa8a5;
     --text-tertiary: #898784;
     --text-quaternary: #676563;
-    --text-inverse: #0f0e0d;
+    --text-inverse: #ffffff;
     --text-white: #ffffff;
     --text-black: #18181a;
     --text-green: oklch(0.792 0.209 151.711);
@@ -791,4 +791,21 @@
   [data-vaul-overlay] {
     transition-duration: 150ms !important;
   }
+}
+
+.lightbox-thumbnail-strip-mask {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 2.5rem,
+    black calc(100% - 2.5rem),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 2.5rem,
+    black calc(100% - 2.5rem),
+    transparent
+  );
 }

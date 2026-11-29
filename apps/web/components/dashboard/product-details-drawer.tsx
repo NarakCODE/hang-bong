@@ -1,7 +1,10 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
+import {
+  LightboxImage,
+  type LightboxMediaItem,
+} from "@/components/ui/image-lightbox"
 import {
   CopyIcon,
   PlusIcon,
@@ -315,20 +318,30 @@ function ProductDetailsDrawerInner({
               </div>
               {images.length > 0 ? (
                 <div className="grid grid-cols-4 gap-2">
-                  {images.map((url, idx) => {
-                    const safeUrl = toSafeMediaUrl(url)
-                    if (!safeUrl) return null
-                    return (
+                  {(() => {
+                    const gallery: LightboxMediaItem[] = images
+                      .map((raw, i) => ({
+                        src: toSafeMediaUrl(raw) ?? "",
+                        alt: `${product.name} photo ${i + 1}`,
+                      }))
+                      .filter((item) => Boolean(item.src))
+                    return gallery.map((item, idx) => {
+                      const safeUrl = item.src
+                      const url = images[idx] ?? safeUrl
+                      return (
                     <div
                       key={`${url}-${idx}`}
                       className="relative aspect-square overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
                     >
-                      <Image
+                      <LightboxImage
                         src={safeUrl}
-                        alt={`${product.name} photo ${idx + 1}`}
+                        alt={item.alt ?? product.name}
                         width={120}
                         height={120}
-                        unoptimized
+                        gallery={gallery}
+                        initialIndex={idx}
+                        overDrawer
+                        buttonClassName="size-full"
                         className="size-full object-cover"
                       />
                       {canEditCatalog ? (
@@ -370,8 +383,9 @@ function ProductDetailsDrawerInner({
                         </>
                       ) : null}
                     </div>
-                    )
-                  })}
+                      )
+                    })
+                  })()}
                 </div>
               ) : null}
               {canEditCatalog && images.length < 10 ? (

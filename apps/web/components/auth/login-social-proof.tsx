@@ -426,7 +426,7 @@ export function DemoBookingDialog({
     <Dialog open={open} onOpenChange={handleResetAndClose}>
       <Dialog.Content
         variant="structured"
-        size="md"
+        size="lg"
         contentPadding="regions"
         hasAccessibleTitle
         hasAccessibleDescription
@@ -469,6 +469,7 @@ export function DemoBookingDialog({
               <Input
                 label="Work email"
                 type="email"
+                size="large"
                 required
                 autoFocus
                 placeholder="you@company.com"
@@ -477,6 +478,7 @@ export function DemoBookingDialog({
               />
               <Input
                 label="Company or store group"
+                size="large"
                 placeholder="Roast & Co. Retail"
                 value={company}
                 onChange={(event) => setCompany(event.target.value)}
@@ -489,6 +491,7 @@ export function DemoBookingDialog({
           {submitted ? (
             <Button
               mode="secondary"
+              size="large"
               onClick={() => handleResetAndClose(false)}
             >
               Done
@@ -497,12 +500,18 @@ export function DemoBookingDialog({
             <>
               <Button
                 mode="ghost"
+                size="large"
                 type="button"
                 onClick={() => handleResetAndClose(false)}
               >
                 Cancel
               </Button>
-              <Button mode="primary" type="submit" form="demo-request-form">
+              <Button
+                mode="primary"
+                size="large"
+                type="submit"
+                form="demo-request-form"
+              >
                 Request times
               </Button>
             </>

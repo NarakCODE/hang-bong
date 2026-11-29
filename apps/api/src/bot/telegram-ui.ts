@@ -5,7 +5,7 @@ import {
   type InlineKeyboard,
 } from "grammy"
 
-import type { Customer, Store, StoreEntitlement } from "@hangbong/db"
+import { sha256Hex, type Customer, type Store, type StoreEntitlement } from "@hangbong/db"
 
 import {
   isTelegramBotFileUrl,
@@ -21,7 +21,7 @@ import {
 import { inlineRows } from "./renderer.js"
 import { patchScreen, readScreen, type BotScreen } from "./state.js"
 
-export const BACK_TO_MENU = [{ text: "← Menu", data: "m:home" }]
+export const BACK_TO_MENU = [{ text: "🏠 Menu", data: "m:home" }]
 
 export type BotStoreContext = {
   store: Store
@@ -50,7 +50,7 @@ export async function sendActionHint(
 export async function renderText(
   ctx: Context,
   text: string,
-  keyboard: InlineKeyboard,
+  keyboard?: InlineKeyboard,
   options?: { inPlace?: boolean }
 ): Promise<void> {
   const chatId = ctx.chat?.id
@@ -61,7 +61,7 @@ export async function renderText(
     try {
       await ctx.api.editMessageText(chatId, callbackMsgId, text, {
         parse_mode: "HTML",
-        reply_markup: keyboard,
+        ...(keyboard ? { reply_markup: keyboard } : {}),
       })
       return
     } catch (error) {
@@ -76,7 +76,7 @@ export async function renderText(
 
   await ctx.reply(text, {
     parse_mode: "HTML",
-    reply_markup: keyboard,
+    ...(keyboard ? { reply_markup: keyboard } : {}),
   })
 }
 
@@ -85,9 +85,9 @@ export async function renderPhoto(
   source: string | InputFile,
   caption: string,
   keyboard: InlineKeyboard
-): Promise<void> {
-  if (!ctx.chat?.id) return
-  await ctx.replyWithPhoto(source, {
+): Promise<Awaited<ReturnType<Context["replyWithPhoto"]>> | null> {
+  if (!ctx.chat?.id) return null
+  return ctx.replyWithPhoto(source, {
     caption,
     parse_mode: "HTML",
     reply_markup: keyboard,
@@ -100,18 +100,19 @@ export async function renderAlbum(
   caption: string,
   actionText: string,
   keyboard: InlineKeyboard
-): Promise<void> {
-  if (!ctx.chat?.id) return
+): Promise<Awaited<ReturnType<Context["replyWithMediaGroup"]>>> {
+  if (!ctx.chat?.id) return []
   const media = sources.slice(0, 10).map((source, index) => ({
     type: "photo" as const,
     media: source,
     ...(index === 0 ? { caption, parse_mode: "HTML" as const } : {}),
   }))
-  await ctx.replyWithMediaGroup(media)
+  const sent = await ctx.replyWithMediaGroup(media)
   await ctx.reply(actionText, {
     parse_mode: "HTML",
     reply_markup: keyboard,
   })
+  return sent
 }
 
 export async function clearKhqrMessage(
@@ -233,12 +234,55 @@ export async function downloadTelegramFile(
   return Buffer.from(await response.arrayBuffer())
 }
 
-export async function photoSource(
+const TG_FILE_CACHE_TTL_SECONDS = 2_592_000
+
+function tgFileCacheKey(storeId: string): string {
+  return `tgfile:${storeId}`
+}
+
+function tgFileCacheField(url: string): string {
+  return sha256Hex(url.trim())
+}
+
+export async function cacheTelegramPhotoId(
+  storeId: string,
+  url: string | null,
+  photoSizes: ReadonlyArray<{ file_id: string }> | undefined
+): Promise<void> {
+  const trimmed = url?.trim()
+  const fileId = photoSizes?.at(-1)?.file_id
+  if (!trimmed || !fileId) return
+  const cacheKey = tgFileCacheKey(storeId)
+  await redis.hset(cacheKey, tgFileCacheField(trimmed), fileId).catch(() => undefined)
+  await redis.expire(cacheKey, TG_FILE_CACHE_TTL_SECONDS).catch(() => undefined)
+}
+
+export async function clearCachedTelegramFileId(
+  storeId: string,
   url: string | null
+): Promise<void> {
+  const trimmed = url?.trim()
+  if (!trimmed) return
+  await redis.hdel(tgFileCacheKey(storeId), tgFileCacheField(trimmed)).catch(() => undefined)
+}
+
+export async function clearStoreTelegramFileCache(storeId: string): Promise<void> {
+  await redis.del(tgFileCacheKey(storeId)).catch(() => undefined)
+}
+
+export async function photoSource(
+  url: string | null,
+  storeId?: string
 ): Promise<string | InputFile | null> {
   if (!url) return null
   const trimmed = url.trim()
   if (!trimmed || isTelegramBotFileUrl(trimmed)) return null
+  if (storeId) {
+    const cachedFileId = await redis
+      .hget(tgFileCacheKey(storeId), tgFileCacheField(trimmed))
+      .catch(() => null)
+    if (cachedFileId) return cachedFileId
+  }
   const local = await resolveLocalMediaBuffer(trimmed)
   if (local) return new InputFile(local.buffer, local.filename)
   if (trimmed.startsWith("https://")) return trimmed

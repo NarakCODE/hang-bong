@@ -163,11 +163,12 @@ export async function createWalletTopup(input: {
     )
   }
   const config = input.store.paymentConfigJson
-  if (!config.bakongAccountId.trim()) {
+  const staticQrImageUrl = config.staticQrImageUrl?.trim() || null
+  if (!staticQrImageUrl && !config.bakongAccountId.trim()) {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Add a Bakong account before taking KHQR payments"
+      "Upload a store KHQR image or add a Bakong account before taking KHQR payments"
     )
   }
   const wallet = await db.transaction((tx) =>
@@ -177,6 +178,28 @@ export async function createWalletTopup(input: {
       currency: input.store.currency,
     })
   )
+  const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
+  if (staticQrImageUrl) {
+    const [payment] = await db
+      .insert(paymentTransactions)
+      .values({
+        storeId: input.store.id,
+        customerId: input.customer.id,
+        walletId: wallet.id,
+        purpose: "wallet_topup",
+        method: "khqr_direct",
+        tier: "tier1",
+        amountMinor: input.amountMinor,
+        currency: input.store.currency,
+        status: "pending",
+        khqrImageUrl: staticQrImageUrl,
+        expiresAt,
+      })
+      .returning()
+    if (!payment)
+      throw new AppError(ERROR_CODES.INTERNAL, 500, "Top-up was not created")
+    return presentPayment(payment)
+  }
   const billNumber = topupBillNumber()
   let khqr: { qr: string; md5: string }
   try {
@@ -194,7 +217,6 @@ export async function createWalletTopup(input: {
       error instanceof Error ? error.message : "KHQR generation failed"
     )
   }
-  const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
   const [payment] = await db
     .insert(paymentTransactions)
     .values({

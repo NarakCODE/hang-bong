@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import { PlusIcon, UploadIcon, XIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
@@ -248,12 +248,20 @@ export function AddProductDialog({
                         key={`${url}-${idx}`}
                         className="relative aspect-square overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
                       >
-                        <Image
+                        <LightboxImage
                           src={safeUrl}
                           alt={`Product preview ${idx + 1}`}
                           width={96}
                           height={96}
-                          unoptimized
+                          gallery={newImages
+                            .map((raw, i) => ({
+                              src: toSafeMediaUrl(raw) ?? "",
+                              alt: `Product preview ${i + 1}`,
+                            }))
+                            .filter((item) => Boolean(item.src))}
+                          initialIndex={idx}
+                          overDrawer
+                          buttonClassName="size-full"
                           className="size-full object-cover"
                         />
                         <button

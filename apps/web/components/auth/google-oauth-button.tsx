@@ -67,6 +67,7 @@ export function GoogleOAuthButton({
     <Button
       type="button"
       mode="secondary"
+      size="large"
       loading={{ isLoading: pending }}
       iconStart={pending ? undefined : <GoogleMark />}
       onClick={handleClick}

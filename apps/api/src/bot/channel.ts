@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm"
-import { Api, GrammyError, InputFile } from "grammy"
+import { Api, GrammyError } from "grammy"
 
 import { ERROR_CODES, buildChannelProductCard } from "@hangbong/contracts"
 import {
@@ -12,22 +12,11 @@ import {
 } from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
-import { isTelegramBotFileUrl, resolveLocalMediaBuffer } from "../lib/media.js"
 import { enqueueTelegram, enqueueTelegramBulk } from "../queues.js"
 
-const db = getDb()
+import { cacheTelegramPhotoId, photoSource } from "./telegram-ui.js"
 
-async function resolveChannelPhoto(
-  imageUrl: string | null
-): Promise<string | InputFile | null> {
-  if (!imageUrl || !imageUrl.trim()) return null
-  const trimmed = imageUrl.trim()
-  if (isTelegramBotFileUrl(trimmed)) return null
-  const local = await resolveLocalMediaBuffer(trimmed)
-  if (local) return new InputFile(local.buffer, local.filename)
-  if (/^https:\/\//i.test(trimmed)) return trimmed
-  return null
-}
+const db = getDb()
 
 export async function postProductToChannel(
   storeId: string,
@@ -95,9 +84,9 @@ export async function postProductToChannel(
   const replyMarkup = {
     inline_keyboard: [[{ text: card.buttonText, url: card.buttonUrl }]],
   }
-  const photo = await resolveChannelPhoto(
+  const channelPhotoUrl =
     product.imageUrl ?? product.galleryUrlsJson?.[0] ?? null
-  )
+  const photo = await photoSource(channelPhotoUrl, storeId)
 
   let sentMessageId: number
   let hasPhoto = false
@@ -108,6 +97,7 @@ export async function postProductToChannel(
         parse_mode: "HTML",
         reply_markup: replyMarkup,
       })
+      await cacheTelegramPhotoId(storeId, channelPhotoUrl, sent.photo)
       sentMessageId = sent.message_id
       hasPhoto = true
     } else {

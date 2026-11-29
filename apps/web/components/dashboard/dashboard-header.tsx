@@ -1,7 +1,7 @@
 "use client"
 
 import { usePathname } from "next/navigation"
-import { ShieldCheckIcon } from "lucide-react"
+import { RefreshCwIcon, ShieldCheckIcon } from "lucide-react"
 
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -10,6 +10,7 @@ import { SidebarTrigger } from "@workspace/ui/components/ui/sidebar"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NAV_LABELS, STORE_ROLE_META } from "@/lib/hangbong-types"
+import { cn } from "@/lib/utils"
 
 function resolveRouteTitle(
   pathname: string,
@@ -26,10 +27,25 @@ function resolveRouteTitle(
 
 export function DashboardHeader() {
   const pathname = usePathname()
-  const { activeStore, role, locale, setLocale, currency, setCurrency } =
-    useHangBong()
+  const {
+    activeStore,
+    role,
+    locale,
+    setLocale,
+    currency,
+    setCurrency,
+    isRefreshingData,
+    lastSyncedAt,
+    refreshWorkspace,
+  } = useHangBong()
 
   const title = resolveRouteTitle(pathname, NAV_LABELS[locale])
+  const syncedLabel = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-4 backdrop-blur-xs md:rounded-t-xl">
@@ -47,6 +63,26 @@ export function DashboardHeader() {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        <Button
+          mode="ghost"
+          size="small"
+          aria-label="Refresh workspace cache"
+          title={syncedLabel ? `Cached at ${syncedLabel}` : "Refresh workspace data"}
+          onClick={() => void refreshWorkspace()}
+          className="tabular-nums text-text-secondary"
+        >
+          <RefreshCwIcon
+            aria-hidden="true"
+            className={cn(
+              "size-3.5",
+              isRefreshingData && "animate-spin motion-reduce:animate-none"
+            )}
+          />
+          <span className="hidden sm:inline">
+            {isRefreshingData ? "Syncing" : syncedLabel ?? "Refresh"}
+          </span>
+        </Button>
+
         <span className="inline-flex items-center gap-1.5 px-2 text-body-small-medium text-text-secondary">
           <ShieldCheckIcon aria-hidden="true" className="size-3.5" />
           <span className="hidden sm:inline">{STORE_ROLE_META[role].label}</span>

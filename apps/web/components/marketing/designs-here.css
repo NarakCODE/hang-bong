@@ -1,0 +1,11 @@
+.dh-scope {
+  --dh-accent: var(--hangbong-primary);
+  --dh-on-accent: var(--text-white);
+  --dh-fg: var(--text-primary);
+  --dh-bg: var(--bg-base);
+  --dh-muted: var(--text-secondary);
+  --dh-faint: var(--text-tertiary);
+  --dh-well: var(--bg-secondary);
+  --dh-raised: var(--bg-primary);
+  --dh-edge: var(--border-gray);
+}

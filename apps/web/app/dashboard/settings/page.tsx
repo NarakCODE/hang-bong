@@ -1,8 +1,13 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
-import { LockIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { LightboxImage } from "@/components/ui/image-lightbox"
+import {
+  LockIcon,
+  QrCodeIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -202,7 +207,10 @@ function SettingsPageInner() {
       const url = uploaded[0]
       if (url) {
         setStaticQrImageUrl(url)
-        toast.success({ heading: "QR image uploaded — click Save settings" })
+        await updateStoreSettings({
+          paymentMode: "static_qr",
+          staticQrImageUrl: url,
+        })
       }
     } finally {
       uploadingQrRef.current = false
@@ -260,152 +268,154 @@ function SettingsPageInner() {
           </Button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="flex flex-col gap-6 lg:col-span-7">
-            <Card
-              padding="md"
-              className="border border-border-gray bg-bg-primary shadow-none"
-            >
-              <CardHeader>
-                <CardTitle className="text-body-regular-medium text-text-primary">
-                  Store basics
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4 pt-3">
-                <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-                  <Input
-                    label="Store name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    required
-                  />
-                  <Input
-                    label="Storefront slug"
-                    value={slug}
-                    hint={`shop.hangbong.app/${slug || "your-store"}`}
-                    onChange={(event) => setSlug(event.target.value)}
-                    required
-                  />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-                  <Input
-                    label="Support Telegram handle"
-                    value={supportHandle}
-                    hint="Opened when shoppers tap Chat with store"
-                    onChange={(event) => setSupportHandle(event.target.value)}
-                  />
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-body-small-medium text-text-primary">
-                      Primary currency
-                    </span>
-                    <SegmentedToggleGroup
-                      value={storeCurrency}
-                      onValueChange={(next) =>
-                        setStoreCurrency(next as Currency)
-                      }
-                    >
-                      <SegmentedToggleGroupItem value="USD">
-                        USD ($)
-                      </SegmentedToggleGroupItem>
-                      <SegmentedToggleGroupItem value="KHR">
-                        KHR (៛)
-                      </SegmentedToggleGroupItem>
-                    </SegmentedToggleGroup>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card
-              padding="md"
-              className="border border-border-gray bg-bg-primary shadow-none"
-            >
-              <CardHeader>
-                <CardTitle className="text-body-regular-medium text-text-primary">
-                  Telegram bot connection
-                </CardTitle>
-                <CardDescription className="text-body-mini-regular text-text-secondary">
-                  Bot token is encrypted at rest and never exposed in the
-                  dashboard.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3 pt-3">
-                <Separator />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card
+            padding="md"
+            className="border border-border-gray bg-bg-primary shadow-none"
+          >
+            <CardHeader>
+              <CardTitle className="text-body-regular-medium text-text-primary">
+                Store basics
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4 pt-3">
+              <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
                 <Input
-                  label="Telegram channel"
-                  placeholder="@yourshopchannel or -1001234567890"
-                  value={telegramChannelId}
-                  hint={
-                    activeStore.botUsername
-                      ? `Add ${activeStore.botUsername} as a channel admin with Post Messages permission to publish product cards and sync sold-out status.`
-                      : "Connect your Telegram bot, add it as a channel admin, then enter @channelusername or -100... channel ID."
-                  }
-                  onChange={(event) => setTelegramChannelId(event.target.value)}
+                  label="Store name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  required
                 />
-                <Separator />
-                <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-body-small-medium text-text-primary">
-                      {activeStore.botUsername}
-                    </span>
-                    <Badge
-                      title={
-                        activeStore.botConnected && activeStore.webhookHealthy
-                          ? "Webhook healthy"
-                          : "Disconnected"
-                      }
-                      type={
-                        activeStore.botConnected && activeStore.webhookHealthy
-                          ? "green"
-                          : "red"
-                      }
-                      size="small"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      mode="secondary"
-                      size="small"
-                      disabled={
-                        (settingsBusy && pendingAction !== "reconnect") ||
-                        botConnecting
-                      }
-                      loading={{ isLoading: pendingAction === "reconnect" }}
-                      onClick={() => {
-                        if (activeStore.botConnected) {
-                          void runSettingsAction("reconnect", {
-                            botConnected: true,
-                            webhookHealthy: true,
-                          })
-                        } else {
-                          setBotError(null)
-                          setConnectOpen(true)
-                        }
-                      }}
-                    >
-                      {activeStore.botConnected ? "Reconnect" : "Connect bot"}
-                    </Button>
-                    {activeStore.botConnected ? (
-                      <Button
-                        mode="ghost"
-                        size="small"
-                        disabled={settingsBusy && pendingAction !== "disconnect"}
-                        loading={{ isLoading: pendingAction === "disconnect" }}
-                        onClick={() =>
-                          void runSettingsAction("disconnect", {
-                            botConnected: false,
-                            webhookHealthy: false,
-                          })
-                        }
-                      >
-                        Disconnect
-                      </Button>
-                    ) : null}
-                  </div>
+                <Input
+                  label="Storefront slug"
+                  value={slug}
+                  hint={`shop.hangbong.app/${slug || "your-store"}`}
+                  onChange={(event) => setSlug(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+                <Input
+                  label="Support Telegram handle"
+                  value={supportHandle}
+                  hint="Opened when shoppers tap Chat with store"
+                  onChange={(event) => setSupportHandle(event.target.value)}
+                />
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-body-small-medium text-text-primary">
+                    Primary currency
+                  </span>
+                  <SegmentedToggleGroup
+                    value={storeCurrency}
+                    onValueChange={(next) =>
+                      setStoreCurrency(next as Currency)
+                    }
+                  >
+                    <SegmentedToggleGroupItem value="USD">
+                      USD ($)
+                    </SegmentedToggleGroupItem>
+                    <SegmentedToggleGroupItem value="KHR">
+                      KHR (៛)
+                    </SegmentedToggleGroupItem>
+                  </SegmentedToggleGroup>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </CardContent>
+          </Card>
 
+          <Card
+            padding="md"
+            className="border border-border-gray bg-bg-primary shadow-none"
+          >
+            <CardHeader>
+              <CardTitle className="text-body-regular-medium text-text-primary">
+                Telegram bot connection
+              </CardTitle>
+              <CardDescription className="text-body-mini-regular text-text-secondary">
+                Bot token is encrypted at rest and never exposed in the
+                dashboard.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3 pt-3">
+              <Separator />
+              <Input
+                label="Telegram channel"
+                placeholder="@yourshopchannel or -1001234567890"
+                value={telegramChannelId}
+                hint={
+                  activeStore.botUsername
+                    ? `Add ${activeStore.botUsername} as a channel admin with Post Messages permission to publish product cards and sync sold-out status.`
+                    : "Connect your Telegram bot, add it as a channel admin, then enter @channelusername or -100... channel ID."
+                }
+                onChange={(event) => setTelegramChannelId(event.target.value)}
+              />
+              <Separator />
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono text-body-small-medium text-text-primary">
+                    {activeStore.botUsername}
+                  </span>
+                  <Badge
+                    title={
+                      activeStore.botConnected && activeStore.webhookHealthy
+                        ? "Webhook healthy"
+                        : "Disconnected"
+                    }
+                    type={
+                      activeStore.botConnected && activeStore.webhookHealthy
+                        ? "green"
+                        : "red"
+                    }
+                    size="small"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    mode="secondary"
+                    size="small"
+                    disabled={
+                      (settingsBusy && pendingAction !== "reconnect") ||
+                      botConnecting
+                    }
+                    loading={{ isLoading: pendingAction === "reconnect" }}
+                    onClick={() => {
+                      if (activeStore.botConnected) {
+                        void runSettingsAction("reconnect", {
+                          botConnected: true,
+                          webhookHealthy: true,
+                        })
+                      } else {
+                        setBotError(null)
+                        setConnectOpen(true)
+                      }
+                    }}
+                  >
+                    {activeStore.botConnected ? "Reconnect" : "Connect bot"}
+                  </Button>
+                  {activeStore.botConnected ? (
+                    <Button
+                      mode="ghost"
+                      size="small"
+                      disabled={settingsBusy && pendingAction !== "disconnect"}
+                      loading={{ isLoading: pendingAction === "disconnect" }}
+                      onClick={() =>
+                        void runSettingsAction("disconnect", {
+                          botConnected: false,
+                          webhookHealthy: false,
+                        })
+                      }
+                    >
+                      Disconnect
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-7">
             <Card
               padding="md"
               className="border border-border-gray bg-bg-primary shadow-none"
@@ -513,6 +523,7 @@ function SettingsPageInner() {
                         type="button"
                         mode="secondary"
                         size="small"
+                        disabled={settingsBusy}
                         iconStart={<UploadIcon aria-hidden="true" />}
                         loading={{ isLoading: uploadingQr }}
                         onClick={() => qrFileInputRef.current?.click()}
@@ -566,25 +577,38 @@ function SettingsPageInner() {
             </Card>
           </div>
 
-          <div className="flex flex-col items-center gap-3 lg:col-span-5">
+          <div className="flex flex-col items-center gap-3 lg:col-span-5 lg:sticky lg:top-6">
             <div className="flex w-full max-w-xs flex-col">
               <span className="text-body-small-medium text-text-primary">
                 Live KHQR checkout preview
               </span>
             </div>
-            {paymentMode === "static_qr" &&
-            toSafeMediaUrl(staticQrImageUrl) ? (
-              <div className="w-full max-w-xs overflow-hidden rounded-xl border border-border-gray bg-text-white p-2">
-                <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg">
-                  <Image
+            {paymentMode === "static_qr" ? (
+              toSafeMediaUrl(staticQrImageUrl) ? (
+                <div className="w-full max-w-xs overflow-hidden rounded-xl border border-border-gray bg-text-white p-2">
+                  <LightboxImage
                     src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
                     alt="Uploaded store payment QR"
                     fill
-                    unoptimized
+                    surface="light"
+                    buttonClassName="aspect-[3/4] w-full rounded-lg"
                     className="object-contain"
                   />
                 </div>
-              </div>
+              ) : (
+                <div className="flex w-full max-w-xs flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border-gray bg-bg-secondary px-6 py-12 text-center">
+                  <QrCodeIcon
+                    aria-hidden="true"
+                    className="size-6 text-text-tertiary"
+                  />
+                  <span className="text-body-small-medium text-text-primary">
+                    No static QR uploaded yet
+                  </span>
+                  <span className="text-body-mini-regular text-text-secondary">
+                    Upload your bank QR image on the left to preview how shoppers see it at checkout.
+                  </span>
+                </div>
+              )
             ) : (
               <KhqrCard
                 merchantName={name || activeStore.name}

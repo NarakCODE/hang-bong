@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { clearQueryCache } from "@/hooks/query-cache"
 import type { ImpersonationSession } from "@/lib/admin-types"
 
 const STORAGE_KEY = "hb_admin_impersonation"
@@ -73,6 +74,7 @@ export function setImpersonationSession(session: ImpersonationSession): void {
       // Ignore storage quota/privacy errors
     }
   }
+  clearQueryCache()
   notify()
 }
 
@@ -86,6 +88,7 @@ export function clearImpersonationSession(): void {
       // Ignore storage errors
     }
   }
+  clearQueryCache()
   notify()
 }
 

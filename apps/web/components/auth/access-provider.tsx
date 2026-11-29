@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { toast } from "@workspace/ui/components/ui/toast"
+import { clearQueryCache } from "@/hooks/query-cache"
 import type { SessionUser } from "@/lib/models/session"
 import {
   membershipToWorkspace,
@@ -35,6 +36,14 @@ export function AccessProvider({
   const [activeStoreId, setActiveStoreIdState] = React.useState(initialStoreId)
   const [dismissed, setDismissed] = React.useState<Record<string, boolean>>({})
   const [isSwitchingStore, startTransition] = React.useTransition()
+  const lastUserIdRef = React.useRef(user.id)
+
+  React.useEffect(() => {
+    if (lastUserIdRef.current !== user.id) {
+      lastUserIdRef.current = user.id
+      clearQueryCache()
+    }
+  }, [user.id])
 
   const setActiveStoreId = React.useCallback(
     (id: string) => {

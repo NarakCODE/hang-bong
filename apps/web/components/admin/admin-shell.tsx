@@ -90,7 +90,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
-              href="/admin"
+              href="/"
+              aria-label="HangBong home"
               className="inline-flex items-center gap-2 rounded-md py-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <HangBongMark className="size-5 shrink-0" />

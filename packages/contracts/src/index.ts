@@ -19,9 +19,11 @@ export {
 export { defaultUiConfig, uiConfigSchema, type UiConfig } from "./ui-config.js"
 export {
   botUiConfigSchema,
+  catalogViewModeSchema,
   defaultBotUiConfig,
   type BotMenuAction,
   type BotUiConfig,
+  type CatalogViewMode,
 } from "./bot-ui.js"
 export {
   defaultPaymentConfig,
@@ -30,7 +32,14 @@ export {
   type PaymentConfig,
   type PaymentMode,
 } from "./payment-config.js"
-export { cursorQuerySchema } from "./pagination.js"
+export {
+  cursorQuerySchema,
+  numberedPageMetaSchema,
+  pageMetaSchema,
+  type CursorQuery,
+  type NumberedPageMeta,
+  type PageMeta,
+} from "./pagination.js"
 export {
   QUEUE_NAMES,
   khqrPollJobSchema,
@@ -70,13 +79,23 @@ export {
   patchStoreBodySchema,
   patchUiBodySchema,
   productBodySchema,
+  productListMetaSchema,
+  productListQuerySchema,
   productPatchSchema,
+  productStatusCountsSchema,
+  productStatusFilterSchema,
   registerBodySchema,
   resetPasswordBodySchema,
   reviewKycBodySchema,
   slipBodySchema,
   stockAdjustmentBodySchema,
+  stockAdjustmentListQuerySchema,
   suspendStoreBodySchema,
   topupBodySchema,
   verifyPaymentBodySchema,
+  type ProductListMeta,
+  type ProductListQuery,
+  type ProductStatusCounts,
+  type ProductStatusFilter,
+  type StockAdjustmentListQuery,
 } from "./schemas.js"

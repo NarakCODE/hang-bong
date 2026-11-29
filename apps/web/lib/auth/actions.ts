@@ -91,27 +91,55 @@ export async function signInAction(
   redirect(next ?? landingPath(result.result.user.platformRole, ["pwd"]))
 }
 
-export async function registerAccountAction(input: {
-  email: string
-  password: string
-  displayName: string
-}): Promise<{ ok: true } | { ok: false; message: string }> {
-  const parsed = registerBodySchema.safeParse(input)
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message:
-        parsed.error.issues[0]?.message ??
-        "Enter a valid name, email, and password (at least 10 characters).",
-    }
+export type SignupFormState = {
+  error?: string
+  fieldErrors?: {
+    displayName?: string
+    email?: string
+    password?: string
   }
+}
+
+export async function signUpAction(
+  _state: SignupFormState,
+  formData: FormData
+): Promise<SignupFormState> {
+  const next = safeNextPath(formData.get("next"))
+  const rawDisplayName = formData.get("displayName")
+  const rawEmail = formData.get("email")
+  const rawPassword = formData.get("password")
+
+  const parsed = registerBodySchema.safeParse({
+    displayName: typeof rawDisplayName === "string" ? rawDisplayName : "",
+    email: typeof rawEmail === "string" ? rawEmail.trim() : "",
+    password: typeof rawPassword === "string" ? rawPassword : "",
+  })
+
+  if (!parsed.success) {
+    const fieldErrors: NonNullable<SignupFormState["fieldErrors"]> = {}
+    for (const issue of parsed.error.issues) {
+      const field = issue.path[0]
+      if (field === "displayName" && !fieldErrors.displayName) {
+        fieldErrors.displayName = "Enter your full name."
+      } else if (field === "email" && !fieldErrors.email) {
+        fieldErrors.email = "Enter a valid work email address."
+      } else if (field === "password" && !fieldErrors.password) {
+        fieldErrors.password = "Password must be at least 10 characters."
+      }
+    }
+    return { fieldErrors }
+  }
+
   const result = await registerWithPassword(parsed.data)
-  if (!result.ok) return { ok: false, message: result.message }
+  if (!result.ok) {
+    return { error: result.message }
+  }
+
   await writeSession(
     result.result.accessToken,
     result.result.user.displayName
   )
-  return { ok: true }
+  redirect(next ?? "/onboarding")
 }
 
 export async function logoutAction() {

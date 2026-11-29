@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -338,13 +338,14 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                 className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
               >
                 {thumb ? (
-                  <Image
+                  <LightboxImage
                     src={thumb}
                     alt={item.name}
                     width={40}
                     height={40}
-                    unoptimized
-                    className="size-10 shrink-0 rounded-lg bg-bg-secondary object-cover ring-1 ring-inset ring-border"
+                    overDrawer
+                    buttonClassName="size-10 shrink-0 rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
+                    className="size-full object-cover"
                   />
                 ) : null}
                 <div className="min-w-0 flex-1">
@@ -399,17 +400,16 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           <div className="flex items-center gap-3">
             {safeCustomerAvatarUrl &&
             failedAvatarUrl !== safeCustomerAvatarUrl ? (
-              <span className="relative inline-flex size-9 shrink-0 overflow-hidden rounded-full bg-bg-secondary ring-1 ring-inset ring-border">
-                <Image
-                  src={safeCustomerAvatarUrl}
-                  alt={order.customerName}
-                  width={36}
-                  height={36}
-                  unoptimized
-                  onError={() => setFailedAvatarUrl(safeCustomerAvatarUrl)}
-                  className="size-full object-cover"
-                />
-              </span>
+              <LightboxImage
+                src={safeCustomerAvatarUrl}
+                alt={order.customerName}
+                width={36}
+                height={36}
+                overDrawer
+                onError={() => setFailedAvatarUrl(safeCustomerAvatarUrl)}
+                buttonClassName="size-9 shrink-0 rounded-full bg-bg-secondary ring-1 ring-inset ring-border"
+                className="size-full object-cover"
+              />
             ) : (
               <span
                 aria-hidden="true"
@@ -538,12 +538,13 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                   slipExpanded ? "max-h-96" : "max-h-48"
                 )}
               >
-                <Image
+                <LightboxImage
                   src={safeSlipImageUrl}
                   alt={`Transfer slip for ${order.orderNumber}`}
                   width={440}
                   height={380}
-                  unoptimized
+                  overDrawer
+                  buttonClassName="w-full"
                   className="size-full object-contain"
                 />
               </div>

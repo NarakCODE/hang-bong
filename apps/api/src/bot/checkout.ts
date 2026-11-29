@@ -83,7 +83,7 @@ export async function checkoutItems(
       lines.join("\n"),
       inlineRows([
         [
-          { text: "📦 My Orders", data: "m:orders" },
+          { text: "📦 My orders", data: "m:orders" },
           { text: "🛍 Keep shopping", data: "m:catalog" },
         ],
         BACK_TO_MENU,
@@ -118,14 +118,14 @@ export async function checkoutItems(
     )
   }
   const qrRows: Array<Array<{ text: string; data: string }>> = [
-    [{ text: "📎 Send Transfer Slip", data: `s:${order.id}` }],
+    [{ text: "📎 Send transfer slip", data: `s:${order.id}` }],
   ]
   if (!isStaticImageQr) {
-    qrRows.push([{ text: "🔄 Check Payment", data: `c:${order.id}` }])
+    qrRows.push([{ text: "🔄 Check payment", data: `c:${order.id}` }])
   }
   qrRows.push([
-    { text: "❌ Cancel", data: `x:${order.id}` },
-    { text: "← Menu", data: "m:home" },
+    { text: "❌ Cancel order", data: `x:${order.id}` },
+    { text: "🏠 Menu", data: "m:home" },
   ])
   await sendQr(
     ctx,
@@ -215,7 +215,7 @@ export async function handleCheckOrderPayment(
     await renderText(
       ctx,
       `<b>Payment confirmed</b>\n${escapeHtml(order.orderNumber)} · ${escapeHtml(order.totalLabel)}`,
-      inlineRows([[{ text: "Orders", data: "m:orders" }], BACK_TO_MENU])
+      inlineRows([[{ text: "📦 Orders", data: "m:orders" }], BACK_TO_MENU])
     )
     return
   }
@@ -243,7 +243,7 @@ export async function handleCancelOrder(
     order.status === "cancelled"
       ? `${order.orderNumber} was cancelled.`
       : `${order.orderNumber} can no longer be cancelled.`,
-    inlineRows([[{ text: "Catalog", data: "m:catalog" }], BACK_TO_MENU])
+    inlineRows([[{ text: "🛍 Products", data: "m:catalog" }], BACK_TO_MENU])
   )
 }
 
@@ -303,7 +303,7 @@ export async function ingestSlip(
     slipReceivedText,
     inlineRows([
       [
-        { text: "📦 My Orders", data: "m:orders" },
+        { text: "📦 My orders", data: "m:orders" },
         { text: "🛍 Shop", data: "m:catalog" },
       ],
       BACK_TO_MENU,

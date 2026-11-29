@@ -2,27 +2,14 @@ import type { Metadata } from "next"
 
 import { LoginForm } from "@/components/auth/login-form"
 import { fetchAuthProviders, readMfaChallengeToken } from "@/lib/auth/dal"
+import { formatOAuthError } from "@/lib/auth/oauth-error"
 import { safeNextPath } from "@/lib/models/access"
+
+export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "Sign in",
   description: "Sign in to the HangBong merchant dashboard.",
-}
-
-function formatOAuthError(code: string | undefined): string | null {
-  if (!code) return null
-  switch (code) {
-    case "cancelled":
-      return "Google sign-in was cancelled."
-    case "invalid_state":
-      return "Google sign-in expired. Try again."
-    case "not_configured":
-      return "Google sign-in is not configured for this environment."
-    case "unavailable":
-      return "HangBong API is unavailable. Try again."
-    default:
-      return "Google sign-in could not be completed. Try again."
-  }
 }
 
 export default async function LoginPage({

@@ -2,26 +2,27 @@
 
 import * as React from "react"
 import Image from "next/image"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CheckIcon,
   ExternalLinkIcon,
   MinusIcon,
   PlusIcon,
   ShoppingBagIcon,
+  XIcon,
 } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
@@ -410,13 +411,13 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         {/* Store header */}
         <header className="flex flex-col gap-3 border-b border-border-gray bg-bg-primary px-4 py-4">
           <div className="flex items-center gap-3">
-            <Image
+            <LightboxImage
               src={logoUrl}
               alt={ui.displayName || store.name}
               width={44}
               height={44}
-              unoptimized
-              className="size-11 rounded-full border border-border-gray bg-bg-secondary object-cover"
+              buttonClassName="size-11 shrink-0 rounded-full border border-border-gray bg-bg-secondary"
+              className="size-full object-cover"
             />
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-title-mini-medium text-text-primary">
@@ -505,13 +506,14 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
               if (!safeKhqrUrl) return null
               return (
                 <div className="flex justify-center rounded-lg border border-border-gray bg-text-white p-3 text-text-black">
-                  <Image
+                  <LightboxImage
                     src={safeKhqrUrl}
                     alt="KHQR payment code"
                     width={220}
                     height={220}
-                    unoptimized
-                    className="size-52 object-contain"
+                    surface="light"
+                    buttonClassName="size-52 rounded-md"
+                    className="size-full object-contain"
                   />
                 </div>
               )
@@ -710,7 +712,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         ) : null}
       </div>
 
-      {/* Product Details Dialog */}
+      {/* Product Details Drawer */}
       {(() => {
         const detailProduct = detailProductId
           ? products.find((item) => item.id === detailProductId) ?? null
@@ -738,7 +740,8 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
           detailPhotos[detailImageIdx] ?? detailPhotos[0] ?? null
 
         return (
-          <Dialog
+          <Drawer
+            direction="bottom"
             open={Boolean(detailProduct)}
             onOpenChange={(open) => {
               if (!open) {
@@ -748,29 +751,49 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
               }
             }}
           >
-            <DialogContent className="sm:max-w-md">
+            <DrawerContent className="mx-auto w-full max-w-lg">
               {detailProduct && activeVariant ? (
                 <>
-                  <DialogHeader>
-                    <DialogTitle>{detailProduct.name}</DialogTitle>
-                    {detailProduct.nameKm &&
-                    detailProduct.nameKm !== detailProduct.name ? (
-                      <DialogDescription className="leading-relaxed">
-                        {detailProduct.nameKm}
-                      </DialogDescription>
-                    ) : null}
-                    <DialogCloseButton />
-                  </DialogHeader>
-                  <DialogBody className="flex flex-col gap-4">
+                  <DrawerHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b border-border-gray px-5 pt-2 pb-4 text-left">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <DrawerTitle className="text-title-mini-medium">
+                        {detailProduct.name}
+                      </DrawerTitle>
+                      {detailProduct.nameKm &&
+                      detailProduct.nameKm !== detailProduct.name ? (
+                        <DrawerDescription className="leading-relaxed">
+                          {detailProduct.nameKm}
+                        </DrawerDescription>
+                      ) : null}
+                    </div>
+                    <DrawerClose asChild>
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="icon-sm"
+                        aria-label="Close product details"
+                        className="shrink-0"
+                      >
+                        <XIcon aria-hidden="true" className="size-4" />
+                      </Button>
+                    </DrawerClose>
+                  </DrawerHeader>
+                  <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
                     {activePhoto ? (
                       <div className="flex flex-col gap-2">
                         <div className="aspect-square w-full overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
-                          <Image
+                          <LightboxImage
                             src={activePhoto}
                             alt={detailProduct.name}
                             width={400}
                             height={400}
-                            unoptimized
+                            gallery={detailPhotos.map((url, idx) => ({
+                              src: url,
+                              alt: `${detailProduct.name} ${idx + 1}`,
+                            }))}
+                            initialIndex={detailImageIdx}
+                            overDrawer
+                            buttonClassName="size-full"
                             className="size-full object-cover"
                           />
                         </div>
@@ -852,8 +875,8 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                         size="small"
                       />
                     </div>
-                  </DialogBody>
-                  <DialogFooter>
+                  </div>
+                  <DrawerFooter className="mt-0 shrink-0 flex-row items-center justify-end gap-2 border-t border-border-gray px-5 py-4">
                     {detailOut ? (
                       <Button
                         type="button"
@@ -926,32 +949,52 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                         </Button>
                       </div>
                     )}
-                  </DialogFooter>
+                  </DrawerFooter>
                 </>
               ) : null}
-            </DialogContent>
-          </Dialog>
+            </DrawerContent>
+          </Drawer>
         )
       })()}
 
-      {/* Checkout Dialog */}
-      <Dialog
+      {/* Checkout Drawer */}
+      <Drawer
+        direction="bottom"
+        dismissible={!submitting}
         open={checkoutOpen}
         onOpenChange={(next) => {
           if (!submitting) setCheckoutOpen(next)
         }}
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Confirm order</DialogTitle>
-            <DialogDescription>
-              {cartSummary.count} {cartSummary.count === 1 ? "item" : "items"} ·{" "}
-              {formatMoney(cartSummary.totalMinor, store.currency)}
-            </DialogDescription>
-            <DialogCloseButton />
-          </DialogHeader>
-          <form onSubmit={(event) => void handleCheckoutSubmit(event)}>
-            <DialogBody className="flex flex-col gap-4">
+        <DrawerContent className="mx-auto w-full max-w-lg">
+          <DrawerHeader className="shrink-0 flex-row items-start justify-between gap-3 border-b border-border-gray px-5 pt-2 pb-4 text-left">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <DrawerTitle className="text-title-mini-medium">
+                Confirm order
+              </DrawerTitle>
+              <DrawerDescription>
+                {cartSummary.count} {cartSummary.count === 1 ? "item" : "items"} ·{" "}
+                {formatMoney(cartSummary.totalMinor, store.currency)}
+              </DrawerDescription>
+            </div>
+            <DrawerClose asChild>
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-sm"
+                disabled={submitting}
+                aria-label="Close checkout"
+                className="shrink-0"
+              >
+                <XIcon aria-hidden="true" className="size-4" />
+              </Button>
+            </DrawerClose>
+          </DrawerHeader>
+          <form
+            onSubmit={(event) => void handleCheckoutSubmit(event)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-4">
               {!initData ? (
                 <div className="flex flex-col gap-2 rounded-lg bg-amber-muted-fill p-3 text-amber-emphasis">
                   <span className="text-body-small-medium">
@@ -1087,8 +1130,8 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                 <span>Total</span>
                 <span>{formatMoney(cartSummary.totalMinor, store.currency)}</span>
               </div>
-            </DialogBody>
-            <DialogFooter>
+            </div>
+            <DrawerFooter className="mt-0 shrink-0 flex-row items-center justify-end gap-2 border-t border-border-gray px-5 py-4">
               <Button
                 type="button"
                 mode="ghost"
@@ -1108,10 +1151,10 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
               >
                 Place order
               </Button>
-            </DialogFooter>
+            </DrawerFooter>
           </form>
-        </DialogContent>
-      </Dialog>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }

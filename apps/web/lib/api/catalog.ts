@@ -3,12 +3,15 @@
 import {
   categoryBodySchema,
   categoryPatchSchema,
-  cursorQuerySchema,
   digitalKeysBulkBodySchema,
+  numberedPageMetaSchema,
   productBodySchema,
+  productListMetaSchema,
+  productListQuerySchema,
   productPatchSchema,
   slipBodySchema,
   stockAdjustmentBodySchema,
+  stockAdjustmentListQuerySchema,
 } from "@hangbong/contracts"
 import { z } from "zod"
 
@@ -92,15 +95,23 @@ export async function deleteCategory(
 
 export async function listProducts(
   storeId: string,
-  query?: { cursor?: string; limit?: number },
+  query?: z.input<typeof productListQuerySchema>,
   call?: ApiCall
 ) {
   return settle(() => {
-    const parsed = cursorQuerySchema.safeParse(query ?? {})
+    const parsed = productListQuerySchema.safeParse(query ?? {})
     if (!parsed.success) invalidInput(parsed.error)
+    const { cursor, limit, q, page, status } = parsed.data
     return apiPage(storePath(storeId, "/products"), productSchema, {
       ...call,
-      query: { cursor: parsed.data.cursor, limit: parsed.data.limit },
+      metaSchema: productListMetaSchema,
+      query: {
+        cursor,
+        limit,
+        q: q || undefined,
+        page,
+        status: status === "all" ? undefined : status,
+      },
     })
   })
 }
@@ -182,16 +193,23 @@ export async function postProductToChannel(
 
 export async function listStockAdjustments(
   storeId: string,
-  limit = 50,
+  query?: z.input<typeof stockAdjustmentListQuerySchema>,
   call?: ApiCall
 ) {
-  return settle(() =>
-    apiData(
+  return settle(() => {
+    const parsed = stockAdjustmentListQuerySchema.safeParse(query ?? {})
+    if (!parsed.success) invalidInput(parsed.error)
+    const { cursor, page, limit } = parsed.data
+    return apiPage(
       storePath(storeId, "/stock-adjustments"),
-      z.array(stockAdjustmentLogSchema),
-      { ...call, query: { limit } }
+      stockAdjustmentLogSchema,
+      {
+        ...call,
+        metaSchema: numberedPageMetaSchema,
+        query: { cursor, page, limit },
+      }
     )
-  )
+  })
 }
 
 export async function adjustStock(

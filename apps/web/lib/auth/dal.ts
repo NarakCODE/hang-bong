@@ -30,11 +30,11 @@ export function apiBaseUrl(): string {
   return raw.replace(/\/$/, "")
 }
 
-function cookieOptions() {
+function cookieOptions(secure = process.env.NODE_ENV === "production") {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     maxAge: SESSION_MAX_AGE,
   }
@@ -66,15 +66,30 @@ async function readProfileName(): Promise<string | null> {
   }
 }
 
-export async function writeSession(token: string, displayName: string) {
+export async function writeSession(
+  token: string,
+  displayName: string,
+  options?: { secure?: boolean }
+) {
   const jar = await cookies()
-  const options = cookieOptions()
-  jar.set(SESSION_COOKIE, token, options)
+  const cookieOpts = cookieOptions(options?.secure)
+  jar.set(SESSION_COOKIE, token, cookieOpts)
   jar.set(
     PROFILE_COOKIE,
     Buffer.from(JSON.stringify({ displayName }), "utf8").toString("base64url"),
-    options
+    cookieOpts
   )
+}
+
+export function applyNgrokBypassHeader(baseUrl: string, headers: Headers) {
+  try {
+    const hostname = new URL(baseUrl).hostname.toLowerCase()
+    if (/\.ngrok(-free)?\.(dev|app|io)$/.test(hostname)) {
+      headers.set("ngrok-skip-browser-warning", "1")
+    }
+  } catch {
+    // Ignore malformed base URL here; fetch reports the request failure.
+  }
 }
 
 export async function clearSession() {
@@ -98,13 +113,15 @@ async function apiFetch(
   path: string,
   init: RequestInit & { token?: string } = {}
 ): Promise<Response> {
+  const baseUrl = apiBaseUrl()
   const headers = new Headers(init.headers)
   headers.set("accept", "application/json")
+  applyNgrokBypassHeader(baseUrl, headers)
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json")
   }
   if (init.token) headers.set("authorization", `Bearer ${init.token}`)
-  return fetch(`${apiBaseUrl()}${path}`, {
+  return fetch(`${baseUrl}${path}`, {
     ...init,
     headers,
     cache: "no-store",
@@ -268,13 +285,21 @@ export async function completeGoogleOAuthFlow(input: {
   } catch {
     return {
       ok: false as const,
+      code: "unavailable" as const,
       message: "HangBong API is unavailable",
     }
   }
   const payload = (await response.json().catch(() => null)) as unknown
   if (!response.ok) {
+    const code =
+      response.status === 503
+        ? ("not_configured" as const)
+        : response.status === 409
+          ? ("conflict" as const)
+          : ("failed" as const)
     return {
       ok: false as const,
+      code,
       message: errorMessage(payload, "Google sign-in failed"),
     }
   }
@@ -286,6 +311,7 @@ export async function completeGoogleOAuthFlow(input: {
   if (!parsed.success) {
     return {
       ok: false as const,
+      code: "failed" as const,
       message: "Google sign-in response was not recognized",
     }
   }

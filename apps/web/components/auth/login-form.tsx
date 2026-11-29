@@ -47,7 +47,7 @@ export function LoginForm({
   }
 
   return (
-    <AuthShell mainLabel="Sign in" demoEmail={email}>
+    <AuthShell mainLabel="Sign in">
       <h1 className="text-title-small-medium text-text-primary">
         {state.mfaRequired
           ? "Verification code"
@@ -191,10 +191,12 @@ export function LoginForm({
       >
         New to HangBong?{" "}
         <Link
-          href="/onboarding"
+          href={
+            nextPath ? `/signup?next=${encodeURIComponent(nextPath)}` : "/signup"
+          }
           className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline motion-reduce:transition-none"
         >
-          Set up a new store
+          Create an account
         </Link>
       </p>
     </AuthShell>

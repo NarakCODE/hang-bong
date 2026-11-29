@@ -21,7 +21,7 @@ import {
 
 import { env } from "./env.js"
 import { enqueueOutboundBulk, khqrQueue } from "./queues.js"
-import { bullConnection } from "./redis.js"
+import { bullConnection, redis } from "./redis.js"
 
 const POLL_CONCURRENCY = 5
 
@@ -159,4 +159,18 @@ async function notifySettlement(
     }
   }
   await enqueueOutboundBulk(jobs)
+  await redis.del(`catalog:public:${storeId}`).catch(() => {})
+  if (order) {
+    await redis
+      .publish(
+        `orders:events:${storeId}`,
+        JSON.stringify({
+          type: "updated",
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          status: order.status,
+        })
+      )
+      .catch(() => {})
+  }
 }

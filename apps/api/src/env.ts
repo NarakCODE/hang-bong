@@ -37,7 +37,7 @@ export const env = {
     optional("BAKONG_API_BASE_URL") ?? "https://api-bakong.nbc.gov.kh",
   GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),
   GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET"),
-  GOOGLE_REDIRECT_URI: optional("GOOGLE_REDIRECT_URI")?.replace(/\/$/, ""),
+  GOOGLE_REDIRECT_URI: optional("GOOGLE_REDIRECT_URI"),
   RESEND_API_KEY: optional("RESEND_API_KEY"),
   EMAIL_FROM: optional("EMAIL_FROM") ?? "HangBong <onboarding@resend.dev>",
   EMAIL_REPLY_TO: optional("EMAIL_REPLY_TO"),

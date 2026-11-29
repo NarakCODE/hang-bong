@@ -6,6 +6,7 @@ import {
   sanitizeCart,
   sanitizeScreen,
   totalCartQty,
+  type BotLanguage,
   type BotScreen,
   type CartEntry,
 } from "./state-pure.js"
@@ -16,6 +17,7 @@ export {
   sanitizeCart,
   sanitizeScreen,
   totalCartQty,
+  type BotLanguage,
   type BotScreen,
   type CartEntry,
 }

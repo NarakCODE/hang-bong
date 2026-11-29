@@ -197,7 +197,7 @@ export const PAYMENT_MODE_LABELS: Record<
   },
 }
 
-export type OnboardingStepId = "account" | "basics" | "bot" | "khqr"
+export type OnboardingStepId = "basics" | "bot" | "khqr"
 
 export interface OwnerProfile {
   name: string

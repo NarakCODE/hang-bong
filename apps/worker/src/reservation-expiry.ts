@@ -13,7 +13,7 @@ import {
 } from "@hangbong/db"
 
 import { enqueueOutboundBulk, reservationQueue } from "./queues.js"
-import { bullConnection } from "./redis.js"
+import { bullConnection, redis } from "./redis.js"
 
 const OPERATIONAL_PRUNE_JOB_NAME = "prune"
 const OPERATIONAL_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -112,6 +112,22 @@ export function startReservationWorker(): Worker {
         }
       }
       await enqueueOutboundBulk(jobs)
+      await Promise.all(
+        expired.flatMap((order) => [
+          redis.del(`catalog:public:${order.storeId}`).catch(() => {}),
+          redis
+            .publish(
+              `orders:events:${order.storeId}`,
+              JSON.stringify({
+                type: "updated",
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                status: order.status,
+              })
+            )
+            .catch(() => {}),
+        ])
+      )
       return { expired: expired.length }
     },
     { connection: bullConnection(), concurrency: 1 }

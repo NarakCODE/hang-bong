@@ -41,6 +41,7 @@ import {
 import { redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
+import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
 
 const db = getDb()
 type LoadedStore = { store: Store; entitlement: StoreEntitlement }
@@ -246,6 +247,7 @@ export async function disconnectBot(storeId: string) {
   }
   invalidateStoreCache(storeId, store.slug)
   await invalidateStoreAccess(storeId)
+  await clearStoreTelegramFileCache(storeId)
   return toStoreDto(updated, entitlement)
 }
 
@@ -328,10 +330,17 @@ async function configureBotWebhookAndStore(
       })
       webhookRegistered = true
     }
+    const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${store.slug}`
     await api.setChatMenuButton({
-      menu_button: {
-        type: "commands",
-      },
+      menu_button: miniAppUrl.startsWith("https://")
+        ? {
+            type: "web_app",
+            text: store.botUiConfigJson.menuButtonText,
+            web_app: { url: miniAppUrl },
+          }
+        : {
+            type: "commands",
+          },
     })
     await api.setMyCommands(store.botUiConfigJson.commands)
   } catch {
@@ -364,6 +373,7 @@ async function configureBotWebhookAndStore(
     .returning()
   invalidateStoreCache(store.id, store.slug)
   await invalidateStoreAccess(store.id)
+  await clearStoreTelegramFileCache(store.id)
   return {
     botId: String(me.id),
     botUsername: me.username ?? null,
@@ -766,12 +776,17 @@ async function syncTelegram(store: Store): Promise<boolean> {
   try {
     const api = new Api(decryptSecret(store.botTokenEncrypted))
     await api.setMyCommands(store.botUiConfigJson.commands)
+    const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${store.slug}`
     await api.setChatMenuButton({
-      menu_button: {
-        type: "web_app",
-        text: store.botUiConfigJson.menuButtonText,
-        web_app: { url: `${env.MINI_APP_BASE_URL}/s/${store.slug}` },
-      },
+      menu_button: miniAppUrl.startsWith("https://")
+        ? {
+            type: "web_app",
+            text: store.botUiConfigJson.menuButtonText,
+            web_app: { url: miniAppUrl },
+          }
+        : {
+            type: "commands",
+          },
     })
     return true
   } catch {

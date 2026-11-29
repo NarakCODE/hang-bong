@@ -13,6 +13,7 @@ import {
   type CatalogProduct,
   type CatalogVariant,
 } from "./catalog.js"
+import { getBotCopy, localizedName, resolveBotLocale } from "./i18n.js"
 import { inlineRows } from "./renderer.js"
 import {
   patchScreen,
@@ -22,7 +23,7 @@ import {
   type BotScreen,
   type CartEntry,
 } from "./state.js"
-import { BACK_TO_MENU, renderText, type BotStoreContext } from "./telegram-ui.js"
+import { renderText, type BotStoreContext } from "./telegram-ui.js"
 
 export type ResolvedCartLine = {
   product: CatalogProduct
@@ -92,17 +93,23 @@ export async function showCart(
       ? walletSummary(store.id, customer.id, store.currency).catch(() => null)
       : Promise.resolve(null),
   ])
+  const locale = resolveBotLocale(
+    store.botUiConfigJson,
+    screen,
+    customer.languageCode
+  )
+  const copy = getBotCopy(locale)
 
   if (lines.length === 0) {
     await renderText(
       ctx,
-      `<b>🛒 Your Cart</b>\n\n<i>Your cart is empty. Browse products or type a keyword to search.</i>`,
+      `<b>${copy.yourCart}</b>\n\n<i>${copy.emptyCart}</i>`,
       inlineRows([
         [
-          { text: "🛍 Browse shop", data: "m:catalog" },
-          { text: "🔍 Search", data: "m:search" },
+          { text: copy.browseShop, data: "m:catalog" },
+          { text: copy.searchButton, data: "m:search" },
         ],
-        BACK_TO_MENU,
+        [{ text: copy.menuButton, data: "m:home" }],
       ]),
       { inPlace }
     )
@@ -116,32 +123,33 @@ export async function showCart(
   const bodyLines = lines.map((line, index) => {
     const variantSuffix =
       line.product.variants.length > 1 ? ` (${line.variant.title})` : ""
-    return `${index + 1}. <b>${escapeHtml(line.product.name)}</b>${escapeHtml(variantSuffix)} × ${line.qty} — <b>${escapeHtml(formatMinor(line.lineTotalMinor, line.variant.currency))}</b>`
+    const name = localizedName(line.product, locale)
+    return `${index + 1}. <b>${escapeHtml(name)}</b>${escapeHtml(variantSuffix)} × ${line.qty} — <b>${escapeHtml(formatMinor(line.lineTotalMinor, line.variant.currency))}</b>`
   })
   bodyLines.push("")
   if (deliveryFeeMinor > 0) {
     bodyLines.push(
-      `Subtotal: ${escapeHtml(formatMinor(subtotalMinor, store.currency))}`
+      `${copy.subtotal}: ${escapeHtml(formatMinor(subtotalMinor, store.currency))}`
     )
     bodyLines.push(
-      `Delivery: ${escapeHtml(formatMinor(deliveryFeeMinor, store.currency))}`
+      `${copy.delivery}: ${escapeHtml(formatMinor(deliveryFeeMinor, store.currency))}`
     )
   } else {
-    bodyLines.push("Delivery: Free")
+    bodyLines.push(`${copy.delivery}: ${copy.free}`)
   }
-  bodyLines.push(`Total: <b>${escapeHtml(totalLabel)}</b>`)
+  bodyLines.push(`${copy.total}: <b>${escapeHtml(totalLabel)}</b>`)
   if (wallet) {
-    bodyLines.push(`Wallet balance: <b>${escapeHtml(wallet.balanceLabel)}</b>`)
+    bodyLines.push(
+      `${copy.walletBalance}: <b>${escapeHtml(wallet.balanceLabel)}</b>`
+    )
   }
   if (pruned) {
-    bodyLines.push(
-      "\n<i>Some unavailable items were adjusted to live stock.</i>"
-    )
+    bodyLines.push(`\n<i>${copy.cartAdjusted}</i>`)
   }
 
   const rows: Array<Array<{ text: string; data: string }>> = []
   lines.slice(0, 6).forEach((line, index) => {
-    const label = line.product.name.slice(0, 18)
+    const label = localizedName(line.product, locale).slice(0, 18)
     rows.push([
       { text: "➖", data: `ci:${index}:-` },
       { text: `${label} (${line.qty})`, data: "q:noop" },
@@ -152,24 +160,24 @@ export async function showCart(
   const checkoutRow: Array<{ text: string; data: string }> = []
   if (entitlement.walletEnabled) {
     checkoutRow.push({
-      text: `👛 Wallet (${totalLabel})`,
+      text: copy.payWithWallet,
       data: "co:wallet",
     })
   }
   checkoutRow.push({
-    text: `💳 KHQR (${totalLabel})`,
+    text: copy.payWithKhqr,
     data: "co:khqr",
   })
   rows.push(checkoutRow)
   rows.push([
-    { text: "🛍 Keep shopping", data: "m:catalog" },
-    { text: "🗑 Clear", data: "co:clear" },
+    { text: copy.keepShopping, data: "m:catalog" },
+    { text: copy.clearCart, data: "co:clear" },
   ])
-  rows.push(BACK_TO_MENU)
+  rows.push([{ text: copy.menuButton, data: "m:home" }])
 
   await renderText(
     ctx,
-    `<b>🛒 Your Cart</b>\n\n${bodyLines.join("\n")}`,
+    `<b>${copy.yourCart}</b>\n\n${bodyLines.join("\n")}`,
     inlineRows(rows),
     { inPlace }
   )
@@ -199,12 +207,18 @@ export async function handleProductAddToCart(
     match.variant.availableQty,
     screen
   )
+  const locale = resolveBotLocale(
+    store.botUiConfigJson,
+    updated.screen,
+    ctx.from?.language_code
+  )
   const keyboard = buildProductKeyboard({
     variants: match.product.variants,
     selectedVariantId: match.variant.id,
     qty: updated.screen.qty,
     walletEnabled: entitlement.walletEnabled,
     cartQty: totalCartQty(updated.cart),
+    locale,
   })
   await ctx
     .editMessageReplyMarkup({ reply_markup: keyboard })

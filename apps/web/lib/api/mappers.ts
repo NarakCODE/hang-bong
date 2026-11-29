@@ -157,7 +157,10 @@ export function mapStoreRecordToWorkspace(
     onboarding: {
       basicsDone: store.status !== "draft",
       botDone: store.botConnected,
-      khqrDone: store.paymentConfig.bakongAccountId.trim().length > 0,
+      khqrDone:
+        store.paymentConfig.mode === "static_qr"
+          ? Boolean(store.paymentConfig.staticQrImageUrl?.trim())
+          : store.paymentConfig.bakongAccountId.trim().length > 0,
       dismissed,
     },
     uiConfig: store.uiConfig,

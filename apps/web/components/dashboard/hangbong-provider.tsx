@@ -7,7 +7,11 @@ import { defaultBotUiConfig, type BotUiConfig } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useMerchantWorkspace } from "@/components/auth/access-provider"
 import {
+  invalidateQueryCache,
+  productPageKeyPrefix,
+  productsKeyPrefix,
   runServerAction,
+  stockHistoryKeyPrefix,
   useCategories,
   useCursorQueryStatus,
   useMembers,
@@ -15,7 +19,6 @@ import {
   usePendingKeys,
   useProducts,
   useQueryStatus,
-  useStockHistory,
   useStore,
   type CursorQueryStatus,
   type QueryStatus,
@@ -35,7 +38,6 @@ import {
   mapApiMemberToStaff,
   mapApiOrderToUi,
   mapApiProductToUi,
-  mapStockAdjustmentLogToUi,
   mapStockReasonToApi,
   mapStoreRecordToWorkspace,
 } from "@/lib/api/mappers"
@@ -59,6 +61,7 @@ import {
 } from "@/lib/api/team"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
+  formatMoney,
   getStoreLogoUrl,
   hasStorePermission,
   type CategoryRecord,
@@ -70,13 +73,18 @@ import {
   type ProductRecord,
   type StaffMember,
   type StockAdjustmentReason,
-  type StockHistoryEntry,
   type StoreRole,
   type StoreWorkspace,
 } from "@/lib/hangbong-types"
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export type CatalogScope = {
+  storeId: string
+  impersonationSessionId?: string
+  enabled: boolean
+}
 
 interface HangBongContextValue {
   ownerProfile: OwnerProfile
@@ -92,6 +100,7 @@ interface HangBongContextValue {
   storeStatus: QueryStatus
   orders: OrderRecord[]
   ordersStatus: CursorQueryStatus
+  ordersRevision: number
   awaitingVerificationCount: number
   approveOrderPayment: (orderId: string) => Promise<boolean>
   rejectOrderPayment: (orderId: string, reason: string) => Promise<boolean>
@@ -103,8 +112,8 @@ interface HangBongContextValue {
   productsStatus: CursorQueryStatus
   categories: CategoryRecord[]
   categoriesStatus: QueryStatus
-  stockHistory: StockHistoryEntry[]
-  stockHistoryStatus: QueryStatus
+  /** Scope for page-level catalog queries (paged products, stock history). */
+  catalogScope: CatalogScope
   adjustStock: (input: {
     productId: string
     variantId: string
@@ -169,6 +178,9 @@ interface HangBongContextValue {
   }) => Promise<boolean>
   pendingKeys: ReadonlySet<string>
   isActionPending: (key: string) => boolean
+  isRefreshingData: boolean
+  lastSyncedAt: number | null
+  refreshWorkspace: () => Promise<void>
 }
 
 const EMPTY_STORE: StoreWorkspace = {
@@ -240,16 +252,17 @@ export function MerchantHangBongProvider({
   const canViewTeam =
     Boolean(impersonation) || hasStorePermission(role, "team:view")
 
+  // The products list page pages against the API itself; only detail/new
+  // routes still read the preloaded catalog.
   const needsProducts =
     pathname === "/dashboard" ||
-    pathname.startsWith("/dashboard/products") ||
+    pathname.startsWith("/dashboard/products/") ||
     pathname.startsWith("/dashboard/categories") ||
     pathname.startsWith("/dashboard/orders") ||
     pathname.startsWith("/dashboard/builder")
   const needsCategories =
     pathname.startsWith("/dashboard/products") ||
     pathname.startsWith("/dashboard/categories")
-  const needsStockHistory = pathname.startsWith("/dashboard/products")
   const needsMembers = pathname.startsWith("/dashboard/team")
 
   const pending = usePendingKeys()
@@ -278,25 +291,35 @@ export function MerchantHangBongProvider({
     enabled: Boolean(storeId) && canViewTeam && needsMembers,
     impersonationSessionId,
   })
-  const stockHistoryQuery = useStockHistory(storeId, {
-    enabled: Boolean(storeId) && canViewCatalog && needsStockHistory,
-    impersonationSessionId,
-    limit: 50,
-  })
 
   const storeStatus = useQueryStatus(storeQuery)
   const ordersStatus = useCursorQueryStatus(ordersQuery)
   const productsStatus = useCursorQueryStatus(productsQuery)
   const categoriesStatus = useQueryStatus(categoriesQuery)
   const membersStatus = useQueryStatus(membersQuery)
-  const stockHistoryStatus = useQueryStatus(stockHistoryQuery)
 
   const refreshStore = storeQuery.refresh
   const refreshOrders = ordersQuery.refresh
   const refreshProducts = productsQuery.refresh
   const refreshCategories = categoriesQuery.refresh
   const refreshMembers = membersQuery.refresh
-  const refreshStockHistory = stockHistoryQuery.refresh
+
+  const catalogScope = React.useMemo<CatalogScope>(
+    () => ({
+      storeId,
+      impersonationSessionId,
+      enabled: Boolean(storeId) && canViewCatalog,
+    }),
+    [canViewCatalog, impersonationSessionId, storeId]
+  )
+
+  // Marks every cached product list (preloaded and paged) stale; mounted,
+  // enabled queries refetch, unmounted ones refetch on next mount.
+  const invalidateProducts = React.useCallback(() => {
+    if (!storeId) return
+    invalidateQueryCache(productsKeyPrefix(storeId))
+    invalidateQueryCache(productPageKeyPrefix(storeId))
+  }, [storeId])
 
   const activeStore = React.useMemo<StoreWorkspace>(() => {
     const fallback =
@@ -349,6 +372,127 @@ export function MerchantHangBongProvider({
     [orders]
   )
 
+  const [ordersRevision, setOrdersRevision] = React.useState(0)
+  const seenOrdersRef = React.useRef<{
+    storeId: string
+    seeded: boolean
+    statuses: Map<string, OrderStatus>
+    awaitLoad: boolean
+    staleItems: typeof ordersQuery.items | null
+  }>({
+    storeId: "",
+    seeded: false,
+    statuses: new Map(),
+    awaitLoad: false,
+    staleItems: null,
+  })
+
+  React.useEffect(() => {
+    if (!storeId || !canViewOrders) return
+
+    const params = new URLSearchParams()
+    if (impersonationSessionId) {
+      params.set("impersonationSessionId", impersonationSessionId)
+    }
+    const query = params.toString()
+    const streamUrl = `/api/stores/${encodeURIComponent(storeId)}/orders/events${
+      query ? `?${query}` : ""
+    }`
+
+    let closed = false
+    let es: EventSource | null = null
+    if (typeof EventSource !== "undefined") {
+      es = new EventSource(streamUrl)
+      es.addEventListener("order", () => {
+        if (closed) return
+        setOrdersRevision((n) => n + 1)
+        void refreshOrders()
+      })
+    }
+
+    return () => {
+      closed = true
+      es?.close()
+    }
+  }, [canViewOrders, impersonationSessionId, refreshOrders, storeId])
+
+  React.useEffect(() => {
+    if (!storeId || !canViewOrders) return
+    let current = seenOrdersRef.current
+    if (current.storeId !== storeId) {
+      current = {
+        storeId,
+        seeded: false,
+        statuses: new Map(),
+        awaitLoad: current.storeId !== "",
+        staleItems: ordersQuery.items,
+      }
+      seenOrdersRef.current = current
+    }
+
+    if (ordersStatus.loading || ordersStatus.refreshing || ordersStatus.error) {
+      current.awaitLoad = false
+      current.staleItems = null
+      return
+    }
+    if (current.awaitLoad) {
+      if (ordersQuery.items === current.staleItems) {
+        return
+      }
+      current.awaitLoad = false
+      current.staleItems = null
+    }
+
+    if (!current.seeded) {
+      for (const order of orders) {
+        current.statuses.set(order.id, order.status)
+      }
+      current.seeded = true
+      return
+    }
+
+    const newOrders: OrderRecord[] = []
+    let changed = false
+    for (const order of orders) {
+      const prevStatus = current.statuses.get(order.id)
+      if (prevStatus === undefined) {
+        newOrders.push(order)
+      } else if (prevStatus !== order.status) {
+        changed = true
+      }
+      current.statuses.set(order.id, order.status)
+    }
+
+    if (newOrders.length > 0 || changed) {
+      setOrdersRevision((n) => n + 1)
+    }
+
+    if (newOrders.length === 1) {
+      const incoming = newOrders[0]!
+      toast.success({
+        heading: `New order ${incoming.orderNumber}`,
+        description: `${incoming.customerName} · ${formatMoney(incoming.totalMinor, currency)}`,
+        duration: 6000,
+      })
+    } else if (newOrders.length > 1) {
+      const latest = newOrders[0]!
+      toast.success({
+        heading: `${newOrders.length} new orders received`,
+        description: `Latest: ${latest.orderNumber} (${latest.customerName})`,
+        duration: 6000,
+      })
+    }
+  }, [
+    canViewOrders,
+    currency,
+    orders,
+    ordersQuery.items,
+    ordersStatus.error,
+    ordersStatus.loading,
+    ordersStatus.refreshing,
+    storeId,
+  ])
+
   const products = React.useMemo(
     () => productsQuery.items.map(mapApiProductToUi),
     [productsQuery.items]
@@ -362,11 +506,6 @@ export function MerchantHangBongProvider({
   const staff = React.useMemo(
     () => (membersQuery.data ?? []).map(mapApiMemberToStaff),
     [membersQuery.data]
-  )
-
-  const stockHistory = React.useMemo(
-    () => (stockHistoryQuery.data ?? []).map(mapStockAdjustmentLogToUi),
-    [stockHistoryQuery.data]
   )
 
   const ownerProfile = React.useMemo<OwnerProfile>(() => {
@@ -523,8 +662,8 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshProducts()
-        void refreshStockHistory()
+        invalidateProducts()
+        invalidateQueryCache(stockHistoryKeyPrefix(storeId))
         const sign = input.delta > 0 ? `+${input.delta}` : `${input.delta}`
         toast.success({
           heading: `Stock adjusted (${sign}) · ${input.reason}`,
@@ -533,7 +672,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, refreshStockHistory, runAction, storeId]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const addProduct = React.useCallback(
@@ -570,7 +709,7 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshProducts()
+        invalidateProducts()
         if (result.data.channelPostError) {
           toast.warning({
             heading: `Added ${result.data.name}, but channel post failed`,
@@ -587,7 +726,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, runAction, storeId]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const postProductToChannel = React.useCallback(
@@ -600,7 +739,7 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshProducts()
+        invalidateProducts()
         toast.success({
           heading: `Posted ${result.data.name} to Telegram channel`,
         })
@@ -608,7 +747,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, runAction, storeId]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const updateProduct = React.useCallback(
@@ -651,13 +790,13 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshProducts()
+        invalidateProducts()
         toast.success({ heading: `Saved ${result.data.name}` })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, runAction, storeId]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const deleteProduct = React.useCallback(
@@ -670,7 +809,7 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshProducts()
+        invalidateProducts()
         toast.success({
           heading: result.data.deleted ? "Product deleted" : "Product archived",
         })
@@ -678,7 +817,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshProducts, runAction, storeId]
+    [callScope, invalidateProducts, runAction, storeId]
   )
 
   const toggleCategory = React.useCallback(
@@ -1032,6 +1171,57 @@ export function MerchantHangBongProvider({
     [callScope, refreshMembers, runAction, storeId]
   )
 
+  const isRefreshingData =
+    storeStatus.refreshing ||
+    ordersStatus.refreshing ||
+    productsStatus.refreshing ||
+    categoriesStatus.refreshing ||
+    membersStatus.refreshing
+
+  const lastSyncedAt = React.useMemo(() => {
+    const timestamps = [
+      storeStatus.updatedAt,
+      ordersStatus.updatedAt,
+      productsStatus.updatedAt,
+      categoriesStatus.updatedAt,
+      membersStatus.updatedAt,
+    ].filter((t): t is number => typeof t === "number" && t > 0)
+    return timestamps.length > 0 ? Math.max(...timestamps) : null
+  }, [
+    categoriesStatus.updatedAt,
+    membersStatus.updatedAt,
+    ordersStatus.updatedAt,
+    productsStatus.updatedAt,
+    storeStatus.updatedAt,
+  ])
+
+  const refreshWorkspace = React.useCallback(async () => {
+    if (!storeId) return
+    const tasks: Promise<unknown>[] = [refreshStore()]
+    if (canViewOrders) tasks.push(refreshOrders())
+    if (canViewCatalog && needsProducts) tasks.push(refreshProducts())
+    if (canViewCatalog && needsCategories) tasks.push(refreshCategories())
+    if (canViewTeam && needsMembers) tasks.push(refreshMembers())
+    if (canViewCatalog) {
+      invalidateQueryCache(productPageKeyPrefix(storeId))
+      invalidateQueryCache(stockHistoryKeyPrefix(storeId))
+    }
+    await Promise.all(tasks)
+  }, [
+    canViewCatalog,
+    canViewOrders,
+    canViewTeam,
+    needsCategories,
+    needsMembers,
+    needsProducts,
+    refreshCategories,
+    refreshMembers,
+    refreshOrders,
+    refreshProducts,
+    refreshStore,
+    storeId,
+  ])
+
   const value = React.useMemo<HangBongContextValue>(
     () => ({
       ownerProfile,
@@ -1047,6 +1237,7 @@ export function MerchantHangBongProvider({
       storeStatus,
       orders,
       ordersStatus,
+      ordersRevision,
       awaitingVerificationCount,
       approveOrderPayment,
       rejectOrderPayment,
@@ -1055,8 +1246,7 @@ export function MerchantHangBongProvider({
       productsStatus,
       categories,
       categoriesStatus,
-      stockHistory,
-      stockHistoryStatus,
+      catalogScope,
       adjustStock,
       addProduct,
       updateProduct,
@@ -1077,6 +1267,9 @@ export function MerchantHangBongProvider({
       inviteStaff,
       pendingKeys: pending.pendingKeys,
       isActionPending: pending.isPending,
+      isRefreshingData,
+      lastSyncedAt,
+      refreshWorkspace,
     }),
     [
       ownerProfile,
@@ -1091,6 +1284,7 @@ export function MerchantHangBongProvider({
       storeStatus,
       orders,
       ordersStatus,
+      ordersRevision,
       awaitingVerificationCount,
       approveOrderPayment,
       rejectOrderPayment,
@@ -1099,8 +1293,7 @@ export function MerchantHangBongProvider({
       productsStatus,
       categories,
       categoriesStatus,
-      stockHistory,
-      stockHistoryStatus,
+      catalogScope,
       adjustStock,
       addProduct,
       updateProduct,
@@ -1121,6 +1314,9 @@ export function MerchantHangBongProvider({
       inviteStaff,
       pending.pendingKeys,
       pending.isPending,
+      isRefreshingData,
+      lastSyncedAt,
+      refreshWorkspace,
     ]
   )
 

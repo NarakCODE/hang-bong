@@ -6,12 +6,13 @@ import {
   ERROR_CODES,
   categoryBodySchema,
   categoryPatchSchema,
-  cursorQuerySchema,
   digitalKeysBulkBodySchema,
   productBodySchema,
+  productListQuerySchema,
   productPatchSchema,
   slipBodySchema,
   stockAdjustmentBodySchema,
+  stockAdjustmentListQuerySchema,
 } from "@hangbong/contracts"
 
 import type { ZodApp } from "../../types.js"
@@ -125,7 +126,7 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
       preHandler: read,
       schema: {
         params: idParams.pick({ storeId: true }),
-        querystring: cursorQuerySchema,
+        querystring: productListQuerySchema,
       },
     },
     async (request) => listProducts(request.params.storeId, request.query)
@@ -223,15 +224,11 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
       preHandler: read,
       schema: {
         params: idParams.pick({ storeId: true }),
-        querystring: cursorQuerySchema,
+        querystring: stockAdjustmentListQuerySchema,
       },
     },
-    async (request) => ({
-      data: await listStockAdjustments(
-        request.params.storeId,
-        request.query.limit
-      ),
-    })
+    async (request) =>
+      listStockAdjustments(request.params.storeId, request.query)
   )
 
   app.post(

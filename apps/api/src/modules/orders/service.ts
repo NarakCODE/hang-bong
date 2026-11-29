@@ -41,7 +41,9 @@ import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { generateKhqr } from "../../lib/khqr.js"
 import { renderKhqrCard } from "../../lib/khqr-card.js"
 import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
+import { publishStoreOrderEvent } from "../../lib/order-events.js"
 import { enqueueTelegram, enqueueTelegramBulk } from "../../queues.js"
+import { invalidatePublicCatalog } from "../catalog/service.js"
 import { alertRecipients } from "../stores/service.js"
 
 const db = getDb()
@@ -250,7 +252,16 @@ export async function createCheckout(input: CheckoutInput) {
           : created
       if (withImage.status === "paid") {
         await notifyPaid(withImage)
+      } else {
+        await notifyNewOrder(withImage, input.customer)
       }
+      publishStoreOrderEvent(input.store.id, {
+        type: "created",
+        orderId: withImage.id,
+        orderNumber: withImage.orderNumber,
+        status: withImage.status,
+      })
+      await invalidatePublicCatalog(input.store.id)
       await enqueueOrderChannelSync(input.store.id, withImage.id)
       const items = await itemsOf(withImage.id)
       return presentOrder(withImage, items, input.customer)
@@ -330,14 +341,29 @@ export async function decidePayment(
     const released = await db.transaction((tx) =>
       releaseOrder(tx, order.id, "rejected", reason)
     )
-    await notifyRejected(released.order ?? order, reason)
+    const nextOrder = released.order ?? order
+    await notifyRejected(nextOrder, reason)
+    publishStoreOrderEvent(storeId, {
+      type: "updated",
+      orderId: nextOrder.id,
+      orderNumber: nextOrder.orderNumber,
+      status: nextOrder.status,
+    })
+    await invalidatePublicCatalog(storeId)
     await enqueueOrderChannelSync(storeId, order.id)
-    return presentOrder(released.order ?? order, await itemsOf(order.id))
+    return presentOrder(nextOrder, await itemsOf(order.id))
   }
   const paid = await db.transaction((tx) =>
     commitOrderPayment(tx, order.id, { externalRef: "staff" })
   )
   if (!paid.alreadyPaid) await notifyPaid(paid.order)
+  publishStoreOrderEvent(storeId, {
+    type: "updated",
+    orderId: paid.order.id,
+    orderNumber: paid.order.orderNumber,
+    status: paid.order.status,
+  })
+  await invalidatePublicCatalog(storeId)
   await enqueueOrderChannelSync(storeId, order.id)
   return presentOrder(paid.order, await itemsOf(order.id))
 }
@@ -382,7 +408,14 @@ export async function checkTier2Payment(
         })
         if (settled.applied && settled.order) {
           await notifyPaid(settled.order)
+          await invalidatePublicCatalog(storeId)
           await enqueueOrderChannelSync(storeId, order.id)
+          publishStoreOrderEvent(storeId, {
+            type: "updated",
+            orderId: settled.order.id,
+            orderNumber: settled.order.orderNumber,
+            status: settled.order.status,
+          })
         }
         return presentOrder(settled.order ?? order, await itemsOf(order.id))
       }
@@ -433,6 +466,12 @@ export async function attachSlip(input: {
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
   await notifySlip(updated, input.telegramFileId, stored)
+  publishStoreOrderEvent(input.storeId, {
+    type: "updated",
+    orderId: updated.id,
+    orderNumber: updated.orderNumber,
+    status: updated.status,
+  })
   return presentOrder(updated, await itemsOf(order.id))
 }
 
@@ -445,8 +484,16 @@ export async function cancelOrder(
   const released = await db.transaction((tx) =>
     releaseOrder(tx, order.id, "cancelled")
   )
+  const nextOrder = released.order ?? order
+  publishStoreOrderEvent(storeId, {
+    type: "updated",
+    orderId: nextOrder.id,
+    orderNumber: nextOrder.orderNumber,
+    status: nextOrder.status,
+  })
+  await invalidatePublicCatalog(storeId)
   await enqueueOrderChannelSync(storeId, order.id)
-  return presentOrder(released.order ?? order, await itemsOf(order.id))
+  return presentOrder(nextOrder, await itemsOf(order.id))
 }
 
 export async function fulfillOrder(
@@ -474,6 +521,12 @@ export async function fulfillOrder(
     .returning()
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
+  publishStoreOrderEvent(storeId, {
+    type: "updated",
+    orderId: updated.id,
+    orderNumber: updated.orderNumber,
+    status: updated.status,
+  })
   return presentOrder(updated, await itemsOf(order.id))
 }
 
@@ -614,6 +667,32 @@ async function attachKhqrCard(order: Order): Promise<Order> {
     return updated ?? order
   } catch {
     return order
+  }
+}
+
+async function notifyNewOrder(order: Order, customer: Customer): Promise<void> {
+  const staff = await alertRecipients(order.storeId, "payment:verify")
+  if (staff.length === 0) return
+  const customerLabel =
+    [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() ||
+    (customer.telegramUsername ? `@${customer.telegramUsername.replace(/^@/, "")}` : null) ||
+    `ID ${customer.telegramUserId}`
+  const jobs: TelegramOutboundJob[] = []
+  for (const member of staff) {
+    if (member.telegramChatId === null) continue
+    jobs.push({
+      groupKey: order.storeId,
+      storeId: order.storeId,
+      chatId: member.telegramChatId,
+      kind: "text",
+      text: `New order ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}\nCustomer: ${customerLabel}`,
+    })
+  }
+  if (jobs.length === 0) return
+  try {
+    await enqueueTelegramBulk(jobs)
+  } catch {
+    // Order is already persisted.
   }
 }
 

@@ -87,6 +87,9 @@ Create one Northflank project (e.g. `hangbong-preprod`) linked to your GitHub re
   - `API_PUBLIC_URL=https://<your-northflank-api-domain>`
   - `MINI_APP_BASE_URL=https://<your-vercel-web-domain>`
   - `CORS_ORIGIN=https://<your-vercel-web-domain>`
+  - `GOOGLE_CLIENT_ID=<google-oauth-client-id>`
+  - `GOOGLE_CLIENT_SECRET=<google-oauth-client-secret>`
+  - `GOOGLE_REDIRECT_URI=https://<your-vercel-web-domain>/api/auth/google/callback` *(supports comma-separated exact URIs)*
   - `S3_ENDPOINT=<tigris-or-r2-endpoint>`
   - `S3_REGION=auto`
   - `S3_BUCKET=<bucket-name>`
@@ -132,11 +135,29 @@ Create one Northflank project (e.g. `hangbong-preprod`) linked to your GitHub re
 
 ---
 
+## 4b. Configure Google OAuth (Development & Pre-Production)
+
+In **Google Cloud Console -> APIs & Services -> Credentials -> Create OAuth client ID (Web application)**:
+
+1. **Authorized JavaScript origins**:
+   - Development: `http://localhost:3000` (and `http://127.0.0.1:3000` if opening via loopback IP)
+   - Pre-production: `https://<your-vercel-web-domain>`
+2. **Authorized redirect URIs** *(Google OAuth requires exact URIs; wildcard `*.vercel.app` patterns are not supported)*:
+   - Development: `http://localhost:3000/api/auth/google/callback`
+   - Pre-production: `https://<your-vercel-web-domain>/api/auth/google/callback`
+3. Environment variables:
+   - Local `.env`: set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI=http://localhost:3000/api/auth/google/callback`
+   - Northflank `hangbong-api`: set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI=https://<your-vercel-web-domain>/api/auth/google/callback` *(supports comma-separated exact URIs when sharing one backend across multiple stable domains)*
+   - Vercel `apps/web` does **not** need `GOOGLE_CLIENT_SECRET`; it proxies OAuth start/callback requests to `API_PUBLIC_URL`.
+
+---
+
 ## 5. Pre-Production Smoke Checklist
 
 1. `curl -sf https://<northflank-api-domain>/health` -> `{"data":{"ok":true,"service":"hangbong-api"}}`.
-2. Northflank `hangbong-worker` logs show `{"scope":"worker","event":"listening","port":4001,...}` with zero TLS/Redis/DB errors.
-3. Open `https://<vercel-web-domain>/login`, sign in as `SEED_OWNER_EMAIL` -> redirects to `/dashboard` and loads `Roast & Co. Coffee`.
-4. Open `https://<vercel-web-domain>/s/roastco` -> renders public storefront and seeded products.
-5. Upload a product image in `/dashboard/products` -> confirm it persists in Tigris/R2 and reloads cleanly.
-6. Set `SEED_ON_BOOT=false` on `hangbong-api` once initial seed is verified.
+2. `curl -sf https://<northflank-api-domain>/api/v1/auth/providers` -> `{"data":{"google":true}}`.
+3. Northflank `hangbong-worker` logs show `{"scope":"worker","event":"listening","port":4001,...}` with zero TLS/Redis/DB errors.
+4. Open `https://<vercel-web-domain>/login`, confirm "Continue with Google" renders and signs in cleanly, or sign in as `SEED_OWNER_EMAIL` -> redirects to `/dashboard` and loads `Roast & Co. Coffee`.
+5. Open `https://<vercel-web-domain>/s/roastco` -> renders public storefront and seeded products.
+6. Upload a product image in `/dashboard/products` -> confirm it persists in Tigris/R2 and reloads cleanly.
+7. Set `SEED_ON_BOOT=false` on `hangbong-api` once initial seed is verified.

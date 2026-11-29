@@ -6,6 +6,7 @@ import {
   listStockAdjustments,
   uploadProductImage,
 } from "@/lib/api/catalog"
+import type { ProductStatusFilter } from "@/lib/api/schemas"
 import {
   impersonationCall,
   missingId,
@@ -34,6 +35,19 @@ export function useCategories(storeId?: string, scope?: ReadScope) {
   })
 }
 
+/** Cache-key prefixes so catalog mutations can invalidate every page of a store. */
+export function productsKeyPrefix(storeId: string): string {
+  return `products:${storeId}:`
+}
+
+export function productPageKeyPrefix(storeId: string): string {
+  return `product-page:${storeId}:`
+}
+
+export function stockHistoryKeyPrefix(storeId: string): string {
+  return `stock-history:${storeId}:`
+}
+
 export function useProducts(
   storeId?: string,
   scope?: ReadScope & { limit?: number }
@@ -41,7 +55,7 @@ export function useProducts(
   const session = scope?.impersonationSessionId ?? ""
   const limit = scope?.limit
   return useCursorQuery({
-    key: `products:${storeId ?? ""}:${limit ?? ""}:${session}`,
+    key: `${productsKeyPrefix(storeId ?? "")}${limit ?? ""}:${session}`,
     enabled: (scope?.enabled ?? true) && Boolean(storeId),
     load: (cursor) =>
       storeId
@@ -54,20 +68,50 @@ export function useProducts(
   })
 }
 
-export function useStockHistory(
-  storeId?: string,
-  scope?: ReadScope & { limit?: number }
+export type ProductPageQuery = {
+  page: number
+  limit: number
+  q: string
+  status: ProductStatusFilter
+}
+
+export function useProductPage(
+  storeId: string | undefined,
+  query: ProductPageQuery,
+  scope?: ReadScope
 ) {
   const session = scope?.impersonationSessionId ?? ""
-  const limit = scope?.limit
+  const { page, limit, q, status } = query
   return useServerQuery({
-    key: `stock-history:${storeId ?? ""}:${limit ?? ""}:${session}`,
+    key: `${productPageKeyPrefix(storeId ?? "")}${session}:${status}:${page}:${limit}:${q}`,
+    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+    query: () =>
+      storeId
+        ? listProducts(
+            storeId,
+            { page, limit, q: q || undefined, status },
+            impersonationCall(scope?.impersonationSessionId)
+          )
+        : Promise.resolve(missingId("Store id")),
+  })
+}
+
+export function useStockHistory(
+  storeId: string | undefined,
+  query: { page?: number; limit?: number } = {},
+  scope?: ReadScope
+) {
+  const session = scope?.impersonationSessionId ?? ""
+  const page = query.page ?? 1
+  const limit = query.limit ?? 10
+  return useServerQuery({
+    key: `${stockHistoryKeyPrefix(storeId ?? "")}${session}:${page}:${limit}`,
     enabled: (scope?.enabled ?? true) && Boolean(storeId),
     query: () =>
       storeId
         ? listStockAdjustments(
             storeId,
-            limit,
+            { page, limit },
             impersonationCall(scope?.impersonationSessionId)
           )
         : Promise.resolve(missingId("Store id")),
