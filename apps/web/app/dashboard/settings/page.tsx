@@ -22,18 +22,17 @@ import {
 } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
-import {
-  PAYMENT_MODE_LABELS,
-  useHangBong,
-} from "@/components/dashboard/hangbong-provider"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useUploadProductImage } from "@/hooks"
 import {
   hasStorePermission,
+  PAYMENT_MODE_LABELS,
   type Currency,
   type PaymentMode,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
 
 const PAYMENT_MODES: PaymentMode[] = [
@@ -133,39 +132,19 @@ function SettingsPageInner() {
     const file = event.target.files?.[0]
     event.target.value = ""
     if (!file) return
-    const allowed = ["image/jpeg", "image/png", "image/webp"] as const
-    const contentType = allowed.includes(file.type as (typeof allowed)[number])
-      ? (file.type as (typeof allowed)[number])
-      : null
-    if (!contentType) {
-      toast.warning({ heading: "Use a JPG, PNG, or WebP QR image" })
-      return
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.warning({ heading: "QR image must be 5 MB or smaller" })
-      return
-    }
     setUploadingQr(true)
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result ?? ""))
-        reader.onerror = () => reject(new Error("Failed to read file"))
-        reader.readAsDataURL(file)
+      const uploaded = await uploadValidatedImages({
+        files: [file],
+        maxRemaining: 1,
+        maxReachedMessage: "Select one QR image",
+        upload: uploadMediaMutation.mutate,
       })
-      const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] ?? "" : dataUrl
-      const uploaded = await uploadMediaMutation.mutate({
-        imageBase64: base64,
-        contentType,
-      })
-      if (!uploaded.ok) {
-        toast.warning({ heading: uploaded.message })
-        return
+      const url = uploaded[0]
+      if (url) {
+        setStaticQrImageUrl(url)
+        toast.success({ heading: "QR image uploaded — click Save settings" })
       }
-      setStaticQrImageUrl(uploaded.data.url)
-      toast.success({ heading: "QR image uploaded — click Save settings" })
-    } catch {
-      toast.warning({ heading: "Could not upload QR image" })
     } finally {
       setUploadingQr(false)
     }

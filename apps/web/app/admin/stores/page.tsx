@@ -40,7 +40,6 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
-import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   hasPlatformPermission,
   type AdminPlanTier,
@@ -86,7 +85,6 @@ function StoreLifecycleDrawer({
     syncStoreLogo,
     startImpersonation,
   } = useAdmin()
-  const { stores: merchantStores, setActiveStoreId } = useHangBong()
 
   const canSuspend = hasPlatformPermission(adminRole, "stores:suspend")
   const canWriteEntitlements = hasPlatformPermission(
@@ -136,9 +134,6 @@ function StoreLifecycleDrawer({
     if (!store || !impersonateReason.trim()) return
     const session = await startImpersonation(store.id, impersonateReason.trim())
     if (!session) return
-    if (merchantStores.some((item) => item.id === store.id)) {
-      setActiveStoreId(store.id)
-    }
     setImpersonateReason("")
     setImpersonateDialogOpen(false)
     onClose()

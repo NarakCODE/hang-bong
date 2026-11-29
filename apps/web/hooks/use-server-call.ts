@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { ApiResult } from "@/lib/api/result"
 import type { Page } from "@/lib/api/schemas"
@@ -61,7 +61,7 @@ function isNextControl(error: unknown): boolean {
   )
 }
 
-async function run<T>(
+export async function runServerAction<T>(
   work: () => Promise<ApiResult<T>>
 ): Promise<ApiResult<T>> {
   try {
@@ -106,7 +106,7 @@ export function useServerQuery<T>(options: {
     await Promise.resolve()
     if (id !== requestId.current) return replaced()
     setInflight(true)
-    const result = await run(() => queryRef.current())
+    const result = await runServerAction(() => queryRef.current())
     if (id !== requestId.current) return result
     setInflight(false)
     if (result.ok) {
@@ -126,7 +126,11 @@ export function useServerQuery<T>(options: {
     }
   }, [enabled, options.key, refresh])
 
-  return { data, error, loading: enabled && inflight, refresh }
+  const loading = enabled && inflight
+  return useMemo(
+    () => ({ data, error, loading, refresh }),
+    [data, error, loading, refresh]
+  )
 }
 
 export function useCursorQuery<T>(options: {
@@ -177,7 +181,7 @@ export function useCursorQuery<T>(options: {
     if (id !== requestId.current) return replaced()
     setInflight(true)
     setLoadingMore(false)
-    const result = await run(() => loadRef.current(undefined))
+    const result = await runServerAction(() => loadRef.current(undefined))
     if (id !== requestId.current) return result
     setInflight(false)
     if (result.ok) applyPage(result.data, false)
@@ -191,7 +195,7 @@ export function useCursorQuery<T>(options: {
     moreLock.current = true
     setLoadingMore(true)
     try {
-      const result = await run(() =>
+      const result = await runServerAction(() =>
         loadRef.current(cursorRef.current ?? undefined)
       )
       if (id !== requestId.current) return result
@@ -212,15 +216,20 @@ export function useCursorQuery<T>(options: {
     }
   }, [enabled, options.key, refresh])
 
-  return {
-    items,
-    hasMore,
-    loadMore,
-    refresh,
-    loading: enabled && inflight,
-    loadingMore: enabled && loadingMore,
-    error,
-  }
+  const loading = enabled && inflight
+  const isLoadingMore = enabled && loadingMore
+  return useMemo(
+    () => ({
+      items,
+      hasMore,
+      loadMore,
+      refresh,
+      loading,
+      loadingMore: isLoadingMore,
+      error,
+    }),
+    [error, hasMore, isLoadingMore, items, loadMore, loading, refresh]
+  )
 }
 
 export function useServerMutation<TInput, TData>(
@@ -244,7 +253,7 @@ export function useServerMutation<TInput, TData>(
   const mutate = useCallback(async (input: TInput) => {
     setPending(true)
     setError(null)
-    const result = await run(() => actionRef.current(input))
+    const result = await runServerAction(() => actionRef.current(input))
     setPending(false)
     if (result.ok) {
       setData(result.data)
@@ -256,5 +265,8 @@ export function useServerMutation<TInput, TData>(
     return result
   }, [])
 
-  return { mutate, pending, error, data, reset }
+  return useMemo(
+    () => ({ mutate, pending, error, data, reset }),
+    [data, error, mutate, pending, reset]
+  )
 }

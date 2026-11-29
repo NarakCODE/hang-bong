@@ -46,6 +46,7 @@ import {
   type ProductVariant,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { uploadValidatedImages } from "@/lib/upload-image"
 
 export function ProductDetailsDrawer({
   product,
@@ -161,45 +162,13 @@ function ProductDetailsDrawerInner({
     const files = Array.from(event.target.files ?? [])
     event.target.value = ""
     if (files.length === 0) return
-    const allowed = ["image/jpeg", "image/png", "image/webp"] as const
-    const remainingSlots = Math.max(0, 10 - images.length)
-    const batch = files.slice(0, remainingSlots)
-    if (batch.length === 0) {
-      toast.warning({ heading: "Maximum 10 images per product" })
-      return
-    }
     setUploadingImage(true)
-    const uploaded: string[] = []
-    for (const file of batch) {
-      if (!allowed.includes(file.type as (typeof allowed)[number])) {
-        toast.warning({ heading: `Skipped ${file.name} (use JPG, PNG, or WebP)` })
-        continue
-      }
-      if (file.size > 5_000_000) {
-        toast.warning({ heading: `Skipped ${file.name} (max 5 MB)` })
-        continue
-      }
-      const dataUrl = await new Promise<string | null>((resolve) => {
-        const reader = new FileReader()
-        reader.onload = () =>
-          resolve(typeof reader.result === "string" ? reader.result : null)
-        reader.onerror = () => resolve(null)
-        reader.readAsDataURL(file)
-      })
-      if (!dataUrl) continue
-      const base64 = dataUrl.includes(",")
-        ? (dataUrl.split(",")[1] ?? "")
-        : dataUrl
-      const result = await uploadImageMutation.mutate({
-        imageBase64: base64,
-        contentType: file.type as (typeof allowed)[number],
-      })
-      if (!result.ok) {
-        toast.warning({ heading: result.message })
-        continue
-      }
-      uploaded.push(result.data.url)
-    }
+    const uploaded = await uploadValidatedImages({
+      files,
+      maxRemaining: 10 - images.length,
+      maxReachedMessage: "Maximum 10 images per product",
+      upload: uploadImageMutation.mutate,
+    })
     setUploadingImage(false)
     if (uploaded.length > 0) {
       setImages((prev) => [...prev, ...uploaded].slice(0, 10))

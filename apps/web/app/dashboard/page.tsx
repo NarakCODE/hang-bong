@@ -36,17 +36,17 @@ import {
   SegmentedToggleGroup,
   SegmentedToggleGroupItem,
 } from "@workspace/ui/components/ui/segmented-tabs"
-import { useAdmin } from "@/components/admin/admin-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useStoreAnalytics } from "@/hooks"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
+import { useImpersonationSession } from "@/lib/impersonation-session"
 import { cn } from "@/lib/utils"
 
 type Timeframe = "today" | "7d" | "30d"
 
 export default function DashboardOverviewPage() {
-  const { impersonation } = useAdmin()
+  const impersonation = useImpersonationSession()
   const {
     activeStore,
     role,
@@ -54,7 +54,6 @@ export default function DashboardOverviewPage() {
     currency,
     orders,
     products,
-    completeOnboardingStep,
     dismissOnboarding,
   } = useHangBong()
 
@@ -268,13 +267,6 @@ export default function DashboardOverviewPage() {
                             Open setup
                           </Button>
                         )}
-                        <Button
-                          mode="ghost"
-                          size="small"
-                          onClick={() => completeOnboardingStep(step.key)}
-                        >
-                          Mark done
-                        </Button>
                       </div>
                     ) : null}
                   </div>
@@ -531,12 +523,9 @@ export default function DashboardOverviewPage() {
             <Button
               type="button"
               mode="primary"
-              onClick={() => {
-                completeOnboardingStep("khqrDone")
-                setKhqrPreviewOpen(false)
-              }}
+              onClick={() => setKhqrPreviewOpen(false)}
             >
-              Confirm KHQR works
+              Done
             </Button>
           </DialogFooter>
         </DialogContent>

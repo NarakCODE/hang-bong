@@ -1,28 +1,34 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 
 import { toast } from "@workspace/ui/components/ui/toast"
 import {
+  runServerAction,
   useAdminKyc,
   useAdminStores,
   useAuditLogs,
-  useReactivateStore,
-  useResyncWebhook,
-  useReviewKyc,
-  useServerMutation,
-  useSyncStoreLogo,
 } from "@/hooks"
 import {
   createStoreImpersonation,
   overrideStoreEntitlement,
+  reactivateAdminStore,
+  resyncAdminWebhook,
+  reviewAdminKyc,
   suspendAdminStore,
+  syncAdminStoreLogo,
 } from "@/lib/api/admin"
 import {
   mapApiAuditLogToAdmin,
   mapApiKycToAdmin,
   mapStoreRecordToAdmin,
 } from "@/lib/api/mappers"
+import {
+  clearImpersonationSession,
+  setImpersonationSession,
+  useImpersonationSession,
+} from "@/lib/impersonation-session"
 import type {
   AdminPlanTier,
   AdminStoreRecord,
@@ -35,7 +41,6 @@ import type {
 
 interface AdminContextValue {
   adminRole: PlatformRole
-  setAdminRole: (role: PlatformRole) => void
   adminEmail: string
   stores: AdminStoreRecord[]
   kycSubmissions: KycSubmissionRecord[]
@@ -67,60 +72,30 @@ interface AdminContextValue {
   exitImpersonation: () => void
 }
 
-type LockedAdminIdentity = {
-  role: PlatformRole
-  email: string
-}
-
 const AdminContext = React.createContext<AdminContextValue | null>(null)
 
-const AdminLockSetterContext = React.createContext<
-  React.Dispatch<React.SetStateAction<LockedAdminIdentity | null>> | null
->(null)
+export function AdminProvider({
+  role: adminRole,
+  email: adminEmail,
+  children,
+}: {
+  role: PlatformRole
+  email: string
+  children: React.ReactNode
+}) {
+  const pathname = usePathname()
+  const impersonation = useImpersonationSession()
 
-const AdminLockedValueContext =
-  React.createContext<LockedAdminIdentity | null>(null)
+  const needsAuditLogs =
+    pathname === "/admin" || pathname.startsWith("/admin/audit-logs")
 
-export function AdminProvider({ children }: { children: React.ReactNode }) {
-  const [lockedIdentity, setLockedIdentity] =
-    React.useState<LockedAdminIdentity | null>(null)
-  const [impersonation, setImpersonation] =
-    React.useState<ImpersonationSession | null>(null)
+  const storesQuery = useAdminStores({ enabled: true, limit: 100 })
+  const auditLogsQuery = useAuditLogs({ enabled: needsAuditLogs, limit: 100 })
+  const kycQuery = useAdminKyc({ enabled: true })
 
-  const enabled = Boolean(lockedIdentity)
-  const adminRole: PlatformRole = lockedIdentity?.role ?? "platform_support"
-  const adminEmail = lockedIdentity?.email ?? ""
-
-  const storesQuery = useAdminStores({ enabled, limit: 100 })
-  const auditLogsQuery = useAuditLogs({ enabled, limit: 100 })
-  const kycQuery = useAdminKyc({ enabled })
-
-  const suspendMutation = useServerMutation(
-    (input: { storeId: string; reason: string }) =>
-      suspendAdminStore(input.storeId, { reason: input.reason })
-  )
-  const reactivateMutation = useReactivateStore()
-  const resyncWebhookMutation = useResyncWebhook()
-  const syncStoreLogoMutation = useSyncStoreLogo()
-  const reviewKycMutation = useReviewKyc()
-  const entitlementMutation = useServerMutation(
-    (input: {
-      storeId: string
-      plan: AdminPlanTier
-      maxProducts: number
-      khqrTier: KhqrTier
-      walletEnabled: boolean
-    }) =>
-      overrideStoreEntitlement(input.storeId, {
-        plan: input.plan,
-        maxProducts: input.maxProducts,
-        khqrTier: input.khqrTier,
-        walletEnabled: input.walletEnabled,
-      })
-  )
-  const impersonationMutation = useServerMutation((storeId: string) =>
-    createStoreImpersonation(storeId)
-  )
+  const refreshStores = storesQuery.refresh
+  const refreshAuditLogs = auditLogsQuery.refresh
+  const refreshKyc = kycQuery.refresh
 
   const stores = React.useMemo(
     () => storesQuery.items.map(mapStoreRecordToAdmin),
@@ -153,39 +128,58 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     [kycSubmissions]
   )
 
+  const storesRef = React.useRef(stores)
+  const kycRef = React.useRef(kycSubmissions)
+  const auditEnabledRef = React.useRef(needsAuditLogs)
+  React.useEffect(() => {
+    storesRef.current = stores
+    kycRef.current = kycSubmissions
+    auditEnabledRef.current = needsAuditLogs
+  }, [kycSubmissions, needsAuditLogs, stores])
+
+  const refreshAuditIfActive = React.useCallback(() => {
+    if (auditEnabledRef.current) {
+      void refreshAuditLogs()
+    }
+  }, [refreshAuditLogs])
+
   const suspendStore = React.useCallback(
     (storeId: string, reason: string) => {
-      const target = stores.find((s) => s.id === storeId)
-      void suspendMutation.mutate({ storeId, reason }).then((result) => {
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
-          return
+      const target = storesRef.current.find((s) => s.id === storeId)
+      void runServerAction(() => suspendAdminStore(storeId, { reason })).then(
+        (result) => {
+          if (!result.ok) {
+            toast.warning({ heading: result.message })
+            return
+          }
+          void refreshStores()
+          refreshAuditIfActive()
+          toast.warning({
+            heading: `Suspended ${target?.name ?? "store"}`,
+            description: "Telegram webhook removed and store access revoked.",
+          })
         }
-        void storesQuery.refresh()
-        void auditLogsQuery.refresh()
-        toast.warning({
-          heading: `Suspended ${target?.name ?? "store"}`,
-          description: "Telegram webhook removed and store access revoked.",
-        })
-      })
+      )
     },
-    [auditLogsQuery, stores, storesQuery, suspendMutation]
+    [refreshAuditIfActive, refreshStores]
   )
 
   const reactivateStore = React.useCallback(
     (storeId: string) => {
-      const target = stores.find((s) => s.id === storeId)
-      void reactivateMutation.mutate({ storeId }).then((result) => {
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
-          return
+      const target = storesRef.current.find((s) => s.id === storeId)
+      void runServerAction(() => reactivateAdminStore(storeId)).then(
+        (result) => {
+          if (!result.ok) {
+            toast.warning({ heading: result.message })
+            return
+          }
+          void refreshStores()
+          refreshAuditIfActive()
+          toast.success({ heading: `Reactivated ${target?.name ?? "store"}` })
         }
-        void storesQuery.refresh()
-        void auditLogsQuery.refresh()
-        toast.success({ heading: `Reactivated ${target?.name ?? "store"}` })
-      })
+      )
     },
-    [auditLogsQuery, reactivateMutation, stores, storesQuery]
+    [refreshAuditIfActive, refreshStores]
   )
 
   const overrideEntitlement = React.useCallback(
@@ -198,53 +192,53 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         walletEnabled: boolean
       }
     ) => {
-      const target = stores.find((s) => s.id === storeId)
-      void entitlementMutation
-        .mutate({ storeId, ...patch })
-        .then((result) => {
+      const target = storesRef.current.find((s) => s.id === storeId)
+      void runServerAction(() => overrideStoreEntitlement(storeId, patch)).then(
+        (result) => {
           if (!result.ok) {
             toast.warning({ heading: result.message })
             return
           }
-          void storesQuery.refresh()
-          void auditLogsQuery.refresh()
+          void refreshStores()
+          refreshAuditIfActive()
           toast.success({
             heading: `Entitlements updated for ${target?.name ?? "store"}`,
           })
-        })
+        }
+      )
     },
-    [auditLogsQuery, entitlementMutation, stores, storesQuery]
+    [refreshAuditIfActive, refreshStores]
   )
 
   const resyncWebhook = React.useCallback(
     (storeId: string) => {
-      const target = stores.find((s) => s.id === storeId)
-      void resyncWebhookMutation.mutate({ storeId }).then((result) => {
+      const target = storesRef.current.find((s) => s.id === storeId)
+      void runServerAction(() => resyncAdminWebhook(storeId)).then((result) => {
         if (!result.ok) {
           toast.warning({ heading: result.message })
           return
         }
-        void storesQuery.refresh()
-        void auditLogsQuery.refresh()
+        void refreshStores()
+        refreshAuditIfActive()
         toast.success({
           heading: `Webhook resynced for ${target?.botUsername ?? "bot"}`,
           description: "Webhook secret rotated and bot store logo refreshed.",
         })
       })
     },
-    [auditLogsQuery, resyncWebhookMutation, stores, storesQuery]
+    [refreshAuditIfActive, refreshStores]
   )
 
   const syncStoreLogo = React.useCallback(
     (storeId: string) => {
-      const target = stores.find((s) => s.id === storeId)
-      void syncStoreLogoMutation.mutate({ storeId }).then((result) => {
+      const target = storesRef.current.find((s) => s.id === storeId)
+      void runServerAction(() => syncAdminStoreLogo(storeId)).then((result) => {
         if (!result.ok) {
           toast.warning({ heading: result.message })
           return
         }
-        void storesQuery.refresh()
-        void auditLogsQuery.refresh()
+        void refreshStores()
+        refreshAuditIfActive()
         toast.success({
           heading: `Bot logo synced for ${target?.name ?? "store"}`,
           description:
@@ -252,7 +246,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         })
       })
     },
-    [auditLogsQuery, stores, storesQuery, syncStoreLogoMutation]
+    [refreshAuditIfActive, refreshStores]
   )
 
   const reviewKyc = React.useCallback(
@@ -261,37 +255,31 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       decision: "approved" | "rejected",
       note?: string
     ) => {
-      const target = kycSubmissions.find((k) => k.id === submissionId)
-      void reviewKycMutation
-        .mutate({ submissionId, decision, note })
-        .then((result) => {
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
-            return
-          }
-          void kycQuery.refresh()
-          void storesQuery.refresh()
-          void auditLogsQuery.refresh()
-          if (decision === "approved") {
-            toast.success({
-              heading: `KYC approved for ${target?.storeName ?? "store"}`,
-              description: "Dynamic Tier-2 KHQR unlocked and owner notified.",
-            })
-          } else {
-            toast.warning({
-              heading: `KYC rejected for ${target?.storeName ?? "store"}`,
-              description: note || "Merchant notified to resubmit documents.",
-            })
-          }
-        })
+      const target = kycRef.current.find((k) => k.id === submissionId)
+      void runServerAction(() =>
+        reviewAdminKyc(submissionId, { decision, note })
+      ).then((result) => {
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return
+        }
+        void refreshKyc()
+        void refreshStores()
+        refreshAuditIfActive()
+        if (decision === "approved") {
+          toast.success({
+            heading: `KYC approved for ${target?.storeName ?? "store"}`,
+            description: "Dynamic Tier-2 KHQR unlocked and owner notified.",
+          })
+        } else {
+          toast.warning({
+            heading: `KYC rejected for ${target?.storeName ?? "store"}`,
+            description: note || "Merchant notified to resubmit documents.",
+          })
+        }
+      })
     },
-    [
-      auditLogsQuery,
-      kycQuery,
-      kycSubmissions,
-      reviewKycMutation,
-      storesQuery,
-    ]
+    [refreshAuditIfActive, refreshKyc, refreshStores]
   )
 
   const startImpersonation = React.useCallback(
@@ -299,8 +287,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       storeId: string,
       reason: string
     ): Promise<ImpersonationSession | null> => {
-      const target = stores.find((s) => s.id === storeId)
-      const result = await impersonationMutation.mutate(storeId)
+      const target = storesRef.current.find((s) => s.id === storeId)
+      const result = await runServerAction(() =>
+        createStoreImpersonation(storeId)
+      )
       if (!result.ok) {
         toast.warning({ heading: result.message })
         return null
@@ -317,26 +307,25 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           ? Date.now() + 15 * 60 * 1000
           : parsedExpiry,
       }
-      setImpersonation(session)
-      void auditLogsQuery.refresh()
+      setImpersonationSession(session)
+      refreshAuditIfActive()
       toast({
         heading: "Read-only support session started",
         description: `Viewing ${session.storeName} for 15 minutes.`,
       })
       return session
     },
-    [adminEmail, auditLogsQuery, impersonationMutation, stores]
+    [adminEmail, refreshAuditIfActive]
   )
 
   const exitImpersonation = React.useCallback(() => {
-    setImpersonation(null)
+    clearImpersonationSession()
     toast({ heading: "Exited read-only support mode" })
   }, [])
 
   const value = React.useMemo<AdminContextValue>(
     () => ({
       adminRole,
-      setAdminRole: () => undefined,
       adminEmail,
       stores,
       kycSubmissions,
@@ -371,43 +360,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     ]
   )
 
-  return (
-    <AdminLockSetterContext.Provider value={setLockedIdentity}>
-      <AdminLockedValueContext.Provider value={lockedIdentity}>
-        <AdminContext.Provider value={value}>{children}</AdminContext.Provider>
-      </AdminLockedValueContext.Provider>
-    </AdminLockSetterContext.Provider>
-  )
-}
-
-export function AdminIdentityLock({
-  role,
-  email,
-  children,
-}: {
-  role: PlatformRole
-  email: string
-  children: React.ReactNode
-}) {
-  const setLockedIdentity = React.useContext(AdminLockSetterContext)
-  React.useEffect(() => {
-    if (!setLockedIdentity) return
-    setLockedIdentity({ role, email })
-    return () => {
-      setLockedIdentity(null)
-    }
-  }, [setLockedIdentity, role, email])
-  return children
+  return <AdminContext.Provider value={value}>{children}</AdminContext.Provider>
 }
 
 export function useAdmin() {
   const ctx = React.useContext(AdminContext)
-  const locked = React.useContext(AdminLockedValueContext)
   if (!ctx) {
     throw new Error("useAdmin must be used within an AdminProvider.")
   }
-  return {
-    ...ctx,
-    roleLocked: Boolean(locked),
-  }
+  return ctx
 }

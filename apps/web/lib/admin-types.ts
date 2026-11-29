@@ -31,9 +31,9 @@ export const PLATFORM_ROLE_META: Record<
 export type AdminStoreStatus = "active" | "draft" | "suspended"
 export type AdminPlanTier = "free" | "starter" | "growth" | "pro"
 export type KhqrTier = "tier1" | "tier2"
-export type KycStatus = "verified" | "pending" | "rejected" | "unsubmitted"
+type KycStatus = "verified" | "pending" | "rejected" | "unsubmitted"
 
-export interface WebhookDeliveryLog {
+interface WebhookDeliveryLog {
   id: string
   event: string
   statusCode: number

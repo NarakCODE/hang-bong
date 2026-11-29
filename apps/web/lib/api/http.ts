@@ -6,6 +6,7 @@ import { ApiClientError, type ApiCall } from "@/lib/api/result"
 import { pageMetaSchema, type Page } from "@/lib/api/schemas"
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9:_-]{8,128}$/
+const API_TIMEOUT_MS = 15_000
 
 type SendOptions = ApiCall & {
   method?: "GET" | "POST" | "PATCH" | "DELETE"
@@ -87,6 +88,7 @@ async function send(path: string, options: SendOptions = {}): Promise<unknown> {
       body:
         options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     })
   } catch {
     throw new ApiClientError(0, "UNAVAILABLE", "HangBong API is unavailable")

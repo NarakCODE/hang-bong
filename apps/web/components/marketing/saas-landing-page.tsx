@@ -37,22 +37,34 @@ export function SaasLandingPage({
     ).matches
     let rafId = 0
 
+    const targets = prefersReduced
+      ? []
+      : Array.from(
+          document.querySelectorAll<HTMLElement>("[data-parallax='true']")
+        ).map((el) => ({
+          el,
+          depth: Number(el.dataset.parallaxDepth ?? "22"),
+        }))
+
     const updateScroll = () => {
       rafId = 0
       setScrolled(window.scrollY > 24)
 
-      if (prefersReduced) return
-      const viewportHalf = window.innerHeight / 2
-      const targets = document.querySelectorAll<HTMLElement>(
-        "[data-parallax='true']"
-      )
-      for (const el of targets) {
+      if (targets.length === 0) return
+      const viewportHeight = window.innerHeight
+      const viewportHalf = viewportHeight / 2
+      const updates: { el: HTMLElement; shift: number }[] = []
+
+      for (const { el, depth } of targets) {
         const rect = el.getBoundingClientRect()
-        if (rect.bottom < -120 || rect.top > window.innerHeight + 120) continue
-        const depth = Number(el.dataset.parallaxDepth ?? "22")
+        if (rect.bottom < -120 || rect.top > viewportHeight + 120) continue
         const centerOffset =
-          (rect.top + rect.height / 2 - viewportHalf) / window.innerHeight
+          (rect.top + rect.height / 2 - viewportHalf) / viewportHeight
         const shift = Math.max(-depth, Math.min(depth, centerOffset * depth))
+        updates.push({ el, shift })
+      }
+
+      for (const { el, shift } of updates) {
         el.style.setProperty("--py", `${shift.toFixed(1)}px`)
       }
     }

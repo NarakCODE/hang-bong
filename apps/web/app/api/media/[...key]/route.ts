@@ -63,15 +63,19 @@ export async function GET(
     return NextResponse.json({ error: "Media not found" }, { status: 404 })
   }
 
-  const body = await upstream.arrayBuffer()
   const contentType = upstream.headers.get("content-type") ?? "image/webp"
+  const headers: Record<string, string> = {
+    "content-type": contentType,
+    "cache-control": "public, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff",
+  }
+  const contentLength = upstream.headers.get("content-length")
+  if (contentLength) {
+    headers["content-length"] = contentLength
+  }
 
-  return new NextResponse(body, {
+  return new NextResponse(upstream.body, {
     status: 200,
-    headers: {
-      "content-type": contentType,
-      "cache-control": "public, max-age=31536000, immutable",
-      "x-content-type-options": "nosniff",
-    },
+    headers,
   })
 }

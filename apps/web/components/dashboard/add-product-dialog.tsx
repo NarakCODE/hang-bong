@@ -1,0 +1,491 @@
+"use client"
+
+import * as React from "react"
+import Image from "next/image"
+import { PlusIcon, UploadIcon, XIcon } from "lucide-react"
+
+import { Button } from "@workspace/ui/components/ui/button"
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/ui/dialog"
+import { Input } from "@workspace/ui/components/ui/input"
+import {
+  SegmentedToggleGroup,
+  SegmentedToggleGroupItem,
+} from "@workspace/ui/components/ui/segmented-tabs"
+import { Separator } from "@workspace/ui/components/ui/separator"
+import { Switch } from "@workspace/ui/components/ui/switch"
+import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { toast } from "@workspace/ui/components/ui/toast"
+import { CategoryCombobox } from "@/components/dashboard/category-combobox"
+import { useUploadProductImage } from "@/hooks"
+import type {
+  CategoryRecord,
+  Locale,
+  ProductRecord,
+  ProductVariant,
+} from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
+import { uploadValidatedImages } from "@/lib/upload-image"
+
+const DEFAULT_VARIANT_DRAFTS = [
+  { title: "Regular", sku: "HB-NEW-REG", priceUsd: "3.00", stock: "15" },
+  { title: "Large", sku: "HB-NEW-LRG", priceUsd: "3.75", stock: "10" },
+]
+
+export function AddProductDialog({
+  open,
+  onOpenChange,
+  storeId,
+  botConnected,
+  telegramChannelId,
+  categories,
+  canEditCatalog,
+  locale,
+  onAddCategory,
+  onCreateProduct,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  storeId: string
+  botConnected: boolean
+  telegramChannelId?: string
+  categories: CategoryRecord[]
+  canEditCatalog: boolean
+  locale: Locale
+  onAddCategory: (name: string, nameKm?: string) => Promise<CategoryRecord | null>
+  onCreateProduct: (
+    product: Omit<ProductRecord, "id"> & { postToChannel?: boolean }
+  ) => void
+}) {
+  const [newName, setNewName] = React.useState("")
+  const [newNameKm, setNewNameKm] = React.useState("")
+  const [newCategoryId, setNewCategoryId] = React.useState(
+    categories[0]?.id ?? ""
+  )
+  const [newDescription, setNewDescription] = React.useState("")
+  const [newImages, setNewImages] = React.useState<string[]>([])
+  const [uploadingImage, setUploadingImage] = React.useState(false)
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const uploadImageMutation = useUploadProductImage(storeId)
+  const [hasMultiVariants, setHasMultiVariants] = React.useState(false)
+  const [newPublishStatus, setNewPublishStatus] = React.useState<
+    "published" | "draft"
+  >("published")
+  const [newPostToChannel, setNewPostToChannel] = React.useState(false)
+  const [simplePriceUsd, setSimplePriceUsd] = React.useState("3.50")
+  const [simpleStock, setSimpleStock] = React.useState("20")
+  const [variantDrafts, setVariantDrafts] = React.useState(
+    DEFAULT_VARIANT_DRAFTS
+  )
+
+  const handleImageFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ""
+    if (files.length === 0) return
+    setUploadingImage(true)
+    const uploaded = await uploadValidatedImages({
+      files,
+      maxRemaining: 10 - newImages.length,
+      maxReachedMessage: "Maximum 10 photos per product",
+      upload: uploadImageMutation.mutate,
+    })
+    setUploadingImage(false)
+    if (uploaded.length > 0) {
+      setNewImages((prev) => [...prev, ...uploaded].slice(0, 10))
+      toast.success({
+        heading:
+          uploaded.length === 1
+            ? "Product image uploaded"
+            : `Uploaded ${uploaded.length} photos`,
+      })
+    }
+  }
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!newName.trim()) return
+
+    const builtVariants: ProductVariant[] = hasMultiVariants
+      ? variantDrafts.map((draft, idx) => ({
+          id: `var-new-${Date.now()}-${idx}`,
+          title: draft.title.trim() || `Option ${idx + 1}`,
+          sku: draft.sku.trim() || `HB-${idx + 1}`,
+          priceMinor: Math.max(
+            0,
+            Math.round((Number.parseFloat(draft.priceUsd) || 0) * 100)
+          ),
+          onHand: Math.max(0, Number.parseInt(draft.stock, 10) || 0),
+          reserved: 0,
+          lowStockThreshold: 5,
+        }))
+      : [
+          {
+            id: `var-new-${Date.now()}`,
+            title: "Standard",
+            sku: `HB-${Date.now().toString().slice(-4)}`,
+            priceMinor: Math.max(
+              0,
+              Math.round((Number.parseFloat(simplePriceUsd) || 0) * 100)
+            ),
+            onHand: Math.max(0, Number.parseInt(simpleStock, 10) || 0),
+            reserved: 0,
+            lowStockThreshold: 5,
+          },
+        ]
+
+    onCreateProduct({
+      name: newName.trim(),
+      nameKm: newNameKm.trim() || newName.trim(),
+      categoryId: newCategoryId,
+      description: newDescription.trim() || "Freshly stocked in HangBong.",
+      active: newPublishStatus === "published",
+      imageLabel: newName.trim(),
+      imageUrl: newImages[0] ?? null,
+      galleryUrls: newImages,
+      postToChannel: newPublishStatus === "published" && newPostToChannel,
+      variants: builtVariants,
+    })
+
+    setNewName("")
+    setNewNameKm("")
+    setNewDescription("")
+    setNewImages([])
+    setHasMultiVariants(false)
+    setNewPublishStatus("published")
+    setNewPostToChannel(false)
+    onOpenChange(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        variant="structured"
+        size="lg"
+        contentPadding="regions"
+        hasAccessibleTitle
+        hasAccessibleDescription
+      >
+        <DialogHeader divider>
+          <div className="flex items-start justify-between gap-3">
+            <DialogTitle>Add product</DialogTitle>
+            <DialogCloseButton />
+          </div>
+          <DialogDescription>
+            Start simple with one price and stock count, or add options for
+            sizes and flavors.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <form
+            id="add-product-form"
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Product name (English)"
+                placeholder="e.g. Iced pandan latte"
+                value={newName}
+                onChange={(event) => setNewName(event.target.value)}
+                required
+              />
+              <Input
+                label="Product name (Khmer)"
+                placeholder="e.g. កាហ្វេតើយទឹកកក"
+                value={newNameKm}
+                onChange={(event) => setNewNameKm(event.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Product photos ({newImages.length} / 10)
+                </span>
+                <span className="text-body-mini-regular text-text-tertiary">
+                  2+ photos send as a Telegram album
+                </span>
+              </div>
+              {newImages.length > 0 ? (
+                <div className="grid grid-cols-5 gap-2">
+                  {newImages.map((url, idx) => {
+                    const safeUrl = toSafeMediaUrl(url)
+                    if (!safeUrl) return null
+                    return (
+                      <div
+                        key={`${url}-${idx}`}
+                        className="relative aspect-square overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
+                      >
+                        <Image
+                          src={safeUrl}
+                          alt={`Product preview ${idx + 1}`}
+                          width={96}
+                          height={96}
+                          unoptimized
+                          className="size-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove photo"
+                          onClick={() =>
+                            setNewImages((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="absolute top-1 right-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-bg-primary/90 text-text-primary hover:bg-bg-primary"
+                        >
+                          <XIcon aria-hidden="true" className="size-3" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : null}
+              {newImages.length < 10 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(event) => void handleImageFileChange(event)}
+                  />
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    iconStart={<UploadIcon aria-hidden="true" />}
+                    loading={{ isLoading: uploadingImage }}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {newImages.length > 0 ? "Add more photos" : "Upload photos"}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="new-product-category"
+                className="text-body-small-medium text-text-primary"
+              >
+                Category
+              </label>
+              <CategoryCombobox
+                id="new-product-category"
+                categories={categories}
+                value={newCategoryId}
+                onValueChange={setNewCategoryId}
+                onCreateCategory={canEditCatalog ? onAddCategory : undefined}
+                locale={locale}
+              />
+            </div>
+
+            <Textarea
+              value={newDescription}
+              onChange={(event) => setNewDescription(event.target.value)}
+              placeholder="Short description shown on the Telegram product sheet"
+              rows={2}
+            />
+
+            <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-body-small-medium text-text-primary">
+                  Telegram bot status
+                </span>
+                <span className="text-body-mini-regular text-text-tertiary">
+                  Published items appear in the bot photo feed immediately.
+                </span>
+              </div>
+              <SegmentedToggleGroup
+                value={newPublishStatus}
+                onValueChange={(next) =>
+                  setNewPublishStatus(next as "published" | "draft")
+                }
+              >
+                <SegmentedToggleGroupItem value="published">
+                  Published
+                </SegmentedToggleGroupItem>
+                <SegmentedToggleGroupItem value="draft">
+                  Draft
+                </SegmentedToggleGroupItem>
+              </SegmentedToggleGroup>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg bg-bg-secondary px-3 py-2.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-body-small-medium text-text-primary">
+                  Multiple options (size, color, flavor)
+                </span>
+                <span className="text-body-mini-regular text-text-tertiary">
+                  Track price and inventory per variant.
+                </span>
+              </div>
+              <Switch
+                checked={hasMultiVariants}
+                onCheckedChange={setHasMultiVariants}
+                aria-label="Enable multiple variants"
+              />
+            </div>
+
+            {!hasMultiVariants ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Price (USD)"
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  value={simplePriceUsd}
+                  onChange={(event) => setSimplePriceUsd(event.target.value)}
+                />
+                <Input
+                  label="Initial stock"
+                  type="number"
+                  min="0"
+                  value={simpleStock}
+                  onChange={(event) => setSimpleStock(event.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {variantDrafts.map((draft, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-2 gap-2 rounded-lg bg-bg-secondary p-2.5 sm:grid-cols-4"
+                  >
+                    <Input
+                      label="Option"
+                      size="small"
+                      value={draft.title}
+                      onChange={(event) =>
+                        setVariantDrafts((prev) =>
+                          prev.map((d, i) =>
+                            i === idx
+                              ? { ...d, title: event.target.value }
+                              : d
+                          )
+                        )
+                      }
+                    />
+                    <Input
+                      label="SKU"
+                      size="small"
+                      value={draft.sku}
+                      onChange={(event) =>
+                        setVariantDrafts((prev) =>
+                          prev.map((d, i) =>
+                            i === idx ? { ...d, sku: event.target.value } : d
+                          )
+                        )
+                      }
+                    />
+                    <Input
+                      label="USD"
+                      size="small"
+                      type="number"
+                      step="0.05"
+                      value={draft.priceUsd}
+                      onChange={(event) =>
+                        setVariantDrafts((prev) =>
+                          prev.map((d, i) =>
+                            i === idx
+                              ? { ...d, priceUsd: event.target.value }
+                              : d
+                          )
+                        )
+                      }
+                    />
+                    <Input
+                      label="Stock"
+                      size="small"
+                      type="number"
+                      value={draft.stock}
+                      onChange={(event) =>
+                        setVariantDrafts((prev) =>
+                          prev.map((d, i) =>
+                            i === idx
+                              ? { ...d, stock: event.target.value }
+                              : d
+                          )
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="small"
+                  className="self-start"
+                  iconStart={<PlusIcon aria-hidden="true" />}
+                  onClick={() =>
+                    setVariantDrafts((prev) => [
+                      ...prev,
+                      {
+                        title: `Option ${prev.length + 1}`,
+                        sku: `HB-NEW-${prev.length + 1}`,
+                        priceUsd: "3.50",
+                        stock: "10",
+                      },
+                    ])
+                  }
+                >
+                  Add variant row
+                </Button>
+              </div>
+            )}
+
+            <Separator />
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-body-small-medium text-text-primary">
+                  Post to Telegram channel
+                </span>
+                <span className="text-body-mini-regular text-text-secondary">
+                  {telegramChannelId
+                    ? `Share a product card to ${telegramChannelId} with an Order Now deep link and auto sold-out sync.`
+                    : "Configure a Telegram channel in Store settings to enable channel publishing."}
+                </span>
+              </div>
+              <Switch
+                checked={newPublishStatus === "published" && newPostToChannel}
+                disabled={
+                  newPublishStatus !== "published" ||
+                  !botConnected ||
+                  !telegramChannelId
+                }
+                onCheckedChange={setNewPostToChannel}
+              />
+            </div>
+          </form>
+        </DialogBody>
+        <DialogFooter divider>
+          <Button
+            type="button"
+            mode="secondary"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button mode="primary" type="submit" form="add-product-form">
+            {newPublishStatus === "published"
+              ? "Publish product"
+              : "Save draft"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

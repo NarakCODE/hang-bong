@@ -23,6 +23,7 @@ export const OAUTH_STATE_COOKIE = "hb_oauth_state"
 export const MFA_CHALLENGE_COOKIE = "hb_mfa_challenge"
 
 const SESSION_MAX_AGE = 12 * 60 * 60
+const API_TIMEOUT_MS = 15_000
 
 export function apiBaseUrl(): string {
   const raw = process.env.API_PUBLIC_URL ?? "http://127.0.0.1:4000"
@@ -107,6 +108,7 @@ async function apiFetch(
     ...init,
     headers,
     cache: "no-store",
+    signal: init.signal ?? AbortSignal.timeout(API_TIMEOUT_MS),
   })
 }
 

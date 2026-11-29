@@ -58,8 +58,52 @@ type TelegramWebAppWindow = Window & {
       colorScheme?: "light" | "dark"
       ready?: () => void
       expand?: () => void
+      onEvent?: (eventType: string, callback: () => void) => void
+      offEvent?: (eventType: string, callback: () => void) => void
     }
   }
+}
+
+type TelegramWebAppSnapshot = {
+  initData: string
+  telegramDark: boolean
+}
+
+const SERVER_TELEGRAM_SNAPSHOT: TelegramWebAppSnapshot = {
+  initData: "",
+  telegramDark: false,
+}
+
+let cachedTelegramSnapshot: TelegramWebAppSnapshot = SERVER_TELEGRAM_SNAPSHOT
+
+function readTelegramSnapshot(): TelegramWebAppSnapshot {
+  if (typeof window === "undefined") return SERVER_TELEGRAM_SNAPSHOT
+  const tg = (window as TelegramWebAppWindow).Telegram?.WebApp
+  const initData = tg?.initData ?? ""
+  const telegramDark = tg?.colorScheme === "dark"
+  if (
+    cachedTelegramSnapshot.initData === initData &&
+    cachedTelegramSnapshot.telegramDark === telegramDark
+  ) {
+    return cachedTelegramSnapshot
+  }
+  cachedTelegramSnapshot = { initData, telegramDark }
+  return cachedTelegramSnapshot
+}
+
+function subscribeTelegramWebApp(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {}
+  const tg = (window as TelegramWebAppWindow).Telegram?.WebApp
+  tg?.onEvent?.("themeChanged", callback)
+  window.addEventListener("load", callback, { once: true })
+  return () => {
+    tg?.offEvent?.("themeChanged", callback)
+    window.removeEventListener("load", callback)
+  }
+}
+
+function getServerTelegramSnapshot(): TelegramWebAppSnapshot {
+  return SERVER_TELEGRAM_SNAPSHOT
 }
 
 const ACCENT_CLASSES: Record<AccentPreset, { button: string; pill: string }> = {
@@ -100,8 +144,11 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
   const botHandle = store.botUsername?.replace(/^@/, "") ?? ""
   const startBotUrl = botHandle ? `https://t.me/${botHandle}?start=shop` : null
 
-  const [initData, setInitData] = React.useState("")
-  const [telegramDark, setTelegramDark] = React.useState(false)
+  const { initData, telegramDark } = React.useSyncExternalStore(
+    subscribeTelegramWebApp,
+    readTelegramSnapshot,
+    getServerTelegramSnapshot
+  )
   const [activeCategory, setActiveCategory] = React.useState<string>("all")
   const [search, setSearch] = React.useState("")
   const [cart, setCart] = React.useState<Record<string, number>>({})
@@ -130,8 +177,6 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     if (!tg) return
     tg.ready?.()
     tg.expand?.()
-    if (tg.initData) setInitData(tg.initData)
-    if (tg.colorScheme === "dark") setTelegramDark(true)
   }, [])
 
   const variantLookup = React.useMemo(() => {

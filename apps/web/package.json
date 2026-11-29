@@ -13,8 +13,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@dicebear/core": "^10.7.0",
-    "@dicebear/styles": "^10.6.0",
     "@hangbong/contracts": "workspace:*",
     "@workspace/ui": "workspace:*",
     "lucide-react": "^1.79.0",

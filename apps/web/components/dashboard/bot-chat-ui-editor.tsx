@@ -45,14 +45,23 @@ type ChatPreviewScreen = "welcome" | "catalog" | "support" | "commands"
 
 export function BotChatUiEditor() {
   const { activeStore, botUiConfig } = useHangBong()
+  const serializedConfig = React.useMemo(
+    () => JSON.stringify(botUiConfig),
+    [botUiConfig]
+  )
   return (
     <BotChatUiEditorInner
-      key={`${activeStore.id}:${JSON.stringify(botUiConfig)}`}
+      key={`${activeStore.id}:${serializedConfig}`}
+      serializedConfig={serializedConfig}
     />
   )
 }
 
-function BotChatUiEditorInner() {
+function BotChatUiEditorInner({
+  serializedConfig,
+}: {
+  serializedConfig: string
+}) {
   const {
     activeStore,
     botUiConfig,
@@ -69,8 +78,10 @@ function BotChatUiEditorInner() {
   const [previewScreen, setPreviewScreen] =
     React.useState<ChatPreviewScreen>("welcome")
 
-  const hasUnsavedChanges =
-    JSON.stringify(draft) !== JSON.stringify(botUiConfig)
+  const hasUnsavedChanges = React.useMemo(
+    () => JSON.stringify(draft) !== serializedConfig,
+    [draft, serializedConfig]
+  )
 
   const handleSave = async () => {
     if (saving) return

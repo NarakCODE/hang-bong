@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { Avatar as DiceBearAvatar, Style } from "@dicebear/core"
-import glassDefinition from "@dicebear/styles/glass.json"
 import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
@@ -75,17 +73,6 @@ const DEMO_SPECIALISTS: readonly SalesSpecialist[] = [
     surfaceClass: "bg-control-selected",
   },
 ] as const
-
-const glassAvatarStyle = new Style(glassDefinition)
-const avatarUriCache = new Map<string, string>()
-
-function getDicebearAvatarUri(seed: string): string {
-  const cached = avatarUriCache.get(seed)
-  if (cached) return cached
-  const uri = new DiceBearAvatar(glassAvatarStyle, { seed }).toDataUri()
-  avatarUriCache.set(seed, uri)
-  return uri
-}
 
 function CompanyWordmark({
   company,
@@ -210,9 +197,6 @@ export function SpecialistAvatarStack({
         <Avatar
           key={person.name}
           size={size}
-          src={getDicebearAvatarUri(person.name)}
-          imageAlt={person.name}
-          imageRole="presentation"
           fallbackText={person.name}
           className={cn("rounded-full ring-2", ringClass)}
           fallback={
@@ -243,8 +227,6 @@ function AuthorAvatar({
   return (
     <Avatar
       size={size}
-      src={getDicebearAvatarUri(name)}
-      imageAlt={name}
       fallbackText={name}
       className="rounded-full ring-1 ring-border-gray"
       fallback={

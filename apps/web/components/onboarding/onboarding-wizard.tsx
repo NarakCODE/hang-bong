@@ -13,10 +13,6 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
-import {
-  PAYMENT_MODE_LABELS,
-  useHangBong,
-} from "@/components/dashboard/hangbong-provider"
 import { ONBOARDING_COPY } from "@/components/onboarding/onboarding-copy"
 import { useCreateStore, useServerMutation } from "@/hooks"
 import { buildPaymentConfigPatch, normalizeHandle } from "@/lib/api/mappers"
@@ -26,12 +22,13 @@ import {
   updatePaymentConfig,
 } from "@/lib/api/stores"
 import { registerAccountAction } from "@/lib/auth/actions"
-import type {
-  Currency,
-  Locale,
-  OnboardingStepId,
-  PaymentMode,
-  StoreWorkspace,
+import {
+  PAYMENT_MODE_LABELS,
+  type Currency,
+  type Locale,
+  type OnboardingStepId,
+  type PaymentMode,
+  type StoreWorkspace,
 } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 
@@ -200,9 +197,8 @@ export function OnboardingWizard({
 } = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { ownerProfile, stores: contextStores, locale } = useHangBong()
-
-  const stores = initialStores.length > 0 ? initialStores : contextStores
+  const locale = "en" as Locale
+  const stores = initialStores
   const modeParam = searchParams.get("mode")
   const storeParam = searchParams.get("store")
   const stepParam = searchParams.get("step") as OnboardingStepId | null
@@ -262,12 +258,8 @@ export function OnboardingWizard({
   })
 
   // Account fields
-  const [ownerName, setOwnerName] = React.useState(
-    isStoreOnlyFlow ? ownerProfile.name : ""
-  )
-  const [ownerContact, setOwnerContact] = React.useState(
-    isStoreOnlyFlow ? ownerProfile.contact : ""
-  )
+  const [ownerName, setOwnerName] = React.useState("")
+  const [ownerContact, setOwnerContact] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
 
@@ -295,12 +287,8 @@ export function OnboardingWizard({
 
   // Owner Telegram alerts & KHQR fields
   const [linkingTelegram, setLinkingTelegram] = React.useState(false)
-  const [ownerTelegramLinked, setOwnerTelegramLinked] = React.useState(
-    isStoreOnlyFlow ? ownerProfile.telegramLinked : false
-  )
-  const [ownerTelegramHandle, setOwnerTelegramHandle] = React.useState(
-    ownerProfile.telegramHandle ?? ""
-  )
+  const [ownerTelegramLinked, setOwnerTelegramLinked] = React.useState(false)
+  const [ownerTelegramHandle, setOwnerTelegramHandle] = React.useState("")
   const [receiveOrderAlerts, setReceiveOrderAlerts] = React.useState(true)
   const [paymentMode, setPaymentMode] = React.useState<PaymentMode>(
     existingStore?.paymentMode === "dynamic_khqr_pro"

@@ -11,6 +11,8 @@ import {
 } from "@/lib/api/schemas"
 import { apiBaseUrl } from "@/lib/auth/dal"
 
+const API_TIMEOUT_MS = 15_000
+
 const storefrontStoreSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -60,6 +62,7 @@ export async function loadPublicStorefront(
       {
         headers: { accept: "application/json" },
         cache: "no-store",
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
       }
     )
     const payload = (await response.json().catch(() => null)) as unknown
@@ -107,6 +110,7 @@ async function tmaPost<T>(
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     })
     const payload = (await response.json().catch(() => null)) as unknown
     if (!response.ok) {
@@ -191,6 +195,7 @@ export async function getStorefrontWallet(
           authorization: `tma ${initData.trim()}`,
         },
         cache: "no-store",
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
       }
     )
     const payload = (await response.json().catch(() => null)) as unknown

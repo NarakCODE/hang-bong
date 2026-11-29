@@ -6,8 +6,6 @@ import "@workspace/ui/globals.css"
 import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 import { ToastProvider } from "@workspace/ui/components/ui/toast"
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
-import { AdminProvider } from "@/components/admin/admin-provider"
-import { HangBongProvider } from "@/components/dashboard/hangbong-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -59,12 +57,8 @@ export default function RootLayout({
         <ThemeProvider>
           <TooltipProvider>
             <ToastProvider>
-              <AdminProvider>
-                <HangBongProvider>
-                  {children}
-                  <DrawerProvider />
-                </HangBongProvider>
-              </AdminProvider>
+              {children}
+              <DrawerProvider />
             </ToastProvider>
           </TooltipProvider>
         </ThemeProvider>

@@ -14,15 +14,6 @@ import {
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { HangBongMark } from "@/components/brand/hangbong-logo"
@@ -32,20 +23,12 @@ import {
   hasPlatformPermission,
   PLATFORM_ROLE_META,
   type PlatformPermission,
-  type PlatformRole,
 } from "@/lib/admin-types"
 import { cn } from "@/lib/utils"
 
-const PLATFORM_ROLES: PlatformRole[] = [
-  "platform_support",
-  "platform_admin",
-  "super_admin",
-]
-
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const { adminRole, setAdminRole, adminEmail, pendingKycCount, roleLocked } =
-    useAdmin()
+  const { adminRole, adminEmail, pendingKycCount } = useAdmin()
 
   const navItems: {
     href: string
@@ -110,55 +93,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {roleLocked ? (
-              <span className="hidden min-w-0 items-center gap-1.5 px-2 text-body-small-medium text-text-secondary sm:inline-flex">
-                <ShieldCheckIcon
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0"
-                />
-                <span className="truncate">
-                  {PLATFORM_ROLE_META[adminRole].label}
-                </span>
-                <span className="truncate text-text-tertiary">
-                  {adminEmail}
-                </span>
+            <span className="hidden min-w-0 items-center gap-1.5 px-2 text-body-small-medium text-text-secondary sm:inline-flex">
+              <ShieldCheckIcon
+                aria-hidden="true"
+                className="size-3.5 shrink-0"
+              />
+              <span className="truncate">
+                {PLATFORM_ROLE_META[adminRole].label}
               </span>
-            ) : (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    mode="ghost"
-                    size="small"
-                    iconStart={<ShieldCheckIcon aria-hidden="true" />}
-                    aria-label="Preview platform role"
-                  >
-                    <span className="hidden sm:inline">
-                      {PLATFORM_ROLE_META[adminRole].label}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-56">
-                  <DropdownMenuLabel className="text-body-mini-medium text-text-tertiary">
-                    {adminEmail}
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioGroup
-                    value={adminRole}
-                    onValueChange={(next) => setAdminRole(next as PlatformRole)}
-                  >
-                    {PLATFORM_ROLES.map((role) => (
-                      <DropdownMenuRadioItem
-                        key={role}
-                        value={role}
-                        className="transition-none"
-                      >
-                        {PLATFORM_ROLE_META[role].label}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+              <span className="truncate text-text-tertiary">{adminEmail}</span>
+            </span>
 
             <Button
               mode="ghost"

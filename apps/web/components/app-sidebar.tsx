@@ -67,7 +67,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         name: store.name,
         location: store.location,
         logoUrl: store.logoUrl,
-        memberCount: staff.length,
+        memberCount: staff.length > 0 ? staff.length : undefined,
       })),
     [stores, staff.length]
   )
