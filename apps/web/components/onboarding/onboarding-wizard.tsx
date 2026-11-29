@@ -302,7 +302,11 @@ export function OnboardingWizard({
   const [submitting, setSubmitting] = React.useState(false)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
 
+  const submittingRef = React.useRef(false)
+  const botVerifyingRef = React.useRef(false)
+  const linkingTelegramRef = React.useRef(false)
   const primaryFieldRef = React.useRef<HTMLInputElement | null>(null)
+  const isBusy = submitting || botVerifying
 
   const activeStep = steps[stepIndex] ?? steps[0]!
   const copy = ONBOARDING_COPY[locale]
@@ -360,6 +364,7 @@ export function OnboardingWizard({
   }
 
   const goToIndex = (nextIdx: number) => {
+    if (submittingRef.current || botVerifyingRef.current) return
     const clamped = Math.max(0, Math.min(steps.length - 1, nextIdx))
     setDirection(clamped >= stepIndex ? 1 : -1)
     setStepIndex(clamped)
@@ -403,6 +408,7 @@ export function OnboardingWizard({
     tokenOverride?: string,
     advanceAfter = false
   ) => {
+    if (botVerifyingRef.current || submittingRef.current) return
     const candidate = (tokenOverride ?? botToken).trim()
     if (!isValidBotToken(candidate)) {
       setErrors((prev) => ({ ...prev, botToken: copy.bot.errors.tokenInvalid }))
@@ -416,127 +422,165 @@ export function OnboardingWizard({
       return
     }
     clearError("botToken")
+    botVerifyingRef.current = true
     setBotVerifying(true)
-    const result = await connectBotMutation.mutate({
-      storeId: targetStoreId,
-      botToken: candidate,
-    })
-    setBotVerifying(false)
-    if (!result.ok) {
-      setErrors((prev) => ({ ...prev, botToken: result.message }))
-      toast.warning({ heading: result.message })
-      return
-    }
-    const resolvedBot = normalizeHandle(result.data.botUsername) || botUsername
-    setBotUsername(resolvedBot)
-    setBotConnected(true)
-    setCompletedSteps((prev) => new Set(prev).add("bot"))
-    toast.success({
-      heading: `Connected ${resolvedBot || "Telegram bot"}`,
-      description: "Webhook registered and Mini App menu button configured.",
-    })
-    if (advanceAfter && stepIndex < steps.length - 1) {
-      goToIndex(stepIndex + 1)
+    try {
+      const result = await connectBotMutation.mutate({
+        storeId: targetStoreId,
+        botToken: candidate,
+      })
+      if (!result.ok) {
+        setErrors((prev) => ({ ...prev, botToken: result.message }))
+        toast.warning({ heading: result.message })
+        return
+      }
+      const resolvedBot = normalizeHandle(result.data.botUsername) || botUsername
+      setBotUsername(resolvedBot)
+      setBotConnected(true)
+      setCompletedSteps((prev) => new Set(prev).add("bot"))
+      toast.success({
+        heading: `Connected ${resolvedBot || "Telegram bot"}`,
+        description: "Webhook registered and Mini App menu button configured.",
+      })
+      if (advanceAfter && stepIndex < steps.length - 1) {
+        botVerifyingRef.current = false
+        setBotVerifying(false)
+        goToIndex(stepIndex + 1)
+      }
+    } finally {
+      botVerifyingRef.current = false
+      setBotVerifying(false)
     }
   }
 
   const handleLinkOwnerTelegram = async () => {
+    if (linkingTelegramRef.current) return
     const targetStoreId = createdStoreId ?? existingStore?.id
     if (!targetStoreId) {
       toast.warning({ heading: "Create your store first" })
       return
     }
+    linkingTelegramRef.current = true
     setLinkingTelegram(true)
-    const result = await ownerLinkMutation.mutate(targetStoreId)
-    setLinkingTelegram(false)
-    if (!result.ok) {
-      toast.warning({ heading: result.message })
-      return
+    try {
+      const result = await ownerLinkMutation.mutate(targetStoreId)
+      if (!result.ok) {
+        toast.warning({ heading: result.message })
+        return
+      }
+      window.open(result.data.url, "_blank", "noopener,noreferrer")
+      setOwnerTelegramLinked(true)
+      setReceiveOrderAlerts(true)
+      toast.success({
+        heading: "Telegram link opened",
+        description: "Tap Start in Telegram to receive instant payment alerts.",
+      })
+    } finally {
+      linkingTelegramRef.current = false
+      setLinkingTelegram(false)
     }
-    window.open(result.data.url, "_blank", "noopener,noreferrer")
-    setOwnerTelegramLinked(true)
-    setReceiveOrderAlerts(true)
-    toast.success({
-      heading: "Telegram link opened",
-      description: "Tap Start in Telegram to receive instant payment alerts.",
-    })
   }
 
   const handleCompleteOnboarding = async () => {
-    if (submitting) return
+    if (submittingRef.current) return
     const targetStoreId = createdStoreId ?? existingStore?.id
     if (!targetStoreId) {
       toast.warning({ heading: "Store has not been created yet" })
       return
     }
+    clearError("form")
+    submittingRef.current = true
     setSubmitting(true)
-    const paymentConfig = buildPaymentConfigPatch(undefined, {
-      merchantName: storeName.trim() || "HangBong Store",
-      currency,
-      paymentMode,
-      bakongAccountId: bakongAccountId.trim(),
-    })
-    const result = await updatePaymentMutation.mutate({
-      storeId: targetStoreId,
-      config: paymentConfig,
-    })
-    if (!result.ok) {
-      setSubmitting(false)
-      toast.warning({ heading: result.message })
-      return
+    let succeeded = false
+    try {
+      const paymentConfig = buildPaymentConfigPatch(undefined, {
+        merchantName: storeName.trim() || "HangBong Store",
+        currency,
+        paymentMode,
+        bakongAccountId: bakongAccountId.trim(),
+      })
+      const result = await updatePaymentMutation.mutate({
+        storeId: targetStoreId,
+        config: paymentConfig,
+      })
+      if (!result.ok) {
+        setErrors((prev) => ({ ...prev, form: result.message }))
+        toast.warning({ heading: result.message })
+        return
+      }
+      succeeded = true
+      document.cookie = `hb_active_store=${encodeURIComponent(targetStoreId)}; Path=/; Max-Age=31536000; SameSite=Lax`
+      toast.success({
+        heading: `${storeName.trim() || "Store"} is ready`,
+        description: botConnected
+          ? `Connected to ${botUsername || "your Telegram bot"}`
+          : "Finish connecting your Telegram bot anytime from the dashboard.",
+      })
+      router.push("/dashboard")
+      router.refresh()
+    } finally {
+      if (!succeeded) {
+        submittingRef.current = false
+        setSubmitting(false)
+      }
     }
-    document.cookie = `hb_active_store=${encodeURIComponent(targetStoreId)}; Path=/; Max-Age=31536000; SameSite=Lax`
-    toast.success({
-      heading: `${storeName.trim() || "Store"} is ready`,
-      description: botConnected
-        ? `Connected to ${botUsername || "your Telegram bot"}`
-        : "Finish connecting your Telegram bot anytime from the dashboard.",
-    })
-    router.push("/dashboard")
-    router.refresh()
   }
 
   const handleNext = async (allowSkipBot = false) => {
-    if (submitting || botVerifying) return
+    if (submittingRef.current || botVerifyingRef.current) return
     if (!validateCurrentStep(allowSkipBot)) return
 
     if (activeStep === "account" && !authenticated) {
+      submittingRef.current = true
       setSubmitting(true)
-      const registered = await registerAccountAction({
-        email: ownerContact.trim(),
-        password,
-        displayName: ownerName.trim(),
-      })
-      setSubmitting(false)
-      if (!registered.ok) {
-        setErrors((prev) => ({ ...prev, ownerContact: registered.message }))
-        toast.warning({ heading: registered.message })
-        return
+      try {
+        const registered = await registerAccountAction({
+          email: ownerContact.trim(),
+          password,
+          displayName: ownerName.trim(),
+        })
+        if (!registered.ok) {
+          setErrors((prev) => ({ ...prev, ownerContact: registered.message }))
+          toast.warning({ heading: registered.message })
+          return
+        }
+        setAuthenticated(true)
+        setCompletedSteps((prev) => new Set(prev).add("account"))
+        submittingRef.current = false
+        setSubmitting(false)
+        goToIndex(stepIndex + 1)
+      } finally {
+        submittingRef.current = false
+        setSubmitting(false)
       }
-      setAuthenticated(true)
-      setCompletedSteps((prev) => new Set(prev).add("account"))
-      goToIndex(stepIndex + 1)
       return
     }
 
     if (activeStep === "basics" && !createdStoreId) {
+      submittingRef.current = true
       setSubmitting(true)
-      const created = await createStoreMutation.mutate({
-        name: storeName.trim(),
-        slug: slug.trim(),
-        location: location.trim() || undefined,
-        currency,
-      })
-      setSubmitting(false)
-      if (!created.ok) {
-        setErrors((prev) => ({ ...prev, slug: created.message }))
-        toast.warning({ heading: created.message })
-        return
+      try {
+        const created = await createStoreMutation.mutate({
+          name: storeName.trim(),
+          slug: slug.trim(),
+          location: location.trim() || undefined,
+          currency,
+        })
+        if (!created.ok) {
+          setErrors((prev) => ({ ...prev, slug: created.message }))
+          toast.warning({ heading: created.message })
+          return
+        }
+        setCreatedStoreId(created.data.id)
+        document.cookie = `hb_active_store=${encodeURIComponent(created.data.id)}; Path=/; Max-Age=31536000; SameSite=Lax`
+        setCompletedSteps((prev) => new Set(prev).add("basics"))
+        submittingRef.current = false
+        setSubmitting(false)
+        goToIndex(stepIndex + 1)
+      } finally {
+        submittingRef.current = false
+        setSubmitting(false)
       }
-      setCreatedStoreId(created.data.id)
-      document.cookie = `hb_active_store=${encodeURIComponent(created.data.id)}; Path=/; Max-Age=31536000; SameSite=Lax`
-      setCompletedSteps((prev) => new Set(prev).add("basics"))
-      goToIndex(stepIndex + 1)
       return
     }
 
@@ -638,15 +682,15 @@ export function OnboardingWizard({
 
                     <button
                       type="button"
-                      disabled={!canJump}
+                      disabled={!canJump || isBusy}
                       aria-current={isCurrent ? "step" : undefined}
                       onClick={() => {
-                        if (canJump) goToIndex(idx)
+                        if (canJump && !isBusy) goToIndex(idx)
                       }}
                       className={cn(
                         "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-2 py-0.5 pb-4 text-left transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         isLast && "pb-0.5",
-                        canJump
+                        canJump && !isBusy
                           ? "cursor-pointer hover:text-blue-emphasis"
                           : "cursor-default"
                       )}
@@ -1115,8 +1159,18 @@ export function OnboardingWizard({
                         const next = event.target.value
                         setBakongAccountId(next)
                         setBakongEdited(next.trim().length > 0)
+                        clearError("form")
                       }}
                     />
+
+                    {errors.form ? (
+                      <p
+                        role="alert"
+                        className="rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
+                      >
+                        {errors.form}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
             </div>
@@ -1130,6 +1184,7 @@ export function OnboardingWizard({
                     type="button"
                     mode="ghost"
                     size="regular"
+                    disabled={isBusy}
                     iconStart={<ArrowLeftIcon aria-hidden="true" />}
                     onClick={() => goToIndex(stepIndex - 1)}
                   >
@@ -1144,6 +1199,7 @@ export function OnboardingWizard({
                     type="button"
                     mode="ghost"
                     size="regular"
+                    disabled={isBusy}
                     onClick={() => handleNext(true)}
                   >
                     {copy.bot.skipStep}
@@ -1154,7 +1210,7 @@ export function OnboardingWizard({
                   type="submit"
                   mode="primary"
                   size="regular"
-                  loading={{ isLoading: submitting }}
+                  loading={{ isLoading: isBusy }}
                   iconEnd={
                     stepIndex < steps.length - 1 ? (
                       <ArrowRightIcon aria-hidden="true" />

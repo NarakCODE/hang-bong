@@ -1,6 +1,7 @@
 import * as React from "react"
 import type { Metadata } from "next"
 
+import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
 import {
   fetchAuthProviders,
@@ -33,7 +34,29 @@ export default async function OnboardingPage() {
   )
 
   return (
-    <React.Suspense fallback={null}>
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen bg-bg-base p-4 md:p-8">
+          <SkeletonGroup
+            label="Loading store setup"
+            className="flex w-full max-w-4xl flex-col gap-8 md:flex-row md:items-start md:gap-12"
+          >
+            <div className="flex shrink-0 flex-col gap-3 md:w-56">
+              <Skeleton width="48px" height="14px" />
+              <Skeleton width="180px" height="20px" />
+              <Skeleton width="160px" height="20px" />
+              <Skeleton width="170px" height="20px" />
+            </div>
+            <div className="flex max-w-xl flex-1 flex-col gap-5">
+              <Skeleton width="240px" height="28px" />
+              <Skeleton width="360px" height="16px" />
+              <Skeleton width="100%" height="44px" />
+              <Skeleton width="100%" height="44px" />
+            </div>
+          </SkeletonGroup>
+        </div>
+      }
+    >
       <OnboardingWizard
         isAuthenticated={isAuthenticated}
         initialStores={initialStores}

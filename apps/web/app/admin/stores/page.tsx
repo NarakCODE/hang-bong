@@ -36,6 +36,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/ui/sheet"
+import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
+import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { useAdmin } from "@/components/admin/admin-provider"
@@ -78,6 +80,7 @@ function StoreLifecycleDrawer({
   const router = useRouter()
   const {
     adminRole,
+    isActionPending,
     suspendStore,
     reactivateStore,
     overrideEntitlement,
@@ -109,11 +112,28 @@ function StoreLifecycleDrawer({
   const [impersonateDialogOpen, setImpersonateDialogOpen] = React.useState(false)
   const [impersonateReason, setImpersonateReason] = React.useState("")
 
-  const handleSaveEntitlements = (event: React.FormEvent) => {
+  const syncingLogo = store ? isActionPending(`store:logo:${store.id}`) : false
+  const resyncingWebhook = store
+    ? isActionPending(`store:webhook:${store.id}`)
+    : false
+  const savingEntitlements = store
+    ? isActionPending(`store:entitlement:${store.id}`)
+    : false
+  const reactivating = store
+    ? isActionPending(`store:reactivate:${store.id}`)
+    : false
+  const suspending = store
+    ? isActionPending(`store:suspend:${store.id}`)
+    : false
+  const impersonating = store
+    ? isActionPending(`store:impersonate:${store.id}`)
+    : false
+
+  const handleSaveEntitlements = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!store) return
+    if (!store || savingEntitlements) return
     const parsedMax = Math.max(1, Number.parseInt(maxProducts, 10) || 50)
-    overrideEntitlement(store.id, {
+    await overrideEntitlement(store.id, {
       plan,
       maxProducts: parsedMax,
       khqrTier,
@@ -121,19 +141,20 @@ function StoreLifecycleDrawer({
     })
   }
 
-  const handleConfirmSuspend = (event: React.FormEvent) => {
+  const handleConfirmSuspend = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!store || !suspendReason.trim()) return
-    suspendStore(store.id, suspendReason.trim())
+    if (!store || !suspendReason.trim() || suspending) return
+    const ok = await suspendStore(store.id, suspendReason.trim())
+    if (!ok) return
     setSuspendReason("")
     setSuspendDialogOpen(false)
   }
 
   const handleStartImpersonation = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!store || !impersonateReason.trim()) return
-    const session = await startImpersonation(store.id, impersonateReason.trim())
-    if (!session) return
+    if (!store || !impersonateReason.trim() || impersonating) return
+    const ok = await startImpersonation(store.id, impersonateReason.trim())
+    if (!ok) return
     setImpersonateReason("")
     setImpersonateDialogOpen(false)
     onClose()
@@ -197,8 +218,9 @@ function StoreLifecycleDrawer({
                           type="button"
                           mode="secondary"
                           size="small"
+                          loading={{ isLoading: syncingLogo }}
                           iconStart={<ImageIcon aria-hidden="true" />}
-                          onClick={() => syncStoreLogo(store.id)}
+                          onClick={() => void syncStoreLogo(store.id)}
                         >
                           Sync bot logo
                         </Button>
@@ -207,8 +229,9 @@ function StoreLifecycleDrawer({
                             type="button"
                             mode="secondary"
                             size="small"
+                            loading={{ isLoading: resyncingWebhook }}
                             iconStart={<RefreshCwIcon aria-hidden="true" />}
-                            onClick={() => resyncWebhook(store.id)}
+                            onClick={() => void resyncWebhook(store.id)}
                           >
                             Resync webhook
                           </Button>
@@ -389,7 +412,12 @@ function StoreLifecycleDrawer({
                     </div>
 
                     <div className="flex justify-end">
-                      <Button type="submit" mode="primary" size="small">
+                      <Button
+                        type="submit"
+                        mode="primary"
+                        size="small"
+                        loading={{ isLoading: savingEntitlements }}
+                      >
                         Save entitlements
                       </Button>
                     </div>
@@ -414,6 +442,7 @@ function StoreLifecycleDrawer({
                             type="button"
                             mode="secondary"
                             size="small"
+                            disabled={impersonating}
                             iconStart={<EyeIcon aria-hidden="true" />}
                             onClick={() => setImpersonateDialogOpen(true)}
                           >
@@ -427,7 +456,8 @@ function StoreLifecycleDrawer({
                               type="button"
                               mode="secondary"
                               size="small"
-                              onClick={() => reactivateStore(store.id)}
+                              loading={{ isLoading: reactivating }}
+                              onClick={() => void reactivateStore(store.id)}
                             >
                               Reactivate store
                             </Button>
@@ -436,6 +466,7 @@ function StoreLifecycleDrawer({
                               type="button"
                               mode="ghost"
                               size="small"
+                              disabled={suspending}
                               onClick={() => setSuspendDialogOpen(true)}
                               className="text-red-emphasis hover:bg-red-muted-fill"
                             >
@@ -453,7 +484,12 @@ function StoreLifecycleDrawer({
         </SheetContent>
       </Sheet>
 
-      <Dialog open={suspendDialogOpen} onOpenChange={setSuspendDialogOpen}>
+      <Dialog
+        open={suspendDialogOpen}
+        onOpenChange={(open) => {
+          if (!suspending) setSuspendDialogOpen(open)
+        }}
+      >
         <DialogContent
           variant="structured"
           size="md"
@@ -474,7 +510,7 @@ function StoreLifecycleDrawer({
           <DialogBody>
             <form
               id="suspend-store-form"
-              onSubmit={handleConfirmSuspend}
+              onSubmit={(event) => void handleConfirmSuspend(event)}
               className="flex flex-col gap-3"
             >
               <Textarea
@@ -490,6 +526,7 @@ function StoreLifecycleDrawer({
             <Button
               type="button"
               mode="secondary"
+              disabled={suspending}
               onClick={() => setSuspendDialogOpen(false)}
             >
               Cancel
@@ -499,6 +536,7 @@ function StoreLifecycleDrawer({
               form="suspend-store-form"
               mode="destructive"
               disabled={!suspendReason.trim()}
+              loading={{ isLoading: suspending }}
             >
               Suspend store
             </Button>
@@ -508,7 +546,9 @@ function StoreLifecycleDrawer({
 
       <Dialog
         open={impersonateDialogOpen}
-        onOpenChange={setImpersonateDialogOpen}
+        onOpenChange={(open) => {
+          if (!impersonating) setImpersonateDialogOpen(open)
+        }}
       >
         <DialogContent
           variant="structured"
@@ -531,7 +571,7 @@ function StoreLifecycleDrawer({
           <DialogBody>
             <form
               id="impersonate-store-form"
-              onSubmit={handleStartImpersonation}
+              onSubmit={(event) => void handleStartImpersonation(event)}
               className="flex flex-col gap-3"
             >
               <Input
@@ -539,6 +579,7 @@ function StoreLifecycleDrawer({
                 placeholder="Ticket #TKT-924 — investigate KHQR slip status"
                 value={impersonateReason}
                 onChange={(event) => setImpersonateReason(event.target.value)}
+                autoFocus
                 required
               />
             </form>
@@ -547,6 +588,7 @@ function StoreLifecycleDrawer({
             <Button
               type="button"
               mode="secondary"
+              disabled={impersonating}
               onClick={() => setImpersonateDialogOpen(false)}
             >
               Cancel
@@ -556,6 +598,7 @@ function StoreLifecycleDrawer({
               form="impersonate-store-form"
               mode="primary"
               disabled={!impersonateReason.trim()}
+              loading={{ isLoading: impersonating }}
             >
               Open read-only view
             </Button>
@@ -568,7 +611,7 @@ function StoreLifecycleDrawer({
 
 function AdminStoresContent() {
   const searchParams = useSearchParams()
-  const { stores } = useAdmin()
+  const { stores, storesStatus, isActionPending } = useAdmin()
 
   const [query, setQuery] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
@@ -626,7 +669,44 @@ function AdminStoresContent() {
         />
       </div>
 
-      {filteredStores.length === 0 ? (
+      {storesStatus.loading ? (
+        <SkeletonGroup
+          label="Loading stores"
+          className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary"
+        >
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div
+              key={index}
+              className="flex items-center justify-between gap-4 px-4 py-3"
+            >
+              <div className="flex items-center gap-3">
+                <Skeleton width="36px" height="36px" className="rounded-full" />
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton width="140px" height="16px" />
+                  <Skeleton width="96px" height="12px" />
+                </div>
+              </div>
+              <Skeleton width="72px" height="20px" className="rounded-full" />
+            </div>
+          ))}
+        </SkeletonGroup>
+      ) : storesStatus.error && stores.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
+          <span className="text-body-small-regular text-red-emphasis">
+            {storesStatus.error}
+          </span>
+          <Button
+            type="button"
+            mode="secondary"
+            secondarySurface="page"
+            size="small"
+            loading={{ isLoading: storesStatus.refreshing }}
+            onClick={() => void storesStatus.retry()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : filteredStores.length === 0 ? (
         <EmptyState
           size="page"
           icon={<StoreIcon aria-hidden="true" />}
@@ -634,101 +714,150 @@ function AdminStoresContent() {
           description="Try another store name, @bot_username, or status filter."
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border-gray bg-bg-primary">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                <th className="px-4 py-3 font-medium">Store</th>
-                <th className="hidden px-4 py-3 font-medium md:table-cell">
-                  Owner
-                </th>
-                <th className="hidden px-4 py-3 font-medium sm:table-cell">
-                  Bot & webhook
-                </th>
-                <th className="hidden px-4 py-3 font-medium lg:table-cell">
-                  Plan & quota
-                </th>
-                <th className="px-4 py-3 text-right font-medium">24h GMV</th>
-                <th className="px-4 py-3 text-right font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-gray">
-              {filteredStores.map((store) => {
-                const statusBadge = STATUS_BADGE[store.status]
-                return (
-                  <tr
-                    key={store.id}
-                    onClick={() => setSelectedStoreId(store.id)}
-                    className="cursor-pointer transition-none hover:bg-control-hover/60"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <StoreLogo
-                          src={store.logoUrl}
-                          name={store.name}
-                          size="md"
-                        />
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="truncate text-body-small-medium text-text-primary">
-                            {store.name}
+        <div className="flex flex-col gap-4">
+          <div className="overflow-x-auto rounded-xl border border-border-gray bg-bg-primary">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
+                  <th className="px-4 py-3 font-medium">Store</th>
+                  <th className="hidden px-4 py-3 font-medium md:table-cell">
+                    Owner
+                  </th>
+                  <th className="hidden px-4 py-3 font-medium sm:table-cell">
+                    Bot & webhook
+                  </th>
+                  <th className="hidden px-4 py-3 font-medium lg:table-cell">
+                    Plan & quota
+                  </th>
+                  <th className="px-4 py-3 text-right font-medium">24h GMV</th>
+                  <th className="px-4 py-3 text-right font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-gray">
+                {filteredStores.map((store) => {
+                  const statusBadge = STATUS_BADGE[store.status]
+                  const rowBusy =
+                    isActionPending(`store:suspend:${store.id}`) ||
+                    isActionPending(`store:reactivate:${store.id}`) ||
+                    isActionPending(`store:entitlement:${store.id}`) ||
+                    isActionPending(`store:webhook:${store.id}`) ||
+                    isActionPending(`store:logo:${store.id}`) ||
+                    isActionPending(`store:impersonate:${store.id}`)
+                  return (
+                    <tr
+                      key={store.id}
+                      onClick={() => setSelectedStoreId(store.id)}
+                      className="cursor-pointer transition-none hover:bg-control-hover/60"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <StoreLogo
+                            src={store.logoUrl}
+                            name={store.name}
+                            size="md"
+                          />
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="truncate text-body-small-medium text-text-primary">
+                              {store.name}
+                            </span>
+                            <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                              /{store.slug}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-3 md:table-cell">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-body-small-regular text-text-primary">
+                            {store.ownerName}
                           </span>
-                          <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
-                            /{store.slug}
+                          <span className="text-body-mini-regular text-text-tertiary">
+                            {store.ownerEmail}
                           </span>
                         </div>
-                      </div>
-                    </td>
-                    <td className="hidden px-4 py-3 md:table-cell">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-body-small-regular text-text-primary">
-                          {store.ownerName}
-                        </span>
-                        <span className="text-body-mini-regular text-text-tertiary">
-                          {store.ownerEmail}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="hidden px-4 py-3 sm:table-cell">
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "size-2 shrink-0 rounded-full",
-                            store.webhookHealthy ? "bg-green-base" : "bg-red-base"
-                          )}
-                        />
-                        <span className="font-mono text-body-mini-regular text-text-primary">
-                          {store.botUsername}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="hidden px-4 py-3 lg:table-cell">
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          title={store.plan}
-                          type={store.plan === "pro" ? "purple" : "default"}
-                          size="micro"
-                        />
-                        <span className="text-body-mini-regular text-text-secondary tabular-nums">
-                          {store.productCount}/{store.maxProducts}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
-                      {formatMoney(store.gmv24hMinorUsd, "USD")}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Badge
-                        title={statusBadge.label}
-                        type={statusBadge.type}
-                        size="small"
-                      />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="hidden px-4 py-3 sm:table-cell">
+                        <div className="flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "size-2 shrink-0 rounded-full",
+                              store.webhookHealthy ? "bg-green-base" : "bg-red-base"
+                            )}
+                          />
+                          <span className="font-mono text-body-mini-regular text-text-primary">
+                            {store.botUsername}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-3 lg:table-cell">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            title={store.plan}
+                            type={store.plan === "pro" ? "purple" : "default"}
+                            size="micro"
+                          />
+                          <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                            {store.productCount}/{store.maxProducts}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                        {formatMoney(store.gmv24hMinorUsd, "USD")}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {rowBusy ? (
+                            <Spinner
+                              aria-label={`Updating ${store.name}`}
+                              className="size-3.5 text-text-tertiary"
+                            />
+                          ) : null}
+                          <Badge
+                            title={statusBadge.label}
+                            type={statusBadge.type}
+                            size="small"
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {storesStatus.error ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-2.5">
+              <span className="text-body-mini-regular text-red-emphasis">
+                {storesStatus.error}
+              </span>
+              <Button
+                type="button"
+                mode="secondary"
+                secondarySurface="page"
+                size="micro"
+                loading={{ isLoading: storesStatus.refreshing }}
+                onClick={() => void storesStatus.retry()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : null}
+
+          {storesStatus.hasMore ? (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                loading={{ isLoading: storesStatus.loadingMore }}
+                onClick={() => void storesStatus.loadMore()}
+              >
+                Load more stores
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -743,7 +872,17 @@ function AdminStoresContent() {
 
 export default function AdminStoresPage() {
   return (
-    <React.Suspense fallback={null}>
+    <React.Suspense
+      fallback={
+        <SkeletonGroup
+          label="Loading store directory"
+          className="flex flex-1 flex-col gap-6"
+        >
+          <Skeleton width="160px" height="24px" />
+          <Skeleton width="100%" height="240px" className="rounded-xl" />
+        </SkeletonGroup>
+      }
+    >
       <AdminStoresContent />
     </React.Suspense>
   )

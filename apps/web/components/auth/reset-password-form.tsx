@@ -122,6 +122,10 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     !state.fieldErrors?.confirmPassword
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (pending) {
+      event.preventDefault()
+      return
+    }
     setDirtyFields({ password: false, confirmPassword: false })
     const nextErrors: { password?: string; confirmPassword?: string } = {}
     const parsed = resetPasswordBodySchema.safeParse({

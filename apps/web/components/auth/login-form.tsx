@@ -40,6 +40,12 @@ export function LoginForm({
 
   const showGoogle = googleEnabled && !state.mfaRequired
 
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (pending) {
+      event.preventDefault()
+    }
+  }
+
   return (
     <AuthShell mainLabel="Sign in" demoEmail={email}>
       <h1 className="text-title-small-medium text-text-primary">
@@ -80,13 +86,17 @@ export function LoginForm({
         </p>
       ) : null}
 
-      <form className="mt-6 flex flex-col gap-4" action={formAction}>
+      <form
+        className="mt-6 flex flex-col gap-4"
+        action={formAction}
+        onSubmit={handleSubmit}
+      >
         {nextPath ? (
           <input type="hidden" name="next" value={nextPath} />
         ) : null}
 
         {state.mfaRequired ? (
-          <>
+          <div className="starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
             <input
               type="hidden"
               name="challengeToken"
@@ -104,7 +114,7 @@ export function LoginForm({
               error={Boolean(state.error)}
               errorMessage={state.error}
             />
-          </>
+          </div>
         ) : (
           <>
             <Input

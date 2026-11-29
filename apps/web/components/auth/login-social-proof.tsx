@@ -390,8 +390,17 @@ export function DemoBookingDialog({
   const [customEmail, setCustomEmail] = React.useState<string | null>(null)
   const [company, setCompany] = React.useState("")
   const [submitted, setSubmitted] = React.useState(false)
+  const resetTimerRef = React.useRef<number | null>(null)
 
   const workEmail = customEmail ?? initialEmail ?? ""
+
+  React.useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current)
+      }
+    }
+  }, [])
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -400,9 +409,16 @@ export function DemoBookingDialog({
   }
 
   const handleResetAndClose = (nextOpen: boolean) => {
+    if (resetTimerRef.current !== null) {
+      window.clearTimeout(resetTimerRef.current)
+      resetTimerRef.current = null
+    }
     onOpenChange(nextOpen)
     if (!nextOpen) {
-      setTimeout(() => setSubmitted(false), 180)
+      resetTimerRef.current = window.setTimeout(() => {
+        resetTimerRef.current = null
+        setSubmitted(false)
+      }, 180)
     }
   }
 

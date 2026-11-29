@@ -22,6 +22,8 @@ import {
   SegmentedToggleGroupItem,
 } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
+import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
@@ -43,7 +45,14 @@ const KYC_BADGE: Record<
 }
 
 export default function AdminKycPage() {
-  const { adminRole, stores, kycSubmissions, reviewKyc } = useAdmin()
+  const {
+    adminRole,
+    stores,
+    kycSubmissions,
+    kycStatus,
+    reviewKyc,
+    isActionPending,
+  } = useAdmin()
   const canReview = hasPlatformPermission(adminRole, "entitlements:write")
 
   const storeLogoById = React.useMemo(() => {
@@ -60,6 +69,9 @@ export default function AdminKycPage() {
   )
   const [rejectOpen, setRejectOpen] = React.useState(false)
   const [rejectNote, setRejectNote] = React.useState("")
+  const [pendingDecisionById, setPendingDecisionById] = React.useState<
+    Record<string, "approved" | "rejected">
+  >({})
 
   const filtered = React.useMemo(
     () =>
@@ -72,12 +84,45 @@ export default function AdminKycPage() {
   const activeSubmission =
     filtered.find((item) => item.id === selectedId) ?? filtered[0] ?? null
 
-  const handleRejectSubmit = (event: React.FormEvent) => {
+  const activeReviewPending = activeSubmission
+    ? isActionPending(`kyc:review:${activeSubmission.id}`)
+    : false
+  const activeDecision = activeSubmission
+    ? pendingDecisionById[activeSubmission.id]
+    : undefined
+
+  const handleApprove = async (submissionId: string) => {
+    if (isActionPending(`kyc:review:${submissionId}`)) return
+    setPendingDecisionById((prev) => ({ ...prev, [submissionId]: "approved" }))
+    try {
+      await reviewKyc(submissionId, "approved")
+    } finally {
+      setPendingDecisionById((prev) => {
+        const next = { ...prev }
+        delete next[submissionId]
+        return next
+      })
+    }
+  }
+
+  const handleRejectSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!activeSubmission || !rejectNote.trim()) return
-    reviewKyc(activeSubmission.id, "rejected", rejectNote.trim())
-    setRejectNote("")
-    setRejectOpen(false)
+    const submissionId = activeSubmission.id
+    if (isActionPending(`kyc:review:${submissionId}`)) return
+    setPendingDecisionById((prev) => ({ ...prev, [submissionId]: "rejected" }))
+    try {
+      const ok = await reviewKyc(submissionId, "rejected", rejectNote.trim())
+      if (!ok) return
+      setRejectNote("")
+      setRejectOpen(false)
+    } finally {
+      setPendingDecisionById((prev) => {
+        const next = { ...prev }
+        delete next[submissionId]
+        return next
+      })
+    }
   }
 
   return (
@@ -105,7 +150,52 @@ export default function AdminKycPage() {
           </SegmentedToggleGroup>
         </div>
 
-        {filtered.length === 0 ? (
+        {kycStatus.loading ? (
+          <SkeletonGroup
+            label="Loading KYC verification queue"
+            className="grid items-start gap-6 lg:grid-cols-12"
+          >
+            <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary p-2 lg:col-span-5">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div key={index} className="flex flex-col gap-1.5 px-3 py-3">
+                  <Skeleton width="150px" height="16px" />
+                  <Skeleton width="200px" height="12px" />
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-col gap-5 rounded-xl border border-border-gray bg-bg-primary p-6 lg:col-span-7">
+              <div className="flex items-center gap-3">
+                <Skeleton width="44px" height="44px" className="rounded-full" />
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton width="180px" height="18px" />
+                  <Skeleton width="220px" height="14px" />
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Skeleton width="100%" height="36px" />
+                <Skeleton width="100%" height="36px" />
+                <Skeleton width="100%" height="36px" />
+                <Skeleton width="100%" height="36px" />
+              </div>
+            </div>
+          </SkeletonGroup>
+        ) : kycStatus.error && kycSubmissions.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
+            <span className="text-body-small-regular text-red-emphasis">
+              {kycStatus.error}
+            </span>
+            <Button
+              type="button"
+              mode="secondary"
+              secondarySurface="page"
+              size="small"
+              loading={{ isLoading: kycStatus.refreshing }}
+              onClick={() => void kycStatus.retry()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : filtered.length === 0 ? (
           <EmptyState
             size="page"
             icon={<FileCheck2Icon aria-hidden="true" />}
@@ -162,8 +252,14 @@ export default function AdminKycPage() {
                                 />
                               }
                               trailing={
-                                <span className="text-body-mini-regular text-text-tertiary">
-                                  {item.submittedAt}
+                                <span className="inline-flex items-center gap-1.5 text-body-mini-regular text-text-tertiary">
+                                  {isActionPending(`kyc:review:${item.id}`) ? (
+                                    <Spinner
+                                      aria-label={`Reviewing ${item.storeName}`}
+                                      className="size-3 text-text-tertiary"
+                                    />
+                                  ) : null}
+                                  <span>{item.submittedAt}</span>
                                 </span>
                               }
                             />
@@ -296,6 +392,7 @@ export default function AdminKycPage() {
                         type="button"
                         mode="ghost"
                         size="regular"
+                        disabled={activeReviewPending}
                         onClick={() => setRejectOpen(true)}
                         className="text-red-emphasis hover:bg-red-muted-fill"
                       >
@@ -305,10 +402,13 @@ export default function AdminKycPage() {
                         type="button"
                         mode="primary"
                         size="regular"
+                        disabled={activeReviewPending && activeDecision !== "approved"}
+                        loading={{
+                          isLoading:
+                            activeReviewPending && activeDecision === "approved",
+                        }}
                         iconStart={<CheckIcon aria-hidden="true" />}
-                        onClick={() =>
-                          reviewKyc(activeSubmission.id, "approved")
-                        }
+                        onClick={() => void handleApprove(activeSubmission.id)}
                       >
                         Approve KYC
                       </Button>
@@ -321,7 +421,14 @@ export default function AdminKycPage() {
         )}
       </div>
 
-      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+      <Dialog
+        open={rejectOpen}
+        onOpenChange={(open) => {
+          if (!(activeReviewPending && activeDecision === "rejected")) {
+            setRejectOpen(open)
+          }
+        }}
+      >
         <DialogContent
           variant="structured"
           size="md"
@@ -341,7 +448,7 @@ export default function AdminKycPage() {
           <DialogBody>
             <form
               id="reject-kyc-form"
-              onSubmit={handleRejectSubmit}
+              onSubmit={(event) => void handleRejectSubmit(event)}
               className="flex flex-col gap-3"
             >
               <Textarea
@@ -357,6 +464,7 @@ export default function AdminKycPage() {
             <Button
               type="button"
               mode="secondary"
+              disabled={activeReviewPending && activeDecision === "rejected"}
               onClick={() => setRejectOpen(false)}
             >
               Cancel
@@ -366,6 +474,10 @@ export default function AdminKycPage() {
               form="reject-kyc-form"
               mode="destructive"
               disabled={!rejectNote.trim()}
+              loading={{
+                isLoading:
+                  activeReviewPending && activeDecision === "rejected",
+              }}
             >
               Reject KYC
             </Button>

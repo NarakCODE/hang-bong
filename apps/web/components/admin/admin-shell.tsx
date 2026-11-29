@@ -29,6 +29,20 @@ import { cn } from "@/lib/utils"
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { adminRole, adminEmail, pendingKycCount } = useAdmin()
+  const [loggingOut, setLoggingOut] = React.useState(false)
+  const loggingOutRef = React.useRef(false)
+
+  const handleLogout = async () => {
+    if (loggingOutRef.current) return
+    loggingOutRef.current = true
+    setLoggingOut(true)
+    try {
+      await logoutAction()
+    } finally {
+      loggingOutRef.current = false
+      setLoggingOut(false)
+    }
+  }
 
   const navItems: {
     href: string
@@ -107,9 +121,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Button
               mode="ghost"
               size="small"
-              onClick={() => void logoutAction()}
+              loading={{ isLoading: loggingOut }}
+              onClick={() => void handleLogout()}
             >
-              Log out
+              {loggingOut ? "Logging out" : "Log out"}
             </Button>
 
             <ModeToggle />

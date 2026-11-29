@@ -24,6 +24,8 @@ export function ImpersonationBanner() {
   const router = useRouter()
   const impersonation = useImpersonationSession()
   const [nowMs, setNowMs] = React.useState(() => Date.now())
+  const [exiting, setExiting] = React.useState(false)
+  const exitingRef = React.useRef(false)
 
   React.useEffect(() => {
     if (!impersonation) return
@@ -72,7 +74,11 @@ export function ImpersonationBanner() {
         mode="secondary"
         secondarySurface="page"
         size="micro"
+        loading={{ isLoading: exiting }}
         onClick={() => {
+          if (exitingRef.current) return
+          exitingRef.current = true
+          setExiting(true)
           clearImpersonationSession()
           toast({ heading: "Exited read-only support mode" })
           router.push("/admin/stores")

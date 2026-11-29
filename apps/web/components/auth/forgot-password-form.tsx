@@ -37,6 +37,10 @@ function ForgotPasswordFlow({
     clientEmailError ?? (emailDirty ? undefined : state.fieldErrors?.email)
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (pending) {
+      event.preventDefault()
+      return
+    }
     setEmailDirty(false)
     const parsed = forgotPasswordBodySchema.safeParse({ email: email.trim() })
     if (!parsed.success) {

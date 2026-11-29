@@ -1,18 +1,27 @@
 "use client"
 
-import type { ReactNode } from "react"
-import { redirect, usePathname } from "next/navigation"
+import * as React from "react"
+import { usePathname, useRouter } from "next/navigation"
 
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { firstMerchantHref, merchantRouteAllowed } from "@/lib/models/access"
 
-export function MerchantRouteGuard({ children }: { children: ReactNode }) {
+export function MerchantRouteGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const { role } = useHangBong()
   const allowed = merchantRouteAllowed(role, pathname)
+  const next = allowed ? null : firstMerchantHref(role)
+  const shouldRedirect = Boolean(!allowed && next && next !== pathname)
+
+  React.useEffect(() => {
+    if (shouldRedirect && next) {
+      router.replace(next)
+    }
+  }, [next, router, shouldRedirect])
+
   if (!allowed) {
-    const next = firstMerchantHref(role)
-    if (next && next !== pathname) redirect(next)
+    if (shouldRedirect) return null
     return (
       <div className="mx-auto flex max-w-lg flex-col gap-2 p-6">
         <h1 className="text-title-mini-medium text-text-primary">
