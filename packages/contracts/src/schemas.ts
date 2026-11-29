@@ -195,7 +195,15 @@ export const verifyPaymentBodySchema = z.object({
 
 export const slipBodySchema = z.object({
   imageBase64: z.string().min(32).max(8_000_000),
-  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  contentType: z.enum([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+    "image/heic",
+    "image/heif",
+  ]),
 })
 
 export const fulfillBodySchema = z.object({

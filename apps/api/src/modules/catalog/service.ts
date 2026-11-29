@@ -22,6 +22,7 @@ import {
   postProductToChannel,
 } from "../../bot/channel.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
+import { resolveMediaUrlSync } from "../../lib/media.js"
 import { loadStore } from "../stores/service.js"
 
 const db = getDb()
@@ -613,8 +614,10 @@ function toProduct(product: Product, variants: ProductVariant[]) {
     fulfillmentType: product.fulfillmentType,
     active: product.active,
     imageLabel: product.imageLabel,
-    imageUrl: product.imageUrl,
-    galleryUrls: product.galleryUrlsJson ?? [],
+    imageUrl: resolveMediaUrlSync(product.imageUrl),
+    galleryUrls: (product.galleryUrlsJson ?? [])
+      .map((url) => resolveMediaUrlSync(url))
+      .filter((url): url is string => Boolean(url)),
     telegramChannelMessageId: product.telegramChannelMessageId ?? null,
     telegramChannelPostedAt: product.telegramChannelPostedAt
       ? product.telegramChannelPostedAt.toISOString()

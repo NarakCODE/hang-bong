@@ -28,9 +28,15 @@ async function fetchMediaFromBase(
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     })
-    if (!response.ok) return null
+    if (!response.ok) {
+      void response.body?.cancel()
+      return null
+    }
     const contentType = response.headers.get("content-type") ?? ""
-    if (!contentType.toLowerCase().startsWith("image/")) return null
+    if (!contentType.toLowerCase().startsWith("image/")) {
+      void response.body?.cancel()
+      return null
+    }
     return response
   } catch {
     return null
@@ -70,7 +76,7 @@ export async function GET(
     "x-content-type-options": "nosniff",
   }
   const contentLength = upstream.headers.get("content-length")
-  if (contentLength) {
+  if (contentLength && !upstream.headers.has("content-encoding")) {
     headers["content-length"] = contentLength
   }
 

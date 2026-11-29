@@ -344,7 +344,7 @@ function ProductDetailsDrawerInner({
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                     className="hidden"
                     onChange={(event) => void handleFileChange(event)}
                   />

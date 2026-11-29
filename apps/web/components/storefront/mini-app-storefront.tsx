@@ -443,18 +443,22 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
             <p className="text-body-small-regular text-text-secondary tabular-nums">
               Total: {activeOrder.totalLabel}
             </p>
-            {activeOrder.khqrImageUrl ? (
-              <div className="flex justify-center rounded-lg border border-border-gray bg-text-white p-3 text-text-black">
-                <Image
-                  src={activeOrder.khqrImageUrl}
-                  alt="KHQR payment code"
-                  width={220}
-                  height={220}
-                  unoptimized
-                  className="size-52 object-contain"
-                />
-              </div>
-            ) : null}
+            {(() => {
+              const safeKhqrUrl = toSafeMediaUrl(activeOrder.khqrImageUrl)
+              if (!safeKhqrUrl) return null
+              return (
+                <div className="flex justify-center rounded-lg border border-border-gray bg-text-white p-3 text-text-black">
+                  <Image
+                    src={safeKhqrUrl}
+                    alt="KHQR payment code"
+                    width={220}
+                    height={220}
+                    unoptimized
+                    className="size-52 object-contain"
+                  />
+                </div>
+              )
+            })()}
             <div className="flex items-center gap-2">
               <Button
                 type="button"
@@ -522,18 +526,22 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                       }}
                       className="flex cursor-pointer flex-col gap-1.5 text-left"
                     >
-                      {product.imageUrl ? (
-                        <div className="aspect-square w-full overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
-                          <Image
-                            src={product.imageUrl}
-                            alt={product.name}
-                            width={240}
-                            height={240}
-                            unoptimized
-                            className="size-full object-cover"
-                          />
-                        </div>
-                      ) : null}
+                      {(() => {
+                        const safeProductImage = toSafeMediaUrl(product.imageUrl)
+                        if (!safeProductImage) return null
+                        return (
+                          <div className="aspect-square w-full overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
+                            <Image
+                              src={safeProductImage}
+                              alt={product.name}
+                              width={240}
+                              height={240}
+                              unoptimized
+                              className="size-full object-cover"
+                            />
+                          </div>
+                        )
+                      })()}
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-body-small-medium text-text-primary">
                           {product.name}
@@ -661,7 +669,9 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                 [
                   detailProduct.imageUrl,
                   ...(detailProduct.galleryUrls ?? []),
-                ].filter((u): u is string => Boolean(u))
+                ]
+                  .map((u) => toSafeMediaUrl(u))
+                  .filter((u): u is string => Boolean(u))
               ),
             ]
           : []

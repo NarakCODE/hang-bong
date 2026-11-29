@@ -424,7 +424,7 @@ function SettingsPageInner() {
                     <input
                       ref={qrFileInputRef}
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                       className="hidden"
                       onChange={(event) => void handleStaticQrUpload(event)}
                     />
