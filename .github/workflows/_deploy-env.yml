@@ -1,0 +1,231 @@
+name: Deploy Target Environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub Environment name (staging or production)
+        required: true
+        type: string
+      api_image_ref:
+        description: Immutable GHCR image digest ref for hangbong-api
+        required: true
+        type: string
+      worker_image_ref:
+        description: Immutable GHCR image digest ref for hangbong-worker
+        required: true
+        type: string
+      vercel_prod:
+        description: Whether to deploy Vercel with --prod
+        required: true
+        type: boolean
+      run_db_backup:
+        description: Whether to create a pre-migration DB snapshot/branch when Neon API creds are set
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      web_url:
+        description: Deployed Vercel URL
+        value: ${{ jobs.deploy.outputs.web_url }}
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.vercel.outputs.url || vars.WEB_PUBLIC_URL }}
+    permissions:
+      contents: read
+      deployments: write
+    outputs:
+      web_url: ${{ steps.vercel.outputs.url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Create GitHub Deployment
+        id: gh_deploy
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const deployment = await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: context.sha,
+              environment: '${{ inputs.environment }}',
+              auto_merge: false,
+              required_contexts: [],
+              description: `Deploy ${context.sha.slice(0, 12)} to ${{ inputs.environment }}`,
+            });
+            const id = deployment.data.id;
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: id,
+              state: 'in_progress',
+              log_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            });
+            return id;
+
+      - name: Create pre-migration Neon branch snapshot (optional)
+        if: inputs.run_db_backup == true
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_PARENT_BRANCH_ID: ${{ vars.NEON_PARENT_BRANCH_ID }}
+        run: |
+          if [[ -z "${NEON_API_KEY:-}" || -z "${NEON_PROJECT_ID:-}" ]]; then
+            echo "NEON_API_KEY / NEON_PROJECT_ID not set; relying on managed Postgres PITR."
+            exit 0
+          fi
+          BRANCH_NAME="pre-deploy-${GITHUB_SHA::12}-${GITHUB_RUN_ID}"
+          BODY=$(node -e '
+            const payload = {
+              branch: {
+                name: process.env.BRANCH_NAME,
+                ...(process.env.NEON_PARENT_BRANCH_ID ? { parent_id: process.env.NEON_PARENT_BRANCH_ID } : {})
+              }
+            };
+            process.stdout.write(JSON.stringify(payload));
+          ' BRANCH_NAME="$BRANCH_NAME")
+          curl -sfS -X POST "https://console.neon.tech/api/v2/projects/${NEON_PROJECT_ID}/branches" \
+            -H "Authorization: Bearer ${NEON_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "$BODY" > /dev/null
+          echo "Created Neon pre-migration snapshot branch: ${BRANCH_NAME}"
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+
+      - name: Build @hangbong/db and run pre-deploy migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_CA: ${{ secrets.DATABASE_SSL_CA }}
+        run: |
+          pnpm --filter @hangbong/contracts build
+          pnpm --filter @hangbong/db build
+          pnpm --filter @hangbong/db db:migrate:prod
+
+      - name: Deploy API to Northflank
+        id: deploy_api
+        env:
+          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
+          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
+          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_API_SERVICE_ID }}
+          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
+          IMAGE_PATH: ${{ inputs.api_image_ref }}
+        run: node scripts/ci/deploy-northflank.mjs deploy
+
+      - name: Verify API readiness before Worker and Web cutover
+        env:
+          API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
+        run: |
+          for i in $(seq 1 18); do
+            if curl -sfS --max-time 10 "${API_PUBLIC_URL%/}/ready" | grep -q '"ok":true'; then
+              echo "API /ready succeeded"
+              exit 0
+            fi
+            echo "Waiting for API /ready ($i/18)..."
+            sleep 5
+          done
+          echo "API /ready check failed"
+          exit 1
+
+      - name: Deploy Worker to Northflank
+        id: deploy_worker
+        env:
+          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
+          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
+          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}
+          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
+          IMAGE_PATH: ${{ inputs.worker_image_ref }}
+        run: node scripts/ci/deploy-northflank.mjs deploy
+
+      - name: Deploy Web to Vercel (--prebuilt)
+        id: vercel
+        working-directory: apps/web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+        run: |
+          VERCEL_ENV=$([[ "${{ inputs.vercel_prod }}" == "true" ]] && echo "production" || echo "preview")
+          pnpm dlx vercel@latest pull --yes --environment="$VERCEL_ENV" --token="$VERCEL_TOKEN"
+          if [[ "${{ inputs.vercel_prod }}" == "true" ]]; then
+            pnpm dlx vercel@latest build --prod --token="$VERCEL_TOKEN"
+            DEPLOY_URL=$(pnpm dlx vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          else
+            pnpm dlx vercel@latest build --token="$VERCEL_TOKEN"
+            DEPLOY_URL=$(pnpm dlx vercel@latest deploy --prebuilt --token="$VERCEL_TOKEN")
+          fi
+          echo "url=${DEPLOY_URL}" >> "$GITHUB_OUTPUT"
+          echo "Deployed Web: ${DEPLOY_URL}"
+
+      - name: Run post-deploy smoke tests
+        uses: ./.github/actions/smoke-test
+        with:
+          api_public_url: ${{ vars.API_PUBLIC_URL }}
+          web_public_url: ${{ vars.WEB_PUBLIC_URL || steps.vercel.outputs.url }}
+          worker_health_url: ${{ vars.WORKER_HEALTH_URL }}
+          storefront_slug: ${{ vars.SMOKE_STOREFRONT_SLUG }}
+
+      - name: Auto-rollback API & Worker on deploy/smoke failure
+        if: failure() && (steps.deploy_api.outputs.previous_image != '' || steps.deploy_worker.outputs.previous_image != '')
+        env:
+          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
+          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
+          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
+          PREV_API: ${{ steps.deploy_api.outputs.previous_image }}
+          PREV_WORKER: ${{ steps.deploy_worker.outputs.previous_image }}
+          ALLOW_MUTABLE_TAG: "true"
+        run: |
+          if [[ -n "${PREV_API:-}" ]]; then
+            echo "Rolling back API to ${PREV_API}"
+            NORTHFLANK_SERVICE_ID="${{ vars.NORTHFLANK_API_SERVICE_ID }}" IMAGE_PATH="$PREV_API" node scripts/ci/deploy-northflank.mjs deploy || true
+          fi
+          if [[ -n "${PREV_WORKER:-}" ]]; then
+            echo "Rolling back Worker to ${PREV_WORKER}"
+            NORTHFLANK_SERVICE_ID="${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}" IMAGE_PATH="$PREV_WORKER" node scripts/ci/deploy-northflank.mjs deploy || true
+          fi
+
+      - name: Update GitHub Deployment status
+        if: always() && steps.gh_deploy.outputs.result != ''
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const ok = '${{ job.status }}' === 'success';
+            const envUrl = '${{ steps.vercel.outputs.url || vars.WEB_PUBLIC_URL }}';
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              deployment_id: Number('${{ steps.gh_deploy.outputs.result }}'),
+              state: ok ? 'success' : 'failure',
+              environment_url: envUrl || undefined,
+              log_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            });
+
+      - name: Notify Telegram on deployment result
+        if: always()
+        uses: ./.github/actions/notify-telegram
+        with:
+          bot_token: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
+          status: ${{ job.status == 'success' && 'success' || 'failure' }}
+          title: "Deployment ${{ job.status }} (${{ inputs.environment }})"
+          environment: ${{ inputs.environment }}
+          details: |
+            API: ${{ inputs.api_image_ref }}
+            Worker: ${{ inputs.worker_image_ref }}
+            Web: ${{ steps.vercel.outputs.url || vars.WEB_PUBLIC_URL }}
+          url: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

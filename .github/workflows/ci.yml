@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - development
+      - main
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/_ci.yml
+    with:
+      run_all: false
+      allow_destructive_migration: ${{ contains(github.event.pull_request.labels.*.name, 'allow-destructive-migration') }}
+      base_ref: origin/${{ github.base_ref }}
+    secrets: inherit
+
+  secrets-and-deps:
+    name: Security / secrets-and-deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan secrets with Gitleaks
+        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Review newly introduced dependency vulnerabilities
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          fail-on-severity: high
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+          install: "false"
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=high
+
+  notify-release-pr-failure:
+    name: Notify Release PR failure
+    needs: [ci, secrets-and-deps]
+    if: failure() && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: .github/actions
+
+      - name: Notify Telegram
+        uses: ./.github/actions/notify-telegram
+        with:
+          bot_token: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
+          status: failure
+          title: "Release PR validation failed (${{ github.head_ref }} -> main)"
+          environment: ci
+          details: "PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}"
+          url: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

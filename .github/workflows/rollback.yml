@@ -1,0 +1,153 @@
+name: Rollback Environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment to roll back
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      target_sha:
+        description: Target commit SHA (12+ chars) or full @sha256:... image digest
+        required: true
+        type: string
+      vercel_deployment_url:
+        description: Optional prior Vercel deployment URL to promote (uses vercel rollback if omitted on production)
+        required: false
+        type: string
+        default: ""
+      rollback_api:
+        description: Roll back hangbong-api
+        required: false
+        type: boolean
+        default: true
+      rollback_worker:
+        description: Roll back hangbong-worker
+        required: false
+        type: boolean
+        default: true
+      rollback_web:
+        description: Roll back apps/web on Vercel
+        required: false
+        type: boolean
+        default: true
+      reason:
+        description: Reason for rollback (recorded in audit/notifications)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Rollback (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.WEB_PUBLIC_URL }}
+    permissions:
+      contents: read
+      packages: read
+      deployments: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve immutable GHCR image digests
+        id: resolve
+        run: |
+          OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          INPUT_REF="${{ inputs.target_sha }}"
+          if [[ "$INPUT_REF" == sha256:* ]]; then
+            echo "api_image_ref=ghcr.io/${OWNER_LC}/hang-bong-api@${INPUT_REF}" >> "$GITHUB_OUTPUT"
+            echo "worker_image_ref=ghcr.io/${OWNER_LC}/hang-bong-worker@${INPUT_REF}" >> "$GITHUB_OUTPUT"
+          else
+            CLEAN_SHA="${INPUT_REF#sha-}"
+            SHORT_SHA="${CLEAN_SHA::12}"
+            API_DIGEST=$(docker buildx imagetools inspect "ghcr.io/${OWNER_LC}/hang-bong-api:sha-${SHORT_SHA}" --format '{{.Manifest.Digest}}')
+            WORKER_DIGEST=$(docker buildx imagetools inspect "ghcr.io/${OWNER_LC}/hang-bong-worker:sha-${SHORT_SHA}" --format '{{.Manifest.Digest}}')
+            echo "api_image_ref=ghcr.io/${OWNER_LC}/hang-bong-api@${API_DIGEST}" >> "$GITHUB_OUTPUT"
+            echo "worker_image_ref=ghcr.io/${OWNER_LC}/hang-bong-worker@${WORKER_DIGEST}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Roll back API on Northflank
+        if: inputs.rollback_api == true
+        env:
+          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
+          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
+          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_API_SERVICE_ID }}
+          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
+          IMAGE_PATH: ${{ steps.resolve.outputs.api_image_ref }}
+        run: node scripts/ci/deploy-northflank.mjs deploy
+
+      - name: Roll back Worker on Northflank
+        if: inputs.rollback_worker == true
+        env:
+          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
+          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
+          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}
+          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
+          IMAGE_PATH: ${{ steps.resolve.outputs.worker_image_ref }}
+        run: node scripts/ci/deploy-northflank.mjs deploy
+
+      - name: Setup Node.js and pnpm (for Vercel CLI)
+        if: inputs.rollback_web == true
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+          install: "false"
+
+      - name: Roll back Web on Vercel
+        if: inputs.rollback_web == true
+        working-directory: apps/web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          TARGET_URL: ${{ inputs.vercel_deployment_url }}
+        run: |
+          if [[ -n "${TARGET_URL:-}" ]]; then
+            pnpm dlx vercel@latest promote "$TARGET_URL" --yes --token="$VERCEL_TOKEN"
+          elif [[ "${{ inputs.environment }}" == "production" ]]; then
+            pnpm dlx vercel@latest rollback --yes --token="$VERCEL_TOKEN"
+          else
+            echo "Staging web rollback requires vercel_deployment_url; skipped Vercel step."
+          fi
+
+      - name: Run post-rollback smoke checks
+        uses: ./.github/actions/smoke-test
+        with:
+          api_public_url: ${{ vars.API_PUBLIC_URL }}
+          web_public_url: ${{ vars.WEB_PUBLIC_URL }}
+          worker_health_url: ${{ vars.WORKER_HEALTH_URL }}
+          storefront_slug: ${{ vars.SMOKE_STOREFRONT_SLUG }}
+
+      - name: Notify Telegram on rollback
+        if: always()
+        uses: ./.github/actions/notify-telegram
+        with:
+          bot_token: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
+          status: ${{ job.status == 'success' && 'rollback' || 'failure' }}
+          title: "Rollback ${{ job.status }} (${{ inputs.environment }})"
+          environment: ${{ inputs.environment }}
+          details: |
+            Target: ${{ inputs.target_sha }}
+            Reason: ${{ inputs.reason }}
+          url: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

@@ -1,0 +1,95 @@
+name: Notify Telegram
+description: Sends an optional CI/CD status message to Telegram; no-ops cleanly if secrets are unset.
+
+inputs:
+  bot_token:
+    description: Telegram bot token
+    required: false
+    default: ""
+  chat_id:
+    description: Telegram chat ID
+    required: false
+    default: ""
+  status:
+    description: Status label (success, failure, rollback, started)
+    required: true
+  title:
+    description: Short notification headline
+    required: true
+  environment:
+    description: Target environment (ci, staging, production)
+    required: false
+    default: ""
+  details:
+    description: Additional detail lines
+    required: false
+    default: ""
+  url:
+    description: Related workflow run or deployment URL
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Send Telegram alert
+      shell: bash
+      env:
+        TG_TOKEN: ${{ inputs.bot_token }}
+        TG_CHAT_ID: ${{ inputs.chat_id }}
+        TG_STATUS: ${{ inputs.status }}
+        TG_TITLE: ${{ inputs.title }}
+        TG_ENV: ${{ inputs.environment }}
+        TG_DETAILS: ${{ inputs.details }}
+        TG_URL: ${{ inputs.url }}
+      run: |
+        if [[ -z "${TG_TOKEN:-}" || -z "${TG_CHAT_ID:-}" ]]; then
+          echo "Telegram notification skipped (TELEGRAM_NOTIFY_BOT_TOKEN / TELEGRAM_NOTIFY_CHAT_ID not configured)."
+          exit 0
+        fi
+
+        node -e '
+          const escapeHtml = (s) =>
+            String(s ?? "")
+              .replace(/&/g, "&amp;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;");
+
+          const badge = {
+            success: "[OK]",
+            failure: "[FAIL]",
+            rollback: "[ROLLBACK]",
+            started: "[DEPLOY]",
+          }[process.env.TG_STATUS] ?? "[INFO]";
+
+          const lines = [
+            `<b>${escapeHtml(badge)} ${escapeHtml(process.env.TG_TITLE)}</b>`,
+            process.env.TG_ENV ? `Environment: <code>${escapeHtml(process.env.TG_ENV)}</code>` : "",
+            `Repo: <code>${escapeHtml(process.env.GITHUB_REPOSITORY)}</code>`,
+            `Ref: <code>${escapeHtml(process.env.GITHUB_REF_NAME)}</code> (${escapeHtml((process.env.GITHUB_SHA || "").slice(0, 12))})`,
+            `Actor: <code>${escapeHtml(process.env.GITHUB_ACTOR)}</code>`,
+            process.env.TG_DETAILS ? escapeHtml(process.env.TG_DETAILS) : "",
+            process.env.TG_URL ? `<a href="${escapeHtml(process.env.TG_URL)}">Open link</a>` : "",
+          ].filter(Boolean);
+
+          const token = process.env.TG_TOKEN;
+          const chatId = process.env.TG_CHAT_ID;
+          fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text: lines.join("\n"),
+              parse_mode: "HTML",
+              disable_web_page_preview: true,
+            }),
+          })
+            .then(async (res) => {
+              if (!res.ok) {
+                console.warn(`Telegram alert returned HTTP ${res.status}`);
+              }
+            })
+            .catch((err) => {
+              console.warn(`Telegram alert failed: ${err.message}`);
+            });
+        '

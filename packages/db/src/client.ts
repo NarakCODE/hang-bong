@@ -91,6 +91,10 @@ export function getDb() {
   return database
 }
 
+export async function pingDb(): Promise<void> {
+  await getPool().query("SELECT 1")
+}
+
 export async function closeDb(): Promise<void> {
   await pool?.end()
   pool = undefined

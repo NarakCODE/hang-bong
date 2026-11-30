@@ -1,0 +1,316 @@
+name: Reusable CI Pipeline
+
+on:
+  workflow_call:
+    inputs:
+      run_all:
+        description: Bypass path filtering and run every validation job
+        required: false
+        type: boolean
+        default: false
+      allow_destructive_migration:
+        description: Allow destructive DDL in changed SQL migrations
+        required: false
+        type: boolean
+        default: false
+      base_ref:
+        description: Base git ref for changed-file migration linting
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  detect-changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      any_code: ${{ inputs.run_all || steps.filter.outputs.any_code == 'true' }}
+      web: ${{ inputs.run_all || steps.filter.outputs.web == 'true' || steps.filter.outputs.root == 'true' || steps.filter.outputs.contracts == 'true' }}
+      api_or_db: ${{ inputs.run_all || steps.filter.outputs.api == 'true' || steps.filter.outputs.worker == 'true' || steps.filter.outputs.db == 'true' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.root == 'true' }}
+      docker: ${{ inputs.run_all || steps.filter.outputs.docker == 'true' || steps.filter.outputs.api == 'true' || steps.filter.outputs.worker == 'true' || steps.filter.outputs.db == 'true' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.root == 'true' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@15192bc058cc28a13dbf6cde61f19e18988b7af6 # v3
+        with:
+          filters: |
+            any_code:
+              - 'apps/**'
+              - 'packages/**'
+              - 'scripts/**'
+              - 'Dockerfile.*'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+              - 'tsconfig*.json'
+              - '.github/workflows/**'
+            web:
+              - 'apps/web/**'
+              - 'packages/ui/**'
+              - 'packages/eslint-config/**'
+              - 'scripts/design-lint.mjs'
+            api:
+              - 'apps/api/**'
+            worker:
+              - 'apps/worker/**'
+            db:
+              - 'packages/db/**'
+            contracts:
+              - 'packages/contracts/**'
+            docker:
+              - 'Dockerfile.api'
+              - 'Dockerfile.worker'
+              - '.dockerignore'
+              - 'scripts/api-entrypoint.sh'
+            root:
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+              - 'tsconfig*.json'
+
+  lint-and-typecheck:
+    name: Lint & Typecheck
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.any_code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+
+      - name: Run ESLint & Design Lint
+        run: |
+          pnpm lint
+          pnpm lint:design
+
+      - name: Run TypeScript typecheck across workspaces
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+        run: pnpm typecheck
+
+  test-web:
+    name: Web Unit Tests
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+
+      - name: Build workspace dependencies & run web tests
+        run: |
+          pnpm --filter @hangbong/contracts build
+          pnpm --filter web test
+
+  test-api-and-db:
+    name: DB Migrations & API Integration Tests
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.api_or_db == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hangbong
+          POSTGRES_PASSWORD: hangbong
+          POSTGRES_DB: hangbong
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hangbong -d hangbong"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://hangbong:hangbong@127.0.0.1:5432/hangbong
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-test-jwt-secret-not-for-production-0123456789abcdef
+      MASTER_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      ALLOW_DESTRUCTIVE_MIGRATION: ${{ inputs.allow_destructive_migration }}
+      BASE_REF: ${{ inputs.base_ref }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+
+      - name: Validate Drizzle migration journal & DDL safety
+        run: node scripts/ci/check-migrations.mjs
+
+      - name: Build @hangbong/contracts and @hangbong/db
+        run: |
+          pnpm --filter @hangbong/contracts build
+          pnpm --filter @hangbong/db build
+
+      - name: Apply migrations (clean run + idempotency re-run)
+        run: |
+          pnpm --filter @hangbong/db db:migrate:prod
+          pnpm --filter @hangbong/db db:migrate:prod
+
+      - name: Check Drizzle schema drift & audit trigger
+        run: |
+          pnpm --filter @hangbong/db exec drizzle-kit check
+          node --input-type=module -e '
+            import { closeDb, getPool } from "./packages/db/dist/client.js";
+            const res = await getPool().query(`
+              SELECT t.tgname, t.tgenabled
+              FROM pg_trigger t
+              JOIN pg_class c ON c.oid = t.tgrelid
+              WHERE c.relname = '\''platform_audit_logs'\''
+                AND t.tgname = '\''platform_audit_logs_no_mutation'\''
+                AND NOT t.tgisinternal
+            `);
+            if (res.rows.length !== 1 || res.rows[0].tgenabled !== "O") {
+              throw new Error("Missing or disabled immutable audit trigger on platform_audit_logs");
+            }
+            await closeDb();
+            console.log("Audit trigger verified:", res.rows[0]);
+          '
+
+      - name: Run API integration tests
+        run: pnpm --filter @hangbong/api test
+
+  build-apps:
+    name: Production Build (Web, API, Worker)
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.any_code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js and pnpm
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+
+      - name: Build all packages and apps with Turbo
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+          API_PUBLIC_URL: http://localhost:4000
+        run: pnpm build
+
+  docker-verify:
+    name: Docker Build & Trivy Scan (${{ matrix.service }})
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api
+            dockerfile: ./Dockerfile.api
+          - service: worker
+            dockerfile: ./Dockerfile.worker
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build container image (dry-run verify)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          load: true
+          tags: hangbong-${{ matrix.service }}:ci-verify
+          cache-from: type=gha,scope=ci-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=ci-${{ matrix.service }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@6c175e9c4083a92bbca2f9724c8a5e33bc2d97a5 # 0.30.0
+        with:
+          image-ref: hangbong-${{ matrix.service }}:ci-verify
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  gate:
+    name: CI / gate
+    needs: [detect-changes, lint-and-typecheck, test-web, test-api-and-db, build-apps, docker-verify]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Verify all required or non-skipped jobs succeeded
+        run: |
+          RESULTS=(
+            "detect-changes:${{ needs.detect-changes.result }}"
+            "lint-and-typecheck:${{ needs.lint-and-typecheck.result }}"
+            "test-web:${{ needs.test-web.result }}"
+            "test-api-and-db:${{ needs.test-api-and-db.result }}"
+            "build-apps:${{ needs.build-apps.result }}"
+            "docker-verify:${{ needs.docker-verify.result }}"
+          )
+          FAILED=0
+          for entry in "${RESULTS[@]}"; do
+            name="${entry%%:*}"
+            res="${entry#*:}"
+            echo "$name -> $res"
+            if [[ "$res" != "success" && "$res" != "skipped" ]]; then
+              FAILED=1
+            fi
+          done
+          exit "$FAILED"
