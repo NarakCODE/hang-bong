@@ -1,10 +1,8 @@
 import { cache } from "react"
 import type { Metadata } from "next"
-import Script from "next/script"
-import { StoreIcon } from "lucide-react"
 
-import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { MiniAppStorefront } from "@/components/storefront/mini-app-storefront"
+import { StorefrontUnavailable } from "@/components/storefront/storefront-unavailable"
 import { loadPublicStorefront } from "@/lib/api/storefront"
 
 const getCachedStorefront = cache((slug: string) => loadPublicStorefront(slug))
@@ -36,25 +34,8 @@ export default async function StorefrontPage({
   const loaded = await getCachedStorefront(slug)
 
   if (!loaded.ok) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-bg-base p-6">
-        <EmptyState
-          size="page"
-          icon={<StoreIcon aria-hidden="true" />}
-          title="Storefront unavailable"
-          description={loaded.message}
-        />
-      </main>
-    )
+    return <StorefrontUnavailable message={loaded.message} />
   }
 
-  return (
-    <>
-      <Script
-        src="https://telegram.org/js/telegram-web-app.js"
-        strategy="afterInteractive"
-      />
-      <MiniAppStorefront data={loaded.data} />
-    </>
-  )
+  return <MiniAppStorefront data={loaded.data} />
 }

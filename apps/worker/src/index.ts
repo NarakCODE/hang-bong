@@ -4,8 +4,17 @@ import type { Worker } from "bullmq"
 import { closeDb, pingDb } from "@hangbong/db"
 
 import { env } from "./env.js"
+import {
+  scheduleDailyOpsSummary,
+  startDailyOpsWorker,
+} from "./daily-ops-summary.js"
 import { scheduleKhqrPoller, startKhqrWorker } from "./khqr-poller.js"
-import { khqrQueue, reservationQueue, telegramOutboundQueue } from "./queues.js"
+import {
+  dailyOpsQueue,
+  khqrQueue,
+  reservationQueue,
+  telegramOutboundQueue,
+} from "./queues.js"
 import { queueConnection, redis } from "./redis.js"
 import {
   scheduleOperationalPrune,
@@ -33,9 +42,11 @@ function attachWorkerErrorLog(worker: Worker, scope: string): void {
 const telegramWorker = startTelegramOutboundWorker()
 const reservationWorker = startReservationWorker()
 const khqrWorker = env.BAKONG_API_TOKEN ? startKhqrWorker() : null
+const dailyOpsWorker = startDailyOpsWorker()
 
 attachWorkerErrorLog(telegramWorker, "telegram-outbound")
 attachWorkerErrorLog(reservationWorker, "reservation-expiry")
+attachWorkerErrorLog(dailyOpsWorker, "daily-ops-summary")
 if (khqrWorker) {
   attachWorkerErrorLog(khqrWorker, "khqr-poller")
   khqrWorker.on("failed", (job, error) => {
@@ -63,10 +74,21 @@ reservationWorker.on("failed", (job, error) => {
     })
   )
 })
+dailyOpsWorker.on("failed", (job, error) => {
+  console.error(
+    JSON.stringify({
+      scope: "daily-ops-summary",
+      jobId: job?.id ?? null,
+      name: error.name,
+      message: error.message,
+    })
+  )
+})
 
 await scheduleReservationSweep()
 await scheduleOperationalPrune()
 await scheduleKhqrPoller()
+await scheduleDailyOpsSummary()
 
 let shuttingDown = false
 
@@ -142,6 +164,9 @@ console.log(
     event: "listening",
     port: env.WORKER_HEALTH_PORT,
     khqrPolling: Boolean(env.BAKONG_API_TOKEN),
+    dailyOpsAlerts: Boolean(
+      env.TELEGRAM_NOTIFY_BOT_TOKEN && env.TELEGRAM_NOTIFY_CHAT_ID
+    ),
   })
 )
 
@@ -161,9 +186,11 @@ async function shutdown(signal: string): Promise<void> {
     await telegramWorker.close()
     await reservationWorker.close()
     if (khqrWorker) await khqrWorker.close()
+    await dailyOpsWorker.close()
     await telegramOutboundQueue.close()
     await reservationQueue.close()
     await khqrQueue.close()
+    await dailyOpsQueue.close()
     await new Promise<void>((resolve, reject) => {
       health.close((error) => (error ? reject(error) : resolve()))
     })
