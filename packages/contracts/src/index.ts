@@ -42,6 +42,7 @@ export {
 } from "./pagination.js"
 export {
   QUEUE_NAMES,
+  dailyOpsSummaryJobSchema,
   khqrPollJobSchema,
   reservationSweepJobSchema,
   telegramOutboundJobSchema,
