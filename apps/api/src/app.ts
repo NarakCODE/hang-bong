@@ -50,7 +50,8 @@ export async function buildApp(options?: {
       }
       return randomUUID()
     },
-    trustProxy: env.NODE_ENV === "production",
+    // Northflank ingress is the single trusted hop; it appends the real client IP to X-Forwarded-For
+    trustProxy: env.NODE_ENV === "production" ? 1 : false,
   }).withTypeProvider<ZodTypeProvider>()
 
   app.setValidatorCompiler(validatorCompiler)
