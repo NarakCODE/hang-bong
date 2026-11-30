@@ -56,21 +56,31 @@ runs:
               .replace(/>/g, "&gt;");
 
           const badge = {
-            success: "[OK]",
-            failure: "[FAIL]",
-            rollback: "[ROLLBACK]",
-            started: "[DEPLOY]",
-          }[process.env.TG_STATUS] ?? "[INFO]";
+            success: "✅ PASSED",
+            failure: "❌ FAILED",
+            rollback: "⏪ ROLLED BACK",
+            started: "🚀 DEPLOYING",
+          }[process.env.TG_STATUS] ?? "ℹ️ UPDATE";
+
+          const shaShort = (process.env.GITHUB_SHA || "").slice(0, 7);
+          const envLabel = process.env.TG_ENV ? ` • ${process.env.TG_ENV.toUpperCase()}` : "";
+          const details = (process.env.TG_DETAILS || "")
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean)
+            .map((line) => `• ${escapeHtml(line)}`)
+            .join("\n");
 
           const lines = [
-            `<b>${escapeHtml(badge)} ${escapeHtml(process.env.TG_TITLE)}</b>`,
-            process.env.TG_ENV ? `Environment: <code>${escapeHtml(process.env.TG_ENV)}</code>` : "",
-            `Repo: <code>${escapeHtml(process.env.GITHUB_REPOSITORY)}</code>`,
-            `Ref: <code>${escapeHtml(process.env.GITHUB_REF_NAME)}</code> (${escapeHtml((process.env.GITHUB_SHA || "").slice(0, 12))})`,
-            `Actor: <code>${escapeHtml(process.env.GITHUB_ACTOR)}</code>`,
-            process.env.TG_DETAILS ? escapeHtml(process.env.TG_DETAILS) : "",
-            process.env.TG_URL ? `<a href="${escapeHtml(process.env.TG_URL)}">Open link</a>` : "",
-          ].filter(Boolean);
+            `<b>${escapeHtml(badge)}${escapeHtml(envLabel)}</b>`,
+            `<b>${escapeHtml(process.env.TG_TITLE)}</b>`,
+            "",
+            `<b>Repo:</b> <code>${escapeHtml(process.env.GITHUB_REPOSITORY)}</code>`,
+            `<b>Branch:</b> <code>${escapeHtml(process.env.GITHUB_REF_NAME)}</code> (<code>${escapeHtml(shaShort)}</code>)`,
+            `<b>Actor:</b> <code>${escapeHtml(process.env.GITHUB_ACTOR)}</code>`,
+            details ? `\n${details}` : "",
+            process.env.TG_URL ? `\n<a href="${escapeHtml(process.env.TG_URL)}">View GitHub Actions run →</a>` : "",
+          ].filter((v) => v !== "");
 
           const token = process.env.TG_TOKEN;
           const chatId = process.env.TG_CHAT_ID;
