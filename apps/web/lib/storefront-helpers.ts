@@ -1,0 +1,204 @@
+import type { ProductRecord } from "@/lib/api/schemas"
+
+export type TelegramPlatform = "ios" | "base"
+export type TelegramColorScheme = "light" | "dark"
+export type OrderStatusTone = "green" | "amber" | "red"
+
+export interface StorefrontVariantInfo {
+  productId: string
+  productName: string
+  variantTitle: string
+  priceMinor: number
+  availableQty: number
+  imageUrl: string | null
+}
+
+export interface CartSummaryItem extends StorefrontVariantInfo {
+  variantId: string
+  qty: number
+  lineTotalMinor: number
+}
+
+export interface CartSummary {
+  count: number
+  subtotalMinor: number
+  deliveryFeeMinor: number
+  totalMinor: number
+  items: CartSummaryItem[]
+}
+
+export function resolveTelegramPlatform(
+  rawPlatform?: string | null
+): TelegramPlatform {
+  if (rawPlatform === "ios" || rawPlatform === "macos") {
+    return "ios"
+  }
+  return "base"
+}
+
+export function buildVariantLookup(
+  products: readonly ProductRecord[]
+): Map<string, StorefrontVariantInfo> {
+  const map = new Map<string, StorefrontVariantInfo>()
+  for (const product of products) {
+    for (const variant of product.variants) {
+      map.set(variant.id, {
+        productId: product.id,
+        productName: product.name,
+        variantTitle: variant.title,
+        priceMinor: variant.priceMinor,
+        availableQty: variant.availableQty,
+        imageUrl: product.imageUrl,
+      })
+    }
+  }
+  return map
+}
+
+export function filterStorefrontProducts(
+  products: readonly ProductRecord[],
+  opts: {
+    activeCategory: string
+    search: string
+    outOfStockBehavior: "show_badge" | "hide"
+  }
+): ProductRecord[] {
+  const query = opts.search.trim().toLowerCase()
+  return products.filter((product) => {
+    if (
+      opts.activeCategory !== "all" &&
+      product.categoryId !== opts.activeCategory
+    ) {
+      return false
+    }
+    const totalAvailable = product.variants.reduce(
+      (sum, variant) => sum + Math.max(0, variant.availableQty),
+      0
+    )
+    if (opts.outOfStockBehavior === "hide" && totalAvailable === 0) {
+      return false
+    }
+    if (!query) return true
+    return (
+      product.name.toLowerCase().includes(query) ||
+      product.nameKm.toLowerCase().includes(query) ||
+      product.description.toLowerCase().includes(query)
+    )
+  })
+}
+
+export function computeNextCartState(
+  prev: Record<string, number>,
+  variantId: string,
+  delta: number,
+  maxQty: number
+): Record<string, number> {
+  const current = prev[variantId] ?? 0
+  const safeMax = Math.max(0, maxQty)
+  const next = Math.max(0, Math.min(safeMax, current + delta))
+  if (next === 0) {
+    if (!(variantId in prev)) return prev
+    const copy = { ...prev }
+    delete copy[variantId]
+    return copy
+  }
+  return { ...prev, [variantId]: next }
+}
+
+export function computeCartSummary(
+  cart: Record<string, number>,
+  variantLookup: ReadonlyMap<string, StorefrontVariantInfo>,
+  deliveryFeeMinor: number
+): CartSummary {
+  let count = 0
+  let subtotalMinor = 0
+  const items: CartSummaryItem[] = []
+
+  for (const [variantId, qty] of Object.entries(cart)) {
+    if (qty <= 0) continue
+    const info = variantLookup.get(variantId)
+    if (!info) continue
+    const lineTotalMinor = info.priceMinor * qty
+    count += qty
+    subtotalMinor += lineTotalMinor
+    items.push({
+      ...info,
+      variantId,
+      qty,
+      lineTotalMinor,
+    })
+  }
+
+  const appliedDeliveryFee = count > 0 ? Math.max(0, deliveryFeeMinor) : 0
+  return {
+    count,
+    subtotalMinor,
+    deliveryFeeMinor: appliedDeliveryFee,
+    totalMinor: subtotalMinor + appliedDeliveryFee,
+    items,
+  }
+}
+
+export function getProductCartQty(
+  product: Pick<ProductRecord, "variants">,
+  cart: Record<string, number>
+): number {
+  let total = 0
+  for (const variant of product.variants) {
+    const qty = cart[variant.id] ?? 0
+    if (qty > 0) total += qty
+  }
+  return total
+}
+
+export function getProductPriceSummary(
+  product: Pick<ProductRecord, "variants">
+): {
+  minPriceMinor: number
+  hasMultiplePrices: boolean
+  totalAvailable: number
+} {
+  if (product.variants.length === 0) {
+    return { minPriceMinor: 0, hasMultiplePrices: false, totalAvailable: 0 }
+  }
+  let minPriceMinor = Infinity
+  let maxPriceMinor = -Infinity
+  let totalAvailable = 0
+
+  for (const variant of product.variants) {
+    if (variant.priceMinor < minPriceMinor) minPriceMinor = variant.priceMinor
+    if (variant.priceMinor > maxPriceMinor) maxPriceMinor = variant.priceMinor
+    totalAvailable += Math.max(0, variant.availableQty)
+  }
+
+  return {
+    minPriceMinor: Number.isFinite(minPriceMinor) ? minPriceMinor : 0,
+    hasMultiplePrices: minPriceMinor !== maxPriceMinor,
+    totalAvailable,
+  }
+}
+
+export function formatOrderStatusLabel(status: string): string {
+  const cleaned = status.replace(/_/g, " ").trim().toLowerCase()
+  if (!cleaned) return ""
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+}
+
+export function getOrderStatusTone(status: string): OrderStatusTone {
+  if (
+    status === "paid" ||
+    status === "completed" ||
+    status === "preparing" ||
+    status === "shipped"
+  ) {
+    return "green"
+  }
+  if (
+    status === "rejected" ||
+    status === "cancelled" ||
+    status === "expired"
+  ) {
+    return "red"
+  }
+  return "amber"
+}
