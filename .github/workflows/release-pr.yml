@@ -78,7 +78,7 @@ jobs:
               '## Release Summary (`development` -> `main`)',
               '',
               `- Commits ahead of \`main\`: **${aheadCount}**`,
-              `- Staging deploy: Verified before opening/updating this PR`,
+              `- Staging pipeline: Verified before opening/updating this PR`,
               '',
               '### Database Migrations Included',
               migrationSection,

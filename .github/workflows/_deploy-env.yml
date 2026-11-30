@@ -28,6 +28,9 @@ on:
       web_url:
         description: Deployed Vercel URL
         value: ${{ jobs.deploy.outputs.web_url }}
+      deployed:
+        description: Whether automated CD steps executed (true) or were skipped (false)
+        value: ${{ jobs.deploy.outputs.deployed }}
 
 permissions: {}
 
@@ -44,12 +47,65 @@ jobs:
       deployments: write
     outputs:
       web_url: ${{ steps.vercel.outputs.url }}
+      deployed: ${{ steps.preflight.outputs.should_deploy }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Check CD deployment readiness
+        id: preflight
+        env:
+          CD_DEPLOY_ENABLED: ${{ vars.CD_DEPLOY_ENABLED }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
+          NORTHFLANK_API_SERVICE_ID: ${{ vars.NORTHFLANK_API_SERVICE_ID }}
+          NORTHFLANK_WORKER_SERVICE_ID: ${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}
+        run: |
+          if [[ "${CD_DEPLOY_ENABLED:-false}" != "true" ]]; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "CD deploy skipped: vars.CD_DEPLOY_ENABLED is not 'true' for '${{ inputs.environment }}'."
+            {
+              echo "### Automated CD skipped for \`${{ inputs.environment }}\`"
+              echo ""
+              echo "- CI checks and immutable GHCR image builds succeeded (\`${{ inputs.api_image_ref }}\`, \`${{ inputs.worker_image_ref }}\`)."
+              echo "- Pre-deploy DB migrations, Northflank rollout, and Vercel \`--prebuilt\` deploy were skipped because \`vars.CD_DEPLOY_ENABLED\` is not set to \`true\` on environment \`${{ inputs.environment }}\`."
+              echo "- Configure required secrets (\`DATABASE_URL\`, \`NORTHFLANK_API_TOKEN\`, \`VERCEL_TOKEN\`) and variables (\`API_PUBLIC_URL\`, \`VERCEL_ORG_ID\`, \`VERCEL_PROJECT_ID\`, \`NORTHFLANK_PROJECT_ID\`, \`NORTHFLANK_API_SERVICE_ID\`, \`NORTHFLANK_WORKER_SERVICE_ID\`), then set variable \`CD_DEPLOY_ENABLED=true\` to enable automated deployment."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          MISSING=()
+          for key in \
+            DATABASE_URL \
+            NORTHFLANK_API_TOKEN \
+            VERCEL_TOKEN \
+            API_PUBLIC_URL \
+            VERCEL_ORG_ID \
+            VERCEL_PROJECT_ID \
+            NORTHFLANK_PROJECT_ID \
+            NORTHFLANK_API_SERVICE_ID \
+            NORTHFLANK_WORKER_SERVICE_ID
+          do
+            if [[ -z "${!key:-}" ]]; then
+              MISSING+=("$key")
+            fi
+          done
+
+          if (( ${#MISSING[@]} > 0 )); then
+            echo "::error::CD_DEPLOY_ENABLED=true on '${{ inputs.environment }}', but required secrets/variables are missing: ${MISSING[*]}"
+            exit 1
+          fi
+
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Deployment
         id: gh_deploy
+        if: steps.preflight.outputs.should_deploy == 'true'
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
@@ -73,7 +129,7 @@ jobs:
             return id;
 
       - name: Create pre-migration Neon branch snapshot (optional)
-        if: inputs.run_db_backup == true
+        if: steps.preflight.outputs.should_deploy == 'true' && inputs.run_db_backup == true
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
@@ -100,12 +156,14 @@ jobs:
           echo "Created Neon pre-migration snapshot branch: ${BRANCH_NAME}"
 
       - name: Setup Node.js and pnpm
+        if: steps.preflight.outputs.should_deploy == 'true'
         uses: ./.github/actions/setup-pnpm-node
         with:
           node-version: ${{ vars.NODE_VERSION || '24' }}
           pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
 
       - name: Build @hangbong/db and run pre-deploy migrations
+        if: steps.preflight.outputs.should_deploy == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_SSL_CA: ${{ secrets.DATABASE_SSL_CA }}
@@ -116,6 +174,7 @@ jobs:
 
       - name: Deploy API to Northflank
         id: deploy_api
+        if: steps.preflight.outputs.should_deploy == 'true'
         env:
           NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
@@ -125,6 +184,7 @@ jobs:
         run: node scripts/ci/deploy-northflank.mjs deploy
 
       - name: Verify API readiness before Worker and Web cutover
+        if: steps.preflight.outputs.should_deploy == 'true'
         env:
           API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
         run: |
@@ -141,6 +201,7 @@ jobs:
 
       - name: Deploy Worker to Northflank
         id: deploy_worker
+        if: steps.preflight.outputs.should_deploy == 'true'
         env:
           NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
@@ -151,7 +212,7 @@ jobs:
 
       - name: Deploy Web to Vercel (--prebuilt)
         id: vercel
-        working-directory: apps/web
+        if: steps.preflight.outputs.should_deploy == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -161,18 +222,19 @@ jobs:
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: |
           VERCEL_ENV=$([[ "${{ inputs.vercel_prod }}" == "true" ]] && echo "production" || echo "preview")
-          pnpm dlx vercel@latest pull --yes --environment="$VERCEL_ENV" --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@latest pull --yes --environment="$VERCEL_ENV"
           if [[ "${{ inputs.vercel_prod }}" == "true" ]]; then
-            pnpm dlx vercel@latest build --prod --token="$VERCEL_TOKEN"
-            DEPLOY_URL=$(pnpm dlx vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+            pnpm dlx vercel@latest build --prod --yes
+            DEPLOY_URL=$(pnpm dlx vercel@latest deploy --prebuilt --prod --yes)
           else
-            pnpm dlx vercel@latest build --token="$VERCEL_TOKEN"
-            DEPLOY_URL=$(pnpm dlx vercel@latest deploy --prebuilt --token="$VERCEL_TOKEN")
+            pnpm dlx vercel@latest build --yes
+            DEPLOY_URL=$(pnpm dlx vercel@latest deploy --prebuilt --yes)
           fi
           echo "url=${DEPLOY_URL}" >> "$GITHUB_OUTPUT"
           echo "Deployed Web: ${DEPLOY_URL}"
 
       - name: Run post-deploy smoke tests
+        if: steps.preflight.outputs.should_deploy == 'true'
         uses: ./.github/actions/smoke-test
         with:
           api_public_url: ${{ vars.API_PUBLIC_URL }}
@@ -181,7 +243,7 @@ jobs:
           storefront_slug: ${{ vars.SMOKE_STOREFRONT_SLUG }}
 
       - name: Auto-rollback API & Worker on deploy/smoke failure
-        if: failure() && (steps.deploy_api.outputs.previous_image != '' || steps.deploy_worker.outputs.previous_image != '')
+        if: failure() && steps.preflight.outputs.should_deploy == 'true' && (steps.deploy_api.outputs.previous_image != '' || steps.deploy_worker.outputs.previous_image != '')
         env:
           NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
@@ -200,7 +262,7 @@ jobs:
           fi
 
       - name: Update GitHub Deployment status
-        if: always() && steps.gh_deploy.outputs.result != ''
+        if: always() && steps.preflight.outputs.should_deploy == 'true' && steps.gh_deploy.outputs.result != ''
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
@@ -221,11 +283,11 @@ jobs:
         with:
           bot_token: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
           chat_id: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
-          status: ${{ job.status == 'success' && 'success' || 'failure' }}
-          title: "Deployment ${{ job.status }} (${{ inputs.environment }})"
+          status: ${{ steps.preflight.outputs.should_deploy != 'true' && 'info' || job.status == 'success' && 'success' || 'failure' }}
+          title: ${{ steps.preflight.outputs.should_deploy != 'true' && format('Images built; CD skipped ({0})', inputs.environment) || format('Deployment {0} ({1})', job.status, inputs.environment) }}
           environment: ${{ inputs.environment }}
           details: |
             API: ${{ inputs.api_image_ref }}
             Worker: ${{ inputs.worker_image_ref }}
-            Web: ${{ steps.vercel.outputs.url || vars.WEB_PUBLIC_URL }}
+            Web: ${{ steps.vercel.outputs.url || vars.WEB_PUBLIC_URL || 'not deployed by workflow' }}
           url: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
