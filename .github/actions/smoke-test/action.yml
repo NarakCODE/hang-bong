@@ -1,0 +1,40 @@
+name: Post-Deploy Smoke Check
+description: Runs health, readiness, login, and storefront checks against a deployed environment.
+
+inputs:
+  api_public_url:
+    description: Public base URL of hangbong-api
+    required: true
+  web_public_url:
+    description: Public base URL of hangbong web
+    required: true
+  worker_health_url:
+    description: Optional health URL of hangbong-worker
+    required: false
+    default: ""
+  storefront_slug:
+    description: Optional storefront slug to probe (/s/<slug>)
+    required: false
+    default: ""
+  retries:
+    description: Maximum polling attempts
+    required: false
+    default: "18"
+  delay_ms:
+    description: Delay between attempts in ms
+    required: false
+    default: "5000"
+
+runs:
+  using: composite
+  steps:
+    - name: Run smoke checks
+      shell: bash
+      env:
+        API_PUBLIC_URL: ${{ inputs.api_public_url }}
+        WEB_PUBLIC_URL: ${{ inputs.web_public_url }}
+        WORKER_HEALTH_URL: ${{ inputs.worker_health_url }}
+        SMOKE_STOREFRONT_SLUG: ${{ inputs.storefront_slug }}
+        SMOKE_RETRIES: ${{ inputs.retries }}
+        SMOKE_DELAY_MS: ${{ inputs.delay_ms }}
+      run: node scripts/ci/smoke-check.mjs

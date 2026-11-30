@@ -1,0 +1,44 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "Asia/Phnom_Penh"
+    target-branch: "development"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "ci"
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "Asia/Phnom_Penh"
+    target-branch: "development"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "Asia/Phnom_Penh"
+    target-branch: "development"
+    open-pull-requests-limit: 5
+    groups:
+      workspace-deps:
+        dependency-type: "development"
+    labels:
+      - "dependencies"

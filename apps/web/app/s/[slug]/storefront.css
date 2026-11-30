@@ -1,0 +1,178 @@
+.hangbong-tma {
+  min-height: 100dvh;
+  background-color: var(--tgui--secondary_bg_color);
+  color: var(--tgui--text_color);
+  --tgui--font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Roboto",
+    var(--font-khmer), system-ui, sans-serif;
+  --tgui--font_weight--accent1: 500;
+  --tgui--font_weight--accent2: 500;
+  --tgui--font_weight--accent3: 400;
+  --tgui--base--section--box_shadow: none;
+  --tgui--z-index--overlay: 30;
+  --hb-tma-card-radius: 12px;
+  --hb-tma-control-radius: 10px;
+}
+
+.hangbong-tma[data-radius="sharp"] {
+  --hb-tma-card-radius: 6px;
+  --hb-tma-control-radius: 6px;
+}
+
+.hangbong-tma[data-radius="rounded"] {
+  --hb-tma-card-radius: 12px;
+  --hb-tma-control-radius: 10px;
+}
+
+.hangbong-tma[data-radius="pill"] {
+  --hb-tma-card-radius: 18px;
+  --hb-tma-control-radius: 9999px;
+}
+
+.hangbong-tma[data-accent="cobalt"] {
+  --tgui--button_color: var(--tg-theme-button-color, var(--primary));
+  --tgui--button_text_color: var(--tg-theme-button_text_color, var(--text-white));
+  --tgui--accent_text_color: var(--tg-theme-accent-text-color, var(--blue-emphasis));
+  --tgui--link_color: var(--tg-theme-link-color, var(--blue-emphasis));
+  --tgui--secondary_fill: var(--blue-muted-fill);
+}
+
+.hangbong-tma[data-accent="green"] {
+  --tgui--button_color: var(--green-base);
+  --tgui--button_text_color: var(--text-white);
+  --tgui--accent_text_color: var(--green-emphasis);
+  --tgui--link_color: var(--green-emphasis);
+  --tgui--secondary_fill: var(--green-muted-fill);
+}
+
+.hangbong-tma[data-accent="orange"] {
+  --tgui--button_color: var(--orange-base);
+  --tgui--button_text_color: var(--text-white);
+  --tgui--accent_text_color: var(--orange-emphasis);
+  --tgui--link_color: var(--orange-emphasis);
+  --tgui--secondary_fill: var(--orange-muted-fill);
+}
+
+.hangbong-tma[data-accent="amber"] {
+  --tgui--button_color: var(--amber-base);
+  --tgui--button_text_color: var(--text-black);
+  --tgui--accent_text_color: var(--amber-emphasis);
+  --tgui--link_color: var(--amber-emphasis);
+  --tgui--secondary_fill: var(--amber-muted-fill);
+}
+
+.hangbong-tma[data-accent="purple"] {
+  --tgui--button_color: var(--purple-base);
+  --tgui--button_text_color: var(--text-white);
+  --tgui--accent_text_color: var(--purple-emphasis);
+  --tgui--link_color: var(--purple-emphasis);
+  --tgui--secondary_fill: var(--purple-muted-fill);
+}
+
+.hangbong-tma .hangbong-tma-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background-color: var(--tgui--section_bg_color);
+  border: 1px solid var(--tgui--divider);
+  border-radius: var(--hb-tma-card-radius);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.hangbong-tma .hangbong-tma-control-radius {
+  border-radius: var(--hb-tma-control-radius);
+}
+
+.hangbong-tma .hangbong-tma-compact-btn {
+  min-width: auto;
+  padding-inline: 12px;
+}
+
+.hangbong-tma .hangbong-tma-media-frame {
+  background-color: var(--tgui--tertiary_bg_color);
+  box-shadow: inset 0 0 0 1px var(--tgui--outline);
+}
+
+.hangbong-tma .hangbong-tma-bar {
+  background-color: var(--tgui--surface_primary);
+  border-top: 1px solid var(--tgui--divider);
+  backdrop-filter: blur(12px);
+  z-index: var(--tgui--z-index--simple);
+}
+
+.hangbong-tma .hangbong-tma-hint {
+  color: var(--tgui--subtitle_text_color);
+}
+
+.hangbong-tma .hangbong-tma-accent-text {
+  color: var(--tgui--accent_text_color);
+}
+
+.hangbong-tma .hangbong-tma-banner-flush {
+  margin: 0;
+  border: 1px solid var(--tgui--divider);
+  box-shadow: none;
+}
+
+.hangbong-tma .hangbong-tma-chip {
+  background-color: var(--tgui--section_bg_color);
+  box-shadow: inset 0 0 0 1px var(--tgui--divider);
+}
+
+.hangbong-tma .hangbong-tma-chip-active {
+  background-color: var(--tgui--button_color);
+  color: var(--tgui--button_text_color);
+  box-shadow: none;
+}
+
+.hangbong-tma .hangbong-tma-chip-active > * {
+  color: inherit;
+}
+
+.hangbong-tma-scroll-rail {
+  scrollbar-width: none;
+}
+
+.hangbong-tma-scroll-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.hangbong-tma .hangbong-tma-modal-footer {
+  background-color: var(--tgui--bg_color);
+  border-top: 1px solid var(--tgui--divider);
+  padding-bottom: max(1rem, var(--tgui--safe_area_inset_bottom));
+}
+
+.hangbong-tma .hangbong-tma-khqr-surface {
+  background-color: var(--text-white);
+  color: var(--text-black);
+  border: 1px solid var(--tgui--divider);
+}
+
+.hangbong-tma .hangbong-tma-banner-warning {
+  --tgui--bg_color: var(--amber-muted-fill);
+  --tgui--text_color: var(--amber-emphasis);
+  --tgui--subtitle_text_color: var(--amber-emphasis);
+  background-color: var(--amber-muted-fill);
+  color: var(--amber-emphasis);
+  margin: 0;
+}
+
+.hangbong-tma .hangbong-tma-snackbar {
+  z-index: 40;
+  margin-inline: auto;
+}
+
+.hangbong-tma button,
+.hangbong-tma a {
+  touch-action: manipulation;
+}
+
+@media (pointer: coarse) {
+  .hangbong-tma input,
+  .hangbong-tma textarea,
+  .hangbong-tma select {
+    font-size: max(16px, 1rem);
+    line-height: 1.375;
+  }
+}

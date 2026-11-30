@@ -1,0 +1,10 @@
+# Code Owners requiring review before merging into protected branches
+/.github/ @NarakCODE
+/Dockerfile.api @NarakCODE
+/Dockerfile.worker @NarakCODE
+/scripts/api-entrypoint.sh @NarakCODE
+/scripts/ci/ @NarakCODE
+/packages/db/drizzle/ @NarakCODE
+/packages/db/src/schema.ts @NarakCODE
+/packages/db/src/migrate.ts @NarakCODE
+/packages/db/src/audit-trigger.ts @NarakCODE
