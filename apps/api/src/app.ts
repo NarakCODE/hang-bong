@@ -73,6 +73,16 @@ export async function buildApp(options?: {
     data: { ok: true, service: "hangbong-api" },
   }))
 
+  // TEMP: proxy-chain diagnostic, remove after trustProxy is pinned
+  app.get("/health/proxy-chain", async (request) => ({
+    data: {
+      ip: request.ip,
+      ips: request.ips ?? [],
+      remote: request.socket.remoteAddress ?? null,
+      xff: request.headers["x-forwarded-for"] ?? null,
+    },
+  }))
+
   app.get("/media/*", async (request, reply) => {
     const key = (request.params as { "*": string })["*"]
     const media = await readMedia(key)
