@@ -165,8 +165,6 @@ jobs:
       NODE_ENV: test
       DATABASE_URL: postgres://hangbong:hangbong@127.0.0.1:5432/hangbong
       REDIS_URL: redis://127.0.0.1:6379
-      JWT_SECRET: ci-test-jwt-secret-not-for-production-0123456789abcdef
-      MASTER_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       ALLOW_DESTRUCTIVE_MIGRATION: ${{ inputs.allow_destructive_migration }}
       BASE_REF: ${{ inputs.base_ref }}
     steps:
@@ -174,6 +172,15 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+
+      - name: Generate ephemeral CI test secrets
+        run: |
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            fs.appendFileSync(process.env.GITHUB_ENV, `JWT_SECRET=${crypto.randomBytes(32).toString("hex")}\n`);
+            fs.appendFileSync(process.env.GITHUB_ENV, `MASTER_ENCRYPTION_KEY=${crypto.randomBytes(32).toString("hex")}\n`);
+          '
 
       - name: Setup Node.js and pnpm
         uses: ./.github/actions/setup-pnpm-node
@@ -277,7 +284,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=ci-${{ matrix.service }}
 
       - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@6c175e9c4083a92bbca2f9724c8a5e33bc2d97a5 # 0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: hangbong-${{ matrix.service }}:ci-verify
           format: table

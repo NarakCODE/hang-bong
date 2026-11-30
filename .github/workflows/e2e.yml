@@ -42,14 +42,21 @@ jobs:
     env:
       DATABASE_URL: postgres://hangbong:hangbong@127.0.0.1:5432/hangbong
       REDIS_URL: redis://127.0.0.1:6379
-      JWT_SECRET: ci-e2e-jwt-secret-not-for-production-0123456789abcdef
-      MASTER_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       API_PUBLIC_URL: http://127.0.0.1:4000
       MINI_APP_BASE_URL: http://127.0.0.1:3000
       CORS_ORIGIN: http://127.0.0.1:3000
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Generate ephemeral E2E test secrets
+        run: |
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            fs.appendFileSync(process.env.GITHUB_ENV, `JWT_SECRET=${crypto.randomBytes(32).toString("hex")}\n`);
+            fs.appendFileSync(process.env.GITHUB_ENV, `MASTER_ENCRYPTION_KEY=${crypto.randomBytes(32).toString("hex")}\n`);
+          '
 
       - name: Check if E2E suite is committed
         id: check_e2e
