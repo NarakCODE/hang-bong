@@ -103,7 +103,7 @@ export function SignupForm({
           label="Full name"
           name="displayName"
           type="text"
-          size="large"
+          iconStart="user"
           autoComplete="name"
           placeholder="Sok Dara"
           value={displayName}
@@ -118,7 +118,7 @@ export function SignupForm({
           label="Work email"
           name="email"
           type="email"
-          size="large"
+          iconStart="mail"
           autoComplete="email"
           placeholder="name@company.com"
           value={email}
@@ -133,13 +133,13 @@ export function SignupForm({
             label="Password"
             name="password"
             type={showPassword ? "text" : "password"}
-            size="large"
+            iconStart="lock"
             autoComplete="new-password"
             placeholder="At least 10 characters"
             hint="Use letters and numbers for stronger protection."
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            iconEnd={showPassword ? "eye-off" : "eye"}
+            iconEnd={showPassword ? "eye-slash" : "eye"}
             endIconLabel={showPassword ? "Hide password" : "Show password"}
             onEndIconClick={() => setShowPassword((prev) => !prev)}
             required

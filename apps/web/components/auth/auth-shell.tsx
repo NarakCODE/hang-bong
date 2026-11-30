@@ -18,7 +18,7 @@ export function AuthShell({ mainLabel, children }: AuthShellProps) {
         aria-label={mainLabel}
         className="flex min-h-screen flex-col justify-between px-6 pt-8 pb-8 sm:px-12 lg:px-16 lg:py-12"
       >
-        <div className="mx-auto flex w-full max-w-md items-center">
+        <div className="mx-auto flex w-full max-w-sm items-center">
           <Link
             href="/"
             aria-label="HangBong home"
@@ -28,11 +28,11 @@ export function AuthShell({ mainLabel, children }: AuthShellProps) {
           </Link>
         </div>
 
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-12">
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
           <div className="foundation-row-enter">{children}</div>
         </div>
 
-        <footer className="mx-auto w-full max-w-md">
+        <footer className="mx-auto w-full max-w-sm">
           <p className="text-body-mini-regular text-text-tertiary">
             Copyright 2026 HangBong. All rights reserved.
           </p>

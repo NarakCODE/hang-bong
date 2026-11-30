@@ -248,8 +248,7 @@ export async function startGoogleOAuthFlow(input: {
   }
   const payload = (await response.json().catch(() => null)) as unknown
   if (!response.ok) {
-    const code =
-      response.status === 503 ? "not_configured" : "start_failed"
+    const code = response.status === 503 ? "not_configured" : "start_failed"
     return {
       ok: false as const,
       code,
@@ -360,7 +359,9 @@ const resetPasswordResponseSchema = z.object({
   ok: z.literal(true),
 })
 
-export async function requestPasswordReset(email: string): Promise<
+export async function requestPasswordReset(
+  email: string
+): Promise<
   | { ok: true; message: string }
   | { ok: false; message: string; status?: number }
 > {

@@ -198,7 +198,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           label="New password"
           name="password"
           type={showPassword ? "text" : "password"}
-          size="large"
+          iconStart="lock"
           autoComplete="new-password"
           placeholder="At least 10 characters"
           hint="At least 10 characters."
@@ -210,7 +210,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
             setClientErrors((prev) => ({ ...prev, password: undefined }))
             setDirtyFields((prev) => ({ ...prev, password: true }))
           }}
-          iconEnd={showPassword ? "eye-off" : "eye"}
+          iconEnd={showPassword ? "eye-slash" : "eye"}
           endIconLabel={showPassword ? "Hide password" : "Show password"}
           onEndIconClick={() => setShowPassword((prev) => !prev)}
           autoFocus
@@ -223,7 +223,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           label="Confirm new password"
           name="confirmPassword"
           type={showConfirmPassword ? "text" : "password"}
-          size="large"
+          iconStart="lock"
           autoComplete="new-password"
           placeholder="Re-enter your new password"
           minLength={10}
@@ -237,7 +237,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
             }))
             setDirtyFields((prev) => ({ ...prev, confirmPassword: true }))
           }}
-          iconEnd={showConfirmPassword ? "eye-off" : "eye"}
+          iconEnd={showConfirmPassword ? "eye-slash" : "eye"}
           endIconLabel={
             showConfirmPassword ? "Hide password" : "Show password"
           }
