@@ -81,6 +81,7 @@ GitHub intentionally blocks PRs created by the default `GITHUB_TOKEN` from trigg
 ### Environment-Scoped (`staging` and `production` — completely isolated values)
 | Kind | Name | Notes |
 | --- | --- | --- |
+| Variable | `CD_DEPLOY_ENABLED` | Set to `true` once DB, Northflank, and Vercel credentials are populated; otherwise workflows pass CI and push GHCR images while skipping automated deployment |
 | Variable | `API_PUBLIC_URL` | e.g. `https://api-staging.hangbong.dev` / `https://api.hangbong.com` |
 | Variable | `WEB_PUBLIC_URL` | e.g. `https://staging.hangbong.dev` / `https://hangbong.com` |
 | Variable | `WORKER_HEALTH_URL` | *(Optional)* Public/reachable health probe URL if exposed |

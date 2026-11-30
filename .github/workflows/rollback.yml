@@ -115,7 +115,6 @@ jobs:
 
       - name: Roll back Web on Vercel
         if: inputs.rollback_web == true
-        working-directory: apps/web
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -123,9 +122,9 @@ jobs:
           TARGET_URL: ${{ inputs.vercel_deployment_url }}
         run: |
           if [[ -n "${TARGET_URL:-}" ]]; then
-            pnpm dlx vercel@latest promote "$TARGET_URL" --yes --token="$VERCEL_TOKEN"
+            pnpm dlx vercel@latest promote "$TARGET_URL" --yes
           elif [[ "${{ inputs.environment }}" == "production" ]]; then
-            pnpm dlx vercel@latest rollback --yes --token="$VERCEL_TOKEN"
+            pnpm dlx vercel@latest rollback --yes
           else
             echo "Staging web rollback requires vercel_deployment_url; skipped Vercel step."
           fi
