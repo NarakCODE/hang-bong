@@ -55,10 +55,10 @@ jobs:
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
 
-  notify-release-pr-failure:
-    name: Notify Release PR failure
+  notify-ci-result:
+    name: Notify CI result
     needs: [ci, secrets-and-deps]
-    if: failure() && github.base_ref == 'main'
+    if: always() && (needs.ci.result != 'cancelled' && needs.secrets-and-deps.result != 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -74,8 +74,8 @@ jobs:
         with:
           bot_token: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
           chat_id: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
-          status: failure
-          title: "Release PR validation failed (${{ github.head_ref }} -> main)"
+          status: ${{ (needs.ci.result == 'success' && needs.secrets-and-deps.result == 'success') && 'success' || 'failure' }}
+          title: "CI ${{ (needs.ci.result == 'success' && needs.secrets-and-deps.result == 'success') && 'passed' || 'failed' }} (${{ github.head_ref }} -> ${{ github.base_ref }})"
           environment: ci
           details: "PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}"
           url: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
