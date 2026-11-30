@@ -16,6 +16,8 @@ jobs:
   ci:
     name: CI
     uses: ./.github/workflows/_ci.yml
+    permissions:
+      contents: read
     with:
       run_all: false
       allow_destructive_migration: ${{ contains(github.event.pull_request.labels.*.name, 'allow-destructive-migration') }}
