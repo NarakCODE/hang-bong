@@ -1,0 +1,120 @@
+name: Release PR (development -> main)
+
+on:
+  workflow_run:
+    workflows: ["Deploy Staging"]
+    types: [completed]
+    branches:
+      - development
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-pr-development-to-main
+  cancel-in-progress: true
+
+jobs:
+  release-pr:
+    name: Create or Update Release PR
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Mint GitHub App token (optional, enables CI trigger on Release PR)
+        id: app_token
+        continue-on-error: true
+        if: vars.RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@d72941d797fd3113feb6b93fd0dec494b13a2547 # v1
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app_token.outputs.token || secrets.GITHUB_TOKEN }}
+
+      - name: Create or update development -> main PR
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token || secrets.GITHUB_TOKEN }}
+        with:
+          github-token: ${{ steps.app_token.outputs.token || secrets.GITHUB_TOKEN }}
+          script: |
+            const { execSync } = require('node:child_process');
+            execSync('git fetch origin main development --prune', { stdio: 'inherit' });
+
+            const aheadCount = Number(
+              execSync('git rev-list --count origin/main..origin/development', { encoding: 'utf8' }).trim()
+            );
+            if (!aheadCount) {
+              console.log('development has no unreleased commits ahead of main.');
+              return;
+            }
+
+            const commits = execSync(
+              'git log --no-merges --pretty=format:"- %h %s (%an)" origin/main..origin/development',
+              { encoding: 'utf8' }
+            ).trim();
+
+            const migrations = execSync(
+              'git diff --name-only origin/main..origin/development -- packages/db/drizzle/',
+              { encoding: 'utf8' }
+            )
+              .split('\n')
+              .map((l) => l.trim())
+              .filter((l) => l.endsWith('.sql'));
+
+            const migrationSection = migrations.length
+              ? migrations.map((m) => `- \`${m}\``).join('\n')
+              : '- None';
+
+            const body = [
+              '## Release Summary (`development` -> `main`)',
+              '',
+              `- Commits ahead of \`main\`: **${aheadCount}**`,
+              `- Staging deploy: Verified before opening/updating this PR`,
+              '',
+              '### Database Migrations Included',
+              migrationSection,
+              '',
+              '### Commits',
+              commits || '- Merge commits only',
+              '',
+              '> Merging this PR requires green CI checks and reviewer approval. Merging triggers `deploy-production.yml`.',
+            ].join('\n');
+
+            const existing = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              head: `${context.repo.owner}:development`,
+              base: 'main',
+            });
+
+            if (existing.data.length > 0) {
+              const pr = existing.data[0];
+              await github.rest.pulls.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pr.number,
+                title: 'chore(release): promote development to main',
+                body,
+              });
+              console.log(`Updated Release PR #${pr.number}`);
+            } else {
+              const created = await github.rest.pulls.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: 'chore(release): promote development to main',
+                head: 'development',
+                base: 'main',
+                body,
+              });
+              console.log(`Created Release PR #${created.data.number}`);
+            }

@@ -12,11 +12,21 @@ let shuttingDown = false
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return
   shuttingDown = true
-  app.log.info({ signal }, "shutting down")
-  await app.close()
-  await telegramOutboundQueue.close()
-  await redis.quit()
-  await closeDb()
+  const forceTimer = setTimeout(() => {
+    app.log.error({ signal }, "graceful shutdown timed out; forcing exit")
+    process.exit(1)
+  }, 30_000)
+  forceTimer.unref()
+
+  try {
+    app.log.info({ signal }, "shutting down")
+    await app.close()
+    await telegramOutboundQueue.close()
+    await redis.quit()
+    await closeDb()
+  } finally {
+    clearTimeout(forceTimer)
+  }
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

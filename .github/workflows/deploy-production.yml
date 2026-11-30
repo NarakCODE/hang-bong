@@ -1,0 +1,102 @@
+name: Deploy Production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Full CI Gate
+    uses: ./.github/workflows/_ci.yml
+    permissions:
+      contents: read
+    with:
+      run_all: true
+    secrets: inherit
+
+  prepare-tag:
+    name: Compute Release Tag
+    needs: [ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      release_tag: ${{ steps.tag.outputs.release_tag }}
+    steps:
+      - name: Generate CalVer + SHA tag
+        id: tag
+        run: |
+          STAMP=$(date -u +%Y.%m.%d-%H%M)
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "release_tag=v${STAMP}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+  images:
+    name: Build & Push Production Images
+    needs: [prepare-tag]
+    uses: ./.github/workflows/_build-push-images.yml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      security-events: write
+    with:
+      env_tag: production
+      release_tag: ${{ needs.prepare-tag.outputs.release_tag }}
+    secrets: inherit
+
+  deploy:
+    name: Deploy Production Environment
+    needs: [prepare-tag, images]
+    uses: ./.github/workflows/_deploy-env.yml
+    permissions:
+      contents: read
+      deployments: write
+    with:
+      environment: production
+      api_image_ref: ${{ needs.images.outputs.api_image_ref }}
+      worker_image_ref: ${{ needs.images.outputs.worker_image_ref }}
+      vercel_prod: true
+      run_db_backup: true
+    secrets: inherit
+
+  create-release:
+    name: Create GitHub Release
+    needs: [prepare-tag, images, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub Release & Tag
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const tag = '${{ needs.prepare-tag.outputs.release_tag }}';
+            const notes = [
+              `Production release \`${tag}\` deployed from commit \`${context.sha}\`.`,
+              '',
+              '### Immutable Artifacts',
+              `- API: \`${{ needs.images.outputs.api_image_ref }}\``,
+              `- Worker: \`${{ needs.images.outputs.worker_image_ref }}\``,
+              `- Web: \`${{ needs.deploy.outputs.web_url }}\``,
+            ].join('\n');
+
+            await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: tag,
+              target_commitish: context.sha,
+              name: tag,
+              body: notes,
+              generate_release_notes: true,
+            });

@@ -1,0 +1,86 @@
+name: E2E Suite (Opt-In)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Run E2E Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hangbong
+          POSTGRES_PASSWORD: hangbong
+          POSTGRES_DB: hangbong
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hangbong -d hangbong"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DATABASE_URL: postgres://hangbong:hangbong@127.0.0.1:5432/hangbong
+      REDIS_URL: redis://127.0.0.1:6379
+      API_PUBLIC_URL: http://127.0.0.1:4000
+      MINI_APP_BASE_URL: http://127.0.0.1:3000
+      CORS_ORIGIN: http://127.0.0.1:3000
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Generate ephemeral E2E test secrets
+        run: |
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            fs.appendFileSync(process.env.GITHUB_ENV, `JWT_SECRET=${crypto.randomBytes(32).toString("hex")}\n`);
+            fs.appendFileSync(process.env.GITHUB_ENV, `MASTER_ENCRYPTION_KEY=${crypto.randomBytes(32).toString("hex")}\n`);
+          '
+
+      - name: Check if E2E suite is committed
+        id: check_e2e
+        run: |
+          if [[ -f tests/e2e/tier1-feature-coverage.test.ts ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "tests/e2e/ is not yet committed in this branch; skipping E2E execution."
+          fi
+
+      - name: Setup Node.js and pnpm
+        if: steps.check_e2e.outputs.present == 'true'
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
+
+      - name: Build workspace and migrate test database
+        if: steps.check_e2e.outputs.present == 'true'
+        run: |
+          pnpm build
+          pnpm --filter @hangbong/db db:migrate:prod
+
+      - name: Run E2E tests
+        if: steps.check_e2e.outputs.present == 'true'
+        run: node --import tsx --test tests/e2e/tier*.test.ts

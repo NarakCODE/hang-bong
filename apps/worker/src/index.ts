@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http"
 import type { Worker } from "bullmq"
 
-import { closeDb } from "@hangbong/db"
+import { closeDb, pingDb } from "@hangbong/db"
 
 import { env } from "./env.js"
 import { scheduleKhqrPoller, startKhqrWorker } from "./khqr-poller.js"
@@ -68,12 +68,64 @@ await scheduleReservationSweep()
 await scheduleOperationalPrune()
 await scheduleKhqrPoller()
 
+let shuttingDown = false
+
+async function probeDependency<T>(promise: Promise<T>, label: string): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timeout`)), 3000)
+      }),
+    ])
+    return "ok"
+  } catch {
+    return "error"
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 const health: Server = createServer((request, response) => {
   if (request.url === "/health") {
     response.writeHead(200, { "content-type": "application/json" })
     response.end(
       JSON.stringify({ data: { ok: true, service: "hangbong-worker" } })
     )
+    return
+  }
+  if (request.url === "/ready") {
+    if (shuttingDown) {
+      response.writeHead(503, { "content-type": "application/json" })
+      response.end(
+        JSON.stringify({
+          data: { ok: false, service: "hangbong-worker", reason: "shutting_down" },
+        })
+      )
+      return
+    }
+    void Promise.all([
+      probeDependency(pingDb(), "db"),
+      probeDependency(
+        redis.ping().then((res) => {
+          if (res !== "PONG") throw new Error("unexpected ping")
+        }),
+        "redis"
+      ),
+    ]).then(([db, redisStatus]) => {
+      const ok = db === "ok" && redisStatus === "ok"
+      response.writeHead(ok ? 200 : 503, { "content-type": "application/json" })
+      response.end(
+        JSON.stringify({
+          data: {
+            ok,
+            service: "hangbong-worker",
+            checks: { db, redis: redisStatus },
+          },
+        })
+      )
+    })
     return
   }
   response.writeHead(404)
@@ -93,24 +145,34 @@ console.log(
   })
 )
 
-let shuttingDown = false
-
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return
   shuttingDown = true
-  console.log(JSON.stringify({ scope: "worker", event: "shutdown", signal }))
-  await telegramWorker.close()
-  await reservationWorker.close()
-  if (khqrWorker) await khqrWorker.close()
-  await telegramOutboundQueue.close()
-  await reservationQueue.close()
-  await khqrQueue.close()
-  await new Promise<void>((resolve, reject) => {
-    health.close((error) => (error ? reject(error) : resolve()))
-  })
-  await queueConnection.quit()
-  await redis.quit()
-  await closeDb()
+  const forceTimer = setTimeout(() => {
+    console.error(
+      JSON.stringify({ scope: "worker", event: "shutdown_timeout", signal })
+    )
+    process.exit(1)
+  }, 45_000)
+  forceTimer.unref()
+
+  try {
+    console.log(JSON.stringify({ scope: "worker", event: "shutdown", signal }))
+    await telegramWorker.close()
+    await reservationWorker.close()
+    if (khqrWorker) await khqrWorker.close()
+    await telegramOutboundQueue.close()
+    await reservationQueue.close()
+    await khqrQueue.close()
+    await new Promise<void>((resolve, reject) => {
+      health.close((error) => (error ? reject(error) : resolve()))
+    })
+    await queueConnection.quit()
+    await redis.quit()
+    await closeDb()
+  } finally {
+    clearTimeout(forceTimer)
+  }
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
