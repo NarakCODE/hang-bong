@@ -3,7 +3,11 @@
 import type { ReactNode, Ref } from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
-import { Button, type ButtonMode } from "@workspace/ui/components/ui/button"
+import {
+  Button,
+  type ButtonIconValue,
+  type ButtonMode,
+} from "@workspace/ui/components/ui/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 export type ConfirmDialogVariant = "default" | "destructive"
@@ -47,6 +51,8 @@ export interface ConfirmDialogProps {
   form?: string
   /** Overrides the confirm button style. Defaults to `primary`, or `destructive` with `variant="destructive"`. */
   confirmMode?: ButtonMode
+  /** Start icon shown before the confirm label and replaced by a spinner while loading. */
+  confirmIconStart?: ButtonIconValue
   /** Style of the cancel button. */
   cancelMode?: ButtonMode
   /** Classes for the confirm button. */
@@ -82,6 +88,7 @@ function ConfirmDialog({
   children,
   form,
   confirmMode,
+  confirmIconStart,
   cancelMode = "secondary",
   confirmClassName,
   cancelButtonRef,
@@ -93,6 +100,8 @@ function ConfirmDialog({
 }: ConfirmDialogProps) {
   const resolvedConfirmMode: ButtonMode =
     confirmMode ?? (variant === "destructive" ? "destructive" : "primary")
+  const resolvedConfirmIcon =
+    confirmIconStart ?? (variant === "destructive" ? "trash" : "check")
   const zIndexClass = overlayZIndex === "drawer" ? "z-[60]" : "z-50"
   const hasBody =
     children !== undefined && children !== null && children !== false
@@ -174,6 +183,7 @@ function ConfirmDialog({
               mode={resolvedConfirmMode}
               type={form ? "submit" : "button"}
               form={form}
+              iconStart={resolvedConfirmIcon}
               disabled={confirmDisabled || isLoading}
               loading={{ isLoading }}
               onClick={form ? undefined : onConfirm}

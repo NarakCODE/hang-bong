@@ -421,6 +421,7 @@ function StoreLifecycleDrawer({
                         type="submit"
                         mode="primary"
                         size="small"
+                        iconStart="check"
                         loading={{ isLoading: savingEntitlements }}
                       >
                         Save entitlements
@@ -461,6 +462,7 @@ function StoreLifecycleDrawer({
                               type="button"
                               mode="secondary"
                               size="small"
+                              iconStart="refresh"
                               loading={{ isLoading: reactivating }}
                               onClick={() => void reactivateStore(store.id)}
                             >
@@ -540,6 +542,7 @@ function StoreLifecycleDrawer({
               type="submit"
               form="suspend-store-form"
               mode="destructive"
+              iconStart="warning"
               disabled={!suspendReason.trim()}
               loading={{ isLoading: suspending }}
             >
@@ -602,6 +605,7 @@ function StoreLifecycleDrawer({
               type="submit"
               form="impersonate-store-form"
               mode="primary"
+              iconStart="eye"
               disabled={!impersonateReason.trim()}
               loading={{ isLoading: impersonating }}
             >
@@ -711,6 +715,7 @@ function AdminStoresContent() {
             mode="secondary"
             secondarySurface="page"
             size="small"
+            iconStart="refresh"
             loading={{ isLoading: storesStatus.refreshing }}
             onClick={() => void storesStatus.retry()}
           >
@@ -848,6 +853,7 @@ function AdminStoresContent() {
                 mode="secondary"
                 secondarySurface="page"
                 size="micro"
+                iconStart="refresh"
                 loading={{ isLoading: storesStatus.refreshing }}
                 onClick={() => void storesStatus.retry()}
               >
@@ -862,6 +868,7 @@ function AdminStoresContent() {
                 type="button"
                 mode="secondary"
                 size="small"
+                iconStart="refresh"
                 loading={{ isLoading: storesStatus.loadingMore }}
                 onClick={() => void storesStatus.loadMore()}
               >

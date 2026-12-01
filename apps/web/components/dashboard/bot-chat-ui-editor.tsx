@@ -259,6 +259,7 @@ function BotChatUiEditorInner({
             type="button"
             mode="primary"
             size="small"
+            iconStart="check"
             disabled={!hasUnsavedChanges}
             loading={{ isLoading: saving }}
             onClick={() => void handleSave()}

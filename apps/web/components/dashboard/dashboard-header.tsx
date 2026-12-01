@@ -2,7 +2,7 @@
 
 import type * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { RefreshCwIcon, ShieldCheckIcon } from "lucide-react"
+import { ShieldCheckIcon } from "lucide-react"
 
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -16,7 +16,6 @@ import {
   type Locale,
   type ProductRecord,
 } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 type CrumbEntry = {
   label: string
@@ -147,18 +146,13 @@ export function DashboardHeader() {
         <Button
           mode="ghost"
           size="small"
+          iconStart="refresh"
+          loading={{ isLoading: isRefreshingData }}
           aria-label="Refresh workspace cache"
           title={syncedLabel ? `Cached at ${syncedLabel}` : "Refresh workspace data"}
           onClick={() => void refreshWorkspace()}
           className="tabular-nums text-text-secondary"
         >
-          <RefreshCwIcon
-            aria-hidden="true"
-            className={cn(
-              "size-3.5",
-              isRefreshingData && "animate-spin motion-reduce:animate-none"
-            )}
-          />
           <span className="hidden sm:inline">
             {isRefreshingData ? "Syncing" : syncedLabel ?? "Refresh"}
           </span>

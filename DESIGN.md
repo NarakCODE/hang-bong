@@ -17,7 +17,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 - **No AI icon & status clichés:** Never wrap icons in decorative rounded boxes/circles, never use green check-in-a-circle status icons (`CheckCircle2Icon` / `CircleCheck`), never use numbered list prefixes (`01`/`02`/`03`, `Step 1:`/`Step 2:`), never use emojis in UI copy, never use colored selection sidebars, never fan avatars on hover, and never use fake letter-in-a-rounded-square logos (use `rounded-full` for person avatars).
 - **No slow, bouncy, or staggered motion:** Never use animations `>= 300ms`, `animate-bounce`, staggered entrance delays, or transitions on keyboard-driven focus/selection highlights.
 - **No dark-mode contrast failures:** Never place `text-brand-cobalt` (`#1647ff`) on dark backgrounds or `bg-blue-muted-fill`, never place `text-text-white` on `bg-amber-base`, and never invert a KHQR code to white-on-black in `.dark` mode.
-- **No copy or icon clutter:** Never write vague marketing copy (`"Seamlessly"`, `"Unlock"`, `"Supercharge"`), never keep subtitles that restate the heading, and never put a decorative icon next to every label, badge, or repeated table action button.
+- **No copy or icon clutter:** Never write vague marketing copy (`"Seamlessly"`, `"Unlock"`, `"Supercharge"`), never keep subtitles that restate the heading, and never put a decorative icon next to static labels, badges, or repeated table action cells (functional `iconStart` slots on async `<Button loading={{ ... }}>` controls and account dropdown items are excepted).
 
 ## Always
 
@@ -49,7 +49,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 - **Stay within the motion budget (strictly `< 300ms`):**
   - Pointer hover / color / opacity micro-transitions: `150ms` (`duration-150`, `ease-out`).
   - Floating overlays (dialogs, drawers/sheets, popovers): enter `180ms–200ms` (`duration-200`, `ease-out`), exit faster than entry at `100ms–150ms` (`duration-150` or `duration-100`).
-  - Keyboard-driven focus, tab, sidebar, combobox, and table row highlights: `0ms` (`transition-none`).
+  - Keyboard-driven focus, tab, sidebar, combobox, and table row highlights: `0ms` (`transition-none`); pointer-triggered vertical nav `<ActiveBar>` glides at `200ms ease-in-out`.
   - Respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
 - **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`). When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
 - **Keep KHQR payment cards scannable in both themes:** Render the QR matrix dark-on-light (`bg-text-white text-text-black`) even when `.dark` is active, and verify high contrast on the KHQR header bar.
@@ -78,6 +78,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 - **Keep icons near their drawn size (never scaled 3–4×), constrain user-uploaded images inside fixed aspect containers with a subtle `ring-1 ring-inset ring-border` so light uploads do not bleed into `bg-bg-base`, and never shrink a full wordmark logo into a favicon.**
   Why: upscaled icons look crude, shrunken logos become illegible, and unframed light uploads lose their edges against matching backgrounds.
   <!-- 2026-11-25: refactor-ui-design.md "Small icons displayed at 3–4× their drawn size? ... A favicon that is a shrunken full logo? ... User-uploaded images constrained in fixed containers? White-background uploads that can bleed into the surface behind them?" -->
+
+- **Compact storefront product cards (Telegram Mini App grid) display only media, title, price, and add/select controls — never product descriptions (keep descriptions in the product detail view).**
+  Why: descriptions add vertical clutter and uneven card heights on mobile grids when full details are one tap away.
+  <!-- 2026-12-01: "Also remove product description from the product card too" -->
 
 ## Color
 
@@ -137,6 +141,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: edge-to-edge stretching creates awkward voids on desktop monitors, percentage sidebars distort across breakpoints, and collapsed desktop tables clip actions on `375px` phones.
   <!-- 2026-11-25: refactor-ui-design.md "Content stretched to fill the viewport rather than sized to itself? ... Fixed-size elements (sidebars, icons, cards) given percentage widths? Was the mobile layout designed, or derived by collapsing desktop?" -->
 
+- **Nested dashboard routes (create, edit, detail pages) must expose their hierarchy in the header `<Breadcrumb>` (`Store > Section > Item` with clickable parent crumbs) instead of rendering an in-page Back button above the `<h1>`.**
+  Why: eliminates redundant page-level back buttons while preserving consistent parent navigation across desktop and mobile headers.
+  <!-- 2026-12-01: "Fix the breadcrumb of Create new product page or edit product page to support breadcrump so we can delete the back button e.g. > products > new or > products > edit (:productId)" -->
+
 ## Motion
 
 - **Keep all UI transitions strictly under `300ms` (`150ms` hover/micro, `180ms–200ms` overlay enter, `100ms–150ms` faster overlay exit), and never use bounce easing (`animate-bounce`), staggered entrances, or hover-fanning avatars.** *(Enforced by ESLint: `design-rules/no-slow-or-bouncy-motion`)*
@@ -151,6 +159,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: following the shared `@workspace/ui` primitive keeps tactile press feedback consistent across the product without double-scaling.
   <!-- 2026-11-25: aligned with NarakUI Button active:not-aria-[haspopup]:scale-[0.97] and unslop-ui-design.md ~0.97 press feedback -->
 
+- **Vertical navigation lists (such as `AppSidebar`) use `@workspace/ui/components/ui/active-bar` (`ActiveBar` with `bg-fill-quinary`, `duration-200 ease-in-out` on pointer clicks, `transition-none` on keyboard activation, and fixed `--item-height` matching collapsed icon size) behind transparent nav buttons instead of static per-item active fills.**
+  Why: gives pointer navigation smooth spatial continuity between adjacent items while keeping keyboard navigation instant (`0ms`).
+  <!-- 2026-12-01: "/emil-design-eng Update the sidebar menu to active bar component from ... <ActiveBar top={activeIndex * ITEM_HEIGHT} />" -->
+
 ## Interaction
 
 - **Allow at most one primary `<Button mode="primary">` per page/view; demote competing actions to `mode="secondary"` or `mode="ghost"`, and style destructive triggers by hierarchy rank (use `ghost`/`secondary` on the trigger and reserve `mode="destructive"` for confirmation when not the primary action).**
@@ -161,12 +173,28 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: every first-time user sees empty states, and missing or inconsistent interaction states make screens feel stitched together from different apps.
   <!-- 2026-11-25: refactor-ui-design.md "Does every content-dependent view have a designed empty state — and is supporting UI hidden rather than disabled?"; audit-design-system-consistency.md "Check whether interactive components have consistent: Default, Hover, Focus, Active, Disabled, Loading, Error, Success, Empty states" -->
 
-- **Always import shared primitives (`Button`, `Input`, `Card`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Badge`, `SegmentedTabs`, `EmptyState`, `SearchField`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
+- **Every async/server-action `<Button>` with `loading={{ isLoading }}` (except icon-only sizes `icon`/`icon-xs`/`icon-sm`/`icon-lg`) must pass an `iconStart` (or `iconEnd`) slot (never `"check-circle"`), so `<Spinner />` replaces the icon while keeping the label visible.** *(Enforced by ESLint: `design-rules/loading-button-requires-icon` and `pnpm lint:design`)*
+  Why: without an icon slot, NarakUI `Button` hides the label (`opacity-0`) behind a centered spinner; swapping `iconStart` keeps the label readable and avoids width jumps.
+  <!-- 2026-12-01: "collect all server action buttons and apply Loading icon toggle button when pending state as example... <Button loading={{ isLoading }} iconStart=\"plus\">" -->
+
+- **Never use `<Tabs>` or segmented toggles to choose between saving as draft and publishing in create/edit forms; render explicit action buttons (`Cancel` `ghost`, `Save as draft`/`Save draft` `secondary`, `Publish product`/`Save changes` `primary`) with per-action loading states.**
+  Why: draft vs. publish is a submit action, not a view switcher — dedicated buttons prevent accidental mode toggles and clarify what submitting will do.
+  <!-- 2026-12-01: "Save and draft should be action button not tab. please fix all" -->
+
+- **Always use `@workspace/ui/components/ui/confirm-dialog` (`ConfirmDialog` with `variant="destructive"`, `isLoading` keeping the modal open/non-dismissible while pending, and `overlayZIndex="drawer"` when opened from a `Sheet`/drawer) for destructive confirmations instead of hand-assembled `<Dialog>` markup.**
+  Why: standardizes destructive modal spacing, loading lock, and z-index layering across pages and drawers.
+  <!-- 2026-12-01: "Use this confirm dialog for delete product confirm: ... <ConfirmDialog ... variant=\"destructive\" isLoading={deleting} ... />" -->
+
+- **Account/session `DropdownMenuItem` entries in navigation menus include leading `start` icons (`16px` Lucide icons with `aria-hidden="true"`).**
+  Why: leading icons speed up scanning in compact account menus containing mixed action categories.
+  <!-- 2026-12-01: "Apply icon for user session dropdown at sidebar footer." -->
+
+- **Always import shared primitives (`ActiveBar`, `Button`, `Input`, `Card`, `ConfirmDialog`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Badge`, `SegmentedTabs`, `EmptyState`, `SearchField`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
   Why: page-local duplicates cause divergent heights, padding, borders, and interaction states across the product.
   <!-- 2026-11-25: audit-design-system-consistency.md "Identify duplicated components... Identify pages that bypass shared components... Don't introduce a new UI library without approval"; refactor-ui-design.md "Never install a dependency, never migrate a styling approach" -->
 
 ## Copy
 
-- **Write short, specific UI copy: never use vague marketing filler ("Seamlessly", "Unlock", "Supercharge"), emojis in UI copy, decorative `01`/`02`/`03` or `Step 1:` numbered lists, subtitles that restate the heading, an icon next to every label, or redundant `label: value` prefixes where context already implies the label.**
+- **Write short, specific UI copy: never use vague marketing filler ("Seamlessly", "Unlock", "Supercharge"), emojis in UI copy, decorative `01`/`02`/`03` or `Step 1:` numbered lists, subtitles that restate the heading, decorative icons on static labels or repeated table cells, or redundant `label: value` prefixes where context already implies the label.**
   Why: filler copy, repetitive subtitles, and decorative icons clutter operational screens without adding information.
   <!-- 2026-11-25: unslop-ui-design.md "Vague marketing copy in UI text ('Seamlessly', 'Unlock', 'Supercharge')", "no emojis in UI copy", "No numbered list styling", "Subtitles that restate the heading... An icon next to every label"; refactor-ui-design.md "label: value pairs that could be dropped, merged, or demoted?" -->

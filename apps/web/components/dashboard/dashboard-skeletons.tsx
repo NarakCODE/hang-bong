@@ -157,6 +157,7 @@ export function DashboardQueryError({
             type="button"
             mode="secondary"
             size="small"
+            iconStart="refresh"
             loading={{ isLoading: retrying }}
             onClick={onRetry}
           >
@@ -190,6 +191,7 @@ export function DashboardInlineError({
         type="button"
         mode="secondary"
         size="micro"
+        iconStart="refresh"
         loading={{ isLoading: retrying }}
         onClick={onRetry}
       >

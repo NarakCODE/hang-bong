@@ -12,7 +12,7 @@ import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
-import { List, ListItem } from "@workspace/ui/components/ui/list"
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
@@ -56,122 +56,6 @@ function isValidSlug(value: string): boolean {
 
 function isValidBotToken(token: string): boolean {
   return /^\d{6,12}:[A-Za-z0-9_-]{18,}$/.test(token.trim())
-}
-
-interface RadioChoiceOption<T extends string> {
-  id: T
-  title: string
-  description: string
-  trailing?: React.ReactNode
-}
-
-/** Cardless keyboard-navigable radio choice list using NarakUI List primitives. */
-function RadioChoiceList<T extends string>({
-  ariaLabel,
-  options,
-  value,
-  onChange,
-  locale,
-  selectedLabel,
-  selectHint,
-}: {
-  ariaLabel: string
-  options: readonly RadioChoiceOption<T>[]
-  value: T
-  onChange: (next: T) => void
-  locale: Locale
-  selectedLabel: string
-  selectHint: string
-}) {
-  return (
-    <List.Root keyboardNavigation className="bg-transparent shadow-none">
-      <List.Body className="p-0">
-        <List.Items
-          role="radiogroup"
-          aria-label={ariaLabel}
-          className="divide-y divide-border-gray"
-        >
-          {options.map((option) => {
-            const selected = value === option.id
-            const selectedBadge = (
-              <Badge title={selectedLabel} type="blue" size="micro" />
-            )
-            const restingTrailing = option.trailing ?? (selected ? selectedBadge : null)
-            const activeTrailing = selected ? (
-              restingTrailing
-            ) : (
-              <ListItem.ActionHint>{selectHint}</ListItem.ActionHint>
-            )
-
-            return (
-              <ListItem.Root
-                key={option.id}
-                role="none"
-                className={cn(
-                  "rounded-lg",
-                  selected &&
-                    "bg-blue-muted-fill has-[:enabled:hover]:bg-blue-muted-fill"
-                )}
-              >
-                <ListItem.PrimaryAction
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => onChange(option.id)}
-                  className="px-3 py-3 transition-transform duration-150 ease-out active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100"
-                >
-                  <ListItem.Content
-                    leading={
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "flex size-4 items-center justify-center rounded-full border",
-                          selected
-                            ? "border-blue-base bg-blue-base"
-                            : "border-border-gray bg-bg-primary"
-                        )}
-                      >
-                        {selected ? (
-                          <span className="size-1.5 rounded-full bg-text-white" />
-                        ) : null}
-                      </span>
-                    }
-                    leadingAlign="start"
-                    title={
-                      <span
-                        className={cn(
-                          selected ? "text-blue-emphasis" : "text-text-primary",
-                          locale === "km" && "leading-relaxed"
-                        )}
-                      >
-                        {option.title}
-                      </span>
-                    }
-                    description={
-                      <span
-                        className={
-                          locale === "km" ? "leading-relaxed" : undefined
-                        }
-                      >
-                        {option.description}
-                      </span>
-                    }
-                    status={option.trailing && selected ? selectedBadge : null}
-                    trailing={
-                      <ListItem.Reveal
-                        resting={restingTrailing}
-                        active={activeTrailing}
-                      />
-                    }
-                    titleBehavior="wrap"
-                  />
-                </ListItem.PrimaryAction>
-              </ListItem.Root>
-            )
-          })}
-        </List.Items>
-      </List.Body>
-    </List.Root>
-  )
 }
 
 /** Multi-step Telegram store onboarding wizard. */
@@ -816,50 +700,67 @@ export function OnboardingWizard({
                         {copy.basics.currencyLabel}
                       </span>
 
-                      <RadioChoiceList
-                        ariaLabel={copy.basics.currencyLabel}
+                      <RadioGroup
+                        aria-label={copy.basics.currencyLabel}
                         value={currency}
-                        onChange={setCurrency}
-                        locale={locale}
-                        selectedLabel={copy.actions.selectedLabel}
-                        selectHint={copy.actions.selectHint}
-                        options={[
-                          {
-                            id: "USD",
-                            title: "USD ($)",
-                            description: copy.basics.usdDescription,
-                            trailing: (
-                              <span
-                                className={cn(
-                                  "font-mono text-body-small-medium tabular-nums",
-                                  currency === "USD"
-                                    ? "text-blue-emphasis"
-                                    : "text-text-primary"
-                                )}
-                              >
-                                $4.50
-                              </span>
-                            ),
-                          },
-                          {
-                            id: "KHR",
-                            title: "KHR (៛)",
-                            description: copy.basics.khrDescription,
-                            trailing: (
-                              <span
-                                className={cn(
-                                  "font-mono text-body-small-medium tabular-nums",
-                                  currency === "KHR"
-                                    ? "text-blue-emphasis"
-                                    : "text-text-primary"
-                                )}
-                              >
-                                18,000៛
-                              </span>
-                            ),
-                          },
-                        ]}
-                      />
+                        onValueChange={(next) => setCurrency(next as Currency)}
+                        className="gap-2.5"
+                      >
+                        <RadioGroupItem
+                          value="USD"
+                          className="h-auto w-full items-start py-1.5"
+                          childrenWrapperClassName="flex-col items-start gap-0.5"
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span>USD ($)</span>
+                            <span
+                              className={cn(
+                                "font-mono text-body-small-medium tabular-nums",
+                                currency === "USD"
+                                  ? "text-blue-emphasis"
+                                  : "text-text-primary"
+                              )}
+                            >
+                              $4.50
+                            </span>
+                          </div>
+                          <span
+                            className={cn(
+                              "text-body-mini-regular text-text-secondary leading-relaxed",
+                              locale === "km" && "leading-relaxed"
+                            )}
+                          >
+                            {copy.basics.usdDescription}
+                          </span>
+                        </RadioGroupItem>
+                        <RadioGroupItem
+                          value="KHR"
+                          className="h-auto w-full items-start py-1.5"
+                          childrenWrapperClassName="flex-col items-start gap-0.5"
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span>KHR (៛)</span>
+                            <span
+                              className={cn(
+                                "font-mono text-body-small-medium tabular-nums",
+                                currency === "KHR"
+                                  ? "text-blue-emphasis"
+                                  : "text-text-primary"
+                              )}
+                            >
+                              18,000៛
+                            </span>
+                          </div>
+                          <span
+                            className={cn(
+                              "text-body-mini-regular text-text-secondary leading-relaxed",
+                              locale === "km" && "leading-relaxed"
+                            )}
+                          >
+                            {copy.basics.khrDescription}
+                          </span>
+                        </RadioGroupItem>
+                      </RadioGroup>
                     </div>
                   </div>
                 ) : null}
@@ -970,6 +871,7 @@ export function OnboardingWizard({
                             type="button"
                             mode="secondary"
                             size="small"
+                            iconStart="arrow-up-right"
                             loading={{ isLoading: linkingTelegram }}
                             onClick={handleLinkOwnerTelegram}
                             className="shrink-0"
@@ -1015,19 +917,42 @@ export function OnboardingWizard({
                         {copy.khqr.paymentModeLabel}
                       </span>
 
-                      <RadioChoiceList
-                        ariaLabel={copy.khqr.paymentModeLabel}
+                      <RadioGroup
+                        aria-label={copy.khqr.paymentModeLabel}
                         value={paymentMode}
-                        onChange={setPaymentMode}
-                        locale={locale}
-                        selectedLabel={copy.actions.selectedLabel}
-                        selectHint={copy.actions.selectHint}
-                        options={PAYMENT_MODES.map((mode) => ({
-                          id: mode,
-                          title: PAYMENT_MODE_LABELS[mode].title,
-                          description: PAYMENT_MODE_LABELS[mode].description,
-                        }))}
-                      />
+                        onValueChange={(next) =>
+                          setPaymentMode(next as PaymentMode)
+                        }
+                        className="gap-2.5"
+                      >
+                        {PAYMENT_MODES.map((mode) => {
+                          const info = PAYMENT_MODE_LABELS[mode]
+                          return (
+                            <RadioGroupItem
+                              key={mode}
+                              value={mode}
+                              className="h-auto w-full items-start py-1.5"
+                              childrenWrapperClassName="flex-col items-start gap-0.5"
+                            >
+                              <span
+                                className={cn(
+                                  locale === "km" && "leading-relaxed"
+                                )}
+                              >
+                                {info.title}
+                              </span>
+                              <span
+                                className={cn(
+                                  "text-body-mini-regular text-text-secondary leading-relaxed",
+                                  locale === "km" && "leading-relaxed"
+                                )}
+                              >
+                                {info.description}
+                              </span>
+                            </RadioGroupItem>
+                          )
+                        })}
+                      </RadioGroup>
                     </div>
 
                     {paymentMode === "static_qr" ? (

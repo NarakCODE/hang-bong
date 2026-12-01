@@ -446,6 +446,7 @@ export default function OrdersPage() {
                   type="button"
                   mode="secondary"
                   size="small"
+                  iconStart="refresh"
                   loading={{ isLoading: ordersStatus.loadingMore }}
                   onClick={() => void ordersStatus.loadMore()}
                 >
@@ -521,6 +522,7 @@ export default function OrdersPage() {
             <Button
               type="button"
               mode="destructive"
+              iconStart="x"
               loading={{ isLoading: rejecting }}
               onClick={() => void handleConfirmReject()}
             >

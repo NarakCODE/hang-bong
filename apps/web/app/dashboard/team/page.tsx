@@ -385,6 +385,7 @@ function TeamContent() {
               mode="primary"
               type="submit"
               form="invite-staff-form"
+              iconStart="user-plus"
               disabled={!inviteEmail.trim() || !inviteName.trim()}
               loading={{ isLoading: inviting }}
             >

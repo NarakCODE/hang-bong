@@ -482,6 +482,7 @@ export function AddProductDialog({
           <Button
             type="button"
             mode="secondary"
+            iconStart="documents"
             disabled={uploadingImage || submitting || !newName.trim()}
             loading={{ isLoading: submittingAction === "draft" }}
             onClick={() => void submitProduct(false)}
@@ -492,6 +493,7 @@ export function AddProductDialog({
             mode="primary"
             type="submit"
             form="add-product-form"
+            iconStart="plus"
             disabled={uploadingImage || submitting || !newName.trim()}
             loading={{ isLoading: submittingAction === "publish" }}
           >

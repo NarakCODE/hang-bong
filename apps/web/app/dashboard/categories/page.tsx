@@ -190,6 +190,7 @@ export default function CategoriesPage() {
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} up`}
+                          iconStart={<ArrowUpIcon aria-hidden="true" />}
                           loading={{
                             isLoading: reorderingKey === `${category.id}:up`,
                           }}
@@ -200,13 +201,12 @@ export default function CategoriesPage() {
                             isActionPending("category:reorder")
                           }
                           onClick={() => void handleReorder(category.id, "up")}
-                        >
-                          <ArrowUpIcon aria-hidden="true" />
-                        </Button>
+                        />
                         <Button
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} down`}
+                          iconStart={<ArrowDownIcon aria-hidden="true" />}
                           loading={{
                             isLoading: reorderingKey === `${category.id}:down`,
                           }}
@@ -219,9 +219,7 @@ export default function CategoriesPage() {
                           onClick={() =>
                             void handleReorder(category.id, "down")
                           }
-                        >
-                          <ArrowDownIcon aria-hidden="true" />
-                        </Button>
+                        />
                       </div>
                     ) : null}
                     <div className="flex min-w-0 flex-col gap-0.5">
@@ -312,6 +310,7 @@ export default function CategoriesPage() {
               mode="primary"
               type="submit"
               form="add-category-form"
+              iconStart="plus"
               disabled={!newCategoryName.trim()}
               loading={{ isLoading: creating }}
             >

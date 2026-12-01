@@ -11,6 +11,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
+import { Pagination } from "@workspace/ui/components/ui/pagination"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import {
@@ -69,46 +70,6 @@ function resolveTotalPages(meta: PageMeta | undefined, page: number): number {
   if (!meta) return 1
   if (meta.totalPages !== undefined) return Math.max(1, meta.totalPages)
   return meta.hasMore ? page + 1 : page
-}
-
-function PageControls({
-  page,
-  totalPages,
-  onPageChange,
-  className,
-}: {
-  page: number
-  totalPages: number
-  onPageChange: (page: number) => void
-  className?: string
-}) {
-  return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <Button
-        type="button"
-        mode="secondary"
-        size="small"
-        iconStart="chevron-left"
-        disabled={page <= 1}
-        onClick={() => onPageChange(page - 1)}
-      >
-        Previous
-      </Button>
-      <span className="min-w-14 text-center text-body-mini-medium text-text-secondary tabular-nums">
-        {page} / {totalPages}
-      </span>
-      <Button
-        type="button"
-        mode="secondary"
-        size="small"
-        iconEnd="chevron-right"
-        disabled={page >= totalPages}
-        onClick={() => onPageChange(page + 1)}
-      >
-        Next
-      </Button>
-    </div>
-  )
 }
 
 function StockHistoryDrawerBody() {
@@ -212,12 +173,31 @@ function StockHistoryDrawerBody() {
           </div>
 
           {totalPages > 1 ? (
-            <PageControls
-              page={page}
-              totalPages={totalPages}
-              onPageChange={goToPage}
-              className="w-full justify-between pt-2"
-            />
+            result?.meta.total !== undefined ? (
+              <Pagination
+                page={page}
+                limit={result.meta.limit ?? STOCK_HISTORY_PAGE_SIZE}
+                offset={
+                  (page - 1) * (result.meta.limit ?? STOCK_HISTORY_PAGE_SIZE)
+                }
+                totalItems={result.meta.total}
+                onPageChange={goToPage}
+                isLoading={switchingPage}
+                showPageIndicatorBetweenArrows
+                aria-label="Stock history pagination"
+                className="flex-wrap pt-2"
+              />
+            ) : (
+              <Pagination
+                mode="cursor"
+                page={page}
+                hasNextPage={Boolean(result?.meta.hasMore)}
+                onPageChange={goToPage}
+                isLoading={switchingPage}
+                aria-label="Stock history pagination"
+                className="flex-wrap pt-2"
+              />
+            )
           ) : null}
         </>
       )}
@@ -322,9 +302,6 @@ export default function ProductsPage() {
   )
   const displayPage = pageMeta?.page ?? currentPage
   const displayLimit = pageMeta?.limit ?? pageSize
-  const rangeStart =
-    products.length === 0 ? 0 : (displayPage - 1) * displayLimit + 1
-  const rangeEnd = products.length === 0 ? 0 : rangeStart + products.length - 1
 
   const goToPage = React.useCallback(
     (nextPage: number) => {
@@ -360,6 +337,33 @@ export default function ProductsPage() {
       setAdjustTarget({ product, variant })
     },
     []
+  )
+
+  const pageSizeSelector = (
+    <Tabs.Root
+      value={String(pageSize)}
+      onValueChange={(next) => {
+        const parsed = PAGE_SIZE_OPTIONS.find(
+          (option) => String(option) === next
+        )
+        if (parsed) setPageSize(parsed)
+      }}
+    >
+      <Tabs.List
+        aria-label="Products per page"
+        className="border-b border-fill-quaternary"
+      >
+        {PAGE_SIZE_OPTIONS.map((option) => (
+          <Tabs.Trigger
+            key={option}
+            value={String(option)}
+            className="h-9 tabular-nums"
+          >
+            {option}
+          </Tabs.Trigger>
+        ))}
+      </Tabs.List>
+    </Tabs.Root>
   )
 
   return (
@@ -756,48 +760,31 @@ export default function ProductsPage() {
                   </table>
                 </div>
 
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="text-body-mini-regular text-text-secondary tabular-nums">
-                    Showing {rangeStart}–{rangeEnd}
-                    {matchingTotal !== undefined
-                      ? ` of ${matchingTotal}`
-                      : ""}{" "}
-                    products
-                  </span>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-                    <Tabs.Root
-                      value={String(pageSize)}
-                      onValueChange={(next) => {
-                        const parsed = PAGE_SIZE_OPTIONS.find(
-                          (option) => String(option) === next
-                        )
-                        if (parsed) setPageSize(parsed)
-                      }}
-                    >
-                      <Tabs.List
-                        aria-label="Products per page"
-                        className="border-b border-fill-quaternary"
-                      >
-                        {PAGE_SIZE_OPTIONS.map((option) => (
-                          <Tabs.Trigger
-                            key={option}
-                            value={String(option)}
-                            className="h-9 tabular-nums"
-                          >
-                            {option}
-                          </Tabs.Trigger>
-                        ))}
-                      </Tabs.List>
-                    </Tabs.Root>
-
-                    <PageControls
-                      page={currentPage}
-                      totalPages={totalPages}
-                      onPageChange={goToPage}
-                    />
-                  </div>
-                </div>
+                {matchingTotal !== undefined ? (
+                  <Pagination
+                    page={displayPage}
+                    limit={displayLimit}
+                    offset={(displayPage - 1) * displayLimit}
+                    totalItems={matchingTotal}
+                    onPageChange={goToPage}
+                    isLoading={switchingPage}
+                    showPageIndicatorBetweenArrows
+                    aria-label="Products pagination"
+                    className="flex-wrap"
+                    leftContent={pageSizeSelector}
+                  />
+                ) : (
+                  <Pagination
+                    mode="cursor"
+                    page={displayPage}
+                    hasNextPage={Boolean(pageMeta?.hasMore)}
+                    onPageChange={goToPage}
+                    isLoading={switchingPage}
+                    aria-label="Products pagination"
+                    className="flex-wrap"
+                    leftContent={pageSizeSelector}
+                  />
+                )}
               </>
             )}
       </div>

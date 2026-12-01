@@ -137,6 +137,7 @@ export default function AdminAuditLogsPage() {
             mode="secondary"
             secondarySurface="page"
             size="small"
+            iconStart="refresh"
             loading={{ isLoading: auditLogsStatus.refreshing }}
             onClick={() => void auditLogsStatus.retry()}
           >
@@ -230,6 +231,7 @@ export default function AdminAuditLogsPage() {
                 mode="secondary"
                 secondarySurface="page"
                 size="micro"
+                iconStart="refresh"
                 loading={{ isLoading: auditLogsStatus.refreshing }}
                 onClick={() => void auditLogsStatus.retry()}
               >
@@ -244,6 +246,7 @@ export default function AdminAuditLogsPage() {
                 type="button"
                 mode="secondary"
                 size="small"
+                iconStart="refresh"
                 loading={{ isLoading: auditLogsStatus.loadingMore }}
                 onClick={() => void auditLogsStatus.loadMore()}
               >

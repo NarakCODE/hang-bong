@@ -192,6 +192,7 @@ export default function AdminKycPage() {
               mode="secondary"
               secondarySurface="page"
               size="small"
+              iconStart="refresh"
               loading={{ isLoading: kycStatus.refreshing }}
               onClick={() => void kycStatus.retry()}
             >
@@ -476,6 +477,7 @@ export default function AdminKycPage() {
               type="submit"
               form="reject-kyc-form"
               mode="destructive"
+              iconStart="x"
               disabled={!rejectNote.trim()}
               loading={{
                 isLoading:

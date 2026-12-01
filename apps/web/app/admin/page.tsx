@@ -272,6 +272,7 @@ export default function AdminOverviewPage() {
                   mode="secondary"
                   secondarySurface="page"
                   size="small"
+                  iconStart="refresh"
                   loading={{ isLoading: storesStatus.refreshing }}
                   onClick={() => void storesStatus.retry()}
                 >
@@ -383,6 +384,7 @@ export default function AdminOverviewPage() {
                   mode="secondary"
                   secondarySurface="page"
                   size="small"
+                  iconStart="refresh"
                   loading={{ isLoading: auditLogsStatus.refreshing }}
                   onClick={() => void auditLogsStatus.retry()}
                 >

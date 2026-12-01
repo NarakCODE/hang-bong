@@ -806,6 +806,7 @@ function ProductDetailsDrawerInner({
                       type="submit"
                       mode="primary"
                       size="small"
+                      iconStart="check"
                       disabled={deleting}
                       loading={{ isLoading: saving }}
                     >

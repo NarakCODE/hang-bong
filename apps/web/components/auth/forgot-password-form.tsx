@@ -146,6 +146,7 @@ function ForgotPasswordFlow({
           mode="primary"
           size="large"
           type="submit"
+          iconStart="arrow-right"
           loading={{ isLoading: pending }}
           className="w-full"
         >

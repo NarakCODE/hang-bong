@@ -253,6 +253,7 @@ function AdjustStockDialogBody({
         <Button
           type="button"
           mode="primary"
+          iconStart="check"
           disabled={parsedQty === 0}
           loading={{ isLoading: submitting }}
           onClick={() => void handleConfirm()}

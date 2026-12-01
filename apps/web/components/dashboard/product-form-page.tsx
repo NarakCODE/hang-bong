@@ -550,6 +550,7 @@ export function ProductFormPage({
                 type="button"
                 mode="secondary"
                 size="small"
+                iconStart="documents"
                 disabled={uploadingImage || deleting || saving || !name.trim()}
                 loading={{ isLoading: savingAction === "draft" }}
                 onClick={() => void submitProduct(false)}
@@ -562,6 +563,7 @@ export function ProductFormPage({
                 type="submit"
                 mode="primary"
                 size="small"
+                iconStart="check"
                 disabled={uploadingImage || deleting || saving || !name.trim()}
                 loading={{ isLoading: savingAction === "publish" }}
               >
