@@ -80,6 +80,7 @@ Create one Northflank project (e.g. `hangbong-preprod`) linked to your GitHub re
   - `PORT=4000`
   - `DATABASE_URL=<postgres-uri>`
   - `DATABASE_SSL_CA=<base64-aiven-ca-if-using-aiven>`
+  - `DATABASE_POOL_MAX=5` *(recommended on 1 GB Aiven Free PG with 17 non-superuser slots)*
   - `REDIS_URL=<rediss-valkey-uri>`
   - `REDIS_TLS_CA=<base64-aiven-ca-if-using-aiven>`
   - `MASTER_ENCRYPTION_KEY=<generated-64-hex>`
@@ -118,6 +119,7 @@ Create one Northflank project (e.g. `hangbong-preprod`) linked to your GitHub re
   - `WORKER_HEALTH_PORT=4001`
   - `DATABASE_URL=<same-postgres-uri>`
   - `DATABASE_SSL_CA=<same-if-using-aiven>`
+  - `DATABASE_POOL_MAX=3` *(keeps API + Worker well below Aiven Free memory & connection limits)*
   - `REDIS_URL=<same-rediss-valkey-uri>`
   - `REDIS_TLS_CA=<same-if-using-aiven>`
   - `MASTER_ENCRYPTION_KEY=<same-64-hex-as-api>`
