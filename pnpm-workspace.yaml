@@ -9,3 +9,7 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   msw: false
+
+overrides:
+  axios: 1.20.0
+  cross-spawn: 7.1.0
