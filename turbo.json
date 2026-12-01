@@ -3,6 +3,7 @@
   "ui": "tui",
   "globalPassThroughEnv": [
     "NODE_ENV",
+    "NEXT_RUNTIME",
     "LOG_LEVEL",
     "PORT",
     "WORKER_HEALTH_PORT",
@@ -17,6 +18,7 @@
     "DATABASE_SSL_REJECT_UNAUTHORIZED",
     "DATABASE_POOL_MAX",
     "DATABASE_STATEMENT_TIMEOUT_MS",
+    "DATABASE_IDLE_IN_TX_TIMEOUT_MS",
     "REDIS_URL",
     "REDIS_TLS_CA",
     "REDIS_TLS_REJECT_UNAUTHORIZED",

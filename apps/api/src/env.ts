@@ -26,7 +26,7 @@ export const env = {
     process.env.MINI_APP_BASE_URL ?? "http://localhost:3000"
   ).replace(/\/$/, ""),
   CORS_ORIGIN: process.env.CORS_ORIGIN ?? "http://localhost:3000",
-  S3_ENDPOINT: optional("S3_ENDPOINT"),
+  S3_ENDPOINT: optional("S3_ENDPOINT")?.replace(/\/$/, ""),
   S3_REGION: process.env.S3_REGION?.trim() || "auto",
   S3_BUCKET: optional("S3_BUCKET"),
   S3_ACCESS_KEY_ID: optional("S3_ACCESS_KEY_ID"),

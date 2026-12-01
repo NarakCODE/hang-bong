@@ -28,6 +28,36 @@ export function safeMediaKey(key: string): string | null {
   return trimmed
 }
 
+export type R2ConfigInput = {
+  endpoint?: string
+  bucket?: string
+  accessKeyId?: string
+  secretAccessKey?: string
+}
+
+export type R2ConfigStatus =
+  | { status: "enabled"; missing: [] }
+  | { status: "disabled"; missing: string[] }
+  | { status: "partial"; missing: string[] }
+
+const R2_REQUIRED_FIELDS: Array<[keyof R2ConfigInput, string]> = [
+  ["endpoint", "S3_ENDPOINT"],
+  ["bucket", "S3_BUCKET"],
+  ["accessKeyId", "S3_ACCESS_KEY_ID"],
+  ["secretAccessKey", "S3_SECRET_ACCESS_KEY"],
+]
+
+export function getR2ConfigStatus(config: R2ConfigInput): R2ConfigStatus {
+  const missing = R2_REQUIRED_FIELDS.filter(
+    ([key]) => !config[key]?.trim()
+  ).map(([, envName]) => envName)
+  if (missing.length === 0) return { status: "enabled", missing: [] }
+  if (missing.length === R2_REQUIRED_FIELDS.length) {
+    return { status: "disabled", missing }
+  }
+  return { status: "partial", missing }
+}
+
 export function resolveMediaUrlWithConfig(
   stored: string | null,
   config: { apiPublicUrl: string; s3PublicBaseUrl?: string }

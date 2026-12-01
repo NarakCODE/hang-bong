@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { confirmPasswordReset, requestPasswordReset } from "@/lib/auth/dal"
+import {
+  confirmPasswordReset,
+  loginWithPassword,
+  requestPasswordReset,
+  verifyMfaCode,
+} from "@/lib/auth/dal"
 
 test("requestPasswordReset sends email and handles success, rate limit, bad payload, and network failure", async () => {
   const originalFetch = globalThis.fetch
@@ -190,6 +195,33 @@ test("confirmPasswordReset handles success, 400 error, malformed payload, and ne
       password: "new-strong-password-123",
     })
     assert.deepEqual(unavailable, {
+      ok: false,
+      message: "HangBong API is unavailable",
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("loginWithPassword and verifyMfaCode return structured unavailable errors on network failure", async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    globalThis.fetch = (async () => {
+      throw new Error("ECONNREFUSED")
+    }) as typeof fetch
+
+    const loginUnavailable = await loginWithPassword(
+      "owner@hangbong.test",
+      "password-123"
+    )
+    assert.deepEqual(loginUnavailable, {
+      ok: false,
+      message: "HangBong API is unavailable",
+    })
+
+    const mfaUnavailable = await verifyMfaCode("challenge-token", "123456")
+    assert.deepEqual(mfaUnavailable, {
       ok: false,
       message: "HangBong API is unavailable",
     })

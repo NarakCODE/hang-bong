@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Geist_Mono, Kantumruy_Pro } from "next/font/google"
+import { Geist_Mono, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
 import localFont from "next/font/local"
 
 import "@workspace/ui/globals.css"
@@ -37,6 +37,13 @@ const kantumruyPro = Kantumruy_Pro({
   variable: "--font-khmer",
 })
 
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["500"],
+  display: "swap",
+  variable: "--font-wordmark",
+})
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -50,7 +57,8 @@ export default function RootLayout({
         "antialiased font-sans",
         geistRounded.variable,
         kantumruyPro.variable,
-        geistMono.variable
+        geistMono.variable,
+        plusJakartaSans.variable
       )}
     >
       <head>

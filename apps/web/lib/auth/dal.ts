@@ -4,7 +4,9 @@ import { redirect } from "next/navigation"
 import { z } from "zod"
 
 import { issuedAccessSchema } from "@/lib/api/schemas"
+import { loadRootEnv } from "@/lib/load-root-env"
 import { parseMembershipList } from "@/lib/models/membership"
+import { ensureSystemCaCertificates } from "@/lib/system-ca"
 import {
   authProvidersSchema,
   googleOAuthCallbackSchema,
@@ -26,8 +28,27 @@ const SESSION_MAX_AGE = 12 * 60 * 60
 const API_TIMEOUT_MS = 15_000
 
 export function apiBaseUrl(): string {
-  const raw = process.env.API_PUBLIC_URL ?? "http://127.0.0.1:4000"
+  if (process.env.NODE_ENV !== "test") {
+    ensureSystemCaCertificates()
+    if (process.env.API_PUBLIC_URL === undefined) {
+      loadRootEnv()
+    }
+  }
+  const raw = process.env.API_PUBLIC_URL?.trim() || "http://127.0.0.1:4000"
   return raw.replace(/\/$/, "")
+}
+
+function logApiUnavailable(path: string, error: unknown): void {
+  if (
+    process.env.NODE_ENV !== "development" &&
+    process.env.NODE_ENV !== "production"
+  ) {
+    return
+  }
+  console.error("[hangbong/web] API request failed", {
+    url: `${apiBaseUrl()}${path}`,
+    error,
+  })
 }
 
 function cookieOptions(secure = process.env.NODE_ENV === "production") {
@@ -121,12 +142,17 @@ async function apiFetch(
     headers.set("content-type", "application/json")
   }
   if (init.token) headers.set("authorization", `Bearer ${init.token}`)
-  return fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers,
-    cache: "no-store",
-    signal: init.signal ?? AbortSignal.timeout(API_TIMEOUT_MS),
-  })
+  try {
+    return await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers,
+      cache: "no-store",
+      signal: init.signal ?? AbortSignal.timeout(API_TIMEOUT_MS),
+    })
+  } catch (error) {
+    logApiUnavailable(path, error)
+    throw error
+  }
 }
 
 function errorMessage(payload: unknown, fallback: string): string {
@@ -190,7 +216,10 @@ export async function loginWithPassword(email: string, password: string) {
       body: JSON.stringify({ email, password }),
     })
   } catch {
-    throw new Error("HangBong API is unavailable")
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
   }
   const payload = (await response.json().catch(() => null)) as unknown
   if (!response.ok) {
@@ -248,8 +277,7 @@ export async function startGoogleOAuthFlow(input: {
   }
   const payload = (await response.json().catch(() => null)) as unknown
   if (!response.ok) {
-    const code =
-      response.status === 503 ? "not_configured" : "start_failed"
+    const code = response.status === 503 ? "not_configured" : "start_failed"
     return {
       ok: false as const,
       code,
@@ -326,7 +354,10 @@ export async function verifyMfaCode(challengeToken: string, code: string) {
       body: JSON.stringify({ challengeToken, code }),
     })
   } catch {
-    throw new Error("HangBong API is unavailable")
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
   }
   const payload = (await response.json().catch(() => null)) as unknown
   if (!response.ok) {
@@ -360,7 +391,9 @@ const resetPasswordResponseSchema = z.object({
   ok: z.literal(true),
 })
 
-export async function requestPasswordReset(email: string): Promise<
+export async function requestPasswordReset(
+  email: string
+): Promise<
   | { ok: true; message: string }
   | { ok: false; message: string; status?: number }
 > {

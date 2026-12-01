@@ -15,7 +15,7 @@ import { pingDb } from "@hangbong/db"
 import { registerWebhookRoutes } from "./bot/routes.js"
 import { env } from "./env.js"
 import type { EmailTransport } from "./lib/email.js"
-import { readMedia } from "./lib/media.js"
+import { r2ConfigStatus, readMedia } from "./lib/media.js"
 import { redis } from "./lib/redis.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
@@ -70,6 +70,18 @@ export async function buildApp(options?: {
   })
   registerErrorHandler(app)
   registerIdempotencyPersistence(app)
+
+  const mediaStorage = r2ConfigStatus()
+  if (mediaStorage.status === "partial") {
+    app.log.warn(
+      { missing: mediaStorage.missing },
+      "Partial S3/R2 storage configuration; falling back to local disk"
+    )
+  } else if (mediaStorage.status === "disabled" && env.NODE_ENV === "production") {
+    app.log.warn(
+      "S3/R2 storage is not configured in production; uploads will use ephemeral container disk"
+    )
+  }
 
   app.get("/health", async () => ({
     data: { ok: true, service: "hangbong-api" },

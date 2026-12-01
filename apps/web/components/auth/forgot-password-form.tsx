@@ -127,7 +127,7 @@ function ForgotPasswordFlow({
           label="Work email"
           name="email"
           type="email"
-          size="large"
+          iconStart="mail"
           autoComplete="email"
           placeholder="name@company.com"
           value={email}

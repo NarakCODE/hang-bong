@@ -129,6 +129,12 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     )
     assert.match(loginHtml, /href="\/signup"/)
     assert.match(loginHtml, /Create an account/)
+    assert.match(loginHtml, /aria-label="Merchant stories"/)
+    assert.match(loginHtml, /Sophea Meas/)
+    assert.match(loginHtml, /aria-label="Previous merchant story"/)
+    assert.match(loginHtml, /aria-label="Next merchant story"/)
+    assert.match(loginHtml, /M0 28H20A60 60 0 0 1 80 88/)
+    assert.match(loginHtml, /font-brand[^>]*>HangBong</)
   } finally {
     __resetCookies()
     globalThis.fetch = originalFetch

@@ -9,9 +9,11 @@ import { dirname, resolve, sep } from "node:path"
 import { env } from "../env.js"
 import {
   extractMediaKeyFromUrl,
+  getR2ConfigStatus,
   inferContentType,
   resolveMediaUrlWithConfig,
   safeMediaKey,
+  type R2ConfigStatus,
 } from "./media-pure.js"
 import {
   isTelegramBotFileUrl,
@@ -29,13 +31,40 @@ const localRoot = resolve(process.cwd(), "var/media")
 
 let client: S3Client | undefined
 
+export function r2ConfigStatus(): R2ConfigStatus {
+  return getR2ConfigStatus({
+    endpoint: env.S3_ENDPOINT,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  })
+}
+
 export function r2Enabled(): boolean {
-  return Boolean(
-    env.S3_ENDPOINT &&
-    env.S3_BUCKET &&
-    env.S3_ACCESS_KEY_ID &&
-    env.S3_SECRET_ACCESS_KEY
-  )
+  return r2ConfigStatus().status === "enabled"
+}
+
+function s3ErrorInfo(error: unknown): {
+  name: string
+  code: string | null
+  statusCode: number | null
+} {
+  if (!error || typeof error !== "object") {
+    return { name: "UnknownError", code: null, statusCode: null }
+  }
+  const record = error as {
+    name?: unknown
+    Code?: unknown
+    $metadata?: { httpStatusCode?: unknown }
+  }
+  return {
+    name: typeof record.name === "string" ? record.name : "Error",
+    code: typeof record.Code === "string" ? record.Code : null,
+    statusCode:
+      typeof record.$metadata?.httpStatusCode === "number"
+        ? record.$metadata.httpStatusCode
+        : null,
+  }
 }
 
 function s3(): S3Client {
@@ -65,14 +94,27 @@ export async function uploadMedia(
   if (!r2Enabled() || !env.S3_BUCKET) {
     return saveLocal(safeKey, body)
   }
-  await s3().send(
-    new PutObjectCommand({
-      Bucket: env.S3_BUCKET,
-      Key: safeKey,
-      Body: body,
-      ContentType: contentType,
-    })
-  )
+  try {
+    await s3().send(
+      new PutObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: safeKey,
+        Body: body,
+        ContentType: contentType,
+      })
+    )
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        scope: "media",
+        event: "upload_failed",
+        bucket: env.S3_BUCKET,
+        key: safeKey,
+        ...s3ErrorInfo(error),
+      })
+    )
+    throw error
+  }
   if (env.S3_PUBLIC_BASE_URL) return `${env.S3_PUBLIC_BASE_URL}/${safeKey}`
   return `${env.API_PUBLIC_URL}/media/${safeKey}`
 }
@@ -93,31 +135,47 @@ export async function resolveMediaUrl(
 export async function readMedia(
   key: string
 ): Promise<{ body: Buffer; contentType: string } | null> {
-  const full = safePath(key)
-  if (!full) return null
+  const safeKey = safeMediaKey(key)
+  if (!safeKey) return null
 
   if (r2Enabled() && env.S3_BUCKET) {
     try {
       const response = await s3().send(
-        new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key })
+        new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: safeKey })
       )
       if (response.Body) {
         const bytes = await response.Body.transformToByteArray()
         return {
           body: Buffer.from(bytes),
-          contentType: response.ContentType || inferContentType(key),
+          contentType: response.ContentType || inferContentType(safeKey),
         }
       }
-    } catch {
+    } catch (error) {
+      const info = s3ErrorInfo(error)
+      if (
+        info.name !== "NoSuchKey" &&
+        info.code !== "NoSuchKey" &&
+        info.statusCode !== 404
+      ) {
+        console.error(
+          JSON.stringify({
+            scope: "media",
+            event: "read_failed",
+            bucket: env.S3_BUCKET,
+            key: safeKey,
+            ...info,
+          })
+        )
+      }
       // Fall through to local disk fallback for objects written before S3 was configured.
     }
   }
 
-  const localBody = await readLocalMedia(key)
+  const localBody = await readLocalMedia(safeKey)
   if (!localBody) return null
   return {
     body: localBody,
-    contentType: inferContentType(key),
+    contentType: inferContentType(safeKey),
   }
 }
 

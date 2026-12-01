@@ -4,6 +4,7 @@ import test from "node:test"
 import {
   forgotPasswordAction,
   resetPasswordAction,
+  signInAction,
 } from "@/lib/auth/actions"
 import {
   MFA_CHALLENGE_COOKIE,
@@ -185,6 +186,34 @@ test("resetPasswordAction validates token/passwords and clears session cookies o
     )
   } finally {
     __resetCookies()
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("signInAction surfaces API unavailability as form error instead of throwing", async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    globalThis.fetch = (async () => {
+      throw new Error("ECONNREFUSED")
+    }) as typeof fetch
+
+    const form = new FormData()
+    form.set("email", "owner@hangbong.test")
+    form.set("password", "valid-password-123")
+    const result = await signInAction({}, form)
+    assert.deepEqual(result, { error: "HangBong API is unavailable" })
+
+    const mfaForm = new FormData()
+    mfaForm.set("challengeToken", "mfa-challenge-token-1234567890")
+    mfaForm.set("code", "123456")
+    const mfaResult = await signInAction({}, mfaForm)
+    assert.deepEqual(mfaResult, {
+      error: "HangBong API is unavailable",
+      mfaRequired: true,
+      challengeToken: "mfa-challenge-token-1234567890",
+    })
+  } finally {
     globalThis.fetch = originalFetch
   }
 })

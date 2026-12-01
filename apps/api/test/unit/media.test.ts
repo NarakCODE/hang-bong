@@ -4,12 +4,43 @@ import sharp from "sharp"
 
 import {
   extractMediaKeyFromUrl,
+  getR2ConfigStatus,
   inferContentType,
   resolveMediaUrlWithConfig,
   safeMediaKey,
 } from "../../src/lib/media-pure.js"
 
 describe("media helpers", () => {
+  it("detects enabled, partial, and disabled S3/R2 configuration", () => {
+    assert.deepEqual(
+      getR2ConfigStatus({
+        endpoint: "https://account.r2.cloudflarestorage.com",
+        bucket: "hangbong-preprod-media",
+        accessKeyId: "key",
+        secretAccessKey: "secret",
+      }),
+      { status: "enabled", missing: [] }
+    )
+    assert.deepEqual(
+      getR2ConfigStatus({
+        endpoint: "https://account.r2.cloudflarestorage.com",
+        bucket: "",
+        accessKeyId: "key",
+        secretAccessKey: "secret",
+      }),
+      { status: "partial", missing: ["S3_BUCKET"] }
+    )
+    assert.deepEqual(getR2ConfigStatus({}), {
+      status: "disabled",
+      missing: [
+        "S3_ENDPOINT",
+        "S3_BUCKET",
+        "S3_ACCESS_KEY_ID",
+        "S3_SECRET_ACCESS_KEY",
+      ],
+    })
+  })
+
   it("resolves r2: keys to S3_PUBLIC_BASE_URL or durable API /media/* URLs", () => {
     assert.equal(
       resolveMediaUrlWithConfig("r2:stores/s1/products/p1.jpg", {

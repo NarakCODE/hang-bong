@@ -1,14 +1,25 @@
 "use client"
 
-export default function DashboardError({ error }: { error: Error }) {
+import { ErrorBoundaryView } from "@/components/feedback/error-boundary-view"
+
+export default function DashboardError({
+  error,
+  retry,
+  reset,
+}: {
+  error: unknown
+  retry?: () => void
+  reset?: () => void
+}) {
   return (
-    <div className="mx-auto flex max-w-lg flex-col gap-2 p-6">
-      <h1 className="text-title-mini-medium text-text-primary">
-        HangBong API is unavailable
-      </h1>
-      <p className="text-body-small-regular text-text-secondary">
-        {error.message}
-      </p>
-    </div>
+    <ErrorBoundaryView
+      error={error}
+      retry={retry}
+      reset={reset}
+      variant="embedded"
+      showChrome={false}
+      backHref="/dashboard"
+      backLabel="Overview"
+    />
   )
 }
