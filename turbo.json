@@ -3,6 +3,7 @@
   "ui": "tui",
   "globalPassThroughEnv": [
     "NODE_ENV",
+    "NEXT_RUNTIME",
     "LOG_LEVEL",
     "PORT",
     "WORKER_HEALTH_PORT",

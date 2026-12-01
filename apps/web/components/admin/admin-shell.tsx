@@ -16,7 +16,7 @@ import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { useAdmin } from "@/components/admin/admin-provider"
-import { HangBongMark } from "@/components/brand/hangbong-logo"
+import { HangBongMark, HangBongWordmark } from "@/components/brand/hangbong-logo"
 import { ModeToggle } from "@/components/mode-toggle"
 import { logoutAction } from "@/lib/auth/actions"
 import {
@@ -95,9 +95,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               className="inline-flex items-center gap-2 rounded-md py-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <HangBongMark className="size-5 shrink-0" />
-              <span className="text-body-regular-medium text-text-primary">
-                HangBong
-              </span>
+              <HangBongWordmark className="text-body-regular-medium text-text-primary" />
             </Link>
             <Separator
               orientation="vertical"

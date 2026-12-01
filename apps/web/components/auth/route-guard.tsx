@@ -1,9 +1,14 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import {
+  STATUS_LINK_SECONDARY,
+  StatusPage,
+} from "@/components/feedback/status-page"
 import { firstMerchantHref, merchantRouteAllowed } from "@/lib/models/access"
 
 export function MerchantRouteGuard({ children }: { children: React.ReactNode }) {
@@ -23,14 +28,19 @@ export function MerchantRouteGuard({ children }: { children: React.ReactNode }) 
   if (!allowed) {
     if (shouldRedirect) return null
     return (
-      <div className="mx-auto flex max-w-lg flex-col gap-2 p-6">
-        <h1 className="text-title-mini-medium text-text-primary">
-          This page is outside your role
-        </h1>
-        <p className="text-body-small-regular text-text-secondary">
-          Ask a store owner to change your HangBong role if you need it.
-        </p>
-      </div>
+      <StatusPage
+        variant="embedded"
+        tone="amber"
+        code="403"
+        label="Access restricted"
+        title="This page is outside your role"
+        description="Ask a store owner to change your HangBong role if you need it."
+        secondaryAction={
+          <Link href="/" className={STATUS_LINK_SECONDARY}>
+            Back to home
+          </Link>
+        }
+      />
     )
   }
   return children

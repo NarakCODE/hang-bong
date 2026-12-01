@@ -48,7 +48,7 @@
     --radius-4xl: calc(var(--radius) * 2.6);
     --font-sans: var(--font-geist-rounded), var(--font-khmer), ui-rounded, system-ui, sans-serif;
     --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --font-brand: var(--font-geist-rounded), ui-rounded, system-ui, sans-serif;
+    --font-brand: var(--font-wordmark), var(--font-geist-rounded), ui-rounded, system-ui, sans-serif;
     --text-title: 1.75rem;
     --text-title--line-height: 2rem;
     --text-title--letter-spacing: -0.025em;
@@ -780,9 +780,29 @@
   animation: foundation-row-enter 200ms var(--ease-out) both;
 }
 
+@keyframes cambodia-dot-breathe {
+  0%, 100% {
+    scale: 1;
+    opacity: 0.72;
+  }
+  50% {
+    scale: 1.34;
+    opacity: 1;
+  }
+}
+
+.cambodia-dot-pulse {
+  animation: cambodia-dot-breathe 2.4s var(--ease-in-out) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .foundation-row-enter {
     animation-name: foundation-preview-fade;
+  }
+  .cambodia-dot-pulse {
+    animation: none;
   }
   [data-vaul-drawer] {
     transition-duration: 150ms !important;

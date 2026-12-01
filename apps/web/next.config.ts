@@ -1,5 +1,11 @@
 import type { NextConfig } from "next"
 
+import { loadRootEnv } from "./lib/load-root-env"
+import { ensureSystemCaCertificates } from "./lib/system-ca"
+
+loadRootEnv()
+ensureSystemCaCertificates()
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@workspace/ui", "@hangbong/contracts"],

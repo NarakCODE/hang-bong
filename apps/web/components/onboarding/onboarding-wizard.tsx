@@ -767,6 +767,7 @@ export function OnboardingWizard({
 
                       <Input
                         label={copy.basics.locationLabel}
+                        iconStart="map-pin"
                         placeholder={copy.basics.locationPlaceholder}
                         value={location}
                         onChange={(event) => setLocation(event.target.value)}
@@ -889,10 +890,11 @@ export function OnboardingWizard({
                       ref={primaryFieldRef}
                       label={copy.bot.tokenLabel}
                       type={showToken ? "text" : "password"}
+                      iconStart="key"
                       placeholder={copy.bot.tokenPlaceholder}
                       hint={copy.bot.tokenHint}
                       value={botToken}
-                      iconEnd={showToken ? "eye-off" : "eye"}
+                      iconEnd={showToken ? "eye-slash" : "eye"}
                       endIconLabel={showToken ? "Hide token" : "Show token"}
                       onEndIconClick={() => setShowToken((prev) => !prev)}
                       error={Boolean(errors.botToken)}
@@ -1105,6 +1107,7 @@ export function OnboardingWizard({
                       <Input
                         ref={primaryFieldRef}
                         label={copy.khqr.bakongIdLabel}
+                        iconStart="at-sign"
                         placeholder={derivedBakongPlaceholder}
                         hint={copy.khqr.bakongIdHint}
                         value={bakongAccountId}
