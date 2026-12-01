@@ -6,7 +6,6 @@ import {
   EyeIcon,
   ImageIcon,
   RefreshCwIcon,
-  StoreIcon,
 } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -24,10 +23,7 @@ import {
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import {
   Sheet,
@@ -345,7 +341,7 @@ function StoreLifecycleDrawer({
                       <span className="text-body-small-medium text-text-primary">
                         Plan tier
                       </span>
-                      <SegmentedToggleGroup
+                      <Tabs.Root
                         value={plan}
                         onValueChange={(next) => {
                           const selectedPlan = next as AdminPlanTier
@@ -357,17 +353,22 @@ function StoreLifecycleDrawer({
                             setMaxProducts(String(preset.defaultMax))
                           }
                         }}
-                        aria-label="Store plan tier"
                       >
-                        {PLAN_OPTIONS.map((item) => (
-                          <SegmentedToggleGroupItem
-                            key={item.id}
-                            value={item.id}
-                          >
-                            {item.label}
-                          </SegmentedToggleGroupItem>
-                        ))}
-                      </SegmentedToggleGroup>
+                        <Tabs.List
+                          aria-label="Store plan tier"
+                          className="flex-wrap border-b border-fill-quaternary"
+                        >
+                          {PLAN_OPTIONS.map((item) => (
+                            <Tabs.Trigger
+                              key={item.id}
+                              value={item.id}
+                              className="h-9"
+                            >
+                              {item.label}
+                            </Tabs.Trigger>
+                          ))}
+                        </Tabs.List>
+                      </Tabs.Root>
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
@@ -384,18 +385,22 @@ function StoreLifecycleDrawer({
                         <span className="text-body-small-medium text-text-primary">
                           KHQR tier
                         </span>
-                        <SegmentedToggleGroup
+                        <Tabs.Root
                           value={khqrTier}
                           onValueChange={(next) => setKhqrTier(next as KhqrTier)}
-                          aria-label="KHQR tier"
                         >
-                          <SegmentedToggleGroupItem value="tier1">
-                            Tier 1 (Slip)
-                          </SegmentedToggleGroupItem>
-                          <SegmentedToggleGroupItem value="tier2">
-                            Tier 2 (Auto)
-                          </SegmentedToggleGroupItem>
-                        </SegmentedToggleGroup>
+                          <Tabs.List
+                            aria-label="KHQR tier"
+                            className="flex-wrap border-b border-fill-quaternary"
+                          >
+                            <Tabs.Trigger value="tier1" className="h-9">
+                              Tier 1 (Slip)
+                            </Tabs.Trigger>
+                            <Tabs.Trigger value="tier2" className="h-9">
+                              Tier 2 (Auto)
+                            </Tabs.Trigger>
+                          </Tabs.List>
+                        </Tabs.Root>
                       </div>
                     </div>
 
@@ -642,22 +647,28 @@ function AdminStoresContent() {
         <h1 className="text-title-mini-medium text-text-primary">
           Store directory
         </h1>
-        <SegmentedToggleGroup
+        <Tabs.Root
           value={statusFilter}
           onValueChange={(next) => setStatusFilter(next as StatusFilter)}
-          aria-label="Filter stores by status"
         >
-          <SegmentedToggleGroupItem value="all">All</SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="active">
-            Active
-          </SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="draft">
-            Draft
-          </SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="suspended">
-            Suspended
-          </SegmentedToggleGroupItem>
-        </SegmentedToggleGroup>
+          <Tabs.List
+            aria-label="Filter stores by status"
+            className="flex-wrap border-b border-fill-quaternary"
+          >
+            <Tabs.Trigger value="all" className="h-10">
+              All
+            </Tabs.Trigger>
+            <Tabs.Trigger value="active" className="h-10">
+              Active
+            </Tabs.Trigger>
+            <Tabs.Trigger value="draft" className="h-10">
+              Draft
+            </Tabs.Trigger>
+            <Tabs.Trigger value="suspended" className="h-10">
+              Suspended
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>
       </div>
 
       <div className="max-w-sm">
@@ -709,7 +720,7 @@ function AdminStoresContent() {
       ) : filteredStores.length === 0 ? (
         <EmptyState
           size="page"
-          icon={<StoreIcon aria-hidden="true" />}
+          icon="shopping"
           title="No matching stores"
           description="Try another store name, @bot_username, or status filter."
         />

@@ -6,10 +6,7 @@ import Link from "next/link"
 import { ArrowUpRight, Check } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
 import {
@@ -279,32 +276,23 @@ export function SaasSections({
       >
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="flex flex-col gap-6 lg:col-span-6">
-            <div
-              role="tablist"
-              aria-label="Platform capabilities"
-              className="flex flex-wrap items-center gap-6 border-b border-border-gray"
+            <Tabs.Root
+              value={activePlatformTab}
+              onValueChange={(next) =>
+                setActivePlatformTab(next as PlatformTabId)
+              }
             >
-              {PLATFORM_TABS.map((tab) => {
-                const selected = tab.id === activePlatformTab
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setActivePlatformTab(tab.id)}
-                    className={cn(
-                      "-mb-px border-b-2 pb-3 text-body-small-medium outline-none transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                      selected
-                        ? "border-red-base text-text-primary"
-                        : "border-transparent text-text-secondary hover:text-text-primary"
-                    )}
-                  >
+              <Tabs.List
+                aria-label="Platform capabilities"
+                className="flex-wrap border-b border-fill-quaternary"
+              >
+                {PLATFORM_TABS.map((tab) => (
+                  <Tabs.Trigger key={tab.id} value={tab.id}>
                     {tab.label}
-                  </button>
-                )
-              })}
-            </div>
+                  </Tabs.Trigger>
+                ))}
+              </Tabs.List>
+            </Tabs.Root>
 
             <h2 className="editorial-serif text-3xl leading-tight font-normal tracking-tight text-text-primary sm:text-4xl">
               {platformSpec.heading}
@@ -427,22 +415,25 @@ export function SaasSections({
                   </h3>
                 </div>
 
-                <SegmentedToggleGroup
+                <Tabs.Root
                   value={activeRegion}
                   onValueChange={(value) =>
                     setActiveRegion(value as TelemetryRegionId)
                   }
-                  aria-label="Filter telemetry by branch"
-                  className="w-fit rounded-lg bg-bg-secondary p-1"
                 >
-                  {(
-                    ["all", "bkk1", "toul-kork", "siem-reap"] as const
-                  ).map((id) => (
-                    <SegmentedToggleGroupItem key={id} value={id}>
-                      {TELEMETRY_REGIONS[id].label}
-                    </SegmentedToggleGroupItem>
-                  ))}
-                </SegmentedToggleGroup>
+                  <Tabs.List
+                    aria-label="Filter telemetry by branch"
+                    className="flex-wrap border-b border-fill-quaternary"
+                  >
+                    {(
+                      ["all", "bkk1", "toul-kork", "siem-reap"] as const
+                    ).map((id) => (
+                      <Tabs.Trigger key={id} value={id} className="h-9">
+                        {TELEMETRY_REGIONS[id].label}
+                      </Tabs.Trigger>
+                    ))}
+                  </Tabs.List>
+                </Tabs.Root>
               </div>
 
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -564,35 +555,41 @@ export function SaasSections({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-3 sm:flex-nowrap">
-            <SegmentedToggleGroup
+            <Tabs.Root
               value={billingCycle}
               onValueChange={(value) =>
                 setBillingCycle(value as "monthly" | "annual")
               }
-              aria-label="Billing interval"
-              className="rounded-lg border border-border-gray bg-bg-secondary p-1"
             >
-              <SegmentedToggleGroupItem value="monthly">
-                Monthly
-              </SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem value="annual">
-                Annual (save 17%)
-              </SegmentedToggleGroupItem>
-            </SegmentedToggleGroup>
+              <Tabs.List
+                aria-label="Billing interval"
+                className="flex-wrap border-b border-fill-quaternary"
+              >
+                <Tabs.Trigger value="monthly" className="h-9">
+                  Monthly
+                </Tabs.Trigger>
+                <Tabs.Trigger value="annual" className="h-9">
+                  Annual (save 17%)
+                </Tabs.Trigger>
+              </Tabs.List>
+            </Tabs.Root>
 
-            <SegmentedToggleGroup
+            <Tabs.Root
               value={pricingCurrency}
               onValueChange={(value) => setPricingCurrency(value as Currency)}
-              aria-label="Pricing currency"
-              className="rounded-lg border border-border-gray bg-bg-secondary p-1"
             >
-              <SegmentedToggleGroupItem value="USD">
-                USD
-              </SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem value="KHR">
-                KHR
-              </SegmentedToggleGroupItem>
-            </SegmentedToggleGroup>
+              <Tabs.List
+                aria-label="Pricing currency"
+                className="flex-wrap border-b border-fill-quaternary"
+              >
+                <Tabs.Trigger value="USD" className="h-9">
+                  USD
+                </Tabs.Trigger>
+                <Tabs.Trigger value="KHR" className="h-9">
+                  KHR
+                </Tabs.Trigger>
+              </Tabs.List>
+            </Tabs.Root>
           </div>
         </div>
 

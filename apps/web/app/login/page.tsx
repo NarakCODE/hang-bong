@@ -20,6 +20,7 @@ export default async function LoginPage({
     expired?: string
     reset?: string | string[]
     oauth_error?: string | string[]
+    oauth_provider?: string | string[]
     mfa?: string
   }>
 }) {
@@ -31,6 +32,9 @@ export default async function LoginPage({
   const oauthErrorParam = Array.isArray(params.oauth_error)
     ? params.oauth_error[0]
     : params.oauth_error
+  const oauthProviderParam = Array.isArray(params.oauth_provider)
+    ? params.oauth_provider[0]
+    : params.oauth_provider
 
   const [providers, initialChallengeToken] = await Promise.all([
     fetchAuthProviders(),
@@ -43,7 +47,8 @@ export default async function LoginPage({
       expired={params.expired === "1"}
       resetSuccess={resetParam === "1"}
       googleEnabled={providers.google}
-      oauthError={formatOAuthError(oauthErrorParam)}
+      telegramEnabled={providers.telegram}
+      oauthError={formatOAuthError(oauthErrorParam, oauthProviderParam)}
       initialChallengeToken={initialChallengeToken ?? null}
     />
   )

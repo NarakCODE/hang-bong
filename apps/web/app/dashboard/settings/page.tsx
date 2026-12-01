@@ -3,7 +3,6 @@
 import * as React from "react"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
-  LockIcon,
   QrCodeIcon,
   Trash2Icon,
   UploadIcon,
@@ -21,10 +20,7 @@ import {
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
 import {
@@ -143,14 +139,20 @@ function SettingsPageInner() {
       const result = await connectStoreBotToken(trimmed)
       if (!result.ok) {
         setBotError(result.message)
+        toast.error({
+          heading: "Could not connect Telegram bot",
+          description: result.message,
+        })
         return
       }
       setBotToken("")
       setConnectOpen(false)
+      const handle = result.botUsername
+        ? `@${result.botUsername.replace(/^@/, "")}`
+        : null
       toast.success({
-        heading: result.botUsername
-          ? `Connected @${result.botUsername}`
-          : "Telegram bot connected",
+        heading: handle ? `Connected ${handle}` : "Telegram bot connected",
+        description: "Webhook registered and Mini App menu button configured.",
       })
     } finally {
       botConnectingRef.current = false
@@ -223,7 +225,7 @@ function SettingsPageInner() {
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
-          icon={<LockIcon aria-hidden="true" />}
+          icon="lock"
           title="Store settings are owner-only"
           description="Bot token connections, KHQR Bakong account IDs, and billing settings can only be changed by the store owner."
           action={
@@ -305,19 +307,24 @@ function SettingsPageInner() {
                   <span className="text-body-small-medium text-text-primary">
                     Primary currency
                   </span>
-                  <SegmentedToggleGroup
+                  <Tabs.Root
                     value={storeCurrency}
                     onValueChange={(next) =>
                       setStoreCurrency(next as Currency)
                     }
                   >
-                    <SegmentedToggleGroupItem value="USD">
-                      USD ($)
-                    </SegmentedToggleGroupItem>
-                    <SegmentedToggleGroupItem value="KHR">
-                      KHR (៛)
-                    </SegmentedToggleGroupItem>
-                  </SegmentedToggleGroup>
+                    <Tabs.List
+                      aria-label="Primary currency"
+                      className="w-fit border-b border-fill-quaternary"
+                    >
+                      <Tabs.Trigger value="USD" className="h-9">
+                        USD ($)
+                      </Tabs.Trigger>
+                      <Tabs.Trigger value="KHR" className="h-9">
+                        KHR (៛)
+                      </Tabs.Trigger>
+                    </Tabs.List>
+                  </Tabs.Root>
                 </div>
               </div>
             </CardContent>

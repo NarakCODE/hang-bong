@@ -17,7 +17,8 @@ const db = getDb()
 
 type CachedUserAuth = {
   id: string
-  email: string
+  email: string | null
+  displayName: string
   platformRole: AuthContext["platformRole"]
   mfaEnabled: boolean
   sessionVersion: number
@@ -39,6 +40,7 @@ async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
     .select({
       id: users.id,
       email: users.email,
+      displayName: users.displayName,
       platformRole: users.platformRole,
       mfaEnabled: users.mfaEnabled,
       sessionVersion: users.sessionVersion,
@@ -92,6 +94,7 @@ export async function requireUser(
   request.auth = {
     userId: user.id,
     email: user.email,
+    displayName: user.displayName,
     platformRole: user.platformRole,
     mfaEnabled: user.mfaEnabled,
     amr: claims.amr,

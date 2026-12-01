@@ -1,16 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDownIcon, ScrollTextIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { useAdmin } from "@/components/admin/admin-provider"
 import type { PlatformAuditLogRecord } from "@/lib/admin-types"
@@ -76,23 +73,31 @@ export default function AdminAuditLogsPage() {
         <h1 className="text-title-mini-medium text-text-primary">
           Immutable audit log
         </h1>
-        <SegmentedToggleGroup
+        <Tabs.Root
           value={actionFilter}
           onValueChange={(next) => setActionFilter(next as ActionFilter)}
-          aria-label="Filter audit logs by action type"
         >
-          <SegmentedToggleGroupItem value="all">All</SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="store">
-            Lifecycle
-          </SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="entitlement">
-            Entitlements
-          </SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="impersonate">
-            Impersonation
-          </SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="kyc">KYC</SegmentedToggleGroupItem>
-        </SegmentedToggleGroup>
+          <Tabs.List
+            aria-label="Filter audit logs by action type"
+            className="flex-wrap border-b border-fill-quaternary"
+          >
+            <Tabs.Trigger value="all" className="h-10">
+              All
+            </Tabs.Trigger>
+            <Tabs.Trigger value="store" className="h-10">
+              Lifecycle
+            </Tabs.Trigger>
+            <Tabs.Trigger value="entitlement" className="h-10">
+              Entitlements
+            </Tabs.Trigger>
+            <Tabs.Trigger value="impersonate" className="h-10">
+              Impersonation
+            </Tabs.Trigger>
+            <Tabs.Trigger value="kyc" className="h-10">
+              KYC
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>
       </div>
 
       <div className="max-w-sm">
@@ -141,7 +146,7 @@ export default function AdminAuditLogsPage() {
       ) : filtered.length === 0 ? (
         <EmptyState
           size="page"
-          icon={<ScrollTextIcon aria-hidden="true" />}
+          icon="timeline"
           title="No matching audit events"
           description="Try another filter or search query."
         />

@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useParams } from "next/navigation"
-import { PackageIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
@@ -46,7 +45,7 @@ export default function EditProductPage() {
         <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
           <EmptyState
             size="section"
-            icon={<PackageIcon aria-hidden="true" />}
+            icon="box"
             title="Product not found"
             description="This product may have been deleted or belongs to another store."
             action={

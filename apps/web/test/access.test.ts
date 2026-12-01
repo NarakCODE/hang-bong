@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { safeNextPath } from "@/lib/models/access"
+import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
 
 test("safeNextPath rejects auth, reset, root, and unsafe redirect paths", () => {
   const rejected = [
@@ -87,4 +87,67 @@ test("safeNextPath preserves valid internal workspace routes", () => {
   for (const input of accepted) {
     assert.equal(safeNextPath(input), input)
   }
+})
+
+test("resolvePostAuthDestination locks incomplete users to onboarding and routes completed users to dashboard or admin", () => {
+  assert.equal(
+    resolvePostAuthDestination({
+      platformRole: "user",
+      mfaEnabled: false,
+      amr: ["pwd"],
+      onboardingComplete: false,
+      nextPath: "/dashboard",
+    }),
+    "/onboarding"
+  )
+  assert.equal(
+    resolvePostAuthDestination({
+      platformRole: "user",
+      mfaEnabled: false,
+      amr: ["oauth"],
+      onboardingComplete: false,
+      nextPath: null,
+    }),
+    "/onboarding"
+  )
+  assert.equal(
+    resolvePostAuthDestination({
+      platformRole: "user",
+      mfaEnabled: false,
+      amr: ["pwd"],
+      onboardingComplete: true,
+      nextPath: "/onboarding",
+    }),
+    "/dashboard"
+  )
+  assert.equal(
+    resolvePostAuthDestination({
+      platformRole: "user",
+      mfaEnabled: false,
+      amr: ["pwd"],
+      onboardingComplete: true,
+      nextPath: "/onboarding?mode=new-store",
+    }),
+    "/onboarding?mode=new-store"
+  )
+  assert.equal(
+    resolvePostAuthDestination({
+      platformRole: "user",
+      mfaEnabled: false,
+      amr: ["pwd"],
+      onboardingComplete: true,
+      nextPath: "/dashboard/orders",
+    }),
+    "/dashboard/orders"
+  )
+  assert.equal(
+    resolvePostAuthDestination({
+      platformRole: "super_admin",
+      mfaEnabled: true,
+      amr: ["pwd", "otp"],
+      onboardingComplete: false,
+      nextPath: null,
+    }),
+    "/admin"
+  )
 })

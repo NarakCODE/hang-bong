@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
 import { CambodiaDotMap } from "@/components/brand/cambodia-dot-map"
 import type { CambodiaCityId } from "@/components/brand/cambodia-dot-map-data"
@@ -107,38 +108,39 @@ export function AuthAside() {
         </div>
 
         <div className="my-auto pt-28 pb-6">
-          <div
-            role="group"
-            aria-label="Cambodia merchant hubs"
-            className="mb-6 flex flex-wrap items-center gap-1.5"
+          <Tabs.Root
+            value={story.id}
+            onValueChange={(next) => {
+              const idx = AUTH_STORIES.findIndex((item) => item.id === next)
+              if (idx >= 0) setActiveIndex(idx)
+            }}
+            className="mb-6"
           >
-            {AUTH_STORIES.map((item, idx) => {
-              const isSelected = idx === activeIndex
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setActiveIndex(idx)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-body-mini-medium transition-colors duration-150 ease-out active:scale-[0.97] focus-visible:transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
-                    isSelected
-                      ? "bg-control-selected text-text-primary"
-                      : "text-text-tertiary hover:bg-control-hover hover:text-text-primary"
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      isSelected ? "bg-blue-base" : "bg-text-quaternary"
-                    )}
-                  />
-                  <span>{item.cityLabel}</span>
-                </button>
-              )
-            })}
-          </div>
+            <Tabs.List
+              aria-label="Cambodia merchant hubs"
+              className="flex-wrap border-b border-fill-quaternary"
+            >
+              {AUTH_STORIES.map((item, idx) => {
+                const isSelected = idx === activeIndex
+                return (
+                  <Tabs.Trigger
+                    key={item.id}
+                    value={item.id}
+                    className="h-9 gap-1.5"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "size-1.5 rounded-full",
+                        isSelected ? "bg-blue-base" : "bg-text-quaternary"
+                      )}
+                    />
+                    <span>{item.cityLabel}</span>
+                  </Tabs.Trigger>
+                )
+              })}
+            </Tabs.List>
+          </Tabs.Root>
 
           <QuoteMarkGlyph />
 

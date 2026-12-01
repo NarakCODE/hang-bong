@@ -9,7 +9,7 @@ import {
   writeSession,
 } from "@/lib/auth/dal"
 import { isHttpsOrigin, resolvePublicOrigin } from "@/lib/auth/oauth-origin"
-import { landingPath, safeNextPath } from "@/lib/models/access"
+import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
 
 function statesMatch(left: string, right: string): boolean {
   const a = Buffer.from(left, "utf8")
@@ -85,8 +85,13 @@ export async function GET(request: NextRequest) {
     { secure: secureCookies }
   )
 
-  const destination =
-    nextPath ?? landingPath(completed.result.user.platformRole, ["oauth"])
+  const destination = resolvePostAuthDestination({
+    platformRole: completed.result.user.platformRole,
+    mfaEnabled: completed.result.user.mfaEnabled,
+    amr: ["oauth"],
+    onboardingComplete: completed.result.user.onboardingComplete,
+    nextPath,
+  })
   return new NextResponse(null, {
     status: 307,
     headers: { location: destination },

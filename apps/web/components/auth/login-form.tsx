@@ -9,6 +9,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
+import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
 import { signInAction, type LoginFormState } from "@/lib/auth/actions"
 import { cn } from "@/lib/utils"
 
@@ -17,6 +18,7 @@ export function LoginForm({
   expired,
   resetSuccess = false,
   googleEnabled = false,
+  telegramEnabled = false,
   oauthError = null,
   initialChallengeToken = null,
 }: {
@@ -24,6 +26,7 @@ export function LoginForm({
   expired: boolean
   resetSuccess?: boolean
   googleEnabled?: boolean
+  telegramEnabled?: boolean
   oauthError?: string | null
   initialChallengeToken?: string | null
 }) {
@@ -38,7 +41,7 @@ export function LoginForm({
   const [password, setPassword] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
 
-  const showGoogle = googleEnabled && !state.mfaRequired
+  const showSocial = (googleEnabled || telegramEnabled) && !state.mfaRequired
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (pending) {
@@ -170,7 +173,7 @@ export function LoginForm({
         </Button>
       </form>
 
-      {showGoogle ? (
+      {showSocial ? (
         <>
           <div className="my-5 flex items-center gap-3">
             <Separator decorative className="flex-1" />
@@ -179,14 +182,19 @@ export function LoginForm({
             </span>
             <Separator decorative className="flex-1" />
           </div>
-          <GoogleOAuthButton nextPath={nextPath} />
+          <div className="flex flex-col gap-2.5">
+            {googleEnabled ? <GoogleOAuthButton nextPath={nextPath} /> : null}
+            {telegramEnabled ? (
+              <TelegramOAuthButton nextPath={nextPath} />
+            ) : null}
+          </div>
         </>
       ) : null}
 
       <p
         className={cn(
           "text-body-small-regular text-text-secondary",
-          showGoogle ? "mt-5" : "mt-6"
+          showSocial ? "mt-5" : "mt-6"
         )}
       >
         New to HangBong?{" "}

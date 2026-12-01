@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
-  ArrowLeftIcon,
   CopyIcon,
   PlusIcon,
   SendIcon,
@@ -18,22 +17,10 @@ import { buildProductDeepLink } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
-import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -164,9 +151,6 @@ export function ProductFormPage({
   const [description, setDescription] = React.useState(
     product?.description ?? ""
   )
-  const [publishStatus, setPublishStatus] = React.useState<
-    "published" | "draft"
-  >(product ? (product.active ? "published" : "draft") : "published")
   const [postToChannel, setPostToChannel] = React.useState(false)
   const [hasMultiVariants, setHasMultiVariants] = React.useState(
     () => (product?.variants.length ?? 0) > 1
@@ -184,7 +168,10 @@ export function ProductFormPage({
   )
 
   const [uploadingImage, setUploadingImage] = React.useState(false)
-  const [saving, setSaving] = React.useState(false)
+  const [savingAction, setSavingAction] = React.useState<
+    "publish" | "draft" | null
+  >(null)
+  const saving = savingAction !== null
   const [postingChannel, setPostingChannel] = React.useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
@@ -206,7 +193,6 @@ export function ProductFormPage({
         nameKm: product?.nameKm ?? "",
         categoryId: product?.categoryId ?? sortedCategories[0]?.id ?? "",
         description: product?.description ?? "",
-        active: product ? product.active : true,
         images: product
           ? [
               ...new Set(
@@ -228,10 +214,9 @@ export function ProductFormPage({
         nameKm,
         categoryId: effectiveCategoryId,
         description,
-        active: publishStatus === "published",
         images,
       }),
-    [description, effectiveCategoryId, images, name, nameKm, publishStatus]
+    [description, effectiveCategoryId, images, name, nameKm]
   )
 
   const isDirty = isCreate
@@ -337,8 +322,7 @@ export function ProductFormPage({
     }
   }
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const submitProduct = async (targetActive: boolean) => {
     if (
       isReadOnly ||
       savingRef.current ||
@@ -395,7 +379,7 @@ export function ProductFormPage({
     }
 
     savingRef.current = true
-    setSaving(true)
+    setSavingAction(targetActive ? "publish" : "draft")
     try {
       if (isCreate) {
         const ok = await addProduct({
@@ -403,11 +387,11 @@ export function ProductFormPage({
           nameKm: nameKm.trim() || name.trim(),
           categoryId: effectiveCategoryId,
           description: description.trim() || "Freshly stocked in HangBong.",
-          active: publishStatus === "published",
+          active: targetActive,
           imageLabel: name.trim(),
           imageUrl: images[0] ?? null,
           galleryUrls: images,
-          postToChannel: publishStatus === "published" && postToChannel,
+          postToChannel: targetActive && postToChannel,
           variants: cleanedVariants,
         })
         if (ok) {
@@ -419,7 +403,7 @@ export function ProductFormPage({
           nameKm: nameKm.trim() || name.trim(),
           categoryId: effectiveCategoryId,
           description: description.trim(),
-          active: publishStatus === "published",
+          active: targetActive,
           imageUrl: images[0] ?? null,
           galleryUrls: images,
           variants: cleanedVariants,
@@ -430,7 +414,7 @@ export function ProductFormPage({
       }
     } finally {
       savingRef.current = false
-      setSaving(false)
+      setSavingAction(null)
     }
   }
 
@@ -498,6 +482,7 @@ export function ProductFormPage({
         <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
           <EmptyState
             size="section"
+            icon="lock"
             title="Catalog editing restricted"
             description="Your current role has read-only access to products."
             action={
@@ -519,23 +504,15 @@ export function ProductFormPage({
     <>
       <form
         ref={formRef}
-        onSubmit={(event) => void handleSubmit(event)}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submitProduct(true)
+        }}
         className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6"
       >
         {/* Sticky page header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                mode="ghost"
-                size="small"
-                href="/dashboard/products"
-                iconStart={<ArrowLeftIcon aria-hidden="true" />}
-              >
-                Products
-              </Button>
-            </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1
                 className={cn(
@@ -545,11 +522,13 @@ export function ProductFormPage({
               >
                 {pageTitle}
               </h1>
-              <Badge
-                title={publishStatus === "published" ? "Published" : "Draft"}
-                type={publishStatus === "published" ? "green" : "gray"}
-                size="small"
-              />
+              {!isCreate && product ? (
+                <Badge
+                  title={product.active ? "Published" : "Draft"}
+                  type={product.active ? "green" : "gray"}
+                  size="small"
+                />
+              ) : null}
               {!isCreate && isDirty ? (
                 <Badge title="Unsaved changes" type="amber" size="small" />
               ) : null}
@@ -558,25 +537,9 @@ export function ProductFormPage({
 
           {canEditCatalog ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <SegmentedToggleGroup
-                value={publishStatus}
-                onValueChange={(next) => {
-                  if (isReadOnly) return
-                  if (next === "published" || next === "draft") {
-                    setPublishStatus(next)
-                  }
-                }}
-              >
-                <SegmentedToggleGroupItem value="published">
-                  Published
-                </SegmentedToggleGroupItem>
-                <SegmentedToggleGroupItem value="draft">
-                  Draft
-                </SegmentedToggleGroupItem>
-              </SegmentedToggleGroup>
               <Button
                 type="button"
-                mode="secondary"
+                mode="ghost"
                 size="small"
                 href="/dashboard/products"
                 disabled={saving || deleting}
@@ -584,16 +547,26 @@ export function ProductFormPage({
                 Cancel
               </Button>
               <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                disabled={uploadingImage || deleting || saving || !name.trim()}
+                loading={{ isLoading: savingAction === "draft" }}
+                onClick={() => void submitProduct(false)}
+              >
+                {!isCreate && product && !product.active
+                  ? "Save draft"
+                  : "Save as draft"}
+              </Button>
+              <Button
                 type="submit"
                 mode="primary"
                 size="small"
-                disabled={uploadingImage || deleting || !name.trim()}
-                loading={{ isLoading: saving }}
+                disabled={uploadingImage || deleting || saving || !name.trim()}
+                loading={{ isLoading: savingAction === "publish" }}
               >
-                {isCreate
-                  ? publishStatus === "published"
-                    ? "Publish product"
-                    : "Save draft"
+                {isCreate || !product?.active
+                  ? "Publish product"
                   : "Save changes"}
               </Button>
             </div>
@@ -793,17 +766,22 @@ export function ProductFormPage({
                 </div>
 
                 {isCreate ? (
-                  <SegmentedToggleGroup
+                  <Tabs.Root
                     value={hasMultiVariants ? "multi" : "single"}
                     onValueChange={handleVariantModeChange}
                   >
-                    <SegmentedToggleGroupItem value="single">
-                      Single price
-                    </SegmentedToggleGroupItem>
-                    <SegmentedToggleGroupItem value="multi">
-                      Multiple options
-                    </SegmentedToggleGroupItem>
-                  </SegmentedToggleGroup>
+                    <Tabs.List
+                      aria-label="Pricing mode"
+                      className="border-b border-fill-quaternary"
+                    >
+                      <Tabs.Trigger value="single" className="h-9">
+                        Single price
+                      </Tabs.Trigger>
+                      <Tabs.Trigger value="multi" className="h-9">
+                        Multiple options
+                      </Tabs.Trigger>
+                    </Tabs.List>
+                  </Tabs.Root>
                 ) : canEditCatalog ? (
                   <Button
                     type="button"
@@ -1120,15 +1098,14 @@ export function ProductFormPage({
                     </span>
                     <span className="text-body-mini-regular text-text-secondary">
                       {activeStore.telegramChannelId
-                        ? `Share to ${activeStore.telegramChannelId} on publish.`
+                        ? `Share to ${activeStore.telegramChannelId} when publishing.`
                         : "Set a Telegram channel in Store settings to enable."}
                     </span>
                   </div>
                   <Switch
-                    checked={publishStatus === "published" && postToChannel}
+                    checked={postToChannel}
                     disabled={
                       isReadOnly ||
-                      publishStatus !== "published" ||
                       !activeStore.botConnected ||
                       !activeStore.telegramChannelId
                     }
@@ -1198,7 +1175,7 @@ export function ProductFormPage({
                         disabled={
                           !activeStore.botConnected ||
                           !activeStore.telegramChannelId ||
-                          publishStatus !== "published" ||
+                          !product.active ||
                           saving ||
                           deleting
                         }
@@ -1283,50 +1260,18 @@ export function ProductFormPage({
             onConfirm={adjustStock}
           />
 
-          <Dialog
+          <ConfirmDialog
             open={deleteConfirmOpen}
-            onOpenChange={(open) => {
-              if (!deletingRef.current) setDeleteConfirmOpen(open)
+            onOpenChange={(nextOpen) => {
+              if (!deletingRef.current) setDeleteConfirmOpen(nextOpen)
             }}
-          >
-            <DialogContent className="sm:max-w-sm">
-              <DialogHeader>
-                <DialogTitle>Delete product</DialogTitle>
-                <DialogDescription>
-                  Products with past orders will be archived and hidden from
-                  your storefront.
-                </DialogDescription>
-                <DialogCloseButton />
-              </DialogHeader>
-              <DialogBody>
-                <p className="text-body-small-regular text-text-secondary">
-                  Remove{" "}
-                  <span className="text-text-primary">{product.name}</span> from
-                  your active catalog?
-                </p>
-              </DialogBody>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  size="small"
-                  disabled={deleting}
-                  onClick={() => setDeleteConfirmOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  mode="destructive"
-                  size="small"
-                  loading={{ isLoading: deleting }}
-                  onClick={() => void handleConfirmDelete()}
-                >
-                  Delete product
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+            title="Delete this product?"
+            description={`“${product.name}” will be removed from your active catalog. Products with past orders will be archived and hidden from your storefront.`}
+            confirmText="Delete product"
+            variant="destructive"
+            isLoading={deleting}
+            onConfirm={() => void handleConfirmDelete()}
+          />
         </>
       ) : null}
     </>

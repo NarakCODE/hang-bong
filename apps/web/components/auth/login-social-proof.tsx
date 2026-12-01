@@ -7,6 +7,7 @@ import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { cn } from "@/lib/utils"
 
 export type CompanyId = "ramp" | "vercel" | "plaid"
@@ -348,31 +349,25 @@ export function LoginTestimonialsPane() {
       </div>
 
       <div className="relative z-10 flex items-center px-6 sm:px-12 lg:px-14">
-        <div
-          className="flex items-center gap-1.5"
-          role="tablist"
-          aria-label="Select customer story"
+        <Tabs.Root
+          value={String(activeSlide)}
+          onValueChange={(next) => setActiveSlide(Number(next))}
         >
-          {TESTIMONIALS.map((item, idx) => {
-            const selected = idx === activeSlide
-            return (
-              <button
+          <Tabs.List
+            aria-label="Select customer story"
+            className="flex-wrap border-b border-fill-quaternary"
+          >
+            {TESTIMONIALS.map((item, idx) => (
+              <Tabs.Trigger
                 key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-label={`${item.companyName} story`}
-                onClick={() => setActiveSlide(idx)}
-                className={cn(
-                  "h-1.5 rounded-full transition-colors duration-150 ease-out motion-reduce:transition-none",
-                  selected
-                    ? "w-6 bg-text-primary"
-                    : "w-2 bg-border-gray hover:bg-text-tertiary"
-                )}
-              />
-            )
-          })}
-        </div>
+                value={String(idx)}
+                className="h-9"
+              >
+                {item.companyName}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        </Tabs.Root>
       </div>
     </aside>
   )

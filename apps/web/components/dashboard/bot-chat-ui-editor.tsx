@@ -4,7 +4,6 @@ import * as React from "react"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  LockIcon,
   MenuIcon,
   PlusIcon,
   SendIcon,
@@ -16,14 +15,7 @@ import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import {
-  SegmentedTabs,
-  SegmentedTabsContent,
-  SegmentedTabsList,
-  SegmentedTabsTrigger,
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { StoreLogo } from "@/components/brand/store-logo"
@@ -204,7 +196,7 @@ function BotChatUiEditorInner({
       <div className="flex flex-1 items-center justify-center py-12">
         <EmptyState
           size="page"
-          icon={<LockIcon aria-hidden="true" />}
+          icon="lock"
           title="Bot chat UI is owner-only"
           description="Only the store owner can edit Telegram bot welcome messages, reply keyboard buttons, and slash commands."
         />
@@ -280,23 +272,20 @@ function BotChatUiEditorInner({
         {/* Left Controls */}
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-6">
           <div className="min-w-0 rounded-xl border border-border-gray bg-bg-primary p-4">
-            <SegmentedTabs
-              defaultValue="messages"
-              className="flex flex-col gap-4"
-            >
-              <SegmentedTabsList>
-                <SegmentedTabsTrigger value="messages">
+            <Tabs.Root defaultValue="messages" className="gap-4">
+              <Tabs.List className="border-b border-fill-quaternary">
+                <Tabs.Trigger value="messages" className="h-10">
                   Messages
-                </SegmentedTabsTrigger>
-                <SegmentedTabsTrigger value="keyboard">
+                </Tabs.Trigger>
+                <Tabs.Trigger value="keyboard" className="h-10">
                   Keyboard
-                </SegmentedTabsTrigger>
-                <SegmentedTabsTrigger value="commands">
+                </Tabs.Trigger>
+                <Tabs.Trigger value="commands" className="h-10">
                   Commands
-                </SegmentedTabsTrigger>
-              </SegmentedTabsList>
+                </Tabs.Trigger>
+              </Tabs.List>
 
-              <SegmentedTabsContent
+              <Tabs.Content
                 value="messages"
                 className="mt-0 flex flex-col gap-4"
               >
@@ -304,7 +293,7 @@ function BotChatUiEditorInner({
                   <span className="text-body-small-medium text-text-primary">
                     Bot reply language
                   </span>
-                  <SegmentedToggleGroup
+                  <Tabs.Root
                     value={draft.language}
                     onValueChange={(next) =>
                       setDraft((prev) => ({
@@ -313,16 +302,21 @@ function BotChatUiEditorInner({
                       }))
                     }
                   >
-                    <SegmentedToggleGroupItem value="en">
-                      English
-                    </SegmentedToggleGroupItem>
-                    <SegmentedToggleGroupItem value="km">
-                      Khmer
-                    </SegmentedToggleGroupItem>
-                    <SegmentedToggleGroupItem value="both">
-                      Bilingual
-                    </SegmentedToggleGroupItem>
-                  </SegmentedToggleGroup>
+                    <Tabs.List
+                      aria-label="Bot reply language"
+                      className="w-fit border-b border-fill-quaternary"
+                    >
+                      <Tabs.Trigger value="en" className="h-9">
+                        English
+                      </Tabs.Trigger>
+                      <Tabs.Trigger value="km" className="h-9">
+                        Khmer
+                      </Tabs.Trigger>
+                      <Tabs.Trigger value="both" className="h-9">
+                        Bilingual
+                      </Tabs.Trigger>
+                    </Tabs.List>
+                  </Tabs.Root>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -427,7 +421,7 @@ function BotChatUiEditorInner({
                       Customers can switch between list and image view in chat
                     </span>
                   </div>
-                  <SegmentedToggleGroup
+                  <Tabs.Root
                     value={draft.catalogView ?? "list"}
                     onValueChange={(value) => {
                       if (value === "list" || value === "image") {
@@ -438,13 +432,18 @@ function BotChatUiEditorInner({
                       }
                     }}
                   >
-                    <SegmentedToggleGroupItem value="list">
-                      List view
-                    </SegmentedToggleGroupItem>
-                    <SegmentedToggleGroupItem value="image">
-                      Image view
-                    </SegmentedToggleGroupItem>
-                  </SegmentedToggleGroup>
+                    <Tabs.List
+                      aria-label="Default product view"
+                      className="w-fit border-b border-fill-quaternary"
+                    >
+                      <Tabs.Trigger value="list" className="h-9">
+                        List view
+                      </Tabs.Trigger>
+                      <Tabs.Trigger value="image" className="h-9">
+                        Image view
+                      </Tabs.Trigger>
+                    </Tabs.List>
+                  </Tabs.Root>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
@@ -453,7 +452,7 @@ function BotChatUiEditorInner({
                       Products per page
                     </span>
                     <span className="text-body-mini-regular text-text-secondary">
-                      Number of products shown per chat page (1 to 20)
+                      Number of products shown per chat page (1 to 20; image view shows up to 10)
                     </span>
                   </div>
                   <div className="w-24 shrink-0">
@@ -473,9 +472,9 @@ function BotChatUiEditorInner({
                     />
                   </div>
                 </div>
-              </SegmentedTabsContent>
+              </Tabs.Content>
 
-              <SegmentedTabsContent
+              <Tabs.Content
                 value="keyboard"
                 className="mt-0 flex flex-col gap-4"
               >
@@ -578,9 +577,9 @@ function BotChatUiEditorInner({
                     </div>
                   ))}
                 </div>
-              </SegmentedTabsContent>
+              </Tabs.Content>
 
-              <SegmentedTabsContent
+              <Tabs.Content
                 value="commands"
                 className="mt-0 flex flex-col gap-4"
               >
@@ -652,8 +651,8 @@ function BotChatUiEditorInner({
                     </div>
                   ))}
                 </div>
-              </SegmentedTabsContent>
-            </SegmentedTabs>
+              </Tabs.Content>
+            </Tabs.Root>
           </div>
         </div>
 
@@ -663,17 +662,22 @@ function BotChatUiEditorInner({
             <span className="text-body-small-medium text-text-primary">
               Live Telegram chat preview
             </span>
-            <SegmentedToggleGroup
+            <Tabs.Root
               value={previewDark ? "dark" : "light"}
               onValueChange={(next) => setPreviewDark(next === "dark")}
             >
-              <SegmentedToggleGroupItem value="light">
-                Light
-              </SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem value="dark">
-                Dark
-              </SegmentedToggleGroupItem>
-            </SegmentedToggleGroup>
+              <Tabs.List
+                aria-label="Preview theme"
+                className="w-fit border-b border-fill-quaternary"
+              >
+                <Tabs.Trigger value="light" className="h-9">
+                  Light
+                </Tabs.Trigger>
+                <Tabs.Trigger value="dark" className="h-9">
+                  Dark
+                </Tabs.Trigger>
+              </Tabs.List>
+            </Tabs.Root>
           </div>
 
           <div
@@ -751,7 +755,9 @@ function BotChatUiEditorInner({
                     (draft.catalogView ?? "list") === "image" ? (
                       <div className="flex flex-col gap-2">
                         <div className="flex aspect-video items-center justify-center rounded-lg border border-border-gray bg-bg-secondary text-body-mini-regular text-text-tertiary">
-                          Product photo (1 / {sampleProducts.length})
+                          {Math.min(draft.catalogPageSize, 10, publishedProducts.length) > 1
+                            ? `Product photos (1–${Math.min(draft.catalogPageSize, 10, publishedProducts.length)} / ${publishedProducts.length})`
+                            : `Product photo (1 / ${publishedProducts.length})`}
                         </div>
                         <div className="flex items-baseline justify-between gap-3 text-body-mini-regular">
                           <span className="truncate text-body-mini-medium text-text-primary">

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TagsIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -156,7 +156,7 @@ export default function CategoriesPage() {
           <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
             <EmptyState
               size="section"
-              icon={<TagsIcon aria-hidden="true" />}
+              icon="layers"
               title="No categories found"
               description="Clear your search or add a category to organize products in your Telegram Mini App."
               action={

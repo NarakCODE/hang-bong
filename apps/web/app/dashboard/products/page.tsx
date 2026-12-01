@@ -4,7 +4,7 @@ import * as React from "react"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { PackageIcon, PlusIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -12,10 +12,7 @@ import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import {
   AdjustStockDialog,
   type StockAdjustTarget,
@@ -437,9 +434,8 @@ export default function ProductsPage() {
               clearLabel="Clear product search"
             />
           </div>
-          <SegmentedToggleGroup
+          <Tabs.Root
             value={statusFilter}
-            className="flex-wrap"
             onValueChange={(next) => {
               const parsed = PRODUCT_STATUS_FILTERS.find(
                 (option) => option === next
@@ -447,16 +443,21 @@ export default function ProductsPage() {
               if (parsed) setStatusFilter(parsed)
             }}
           >
-            <SegmentedToggleGroupItem value="all">
-              {counts ? `All (${counts.all})` : "All"}
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="published">
-              {counts ? `Published (${counts.published})` : "Published"}
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="draft">
-              {counts ? `Draft (${counts.draft})` : "Draft"}
-            </SegmentedToggleGroupItem>
-          </SegmentedToggleGroup>
+            <Tabs.List
+              aria-label="Filter products by status"
+              className="flex-wrap border-b border-fill-quaternary"
+            >
+              <Tabs.Trigger value="all" className="h-10">
+                {counts ? `All (${counts.all})` : "All"}
+              </Tabs.Trigger>
+              <Tabs.Trigger value="published" className="h-10">
+                {counts ? `Published (${counts.published})` : "Published"}
+              </Tabs.Trigger>
+              <Tabs.Trigger value="draft" className="h-10">
+                {counts ? `Draft (${counts.draft})` : "Draft"}
+              </Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>
         </div>
 
         {productsQuery.error && productPage !== undefined ? (
@@ -481,7 +482,7 @@ export default function ProductsPage() {
                 {isFiltered ? (
                   <EmptyState
                     size="section"
-                    icon={<PackageIcon aria-hidden="true" />}
+                    icon="search"
                     title="No matching products"
                     description="Try another search term or status filter."
                     action={
@@ -493,7 +494,7 @@ export default function ProductsPage() {
                 ) : (
                   <EmptyState
                     size="section"
-                    icon={<PackageIcon aria-hidden="true" />}
+                    icon="box"
                     title="No products yet"
                     description="Add your first product to populate your Telegram Mini App."
                     action={
@@ -765,7 +766,7 @@ export default function ProductsPage() {
                   </span>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-                    <SegmentedToggleGroup
+                    <Tabs.Root
                       value={String(pageSize)}
                       onValueChange={(next) => {
                         const parsed = PAGE_SIZE_OPTIONS.find(
@@ -774,15 +775,21 @@ export default function ProductsPage() {
                         if (parsed) setPageSize(parsed)
                       }}
                     >
-                      {PAGE_SIZE_OPTIONS.map((option) => (
-                        <SegmentedToggleGroupItem
-                          key={option}
-                          value={String(option)}
-                        >
-                          {option}
-                        </SegmentedToggleGroupItem>
-                      ))}
-                    </SegmentedToggleGroup>
+                      <Tabs.List
+                        aria-label="Products per page"
+                        className="border-b border-fill-quaternary"
+                      >
+                        {PAGE_SIZE_OPTIONS.map((option) => (
+                          <Tabs.Trigger
+                            key={option}
+                            value={String(option)}
+                            className="h-9 tabular-nums"
+                          >
+                            {option}
+                          </Tabs.Trigger>
+                        ))}
+                      </Tabs.List>
+                    </Tabs.Root>
 
                     <PageControls
                       page={currentPage}

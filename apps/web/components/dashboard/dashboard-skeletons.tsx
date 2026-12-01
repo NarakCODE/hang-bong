@@ -149,7 +149,7 @@ export function DashboardQueryError({
     <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
       <EmptyState
         size="section"
-        icon={<AlertCircleIcon aria-hidden="true" />}
+        icon="triangle-warning"
         title={title}
         description={message}
         action={

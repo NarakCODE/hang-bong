@@ -1,13 +1,20 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Geist_Mono, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
 import localFont from "next/font/local"
 
 import "@workspace/ui/globals.css"
 import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
-import { ToastProvider } from "@workspace/ui/components/ui/toast"
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
+import { AppToaster } from "@/components/app-toaster"
 import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@workspace/ui/lib/utils"
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+}
 
 export const metadata: Metadata = {
   title: {
@@ -71,10 +78,9 @@ export default function RootLayout({
       <body>
         <ThemeProvider>
           <TooltipProvider>
-            <ToastProvider>
-              {children}
-              <DrawerProvider />
-            </ToastProvider>
+            {children}
+            <DrawerProvider />
+            <AppToaster />
           </TooltipProvider>
         </ThemeProvider>
       </body>

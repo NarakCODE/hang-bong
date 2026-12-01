@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { LockIcon, ReceiptTextIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -17,7 +16,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import {
   DashboardInlineError,
@@ -189,7 +188,7 @@ export default function OrdersPage() {
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
-          icon={<LockIcon aria-hidden="true" />}
+          icon="lock"
           title="Orders are hidden for catalog editors"
           description="Switch to owner, manager, cashier, or fulfillment to view and process orders."
           action={
@@ -246,17 +245,16 @@ export default function OrdersPage() {
             />
           </div>
 
-          <Tabs
+          <Tabs.Root
             value={filter}
             onValueChange={(next) => setFilter(next as StatusFilter)}
           >
-            <TabsList
-              variant="line"
+            <Tabs.List
               aria-label="Order status filters"
-              className="w-full overflow-x-auto border-b border-border-gray pb-px"
+              className="w-full overflow-x-auto border-b border-fill-quaternary pb-px"
             >
               {filterTabs.map((tab) => (
-                <TabsTrigger
+                <Tabs.Trigger
                   key={tab.id}
                   value={tab.id}
                   className="h-10 gap-1.5"
@@ -265,10 +263,10 @@ export default function OrdersPage() {
                   <span className="text-body-mini-regular text-text-tertiary tabular-nums">
                     {tab.count}
                   </span>
-                </TabsTrigger>
+                </Tabs.Trigger>
               ))}
-            </TabsList>
-          </Tabs>
+            </Tabs.List>
+          </Tabs.Root>
         </div>
 
         {ordersStatus.error && orders.length > 0 ? (
@@ -292,7 +290,7 @@ export default function OrdersPage() {
           <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
             <EmptyState
               size="section"
-              icon={<ReceiptTextIcon aria-hidden="true" />}
+              icon="clipboard"
               title="No matching orders"
               description="Try switching the status filter or clearing your search query."
               action={

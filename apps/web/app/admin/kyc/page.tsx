@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, FileCheck2Icon, FileTextIcon } from "lucide-react"
+import { CheckIcon, FileTextIcon } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -17,10 +17,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { List, ListItem } from "@workspace/ui/components/ui/list"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
@@ -132,22 +129,28 @@ export default function AdminKycPage() {
           <h1 className="text-title-mini-medium text-text-primary">
             KYC verification queue
           </h1>
-          <SegmentedToggleGroup
+          <Tabs.Root
             value={filter}
             onValueChange={(next) => setFilter(next as KycFilter)}
-            aria-label="Filter KYC submissions"
           >
-            <SegmentedToggleGroupItem value="pending">
-              Pending
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="approved">
-              Approved
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="rejected">
-              Rejected
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="all">All</SegmentedToggleGroupItem>
-          </SegmentedToggleGroup>
+            <Tabs.List
+              aria-label="Filter KYC submissions"
+              className="flex-wrap border-b border-fill-quaternary"
+            >
+              <Tabs.Trigger value="pending" className="h-10">
+                Pending
+              </Tabs.Trigger>
+              <Tabs.Trigger value="approved" className="h-10">
+                Approved
+              </Tabs.Trigger>
+              <Tabs.Trigger value="rejected" className="h-10">
+                Rejected
+              </Tabs.Trigger>
+              <Tabs.Trigger value="all" className="h-10">
+                All
+              </Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>
         </div>
 
         {kycStatus.loading ? (
@@ -198,7 +201,7 @@ export default function AdminKycPage() {
         ) : filtered.length === 0 ? (
           <EmptyState
             size="page"
-            icon={<FileCheck2Icon aria-hidden="true" />}
+            icon="clipboard-check"
             title={
               filter === "pending"
                 ? "No pending KYC submissions"

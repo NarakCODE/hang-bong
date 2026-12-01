@@ -9,7 +9,13 @@ import {
   mfaSetupBodySchema,
   mfaVerifyBodySchema,
   registerBodySchema,
+  registerCompleteBodySchema,
+  registerResendBodySchema,
+  registerStartBodySchema,
+  registerVerifyBodySchema,
   resetPasswordBodySchema,
+  telegramOAuthCallbackBodySchema,
+  telegramOAuthStartBodySchema,
 } from "@hangbong/contracts"
 
 import { env } from "../../env.js"
@@ -18,14 +24,21 @@ import { requireUser } from "../../middleware/auth-merchant.js"
 
 import {
   beginMfaSetup,
+  completeEmailRegistration,
   completeGoogleOAuth,
+  completeTelegramOAuth,
   confirmMfa,
   getAuthProviders,
+  getSessionUser,
   loginUser,
   registerUser,
   requestPasswordReset,
+  resendEmailRegistrationOtp,
   resetPassword,
+  startEmailRegistration,
   startGoogleOAuth,
+  startTelegramOAuth,
+  verifyEmailRegistrationOtp,
   verifyMfa,
 } from "./service.js"
 
@@ -49,6 +62,61 @@ export async function registerAuthRoutes(
     },
     async (request, reply) => {
       const session = await registerUser(request.body)
+      reply.setCookie("hb_session", session.accessToken, cookie)
+      return reply.code(201).send({ data: session })
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/register/start",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: registerStartBodySchema },
+    },
+    async (request, reply) => {
+      const data = await startEmailRegistration(request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      })
+      return reply.code(200).send({ data })
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/register/resend",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: registerResendBodySchema },
+    },
+    async (request, reply) => {
+      const data = await resendEmailRegistrationOtp(request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      })
+      return reply.code(200).send({ data })
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/register/verify",
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { body: registerVerifyBodySchema },
+    },
+    async (request, reply) => {
+      const data = await verifyEmailRegistrationOtp(request.body)
+      return reply.code(200).send({ data })
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/register/complete",
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { body: registerCompleteBodySchema },
+    },
+    async (request, reply) => {
+      const session = await completeEmailRegistration(request.body)
       reply.setCookie("hb_session", session.accessToken, cookie)
       return reply.code(201).send({ data: session })
     }
@@ -78,6 +146,33 @@ export async function registerAuthRoutes(
     },
     async (request, reply) => {
       const result = await completeGoogleOAuth(request.body)
+      if (!result.mfaRequired) {
+        reply.setCookie("hb_session", result.accessToken, cookie)
+      }
+      return { data: result }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/telegram/start",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: { body: telegramOAuthStartBodySchema },
+    },
+    async (request) => {
+      const data = await startTelegramOAuth(request.body)
+      return { data }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/telegram/callback",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: { body: telegramOAuthCallbackBodySchema },
+    },
+    async (request, reply) => {
+      const result = await completeTelegramOAuth(request.body)
       if (!result.mfaRequired) {
         reply.setCookie("hb_session", result.accessToken, cookie)
       }
@@ -171,6 +266,6 @@ export async function registerAuthRoutes(
   app.get(
     "/api/v1/auth/me",
     { preHandler: [requireUser] },
-    async (request) => ({ data: request.auth })
+    async (request) => ({ data: await getSessionUser(request.auth!) })
   )
 }

@@ -304,6 +304,7 @@ export function OnboardingWizard({
   const stageMeta = copy.stages[activeStep]
 
   React.useEffect(() => {
+    if (!window.matchMedia("(pointer: fine)").matches) return
     const raf = window.requestAnimationFrame(() => {
       primaryFieldRef.current?.focus({ preventScroll: true })
     })
@@ -390,6 +391,10 @@ export function OnboardingWizard({
     const candidate = (tokenOverride ?? botToken).trim()
     if (!isValidBotToken(candidate)) {
       setErrors((prev) => ({ ...prev, botToken: copy.bot.errors.tokenInvalid }))
+      toast.error({
+        heading: "Invalid bot token",
+        description: copy.bot.errors.tokenInvalid,
+      })
       return
     }
     const targetStoreId = createdStoreId ?? existingStore?.id
@@ -409,7 +414,10 @@ export function OnboardingWizard({
       })
       if (!result.ok) {
         setErrors((prev) => ({ ...prev, botToken: result.message }))
-        toast.warning({ heading: result.message })
+        toast.error({
+          heading: "Could not connect Telegram bot",
+          description: result.message,
+        })
         return
       }
       const resolvedBot = normalizeHandle(result.data.botUsername) || botUsername
@@ -908,33 +916,19 @@ export function OnboardingWizard({
                       }}
                     />
 
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <Button
-                        type="button"
-                        mode="secondary"
-                        size="regular"
-                        loading={{ isLoading: botVerifying }}
-                        onClick={() => handleVerifyBotToken()}
-                      >
-                        {botConnected
-                          ? copy.bot.reconnectAction
-                          : copy.bot.connectAction}
-                      </Button>
-
-                      {botConnected ? (
-                        <div className="flex items-center gap-2 starting:scale-[0.97] starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none">
-                          <span className="font-mono text-body-small-medium text-text-primary">
-                            {botUsername}
-                          </span>
-                          <Badge
-                            title={copy.bot.webhookStatus}
-                            type="green"
-                            size="small"
-                            iconStart={<CheckIcon aria-hidden="true" />}
-                          />
-                        </div>
-                      ) : null}
-                    </div>
+                    {botConnected ? (
+                      <div className="flex items-center gap-2 starting:scale-[0.97] starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none">
+                        <span className="font-mono text-body-small-medium text-text-primary">
+                          {botUsername}
+                        </span>
+                        <Badge
+                          title={copy.bot.webhookStatus}
+                          type="green"
+                          size="small"
+                          iconStart={<CheckIcon aria-hidden="true" />}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -1174,11 +1168,13 @@ export function OnboardingWizard({
                 )
               }
             >
-              {stepIndex < steps.length - 1
-                ? copy.actions.next
-                : existingStore
-                  ? copy.actions.saveAndReturn
-                  : copy.actions.launchStore}
+              {activeStep === "bot" && !botConnected
+                ? copy.bot.connectAction
+                : stepIndex < steps.length - 1
+                  ? copy.actions.next
+                  : existingStore
+                    ? copy.actions.saveAndReturn
+                    : copy.actions.launchStore}
             </Button>
           </div>
         </div>

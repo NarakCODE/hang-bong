@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { CambodiaDotMap } from "@/components/brand/cambodia-dot-map"
 import type { CambodiaCityId } from "@/components/brand/cambodia-dot-map-data"
 import { CAMBODIA_HUBS } from "@/components/marketing/demo-data"
@@ -51,44 +52,45 @@ export function CambodiaCoverage() {
               <p className="text-body-mini-medium text-text-tertiary">
                 Active commerce hubs
               </p>
-              <div
-                role="group"
-                aria-label="Select Cambodian city hub"
-                className="mt-3 flex flex-wrap gap-1.5 lg:flex-col lg:gap-1"
+              <Tabs.Root
+                orientation="vertical"
+                value={activeHub.id}
+                onValueChange={(next) =>
+                  setActiveCityId(next as CambodiaCityId)
+                }
+                className="mt-3"
               >
-                {CAMBODIA_HUBS.map((hub) => {
-                  const isActive = hub.id === activeHub.id
+                <Tabs.List
+                  aria-label="Select Cambodian city hub"
+                  className="w-full border-l border-fill-quaternary"
+                >
+                  {CAMBODIA_HUBS.map((hub) => {
+                    const isActive = hub.id === activeHub.id
 
-                  return (
-                    <button
-                      key={hub.id}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => setActiveCityId(hub.id)}
-                      className={cn(
-                        "inline-flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-medium transition-colors duration-150 ease-out active:scale-[0.97] focus-visible:transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none lg:w-full",
-                        isActive
-                          ? "bg-control-selected text-text-primary"
-                          : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
-                      )}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "size-1.5 shrink-0 rounded-full",
-                            isActive ? "bg-blue-base" : "bg-text-quaternary"
-                          )}
-                        />
-                        <span>{hub.name}</span>
-                      </span>
-                      <span className="hidden font-mono text-body-micro-regular text-text-tertiary tabular-nums sm:inline">
-                        {hub.coordinates}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+                    return (
+                      <Tabs.Trigger
+                        key={hub.id}
+                        value={hub.id}
+                        className="w-full justify-between gap-2"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              isActive ? "bg-blue-base" : "bg-text-quaternary"
+                            )}
+                          />
+                          <span>{hub.name}</span>
+                        </span>
+                        <span className="hidden font-mono text-body-micro-regular text-text-tertiary tabular-nums sm:inline">
+                          {hub.coordinates}
+                        </span>
+                      </Tabs.Trigger>
+                    )
+                  })}
+                </Tabs.List>
+              </Tabs.Root>
             </div>
 
             <div
