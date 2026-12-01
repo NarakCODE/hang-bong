@@ -27,6 +27,15 @@ export interface CartSummary {
   items: CartSummaryItem[]
 }
 
+export interface CartProductGroup {
+  productId: string
+  productName: string
+  variants: readonly ProductRecord["variants"][number][]
+  items: CartSummaryItem[]
+  totalCount: number
+  totalMinor: number
+}
+
 export function resolveTelegramPlatform(
   rawPlatform?: string | null
 ): TelegramPlatform {
@@ -103,6 +112,58 @@ export function computeNextCartState(
     return copy
   }
   return { ...prev, [variantId]: next }
+}
+
+export function computeSwitchedVariantCartState(
+  prev: Record<string, number>,
+  fromVariantId: string,
+  toVariantId: string,
+  toMaxQty: number
+): Record<string, number> {
+  if (fromVariantId === toVariantId) return prev
+  const fromQty = prev[fromVariantId] ?? 0
+  const safeMax = Math.max(0, toMaxQty)
+  if (fromQty <= 0 || safeMax <= 0) return prev
+  const merged = Math.min(safeMax, (prev[toVariantId] ?? 0) + fromQty)
+  const copy = { ...prev }
+  delete copy[fromVariantId]
+  copy[toVariantId] = merged
+  return copy
+}
+
+export function groupCartItemsByProduct(
+  items: readonly CartSummaryItem[],
+  products: readonly ProductRecord[]
+): CartProductGroup[] {
+  const productById = new Map<string, ProductRecord>()
+  for (const product of products) {
+    productById.set(product.id, product)
+  }
+
+  const groups: CartProductGroup[] = []
+  const groupByProductId = new Map<string, CartProductGroup>()
+
+  for (const item of items) {
+    let group = groupByProductId.get(item.productId)
+    if (!group) {
+      const product = productById.get(item.productId)
+      group = {
+        productId: item.productId,
+        productName: product?.name ?? item.productName,
+        variants: product?.variants ?? [],
+        items: [],
+        totalCount: 0,
+        totalMinor: 0,
+      }
+      groupByProductId.set(item.productId, group)
+      groups.push(group)
+    }
+    group.items.push(item)
+    group.totalCount += item.qty
+    group.totalMinor += item.lineTotalMinor
+  }
+
+  return groups
 }
 
 export function computeCartSummary(

@@ -2,12 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import {
-  ArrowRightIcon,
-  CheckIcon,
-  ScrollTextIcon,
-  StoreIcon,
-} from "lucide-react"
+import { ArrowRightIcon } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -277,6 +272,7 @@ export default function AdminOverviewPage() {
                   mode="secondary"
                   secondarySurface="page"
                   size="small"
+                  iconStart="refresh"
                   loading={{ isLoading: storesStatus.refreshing }}
                   onClick={() => void storesStatus.retry()}
                 >
@@ -286,7 +282,7 @@ export default function AdminOverviewPage() {
             ) : attentionStores.length === 0 ? (
               <EmptyState
                 size="inline"
-                icon={<CheckIcon aria-hidden="true" />}
+                icon="thumbs-up"
                 title="All stores healthy"
                 description="No suspended stores, webhook failures, or pending KYC checks."
               />
@@ -388,6 +384,7 @@ export default function AdminOverviewPage() {
                   mode="secondary"
                   secondarySurface="page"
                   size="small"
+                  iconStart="refresh"
                   loading={{ isLoading: auditLogsStatus.refreshing }}
                   onClick={() => void auditLogsStatus.retry()}
                 >
@@ -397,7 +394,7 @@ export default function AdminOverviewPage() {
             ) : auditLogs.length === 0 ? (
               <EmptyState
                 size="inline"
-                icon={<ScrollTextIcon aria-hidden="true" />}
+                icon="timeline"
                 title="No audit events"
                 description="Platform actions will appear here chronologically."
               />
@@ -440,7 +437,7 @@ export default function AdminOverviewPage() {
       {!storesStatus.loading && !storesStatus.error && stores.length === 0 ? (
         <EmptyState
           size="page"
-          icon={<StoreIcon aria-hidden="true" />}
+          icon="shopping"
           title="No stores registered"
           description="Merchant stores created through HangBong onboarding will appear here."
         />

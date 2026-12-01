@@ -4,7 +4,8 @@ import { redirect } from "next/navigation"
 
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
-import { loadMemberships, readSessionToken } from "@/lib/auth/dal"
+import { loadDashboardBootstrap, readSessionToken } from "@/lib/auth/dal"
+import { isPlatformAdminSession } from "@/lib/models/access"
 import { readAccessClaims } from "@/lib/models/session"
 import { membershipToWorkspace } from "@/lib/models/workspace"
 
@@ -14,16 +15,53 @@ export const metadata: Metadata = {
     "Create your store, connect a Telegram bot, and configure KHQR payments in HangBong.",
 }
 
-export default async function OnboardingPage() {
+type OnboardingSearchParams = {
+  mode?: string | string[]
+  store?: string | string[]
+}
+
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams?: Promise<OnboardingSearchParams>
+} = {}) {
   const token = await readSessionToken()
   const claims = readAccessClaims(token)
   if (!token || !claims) {
     redirect("/signup?next=/onboarding")
   }
-  const memberships = await loadMemberships(token).catch(() => [])
-  const initialStores = memberships.map((membership) =>
-    membershipToWorkspace(membership, false)
+  const [{ session, memberships }, params] = await Promise.all([
+    loadDashboardBootstrap(),
+    searchParams ?? Promise.resolve<OnboardingSearchParams>({}),
+  ])
+  const modeParam = Array.isArray(params.mode) ? params.mode[0] : params.mode
+  const storeParam = Array.isArray(params.store)
+    ? params.store[0]
+    : params.store
+  const wantsNewStore = modeParam === "new-store"
+  const resumingExistingStore = Boolean(
+    storeParam && memberships.some((membership) => membership.id === storeParam)
   )
+  const isAdmin = isPlatformAdminSession(
+    session.user.platformRole,
+    session.user.mfaEnabled,
+    session.user.amr
+  )
+  const registrationComplete =
+    session.user.onboardingComplete && memberships.length > 0
+
+  if (isAdmin && !wantsNewStore && !resumingExistingStore) {
+    redirect("/admin")
+  }
+  if (registrationComplete && !wantsNewStore && !resumingExistingStore) {
+    redirect("/dashboard")
+  }
+
+  const initialStores = session.user.onboardingComplete
+    ? memberships.map((membership) =>
+        membershipToWorkspace(membership, false)
+      )
+    : []
 
   return (
     <React.Suspense

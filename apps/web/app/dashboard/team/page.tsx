@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { LockIcon, UserPlusIcon } from "lucide-react"
+import { UserPlusIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -49,7 +49,6 @@ function TeamContent() {
     staff,
     membersStatus,
     toggleStaffAlerts,
-    linkCurrentStaffTelegram,
     inviteStaff,
     isActionPending,
   } = useHangBong()
@@ -73,10 +72,6 @@ function TeamContent() {
   const [inviteRole, setInviteRole] = React.useState<StoreRole>("cashier")
   const [inviting, setInviting] = React.useState(false)
   const invitingRef = React.useRef(false)
-  const linkingTelegram = isActionPending("staff:telegram-link")
-
-  const hasUnlinkedMember =
-    !membersStatus.loading && staff.some((m) => !m.telegramLinked)
 
   const handleInviteSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -105,7 +100,7 @@ function TeamContent() {
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
-          icon={<LockIcon aria-hidden="true" />}
+          icon="lock"
           title="Team management is restricted"
           description="Only owner and manager roles can view staff members and manage invitations."
           action={
@@ -143,28 +138,6 @@ function TeamContent() {
             </Button>
           ) : null}
         </div>
-
-        {hasUnlinkedMember ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-secondary/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-body-small-medium text-text-primary">
-                Link Telegram for 1-tap order alerts
-              </span>
-              <span className="text-body-mini-regular text-text-secondary">
-                Staff with linked Telegram receive bank slip screenshots with
-                inline confirm paid and reject buttons.
-              </span>
-            </div>
-            <Button
-              mode="secondary"
-              size="small"
-              loading={{ isLoading: linkingTelegram }}
-              onClick={() => void linkCurrentStaffTelegram()}
-            >
-              Link Telegram
-            </Button>
-          </div>
-        ) : null}
 
         {membersStatus.loading ? (
           <DashboardListSkeleton label="Loading team members" rows={4} />
@@ -412,6 +385,7 @@ function TeamContent() {
               mode="primary"
               type="submit"
               form="invite-staff-form"
+              iconStart="user-plus"
               disabled={!inviteEmail.trim() || !inviteName.trim()}
               loading={{ isLoading: inviting }}
             >

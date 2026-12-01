@@ -1,7 +1,8 @@
 "use client"
 
-import { usePathname } from "next/navigation"
-import { RefreshCwIcon, ShieldCheckIcon } from "lucide-react"
+import type * as React from "react"
+import { usePathname, useRouter } from "next/navigation"
+import { ShieldCheckIcon } from "lucide-react"
 
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -9,8 +10,17 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { SidebarTrigger } from "@workspace/ui/components/ui/sidebar"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ModeToggle } from "@/components/mode-toggle"
-import { NAV_LABELS, STORE_ROLE_META } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
+import {
+  NAV_LABELS,
+  STORE_ROLE_META,
+  type Locale,
+  type ProductRecord,
+} from "@/lib/hangbong-types"
+
+type CrumbEntry = {
+  label: string
+  href?: string
+}
 
 function resolveRouteTitle(
   pathname: string,
@@ -25,8 +35,47 @@ function resolveRouteTitle(
   return labels.overview
 }
 
+function resolveBreadcrumbItems(
+  pathname: string,
+  labels: (typeof NAV_LABELS)["en"],
+  products: ProductRecord[],
+  locale: Locale
+): CrumbEntry[] {
+  if (pathname === "/dashboard/products/new" || pathname.startsWith("/dashboard/products/new/")) {
+    return [
+      { label: labels.products, href: "/dashboard/products" },
+      { label: locale === "km" ? "ទំនិញថ្មី" : "New product" },
+    ]
+  }
+  if (pathname.startsWith("/dashboard/products/")) {
+    const rawSegment = pathname.slice("/dashboard/products/".length).split("/")[0] ?? ""
+    if (rawSegment) {
+      let productId = rawSegment
+      try {
+        productId = decodeURIComponent(rawSegment)
+      } catch {
+        productId = rawSegment
+      }
+      const matched = products.find((item) => item.id === productId)
+      const leafLabel = matched
+        ? locale === "km" && matched.nameKm.trim()
+          ? matched.nameKm
+          : matched.name
+        : locale === "km"
+          ? "កែប្រែទំនិញ"
+          : "Edit product"
+      return [
+        { label: labels.products, href: "/dashboard/products" },
+        { label: leafLabel },
+      ]
+    }
+  }
+  return [{ label: resolveRouteTitle(pathname, labels) }]
+}
+
 export function DashboardHeader() {
   const pathname = usePathname()
+  const router = useRouter()
   const {
     activeStore,
     role,
@@ -34,12 +83,31 @@ export function DashboardHeader() {
     setLocale,
     currency,
     setCurrency,
+    products,
     isRefreshingData,
     lastSyncedAt,
     refreshWorkspace,
   } = useHangBong()
 
-  const title = resolveRouteTitle(pathname, NAV_LABELS[locale])
+  const crumbs = resolveBreadcrumbItems(
+    pathname,
+    NAV_LABELS[locale],
+    products,
+    locale
+  )
+  const handleCrumbClick =
+    (href: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (
+        event.button === 0 &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey
+      ) {
+        event.preventDefault()
+        router.push(href)
+      }
+    }
   const syncedLabel = lastSyncedAt
     ? new Date(lastSyncedAt).toLocaleTimeString([], {
         hour: "2-digit",
@@ -57,8 +125,20 @@ export function DashboardHeader() {
           className="mr-1 h-4 self-center"
         />
         <Breadcrumb className="[&_ol>li:first-child]:hidden [&_ol>li:nth-child(2)>svg]:hidden md:[&_ol>li:first-child]:flex md:[&_ol>li:nth-child(2)>svg]:block">
-          <BreadcrumbItem label={activeStore.name} href="/dashboard" />
-          <BreadcrumbItem label={title} isActive />
+          <BreadcrumbItem
+            label={activeStore.name}
+            href="/dashboard"
+            onLinkClick={handleCrumbClick("/dashboard")}
+          />
+          {crumbs.map((crumb, idx) => (
+            <BreadcrumbItem
+              key={`${crumb.href ?? "active"}-${idx}`}
+              label={crumb.label}
+              href={crumb.href}
+              isActive={idx === crumbs.length - 1}
+              onLinkClick={crumb.href ? handleCrumbClick(crumb.href) : undefined}
+            />
+          ))}
         </Breadcrumb>
       </div>
 
@@ -66,18 +146,13 @@ export function DashboardHeader() {
         <Button
           mode="ghost"
           size="small"
+          iconStart="refresh"
+          loading={{ isLoading: isRefreshingData }}
           aria-label="Refresh workspace cache"
           title={syncedLabel ? `Cached at ${syncedLabel}` : "Refresh workspace data"}
           onClick={() => void refreshWorkspace()}
           className="tabular-nums text-text-secondary"
         >
-          <RefreshCwIcon
-            aria-hidden="true"
-            className={cn(
-              "size-3.5",
-              isRefreshingData && "animate-spin motion-reduce:animate-none"
-            )}
-          />
           <span className="hidden sm:inline">
             {isRefreshingData ? "Syncing" : syncedLabel ?? "Refresh"}
           </span>

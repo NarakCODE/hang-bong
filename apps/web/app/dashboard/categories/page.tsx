@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TagsIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -156,7 +156,7 @@ export default function CategoriesPage() {
           <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
             <EmptyState
               size="section"
-              icon={<TagsIcon aria-hidden="true" />}
+              icon="layers"
               title="No categories found"
               description="Clear your search or add a category to organize products in your Telegram Mini App."
               action={
@@ -190,6 +190,7 @@ export default function CategoriesPage() {
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} up`}
+                          iconStart={<ArrowUpIcon aria-hidden="true" />}
                           loading={{
                             isLoading: reorderingKey === `${category.id}:up`,
                           }}
@@ -200,13 +201,12 @@ export default function CategoriesPage() {
                             isActionPending("category:reorder")
                           }
                           onClick={() => void handleReorder(category.id, "up")}
-                        >
-                          <ArrowUpIcon aria-hidden="true" />
-                        </Button>
+                        />
                         <Button
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} down`}
+                          iconStart={<ArrowDownIcon aria-hidden="true" />}
                           loading={{
                             isLoading: reorderingKey === `${category.id}:down`,
                           }}
@@ -219,9 +219,7 @@ export default function CategoriesPage() {
                           onClick={() =>
                             void handleReorder(category.id, "down")
                           }
-                        >
-                          <ArrowDownIcon aria-hidden="true" />
-                        </Button>
+                        />
                       </div>
                     ) : null}
                     <div className="flex min-w-0 flex-col gap-0.5">
@@ -312,6 +310,7 @@ export default function CategoriesPage() {
               mode="primary"
               type="submit"
               form="add-category-form"
+              iconStart="plus"
               disabled={!newCategoryName.trim()}
               loading={{ isLoading: creating }}
             >

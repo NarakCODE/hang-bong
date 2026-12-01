@@ -21,6 +21,25 @@ export const registerBodySchema = z.object({
   displayName: z.string().trim().min(1).max(80),
 })
 
+export const registerStartBodySchema = z.object({
+  email: z.email().max(254),
+  displayName: z.string().trim().min(1).max(80),
+})
+
+export const registerVerifyBodySchema = z.object({
+  verificationToken: z.string().trim().min(16).max(512),
+  code: z.string().trim().regex(/^\d{6}$/),
+})
+
+export const registerResendBodySchema = z.object({
+  verificationToken: z.string().trim().min(16).max(512),
+})
+
+export const registerCompleteBodySchema = z.object({
+  completionToken: z.string().trim().min(16).max(512),
+  password: z.string().min(10).max(200),
+})
+
 export const loginBodySchema = z.object({
   email: z.email().max(254),
   password: z.string().min(1).max(200),
@@ -54,6 +73,17 @@ export const googleOAuthStartBodySchema = z.object({
 })
 
 export const googleOAuthCallbackBodySchema = z.object({
+  code: z.string().min(1).max(2000),
+  state: z.string().min(16).max(512),
+  redirectUri: z.string().url().max(500).optional(),
+})
+
+export const telegramOAuthStartBodySchema = z.object({
+  redirectUri: z.string().url().max(500).optional(),
+  nextPath: z.string().max(500).optional(),
+})
+
+export const telegramOAuthCallbackBodySchema = z.object({
   code: z.string().min(1).max(2000),
   state: z.string().min(16).max(512),
   redirectUri: z.string().url().max(500).optional(),
@@ -245,6 +275,7 @@ export const productStatusFilterSchema = z.enum(["all", "published", "draft"])
 export type ProductStatusFilter = z.infer<typeof productStatusFilterSchema>
 
 export const productListQuerySchema = cursorQuerySchema.extend({
+  limit: z.coerce.number().int().min(1).max(100).default(10),
   status: productStatusFilterSchema.optional(),
   page: z.coerce.number().int().min(1).max(1_000_000).optional(),
 })

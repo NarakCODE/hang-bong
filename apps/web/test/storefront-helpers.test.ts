@@ -6,11 +6,13 @@ import {
   buildVariantLookup,
   computeCartSummary,
   computeNextCartState,
+  computeSwitchedVariantCartState,
   filterStorefrontProducts,
   formatOrderStatusLabel,
   getOrderStatusTone,
   getProductCartQty,
   getProductPriceSummary,
+  groupCartItemsByProduct,
   resolveTelegramPlatform,
 } from "@/lib/storefront-helpers"
 
@@ -180,4 +182,45 @@ test("formatOrderStatusLabel and getOrderStatusTone format statuses in sentence 
   assert.equal(getOrderStatusTone("preparing"), "green")
   assert.equal(getOrderStatusTone("rejected"), "red")
   assert.equal(getOrderStatusTone("pending_qr"), "amber")
+})
+
+test("groupCartItemsByProduct groups variants under one product and computeSwitchedVariantCartState switches with clamping", () => {
+  const lookup = buildVariantLookup(SAMPLE_PRODUCTS)
+  const initialCart = { "var-latte-s": 2 }
+  const switched = computeSwitchedVariantCartState(
+    initialCart,
+    "var-latte-s",
+    "var-latte-l",
+    4
+  )
+  assert.deepEqual(switched, { "var-latte-l": 2 })
+
+  const merged = computeSwitchedVariantCartState(
+    { "var-latte-s": 3, "var-latte-l": 2 },
+    "var-latte-s",
+    "var-latte-l",
+    4
+  )
+  assert.deepEqual(merged, { "var-latte-l": 4 })
+
+  const unchanged = computeSwitchedVariantCartState(
+    initialCart,
+    "var-latte-s",
+    "var-croissant",
+    0
+  )
+  assert.equal(unchanged, initialCart)
+
+  const summary = computeCartSummary(
+    { "var-latte-s": 1, "var-latte-l": 2 },
+    lookup,
+    0
+  )
+  const groups = groupCartItemsByProduct(summary.items, SAMPLE_PRODUCTS)
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0]?.productId, "11111111-1111-4111-8111-111111111111")
+  assert.equal(groups[0]?.items.length, 2)
+  assert.equal(groups[0]?.variants.length, 2)
+  assert.equal(groups[0]?.totalCount, 3)
+  assert.equal(groups[0]?.totalMinor, 950)
 })

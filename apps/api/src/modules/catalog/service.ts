@@ -124,7 +124,7 @@ export async function deleteCategory(storeId: string, categoryId: string) {
 }
 
 export async function listProducts(storeId: string, query: ProductListQuery) {
-  const resolved = resolvePaginationMode(query, 20)
+  const resolved = resolvePaginationMode(query, 10)
   const search = query.q?.trim()
   const pattern = search ? likeContains(search) : null
   const activeFilter =

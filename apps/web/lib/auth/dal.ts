@@ -1,10 +1,10 @@
-import { hasPlatformPermission } from "@hangbong/contracts"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
 import { issuedAccessSchema } from "@/lib/api/schemas"
 import { loadRootEnv } from "@/lib/load-root-env"
+import { isPlatformAdminSession } from "@/lib/models/access"
 import { parseMembershipList } from "@/lib/models/membership"
 import { ensureSystemCaCertificates } from "@/lib/system-ca"
 import {
@@ -14,6 +14,11 @@ import {
   loginResultSchema,
   meSchema,
   readAccessClaims,
+  registerResendResultSchema,
+  registerStartResultSchema,
+  registerVerifyResultSchema,
+  telegramOAuthCallbackSchema,
+  telegramOAuthStartSchema,
   type AuthProviders,
   type SessionUser,
 } from "@/lib/models/session"
@@ -22,10 +27,21 @@ import type { StoreMembership } from "@/lib/models/workspace"
 export const SESSION_COOKIE = "hb_session"
 export const PROFILE_COOKIE = "hb_profile"
 export const OAUTH_STATE_COOKIE = "hb_oauth_state"
+export const TELEGRAM_OAUTH_STATE_COOKIE = "hb_telegram_oauth_state"
 export const MFA_CHALLENGE_COOKIE = "hb_mfa_challenge"
+export const SIGNUP_OTP_COOKIE = "hb_signup_otp"
 
 const SESSION_MAX_AGE = 12 * 60 * 60
+const SIGNUP_OTP_MAX_AGE = 10 * 60
 const API_TIMEOUT_MS = 15_000
+
+const signupOtpCookiePayloadSchema = z.object({
+  token: z.string().trim().min(16).max(512),
+  email: z.email(),
+  stage: z.enum(["verify", "password"]).default("verify"),
+})
+
+export type PendingSignupOtp = z.infer<typeof signupOtpCookiePayloadSchema>
 
 export function apiBaseUrl(): string {
   if (process.env.NODE_ENV !== "test") {
@@ -130,6 +146,49 @@ export async function clearMfaChallengeToken() {
   jar.delete({ name: MFA_CHALLENGE_COOKIE, path: "/login" })
 }
 
+export async function writeSignupOtpCookie(
+  token: string,
+  email: string,
+  options?: { stage?: "verify" | "password"; secure?: boolean; maxAge?: number }
+) {
+  const jar = await cookies()
+  jar.set(
+    SIGNUP_OTP_COOKIE,
+    Buffer.from(
+      JSON.stringify({ token, email, stage: options?.stage ?? "verify" }),
+      "utf8"
+    ).toString("base64url"),
+    {
+      httpOnly: true,
+      sameSite: "lax" as const,
+      secure: options?.secure ?? process.env.NODE_ENV === "production",
+      path: "/signup",
+      maxAge: options?.maxAge ?? SIGNUP_OTP_MAX_AGE,
+    }
+  )
+}
+
+export async function readSignupOtpCookie(): Promise<PendingSignupOtp | null> {
+  const jar = await cookies()
+  const raw = jar.get(SIGNUP_OTP_COOKIE)?.value
+  if (!raw) return null
+  try {
+    const json = JSON.parse(
+      Buffer.from(raw, "base64url").toString("utf8")
+    ) as unknown
+    const parsed = signupOtpCookiePayloadSchema.safeParse(json)
+    if (!parsed.success) return null
+    return parsed.data
+  } catch {
+    return null
+  }
+}
+
+export async function clearSignupOtpCookie() {
+  const jar = await cookies()
+  jar.delete({ name: SIGNUP_OTP_COOKIE, path: "/signup" })
+}
+
 async function apiFetch(
   path: string,
   init: RequestInit & { token?: string } = {}
@@ -208,6 +267,157 @@ export async function registerWithPassword(input: {
   return { ok: true as const, result: parsed.data }
 }
 
+export async function startEmailSignup(input: {
+  email: string
+  displayName: string
+}) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/register/start", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Could not start account verification"),
+    }
+  }
+  const parsed = registerStartResultSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Verification response was not recognized",
+    }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function verifyEmailSignupOtp(input: {
+  verificationToken: string
+  code: string
+}) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/register/verify", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Verification code was not accepted"),
+    }
+  }
+  const parsed = registerVerifyResultSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Verification response was not recognized",
+    }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function completeEmailSignup(input: {
+  completionToken: string
+  password: string
+}) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/register/complete", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Account registration failed"),
+    }
+  }
+  const parsed = issuedAccessSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Registration response was not recognized",
+    }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function resendEmailSignupOtp(input: {
+  verificationToken: string
+}) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/register/resend", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Could not resend verification code"),
+    }
+  }
+  const parsed = registerResendResultSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Verification response was not recognized",
+    }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
 export async function loginWithPassword(email: string, password: string) {
   let response: Response
   try {
@@ -245,26 +455,31 @@ export async function loginWithPassword(email: string, password: string) {
 export async function fetchAuthProviders(): Promise<AuthProviders> {
   try {
     const response = await apiFetch("/api/v1/auth/providers")
-    if (!response.ok) return { google: false }
+    if (!response.ok) return { google: false, telegram: false }
     const payload = (await response.json().catch(() => null)) as unknown
     const parsed = authProvidersSchema.safeParse(
       payload && typeof payload === "object" && "data" in payload
         ? (payload as { data: unknown }).data
         : null
     )
-    return parsed.success ? parsed.data : { google: false }
+    return parsed.success ? parsed.data : { google: false, telegram: false }
   } catch {
-    return { google: false }
+    return { google: false, telegram: false }
   }
 }
 
-export async function startGoogleOAuthFlow(input: {
-  redirectUri: string
-  nextPath?: string
-}) {
+async function startOAuthFlow(
+  providerName: "Google" | "Telegram",
+  path: string,
+  schema: typeof googleOAuthStartSchema,
+  input: {
+    redirectUri: string
+    nextPath?: string
+  }
+) {
   let response: Response
   try {
-    response = await apiFetch("/api/v1/auth/google/start", {
+    response = await apiFetch(path, {
       method: "POST",
       body: JSON.stringify(input),
     })
@@ -281,10 +496,10 @@ export async function startGoogleOAuthFlow(input: {
     return {
       ok: false as const,
       code,
-      message: errorMessage(payload, "Could not start Google sign-in"),
+      message: errorMessage(payload, `Could not start ${providerName} sign-in`),
     }
   }
-  const parsed = googleOAuthStartSchema.safeParse(
+  const parsed = schema.safeParse(
     payload && typeof payload === "object" && "data" in payload
       ? (payload as { data: unknown }).data
       : null
@@ -293,20 +508,25 @@ export async function startGoogleOAuthFlow(input: {
     return {
       ok: false as const,
       code: "start_failed",
-      message: "Google sign-in response was not recognized",
+      message: `${providerName} sign-in response was not recognized`,
     }
   }
   return { ok: true as const, result: parsed.data }
 }
 
-export async function completeGoogleOAuthFlow(input: {
-  code: string
-  state: string
-  redirectUri: string
-}) {
+async function completeOAuthFlow(
+  providerName: "Google" | "Telegram",
+  path: string,
+  schema: typeof googleOAuthCallbackSchema,
+  input: {
+    code: string
+    state: string
+    redirectUri: string
+  }
+) {
   let response: Response
   try {
-    response = await apiFetch("/api/v1/auth/google/callback", {
+    response = await apiFetch(path, {
       method: "POST",
       body: JSON.stringify(input),
     })
@@ -328,10 +548,10 @@ export async function completeGoogleOAuthFlow(input: {
     return {
       ok: false as const,
       code,
-      message: errorMessage(payload, "Google sign-in failed"),
+      message: errorMessage(payload, `${providerName} sign-in failed`),
     }
   }
-  const parsed = googleOAuthCallbackSchema.safeParse(
+  const parsed = schema.safeParse(
     payload && typeof payload === "object" && "data" in payload
       ? (payload as { data: unknown }).data
       : null
@@ -340,10 +560,60 @@ export async function completeGoogleOAuthFlow(input: {
     return {
       ok: false as const,
       code: "failed" as const,
-      message: "Google sign-in response was not recognized",
+      message: `${providerName} sign-in response was not recognized`,
     }
   }
   return { ok: true as const, result: parsed.data }
+}
+
+export async function startGoogleOAuthFlow(input: {
+  redirectUri: string
+  nextPath?: string
+}) {
+  return startOAuthFlow(
+    "Google",
+    "/api/v1/auth/google/start",
+    googleOAuthStartSchema,
+    input
+  )
+}
+
+export async function completeGoogleOAuthFlow(input: {
+  code: string
+  state: string
+  redirectUri: string
+}) {
+  return completeOAuthFlow(
+    "Google",
+    "/api/v1/auth/google/callback",
+    googleOAuthCallbackSchema,
+    input
+  )
+}
+
+export async function startTelegramOAuthFlow(input: {
+  redirectUri: string
+  nextPath?: string
+}) {
+  return startOAuthFlow(
+    "Telegram",
+    "/api/v1/auth/telegram/start",
+    telegramOAuthStartSchema,
+    input
+  )
+}
+
+export async function completeTelegramOAuthFlow(input: {
+  code: string
+  state: string
+  redirectUri: string
+}) {
+  return completeOAuthFlow(
+    "Telegram",
+    "/api/v1/auth/telegram/callback",
+    telegramOAuthCallbackSchema,
+    input
+  )
 }
 
 export async function verifyMfaCode(challengeToken: string, code: string) {
@@ -503,7 +773,11 @@ export async function requireUserSession(): Promise<{
       : null
   const parsed = meSchema.safeParse(data)
   if (!parsed.success) throw new Error("Session response was not recognized")
-  const displayName = (await readProfileName()) ?? parsed.data.email
+  const displayName =
+    (await readProfileName()) ??
+    parsed.data.displayName ??
+    parsed.data.email ??
+    "Merchant"
   return {
     token,
     user: {
@@ -513,16 +787,18 @@ export async function requireUserSession(): Promise<{
       platformRole: parsed.data.platformRole,
       mfaEnabled: parsed.data.mfaEnabled,
       amr: parsed.data.amr,
+      onboardingComplete: parsed.data.onboardingComplete,
     },
   }
 }
 
 export async function requireAdminSession() {
   const session = await requireUserSession()
-  const allowed =
-    session.user.mfaEnabled &&
-    session.user.amr.includes("otp") &&
-    hasPlatformPermission(session.user.platformRole, "stores:read")
+  const allowed = isPlatformAdminSession(
+    session.user.platformRole,
+    session.user.mfaEnabled,
+    session.user.amr
+  )
   if (!allowed) redirect("/dashboard")
   return session
 }
@@ -585,10 +861,15 @@ export async function loadDashboardBootstrap(): Promise<{
       user: {
         id: parsedMe.data.userId,
         email: parsedMe.data.email,
-        displayName: profileName ?? parsedMe.data.email,
+        displayName:
+          profileName ??
+          parsedMe.data.displayName ??
+          parsedMe.data.email ??
+          "Merchant",
         platformRole: parsedMe.data.platformRole,
         mfaEnabled: parsedMe.data.mfaEnabled,
         amr: parsedMe.data.amr,
+        onboardingComplete: parsedMe.data.onboardingComplete,
       },
     },
     memberships: parseMembershipList(storesPayload),

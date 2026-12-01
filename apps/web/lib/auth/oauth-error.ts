@@ -1,17 +1,32 @@
-export function formatOAuthError(code: string | undefined): string | null {
+const GOOGLE_OAUTH_ERRORS: Record<string, string> = {
+  cancelled: "Google sign-in was cancelled.",
+  invalid_state: "Google sign-in expired. Try again.",
+  not_configured: "Google sign-in is not configured for this environment.",
+  conflict: "This email is already linked to a different Google account.",
+  unavailable: "HangBong API is unavailable. Try again.",
+}
+
+const TELEGRAM_OAUTH_ERRORS: Record<string, string> = {
+  cancelled: "Telegram sign-in was cancelled.",
+  invalid_state: "Telegram sign-in expired. Try again.",
+  not_configured: "Telegram sign-in is not configured for this environment.",
+  conflict: "This Telegram account is already linked to another user.",
+  unavailable: "HangBong API is unavailable. Try again.",
+}
+
+export function formatOAuthError(
+  code: string | undefined,
+  provider = "google"
+): string | null {
   if (!code) return null
-  switch (code) {
-    case "cancelled":
-      return "Google sign-in was cancelled."
-    case "invalid_state":
-      return "Google sign-in expired. Try again."
-    case "not_configured":
-      return "Google sign-in is not configured for this environment."
-    case "conflict":
-      return "This email is already linked to a different Google account."
-    case "unavailable":
-      return "HangBong API is unavailable. Try again."
-    default:
-      return "Google sign-in could not be completed. Try again."
+  if (provider === "telegram") {
+    return (
+      TELEGRAM_OAUTH_ERRORS[code] ??
+      "Telegram sign-in could not be completed. Try again."
+    )
   }
+  return (
+    GOOGLE_OAUTH_ERRORS[code] ??
+    "Google sign-in could not be completed. Try again."
+  )
 }

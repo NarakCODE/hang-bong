@@ -83,12 +83,52 @@ export function adminRouteAllowed(
   return hasPlatformPermission(role, rule.permission)
 }
 
+export function isPlatformAdminSession(
+  role: PlatformRole,
+  mfaEnabled: boolean,
+  amr: readonly string[]
+): boolean {
+  return (
+    mfaEnabled &&
+    amr.includes("otp") &&
+    hasPlatformPermission(role, "stores:read")
+  )
+}
+
 export function landingPath(
   role: PlatformRole,
   amr: readonly string[]
 ): string {
   if (hasPlatformPermission(role, "stores:read") && amr.includes("otp")) {
     return "/admin"
+  }
+  return "/dashboard"
+}
+
+function isBareOnboardingPath(path: string): boolean {
+  const pathname = path.split(/[?#]/, 1)[0] ?? path
+  return pathname === "/onboarding" || pathname === "/onboarding/"
+}
+
+export function resolvePostAuthDestination(input: {
+  platformRole: PlatformRole
+  mfaEnabled: boolean
+  amr: readonly string[]
+  onboardingComplete: boolean
+  nextPath?: string | null
+}): string {
+  if (isPlatformAdminSession(input.platformRole, input.mfaEnabled, input.amr)) {
+    return input.nextPath ?? "/admin"
+  }
+  if (!input.onboardingComplete) {
+    return "/onboarding"
+  }
+  if (input.nextPath) {
+    const hasExplicitOnboardingQuery =
+      isBareOnboardingPath(input.nextPath) && input.nextPath.includes("?")
+    if (!isBareOnboardingPath(input.nextPath) || hasExplicitOnboardingQuery) {
+      return input.nextPath
+    }
   }
   return "/dashboard"
 }

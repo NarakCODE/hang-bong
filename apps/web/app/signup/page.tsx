@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 
 import { SignupForm } from "@/components/auth/signup-form"
-import { fetchAuthProviders } from "@/lib/auth/dal"
+import { fetchAuthProviders, readSignupOtpCookie } from "@/lib/auth/dal"
 import { formatOAuthError } from "@/lib/auth/oauth-error"
 import { safeNextPath } from "@/lib/models/access"
 
@@ -18,6 +18,7 @@ export default async function SignupPage({
   searchParams: Promise<{
     next?: string | string[]
     oauth_error?: string | string[]
+    oauth_provider?: string | string[]
   }>
 }) {
   const params = await searchParams
@@ -25,14 +26,23 @@ export default async function SignupPage({
   const oauthErrorParam = Array.isArray(params.oauth_error)
     ? params.oauth_error[0]
     : params.oauth_error
+  const oauthProviderParam = Array.isArray(params.oauth_provider)
+    ? params.oauth_provider[0]
+    : params.oauth_provider
 
-  const providers = await fetchAuthProviders()
+  const [providers, pendingSignup] = await Promise.all([
+    fetchAuthProviders(),
+    readSignupOtpCookie(),
+  ])
 
   return (
     <SignupForm
       nextPath={safeNextPath(nextValue)}
       googleEnabled={providers.google}
-      oauthError={formatOAuthError(oauthErrorParam)}
+      telegramEnabled={providers.telegram}
+      oauthError={formatOAuthError(oauthErrorParam, oauthProviderParam)}
+      initialStep={pendingSignup?.stage ?? "details"}
+      initialPendingEmail={pendingSignup?.email ?? null}
     />
   )
 }

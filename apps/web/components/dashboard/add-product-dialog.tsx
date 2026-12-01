@@ -16,10 +16,6 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -73,15 +69,15 @@ export function AddProductDialog({
   const [newDescription, setNewDescription] = React.useState("")
   const [newImages, setNewImages] = React.useState<string[]>([])
   const [uploadingImage, setUploadingImage] = React.useState(false)
-  const [submitting, setSubmitting] = React.useState(false)
+  const [submittingAction, setSubmittingAction] = React.useState<
+    "publish" | "draft" | null
+  >(null)
+  const submitting = submittingAction !== null
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const uploadingRef = React.useRef(false)
   const submittingRef = React.useRef(false)
   const uploadImageMutation = useUploadProductImage(storeId)
   const [hasMultiVariants, setHasMultiVariants] = React.useState(false)
-  const [newPublishStatus, setNewPublishStatus] = React.useState<
-    "published" | "draft"
-  >("published")
   const [newPostToChannel, setNewPostToChannel] = React.useState(false)
   const [simplePriceUsd, setSimplePriceUsd] = React.useState("3.50")
   const [simpleStock, setSimpleStock] = React.useState("20")
@@ -119,8 +115,7 @@ export function AddProductDialog({
     }
   }
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const submitProduct = async (targetActive: boolean) => {
     if (submittingRef.current || uploadingRef.current || !newName.trim()) return
 
     const builtVariants: ProductVariant[] = hasMultiVariants
@@ -152,18 +147,18 @@ export function AddProductDialog({
         ]
 
     submittingRef.current = true
-    setSubmitting(true)
+    setSubmittingAction(targetActive ? "publish" : "draft")
     try {
       const ok = await onCreateProduct({
         name: newName.trim(),
         nameKm: newNameKm.trim() || newName.trim(),
         categoryId: newCategoryId,
         description: newDescription.trim() || "Freshly stocked in HangBong.",
-        active: newPublishStatus === "published",
+        active: targetActive,
         imageLabel: newName.trim(),
         imageUrl: newImages[0] ?? null,
         galleryUrls: newImages,
-        postToChannel: newPublishStatus === "published" && newPostToChannel,
+        postToChannel: targetActive && newPostToChannel,
         variants: builtVariants,
       })
       if (!ok) return
@@ -173,12 +168,11 @@ export function AddProductDialog({
       setNewDescription("")
       setNewImages([])
       setHasMultiVariants(false)
-      setNewPublishStatus("published")
       setNewPostToChannel(false)
       onOpenChange(false)
     } finally {
       submittingRef.current = false
-      setSubmitting(false)
+      setSubmittingAction(null)
     }
   }
 
@@ -210,7 +204,10 @@ export function AddProductDialog({
         <DialogBody>
           <form
             id="add-product-form"
-            onSubmit={(event) => void handleSubmit(event)}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void submitProduct(true)
+            }}
             className="flex flex-col gap-4"
           >
             <div className="grid gap-3 sm:grid-cols-2">
@@ -328,30 +325,6 @@ export function AddProductDialog({
               placeholder="Short description shown on the Telegram product sheet"
               rows={2}
             />
-
-            <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-body-small-medium text-text-primary">
-                  Telegram bot status
-                </span>
-                <span className="text-body-mini-regular text-text-tertiary">
-                  Published items appear in the bot photo feed immediately.
-                </span>
-              </div>
-              <SegmentedToggleGroup
-                value={newPublishStatus}
-                onValueChange={(next) =>
-                  setNewPublishStatus(next as "published" | "draft")
-                }
-              >
-                <SegmentedToggleGroupItem value="published">
-                  Published
-                </SegmentedToggleGroupItem>
-                <SegmentedToggleGroupItem value="draft">
-                  Draft
-                </SegmentedToggleGroupItem>
-              </SegmentedToggleGroup>
-            </div>
 
             <div className="flex items-center justify-between rounded-lg bg-bg-secondary px-3 py-2.5">
               <div className="flex flex-col gap-0.5">
@@ -490,12 +463,8 @@ export function AddProductDialog({
                 </span>
               </div>
               <Switch
-                checked={newPublishStatus === "published" && newPostToChannel}
-                disabled={
-                  newPublishStatus !== "published" ||
-                  !botConnected ||
-                  !telegramChannelId
-                }
+                checked={newPostToChannel}
+                disabled={!botConnected || !telegramChannelId}
                 onCheckedChange={setNewPostToChannel}
               />
             </div>
@@ -504,22 +473,31 @@ export function AddProductDialog({
         <DialogFooter divider>
           <Button
             type="button"
-            mode="secondary"
+            mode="ghost"
             disabled={submitting}
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
           <Button
+            type="button"
+            mode="secondary"
+            iconStart="documents"
+            disabled={uploadingImage || submitting || !newName.trim()}
+            loading={{ isLoading: submittingAction === "draft" }}
+            onClick={() => void submitProduct(false)}
+          >
+            Save as draft
+          </Button>
+          <Button
             mode="primary"
             type="submit"
             form="add-product-form"
-            disabled={uploadingImage || !newName.trim()}
-            loading={{ isLoading: submitting }}
+            iconStart="plus"
+            disabled={uploadingImage || submitting || !newName.trim()}
+            loading={{ isLoading: submittingAction === "publish" }}
           >
-            {newPublishStatus === "published"
-              ? "Publish product"
-              : "Save draft"}
+            Publish product
           </Button>
         </DialogFooter>
       </DialogContent>

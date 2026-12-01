@@ -7,7 +7,8 @@ export type ZodApp = Parameters<FastifyPluginAsyncZod>[0]
 
 export type AuthContext = {
   userId: string
-  email: string
+  email: string | null
+  displayName: string
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: Array<"pwd" | "oauth" | "otp">

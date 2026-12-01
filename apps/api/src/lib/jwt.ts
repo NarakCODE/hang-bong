@@ -8,7 +8,7 @@ export type AuthMethod = "pwd" | "oauth" | "otp"
 
 export type JwtClaims = {
   sub: string
-  email: string
+  email: string | null
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: AuthMethod[]
@@ -57,7 +57,7 @@ export function verifyJwt(token: string): JwtClaims {
   ) as Partial<JwtClaims>
   if (
     typeof payload.sub !== "string" ||
-    typeof payload.email !== "string" ||
+    (payload.email !== null && typeof payload.email !== "string") ||
     typeof payload.exp !== "number" ||
     typeof payload.sv !== "number" ||
     !Number.isInteger(payload.sv) ||

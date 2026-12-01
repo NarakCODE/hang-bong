@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { Button } from "@workspace/ui/components/ui/button"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { PRICING_TIERS } from "@/components/marketing/demo-data"
 import "@/components/marketing/pricing.css"
 
@@ -22,28 +23,22 @@ export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
           <h2>Clear plans for every stage</h2>
           <p>Zero per-order commission on every tier.</p>
         </div>
-        <div
-          className="dh-pricing-switch"
-          role="radiogroup"
-          aria-label="Billing period"
+        <Tabs.Root
+          value={period}
+          onValueChange={(next) => setPeriod(next as "monthly" | "annual")}
         >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={period === "monthly"}
-            onClick={() => setPeriod("monthly")}
+          <Tabs.List
+            aria-label="Billing period"
+            className="border-b border-fill-quaternary"
           >
-            Monthly
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={period === "annual"}
-            onClick={() => setPeriod("annual")}
-          >
-            Yearly <span>save 17%</span>
-          </button>
-        </div>
+            <Tabs.Trigger value="monthly" className="h-10">
+              Monthly
+            </Tabs.Trigger>
+            <Tabs.Trigger value="annual" className="h-10 gap-1.5">
+              Yearly <span className="text-blue-emphasis">save 17%</span>
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>
       </header>
       <div className="dh-pricing-plans">
         {PRICING_TIERS.map((tier) => {

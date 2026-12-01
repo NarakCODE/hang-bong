@@ -23,7 +23,7 @@ import {
 describe("catalog pagination contracts", () => {
   it("validates productListQuerySchema defaults, coercion, status, and bounds", () => {
     const defaults = productListQuerySchema.parse({})
-    assert.equal(defaults.limit, 20)
+    assert.equal(defaults.limit, 10)
     assert.equal(defaults.page, undefined)
     assert.equal(defaults.cursor, undefined)
     assert.equal(defaults.q, undefined)

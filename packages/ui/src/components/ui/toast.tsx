@@ -1,100 +1,116 @@
 'use client';
 
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
+  isValidElement,
+  type ComponentProps,
   type MouseEvent,
-  type PointerEvent,
   type ReactNode,
 } from 'react';
-import { CheckCircle2, TriangleAlert, X } from 'lucide-react';
+import { AlertCircle, Check, Info, TriangleAlert, X } from 'lucide-react';
+import {
+  Toaster as SonnerToaster,
+  toast as sonnerToast,
+  useSonner,
+  type Action,
+  type ExternalToast,
+  type ToasterProps,
+} from 'sonner';
 import { Button } from '@workspace/ui/components/ui/button';
 import { Spinner } from '@workspace/ui/components/ui/spinner';
 import { cn } from '@workspace/ui/lib/utils';
 
 export const DEFAULT_TOAST_DURATION = 3500;
 
-export type ToastType = 'success' | 'warning' | 'default' | 'progress' | 'loading';
+export type ToastType =
+  | 'success'
+  | 'warning'
+  | 'error'
+  | 'info'
+  | 'default'
+  | 'progress'
+  | 'loading';
 export type ToastActionPlacement = 'stacked' | 'inline';
 export type ToastDescriptionLineClamp = 2 | 5 | 'none';
 
-export interface ToastOptions {
+type RenderableContent = (() => ReactNode) | ReactNode;
+
+export interface ToastOptions
+  extends Omit<ExternalToast, 'description' | 'action' | 'cancel'> {
   /** Custom identifier for the toast (auto-generated if omitted). */
-  id?: string;
-  /** The main title of the toast. Without it, the description becomes the title, or a default title for the type is used. */
-  heading?: string;
-  /** The description text of the toast notification. */
-  description?: string;
-  /** Duration in milliseconds before the toast auto-dismisses (0 = persistent). Ignored for progress and loading toasts. */
+  id?: string | number;
+  /** Main title of the toast. */
+  heading?: RenderableContent;
+  /** Secondary copy below the heading. */
+  description?: RenderableContent;
+  /** Duration in ms before auto-dismiss (0 or Infinity persists). Ignored for progress and loading toasts. */
   duration?: number;
-  /** The type of toast notification. The toast methods set it for you. */
+  /** Visual variant. */
   type?: ToastType;
-  /** Label for the action button. Shown only together with `onAction`. */
+  /** Legacy action button label, shown with `onAction`. */
   actionLabel?: string;
-  /** Callback fired when the action button is clicked. The toast closes after it runs. */
+  /** Legacy action click handler; closes the toast after running. */
   onAction?: () => void;
-  /** Where the action button sits when there is a description: under it, or beside the text. */
+  /** Placement when a description is present: under it (`stacked`) or beside it (`inline`). */
   actionPlacement?: ToastActionPlacement;
-  /** Callback fired when the person closes the toast with the close button or a swipe. */
-  onDismiss?: () => void;
-  /** Progress value (0–100) for progress toasts. The bar shows only with a description. */
+  /** Sonner-compatible primary action object or custom node. */
+  action?: Action | ReactNode;
+  /** Sonner-compatible secondary cancel action object or custom node. */
+  cancel?: Action | ReactNode;
+  /** Progress value (0–100) for progress toasts. Bar renders when description is set. */
   progress?: number;
-  /** Custom icon to display in the toast. Pass `null` to hide the icon of the type. */
+  /** Custom icon. Pass `null` to hide the default type icon. */
   icon?: ReactNode;
-  /** How many lines of description copy to show. */
+  /** Description line clamp (`2`, `5`, or `'none'`). */
   descriptionLineClamp?: ToastDescriptionLineClamp;
-  /** Masks the toast's text in session replay. */
+  /** Masks toast text in session replay. */
   'data-dd-privacy'?: 'mask';
 }
 
 export interface ToastRecord extends ToastOptions {
-  id: string;
+  id: string | number;
   type: ToastType;
-  heading: string;
-  createdAt: number;
-  expiresAt?: number;
-  closing?: boolean;
+  heading: RenderableContent;
+  progress: number;
 }
+
+type PromiseData<T = unknown> = Omit<ExternalToast, 'description'> & {
+  loading?: RenderableContent;
+  success?:
+    | RenderableContent
+    | ((data: T) => RenderableContent | Promise<RenderableContent>)
+    | (Omit<ToastOptions, 'type'> & { message?: RenderableContent })
+    | ((
+        data: T,
+      ) =>
+        | (Omit<ToastOptions, 'type'> & { message?: RenderableContent })
+        | Promise<Omit<ToastOptions, 'type'> & { message?: RenderableContent }>);
+  error?:
+    | RenderableContent
+    | ((err: unknown) => RenderableContent | Promise<RenderableContent>)
+    | (Omit<ToastOptions, 'type'> & { message?: RenderableContent })
+    | ((
+        err: unknown,
+      ) =>
+        | (Omit<ToastOptions, 'type'> & { message?: RenderableContent })
+        | Promise<Omit<ToastOptions, 'type'> & { message?: RenderableContent }>);
+  description?:
+    | RenderableContent
+    | ((value: unknown) => RenderableContent | Promise<RenderableContent>);
+  finally?: () => void | Promise<void>;
+};
 
 const DEFAULT_HEADINGS: Record<ToastType, string> = {
   default: 'Notification',
+  info: 'Info',
   loading: 'Loading',
   progress: 'In progress',
   success: 'Success',
   warning: 'Warning',
+  error: 'Error',
 };
 
+const progressRecords = new Map<string | number, ToastRecord>();
 let idCounter = 0;
-let toastsState: ToastRecord[] = [];
-const listeners = new Set<() => void>();
-
-function emitChange() {
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function getSnapshot(): ToastRecord[] {
-  return toastsState;
-}
-
-const EMPTY_SNAPSHOT: ToastRecord[] = [];
-function getServerSnapshot(): ToastRecord[] {
-  return EMPTY_SNAPSHOT;
-}
 
 function generateToastId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -104,169 +120,87 @@ function generateToastId(): string {
   return `toast-${Date.now().toString(36)}-${idCounter.toString(36)}`;
 }
 
-function resolveHeading(options: ToastOptions, type: ToastType): string {
-  const trimmedHeading = options.heading?.trim();
-  if (trimmedHeading) return trimmedHeading;
-  if (type === 'progress') return DEFAULT_HEADINGS.progress;
-  const trimmedDescription = options.description?.trim();
-  return trimmedDescription || DEFAULT_HEADINGS[type];
+function isActionObject(value: unknown): value is Action {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !isValidElement(value) &&
+    'label' in value &&
+    'onClick' in value &&
+    typeof (value as { onClick?: unknown }).onClick === 'function'
+  );
 }
 
-function addToastRecord(options: ToastOptions): string {
-  const type: ToastType = options.type ?? 'default';
-  const id = options.id ?? generateToastId();
-  const createdAt = Date.now();
-  const isPersistentType = type === 'progress' || type === 'loading';
-  const duration = isPersistentType
-    ? undefined
-    : (options.duration ?? DEFAULT_TOAST_DURATION);
-  const expiresAt = duration && duration > 0 ? createdAt + duration : undefined;
-  const heading = resolveHeading(options, type);
-  const promotedDescription =
-    type !== 'progress' && !options.heading?.trim() && Boolean(options.description?.trim());
-  const description = promotedDescription ? undefined : options.description;
+function isLegacyOptionsObject(input: unknown): input is ToastOptions {
+  return (
+    typeof input === 'object' &&
+    input !== null &&
+    !isValidElement(input) &&
+    ('heading' in input ||
+      'description' in input ||
+      'progress' in input ||
+      'actionLabel' in input ||
+      'type' in input)
+  );
+}
 
-  const nextRecord: ToastRecord = {
-    ...options,
+function resolveRenderable(value: RenderableContent | undefined): ReactNode {
+  if (typeof value === 'function') {
+    return (value as () => ReactNode)();
+  }
+  return value;
+}
+
+function hasText(value: RenderableContent | undefined): boolean {
+  if (value === undefined || value === null || value === false) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  return true;
+}
+
+function clampProgress(value: number): number {
+  return Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+}
+
+function resolveSonnerDuration(
+  type: ToastType,
+  duration: number | undefined,
+): number {
+  if (type === 'loading' || type === 'progress') return Infinity;
+  if (duration === 0 || duration === Infinity) return Infinity;
+  return duration ?? DEFAULT_TOAST_DURATION;
+}
+
+function buildToastRecord(
+  input: RenderableContent | ToastOptions,
+  options?: ToastOptions,
+  forcedType?: ToastType,
+): ToastRecord {
+  const merged: ToastOptions = isLegacyOptionsObject(input)
+    ? { ...input, ...options }
+    : { ...options, heading: input };
+
+  const type: ToastType = forcedType ?? merged.type ?? 'default';
+  const id = merged.id ?? generateToastId();
+  const heading = hasText(merged.heading)
+    ? merged.heading!
+    : type === 'progress'
+      ? DEFAULT_HEADINGS.progress
+      : hasText(merged.description)
+        ? merged.description!
+        : DEFAULT_HEADINGS[type];
+  const description =
+    !hasText(merged.heading) && type !== 'progress'
+      ? undefined
+      : merged.description;
+
+  return {
+    ...merged,
     id,
     type,
     heading,
     description,
-    duration,
-    progress: type === 'progress' ? (options.progress ?? 0) : options.progress,
-    createdAt,
-    expiresAt,
-    closing: false,
+    progress: clampProgress(merged.progress ?? 0),
   };
-
-  const existingIndex = toastsState.findIndex((item) => item.id === id);
-  if (existingIndex >= 0) {
-    toastsState = toastsState.map((item, idx) =>
-      idx === existingIndex ? nextRecord : item,
-    );
-  } else {
-    toastsState = [...toastsState, nextRecord];
-  }
-  emitChange();
-  return id;
-}
-
-function removeToastRecord(id: string) {
-  const next = toastsState.filter((item) => item.id !== id);
-  if (next.length !== toastsState.length) {
-    toastsState = next;
-    emitChange();
-  }
-}
-
-function markToastClosing(id: string) {
-  let changed = false;
-  toastsState = toastsState.map((item) => {
-    if (item.id === id && !item.closing) {
-      changed = true;
-      return { ...item, closing: true };
-    }
-    return item;
-  });
-  if (changed) {
-    emitChange();
-    window.setTimeout(() => removeToastRecord(id), 400);
-  }
-}
-
-function updateProgressRecord(id: string, progress: number, message?: string) {
-  const clamped = Math.max(0, Math.min(100, progress));
-  let changed = false;
-  toastsState = toastsState.map((item) => {
-    if (item.id !== id) return item;
-    const nextDescription = message ?? item.description;
-    if (item.progress === clamped && item.description === nextDescription) {
-      return item;
-    }
-    changed = true;
-    return { ...item, progress: clamped, description: nextDescription };
-  });
-  if (changed) {
-    emitChange();
-  }
-}
-
-export interface ToastApi {
-  (options: ToastOptions): string;
-  default: (options: ToastOptions) => string;
-  success: (options: ToastOptions) => string;
-  warning: (options: ToastOptions) => string;
-  loading: (options: ToastOptions) => string;
-  progress: (options: ToastOptions) => string;
-  dismiss: (toastId: string) => void;
-  updateProgress: (toastId: string, progress: number, message?: string) => void;
-}
-
-/** Imperative toast controller usable from anywhere without hooks or context. */
-export const toast: ToastApi = Object.assign(
-  (options: ToastOptions) => addToastRecord({ ...options }),
-  {
-    default: (options: ToastOptions) => addToastRecord({ ...options, type: 'default' }),
-    success: (options: ToastOptions) => addToastRecord({ ...options, type: 'success' }),
-    warning: (options: ToastOptions) => addToastRecord({ ...options, type: 'warning' }),
-    loading: (options: ToastOptions) => addToastRecord({ ...options, type: 'loading' }),
-    progress: (options: ToastOptions) =>
-      addToastRecord({ ...options, type: 'progress', progress: options.progress ?? 0 }),
-    dismiss: (toastId: string) => {
-      if (typeof window === 'undefined') {
-        removeToastRecord(toastId);
-        return;
-      }
-      markToastClosing(toastId);
-    },
-    updateProgress: (toastId: string, progress: number, message?: string) =>
-      updateProgressRecord(toastId, progress, message),
-  },
-);
-
-/** Alias of `toast` for callers expecting `showToast`. */
-export const showToast = toast;
-
-/** Returns the NarakUI toast API (`toast.success`, `toast.warning`, `toast.progress`, etc.). */
-export function useToast(): ToastApi {
-  return toast;
-}
-
-// Singleton host registry so mounting multiple `<ToastRenderer />` instances never duplicates notifications.
-let nextRendererId = 1;
-const mountedRenderers: number[] = [];
-const rendererListeners = new Set<() => void>();
-
-function notifyRenderers() {
-  for (const listener of rendererListeners) {
-    listener();
-  }
-}
-
-function useIsPrimaryToastRenderer(): boolean {
-  const idRef = useRef<number | null>(null);
-  if (idRef.current === null) {
-    idRef.current = nextRendererId++;
-  }
-  const myId = idRef.current;
-
-  const [isPrimary, setIsPrimary] = useState(false);
-
-  useEffect(() => {
-    mountedRenderers.push(myId);
-    const update = () => setIsPrimary(mountedRenderers[0] === myId);
-    rendererListeners.add(update);
-    notifyRenderers();
-
-    return () => {
-      rendererListeners.delete(update);
-      const idx = mountedRenderers.indexOf(myId);
-      if (idx >= 0) mountedRenderers.splice(idx, 1);
-      notifyRenderers();
-    };
-  }, [myId]);
-
-  return isPrimary;
 }
 
 function ToastTypeIcon({
@@ -287,21 +221,38 @@ function ToastTypeIcon({
   if (type === 'success') {
     return (
       <div className="flex h-5 shrink-0 items-center justify-center">
-        <CheckCircle2 aria-hidden="true" className="size-4 text-fill-green" />
+        <Check aria-hidden="true" className="size-4 text-green-emphasis" />
       </div>
     );
   }
   if (type === 'warning') {
     return (
       <div className="flex h-5 shrink-0 items-center justify-center">
-        <TriangleAlert aria-hidden="true" className="size-4 text-fill-orange" />
+        <TriangleAlert
+          aria-hidden="true"
+          className="size-4 text-amber-emphasis"
+        />
+      </div>
+    );
+  }
+  if (type === 'error') {
+    return (
+      <div className="flex h-5 shrink-0 items-center justify-center">
+        <AlertCircle aria-hidden="true" className="size-4 text-red-emphasis" />
+      </div>
+    );
+  }
+  if (type === 'info') {
+    return (
+      <div className="flex h-5 shrink-0 items-center justify-center">
+        <Info aria-hidden="true" className="size-4 text-blue-emphasis" />
       </div>
     );
   }
   if (type === 'loading') {
     return (
       <div className="flex h-5 shrink-0 items-center justify-center">
-        <Spinner className="size-4 text-fill-secondary" />
+        <Spinner className="size-4 text-text-tertiary" />
       </div>
     );
   }
@@ -309,36 +260,42 @@ function ToastTypeIcon({
 }
 
 function ToastBody({
-  toastItem,
-  onRunAction,
+  record,
+  toastId,
 }: {
-  toastItem: ToastRecord;
-  onRunAction?: () => void;
+  record: ToastRecord;
+  toastId: string | number;
 }) {
   const {
     type,
     heading,
     description,
     actionLabel,
+    onAction,
     actionPlacement = 'stacked',
-    progress = 0,
+    action,
+    cancel,
+    progress,
     descriptionLineClamp = 2,
-  } = toastItem;
+  } = record;
+
+  const renderedHeading = resolveRenderable(heading);
+  const renderedDescription = resolveRenderable(description);
 
   if (type === 'progress') {
     const pct = Math.round(progress);
     return (
       <>
-        {heading ? (
+        {renderedHeading ? (
           <div className="w-full truncate text-body-regular-medium text-text-primary">
-            {heading}
+            {renderedHeading}
           </div>
         ) : null}
-        {description ? (
+        {renderedDescription ? (
           <div className="flex w-full flex-col gap-2">
             <div className="flex w-full items-center justify-between gap-2">
               <span className="min-w-0 flex-1 truncate text-body-small-regular text-text-secondary">
-                {description}
+                {renderedDescription}
               </span>
               <span className="shrink-0 text-body-regular-medium text-text-primary tabular-nums">
                 {pct}%
@@ -362,8 +319,35 @@ function ToastBody({
     );
   }
 
-  const hasAction = Boolean(actionLabel && onRunAction);
-  const descriptionNode = description ? (
+  const resolvedAction: Action | null = isActionObject(action)
+    ? action
+    : actionLabel && onAction
+      ? { label: actionLabel, onClick: () => onAction() }
+      : null;
+
+  const customActionNode =
+    action !== undefined && !isActionObject(action) ? action : null;
+  const resolvedCancel = isActionObject(cancel) ? cancel : null;
+  const customCancelNode =
+    cancel !== undefined && !isActionObject(cancel) ? cancel : null;
+
+  const handleActionClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!resolvedAction) return;
+    resolvedAction.onClick(event);
+    if (!event.defaultPrevented) {
+      sonnerToast.dismiss(toastId);
+    }
+  };
+
+  const handleCancelClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!resolvedCancel) return;
+    resolvedCancel.onClick(event);
+    if (!event.defaultPrevented) {
+      sonnerToast.dismiss(toastId);
+    }
+  };
+
+  const descriptionNode = renderedDescription ? (
     <span
       className={cn(
         'w-full text-body-small-regular text-text-secondary',
@@ -371,34 +355,34 @@ function ToastBody({
         descriptionLineClamp === 5 && 'line-clamp-5',
       )}
     >
-      {description}
+      {renderedDescription}
     </span>
   ) : null;
 
-  if (hasAction && !description) {
+  if (resolvedAction && !renderedDescription && !resolvedCancel) {
     return (
       <div className="flex w-full items-center gap-3">
         <div className="min-w-0 flex-1 truncate text-body-regular-medium text-text-primary">
-          {heading}
+          {renderedHeading}
         </div>
         <Button
           mode="secondary"
           size="micro"
           className="shrink-0"
-          onClick={onRunAction}
+          onClick={handleActionClick}
         >
-          {actionLabel}
+          {resolvedAction.label}
         </Button>
       </div>
     );
   }
 
-  if (hasAction && actionPlacement === 'inline') {
+  if (resolvedAction && actionPlacement === 'inline' && !resolvedCancel) {
     return (
       <div className="flex w-full items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="w-full wrap-break-word text-body-regular-medium text-text-primary">
-            {heading}
+            {renderedHeading}
           </div>
           {descriptionNode}
         </div>
@@ -406,9 +390,9 @@ function ToastBody({
           mode="ghost"
           size="micro"
           className="shrink-0"
-          onClick={onRunAction}
+          onClick={handleActionClick}
         >
-          {actionLabel}
+          {resolvedAction.label}
         </Button>
       </div>
     );
@@ -417,365 +401,64 @@ function ToastBody({
   return (
     <>
       <div className="w-full wrap-break-word text-body-regular-medium text-text-primary">
-        {heading}
+        {renderedHeading}
       </div>
       {descriptionNode}
-      {hasAction ? (
-        <Button
-          mode="secondary"
-          size="micro"
-          className="mt-2"
-          onClick={onRunAction}
-        >
-          {actionLabel}
-        </Button>
+      {resolvedAction || resolvedCancel || customActionNode || customCancelNode ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {resolvedAction ? (
+            <Button mode="secondary" size="micro" onClick={handleActionClick}>
+              {resolvedAction.label}
+            </Button>
+          ) : (
+            customActionNode
+          )}
+          {resolvedCancel ? (
+            <Button mode="ghost" size="micro" onClick={handleCancelClick}>
+              {resolvedCancel.label}
+            </Button>
+          ) : (
+            customCancelNode
+          )}
+        </div>
       ) : null}
     </>
   );
 }
 
-interface ToastCardProps {
-  toastItem: ToastRecord;
-  index: number;
-  totalToasts: number;
-  isExpanded: boolean;
-  isHovered: boolean;
-  isFront: boolean;
-  frontToastHeight: number;
-  toastsHeightBefore: number;
-  onMouseEnter: () => void;
-  onMouseLeave: (event: MouseEvent<HTMLLIElement>) => void;
-  onHeightUpdate: (id: string, height: number) => void;
-}
-
-const SWIPE_DISMISS_DISTANCE = 56;
-const SWIPE_DISMISS_VELOCITY = 0.11;
-
 function ToastCard({
-  toastItem,
-  index,
-  totalToasts,
-  isExpanded,
-  isHovered,
-  isFront,
-  frontToastHeight,
-  toastsHeightBefore,
-  onMouseEnter,
-  onMouseLeave,
-  onHeightUpdate,
-}: ToastCardProps) {
-  const [isMounted, setIsMounted] = useState(false);
-  const [isEntering, setIsEntering] = useState(true);
-  const [localExiting, setLocalExiting] = useState(false);
-  const [naturalHeight, setNaturalHeight] = useState(0);
-  const [swipeX, setSwipeX] = useState(0);
-  const [isSwiping, setIsSwiping] = useState(false);
-
-  const itemRef = useRef<HTMLLIElement>(null);
-  const dismissedRef = useRef(false);
-  const dragStartRef = useRef<{ x: number; time: number } | null>(null);
-  const swipeXRef = useRef(0);
-  const isSwipingRef = useRef(false);
-  const poseRef = useRef<{ translateY: string; scale: number }>({
-    translateY: '0px',
-    scale: 1,
-  });
-
-  const remainingMsRef = useRef<number>(
-    toastItem.duration ?? DEFAULT_TOAST_DURATION,
-  );
-  const timerStartedAtRef = useRef<number | null>(null);
-  const autoCloseTimerRef = useRef<number | null>(null);
-  const removeTimerRef = useRef<number | null>(null);
-
-  const isExiting = localExiting || Boolean(toastItem.closing);
-
-  const contentSignature = `${toastItem.heading}\n${toastItem.description ?? ''}\n${toastItem.descriptionLineClamp ?? 2}\n${toastItem.actionLabel ?? ''}`;
-
-  useLayoutEffect(() => {
-    const node = itemRef.current;
-    if (!node) return;
-    const height = node.getBoundingClientRect().height;
-    setNaturalHeight(height);
-    onHeightUpdate(toastItem.id, height);
-  }, [toastItem.id, onHeightUpdate, contentSignature]);
-
-  useEffect(() => {
-    const raf = window.requestAnimationFrame(() => setIsMounted(true));
-    const enterTimer = window.setTimeout(() => setIsEntering(false), 420);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.clearTimeout(enterTimer);
-    };
-  }, []);
-
-  useEffect(() => {
-    remainingMsRef.current = toastItem.duration ?? DEFAULT_TOAST_DURATION;
-  }, [toastItem.duration, toastItem.type, toastItem.heading, toastItem.description]);
-
-  const startRemove = useCallback(() => {
-    if (autoCloseTimerRef.current !== null) {
-      window.clearTimeout(autoCloseTimerRef.current);
-      autoCloseTimerRef.current = null;
-    }
-    setLocalExiting(true);
-    if (removeTimerRef.current === null) {
-      removeTimerRef.current = window.setTimeout(() => {
-        removeToastRecord(toastItem.id);
-      }, 400);
-    }
-  }, [toastItem.id]);
-
-  useEffect(() => {
-    return () => {
-      if (autoCloseTimerRef.current !== null) {
-        window.clearTimeout(autoCloseTimerRef.current);
-      }
-      if (removeTimerRef.current !== null) {
-        window.clearTimeout(removeTimerRef.current);
-      }
-    };
-  }, []);
-
-  const pauseTimer = useCallback(() => {
-    if (autoCloseTimerRef.current !== null) {
-      window.clearTimeout(autoCloseTimerRef.current);
-      autoCloseTimerRef.current = null;
-    }
-    if (timerStartedAtRef.current !== null) {
-      const elapsed = Date.now() - timerStartedAtRef.current;
-      remainingMsRef.current = Math.max(0, remainingMsRef.current - elapsed);
-      timerStartedAtRef.current = null;
-    }
-  }, []);
-
-  const resumeTimer = useCallback(() => {
-    if (
-      !toastItem.expiresAt ||
-      toastItem.type === 'progress' ||
-      toastItem.type === 'loading' ||
-      isExiting
-    ) {
-      return;
-    }
-    if (remainingMsRef.current <= 0) {
-      startRemove();
-      return;
-    }
-    if (autoCloseTimerRef.current !== null) {
-      window.clearTimeout(autoCloseTimerRef.current);
-    }
-    timerStartedAtRef.current = Date.now();
-    autoCloseTimerRef.current = window.setTimeout(
-      startRemove,
-      remainingMsRef.current,
-    );
-  }, [toastItem.expiresAt, toastItem.type, isExiting, startRemove]);
-
-  // Pause timers on hover, stack expansion, swipe, or hidden tab.
-  useEffect(() => {
-    const syncTimer = () => {
-      if (isExpanded || isHovered || isSwiping || document.hidden) {
-        pauseTimer();
-      } else {
-        resumeTimer();
-      }
-    };
-
-    syncTimer();
-    document.addEventListener('visibilitychange', syncTimer);
-    return () => {
-      document.removeEventListener('visibilitychange', syncTimer);
-      pauseTimer();
-    };
-  }, [isExpanded, isHovered, isSwiping, pauseTimer, resumeTimer]);
-
-  const handleUserDismiss = useCallback(() => {
-    try {
-      if (!dismissedRef.current) {
-        dismissedRef.current = true;
-        toastItem.onDismiss?.();
-      }
-    } finally {
-      startRemove();
-    }
-  }, [toastItem, startRemove]);
-
-  const handleAction = useCallback(() => {
-    try {
-      toastItem.onAction?.();
-    } finally {
-      startRemove();
-    }
-  }, [toastItem, startRemove]);
-
-  const handlePointerDown = (event: PointerEvent<HTMLLIElement>) => {
-    if (event.button !== 0 || toastItem.type === 'progress') return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('button, a, input, [role="button"]')) return;
-    dragStartRef.current = { x: event.clientX, time: Date.now() };
-    swipeXRef.current = 0;
-    isSwipingRef.current = false;
-  };
-
-  const handlePointerMove = (event: PointerEvent<HTMLLIElement>) => {
-    if (!dragStartRef.current) return;
-    const deltaX = Math.max(0, event.clientX - dragStartRef.current.x);
-    if (!isSwipingRef.current && deltaX > 4) {
-      isSwipingRef.current = true;
-      swipeXRef.current = deltaX;
-      setIsSwiping(true);
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
-    if (isSwipingRef.current) {
-      swipeXRef.current = deltaX;
-      if (itemRef.current) {
-        const { translateY, scale } = poseRef.current;
-        itemRef.current.style.transform = `translate3d(${deltaX}px, ${translateY}, 0) scale(${scale})`;
-      }
-    }
-  };
-
-  const handlePointerUp = (event: PointerEvent<HTMLLIElement>) => {
-    const start = dragStartRef.current;
-    dragStartRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    if (!start || !isSwipingRef.current) {
-      isSwipingRef.current = false;
-      setIsSwiping(false);
-      return;
-    }
-
-    const deltaX = Math.max(0, event.clientX - start.x);
-    const elapsed = Math.max(1, Date.now() - start.time);
-    const velocity = deltaX / elapsed;
-
-    isSwipingRef.current = false;
-    setIsSwiping(false);
-    if (deltaX >= SWIPE_DISMISS_DISTANCE || velocity > SWIPE_DISMISS_VELOCITY) {
-      const exitX = Math.max(deltaX + 80, 140);
-      swipeXRef.current = exitX;
-      setSwipeX(exitX);
-      handleUserDismiss();
-    } else {
-      swipeXRef.current = 0;
-      setSwipeX(0);
-    }
-  };
-
+  record,
+  toastId,
+}: {
+  record: ToastRecord;
+  toastId: string | number;
+}) {
+  const isErrorOrWarning =
+    record.type === 'warning' || record.type === 'error';
+  const isProgress = record.type === 'progress';
   const hasIcon =
-    (toastItem.icon !== null && toastItem.icon !== undefined) ||
-    toastItem.type === 'success' ||
-    toastItem.type === 'warning' ||
-    toastItem.type === 'loading';
-
+    (record.icon !== null && record.icon !== undefined) ||
+    record.type === 'success' ||
+    record.type === 'warning' ||
+    record.type === 'error' ||
+    record.type === 'info' ||
+    record.type === 'loading';
   const isSingleLine =
-    (Boolean(toastItem.heading) && !toastItem.description) ||
-    (!toastItem.heading && Boolean(toastItem.description));
-
-  const isProgress = toastItem.type === 'progress';
-  const isSingle = totalToasts <= 1;
-  const isBackMost = index === totalToasts - 1;
-  const hasGapFiller = isExpanded && !isSingle && !isBackMost;
-
-  const isBlurred = !isMounted || isExiting;
-  const shouldPromoteLayer = !isMounted || isEntering || isSwiping || isExiting;
-
-  const computedStyle = useMemo<CSSProperties>(() => {
-    const baseOffset =
-      isExpanded && !isSingle ? toastsHeightBefore + 16 * index : 14 * index;
-    const expandedLift = isExpanded && !isSingle ? 14 : 0;
-    const showAll = isExpanded && !isSingle;
-    const constrainHeight =
-      totalToasts > 1 && !isFront && !isExpanded && frontToastHeight > 0;
-    const heightOverflow =
-      constrainHeight && naturalHeight > frontToastHeight
-        ? naturalHeight - frontToastHeight
-        : 0;
-
-    let translateX = isSwiping ? swipeXRef.current : swipeX;
-    let translateY: string = `${-(baseOffset + expandedLift - heightOverflow)}px`;
-    let scale = isExpanded && !isSingle ? 1 : 1 - 0.05 * index;
-    let opacity = showAll || index < 3 ? 1 : 0;
-
-    if (!isMounted) {
-      translateY = '100%';
-      opacity = 0;
-    } else if (isExiting) {
-      opacity = 0;
-      scale = 0.92;
-      if (swipeX > 0) {
-        translateX = swipeX;
-      }
-    }
-
-    poseRef.current = { translateY, scale };
-
-    const style: CSSProperties = {
-      transform: `translate3d(${translateX}px, ${translateY}, 0) scale(${scale})`,
-      opacity,
-      zIndex: totalToasts - index,
-      pointerEvents: opacity === 0 ? 'none' : 'auto',
-    };
-
-    if (heightOverflow > 0) {
-      style.clipPath = `inset(0 0 ${heightOverflow}px 0 round var(--radius-xl))`;
-    }
-    return style;
-  }, [
-    index,
-    totalToasts,
-    isExpanded,
-    isSingle,
-    isFront,
-    isMounted,
-    isExiting,
-    isSwiping,
-    naturalHeight,
-    frontToastHeight,
-    toastsHeightBefore,
-    swipeX,
-  ]);
-
-  const liveRole = toastItem.type === 'warning' ? 'alert' : 'status';
+    hasText(record.heading) && !hasText(record.description);
 
   return (
-    <li
-      ref={itemRef}
-      role={liveRole}
-      aria-live={toastItem.type === 'warning' ? 'assertive' : 'polite'}
-      tabIndex={0}
+    <div
+      role={isErrorOrWarning ? 'alert' : 'status'}
+      aria-live={isErrorOrWarning ? 'assertive' : 'polite'}
       data-slot="toast"
-      data-type={toastItem.type}
-      data-expanded={isExpanded ? '' : undefined}
-      data-front={isFront ? '' : undefined}
-      data-index={index}
-      data-dd-privacy={toastItem['data-dd-privacy']}
-      style={computedStyle}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && !isProgress) {
-          event.preventDefault();
-          handleUserDismiss();
-        }
-      }}
+      data-type={record.type}
+      data-dd-privacy={record['data-dd-privacy']}
       className={cn(
-        'group absolute right-0 bottom-0 isolate flex w-full items-center rounded-xl bg-bg-base p-4 text-text-primary shadow-high outline-none select-none touch-none',
-        shouldPromoteLayer && 'will-change-transform',
-        isBlurred && 'blur-[6px]',
-        !isSwiping &&
-          'transition-[transform,opacity,filter] duration-400 ease motion-reduce:blur-none motion-reduce:transition-opacity',
+        'group relative flex w-full items-center rounded-xl border border-border-gray bg-bg-primary p-4 text-text-primary shadow-high select-none',
         !hasIcon && 'pl-5',
-        hasGapFiller &&
-          'after:absolute after:bottom-full after:left-0 after:h-4 after:w-full after:content-[""]',
+        record.className,
       )}
+      style={record.style}
     >
       <div
         className={cn(
@@ -784,150 +467,333 @@ function ToastCard({
         )}
       >
         {hasIcon ? (
-          <ToastTypeIcon type={toastItem.type} customIcon={toastItem.icon} />
+          <ToastTypeIcon type={record.type} customIcon={record.icon} />
         ) : null}
         <div className="flex min-w-0 grow flex-col items-start justify-center gap-0.5">
-          <ToastBody
-            toastItem={toastItem}
-            onRunAction={toastItem.onAction ? handleAction : undefined}
-          />
+          <ToastBody record={record} toastId={toastId} />
         </div>
-        {!isProgress ? (
+        {!isProgress && record.dismissible !== false ? (
           <button
             type="button"
-            aria-label="Close toast"
-            onClick={handleUserDismiss}
-            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-xs text-text-tertiary opacity-70 transition-[background-color,color,opacity] duration-150 ease-out hover:bg-bg-secondary hover:text-text-primary hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-hover:opacity-100"
+            aria-label="Dismiss notification"
+            onClick={() => sonnerToast.dismiss(toastId)}
+            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-xs text-text-tertiary opacity-70 transition-[background-color,color,opacity] duration-150 ease-out hover:bg-bg-secondary hover:text-text-primary hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-hover:opacity-100 motion-reduce:transition-none"
           >
             <X aria-hidden="true" className="size-3.5" />
           </button>
         ) : null}
       </div>
-    </li>
+    </div>
   );
+}
+
+function dispatchToast(record: ToastRecord): string | number {
+  if (record.type === 'progress') {
+    progressRecords.set(record.id, record);
+  }
+
+  return sonnerToast.custom(
+    (toastId) => <ToastCard record={record} toastId={toastId} />,
+    {
+      id: record.id,
+      toasterId: record.toasterId,
+      duration: resolveSonnerDuration(record.type, record.duration),
+      dismissible: record.type === 'progress' ? false : record.dismissible,
+      position: record.position,
+      testId: record.testId,
+      invert: record.invert,
+      unstyled: true,
+      onDismiss: (t) => {
+        progressRecords.delete(record.id);
+        record.onDismiss?.(t);
+      },
+      onAutoClose: (t) => {
+        progressRecords.delete(record.id);
+        record.onAutoClose?.(t);
+      },
+    },
+  );
+}
+
+function createTypedToast(type: ToastType) {
+  return (input: RenderableContent | ToastOptions, options?: ToastOptions) =>
+    dispatchToast(buildToastRecord(input, options, type));
+}
+
+function isExtendedPromiseResult(
+  value: unknown,
+): value is Omit<ToastOptions, 'type'> & { message?: RenderableContent } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !isValidElement(value) &&
+    ('message' in value || 'heading' in value || 'description' in value)
+  );
+}
+
+async function resolvePromiseOutcome<T>(
+  handler:
+    | RenderableContent
+    | ((arg: T) => RenderableContent | Promise<RenderableContent>)
+    | (Omit<ToastOptions, 'type'> & { message?: RenderableContent })
+    | ((
+        arg: T,
+      ) =>
+        | (Omit<ToastOptions, 'type'> & { message?: RenderableContent })
+        | Promise<Omit<ToastOptions, 'type'> & { message?: RenderableContent }>),
+  arg: T,
+  base: ToastOptions,
+  type: ToastType,
+  fallbackDescription?: RenderableContent,
+): Promise<ToastRecord> {
+  const raw =
+    typeof handler === 'function'
+      ? await (handler as (value: T) => Promise<unknown> | unknown)(arg)
+      : handler;
+  if (isExtendedPromiseResult(raw)) {
+    return buildToastRecord(
+      raw.message ?? raw.heading ?? DEFAULT_HEADINGS[type],
+      {
+        ...base,
+        ...raw,
+        description: raw.description ?? fallbackDescription,
+      },
+      type,
+    );
+  }
+  return buildToastRecord(
+    raw as RenderableContent,
+    { ...base, description: fallbackDescription },
+    type,
+  );
+}
+
+function dismissToast(toastId?: string | number): string | number {
+  if (toastId === undefined) {
+    progressRecords.clear();
+  } else {
+    progressRecords.delete(toastId);
+  }
+  if (typeof requestAnimationFrame === 'undefined') {
+    return toastId ?? '';
+  }
+  return sonnerToast.dismiss(toastId);
+}
+
+function toastPromise<T>(
+  promise: Promise<T> | (() => Promise<T>),
+  data: PromiseData<T>,
+): string & { unwrap: () => Promise<T> } {
+  const id = data.id ?? generateToastId();
+  const baseOptions: ToastOptions = {
+    id,
+    toasterId: data.toasterId,
+    position: data.position,
+    duration: data.duration,
+    dismissible: data.dismissible,
+    invert: data.invert,
+    testId: data.testId,
+    onDismiss: data.onDismiss,
+    onAutoClose: data.onAutoClose,
+  };
+
+  if (data.loading !== undefined) {
+    dispatchToast(
+      buildToastRecord(data.loading, { ...baseOptions }, 'loading'),
+    );
+  }
+
+  const target = typeof promise === 'function' ? promise() : promise;
+  const settled = target
+    .then(async (result) => {
+      const desc =
+        typeof data.description === 'function'
+          ? await data.description(result)
+          : data.description;
+      if (data.success !== undefined) {
+        const record = await resolvePromiseOutcome(
+          data.success,
+          result,
+          baseOptions,
+          'success',
+          desc,
+        );
+        dispatchToast(record);
+      } else {
+        dismissToast(id);
+      }
+      return result;
+    })
+    .catch(async (error) => {
+      const desc =
+        typeof data.description === 'function'
+          ? await data.description(error)
+          : data.description;
+      if (data.error !== undefined) {
+        const record = await resolvePromiseOutcome(
+          data.error,
+          error,
+          baseOptions,
+          'error',
+          desc,
+        );
+        dispatchToast(record);
+      } else {
+        dismissToast(id);
+      }
+      throw error;
+    })
+    .finally(() => {
+      void data.finally?.();
+    });
+
+  return Object.assign(String(id), { unwrap: () => settled });
+}
+
+export interface ToastApi {
+  (input: RenderableContent | ToastOptions, options?: ToastOptions):
+    | string
+    | number;
+  default: (
+    input: RenderableContent | ToastOptions,
+    options?: ToastOptions,
+  ) => string | number;
+  success: (
+    input: RenderableContent | ToastOptions,
+    options?: ToastOptions,
+  ) => string | number;
+  warning: (
+    input: RenderableContent | ToastOptions,
+    options?: ToastOptions,
+  ) => string | number;
+  error: (
+    input: RenderableContent | ToastOptions,
+    options?: ToastOptions,
+  ) => string | number;
+  info: (
+    input: RenderableContent | ToastOptions,
+    options?: ToastOptions,
+  ) => string | number;
+  loading: (
+    input: RenderableContent | ToastOptions,
+    options?: ToastOptions,
+  ) => string | number;
+  progress: (
+    input: RenderableContent | ToastOptions,
+    options?: ToastOptions,
+  ) => string | number;
+  promise: typeof toastPromise;
+  custom: typeof sonnerToast.custom;
+  dismiss: (toastId?: string | number) => string | number;
+  getToasts: typeof sonnerToast.getToasts;
+  getHistory: typeof sonnerToast.getHistory;
+  updateProgress: (
+    toastId: string | number,
+    progress: number,
+    message?: string,
+  ) => void;
 }
 
 /**
- * Renders active NarakUI toasts in a stacked bottom-right viewport.
- * Render once near the root of the app; multiple mounted instances safely deduplicate.
+ * Triggers a NarakUI headless Sonner toast notification. Usable in client code without hooks or context.
  */
-export function ToastRenderer() {
-  const isPrimary = useIsPrimaryToastRenderer();
-  const toasts = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
-  const [heights, setHeights] = useState<Record<string, number>>({});
-
-  const listRef = useRef<HTMLOListElement>(null);
-  const expandTimerRef = useRef<number | null>(null);
-  const collapseTimerRef = useRef<number | null>(null);
-
-  const orderedToasts = useMemo(() => [...toasts].reverse(), [toasts]);
-  const frontToastHeight = heights[orderedToasts[0]?.id ?? ''] ?? 0;
-  const hasStack = orderedToasts.length > 1;
-
-  const clearHoverTimers = useCallback(() => {
-    if (expandTimerRef.current !== null) {
-      window.clearTimeout(expandTimerRef.current);
-      expandTimerRef.current = null;
-    }
-    if (collapseTimerRef.current !== null) {
-      window.clearTimeout(collapseTimerRef.current);
-      collapseTimerRef.current = null;
-    }
-  }, []);
-
-  const handleMouseEnter = useCallback(() => {
-    setIsHovered(true);
-    clearHoverTimers();
-    if (!isExpanded && hasStack) {
-      expandTimerRef.current = window.setTimeout(() => {
-        setIsExpanded(true);
-        expandTimerRef.current = null;
-      }, 200);
-    }
-  }, [isExpanded, hasStack, clearHoverTimers]);
-
-  const handleMouseLeave = useCallback(
-    (event: MouseEvent<HTMLElement>) => {
-      if (
-        event.relatedTarget instanceof Node &&
-        listRef.current?.contains(event.relatedTarget)
-      ) {
-        return;
-      }
-      setIsHovered(false);
-      clearHoverTimers();
-      collapseTimerRef.current = window.setTimeout(() => {
-        setIsExpanded(false);
-        collapseTimerRef.current = null;
-      }, 350);
-    },
-    [clearHoverTimers],
-  );
-
-  const handleHeightUpdate = useCallback((id: string, height: number) => {
-    setHeights((prev) =>
-      Math.abs((prev[id] ?? 0) - height) < 1 ? prev : { ...prev, [id]: height },
-    );
-  }, []);
-
-  useEffect(() => {
-    if (orderedToasts.length === 0) {
-      clearHoverTimers();
-      setIsHovered(false);
-      if (isExpanded) setIsExpanded(false);
-    }
-  }, [orderedToasts.length, clearHoverTimers, isExpanded]);
-
-  useEffect(() => clearHoverTimers, [clearHoverTimers]);
-
-  if (!isPrimary) return null;
-
-  let cumulativeHeight = 0;
-
-  return (
-    <section
-      data-slot="toast-viewport"
-      aria-label="Notifications"
-      className="pointer-events-none fixed right-6 bottom-6 z-50 w-96 max-w-[calc(100vw-2rem)] outline-none"
-    >
-      <ol
-        ref={listRef}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        className="relative m-0 flex list-none flex-col justify-end p-0 outline-none"
-      >
-        {orderedToasts.map((toastItem, index) => {
-          const heightBefore = cumulativeHeight;
-          cumulativeHeight += heights[toastItem.id] ?? 0;
-          return (
-            <ToastCard
-              key={toastItem.id}
-              toastItem={toastItem}
-              index={index}
-              totalToasts={orderedToasts.length}
-              isExpanded={isExpanded}
-              isHovered={isHovered}
-              isFront={index === 0}
-              frontToastHeight={frontToastHeight}
-              toastsHeightBefore={heightBefore}
-              onMouseEnter={handleMouseEnter}
-              onMouseLeave={handleMouseLeave}
-              onHeightUpdate={handleHeightUpdate}
-            />
+export const toast: ToastApi = Object.assign(
+  (input: RenderableContent | ToastOptions, options?: ToastOptions) =>
+    dispatchToast(buildToastRecord(input, options)),
+  {
+    default: createTypedToast('default'),
+    success: createTypedToast('success'),
+    warning: createTypedToast('warning'),
+    error: createTypedToast('error'),
+    info: createTypedToast('info'),
+    loading: createTypedToast('loading'),
+    progress: createTypedToast('progress'),
+    promise: toastPromise,
+    custom: sonnerToast.custom,
+    dismiss: dismissToast,
+    getToasts: sonnerToast.getToasts,
+    getHistory: sonnerToast.getHistory,
+    updateProgress: (
+      toastId: string | number,
+      progress: number,
+      message?: string,
+    ) => {
+      const existing = progressRecords.get(toastId);
+      const nextRecord: ToastRecord = existing
+        ? {
+            ...existing,
+            progress: clampProgress(progress),
+            description: message ?? existing.description,
+          }
+        : buildToastRecord(
+            {
+              id: toastId,
+              progress,
+              description: message,
+            },
+            undefined,
+            'progress',
           );
-        })}
-      </ol>
-    </section>
+      dispatchToast(nextRecord);
+    },
+  },
+);
+
+/** Alias of `toast` for callers expecting `showToast`. */
+export const showToast = toast;
+
+/** Returns the NarakUI toast API. */
+export function useToast(): ToastApi {
+  return toast;
+}
+
+/**
+ * Mounts Sonner's toast viewport once at the application root with NarakUI tokens and mobile clearance.
+ */
+export function Toaster({
+  position = 'bottom-right',
+  visibleToasts = 3,
+  gap = 10,
+  offset = '24px',
+  mobileOffset = { bottom: '76px', left: '16px', right: '16px' },
+  className,
+  toastOptions,
+  ...props
+}: ComponentProps<typeof SonnerToaster>) {
+  return (
+    <SonnerToaster
+      position={position}
+      visibleToasts={visibleToasts}
+      gap={gap}
+      offset={offset}
+      mobileOffset={mobileOffset}
+      className={cn('font-sans', className)}
+      toastOptions={{
+        duration: DEFAULT_TOAST_DURATION,
+        ...toastOptions,
+        unstyled: true,
+        classNames: {
+          ...toastOptions?.classNames,
+          toast: cn('w-full', toastOptions?.classNames?.toast),
+        },
+      }}
+      {...props}
+    />
   );
 }
 
-/** Alias of `ToastRenderer` for callers expecting `<Toaster />`. */
-export const Toaster = ToastRenderer;
+/** Alias of `Toaster` kept for backwards compatibility. */
+export const ToastRenderer = Toaster;
 
-/** Optional provider wrapper kept for parity with Palermo's toast exports. */
+/** Convenience provider wrapper that mounts `<Toaster />` alongside its children. */
 export function ToastProvider({ children }: { children?: ReactNode }) {
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <Toaster />
+    </>
+  );
 }
+
+export { useSonner };
+export type { Action, ExternalToast, ToasterProps };

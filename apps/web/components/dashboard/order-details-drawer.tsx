@@ -666,6 +666,7 @@ export function OrderDrawerFooter({
           <Button
             type="button"
             mode="primary"
+            iconStart="check"
             className="flex-1"
             disabled={isOrderBusy && pendingAction !== "approve"}
             loading={{ isLoading: pendingAction === "approve" }}
@@ -684,6 +685,7 @@ export function OrderDrawerFooter({
         <Button
           type="button"
           mode="primary"
+          iconStart="arrow-right"
           className="w-full"
           disabled={isOrderBusy && pendingAction !== "fulfill"}
           loading={{ isLoading: pendingAction === "fulfill" }}
@@ -714,6 +716,7 @@ export function OrderDrawerFooter({
               type="button"
               mode="destructive"
               size="small"
+              iconStart="x"
               className="flex-1"
               disabled={isOrderBusy && pendingAction !== "cancel"}
               loading={{ isLoading: pendingAction === "cancel" }}
