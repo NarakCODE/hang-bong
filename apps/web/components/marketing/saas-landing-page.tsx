@@ -10,6 +10,7 @@ import "@/components/marketing/designs-here.css"
 import "@/components/marketing/editorial-motion.css"
 import { DemoBookingDialog } from "@/components/auth/login-social-proof"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
+import { CambodiaCoverage } from "@/components/marketing/cambodia-coverage"
 import { FeatureGrid } from "@/components/marketing/feature-grid"
 import { FooterGlow } from "@/components/marketing/footer-glow"
 import { Hero31 } from "@/components/marketing/hero-31"
@@ -168,6 +169,7 @@ export function SaasLandingPage({
       <main className="dh-scope">
         <Hero31 signedIn={signedIn} dashboardHref={dashboardHref} />
         <FeatureGrid />
+        <CambodiaCoverage />
         <Pricing onBookDemo={() => setDemoDialogOpen(true)} />
         <FooterGlow onBookDemo={() => setDemoDialogOpen(true)} />
       </main>

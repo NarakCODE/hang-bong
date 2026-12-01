@@ -288,6 +288,69 @@ export const PRICING_TIERS: readonly PricingTier[] = [
   },
 ] as const
 
+export interface CambodiaHubSpec {
+  id: "phnom-penh" | "siem-reap" | "battambang" | "kampot" | "sihanoukville"
+  name: string
+  coordinates: string
+  specialty: string
+  summary: string
+  merchants: string
+  settlement: string
+}
+
+export const CAMBODIA_HUBS: readonly CambodiaHubSpec[] = [
+  {
+    id: "phnom-penh",
+    name: "Phnom Penh",
+    coordinates: "11.56°N · 104.93°E",
+    specialty: "Specialty coffee and daily retail",
+    summary:
+      "Multi-branch counters route paid Telegram tickets straight to kitchen queues without checking bank screenshots.",
+    merchants: "Roast & Co. BKK1 · Mekong Bakehouse",
+    settlement: "ABA, ACLEDA & Wing KHQR",
+  },
+  {
+    id: "siem-reap",
+    name: "Siem Reap",
+    coordinates: "13.36°N · 103.86°E",
+    specialty: "Boutique craft and hospitality",
+    summary:
+      "Bilingual Khmer and English Mini App menus let visitors browse catalogs and pay directly inside Telegram.",
+    merchants: "Pub Street Roastery · Krama Atelier",
+    settlement: "USD & KHR dual pricing",
+  },
+  {
+    id: "battambang",
+    name: "Battambang",
+    coordinates: "13.10°N · 103.20°E",
+    specialty: "Provincial branches and stock sync",
+    summary:
+      "Local cashiers confirm counter slips while headquarters keeps SKU pricing and payouts centralized.",
+    merchants: "Toul Kork Goods regional branch",
+    settlement: "Role-scoped branch RBAC",
+  },
+  {
+    id: "kampot",
+    name: "Kampot",
+    coordinates: "10.61°N · 104.18°E",
+    specialty: "Artisan goods and harvest pre-orders",
+    summary:
+      "Timed checkout holds protect small-batch inventory before orders dispatch along the southern corridor.",
+    merchants: "Kampot Spice Co.",
+    settlement: "15 min live stock holds",
+  },
+  {
+    id: "sihanoukville",
+    name: "Sihanoukville",
+    coordinates: "10.63°N · 103.52°E",
+    specialty: "Coastal pickup and courier handoff",
+    summary:
+      "Order-locked KHQR verification settles pickup and ferry-port delivery orders in seconds.",
+    merchants: "Coastal Telegram storefronts",
+    settlement: "Instant Bakong confirmation",
+  },
+] as const
+
 export function formatDemoMoney(
   minorUsd: number,
   currency: Currency,

@@ -11,9 +11,16 @@ const ICONS = [
   {
     name: "01-brand-hangbong.png",
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-      <rect x="4" y="4" width="92" height="92" rx="22" fill="#1647FF"/>
-      <g transform="translate(14 14) scale(0.28125)">
-        <path d="M98 20H158L123 104H233L178 236H118L153 152H103L83 200H23Z" fill="#FFFFFF"/>
+      <defs>
+        <clipPath id="brand-clip">
+          <rect x="4" y="4" width="92" height="92" rx="22"/>
+        </clipPath>
+      </defs>
+      <g clip-path="url(#brand-clip)">
+        <rect x="4" y="4" width="92" height="92" fill="#1647FF"/>
+        <g transform="translate(4 4) scale(0.359375)">
+          <path d="M0 28H20A60 60 0 0 1 80 88V168A12 12 0 0 0 104 168V148A60 60 0 0 1 224 148V256H176V148A12 12 0 0 0 152 148V168A60 60 0 0 1 32 168V88A12 12 0 0 0 20 76H0Z" fill="#FFFFFF"/>
+        </g>
       </g>
     </svg>`,
   },
