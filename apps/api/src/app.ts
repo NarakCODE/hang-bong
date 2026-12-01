@@ -10,6 +10,7 @@ import {
 } from "fastify-type-provider-zod"
 
 import { ERROR_CODES } from "@hangbong/contracts"
+import { pingDb } from "@hangbong/db"
 
 import { registerWebhookRoutes } from "./bot/routes.js"
 import { env } from "./env.js"
@@ -50,7 +51,8 @@ export async function buildApp(options?: {
       }
       return randomUUID()
     },
-    trustProxy: env.NODE_ENV === "production",
+    // Northflank ingress is the single trusted hop; it appends the real client IP to X-Forwarded-For
+    trustProxy: env.NODE_ENV === "production" ? (_address: string, hop: number) => hop < 1 : false,
   }).withTypeProvider<ZodTypeProvider>()
 
   app.setValidatorCompiler(validatorCompiler)
@@ -71,6 +73,51 @@ export async function buildApp(options?: {
 
   app.get("/health", async () => ({
     data: { ok: true, service: "hangbong-api" },
+  }))
+
+  app.get("/ready", async (_request, reply) => {
+    const withTimeout = async <T>(promise: Promise<T>, label: string): Promise<T> => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        return await Promise.race([
+          promise,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`${label} timeout`)), 3000)
+          }),
+        ])
+      } finally {
+        if (timer) clearTimeout(timer)
+      }
+    }
+
+    const [dbCheck, redisCheck] = await Promise.allSettled([
+      withTimeout(pingDb(), "db"),
+      withTimeout(
+        redis.ping().then((res) => {
+          if (res !== "PONG") throw new Error(`unexpected ping: ${res}`)
+        }),
+        "redis"
+      ),
+    ])
+
+    const checks = {
+      db: dbCheck.status === "fulfilled" ? "ok" : "error",
+      redis: redisCheck.status === "fulfilled" ? "ok" : "error",
+    }
+    const ok = checks.db === "ok" && checks.redis === "ok"
+    return reply.code(ok ? 200 : 503).send({
+      data: { ok, service: "hangbong-api", checks },
+    })
+  })
+
+  // TEMP: proxy-chain diagnostic, remove after trustProxy is pinned
+  app.get("/health/proxy-chain", async (request) => ({
+    data: {
+      ip: request.ip,
+      ips: request.ips ?? [],
+      remote: request.socket.remoteAddress ?? null,
+      xff: request.headers["x-forwarded-for"] ?? null,
+    },
   }))
 
   app.get("/media/*", async (request, reply) => {

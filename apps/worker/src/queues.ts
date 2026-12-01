@@ -33,6 +33,14 @@ export const khqrQueue = new Queue(QUEUE_NAMES.khqrPoller, {
   },
 })
 
+export const dailyOpsQueue = new Queue(QUEUE_NAMES.dailyOpsSummary, {
+  connection: queueConnection,
+  defaultJobOptions: {
+    removeOnComplete: { count: 20 },
+    removeOnFail: { count: 50 },
+  },
+})
+
 export async function enqueueOutbound(job: TelegramOutboundJob): Promise<void> {
   await telegramOutboundQueue.add(job.kind, {
     ...job,

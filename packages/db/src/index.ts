@@ -2,6 +2,7 @@ export { checkTransactionByMd5 } from "./bakong.js"
 export {
   closeDb,
   getDb,
+  pingDb,
   type Database,
   type Transaction,
 } from "./client.js"

@@ -1,0 +1,10 @@
+title = "HangBong Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documented non-secret placeholder key from .env.example"
+regexes = [
+  '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
+]

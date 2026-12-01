@@ -3,7 +3,9 @@
 FROM node:24-bookworm-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN apt-get update \
+  && apt-get upgrade -y --no-install-recommends \
+  && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
   && corepack enable && corepack prepare pnpm@11.25.0 --activate
 WORKDIR /app
@@ -34,6 +36,7 @@ RUN pnpm --filter @hangbong/contracts build \
 
 FROM base AS runtime
 ENV NODE_ENV=production
+ENV RUN_MIGRATIONS_ON_BOOT=false
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
@@ -53,8 +56,15 @@ COPY --from=build /app/packages/db/drizzle packages/db/drizzle
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/scripts/api-entrypoint.sh scripts/api-entrypoint.sh
 
-RUN chmod +x /app/scripts/api-entrypoint.sh && mkdir -p /app/apps/api/var/media
+RUN chmod +x /app/scripts/api-entrypoint.sh \
+  && mkdir -p /app/apps/api/var/media \
+  && chown -R node:node /app \
+  && rm -rf /usr/local/lib/node_modules/npm \
+    /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    /root/.cache/node/corepack /pnpm
 
+USER node
 WORKDIR /app/apps/api
 EXPOSE 4000
 CMD ["/app/scripts/api-entrypoint.sh"]

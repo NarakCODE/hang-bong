@@ -1,0 +1,46 @@
+name: Setup Node.js and pnpm
+description: Installs pnpm, Node.js, restores pnpm + Turbo caches, and installs frozen workspace dependencies.
+
+inputs:
+  node-version:
+    description: Node.js major or semver version
+    required: false
+    default: "24"
+  pnpm-version:
+    description: pnpm version matching package.json packageManager
+    required: false
+    default: "11.25.0"
+  install:
+    description: Whether to run pnpm install --frozen-lockfile
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      with:
+        version: ${{ inputs.pnpm-version }}
+
+    - name: Setup Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ inputs.install == 'true' && 'pnpm' || '' }}
+
+    - name: Restore Turborepo cache
+      if: inputs.install == 'true'
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .turbo
+        key: turbo-${{ runner.os }}-${{ github.ref_name }}-${{ github.sha }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ github.ref_name }}-
+          turbo-${{ runner.os }}-development-
+          turbo-${{ runner.os }}-
+
+    - name: Install dependencies (frozen lockfile)
+      if: inputs.install == 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile

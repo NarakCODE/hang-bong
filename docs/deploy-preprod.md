@@ -121,6 +121,9 @@ Create one Northflank project (e.g. `hangbong-preprod`) linked to your GitHub re
   - `REDIS_URL=<same-rediss-valkey-uri>`
   - `REDIS_TLS_CA=<same-if-using-aiven>`
   - `MASTER_ENCRYPTION_KEY=<same-64-hex-as-api>`
+  - `TELEGRAM_NOTIFY_BOT_TOKEN=<optional-ops-alert-bot-token>`
+  - `TELEGRAM_NOTIFY_CHAT_ID=<optional-ops-alert-chat-id>`
+  - `DAILY_OPS_TZ=Asia/Phnom_Penh` *(optional, defaults to `Asia/Phnom_Penh`)*
 
 ---
 
