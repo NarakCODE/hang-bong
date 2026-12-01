@@ -4,6 +4,14 @@ import { describe, it } from "node:test"
 import { defaultBotUiConfig } from "@hangbong/contracts"
 
 import {
+  buildCatalogImagePageKeyboard,
+  buildCatalogImagePageText,
+  paginateCatalogItems,
+  resolveCatalogPageSize,
+  resolveCatalogViewPageSize,
+} from "../../src/bot/catalog-pure.js"
+import {
+  getBotCopy,
   localizedName,
   resolveBotLocale,
   resolvePersistentActionFromText,
@@ -108,5 +116,138 @@ describe("bot screen & cart state helpers", () => {
       { variantId: "v1", qty: 50 },
     ])
     assert.deepEqual(cart, [{ variantId: "v1", qty: 99 }])
+  })
+
+  it("sanitizes albumMessageIds with deduplication, positive ints, and cap of 10", () => {
+    const screen = sanitizeScreen({
+      albumMessageIds: [11, 0, -4, 11, 22, 33, 44, 55, 66, 77, 88, 99, 100, 101, 102],
+    })
+    assert.deepEqual(screen.albumMessageIds, [
+      11, 22, 33, 44, 55, 66, 77, 88, 99, 100,
+    ])
+    assert.deepEqual(sanitizeScreen({ albumMessageIds: "bad" }).albumMessageIds, [])
+  })
+
+  it("resolves catalog page size and paginates 10 items per image view page", () => {
+    assert.equal(resolveCatalogPageSize(undefined), 10)
+    assert.equal(resolveCatalogPageSize({ catalogPageSize: 4 }), 4)
+    assert.equal(resolveCatalogViewPageSize("list", { catalogPageSize: 20 }), 20)
+    assert.equal(resolveCatalogViewPageSize("image", { catalogPageSize: 20 }), 10)
+    assert.equal(resolveCatalogViewPageSize("image", undefined), 10)
+
+    const items = Array.from({ length: 12 }, (_, i) => ({
+      id: `prod-${i + 1}`,
+      name: `Product ${i + 1}`,
+      nameKm: null,
+      variants: [
+        {
+          priceMinor: 1000 + i * 100,
+          currency: "USD" as const,
+          availableQty: i === 2 ? 0 : 8,
+        },
+      ],
+    }))
+
+    const cfg = defaultBotUiConfig("Test Shop")
+    const copy = getBotCopy("en")
+    const pageSize = resolveCatalogViewPageSize("image", cfg)
+    const p0 = paginateCatalogItems(items, 0, pageSize)
+    assert.equal(p0.page, 0)
+    assert.equal(p0.pageCount, 2)
+    assert.equal(p0.items.length, 10)
+
+    const p0Text = buildCatalogImagePageText({
+      config: cfg,
+      items: p0.items,
+      searchQuery: null,
+      start: p0.start,
+      page: p0.page,
+      pageCount: p0.pageCount,
+      totalCount: items.length,
+      locale: "en",
+      copy,
+    })
+    assert.equal(p0Text.length <= 1000, true)
+    assert.equal(p0Text.includes("1. <b>Product 1</b>"), true)
+    assert.equal(p0Text.includes("10. <b>Product 10</b>"), true)
+
+    const p0Buttons = buildCatalogImagePageKeyboard({
+      config: cfg,
+      categories: [],
+      items: p0.items,
+      screen: { categoryId: null, searchQuery: null, cart: [] },
+      start: p0.start,
+      page: p0.page,
+      pageCount: p0.pageCount,
+      locale: "en",
+      copy,
+    })
+      .inline_keyboard
+      .flat()
+    const p0ProductButtons = p0Buttons.filter(
+      (btn): btn is { text: string; callback_data: string } =>
+        "callback_data" in btn &&
+        typeof btn.callback_data === "string" &&
+        btn.callback_data.startsWith("p:")
+    )
+    assert.equal(p0ProductButtons.length, 10)
+    assert.equal(p0ProductButtons[0]?.callback_data, "p:prod-1")
+    assert.equal(p0ProductButtons[9]?.callback_data, "p:prod-10")
+    assert.equal(
+      p0Buttons.some(
+        (btn) =>
+          "callback_data" in btn &&
+          btn.callback_data === "q:imgpage" &&
+          "text" in btn &&
+          btn.text === "🖼 1 / 2"
+      ),
+      true
+    )
+    assert.equal(
+      p0Buttons.some(
+        (btn) =>
+          "callback_data" in btn &&
+          btn.callback_data === "n:1" &&
+          "text" in btn &&
+          btn.text === copy.nextButton
+      ),
+      true
+    )
+
+    const p1 = paginateCatalogItems(items, 5, pageSize)
+    assert.equal(p1.page, 1)
+    assert.equal(p1.items.length, 2)
+    const p1Buttons = buildCatalogImagePageKeyboard({
+      config: cfg,
+      categories: [],
+      items: p1.items,
+      screen: { categoryId: null, searchQuery: null, cart: [] },
+      start: p1.start,
+      page: p1.page,
+      pageCount: p1.pageCount,
+      locale: "en",
+      copy,
+    })
+      .inline_keyboard
+      .flat()
+    const p1ProductButtons = p1Buttons.filter(
+      (btn): btn is { text: string; callback_data: string } =>
+        "callback_data" in btn &&
+        typeof btn.callback_data === "string" &&
+        btn.callback_data.startsWith("p:")
+    )
+    assert.equal(p1ProductButtons.length, 2)
+    assert.equal(p1ProductButtons[0]?.callback_data, "p:prod-11")
+    assert.equal(p1ProductButtons[1]?.callback_data, "p:prod-12")
+    assert.equal(
+      p1Buttons.some(
+        (btn) =>
+          "callback_data" in btn &&
+          btn.callback_data === "n:0" &&
+          "text" in btn &&
+          btn.text === copy.nextButton
+      ),
+      true
+    )
   })
 })

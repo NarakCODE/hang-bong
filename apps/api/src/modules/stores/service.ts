@@ -670,7 +670,7 @@ export async function acceptInvitation(token: string, userId: string) {
     .from(users)
     .where(eq(users.id, userId))
     .limit(1)
-  if (!user || user.email !== invitation.email) {
+  if (!user || !user.email || user.email !== invitation.email) {
     throw new AppError(
       ERROR_CODES.FORBIDDEN,
       403,
@@ -836,11 +836,15 @@ export async function toStoreDto(store: Store, entitlement: StoreEntitlement) {
   }
 }
 
-function toMemberDto(member: StoreMember, email: string, displayName: string) {
+function toMemberDto(
+  member: StoreMember,
+  email: string | null,
+  displayName: string
+) {
   return {
     id: member.id,
     userId: member.userId,
-    email,
+    email: email ?? "",
     displayName,
     role: member.role,
     telegramLinked: member.telegramChatId !== null,

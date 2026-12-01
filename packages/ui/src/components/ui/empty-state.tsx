@@ -6,100 +6,66 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import {
-  Archive,
-  BarChart3,
-  Bell,
-  Bookmark,
-  BookOpen,
-  Calendar,
-  CalendarDays,
-  ChartLine,
-  ChartPie,
-  CircleCheck,
-  CircleX,
-  Clock,
-  Database,
-  Download,
-  ExternalLink,
-  Eye,
-  Files,
-  FileText,
-  Filter,
-  Folder,
-  Globe,
-  Inbox,
-  Info,
-  LayoutGrid,
-  Link as LinkIcon,
-  List,
-  Lock,
-  Mail,
-  MessageSquare,
-  MessagesSquare,
-  Plus,
-  RefreshCw,
-  Search,
-  Settings,
-  Share2,
-  SlidersHorizontal,
-  Sparkles,
-  Star,
-  Tag,
-  Trash2,
-  TriangleAlert,
-  UserPlus,
-  type LucideIcon,
-} from 'lucide-react';
 import { Button } from '@workspace/ui/components/ui/button';
 import { cn } from '@workspace/ui/lib/utils';
 
 export type EmptyStateSize = 'page' | 'section' | 'inline';
 
 const EMPTY_STATE_ICONS = {
-  documents: Files,
-  link: LinkIcon,
-  warning: TriangleAlert,
-  info: Info,
-  search: Search,
-  plus: Plus,
-  refresh: RefreshCw,
-  folder: Folder,
-  'file-text': FileText,
-  archive: Archive,
-  inbox: Inbox,
-  sparkles: Sparkles,
-  globe: Globe,
-  'chart-line': ChartLine,
-  'chart-pie': ChartPie,
-  leaderboard: BarChart3,
-  references: BookOpen,
-  eye: Eye,
-  tag: Tag,
-  bookmark: Bookmark,
-  calendar: Calendar,
-  'calendar-days': CalendarDays,
-  filter: Filter,
-  sliders: SlidersHorizontal,
-  settings: Settings,
-  'check-circle': CircleCheck,
-  'close-circle': CircleX,
-  trash: Trash2,
-  'user-plus': UserPlus,
-  share: Share2,
-  download: Download,
-  'external-link': ExternalLink,
-  star: Star,
-  list: List,
-  'layout-grid': LayoutGrid,
-  lock: Lock,
-  mail: Mail,
-  'message-square': MessageSquare,
-  'chat-bubbles': MessagesSquare,
-  bell: Bell,
-  clock: Clock,
-  database: Database,
-} as const satisfies Record<string, LucideIcon>;
+  documents: 'files',
+  link: 'link',
+  warning: 'triangle-warning',
+  info: 'circle-info',
+  search: 'magnifier',
+  plus: 'circle-copy-plus',
+  refresh: 'refresh',
+  folder: 'folder',
+  'file-text': 'file',
+  archive: 'box-archive',
+  inbox: 'inbox',
+  sparkles: 'sparkle',
+  globe: 'earth',
+  'chart-line': 'circle-chart-line',
+  'chart-pie': 'analytics',
+  leaderboard: 'chart-bar',
+  references: 'book-open',
+  eye: 'eye',
+  tag: 'bookmark',
+  bookmark: 'bookmark',
+  calendar: 'calendar',
+  'calendar-days': 'calendar',
+  filter: 'sliders-vertical',
+  sliders: 'sliders-vertical',
+  settings: 'gear',
+  'check-circle': 'circle-check',
+  'close-circle': 'delete-x',
+  trash: 'delete-x',
+  'user-plus': 'users',
+  share: 'paper-plane',
+  download: 'file-download',
+  'external-link': 'open-in-browser',
+  star: 'star',
+  list: 'bullet-list',
+  'layout-grid': 'rect-layout-grid',
+  lock: 'lock',
+  mail: 'envelope',
+  'message-square': 'user-msg',
+  'chat-bubbles': 'msgs',
+  bell: 'bell',
+  clock: 'timeline',
+  database: 'storage',
+  box: 'box',
+  shopping: 'shopping',
+  clipboard: 'clipboard',
+  'clipboard-check': 'clipboard-check',
+  'wallet-content': 'wallet-content',
+  layers: 'layers',
+  timeline: 'timeline',
+  'thumbs-up': 'thumbs-up',
+  'triangle-warning': 'triangle-warning',
+  bot: 'bot',
+  house: 'house',
+} as const satisfies Record<string, string>;
 
 export type EmptyStateIconName = keyof typeof EMPTY_STATE_ICONS;
 
@@ -154,6 +120,22 @@ function isEmptyStateIconDescriptor(
   );
 }
 
+/** Renders a Nucleo system icon SVG from `/nucleo/` at its drawn 24px size. */
+function renderNucleoIcon(nucleoName: string, className?: string): ReactNode {
+  return (
+    <img
+      src={`/nucleo/${nucleoName}.svg`}
+      alt=""
+      aria-hidden="true"
+      width={24}
+      height={24}
+      decoding="async"
+      data-slot="empty-state-icon"
+      className={cn('shrink-0 size-6 select-none', className)}
+    />
+  );
+}
+
 /** Maps a named icon string, descriptor, or custom node into a rendered graphic. */
 function renderEmptyStateIcon(
   value: EmptyStateIconValue | undefined,
@@ -170,15 +152,9 @@ function renderEmptyStateIcon(
 
   if (typeof value === 'string') {
     if (value in EMPTY_STATE_ICONS) {
-      const IconComponent = EMPTY_STATE_ICONS[value as EmptyStateIconName];
-      return (
-        <IconComponent
-          aria-hidden="true"
-          width={16}
-          height={16}
-          data-slot="empty-state-icon"
-          className={cn('shrink-0 size-6 text-fill-secondary', extraClassName)}
-        />
+      return renderNucleoIcon(
+        EMPTY_STATE_ICONS[value as EmptyStateIconName],
+        extraClassName,
       );
     }
     return null;
@@ -186,20 +162,9 @@ function renderEmptyStateIcon(
 
   if (isEmptyStateIconDescriptor(value)) {
     if (value.name in EMPTY_STATE_ICONS) {
-      const IconComponent = EMPTY_STATE_ICONS[value.name as EmptyStateIconName];
-      return (
-        <IconComponent
-          aria-hidden="true"
-          width={16}
-          height={16}
-          data-slot="empty-state-icon"
-          className={cn(
-            'shrink-0 size-6 text-fill-secondary',
-            value.variant === 'filled' && 'fill-current',
-            value.className,
-            extraClassName,
-          )}
-        />
+      return renderNucleoIcon(
+        EMPTY_STATE_ICONS[value.name as EmptyStateIconName],
+        cn(value.className, extraClassName),
       );
     }
     return null;

@@ -365,7 +365,7 @@ export const mfaSetupSchema = z.object({
 
 export const accessUserSchema = z.object({
   id: z.uuid(),
-  email: z.email(),
+  email: z.email().nullable(),
   displayName: z.string().min(1),
   platformRole: z.enum([
     "user",
@@ -374,6 +374,7 @@ export const accessUserSchema = z.object({
     "super_admin",
   ]),
   mfaEnabled: z.boolean(),
+  onboardingComplete: z.boolean(),
 })
 
 export type AccessUser = z.infer<typeof accessUserSchema>

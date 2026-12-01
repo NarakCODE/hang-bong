@@ -1,13 +1,20 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { defaultPaymentConfig, defaultUiConfig } from "@hangbong/contracts"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import ForgotPasswordPage from "@/app/forgot-password/page"
 import LoginPage from "@/app/login/page"
+import OnboardingPage from "@/app/onboarding/page"
 import ResetPasswordPage from "@/app/reset-password/page"
 import SignupPage from "@/app/signup/page"
-import { MFA_CHALLENGE_COOKIE } from "@/lib/auth/dal"
+import {
+  MFA_CHALLENGE_COOKIE,
+  SESSION_COOKIE,
+  SIGNUP_OTP_COOKIE,
+} from "@/lib/auth/dal"
 import { __resetCookies, __seedCookie } from "./stubs/next-headers"
+import { RedirectSignal } from "./stubs/next-navigation"
 
 test("LoginPage renders forgot-password link and ?reset=1 banner, and hides both during MFA", async () => {
   const originalFetch = globalThis.fetch
@@ -119,7 +126,8 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     assert.match(signupHtml, /Create your account/)
     assert.match(signupHtml, /name="displayName"/)
     assert.match(signupHtml, /name="email"/)
-    assert.match(signupHtml, /name="password"/)
+    assert.doesNotMatch(signupHtml, /name="password"/)
+    assert.match(signupHtml, /Send verification code/)
     assert.match(signupHtml, /href="\/login\?next=%2Fonboarding"/)
 
     const loginHtml = renderToStaticMarkup(
@@ -135,6 +143,286 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     assert.match(loginHtml, /aria-label="Next merchant story"/)
     assert.match(loginHtml, /M0 28H20A60 60 0 0 1 80 88/)
     assert.match(loginHtml, /font-brand[^>]*>HangBong</)
+  } finally {
+    __resetCookies()
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("LoginPage and SignupPage render Telegram OAuth button, stack Google + Telegram when both enabled, and hide both during MFA", async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    __resetCookies()
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: { google: false, telegram: true } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch
+
+    const telegramLoginHtml = renderToStaticMarkup(
+      await LoginPage({
+        searchParams: Promise.resolve({}),
+      })
+    )
+    assert.match(telegramLoginHtml, /Continue with Telegram/)
+    assert.doesNotMatch(telegramLoginHtml, /Continue with Google/)
+
+    const telegramSignupHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({}),
+      })
+    )
+    assert.match(telegramSignupHtml, /Continue with Telegram/)
+    assert.doesNotMatch(telegramSignupHtml, /Continue with Google/)
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: { google: true, telegram: true } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch
+
+    const bothLoginHtml = renderToStaticMarkup(
+      await LoginPage({
+        searchParams: Promise.resolve({}),
+      })
+    )
+    assert.match(bothLoginHtml, /Continue with Google/)
+    assert.match(bothLoginHtml, /Continue with Telegram/)
+
+    const bothSignupHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({}),
+      })
+    )
+    assert.match(bothSignupHtml, /Continue with Google/)
+    assert.match(bothSignupHtml, /Continue with Telegram/)
+
+    __seedCookie(MFA_CHALLENGE_COOKIE, "mfa-challenge-token-1234567890")
+    const mfaHtml = renderToStaticMarkup(
+      await LoginPage({
+        searchParams: Promise.resolve({ mfa: "1" }),
+      })
+    )
+    assert.doesNotMatch(mfaHtml, /Continue with Google/)
+    assert.doesNotMatch(mfaHtml, /Continue with Telegram/)
+  } finally {
+    __resetCookies()
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("SignupPage renders OTP verification or create-password step and hides social OAuth buttons when SIGNUP_OTP_COOKIE is seeded", async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    __resetCookies()
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: { google: true, telegram: true } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch
+
+    __seedCookie(
+      SIGNUP_OTP_COOKIE,
+      Buffer.from(
+        JSON.stringify({
+          token: "signup_verify_token_1234567890abcdef",
+          email: "owner@hangbong.test",
+          stage: "verify",
+        }),
+        "utf8"
+      ).toString("base64url"),
+      { httpOnly: true, sameSite: "lax", path: "/signup", maxAge: 600 }
+    )
+
+    const otpHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({ next: "/onboarding" }),
+      })
+    )
+    assert.match(otpHtml, /aria-label="Verify email"/)
+    assert.match(otpHtml, /Verify your email/)
+    assert.match(otpHtml, /owner@hangbong\.test/)
+    assert.match(otpHtml, /name="step" value="verify"/)
+    assert.match(otpHtml, /name="code"/)
+    assert.match(otpHtml, /Verify code/)
+    assert.match(otpHtml, /Resend code/)
+    assert.match(otpHtml, /Use a different email/)
+    assert.doesNotMatch(otpHtml, /Continue with Google/)
+    assert.doesNotMatch(otpHtml, /Continue with Telegram/)
+
+    __seedCookie(
+      SIGNUP_OTP_COOKIE,
+      Buffer.from(
+        JSON.stringify({
+          token: "signup_complete_token_1234567890abcdef",
+          email: "owner@hangbong.test",
+          stage: "password",
+        }),
+        "utf8"
+      ).toString("base64url"),
+      { httpOnly: true, sameSite: "lax", path: "/signup", maxAge: 900 }
+    )
+
+    const passwordHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({ next: "/onboarding" }),
+      })
+    )
+    assert.match(passwordHtml, /aria-label="Create password"/)
+    assert.match(passwordHtml, /Create your password/)
+    assert.match(passwordHtml, /owner@hangbong\.test/)
+    assert.match(passwordHtml, /name="step" value="password"/)
+    assert.match(passwordHtml, /name="password"/)
+    assert.match(passwordHtml, /name="confirmPassword"/)
+    assert.match(passwordHtml, /Create account/)
+    assert.match(passwordHtml, /Start over/)
+    assert.doesNotMatch(passwordHtml, /Continue with Google/)
+    assert.doesNotMatch(passwordHtml, /Continue with Telegram/)
+  } finally {
+    __resetCookies()
+    globalThis.fetch = originalFetch
+  }
+})
+
+function makeAccessToken() {
+  const now = Math.floor(Date.now() / 1000)
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString(
+    "base64url"
+  )
+  const body = Buffer.from(
+    JSON.stringify({
+      sub: "11111111-1111-4111-8111-111111111111",
+      email: "owner@hangbong.test",
+      platformRole: "user",
+      mfaEnabled: false,
+      amr: ["pwd"],
+      typ: "access",
+      iat: now,
+      exp: now + 3600,
+    })
+  ).toString("base64url")
+  return `${header}.${body}.sig`
+}
+
+test("OnboardingPage verifies session, locks incomplete users to onboarding, and navigates completed users to dashboard", async () => {
+  const originalFetch = globalThis.fetch
+  const userId = "11111111-1111-4111-8111-111111111111"
+  const storeId = "22222222-2222-4222-8222-222222222222"
+
+  try {
+    __resetCookies()
+    __seedCookie(SESSION_COOKIE, makeAccessToken())
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      if (String(input).endsWith("/api/v1/auth/me")) {
+        return new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED" } }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch
+
+    await assert.rejects(
+      () => OnboardingPage({ searchParams: Promise.resolve({}) }),
+      (error: unknown) =>
+        error instanceof RedirectSignal && error.url === "/session/end"
+    )
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      if (String(input).endsWith("/api/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              userId,
+              email: "owner@hangbong.test",
+              displayName: "Owner",
+              platformRole: "user",
+              mfaEnabled: false,
+              amr: ["pwd"],
+              onboardingComplete: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch
+
+    const lockedHtml = renderToStaticMarkup(
+      await OnboardingPage({ searchParams: Promise.resolve({}) })
+    )
+    assert.match(lockedHtml, /aria-label="Onboarding steps"/)
+    assert.doesNotMatch(lockedHtml, /Back to dashboard/)
+
+    const storeMembership = {
+      id: storeId,
+      name: "Roast Co",
+      slug: "roastco",
+      location: "Phnom Penh",
+      currency: "USD",
+      status: "active",
+      logoUrl: null,
+      supportHandle: null,
+      botUsername: "@roastco_bot",
+      botConnected: true,
+      webhookConfigured: true,
+      uiConfig: defaultUiConfig("Roast Co"),
+      paymentConfig: defaultPaymentConfig({
+        merchantName: "Roast Co",
+        currency: "USD",
+      }),
+      entitlement: {
+        plan: "free",
+        maxProducts: 25,
+        khqrTier: "tier1",
+        walletEnabled: false,
+      },
+      role: "owner",
+    }
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      if (String(input).endsWith("/api/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              userId,
+              email: "owner@hangbong.test",
+              displayName: "Owner",
+              platformRole: "user",
+              mfaEnabled: false,
+              amr: ["pwd"],
+              onboardingComplete: true,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }
+      return new Response(JSON.stringify({ data: [storeMembership] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch
+
+    await assert.rejects(
+      () => OnboardingPage({ searchParams: Promise.resolve({}) }),
+      (error: unknown) =>
+        error instanceof RedirectSignal && error.url === "/dashboard"
+    )
+
+    const newStoreHtml = renderToStaticMarkup(
+      await OnboardingPage({ searchParams: Promise.resolve({ mode: "new-store" }) })
+    )
+    assert.match(newStoreHtml, /aria-label="Onboarding steps"/)
+    assert.match(newStoreHtml, /Back to dashboard/)
   } finally {
     __resetCookies()
     globalThis.fetch = originalFetch

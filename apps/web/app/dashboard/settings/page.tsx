@@ -3,7 +3,6 @@
 import * as React from "react"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
-  LockIcon,
   QrCodeIcon,
   Trash2Icon,
   UploadIcon,
@@ -11,22 +10,13 @@ import {
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/ui/card"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { StoreLogo } from "@/components/brand/store-logo"
 import {
   DashboardCardsSkeleton,
   DashboardInlineError,
@@ -51,6 +41,36 @@ const PAYMENT_MODES: PaymentMode[] = [
   "dynamic_khqr_pro",
 ]
 
+function SettingsGroup({
+  title,
+  footer,
+  children,
+  className,
+}: {
+  title?: string
+  footer?: string
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <section className={cn("flex flex-col gap-2", className)}>
+      {title ? (
+        <h2 className="px-3 text-body-mini-medium text-text-secondary">
+          {title}
+        </h2>
+      ) : null}
+      <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+        {children}
+      </div>
+      {footer ? (
+        <p className="max-w-prose px-3 text-body-mini-regular text-text-tertiary">
+          {footer}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
 export default function SettingsPage() {
   const { activeStore, storeStatus } = useHangBong()
   if (storeStatus.loading) {
@@ -58,7 +78,7 @@ export default function SettingsPage() {
   }
   if (storeStatus.error && !activeStore.id) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col p-4 md:p-6">
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col p-4 md:p-6">
         <DashboardQueryError
           title="Could not load store settings"
           message={storeStatus.error}
@@ -128,6 +148,31 @@ function SettingsPageInner() {
 
   const canManageSettings = hasStorePermission(role, "settings:payment")
 
+  const isDirty =
+    name !== activeStore.name ||
+    slug !== activeStore.slug ||
+    storeCurrency !== activeStore.currency ||
+    supportHandle !== activeStore.supportHandle ||
+    telegramChannelId !== (activeStore.telegramChannelId ?? "") ||
+    paymentMode !== activeStore.paymentMode ||
+    bakongAccountId !== activeStore.bakongAccountId ||
+    accountInformation !== (activeStore.accountInformation ?? "") ||
+    acquiringBank !== (activeStore.acquiringBank ?? "") ||
+    staticQrImageUrl !== (activeStore.staticQrImageUrl ?? "")
+
+  const handleDiscard = () => {
+    setName(activeStore.name)
+    setSlug(activeStore.slug)
+    setStoreCurrency(activeStore.currency)
+    setSupportHandle(activeStore.supportHandle)
+    setTelegramChannelId(activeStore.telegramChannelId ?? "")
+    setPaymentMode(activeStore.paymentMode)
+    setBakongAccountId(activeStore.bakongAccountId)
+    setAccountInformation(activeStore.accountInformation ?? "")
+    setAcquiringBank(activeStore.acquiringBank ?? "")
+    setStaticQrImageUrl(activeStore.staticQrImageUrl ?? "")
+  }
+
   const handleConnectSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (botConnectingRef.current) return
@@ -143,14 +188,20 @@ function SettingsPageInner() {
       const result = await connectStoreBotToken(trimmed)
       if (!result.ok) {
         setBotError(result.message)
+        toast.error({
+          heading: "Could not connect Telegram bot",
+          description: result.message,
+        })
         return
       }
       setBotToken("")
       setConnectOpen(false)
+      const handle = result.botUsername
+        ? `@${result.botUsername.replace(/^@/, "")}`
+        : null
       toast.success({
-        heading: result.botUsername
-          ? `Connected @${result.botUsername}`
-          : "Telegram bot connected",
+        heading: handle ? `Connected ${handle}` : "Telegram bot connected",
+        description: "Webhook registered and Mini App menu button configured.",
       })
     } finally {
       botConnectingRef.current = false
@@ -223,7 +274,7 @@ function SettingsPageInner() {
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
-          icon={<LockIcon aria-hidden="true" />}
+          icon="lock"
           title="Store settings are owner-only"
           description="Bot token connections, KHQR Bakong account IDs, and billing settings can only be changed by the store owner."
           action={
@@ -236,8 +287,10 @@ function SettingsPageInner() {
     )
   }
 
+  const botHealthy = activeStore.botConnected && activeStore.webhookHealthy
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 md:p-6">
       {storeStatus.error ? (
         <DashboardInlineError
           message={storeStatus.error}
@@ -245,134 +298,151 @@ function SettingsPageInner() {
           retrying={storeStatus.refreshing}
         />
       ) : null}
+
       <form onSubmit={handleSave} className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h1
             className={cn(
-              "text-title-mini-medium text-text-primary",
+              "text-title-small-medium text-text-primary",
               locale === "km" && "leading-relaxed"
             )}
           >
-            {locale === "km"
-              ? "ការកំណត់ហាង Bot និង KHQR"
-              : "Store, Telegram bot & KHQR settings"}
+            {locale === "km" ? "ការកំណត់ហាង" : "Settings"}
           </h1>
-          <Button
-            mode="primary"
-            size="small"
-            type="submit"
-            disabled={settingsBusy && pendingAction !== "save"}
-            loading={{ isLoading: pendingAction === "save" }}
-          >
-            Save settings
-          </Button>
+          <div className="flex items-center gap-2">
+            {isDirty ? (
+              <Button
+                type="button"
+                mode="ghost"
+                size="small"
+                disabled={settingsBusy}
+                onClick={handleDiscard}
+              >
+                Discard
+              </Button>
+            ) : null}
+            <Button
+              mode="primary"
+              size="small"
+              type="submit"
+              iconStart="check"
+              disabled={settingsBusy && pendingAction !== "save"}
+              loading={{ isLoading: pendingAction === "save" }}
+            >
+              Save settings
+            </Button>
+          </div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
-                Store basics
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4 pt-3">
-              <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+        <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+          <div className="flex flex-col gap-6 lg:col-span-7">
+            <SettingsGroup>
+              <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <StoreLogo
+                    src={activeStore.logoUrl}
+                    name={name || activeStore.name}
+                    size="lg"
+                  />
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-body-regular-medium text-text-primary">
+                      {name || activeStore.name}
+                    </span>
+                    <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                      {`shop.hangbong.app/${slug || "your-store"}`}
+                    </span>
+                  </div>
+                </div>
+                <Badge
+                  title={botHealthy ? "Webhook healthy" : "Disconnected"}
+                  type={botHealthy ? "green" : "red"}
+                  size="small"
+                />
+              </div>
+            </SettingsGroup>
+
+            <SettingsGroup
+              title="Store"
+              footer="Your storefront link and support handle appear in your Telegram Mini App and order messages."
+            >
+              <div className="flex flex-col gap-4 px-4 py-4">
                 <Input
+                  id="settings-store-name"
                   label="Store name"
+                  placeholder="Roast & Co. Coffee"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   required
                 />
                 <Input
+                  id="settings-store-slug"
                   label="Storefront slug"
+                  placeholder="your-store"
                   value={slug}
-                  hint={`shop.hangbong.app/${slug || "your-store"}`}
                   onChange={(event) => setSlug(event.target.value)}
+                  inputClassName="font-mono"
                   required
                 />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
                 <Input
-                  label="Support Telegram handle"
+                  id="settings-support-handle"
+                  label="Support handle"
+                  placeholder="@yourstore"
                   value={supportHandle}
-                  hint="Opened when shoppers tap Chat with store"
                   onChange={(event) => setSupportHandle(event.target.value)}
+                  inputClassName="font-mono"
                 />
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-body-small-medium text-text-primary">
-                    Primary currency
-                  </span>
-                  <SegmentedToggleGroup
-                    value={storeCurrency}
-                    onValueChange={(next) =>
-                      setStoreCurrency(next as Currency)
-                    }
-                  >
-                    <SegmentedToggleGroupItem value="USD">
-                      USD ($)
-                    </SegmentedToggleGroupItem>
-                    <SegmentedToggleGroupItem value="KHR">
-                      KHR (៛)
-                    </SegmentedToggleGroupItem>
-                  </SegmentedToggleGroup>
-                </div>
               </div>
-            </CardContent>
-          </Card>
+              <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Primary currency
+                </span>
+                <Tabs.Root
+                  value={storeCurrency}
+                  onValueChange={(next) => setStoreCurrency(next as Currency)}
+                >
+                  <Tabs.List
+                    aria-label="Primary currency"
+                    className="w-fit border-b border-fill-quaternary"
+                  >
+                    <Tabs.Trigger value="USD" className="h-9">
+                      USD ($)
+                    </Tabs.Trigger>
+                    <Tabs.Trigger value="KHR" className="h-9">
+                      KHR (៛)
+                    </Tabs.Trigger>
+                  </Tabs.List>
+                </Tabs.Root>
+              </div>
+            </SettingsGroup>
 
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
-                Telegram bot connection
-              </CardTitle>
-              <CardDescription className="text-body-mini-regular text-text-secondary">
-                Bot token is encrypted at rest and never exposed in the
-                dashboard.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 pt-3">
-              <Separator />
-              <Input
-                label="Telegram channel"
-                placeholder="@yourshopchannel or -1001234567890"
-                value={telegramChannelId}
-                hint={
-                  activeStore.botUsername
-                    ? `Add ${activeStore.botUsername} as a channel admin with Post Messages permission to publish product cards and sync sold-out status.`
-                    : "Connect your Telegram bot, add it as a channel admin, then enter @channelusername or -100... channel ID."
-                }
-                onChange={(event) => setTelegramChannelId(event.target.value)}
-              />
-              <Separator />
-              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-body-small-medium text-text-primary">
-                    {activeStore.botUsername}
+            <SettingsGroup
+              title="Telegram bot"
+              footer={
+                activeStore.botUsername
+                  ? `Bot token is encrypted at rest. Add ${activeStore.botUsername} as a channel admin with Post Messages permission to publish product cards and sync sold-out status.`
+                  : "Bot token is encrypted at rest. Connect your Telegram bot, add it as a channel admin, then enter @channelusername or -100... channel ID."
+              }
+            >
+              <div className="flex min-h-11 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="text-body-small-medium text-text-primary">
+                    Bot connection
+                  </span>
+                  <span className="truncate font-mono text-body-mini-regular text-text-secondary">
+                    {activeStore.botUsername || "Not connected"}
                   </span>
                   <Badge
-                    title={
-                      activeStore.botConnected && activeStore.webhookHealthy
-                        ? "Webhook healthy"
-                        : "Disconnected"
-                    }
-                    type={
-                      activeStore.botConnected && activeStore.webhookHealthy
-                        ? "green"
-                        : "red"
-                    }
+                    title={botHealthy ? "Webhook healthy" : "Disconnected"}
+                    type={botHealthy ? "green" : "red"}
                     size="small"
                   />
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <Button
+                    type="button"
                     mode="secondary"
                     size="small"
+                    iconStart="refresh"
                     disabled={
                       (settingsBusy && pendingAction !== "reconnect") ||
                       botConnecting
@@ -394,8 +464,10 @@ function SettingsPageInner() {
                   </Button>
                   {activeStore.botConnected ? (
                     <Button
+                      type="button"
                       mode="ghost"
                       size="small"
+                      iconStart="x"
                       disabled={settingsBusy && pendingAction !== "disconnect"}
                       loading={{ isLoading: pendingAction === "disconnect" }}
                       onClick={() =>
@@ -410,114 +482,85 @@ function SettingsPageInner() {
                   ) : null}
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+              <div className="px-4 py-4">
+                <Input
+                  id="settings-telegram-channel"
+                  label="Telegram channel"
+                  placeholder="@yourshopchannel or -100..."
+                  value={telegramChannelId}
+                  onChange={(event) => setTelegramChannelId(event.target.value)}
+                  inputClassName="font-mono"
+                />
+              </div>
+            </SettingsGroup>
 
-        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-7">
-            <Card
-              padding="md"
-              className="border border-border-gray bg-bg-primary shadow-none"
-            >
-              <CardHeader>
-                <CardTitle className="text-body-regular-medium text-text-primary">
-                  KHQR & payment mode
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4 pt-3">
-                <div
-                  role="radiogroup"
+            <SettingsGroup title="KHQR & payment mode">
+              <div className="px-4 py-3">
+                <RadioGroup
                   aria-label="KHQR payment mode"
-                  className="divide-y divide-border-gray"
+                  value={paymentMode}
+                  onValueChange={(next) => setPaymentMode(next as PaymentMode)}
+                  className="gap-2.5"
                 >
                   {PAYMENT_MODES.map((mode) => {
-                    const active = paymentMode === mode
                     const info = PAYMENT_MODE_LABELS[mode]
                     return (
-                      <button
+                      <RadioGroupItem
                         key={mode}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => setPaymentMode(mode)}
-                        className={cn(
-                          "flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          active
-                            ? "bg-blue-muted-fill"
-                            : "hover:bg-control-hover"
-                        )}
+                        value={mode}
+                        className="h-auto w-full items-start py-1.5"
+                        childrenWrapperClassName="flex-col items-start gap-0.5"
                       >
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
-                            active
-                              ? "border-blue-base bg-blue-base"
-                              : "border-border-gray bg-bg-primary"
-                          )}
-                        >
-                          {active ? (
-                            <span className="size-1.5 rounded-full bg-text-white" />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{info.title}</span>
+                          {mode === "dynamic_khqr_pro" ? (
+                            <Badge
+                              title={
+                                activeStore.kycStatus === "verified"
+                                  ? "KYC verified"
+                                  : "KYC pending"
+                              }
+                              type={
+                                activeStore.kycStatus === "verified"
+                                  ? "green"
+                                  : "amber"
+                              }
+                              size="micro"
+                            />
                           ) : null}
-                        </span>
-                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span
-                              className={cn(
-                                "text-body-small-medium",
-                                active
-                                  ? "text-blue-emphasis"
-                                  : "text-text-primary"
-                              )}
-                            >
-                              {info.title}
-                            </span>
-                            {mode === "dynamic_khqr_pro" ? (
-                              <Badge
-                                title={
-                                  activeStore.kycStatus === "verified"
-                                    ? "KYC verified"
-                                    : "KYC pending"
-                                }
-                                type={
-                                  activeStore.kycStatus === "verified"
-                                    ? "green"
-                                    : "amber"
-                                }
-                                size="micro"
-                              />
-                            ) : null}
-                          </div>
-                          <span className="text-body-mini-regular text-text-secondary leading-relaxed">
-                            {info.description}
-                          </span>
                         </div>
-                      </button>
+                        <span className="text-body-mini-regular text-text-secondary leading-relaxed">
+                          {info.description}
+                        </span>
+                      </RadioGroupItem>
                     )
                   })}
-                </div>
+                </RadioGroup>
+              </div>
+            </SettingsGroup>
 
-                <Separator />
-
-                {paymentMode === "static_qr" ? (
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-body-small-medium text-text-primary">
-                        Your bank QR image
-                      </span>
-                      <span className="text-body-mini-regular text-text-secondary">
-                        Sent directly to customers on checkout without
-                        modifying the QR or pre-filling an amount.
-                      </span>
-                    </div>
-                    <input
-                      ref={qrFileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                      className="hidden"
-                      onChange={(event) => void handleStaticQrUpload(event)}
-                    />
+            <div
+              key={paymentMode === "static_qr" ? "static-qr" : "bakong-account"}
+              className="starting:translate-y-1 starting:opacity-0 starting:blur-xs transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none motion-reduce:starting:translate-y-0"
+            >
+              {paymentMode === "static_qr" ? (
+                <SettingsGroup
+                  title="Bank QR image"
+                  footer="Sent directly to customers on checkout without modifying the QR or pre-filling an amount."
+                >
+                  <input
+                    ref={qrFileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                    className="hidden"
+                    onChange={(event) => void handleStaticQrUpload(event)}
+                  />
+                  <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <span className="text-body-small-medium text-text-primary">
+                      {staticQrImageUrl
+                        ? "Bank QR ready"
+                        : "No QR image uploaded"}
+                    </span>
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
@@ -528,7 +571,9 @@ function SettingsPageInner() {
                         loading={{ isLoading: uploadingQr }}
                         onClick={() => qrFileInputRef.current?.click()}
                       >
-                        {staticQrImageUrl ? "Replace QR image" : "Upload QR image"}
+                        {staticQrImageUrl
+                          ? "Replace QR image"
+                          : "Upload QR image"}
                       </Button>
                       {staticQrImageUrl ? (
                         <Button
@@ -544,80 +589,94 @@ function SettingsPageInner() {
                       ) : null}
                     </div>
                   </div>
-                ) : (
-                  <>
+                </SettingsGroup>
+              ) : (
+                <SettingsGroup
+                  title="Bakong account"
+                  footer="Generates exact-amount EMVCo KHQR codes for each order. Account info is required by banks like ACLEDA that share a single ID (khqr@aclb)."
+                >
+                  <div className="flex flex-col gap-4 px-4 py-4">
                     <Input
+                      id="settings-bakong-id"
                       label="Bakong account ID"
-                      placeholder="yourshop@aclb or khqr@aclb"
+                      placeholder="yourshop@aclb"
                       value={bakongAccountId}
-                      hint="Used to generate exact-amount EMVCo KHQR codes for each order."
-                      onChange={(event) => setBakongAccountId(event.target.value)}
+                      onChange={(event) =>
+                        setBakongAccountId(event.target.value)
+                      }
+                      inputClassName="font-mono"
                     />
-                    <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-                      <Input
-                        label="Account information (optional)"
-                        placeholder="0964104230"
-                        value={accountInformation}
-                        hint="Required by banks like ACLEDA that use a shared ID (khqr@aclb)."
-                        onChange={(event) =>
-                          setAccountInformation(event.target.value)
-                        }
-                      />
-                      <Input
-                        label="Acquiring bank (optional)"
-                        placeholder="ACLEDA"
-                        value={acquiringBank}
-                        hint="Bank name encoded in your KHQR (e.g. ACLEDA, ABA)."
-                        onChange={(event) => setAcquiringBank(event.target.value)}
-                      />
-                    </div>
-                  </>
-                )}
-              </CardContent>
-            </Card>
+                    <Input
+                      id="settings-account-info"
+                      label="Account info"
+                      endLabel="Optional"
+                      placeholder="0964104230"
+                      value={accountInformation}
+                      onChange={(event) =>
+                        setAccountInformation(event.target.value)
+                      }
+                      inputClassName="font-mono"
+                    />
+                    <Input
+                      id="settings-acquiring-bank"
+                      label="Acquiring bank"
+                      endLabel="Optional"
+                      placeholder="ACLEDA"
+                      value={acquiringBank}
+                      onChange={(event) => setAcquiringBank(event.target.value)}
+                    />
+                  </div>
+                </SettingsGroup>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-col items-center gap-3 lg:col-span-5 lg:sticky lg:top-6">
-            <div className="flex w-full max-w-xs flex-col">
-              <span className="text-body-small-medium text-text-primary">
-                Live KHQR checkout preview
-              </span>
-            </div>
-            {paymentMode === "static_qr" ? (
-              toSafeMediaUrl(staticQrImageUrl) ? (
-                <div className="w-full max-w-xs overflow-hidden rounded-xl border border-border-gray bg-text-white p-2">
-                  <LightboxImage
-                    src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
-                    alt="Uploaded store payment QR"
-                    fill
-                    surface="light"
-                    buttonClassName="aspect-[3/4] w-full rounded-lg"
-                    className="object-contain"
+          <div className="lg:sticky lg:top-6 lg:col-span-5">
+            <SettingsGroup
+              title="Checkout preview"
+              footer="Updates live as you edit your store name, currency, or Bakong account."
+            >
+              <div className="flex flex-col items-center justify-center p-5">
+                {paymentMode === "static_qr" ? (
+                  toSafeMediaUrl(staticQrImageUrl) ? (
+                    <div className="w-full max-w-xs overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
+                      <LightboxImage
+                        src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
+                        alt="Uploaded store payment QR"
+                        fill
+                        surface="light"
+                        buttonClassName="aspect-[3/4] w-full rounded-md"
+                        className="object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex w-full max-w-xs flex-col items-center justify-center gap-2 rounded-lg bg-bg-secondary px-6 py-10 text-center">
+                      <QrCodeIcon
+                        aria-hidden="true"
+                        className="size-6 text-text-tertiary"
+                      />
+                      <span className="text-body-small-medium text-text-primary">
+                        No static QR uploaded yet
+                      </span>
+                      <span className="text-body-mini-regular text-text-secondary">
+                        Upload your bank QR image on the left to preview how
+                        shoppers see it at checkout.
+                      </span>
+                    </div>
+                  )
+                ) : (
+                  <KhqrCard
+                    merchantName={name || activeStore.name}
+                    bakongAccountId={
+                      bakongAccountId || activeStore.bakongAccountId
+                    }
+                    amountMinorUsd={650}
+                    currency={storeCurrency}
+                    orderNumber="HB-1042"
                   />
-                </div>
-              ) : (
-                <div className="flex w-full max-w-xs flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border-gray bg-bg-secondary px-6 py-12 text-center">
-                  <QrCodeIcon
-                    aria-hidden="true"
-                    className="size-6 text-text-tertiary"
-                  />
-                  <span className="text-body-small-medium text-text-primary">
-                    No static QR uploaded yet
-                  </span>
-                  <span className="text-body-mini-regular text-text-secondary">
-                    Upload your bank QR image on the left to preview how shoppers see it at checkout.
-                  </span>
-                </div>
-              )
-            ) : (
-              <KhqrCard
-                merchantName={name || activeStore.name}
-                bakongAccountId={bakongAccountId || activeStore.bakongAccountId}
-                amountMinorUsd={650}
-                currency={storeCurrency}
-                orderNumber="HB-1042"
-              />
-            )}
+                )}
+              </div>
+            </SettingsGroup>
           </div>
         </div>
       </form>
@@ -683,6 +742,7 @@ function SettingsPageInner() {
               mode="primary"
               type="submit"
               form="connect-bot-form"
+              iconStart="check"
               loading={{ isLoading: botConnecting }}
             >
               Connect bot

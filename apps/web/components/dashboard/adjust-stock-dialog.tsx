@@ -14,10 +14,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import type {
@@ -176,19 +173,23 @@ function AdjustStockDialogBody({
           </div>
         </div>
 
-        <SegmentedToggleGroup
+        <Tabs.Root
           value={direction}
           onValueChange={(next) => setDirection(next as "add" | "remove")}
-          aria-label="Stock adjustment direction"
           className="w-full"
         >
-          <SegmentedToggleGroupItem value="add" className="flex-1">
-            Add stock
-          </SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem value="remove" className="flex-1">
-            Remove stock
-          </SegmentedToggleGroupItem>
-        </SegmentedToggleGroup>
+          <Tabs.List
+            aria-label="Stock adjustment direction"
+            className="w-full border-b border-fill-quaternary"
+          >
+            <Tabs.Trigger value="add" className="h-9 flex-1">
+              Add stock
+            </Tabs.Trigger>
+            <Tabs.Trigger value="remove" className="h-9 flex-1">
+              Remove stock
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>
 
         <Input
           label="Quantity"
@@ -252,6 +253,7 @@ function AdjustStockDialogBody({
         <Button
           type="button"
           mode="primary"
+          iconStart="check"
           disabled={parsedQty === 0}
           loading={{ isLoading: submitting }}
           onClick={() => void handleConfirm()}

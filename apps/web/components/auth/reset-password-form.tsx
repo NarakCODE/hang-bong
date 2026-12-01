@@ -251,6 +251,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           mode="primary"
           size="large"
           type="submit"
+          iconStart="check"
           loading={{ isLoading: pending }}
           className="w-full"
         >

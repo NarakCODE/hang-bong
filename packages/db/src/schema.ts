@@ -116,7 +116,10 @@ export const kycSubmissionStatusEnum = pgEnum("kyc_submission_status", [
   "rejected",
 ])
 
-export const oauthProviderEnum = pgEnum("oauth_provider", ["google"])
+export const oauthProviderEnum = pgEnum("oauth_provider", [
+  "google",
+  "telegram",
+])
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
@@ -128,7 +131,7 @@ export const users = pgTable(
   "users",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    email: text("email").notNull(),
+    email: text("email"),
     passwordHash: text("password_hash"),
     displayName: text("display_name").notNull(),
     platformRole: platformRoleEnum("platform_role").notNull().default("user"),
@@ -150,7 +153,9 @@ export const oauthAccounts = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     provider: oauthProviderEnum("provider").notNull(),
     providerAccountId: text("provider_account_id").notNull(),
-    email: text("email").notNull(),
+    email: text("email"),
+    username: text("username"),
+    externalUserId: text("external_user_id"),
     avatarUrl: text("avatar_url"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

@@ -27,7 +27,7 @@ export default async function AdminLayout({
   return (
     <AdminProvider
       role={session.user.platformRole}
-      email={session.user.email}
+      email={session.user.email ?? session.user.displayName}
     >
       <AdminShell>
         <AdminRouteGuard>{children}</AdminRouteGuard>

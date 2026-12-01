@@ -2,7 +2,13 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { ChevronsUpDownIcon } from "lucide-react"
+import {
+  BellIcon,
+  ChevronsUpDownIcon,
+  LogOutIcon,
+  ShieldIcon,
+  UsersIcon,
+} from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import {
@@ -85,9 +91,11 @@ export function NavUser({
                 <span className="truncate text-body-small-medium text-text-primary">
                   {user.name}
                 </span>
-                <span className="truncate text-body-mini-regular text-text-secondary">
-                  {user.email}
-                </span>
+                {user.email.trim().length > 0 ? (
+                  <span className="truncate text-body-mini-regular text-text-secondary">
+                    {user.email}
+                  </span>
+                ) : null}
               </div>
               <ChevronsUpDownIcon
                 aria-hidden="true"
@@ -115,9 +123,11 @@ export function NavUser({
                   <span className="truncate text-body-small-medium text-text-primary">
                     {user.name}
                   </span>
-                  <span className="truncate text-body-mini-regular text-text-secondary">
-                    {user.email}
-                  </span>
+                  {user.email.trim().length > 0 ? (
+                    <span className="truncate text-body-mini-regular text-text-secondary">
+                      {user.email}
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </DropdownMenuLabel>
@@ -125,6 +135,16 @@ export function NavUser({
             <DropdownMenuGroup>
               <DropdownMenuItem
                 className="transition-none"
+                start={
+                  linkingTelegram ? (
+                    <Spinner
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-text-secondary"
+                    />
+                  ) : (
+                    "link"
+                  )
+                }
                 disabled={linkingTelegram}
                 onSelect={(event) => {
                   if (linkingTelegram) {
@@ -134,20 +154,16 @@ export function NavUser({
                   void linkCurrentStaffTelegram()
                 }}
               >
-                {linkingTelegram ? (
-                  <>
-                    <Spinner
-                      aria-hidden="true"
-                      className="size-3.5 text-text-secondary"
-                    />
-                    <span>Opening Telegram...</span>
-                  </>
-                ) : (
-                  "Link Telegram alerts"
-                )}
+                {linkingTelegram ? "Opening Telegram..." : "Link Telegram alerts"}
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="transition-none"
+                start={
+                  <BellIcon
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-text-secondary"
+                  />
+                }
                 onSelect={() =>
                   toast({ heading: "Order alert preferences are active" })
                 }
@@ -162,6 +178,12 @@ export function NavUser({
                   {canOpenTeam ? (
                     <DropdownMenuItem
                       className="transition-none"
+                      start={
+                        <UsersIcon
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-text-secondary"
+                        />
+                      }
                       onSelect={() => router.push("/dashboard/team")}
                     >
                       Team & roles
@@ -170,6 +192,7 @@ export function NavUser({
                   {canOpenSettings ? (
                     <DropdownMenuItem
                       className="transition-none"
+                      start="settings"
                       onSelect={() => router.push("/dashboard/settings")}
                     >
                       Store settings
@@ -183,6 +206,12 @@ export function NavUser({
               {canOpenAdmin ? (
                 <DropdownMenuItem
                   className="transition-none"
+                  start={
+                    <ShieldIcon
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-text-secondary"
+                    />
+                  }
                   disabled={isLoggingOut}
                   onSelect={() => router.push("/admin")}
                 >
@@ -191,6 +220,19 @@ export function NavUser({
               ) : null}
               <DropdownMenuItem
                 className="transition-none"
+                start={
+                  isLoggingOut ? (
+                    <Spinner
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-text-secondary"
+                    />
+                  ) : (
+                    <LogOutIcon
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-text-secondary"
+                    />
+                  )
+                }
                 disabled={isLoggingOut}
                 onSelect={(event) => {
                   event.preventDefault()
@@ -205,17 +247,7 @@ export function NavUser({
                   })
                 }}
               >
-                {isLoggingOut ? (
-                  <>
-                    <Spinner
-                      aria-hidden="true"
-                      className="size-3.5 text-text-secondary"
-                    />
-                    <span>Logging out...</span>
-                  </>
-                ) : (
-                  "Log out"
-                )}
+                {isLoggingOut ? "Logging out..." : "Log out"}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

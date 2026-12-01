@@ -12,7 +12,7 @@ export function StorefrontUnavailable({ message }: { message: string }) {
   return (
     <AppRoot
       appearance={tg.colorScheme}
-      platform={tg.platform}
+      platform="ios"
       className={cn(
         "hangbong-tma flex items-center justify-center p-6",
         tg.colorScheme === "dark" && "dark"
@@ -20,7 +20,7 @@ export function StorefrontUnavailable({ message }: { message: string }) {
     >
       <div className="w-full max-w-md">
         <Placeholder header="Storefront unavailable" description={message}>
-          <StoreIcon aria-hidden="true" className="size-10 hangbong-tma-hint" />
+          <StoreIcon aria-hidden="true" className="size-10" />
         </Placeholder>
       </div>
     </AppRoot>

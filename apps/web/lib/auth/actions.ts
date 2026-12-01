@@ -6,22 +6,30 @@ import {
   forgotPasswordBodySchema,
   loginBodySchema,
   mfaVerifyBodySchema,
-  registerBodySchema,
+  registerCompleteBodySchema,
+  registerStartBodySchema,
+  registerVerifyBodySchema,
   resetPasswordBodySchema,
 } from "@hangbong/contracts"
 
-import { landingPath, safeNextPath } from "@/lib/models/access"
+import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
 import {
   apiBaseUrl,
   clearMfaChallengeToken,
   clearSession,
+  clearSignupOtpCookie,
+  completeEmailSignup,
   confirmPasswordReset,
   loginWithPassword,
   readSessionToken,
-  registerWithPassword,
+  readSignupOtpCookie,
   requestPasswordReset,
+  resendEmailSignupOtp,
+  startEmailSignup,
+  verifyEmailSignupOtp,
   verifyMfaCode,
   writeSession,
+  writeSignupOtpCookie,
 } from "@/lib/auth/dal"
 
 export type LoginFormState = {
@@ -65,7 +73,13 @@ export async function signInAction(
     )
     await clearMfaChallengeToken()
     redirect(
-      next ?? landingPath(result.result.user.platformRole, ["pwd", "otp"])
+      resolvePostAuthDestination({
+        platformRole: result.result.user.platformRole,
+        mfaEnabled: result.result.user.mfaEnabled,
+        amr: ["pwd", "otp"],
+        onboardingComplete: result.result.user.onboardingComplete,
+        nextPath: next,
+      })
     )
   }
 
@@ -88,31 +102,214 @@ export async function signInAction(
     }
   }
   await writeSession(result.result.accessToken, result.result.user.displayName)
-  redirect(next ?? landingPath(result.result.user.platformRole, ["pwd"]))
+  redirect(
+    resolvePostAuthDestination({
+      platformRole: result.result.user.platformRole,
+      mfaEnabled: result.result.user.mfaEnabled,
+      amr: ["pwd"],
+      onboardingComplete: result.result.user.onboardingComplete,
+      nextPath: next,
+    })
+  )
 }
 
 export type SignupFormState = {
+  step?: "details" | "verify" | "password"
   error?: string
+  notice?: string
+  pendingEmail?: string
+  resendCooldownSeconds?: number
   fieldErrors?: {
     displayName?: string
     email?: string
+    code?: string
     password?: string
+    confirmPassword?: string
   }
 }
+
+export type ResendSignupOtpResult =
+  | { ok: true; resendCooldownSeconds: number; message: string }
+  | { ok: false; message: string; expired?: boolean }
 
 export async function signUpAction(
   _state: SignupFormState,
   formData: FormData
 ): Promise<SignupFormState> {
   const next = safeNextPath(formData.get("next"))
+  const rawStep = formData.get("step")
+
+  if (rawStep === "password") {
+    const pending = await readSignupOtpCookie()
+    if (!pending || pending.stage !== "password") {
+      await clearSignupOtpCookie()
+      return {
+        step: "details",
+        error: "Verification session expired. Create your account again.",
+      }
+    }
+
+    const rawPassword = formData.get("password")
+    const password = typeof rawPassword === "string" ? rawPassword : ""
+    const rawConfirm = formData.get("confirmPassword")
+    const confirmPassword = typeof rawConfirm === "string" ? rawConfirm : ""
+
+    const parsed = registerCompleteBodySchema.safeParse({
+      completionToken: pending.token,
+      password,
+    })
+
+    if (!parsed.success) {
+      const tokenIssue = parsed.error.issues.some(
+        (issue) => issue.path[0] === "completionToken"
+      )
+      if (tokenIssue) {
+        await clearSignupOtpCookie()
+        return {
+          step: "details",
+          error: "Verification session expired. Create your account again.",
+        }
+      }
+      const passwordMessage =
+        password.length < 10
+          ? "Password must be at least 10 characters."
+          : "Password must be 200 characters or fewer."
+      const fieldErrors: NonNullable<SignupFormState["fieldErrors"]> = {
+        password: passwordMessage,
+      }
+      if (password !== confirmPassword) {
+        fieldErrors.confirmPassword = "Passwords do not match."
+      }
+      return {
+        step: "password",
+        pendingEmail: pending.email,
+        fieldErrors,
+      }
+    }
+
+    if (password !== confirmPassword) {
+      return {
+        step: "password",
+        pendingEmail: pending.email,
+        fieldErrors: {
+          confirmPassword: "Passwords do not match.",
+        },
+      }
+    }
+
+    const result = await completeEmailSignup(parsed.data)
+    if (!result.ok) {
+      const shouldRestart =
+        result.status === 409 ||
+        /expired|start signup again/i.test(result.message)
+      if (shouldRestart) {
+        await clearSignupOtpCookie()
+        return {
+          step: "details",
+          error: result.message,
+        }
+      }
+      return {
+        step: "password",
+        pendingEmail: pending.email,
+        error: result.message,
+      }
+    }
+
+    await clearSignupOtpCookie()
+    await writeSession(
+      result.result.accessToken,
+      result.result.user.displayName
+    )
+    redirect(
+      resolvePostAuthDestination({
+        platformRole: result.result.user.platformRole,
+        mfaEnabled: result.result.user.mfaEnabled,
+        amr: ["pwd"],
+        onboardingComplete: result.result.user.onboardingComplete,
+        nextPath: next,
+      })
+    )
+  }
+
+  if (rawStep === "verify") {
+    const pending = await readSignupOtpCookie()
+    if (!pending || pending.stage !== "verify") {
+      await clearSignupOtpCookie()
+      return {
+        step: "details",
+        error: "Verification session expired. Create your account again.",
+      }
+    }
+
+    const rawCode = formData.get("code")
+    const code = typeof rawCode === "string" ? rawCode.trim() : ""
+    const parsed = registerVerifyBodySchema.safeParse({
+      verificationToken: pending.token,
+      code,
+    })
+
+    if (!parsed.success) {
+      const tokenIssue = parsed.error.issues.some(
+        (issue) => issue.path[0] === "verificationToken"
+      )
+      if (tokenIssue) {
+        await clearSignupOtpCookie()
+        return {
+          step: "details",
+          error: "Verification session expired. Create your account again.",
+        }
+      }
+      return {
+        step: "verify",
+        pendingEmail: pending.email,
+        fieldErrors: {
+          code: "Enter the 6-digit verification code.",
+        },
+      }
+    }
+
+    const result = await verifyEmailSignupOtp(parsed.data)
+    if (!result.ok) {
+      const shouldRestart =
+        result.status === 409 ||
+        /expired|too many|start signup again/i.test(result.message)
+      if (shouldRestart) {
+        await clearSignupOtpCookie()
+        return {
+          step: "details",
+          error: result.message,
+        }
+      }
+      return {
+        step: "verify",
+        pendingEmail: pending.email,
+        error: result.message,
+      }
+    }
+
+    await writeSignupOtpCookie(
+      result.result.completionToken,
+      result.result.email,
+      {
+        stage: "password",
+        maxAge: result.result.expiresInSeconds,
+      }
+    )
+
+    return {
+      step: "password",
+      pendingEmail: result.result.email,
+      notice: "Email verified. Create a password to finish setting up your account.",
+    }
+  }
+
   const rawDisplayName = formData.get("displayName")
   const rawEmail = formData.get("email")
-  const rawPassword = formData.get("password")
 
-  const parsed = registerBodySchema.safeParse({
+  const parsed = registerStartBodySchema.safeParse({
     displayName: typeof rawDisplayName === "string" ? rawDisplayName : "",
     email: typeof rawEmail === "string" ? rawEmail.trim() : "",
-    password: typeof rawPassword === "string" ? rawPassword : "",
   })
 
   if (!parsed.success) {
@@ -123,23 +320,70 @@ export async function signUpAction(
         fieldErrors.displayName = "Enter your full name."
       } else if (field === "email" && !fieldErrors.email) {
         fieldErrors.email = "Enter a valid work email address."
-      } else if (field === "password" && !fieldErrors.password) {
-        fieldErrors.password = "Password must be at least 10 characters."
       }
     }
-    return { fieldErrors }
+    return { step: "details", fieldErrors }
   }
 
-  const result = await registerWithPassword(parsed.data)
+  const result = await startEmailSignup(parsed.data)
   if (!result.ok) {
-    return { error: result.message }
+    return { step: "details", error: result.message }
   }
 
-  await writeSession(
-    result.result.accessToken,
-    result.result.user.displayName
+  await writeSignupOtpCookie(
+    result.result.verificationToken,
+    result.result.email,
+    { stage: "verify", maxAge: result.result.expiresInSeconds }
   )
-  redirect(next ?? "/onboarding")
+
+  return {
+    step: "verify",
+    pendingEmail: result.result.email,
+    resendCooldownSeconds: result.result.resendCooldownSeconds,
+  }
+}
+
+export async function resendSignupOtpAction(): Promise<ResendSignupOtpResult> {
+  const pending = await readSignupOtpCookie()
+  if (!pending || pending.stage !== "verify") {
+    return {
+      ok: false,
+      message: "Verification session expired. Create your account again.",
+      expired: true,
+    }
+  }
+
+  const result = await resendEmailSignupOtp({
+    verificationToken: pending.token,
+  })
+  if (!result.ok) {
+    const expired =
+      result.status === 400 ||
+      /expired|start signup again/i.test(result.message)
+    if (expired) {
+      await clearSignupOtpCookie()
+    }
+    return {
+      ok: false,
+      message: result.message,
+      ...(expired ? { expired: true } : {}),
+    }
+  }
+
+  await writeSignupOtpCookie(pending.token, pending.email, {
+    stage: "verify",
+    maxAge: result.result.expiresInSeconds,
+  })
+  return {
+    ok: true,
+    resendCooldownSeconds: result.result.resendCooldownSeconds,
+    message: `A new 6-digit code was sent to ${pending.email}.`,
+  }
+}
+
+export async function cancelSignupOtpAction(): Promise<{ ok: true }> {
+  await clearSignupOtpCookie()
+  return { ok: true }
 }
 
 export async function logoutAction() {
