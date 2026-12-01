@@ -49,18 +49,25 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 2. Copy its Service URI (`rediss://default:<password>@<host>:<port>`) into `REDIS_URL`.
 3. If Aiven uses your project's custom CA on Valkey, set `REDIS_TLS_CA` to the same base64-encoded `ca.pem` (or `REDIS_TLS_REJECT_UNAUTHORIZED=false` for quick pre-prod testing).
 
-### C. Object Storage (Tigris or Cloudflare R2)
-- **Tigris** (https://www.tigrisdata.com/ — no credit card required):
-  1. Create a bucket (e.g. `hangbong-preprod-media`) and an Access Key with Editor permissions on that bucket.
-  2. Set:
-     - `S3_ENDPOINT=https://t3.storage.dev` *(or the exact endpoint shown in your Tigris dashboard)*
+### C. Object Storage (Cloudflare R2 — Recommended, or Tigris)
+- **Cloudflare R2** (https://dash.cloudflare.com/ -> **R2 Object Storage**, 10 GB/month free, zero egress):
+  1. Create a bucket named `hangbong-preprod-media` (location: Automatic / APAC).
+  2. In **R2 Object Storage -> Manage R2 API Tokens -> Create API token**, create a token with **Object Read & Write** permission scoped to `hangbong-preprod-media` *(do **not** select "Object Read only", or `PutObject` uploads will fail with `403 AccessDenied`)*.
+  3. Copy the S3 credentials into `.env.preprod` and Northflank `hangbong-api`:
+     - `S3_ENDPOINT=https://<cloudflare-account-id>.r2.cloudflarestorage.com`
      - `S3_REGION=auto`
-     - `S3_BUCKET=<bucket-name>`
-     - `S3_ACCESS_KEY_ID=<key-id>`
-     - `S3_SECRET_ACCESS_KEY=<secret-key>`
-     - `S3_PUBLIC_BASE_URL=` *(leave blank to use signed URLs automatically, or set your public bucket URL)*
-- **Alternative — Cloudflare R2** (https://developers.cloudflare.com/r2/):
-  - Same variables, with `S3_ENDPOINT=https://<cloudflare-account-id>.r2.cloudflarestorage.com` and optional `r2.dev` / custom domain in `S3_PUBLIC_BASE_URL`.
+     - `S3_BUCKET=hangbong-preprod-media`
+     - `S3_ACCESS_KEY_ID=<r2-access-key-id>`
+     - `S3_SECRET_ACCESS_KEY=<r2-secret-access-key>`
+  4. **Public delivery choice (`S3_PUBLIC_BASE_URL`)**:
+     - **Option 1 (Recommended for pre-prod/prod):** Enable **Public Development URL (`r2.dev`)** or attach a custom domain under `hangbong-preprod-media -> Settings -> Public Access`, then set `S3_PUBLIC_BASE_URL=https://pub-<id>.r2.dev` *(or `https://media-preprod.<your-domain>`, no trailing slash)*. Browsers and Telegram fetch images directly from Cloudflare edge instead of streaming through Northflank API and Vercel.
+     - **Option 2 (Private bucket via API proxy):** Leave `S3_PUBLIC_BASE_URL=` blank. `hangbong-api` serves R2 objects at `${API_PUBLIC_URL}/media/*` and `apps/web` proxies them at `/api/media/*`.
+  5. Verify read, write, delete, and optional `S3_PUBLIC_BASE_URL` before deploying:
+     ```bash
+     node scripts/verify-r2.mjs --env .env.preprod
+     ```
+- **Alternative — Tigris** (https://www.tigrisdata.com/ — no credit card required):
+  - Same `S3_*` variables with `S3_ENDPOINT=https://t3.storage.dev`, `S3_REGION=auto`, and Editor credentials on your bucket.
 
 ---
 
