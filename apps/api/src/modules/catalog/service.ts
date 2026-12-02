@@ -28,6 +28,7 @@ import {
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { resolveMediaUrlSync } from "../../lib/media.js"
 import { redis } from "../../lib/redis.js"
+import { emitStoreNotifications } from "../notifications/service.js"
 import { loadStore } from "../stores/service.js"
 import {
   buildNumberedPageMeta,
@@ -619,6 +620,44 @@ export async function adjustStock(
   )
   await invalidatePublicCatalog(storeId)
   await syncChannelIfPosted(storeId, result.log.productId)
+  const previousAvailable = result.resultingAvailable - input.delta
+  const [variantInfo] = await db
+    .select({
+      lowStockThreshold: productVariants.lowStockThreshold,
+      variantTitle: productVariants.title,
+      productName: products.name,
+    })
+    .from(productVariants)
+    .innerJoin(products, eq(products.id, productVariants.productId))
+    .where(eq(productVariants.id, result.variantId))
+    .limit(1)
+  if (
+    variantInfo &&
+    variantInfo.lowStockThreshold > 0 &&
+    result.resultingAvailable <= variantInfo.lowStockThreshold &&
+    previousAvailable > variantInfo.lowStockThreshold
+  ) {
+    const dayKey = new Date().toISOString().slice(0, 10)
+    await emitStoreNotifications({
+      storeId,
+      permission: "inventory:adjust",
+      excludeUserId: actorUserId,
+      type: "inventory.low_stock",
+      severity: "warning",
+      title: `Low stock · ${variantInfo.productName}`,
+      body: `${variantInfo.variantTitle} has ${result.resultingAvailable} available (threshold ${variantInfo.lowStockThreshold}).`,
+      href: `/dashboard/products/${result.log.productId}`,
+      entityType: "product",
+      entityId: result.log.productId,
+      metadata: {
+        productId: result.log.productId,
+        variantId: result.variantId,
+        available: result.resultingAvailable,
+        lowStockThreshold: variantInfo.lowStockThreshold,
+      },
+      dedupeKey: `inventory:low_stock:${result.variantId}:${dayKey}`,
+    })
+  }
   return result
 }
 

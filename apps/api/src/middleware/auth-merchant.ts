@@ -15,7 +15,7 @@ import type { AuthContext } from "../types.js"
 
 const db = getDb()
 
-type CachedUserAuth = {
+export type CachedUserAuth = {
   id: string
   email: string | null
   displayName: string
@@ -33,7 +33,7 @@ export function invalidateUserAuthCache(userId: string): void {
   userAuthCache.delete(userId)
 }
 
-async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
+export async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
   const hit = userAuthCache.get(userId)
   if (hit) return hit
   const [user] = await db
@@ -51,6 +51,18 @@ async function loadUserAuth(userId: string): Promise<CachedUserAuth | null> {
   if (!user) return null
   userAuthCache.set(userId, user)
   return user
+}
+
+export async function verifyUserSessionVersion(
+  userId: string,
+  expectedVersion: number
+): Promise<boolean> {
+  const [user] = await db
+    .select({ sessionVersion: users.sessionVersion })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+  return Boolean(user && user.sessionVersion === expectedVersion)
 }
 
 function readToken(request: FastifyRequest): string | null {
@@ -98,6 +110,7 @@ export async function requireUser(
     platformRole: user.platformRole,
     mfaEnabled: user.mfaEnabled,
     amr: claims.amr,
+    sessionVersion: user.sessionVersion,
   }
 }
 

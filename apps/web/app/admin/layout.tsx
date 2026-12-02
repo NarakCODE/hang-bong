@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { AdminProvider } from "@/components/admin/admin-provider"
 import { AdminShell } from "@/components/admin/admin-shell"
 import { AdminRouteGuard } from "@/components/auth/admin-route-guard"
+import { NotificationsProvider } from "@/components/notifications/notifications-provider"
 import { requireAdminSession } from "@/lib/auth/dal"
 
 export const metadata: Metadata = {
@@ -29,9 +30,11 @@ export default async function AdminLayout({
       role={session.user.platformRole}
       email={session.user.email ?? session.user.displayName}
     >
-      <AdminShell>
-        <AdminRouteGuard>{children}</AdminRouteGuard>
-      </AdminShell>
+      <NotificationsProvider>
+        <AdminShell>
+          <AdminRouteGuard>{children}</AdminRouteGuard>
+        </AdminShell>
+      </NotificationsProvider>
     </AdminProvider>
   )
 }

@@ -368,16 +368,18 @@ export default function OrdersPage() {
               key={`${filter}:${search.trim()}`}
               className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block"
             >
-              <table className="w-full border-collapse text-left">
+              <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                    <th className="px-4 py-2.5 font-medium">Order</th>
-                    <th className="px-4 py-2.5 font-medium">Customer</th>
-                    <th className="hidden px-4 py-2.5 font-medium md:table-cell">
+                    <th className="w-[18%] px-4 py-2.5 font-medium">Order</th>
+                    <th className="w-[26%] px-4 py-2.5 font-medium">
+                      Customer
+                    </th>
+                    <th className="hidden w-[28%] px-4 py-2.5 font-medium md:table-cell">
                       Items
                     </th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="w-[15%] px-4 py-2.5 font-medium">Status</th>
+                    <th className="w-[13%] px-4 py-2.5 text-right font-medium">
                       Total
                     </th>
                   </tr>
@@ -406,17 +408,17 @@ export default function OrdersPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="text-body-small-medium text-text-primary">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="truncate text-body-small-medium text-text-primary">
                               {order.customerName}
                             </span>
-                            <span className="text-body-mini-regular text-text-tertiary">
+                            <span className="truncate text-body-mini-regular text-text-tertiary">
                               {order.telegramHandle} · {order.phone}
                             </span>
                           </div>
                         </td>
                         <td className="hidden px-4 py-3 md:table-cell">
-                          <span className="text-body-small-regular text-text-secondary">
+                          <span className="block truncate text-body-small-regular text-text-secondary">
                             {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
                             {order.items[0]?.name}
                           </span>

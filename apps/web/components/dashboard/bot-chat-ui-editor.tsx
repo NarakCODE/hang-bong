@@ -13,6 +13,7 @@ import type { BotMenuAction, BotUiConfig } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
@@ -274,7 +275,10 @@ function BotChatUiEditorInner({
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-6">
           <div className="min-w-0 rounded-xl border border-border-gray bg-bg-primary p-4">
             <Tabs.Root defaultValue="messages" className="gap-4">
-              <Tabs.List className="border-b border-fill-quaternary">
+              <Tabs.List
+                aria-label="Bot editor sections"
+                className="border-b border-fill-quaternary"
+              >
                 <Tabs.Trigger value="messages" className="h-10">
                   Messages
                 </Tabs.Trigger>
@@ -294,30 +298,40 @@ function BotChatUiEditorInner({
                   <span className="text-body-small-medium text-text-primary">
                     Bot reply language
                   </span>
-                  <Tabs.Root
-                    value={draft.language}
-                    onValueChange={(next) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        language: next as BotUiConfig["language"],
-                      }))
-                    }
-                  >
-                    <Tabs.List
+                  <Dropdown.Root>
+                    <Dropdown.Trigger
+                      fullSizeAndButtonWithChevronToTheRight
                       aria-label="Bot reply language"
-                      className="w-fit border-b border-fill-quaternary"
+                      className="w-full sm:w-56"
                     >
-                      <Tabs.Trigger value="en" className="h-9">
-                        English
-                      </Tabs.Trigger>
-                      <Tabs.Trigger value="km" className="h-9">
-                        Khmer
-                      </Tabs.Trigger>
-                      <Tabs.Trigger value="both" className="h-9">
-                        Bilingual
-                      </Tabs.Trigger>
-                    </Tabs.List>
-                  </Tabs.Root>
+                      {draft.language === "km"
+                        ? "Khmer"
+                        : draft.language === "both"
+                          ? "Bilingual"
+                          : "English"}
+                    </Dropdown.Trigger>
+                    <Dropdown.Content fullWidth align="start">
+                      <Dropdown.RadioGroup
+                        value={draft.language}
+                        onValueChange={(next) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            language: next as BotUiConfig["language"],
+                          }))
+                        }
+                      >
+                        <Dropdown.RadioItem value="en">
+                          English
+                        </Dropdown.RadioItem>
+                        <Dropdown.RadioItem value="km">
+                          Khmer
+                        </Dropdown.RadioItem>
+                        <Dropdown.RadioItem value="both">
+                          Bilingual
+                        </Dropdown.RadioItem>
+                      </Dropdown.RadioGroup>
+                    </Dropdown.Content>
+                  </Dropdown.Root>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -422,29 +436,38 @@ function BotChatUiEditorInner({
                       Customers can switch between list and image view in chat
                     </span>
                   </div>
-                  <Tabs.Root
-                    value={draft.catalogView ?? "list"}
-                    onValueChange={(value) => {
-                      if (value === "list" || value === "image") {
-                        setDraft((prev) => ({
-                          ...prev,
-                          catalogView: value,
-                        }))
-                      }
-                    }}
-                  >
-                    <Tabs.List
+                  <Dropdown.Root>
+                    <Dropdown.Trigger
+                      buttonWithChevron
+                      size="small"
                       aria-label="Default product view"
-                      className="w-fit border-b border-fill-quaternary"
+                      className="min-w-28 shrink-0 justify-between"
                     >
-                      <Tabs.Trigger value="list" className="h-9">
-                        List view
-                      </Tabs.Trigger>
-                      <Tabs.Trigger value="image" className="h-9">
-                        Image view
-                      </Tabs.Trigger>
-                    </Tabs.List>
-                  </Tabs.Root>
+                      {(draft.catalogView ?? "list") === "image"
+                        ? "Image view"
+                        : "List view"}
+                    </Dropdown.Trigger>
+                    <Dropdown.Content align="end" size={160}>
+                      <Dropdown.RadioGroup
+                        value={draft.catalogView ?? "list"}
+                        onValueChange={(value) => {
+                          if (value === "list" || value === "image") {
+                            setDraft((prev) => ({
+                              ...prev,
+                              catalogView: value,
+                            }))
+                          }
+                        }}
+                      >
+                        <Dropdown.RadioItem value="list">
+                          List view
+                        </Dropdown.RadioItem>
+                        <Dropdown.RadioItem value="image">
+                          Image view
+                        </Dropdown.RadioItem>
+                      </Dropdown.RadioGroup>
+                    </Dropdown.Content>
+                  </Dropdown.Root>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">

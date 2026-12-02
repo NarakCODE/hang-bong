@@ -387,7 +387,7 @@ function ToastBody({
           {descriptionNode}
         </div>
         <Button
-          mode="ghost"
+          mode="secondary"
           size="micro"
           className="shrink-0"
           onClick={handleActionClick}
@@ -477,7 +477,7 @@ function ToastCard({
             type="button"
             aria-label="Dismiss notification"
             onClick={() => sonnerToast.dismiss(toastId)}
-            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-xs text-text-tertiary opacity-70 transition-[background-color,color,opacity] duration-150 ease-out hover:bg-bg-secondary hover:text-text-primary hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-hover:opacity-100 motion-reduce:transition-none"
+            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-tertiary opacity-70 transition-[background-color,color,opacity] duration-150 ease-out hover:bg-bg-secondary hover:text-text-primary hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-hover:opacity-100 motion-reduce:transition-none"
           >
             <X aria-hidden="true" className="size-3.5" />
           </button>

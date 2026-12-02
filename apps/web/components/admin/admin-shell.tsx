@@ -19,6 +19,7 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { HangBongMark, HangBongWordmark } from "@/components/brand/hangbong-logo"
 import { ModeToggle } from "@/components/mode-toggle"
+import { NotificationBell } from "@/components/notifications/notification-bell"
 import { logoutAction } from "@/lib/auth/actions"
 import {
   hasPlatformPermission,
@@ -129,6 +130,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             >
               {loggingOut ? "Logging out" : "Log out"}
             </Button>
+
+            <NotificationBell />
 
             <ModeToggle />
 

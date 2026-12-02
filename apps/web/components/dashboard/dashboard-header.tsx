@@ -10,6 +10,7 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { SidebarTrigger } from "@workspace/ui/components/ui/sidebar"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ModeToggle } from "@/components/mode-toggle"
+import { NotificationBell } from "@/components/notifications/notification-bell"
 import {
   NAV_LABELS,
   STORE_ROLE_META,
@@ -184,6 +185,8 @@ export function DashboardHeader() {
             {locale === "en" ? "EN" : "ខ្មែរ"}
           </span>
         </Button>
+
+        <NotificationBell />
 
         <ModeToggle />
       </div>

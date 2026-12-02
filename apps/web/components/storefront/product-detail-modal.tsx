@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import NextImage from "next/image"
 import {
   Badge,
@@ -65,13 +66,30 @@ export function ProductDetailModal({
     product?.variants.find((variant) => variant.id === variantId) ??
     product?.variants[0] ??
     null
-  const detailQty = activeVariant ? (cart[activeVariant.id] ?? 0) : 0
-  const detailOut = (activeVariant?.availableQty ?? 0) <= 0
 
-  const detailPhotos = product
+  const [retained, setRetained] = React.useState<{
+    product: ProductRecord
+    variant: ProductRecord["variants"][number]
+  } | null>(null)
+
+  if (
+    product &&
+    activeVariant &&
+    (retained?.product !== product || retained?.variant !== activeVariant)
+  ) {
+    setRetained({ product, variant: activeVariant })
+  }
+
+  const renderedProduct = product ?? retained?.product ?? null
+  const renderedVariant = activeVariant ?? retained?.variant ?? null
+
+  const detailQty = renderedVariant ? (cart[renderedVariant.id] ?? 0) : 0
+  const detailOut = (renderedVariant?.availableQty ?? 0) <= 0
+
+  const detailPhotos = renderedProduct
     ? [
         ...new Set(
-          [product.imageUrl, ...(product.galleryUrls ?? [])]
+          [renderedProduct.imageUrl, ...(renderedProduct.galleryUrls ?? [])]
             .map((url) => toSafeMediaUrl(url))
             .filter((url): url is string => Boolean(url))
         ),
@@ -104,11 +122,11 @@ export function ProductDetailModal({
             </Modal.Close>
           }
         >
-          {product?.name}
+          {renderedProduct?.name}
         </Modal.Header>
       }
     >
-      {product && activeVariant ? (
+      {renderedProduct && renderedVariant ? (
         <div className="mx-auto flex w-full max-w-lg flex-col">
           <div className="flex flex-col gap-4 px-4 pb-5 pt-2">
             {activePhoto ? (
@@ -116,12 +134,12 @@ export function ProductDetailModal({
                 <div className="aspect-square w-full overflow-hidden rounded-xl border border-border-gray bg-bg-tertiary">
                   <LightboxImage
                     src={activePhoto}
-                    alt={product.name}
+                    alt={renderedProduct.name}
                     width={480}
                     height={480}
                     gallery={detailPhotos.map((url, idx) => ({
                       src: url,
-                      alt: `${product.name} ${idx + 1}`,
+                      alt: `${renderedProduct.name} ${idx + 1}`,
                     }))}
                     initialIndex={safeImageIdx}
                     overDrawer
@@ -165,7 +183,7 @@ export function ProductDetailModal({
                         >
                           <NextImage
                             src={url}
-                            alt={`${product.name} ${idx + 1}`}
+                            alt={`${renderedProduct.name} ${idx + 1}`}
                             width={48}
                             height={48}
                             unoptimized
@@ -182,12 +200,13 @@ export function ProductDetailModal({
             <div className="flex flex-col gap-1.5">
               {platform !== "ios" ? (
                 <Title level="3" weight="2" Component="h2">
-                  {product.name}
+                  {renderedProduct.name}
                 </Title>
               ) : null}
-              {product.nameKm && product.nameKm !== product.name ? (
+              {renderedProduct.nameKm &&
+              renderedProduct.nameKm !== renderedProduct.name ? (
                 <Text className="leading-relaxed text-text-secondary">
-                  {product.nameKm}
+                  {renderedProduct.nameKm}
                 </Text>
               ) : null}
 
@@ -198,7 +217,7 @@ export function ProductDetailModal({
                   Component="span"
                   className="tabular-nums"
                 >
-                  {formatMoney(activeVariant.priceMinor, currency)}
+                  {formatMoney(renderedVariant.priceMinor, currency)}
                 </Title>
                 <Badge
                   type="number"
@@ -207,26 +226,28 @@ export function ProductDetailModal({
                 >
                   {detailOut
                     ? "Sold out"
-                    : `${activeVariant.availableQty} available`}
+                    : `${renderedVariant.availableQty} available`}
                 </Badge>
               </div>
             </div>
 
-            {product.description ? (
+            {renderedProduct.description ? (
               <Caption
                 level="1"
                 className="max-w-prose whitespace-pre-line leading-relaxed text-text-secondary"
               >
-                {product.description}
+                {renderedProduct.description}
               </Caption>
             ) : null}
 
-            {product.variants.length > 0 ? (
+            {renderedProduct.variants.length > 0 ? (
               <Section
-                header={product.variants.length > 1 ? "Variants" : "Variant"}
+                header={
+                  renderedProduct.variants.length > 1 ? "Variants" : "Variant"
+                }
               >
-                {product.variants.map((variant) => {
-                  const selected = variant.id === activeVariant.id
+                {renderedProduct.variants.map((variant) => {
+                  const selected = variant.id === renderedVariant.id
                   const variantQty = cart[variant.id] ?? 0
                   const variantStock =
                     variant.availableQty > 0
@@ -243,15 +264,21 @@ export function ProductDetailModal({
                       }}
                       subtitle={variantStock}
                       after={
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-14 items-center justify-end gap-2">
                           {variantQty > 0 ? (
-                            <Badge type="number" mode="primary" className="m-0">
+                            <Badge
+                              type="number"
+                              mode="primary"
+                              className="m-0 min-w-6 justify-center tabular-nums"
+                            >
                               {variantQty}
                             </Badge>
                           ) : null}
-                          {selected ? (
-                            <CheckIcon aria-hidden="true" className="size-4" />
-                          ) : null}
+                          <span className="flex size-4 shrink-0 items-center justify-center">
+                            {selected ? (
+                              <CheckIcon aria-hidden="true" className="size-4" />
+                            ) : null}
+                          </span>
                         </div>
                       }
                       className="w-full text-left"
@@ -301,10 +328,15 @@ export function ProductDetailModal({
                 className="tabular-nums"
                 onClick={() => {
                   triggerHaptic("light")
-                  onUpdateCart(activeVariant.id, 1, activeVariant.availableQty)
+                  onUpdateCart(
+                    renderedVariant.id,
+                    1,
+                    renderedVariant.availableQty
+                  )
                 }}
               >
-                Add to cart · {formatMoney(activeVariant.priceMinor, currency)}
+                Add to cart ·{" "}
+                {formatMoney(renderedVariant.priceMinor, currency)}
               </Button>
             ) : (
               <>
@@ -317,9 +349,9 @@ export function ProductDetailModal({
                     onClick={() => {
                       triggerHaptic("light")
                       onUpdateCart(
-                        activeVariant.id,
+                        renderedVariant.id,
                         -1,
-                        activeVariant.availableQty
+                        renderedVariant.availableQty
                       )
                     }}
                   >
@@ -332,14 +364,14 @@ export function ProductDetailModal({
                     type="button"
                     mode="bezeled"
                     size="m"
-                    disabled={detailQty >= activeVariant.availableQty}
+                    disabled={detailQty >= renderedVariant.availableQty}
                     aria-label="Increase quantity"
                     onClick={() => {
                       triggerHaptic("light")
                       onUpdateCart(
-                        activeVariant.id,
+                        renderedVariant.id,
                         1,
-                        activeVariant.availableQty
+                        renderedVariant.availableQty
                       )
                     }}
                   >

@@ -44,4 +44,17 @@ export {
   timingSafeEqualHex,
 } from "./crypto.js"
 export { loadRootEnv } from "./load-env.js"
+export {
+  PLATFORM_NOTIFICATION_TYPES,
+  buildVisibleNotificationCondition,
+  createNotificationForUsers,
+  createNotificationsForPlatform,
+  createNotificationsForStore,
+  getUserNotificationSummary,
+  listUserNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  toNotificationItem,
+  type CreateNotificationPayload,
+} from "./notifications.js"
 export * from "./schema.js"

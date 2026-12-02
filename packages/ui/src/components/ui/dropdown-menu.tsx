@@ -56,11 +56,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
-import {
-  Button,
-  type ButtonIconValue,
-  type ButtonMode,
-} from '@workspace/ui/components/ui/button';
+import { Button, type ButtonMode } from '@workspace/ui/components/ui/button';
 import { CheckboxIndicator } from '@workspace/ui/components/ui/checkbox';
 import { Kbd } from '@workspace/ui/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/ui/tooltip';
@@ -324,7 +320,7 @@ function DropdownTrigger({
           size={size ?? 'regular'}
           disabled={disabled}
           className={cn('group justify-between', className)}
-          contentClassName="w-full justify-between gap-2"
+          contentClassName="w-full grow justify-between gap-2"
           {...props}
         >
           <span className="inline-flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -345,13 +341,16 @@ function DropdownTrigger({
           data-slot="dropdown-menu-trigger"
           mode={mode}
           size={size ?? 'small'}
-          iconStart={iconStart as ButtonIconValue}
-          iconEnd={chevron}
           disabled={disabled}
-          className={cn('group', className)}
+          className={cn('group justify-between', className)}
+          contentClassName="w-full grow justify-between"
           {...props}
         >
-          {children}
+          <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-left">
+            {renderDropdownIcon(iconStart)}
+            <span className="truncate">{children}</span>
+          </span>
+          {chevron}
         </Button>
       </DropdownMenuPrimitive.Trigger>
     );
@@ -379,7 +378,7 @@ function DropdownPortal(props: DropdownPortalProps) {
 }
 
 const MENU_SURFACE_CLASSES =
-  'z-50 max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
+  'z-[60] max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
 
 export interface DropdownContentProps
   extends ComponentProps<typeof DropdownMenuPrimitive.Content> {
@@ -549,7 +548,7 @@ function DropdownItem({
   );
 
   const itemClasses = cn(
-    'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-colors duration-100 ease-out data-[highlighted]:bg-control-hover [&_svg]:pointer-events-none [&_svg]:shrink-0',
+    'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover [&_svg]:pointer-events-none [&_svg]:shrink-0',
     inset && 'pl-8',
     isDestructive && 'text-text-red data-[highlighted]:bg-bg-red-hover',
     hasDisabledTooltip && 'cursor-not-allowed opacity-50 data-[highlighted]:bg-transparent',
@@ -654,7 +653,7 @@ function DropdownCheckboxItem({
       onCheckedChange={onCheckedChange}
       disabled={disabled}
       className={cn(
-        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-colors duration-100 ease-out data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         inset && 'pl-8',
         className,
       )}
@@ -729,7 +728,7 @@ function DropdownRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset || undefined}
       className={cn(
-        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-colors duration-100 ease-out data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         inset && 'pl-8',
         className,
       )}
@@ -854,7 +853,7 @@ function DropdownSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset || undefined}
       className={cn(
-        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-colors duration-100 ease-out data-[highlighted]:bg-control-hover data-[state=open]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[state=open]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         inset && 'pl-8',
         className,
       )}

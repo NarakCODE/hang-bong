@@ -209,13 +209,17 @@ function TeamContent() {
 
         {/* Desktop table (>= sm) */}
         <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
-          <table className="w-full border-collapse text-left">
+          <table className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                <th className="px-4 py-2.5 font-medium">Staff member</th>
-                <th className="px-4 py-2.5 font-medium">Role</th>
-                <th className="px-4 py-2.5 font-medium">Telegram alerts</th>
-                <th className="px-4 py-2.5 text-right font-medium">
+                <th className="w-[38%] px-4 py-2.5 font-medium">
+                  Staff member
+                </th>
+                <th className="w-[16%] px-4 py-2.5 font-medium">Role</th>
+                <th className="w-[24%] px-4 py-2.5 font-medium">
+                  Telegram alerts
+                </th>
+                <th className="w-[22%] px-4 py-2.5 text-right font-medium">
                   Receive order alerts
                 </th>
               </tr>

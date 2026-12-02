@@ -6,6 +6,7 @@ import Link from "next/link"
 import { ArrowUpRight, Check } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
@@ -574,22 +575,28 @@ export function SaasSections({
               </Tabs.List>
             </Tabs.Root>
 
-            <Tabs.Root
-              value={pricingCurrency}
-              onValueChange={(value) => setPricingCurrency(value as Currency)}
-            >
-              <Tabs.List
+            <Dropdown.Root>
+              <Dropdown.Trigger
+                buttonWithChevron
+                size="small"
+                iconStart="globe"
                 aria-label="Pricing currency"
-                className="flex-wrap border-b border-fill-quaternary"
+                className="min-w-24 justify-between"
               >
-                <Tabs.Trigger value="USD" className="h-9">
-                  USD
-                </Tabs.Trigger>
-                <Tabs.Trigger value="KHR" className="h-9">
-                  KHR
-                </Tabs.Trigger>
-              </Tabs.List>
-            </Tabs.Root>
+                {pricingCurrency}
+              </Dropdown.Trigger>
+              <Dropdown.Content align="end" size={140}>
+                <Dropdown.RadioGroup
+                  value={pricingCurrency}
+                  onValueChange={(value) =>
+                    setPricingCurrency(value as Currency)
+                  }
+                >
+                  <Dropdown.RadioItem value="USD">USD ($)</Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="KHR">KHR (៛)</Dropdown.RadioItem>
+                </Dropdown.RadioGroup>
+              </Dropdown.Content>
+            </Dropdown.Root>
           </div>
         </div>
 

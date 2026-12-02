@@ -31,16 +31,18 @@ export type SearchFieldVariant = 'control' | 'chromeless';
 const SEARCH_FIELD_SIZE_CLASSES: Record<SearchFieldSize, string> = {
   mini: 'min-h-6 px-1.5 py-0.5 text-body-mini-regular',
   micro: 'min-h-6 px-1.5 py-0.5 text-body-mini-regular',
-  small: 'min-h-7 px-1.5 py-0.5 text-body-small-regular',
-  regular: 'min-h-9.5 px-1.5 py-1 text-body-small-regular',
+  small:
+    'min-h-7 px-1.5 py-0.5 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:py-1 max-md:text-body-regular',
+  regular:
+    'min-h-9.5 px-1.5 py-1 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:text-body-regular',
   large: 'min-h-10 px-2 py-1 text-body-regular',
 };
 
 const CLEAR_BUTTON_SIZE_CLASSES: Record<SearchFieldSize, string> = {
   mini: 'size-4 rounded-[4px] [&_svg]:size-3',
   micro: 'size-4 rounded-[4px] [&_svg]:size-3',
-  small: 'size-5 rounded-sm [&_svg]:size-3.5',
-  regular: 'size-5 rounded-sm [&_svg]:size-3.5',
+  small: 'size-5 rounded-sm [&_svg]:size-3.5 max-md:size-6 max-md:[&_svg]:size-4',
+  regular: 'size-5 rounded-sm [&_svg]:size-3.5 max-md:size-6 max-md:[&_svg]:size-4',
   large: 'size-6 rounded-sm [&_svg]:size-4',
 };
 
@@ -80,7 +82,7 @@ function SearchFieldGroup({
             ? 'text-body-mini-regular'
             : resolvedSize === 'large'
               ? 'text-body-regular'
-              : 'text-body-small-regular',
+              : 'text-body-small-regular max-md:text-body-regular',
           'data-disabled:cursor-not-allowed data-disabled:text-text-quaternary data-readonly:not-data-disabled:cursor-default',
         )
       : cn(

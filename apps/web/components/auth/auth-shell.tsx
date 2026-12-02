@@ -31,7 +31,7 @@ export function AuthShell({ mainLabel, children }: AuthShellProps) {
           </Link>
         </div>
 
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-start pt-8 pb-12 sm:pt-14 lg:pt-[12vh]">
           <div className="foundation-row-enter">{children}</div>
         </div>
 

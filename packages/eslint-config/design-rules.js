@@ -73,6 +73,45 @@ function getEnclosingJsxElementName(node) {
   return null
 }
 
+function hasTableFixedClass(attrValue) {
+  if (!attrValue) return false
+  if (attrValue.type === "Literal") {
+    return typeof attrValue.value === "string" && /\btable-fixed\b/.test(attrValue.value)
+  }
+  if (attrValue.type !== "JSXExpressionContainer") return false
+
+  function walk(expr) {
+    if (!expr || typeof expr !== "object") return false
+    if (expr.type === "Literal") {
+      return typeof expr.value === "string" && /\btable-fixed\b/.test(expr.value)
+    }
+    if (expr.type === "TemplateLiteral") {
+      return (
+        expr.quasis.some((q) => /\btable-fixed\b/.test(q.value?.raw ?? "")) ||
+        expr.expressions.some(walk)
+      )
+    }
+    if (expr.type === "ConditionalExpression") {
+      return walk(expr.consequent) || walk(expr.alternate)
+    }
+    if (expr.type === "LogicalExpression") {
+      return walk(expr.left) || walk(expr.right)
+    }
+    if (expr.type === "BinaryExpression") {
+      return walk(expr.left) || walk(expr.right)
+    }
+    if (expr.type === "ArrayExpression") {
+      return expr.elements.some(walk)
+    }
+    if (expr.type === "CallExpression") {
+      return expr.arguments.some(walk)
+    }
+    return false
+  }
+
+  return walk(attrValue.expression)
+}
+
 function createPatternRule({ description, regex, message, skipIf }) {
   return {
     meta: {
@@ -311,6 +350,52 @@ export const designRulesPlugin = {
                 node: loadingAttr,
                 message:
                   "Async <Button loading={{ ... }}> must pass iconStart or iconEnd so the spinner replaces the icon while keeping the label visible (DESIGN.md).",
+              })
+            }
+          },
+        }
+      },
+    },
+    "no-layout-property-transitions": createPatternRule({
+      description:
+        "Disallow animating layout geometry properties (width, height, top/left/right/bottom, margin, padding).",
+      regex:
+        /\btransition-\[[^\]]*(?<![a-z-])(?:width|height|left|right|top|bottom|margin|padding)\b/,
+      message:
+        "Avoid animating layout geometry properties (width, height, top/left/right/bottom, margin, padding); use transition-none or transform/opacity (DESIGN.md).",
+    }),
+    "table-requires-fixed-layout": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Require data tables (<table> / <Table>) to use table-fixed with explicit column widths.",
+        },
+        schema: [],
+      },
+      create(context) {
+        return {
+          JSXOpeningElement(node) {
+            const tag = getJsxElementName(node.name)
+            if (tag !== "table" && tag !== "Table") return
+
+            let classAttr = null
+            for (const attr of node.attributes ?? []) {
+              if (attr.type === "JSXSpreadAttribute") return
+              if (
+                attr.type === "JSXAttribute" &&
+                attr.name?.type === "JSXIdentifier" &&
+                attr.name.name === "className"
+              ) {
+                classAttr = attr.value
+              }
+            }
+
+            if (!hasTableFixedClass(classAttr)) {
+              context.report({
+                node,
+                message:
+                  "Data tables must use table-fixed with explicit column widths to prevent layout shift (DESIGN.md).",
               })
             }
           },

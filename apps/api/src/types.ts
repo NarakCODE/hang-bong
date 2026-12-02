@@ -12,6 +12,7 @@ export type AuthContext = {
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: Array<"pwd" | "oauth" | "otp">
+  sessionVersion: number
 }
 
 export type CustomerContext = {

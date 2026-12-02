@@ -48,6 +48,8 @@ export const nextJsConfig = [
       "design-rules/no-check-circle-icons": "warn",
       "design-rules/no-ui-emojis": "warn",
       "design-rules/loading-button-requires-icon": "warn",
+      "design-rules/no-layout-property-transitions": "warn",
+      "design-rules/table-requires-fixed-layout": "warn",
     },
   },
   pluginReactHooks.configs.flat.recommended,

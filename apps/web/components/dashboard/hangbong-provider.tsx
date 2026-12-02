@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { defaultBotUiConfig, type BotUiConfig } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useMerchantWorkspace } from "@/components/auth/access-provider"
+import { useNotifications } from "@/components/notifications/notifications-provider"
 import {
   invalidateQueryCache,
   productPageKeyPrefix,
@@ -387,34 +388,21 @@ export function MerchantHangBongProvider({
     staleItems: null,
   })
 
+  const { subscribeStore } = useNotifications()
+
   React.useEffect(() => {
     if (!storeId || !canViewOrders) return
-
-    const params = new URLSearchParams()
-    if (impersonationSessionId) {
-      params.set("impersonationSessionId", impersonationSessionId)
-    }
-    const query = params.toString()
-    const streamUrl = `/api/stores/${encodeURIComponent(storeId)}/orders/events${
-      query ? `?${query}` : ""
-    }`
-
-    let closed = false
-    let es: EventSource | null = null
-    if (typeof EventSource !== "undefined") {
-      es = new EventSource(streamUrl)
-      es.addEventListener("order", () => {
-        if (closed) return
-        setOrdersRevision((n) => n + 1)
-        void refreshOrders()
-      })
-    }
-
-    return () => {
-      closed = true
-      es?.close()
-    }
-  }, [canViewOrders, impersonationSessionId, refreshOrders, storeId])
+    return subscribeStore(storeId, impersonationSessionId, () => {
+      setOrdersRevision((n) => n + 1)
+      void refreshOrders()
+    })
+  }, [
+    canViewOrders,
+    impersonationSessionId,
+    refreshOrders,
+    storeId,
+    subscribeStore,
+  ])
 
   React.useEffect(() => {
     if (!storeId || !canViewOrders) return
@@ -470,6 +458,7 @@ export function MerchantHangBongProvider({
     if (newOrders.length === 1) {
       const incoming = newOrders[0]!
       toast.success({
+        id: `order:new:${incoming.id}`,
         heading: `New order ${incoming.orderNumber}`,
         description: `${incoming.customerName} · ${formatMoney(incoming.totalMinor, currency)}`,
         duration: 6000,
@@ -477,6 +466,7 @@ export function MerchantHangBongProvider({
     } else if (newOrders.length > 1) {
       const latest = newOrders[0]!
       toast.success({
+        id: `order:batch:${latest.id}`,
         heading: `${newOrders.length} new orders received`,
         description: `Latest: ${latest.orderNumber} (${latest.customerName})`,
         duration: 6000,

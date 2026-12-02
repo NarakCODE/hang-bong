@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 
 import type { Currency } from "@hangbong/contracts"
 
@@ -8,6 +8,7 @@ import {
   adminImpersonationSessions,
   customerWallets,
   digitalStockItems,
+  notifications,
   orderItems,
   orders,
   passwordResetTokens,
@@ -731,16 +732,25 @@ export async function expireDueReservations(limit = 50): Promise<Order[]> {
 
 export async function pruneOperationalRecords(options?: {
   retentionDays?: number
+  unreadNotificationRetentionDays?: number
   batchSize?: number
 }): Promise<{
   stockReservations: number
   passwordResetTokens: number
   adminImpersonationSessions: number
   storeInvitations: number
+  notifications: number
 }> {
   const retentionDays = Math.max(1, options?.retentionDays ?? 30)
+  const unreadNotificationRetentionDays = Math.max(
+    1,
+    options?.unreadNotificationRetentionDays ?? 90
+  )
   const batchSize = Math.min(5_000, Math.max(1, options?.batchSize ?? 1_000))
   const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
+  const unreadCutoff = new Date(
+    Date.now() - unreadNotificationRetentionDays * 24 * 60 * 60 * 1000
+  )
   const db = getDb()
 
   const [
@@ -748,6 +758,7 @@ export async function pruneOperationalRecords(options?: {
     deletedResetTokens,
     deletedImpersonations,
     deletedInvitations,
+    deletedNotifications,
   ] = await Promise.all([
     db
       .delete(stockReservations)
@@ -806,6 +817,30 @@ export async function pruneOperationalRecords(options?: {
         )
       )
       .returning({ id: storeInvitations.id }),
+    db
+      .delete(notifications)
+      .where(
+        inArray(
+          notifications.id,
+          db
+            .select({ id: notifications.id })
+            .from(notifications)
+            .where(
+              or(
+                and(
+                  isNotNull(notifications.readAt),
+                  lt(notifications.readAt, cutoff)
+                ),
+                and(
+                  isNull(notifications.readAt),
+                  lt(notifications.createdAt, unreadCutoff)
+                )
+              )
+            )
+            .limit(batchSize)
+        )
+      )
+      .returning({ id: notifications.id }),
   ])
 
   return {
@@ -813,6 +848,7 @@ export async function pruneOperationalRecords(options?: {
     passwordResetTokens: deletedResetTokens.length,
     adminImpersonationSessions: deletedImpersonations.length,
     storeInvitations: deletedInvitations.length,
+    notifications: deletedNotifications.length,
   }
 }
 

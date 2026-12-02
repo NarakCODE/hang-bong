@@ -65,49 +65,61 @@ function ProductActionControls({
 
   if (outOfStock) {
     return (
-      <Badge type="number" mode="critical" className="m-0 shrink-0">
-        Sold out
-      </Badge>
+      <div className="flex w-22 shrink-0 justify-end">
+        <Badge
+          type="number"
+          mode="critical"
+          className="m-0 w-full justify-center"
+        >
+          Sold out
+        </Badge>
+      </div>
     )
   }
 
   if (hasMultipleVariants) {
     return (
-      <Button
-        type="button"
-        mode="bezeled"
-        size="s"
-        onClick={() => {
-          triggerHaptic("selection")
-          onSelectProduct(product.id, defaultVariant.id)
-        }}
-        className="h-8 shrink-0 tabular-nums"
-      >
-        {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
-      </Button>
+      <div className="w-26 shrink-0">
+        <Button
+          type="button"
+          mode="bezeled"
+          size="s"
+          stretched
+          onClick={() => {
+            triggerHaptic("selection")
+            onSelectProduct(product.id, defaultVariant.id)
+          }}
+          className="h-8 justify-center tabular-nums"
+        >
+          {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
+        </Button>
+      </div>
     )
   }
 
   if (defaultQty === 0) {
     return (
-      <Button
-        type="button"
-        mode="bezeled"
-        size="s"
-        before={<PlusIcon aria-hidden="true" className="size-3.5" />}
-        onClick={() => {
-          triggerHaptic("light")
-          onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
-        }}
-        className="h-8 shrink-0"
-      >
-        Add
-      </Button>
+      <div className="w-22 shrink-0">
+        <Button
+          type="button"
+          mode="bezeled"
+          size="s"
+          stretched
+          before={<PlusIcon aria-hidden="true" className="size-3.5" />}
+          onClick={() => {
+            triggerHaptic("light")
+            onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
+          }}
+          className="h-8 justify-center"
+        >
+          Add
+        </Button>
+      </div>
     )
   }
 
   return (
-    <div className="flex h-8 shrink-0 items-center gap-1">
+    <div className="flex h-8 w-22 shrink-0 items-center justify-between gap-1">
       <IconButton
         type="button"
         mode="gray"

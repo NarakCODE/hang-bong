@@ -535,7 +535,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
             {safeSlipImageUrl ? (
               <div
                 className={cn(
-                  "overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border transition-[height] duration-200 ease-out motion-reduce:transition-none",
+                  "overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border transition-none",
                   slipExpanded ? "h-96" : "h-48"
                 )}
               >

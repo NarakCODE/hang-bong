@@ -72,7 +72,10 @@ export function LightboxImage({
         itemId={String(safeInitialIndex)}
         onClick={(event) => event.stopPropagation()}
         aria-label={`Preview ${alt}`}
-        className={cn("group relative block", buttonClassName)}
+        className={cn(
+          "group relative block overflow-hidden leading-none",
+          buttonClassName
+        )}
       >
         {({ imageRef }) => (
           // eslint-disable-next-line @next/next/no-img-element
@@ -84,7 +87,7 @@ export function LightboxImage({
             height={height}
             onError={onError}
             className={cn(
-              "size-full transition-transform duration-150 ease-out group-hover:scale-[1.02] motion-reduce:transition-none",
+              "block size-full transition-transform duration-150 ease-out group-hover:scale-[1.02] motion-reduce:transition-none",
               className
             )}
           />

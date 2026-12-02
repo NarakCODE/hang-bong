@@ -27,9 +27,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import {
   DashboardInlineListSkeleton,
@@ -199,25 +199,33 @@ export default function DashboardOverviewPage() {
             {locale === "km" ? `សួស្តី, ${activeStore.name}` : activeStore.name}
           </h1>
           <div className="flex items-center gap-2">
-            <Tabs.Root
-              value={timeframe}
-              onValueChange={(next) => setTimeframe(next as Timeframe)}
-            >
-              <Tabs.List
+            <Dropdown.Root>
+              <Dropdown.Trigger
+                buttonWithChevron
+                size="small"
+                iconStart="calendar"
                 aria-label="Analytics timeframe"
-                className="border-b border-fill-quaternary"
+                className="min-w-32 justify-between"
               >
-                <Tabs.Trigger value="today" className="h-9">
-                  Today
-                </Tabs.Trigger>
-                <Tabs.Trigger value="7d" className="h-9">
-                  7d
-                </Tabs.Trigger>
-                <Tabs.Trigger value="30d" className="h-9">
-                  30d
-                </Tabs.Trigger>
-              </Tabs.List>
-            </Tabs.Root>
+                {timeframe === "today"
+                  ? "Today"
+                  : timeframe === "7d"
+                    ? "Last 7 days"
+                    : "Last 30 days"}
+              </Dropdown.Trigger>
+              <Dropdown.Content align="end" size={160}>
+                <Dropdown.RadioGroup
+                  value={timeframe}
+                  onValueChange={(next) => setTimeframe(next as Timeframe)}
+                >
+                  <Dropdown.RadioItem value="today">Today</Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="7d">Last 7 days</Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="30d">
+                    Last 30 days
+                  </Dropdown.RadioItem>
+                </Dropdown.RadioGroup>
+              </Dropdown.Content>
+            </Dropdown.Root>
             <Button
               mode="primary"
               size="small"

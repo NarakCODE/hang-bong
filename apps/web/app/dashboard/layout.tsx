@@ -7,6 +7,7 @@ import { MerchantRouteGuard } from "@/components/auth/route-guard"
 import { DashboardHeader } from "@/components/dashboard/dashboard-header"
 import { MerchantHangBongProvider } from "@/components/dashboard/hangbong-provider"
 import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav"
+import { NotificationsProvider } from "@/components/notifications/notifications-provider"
 import {
   SidebarInset,
   SidebarProvider,
@@ -45,19 +46,21 @@ export default async function DashboardLayout({
       memberships={memberships}
       initialStoreId={initialStoreId}
     >
-      <MerchantHangBongProvider>
-        <SidebarProvider>
-          <AppSidebar />
-          <SidebarInset className="pb-16 md:pb-0">
-            <ImpersonationBanner />
-            <DashboardHeader />
-            <div className="flex flex-1 flex-col">
-              <MerchantRouteGuard>{children}</MerchantRouteGuard>
-            </div>
-          </SidebarInset>
-          <MobileBottomNav />
-        </SidebarProvider>
-      </MerchantHangBongProvider>
+      <NotificationsProvider>
+        <MerchantHangBongProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <SidebarInset className="pb-16 md:pb-0">
+              <ImpersonationBanner />
+              <DashboardHeader />
+              <div className="flex flex-1 flex-col">
+                <MerchantRouteGuard>{children}</MerchantRouteGuard>
+              </div>
+            </SidebarInset>
+            <MobileBottomNav />
+          </SidebarProvider>
+        </MerchantHangBongProvider>
+      </NotificationsProvider>
     </AccessProvider>
   )
 }
