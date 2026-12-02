@@ -195,7 +195,7 @@ export function ProductDetailModal({
                 </Title>
                 <span
                   className={cn(
-                    "shrink-0 rounded-full px-2.5 py-0.5 text-body-mini-medium",
+                    "shrink-0 rounded-full px-2.5 py-0.5 text-body-mini-medium tabular-nums",
                     detailOut
                       ? "bg-red-muted-fill text-red-emphasis"
                       : "bg-green-muted-fill text-green-emphasis"
@@ -271,6 +271,7 @@ export function ProductDetailModal({
                 size="l"
                 stretched
                 before={<PlusIcon aria-hidden="true" className="size-4" />}
+                className="tabular-nums"
                 onClick={() => {
                   triggerHaptic("light")
                   onUpdateCart(activeVariant.id, 1, activeVariant.availableQty)
@@ -323,6 +324,7 @@ export function ProductDetailModal({
                   mode="filled"
                   size="l"
                   stretched
+                  className="tabular-nums"
                   onClick={onClose}
                 >
                   Done ·{" "}

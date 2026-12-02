@@ -733,7 +733,10 @@ function AdminStoresContent() {
                   <th className="px-4 py-3 text-right font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-gray">
+              <tbody
+                key={`${statusFilter}:${query.trim()}`}
+                className="divide-y divide-border-gray"
+              >
                 {filteredStores.map((store) => {
                   const statusBadge = STATUS_BADGE[store.status]
                   const rowBusy =

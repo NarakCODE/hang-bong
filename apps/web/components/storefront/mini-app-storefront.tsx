@@ -320,6 +320,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
 
           <main className="flex flex-1 flex-col">
             <ProductCatalog
+              key={`${activeCategory}:${ui.productLayout}`}
               products={visibleProducts}
               currency={store.currency}
               productLayout={ui.productLayout}

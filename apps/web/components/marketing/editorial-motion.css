@@ -56,7 +56,8 @@
 }
 
 .editorial-signal-dot-delayed {
-  animation: hangbong-signal-glide 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.55s infinite;
+  animation: hangbong-signal-glide 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.55s
+    infinite;
 }
 
 .editorial-pulse-ring {
@@ -83,15 +84,27 @@
 }
 
 .dither-wave-sky {
-  fill: color-mix(in srgb, var(--wave-color, var(--hangbong-primary)) 82%, var(--text-black));
+  fill: color-mix(
+    in srgb,
+    var(--wave-color, var(--hangbong-primary)) 82%,
+    var(--text-black)
+  );
 }
 
 .dither-wave-foam {
-  fill: color-mix(in srgb, var(--wave-color, var(--hangbong-primary)) 28%, var(--bg-base));
+  fill: color-mix(
+    in srgb,
+    var(--wave-color, var(--hangbong-primary)) 28%,
+    var(--bg-base)
+  );
 }
 
 .dither-wave-stop-top {
-  stop-color: color-mix(in srgb, var(--wave-color, var(--hangbong-primary)) 82%, var(--text-black));
+  stop-color: color-mix(
+    in srgb,
+    var(--wave-color, var(--hangbong-primary)) 82%,
+    var(--text-black)
+  );
 }
 
 .dither-wave-stop-mid {
@@ -99,7 +112,11 @@
 }
 
 .dither-wave-stop-bottom {
-  stop-color: color-mix(in srgb, var(--wave-color, var(--hangbong-primary)) 60%, var(--bg-base));
+  stop-color: color-mix(
+    in srgb,
+    var(--wave-color, var(--hangbong-primary)) 60%,
+    var(--bg-base)
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {

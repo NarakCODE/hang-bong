@@ -74,17 +74,17 @@ export function DashboardHeader() {
           <RefreshCwIcon
             aria-hidden="true"
             className={cn(
-              "size-3.5",
+              "size-3.5 shrink-0",
               isRefreshingData && "animate-spin motion-reduce:animate-none"
             )}
           />
-          <span className="hidden sm:inline">
+          <span className="hidden w-16 truncate text-left tabular-nums sm:inline-block">
             {isRefreshingData ? "Syncing" : syncedLabel ?? "Refresh"}
           </span>
         </Button>
 
         <span className="inline-flex items-center gap-1.5 px-2 text-body-small-medium text-text-secondary">
-          <ShieldCheckIcon aria-hidden="true" className="size-3.5" />
+          <ShieldCheckIcon aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="hidden sm:inline">{STORE_ROLE_META[role].label}</span>
         </span>
 
@@ -92,7 +92,7 @@ export function DashboardHeader() {
           mode="ghost"
           size="small"
           aria-label="Toggle display currency"
-          className="tabular-nums"
+          className="w-16 justify-center tabular-nums"
           onClick={() => setCurrency(currency === "USD" ? "KHR" : "USD")}
         >
           {currency === "USD" ? "USD" : "KHR ៛"}
@@ -102,6 +102,7 @@ export function DashboardHeader() {
           mode="ghost"
           size="small"
           aria-label="Switch language"
+          className="w-12 justify-center"
           onClick={() => setLocale(locale === "en" ? "km" : "en")}
         >
           <span className={locale === "km" ? "leading-relaxed" : undefined}>

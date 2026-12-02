@@ -56,7 +56,7 @@ function ProductActionControls({
 
   if (outOfStock) {
     return (
-      <span className="shrink-0 rounded-full bg-red-muted-fill px-2.5 py-0.5 text-body-mini-medium text-red-emphasis">
+      <span className="inline-flex h-8 shrink-0 items-center rounded-full bg-red-muted-fill px-2.5 text-body-mini-medium text-red-emphasis">
         Sold out
       </span>
     )
@@ -72,7 +72,7 @@ function ProductActionControls({
           triggerHaptic("selection")
           onSelectProduct(product.id, defaultVariant.id)
         }}
-        className="hangbong-tma-compact-btn hangbong-tma-control-radius shrink-0"
+        className="hangbong-tma-compact-btn hangbong-tma-control-radius h-8 shrink-0 tabular-nums"
       >
         {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
       </Button>
@@ -90,7 +90,7 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
         }}
-        className="hangbong-tma-compact-btn hangbong-tma-control-radius shrink-0"
+        className="hangbong-tma-compact-btn hangbong-tma-control-radius h-8 shrink-0"
       >
         Add
       </Button>
@@ -98,7 +98,7 @@ function ProductActionControls({
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex h-8 shrink-0 items-center gap-1">
       <IconButton
         type="button"
         mode="gray"
@@ -108,11 +108,11 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, -1, defaultVariant.availableQty)
         }}
-        className="hangbong-tma-control-radius"
+        className="hangbong-tma-control-radius size-7"
       >
         <MinusIcon aria-hidden="true" className="size-3.5" />
       </IconButton>
-      <Text weight="2" className="min-w-5 text-center tabular-nums">
+      <Text weight="2" className="min-w-6 text-center tabular-nums">
         {defaultQty}
       </Text>
       <IconButton
@@ -125,7 +125,7 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
         }}
-        className="hangbong-tma-control-radius"
+        className="hangbong-tma-control-radius size-7"
       >
         <PlusIcon aria-hidden="true" className="size-3.5" />
       </IconButton>
@@ -333,7 +333,14 @@ export function ProductCatalog({
               </div>
             </button>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div
+              className={cn(
+                "flex gap-2 pt-1",
+                isFeatured
+                  ? "min-h-8 items-center justify-between"
+                  : "flex-col items-start sm:flex-row sm:items-center sm:justify-between"
+              )}
+            >
               <Subheadline
                 level={isFeatured ? "1" : "2"}
                 weight="2"
@@ -341,12 +348,14 @@ export function ProductCatalog({
               >
                 {priceLabel}
               </Subheadline>
-              <ProductActionControls
-                product={product}
-                cart={cart}
-                onSelectProduct={onSelectProduct}
-                onUpdateCart={onUpdateCart}
-              />
+              <div className="flex h-8 items-center">
+                <ProductActionControls
+                  product={product}
+                  cart={cart}
+                  onSelectProduct={onSelectProduct}
+                  onUpdateCart={onUpdateCart}
+                />
+              </div>
             </div>
           </Card>
         )

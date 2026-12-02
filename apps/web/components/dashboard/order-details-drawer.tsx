@@ -510,6 +510,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                   <ZoomInIcon aria-hidden="true" />
                 )
               }
+              className="w-32 justify-center"
               onClick={() => setSlipExpanded((prev) => !prev)}
             >
               {slipExpanded ? "Compact view" : "Expand slip"}
@@ -534,8 +535,8 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
             {safeSlipImageUrl ? (
               <div
                 className={cn(
-                  "overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border transition-[max-height] duration-200 ease-out motion-reduce:transition-none",
-                  slipExpanded ? "max-h-96" : "max-h-48"
+                  "overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border transition-[height] duration-200 ease-out motion-reduce:transition-none",
+                  slipExpanded ? "h-96" : "h-48"
                 )}
               >
                 <LightboxImage
@@ -544,7 +545,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                   width={440}
                   height={380}
                   overDrawer
-                  buttonClassName="w-full"
+                  buttonClassName="size-full"
                   className="size-full object-contain"
                 />
               </div>

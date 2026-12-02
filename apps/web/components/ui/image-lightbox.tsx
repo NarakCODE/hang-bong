@@ -157,7 +157,13 @@ export function LightboxImage({
                       index={idx}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={item.src} alt={item.alt ?? alt} />
+                      <img
+                        src={item.src}
+                        alt={item.alt ?? alt}
+                        width={56}
+                        height={56}
+                        className="size-full object-cover"
+                      />
                     </LightboxThumbnail>
                   ))}
                 </LightboxThumbnailStripTrack>

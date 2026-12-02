@@ -447,14 +447,14 @@ export default function ProductsPage() {
               if (parsed) setStatusFilter(parsed)
             }}
           >
-            <SegmentedToggleGroupItem value="all">
-              {counts ? `All (${counts.all})` : "All"}
+            <SegmentedToggleGroupItem value="all" className="tabular-nums">
+              All ({counts ? counts.all : "–"})
             </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="published">
-              {counts ? `Published (${counts.published})` : "Published"}
+            <SegmentedToggleGroupItem value="published" className="tabular-nums">
+              Published ({counts ? counts.published : "–"})
             </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="draft">
-              {counts ? `Draft (${counts.draft})` : "Draft"}
+            <SegmentedToggleGroupItem value="draft" className="tabular-nums">
+              Draft ({counts ? counts.draft : "–"})
             </SegmentedToggleGroupItem>
           </SegmentedToggleGroup>
         </div>
@@ -510,6 +510,7 @@ export default function ProductsPage() {
               <>
                 {/* Compact mobile inventory list (< sm) */}
                 <div
+                  key={`${paginationKey}:${currentPage}`}
                   aria-busy={switchingPage}
                   className={cn(
                     "divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary transition-opacity duration-150 ease-out motion-reduce:transition-none sm:hidden",
@@ -613,6 +614,7 @@ export default function ProductsPage() {
 
                 {/* Desktop table (>= sm) */}
                 <div
+                  key={`${paginationKey}:${currentPage}`}
                   aria-busy={switchingPage}
                   className={cn(
                     "hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary transition-opacity duration-150 ease-out motion-reduce:transition-none sm:block",

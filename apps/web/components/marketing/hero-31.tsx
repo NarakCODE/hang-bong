@@ -82,16 +82,16 @@ export function Hero31({ signedIn, dashboardHref }: Hero31Props) {
         {/* Framed product preview */}
         <div className="relative z-10 mx-auto w-full max-w-4xl rounded-t-2xl border border-b-0 border-border-gray bg-bg-primary/90 p-2 pb-0 backdrop-blur-md">
           <div className="overflow-hidden rounded-t-xl border border-b-0 border-border-gray bg-bg-base">
-            <div className="flex items-center justify-between gap-4 border-b border-border-gray bg-bg-primary px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <span className="text-body-small-medium text-text-primary">
+            <div className="flex items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-4 py-3 sm:gap-4">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-body-small-medium text-text-primary">
                   Roast &amp; Co. · BKK1
                 </span>
-                <span className="text-body-mini-regular text-text-tertiary">
+                <span className="hidden truncate text-body-mini-regular text-text-tertiary sm:inline">
                   @roastco_bot
                 </span>
               </div>
-              <Badge type="green" title="KHQR active" className="rounded-full" />
+              <Badge type="green" title="KHQR active" className="shrink-0 rounded-full" />
             </div>
 
             <div className="divide-y divide-border-gray">

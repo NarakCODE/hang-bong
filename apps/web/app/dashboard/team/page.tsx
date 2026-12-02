@@ -144,28 +144,6 @@ function TeamContent() {
           ) : null}
         </div>
 
-        {hasUnlinkedMember ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-secondary/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-body-small-medium text-text-primary">
-                Link Telegram for 1-tap order alerts
-              </span>
-              <span className="text-body-mini-regular text-text-secondary">
-                Staff with linked Telegram receive bank slip screenshots with
-                inline confirm paid and reject buttons.
-              </span>
-            </div>
-            <Button
-              mode="secondary"
-              size="small"
-              loading={{ isLoading: linkingTelegram }}
-              onClick={() => void linkCurrentStaffTelegram()}
-            >
-              Link Telegram
-            </Button>
-          </div>
-        ) : null}
-
         {membersStatus.loading ? (
           <DashboardListSkeleton label="Loading team members" rows={4} />
         ) : membersStatus.error && staff.length === 0 ? (
@@ -308,6 +286,27 @@ function TeamContent() {
             </tbody>
           </table>
         </div>
+        {hasUnlinkedMember ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-secondary/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-body-small-medium text-text-primary">
+                Link Telegram for 1-tap order alerts
+              </span>
+              <span className="text-body-mini-regular text-text-secondary">
+                Staff with linked Telegram receive bank slip screenshots with
+                inline confirm paid and reject buttons.
+              </span>
+            </div>
+            <Button
+              mode="secondary"
+              size="small"
+              loading={{ isLoading: linkingTelegram }}
+              onClick={() => void linkCurrentStaffTelegram()}
+            >
+              Link Telegram
+            </Button>
+          </div>
+        ) : null}
           </>
         )}
       </div>

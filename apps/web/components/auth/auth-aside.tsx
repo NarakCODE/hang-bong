@@ -145,7 +145,7 @@ export function AuthAside() {
           <div
             key={story.id}
             aria-live="polite"
-            className="starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none"
+            className="min-h-28 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none"
           >
             <blockquote className="max-w-prose text-title-mini-medium leading-7 text-text-primary">
               {story.quote}

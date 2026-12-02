@@ -585,8 +585,12 @@
     font-synthesis-weight: none;
     scrollbar-gutter: stable;
     }
-  html:has(> body[data-scroll-locked]) {
-    scrollbar-gutter: auto;
+  /* html already reserves the scrollbar gutter stably; prevent Radix/react-remove-scroll
+     from collapsing the gutter or adding duplicate body right-margin/padding when dialogs/sheets lock scroll. */
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
+    --removed-body-scroll-bar-size: 0px !important;
     }
   h1, h2, h3, h4 {
     text-wrap: balance;

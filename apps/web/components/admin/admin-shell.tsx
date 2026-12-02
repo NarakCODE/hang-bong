@@ -49,6 +49,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     label: string
     icon: typeof ActivityIcon
     badge: number
+    reserveBadgeSlot?: boolean
     permission: PlatformPermission
   }[] = [
     {
@@ -70,6 +71,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       label: "KYC queue",
       icon: FileCheck2Icon,
       badge: pendingKycCount,
+      reserveBadgeSlot: true,
       permission: "stores:read",
     },
     {
@@ -157,7 +159,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-body-small-medium transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                   isActive
                     ? "bg-control-selected text-text-primary"
                     : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
@@ -165,13 +167,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               >
                 <Icon aria-hidden="true" className="size-3.5 shrink-0" />
                 <span>{item.label}</span>
-                {item.badge > 0 ? (
-                  <Badge
-                    title={item.badge}
-                    type="amber"
-                    size="micro"
-                    className="tabular-nums"
-                  />
+                {item.reserveBadgeSlot || item.badge > 0 ? (
+                  <span
+                    aria-hidden={item.badge === 0 ? true : undefined}
+                    className={cn(
+                      "inline-flex min-w-5 items-center justify-center",
+                      item.badge === 0 && "invisible"
+                    )}
+                  >
+                    <Badge
+                      title={item.badge > 0 ? item.badge : 0}
+                      type="amber"
+                      size="micro"
+                      className="min-w-5 justify-center tabular-nums"
+                    />
+                  </span>
                 ) : null}
               </Link>
             )

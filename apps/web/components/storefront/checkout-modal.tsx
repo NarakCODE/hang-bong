@@ -169,6 +169,7 @@ export function CheckoutModal({
                 (toppingUpAmount !== null && toppingUpAmount !== amt)
               }
               loading={toppingUpAmount === amt}
+              className="tabular-nums"
               onClick={() => {
                 triggerHaptic("light")
                 onStaticTopup(amt)
@@ -433,6 +434,7 @@ export function CheckoutModal({
             }
             loading={submitting}
             before={<CheckIcon aria-hidden="true" className="size-4" />}
+            className="tabular-nums"
           >
             Place order · {formatMoney(cartSummary.totalMinor, store.currency)}
           </Button>
