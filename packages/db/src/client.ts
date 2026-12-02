@@ -3,10 +3,11 @@ import pg from "pg"
 
 const { Pool } = pg
 
-const DEFAULT_POOL_MAX = 20
-const DEFAULT_IDLE_TIMEOUT_MS = 30_000
+const DEFAULT_POOL_MAX = 5
+const DEFAULT_IDLE_TIMEOUT_MS = 15_000
 const DEFAULT_CONNECTION_TIMEOUT_MS = 5_000
 const DEFAULT_STATEMENT_TIMEOUT_MS = 30_000
+const DEFAULT_IDLE_IN_TX_TIMEOUT_MS = 30_000
 
 let pool: pg.Pool | undefined
 let database: ReturnType<typeof drizzle> | undefined
@@ -42,12 +43,20 @@ export function buildPoolConfig(connectionString: string): pg.PoolConfig {
     DEFAULT_STATEMENT_TIMEOUT_MS,
     true
   )
+  const idleInTransactionTimeout = parsePositiveInt(
+    process.env.DATABASE_IDLE_IN_TX_TIMEOUT_MS,
+    DEFAULT_IDLE_IN_TX_TIMEOUT_MS,
+    true
+  )
   const base: pg.PoolConfig = {
     max: parsePositiveInt(process.env.DATABASE_POOL_MAX, DEFAULT_POOL_MAX),
     idleTimeoutMillis: DEFAULT_IDLE_TIMEOUT_MS,
     connectionTimeoutMillis: DEFAULT_CONNECTION_TIMEOUT_MS,
     keepAlive: true,
     ...(statementTimeout > 0 ? { statement_timeout: statementTimeout } : {}),
+    ...(idleInTransactionTimeout > 0
+      ? { idle_in_transaction_session_timeout: idleInTransactionTimeout }
+      : {}),
   }
   if (!ca && !disableVerify) {
     return { ...base, connectionString }

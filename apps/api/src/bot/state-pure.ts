@@ -16,6 +16,7 @@ export type BotScreen = {
   catalogView: CatalogViewMode | null
   language: BotLanguage | null
   imageIndex: number
+  albumMessageIds: number[]
   page: number
   khqrMessageId: number | null
   productId: string | null
@@ -33,6 +34,7 @@ export const DEFAULT_SCREEN: BotScreen = {
   catalogView: null,
   language: null,
   imageIndex: 0,
+  albumMessageIds: [],
   page: 0,
   khqrMessageId: null,
   productId: null,
@@ -85,6 +87,16 @@ export function sanitizeScreen(raw: unknown): BotScreen {
     parsed.imageIndex >= 0
       ? parsed.imageIndex
       : 0
+  const albumMessageIds = Array.isArray(parsed.albumMessageIds)
+    ? Array.from(
+        new Set(
+          parsed.albumMessageIds.filter(
+            (id): id is number =>
+              typeof id === "number" && Number.isInteger(id) && id > 0
+          )
+        )
+      ).slice(0, 10)
+    : []
   const catalogView: CatalogViewMode | null =
     parsed.catalogView === "list" || parsed.catalogView === "image"
       ? parsed.catalogView
@@ -119,6 +131,7 @@ export function sanitizeScreen(raw: unknown): BotScreen {
     catalogView,
     language,
     imageIndex,
+    albumMessageIds,
     page,
     khqrMessageId,
     productId: typeof parsed.productId === "string" ? parsed.productId : null,

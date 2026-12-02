@@ -291,6 +291,47 @@ const SHADOW_RE = /\bshadow-(?!none\b)[a-z0-9-[\]]+\b/g
 const CHECK_CIRCLE_RE = /\b(?:CheckCircle2(?:Icon)?|CircleCheck(?:Icon)?)\b/g
 const EMOJI_RE = /\p{Extended_Pictographic}/gu
 
+function findJsxOpeningTags(clean, tagName) {
+  const tags = []
+  const startRe = new RegExp(`<${tagName}(?=[\\s>/])`, "g")
+  let m
+  while ((m = startRe.exec(clean)) !== null) {
+    let i = m.index + tagName.length + 1
+    let braceDepth = 0
+    let quote = null
+    while (i < clean.length) {
+      const ch = clean[i]
+      if (quote) {
+        if (ch === "\\" && i + 1 < clean.length) {
+          i += 2
+          continue
+        }
+        if (ch === quote) quote = null
+        i += 1
+        continue
+      }
+      if (ch === '"' || ch === "'" || ch === "`") {
+        quote = ch
+        i += 1
+        continue
+      }
+      if (ch === "{") {
+        braceDepth += 1
+      } else if (ch === "}") {
+        braceDepth = Math.max(0, braceDepth - 1)
+      } else if (ch === ">" && braceDepth === 0) {
+        tags.push({
+          start: m.index,
+          attrs: clean.slice(m.index + tagName.length + 1, i),
+        })
+        break
+      }
+      i += 1
+    }
+  }
+  return tags
+}
+
 /** Extracts string literal tokens inside a style context slice so identifiers are ignored. */
 function extractStringChunks(text, baseOffset) {
   const chunks = []
@@ -383,7 +424,31 @@ function lintSource(filePath, rawSource, { strict = false } = {}) {
     )
   }
 
-  // 4. Flat <Card> check: NarakUI <Card> defaults to shadow-medium, so non-floating <Card> must specify shadow-none
+  // 4. Async <Button loading={{ ... }}> must pass iconStart or iconEnd so labels stay visible
+  const narakButtonImport =
+    /import\s+\{[^}]*\bButton\b(?:\s+as\s+(\w+))?[^}]*\}\s+from\s+["']@workspace\/ui\/components\/ui\/button["']/.exec(
+      clean
+    )
+  if (narakButtonImport) {
+    const buttonName = narakButtonImport[1] ?? "Button"
+    for (const tag of findJsxOpeningTags(clean, buttonName)) {
+      if (/\{\.\.\./.test(tag.attrs)) continue
+      if (/\bsize\s*=\s*(?:\{\s*)?(["'`])icon(?:-(?:xs|sm|lg))?\1(?:\s*\})?/.test(tag.attrs)) {
+        continue
+      }
+      const loadingMatch = /\bloading\s*=/.exec(tag.attrs)
+      if (loadingMatch && !/\b(?:iconStart|iconEnd)\s*=/.test(tag.attrs)) {
+        report(
+          "design/loading-button-requires-icon",
+          tag.start,
+          `<${buttonName} loading={...}>`,
+          "Async <Button loading={{ ... }}> must pass iconStart or iconEnd so the spinner replaces the icon while keeping the label visible."
+        )
+      }
+    }
+  }
+
+  // 5. Flat <Card> check: NarakUI <Card> defaults to shadow-medium, so non-floating <Card> must specify shadow-none
   const cardTagRe = /<Card\b([^>]*)>/g
   while ((match = cardTagRe.exec(clean)) !== null) {
     const attrs = match[1] ?? ""

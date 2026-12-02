@@ -10,6 +10,17 @@ import {
 } from "../modules/catalog/service.js"
 import { walletSummary } from "../modules/wallet/service.js"
 
+import {
+  buildCatalogImagePageKeyboard,
+  buildCatalogImagePageText,
+  CATALOG_IMAGE_MAX_PAGE_SIZE,
+  CATALOG_PAGE_SIZE,
+  formatProductPriceSummary,
+  paginateCatalogItems,
+  resolveCatalogPageSize,
+  resolveCatalogViewPageSize,
+  truncateRaw,
+} from "./catalog-pure.js"
 import { getBotCopy, localizedName, resolveBotLocale, type BotCopy } from "./i18n.js"
 import {
   inlineRows,
@@ -36,13 +47,6 @@ import {
   type BotStoreContext,
 } from "./telegram-ui.js"
 
-function truncateRaw(text: string, maxChars: number): string {
-  const trimmed = text.trim()
-  if (maxChars <= 0 || trimmed.length === 0) return ""
-  if (trimmed.length <= maxChars) return trimmed
-  return `${trimmed.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`
-}
-
 function fitEscapedRaw(raw: string, maxEscapedLen: number): string {
   let limit = Math.min(raw.trim().length, maxEscapedLen)
   while (limit > 0) {
@@ -53,16 +57,27 @@ function fitEscapedRaw(raw: string, maxEscapedLen: number): string {
   return ""
 }
 
-export const CATALOG_PAGE_SIZE = 10
+export {
+  buildCatalogImagePageKeyboard,
+  buildCatalogImagePageText,
+  CATALOG_IMAGE_MAX_PAGE_SIZE,
+  CATALOG_PAGE_SIZE,
+  paginateCatalogItems,
+  resolveCatalogPageSize,
+  resolveCatalogViewPageSize,
+}
 
-export function resolveCatalogPageSize(config?: {
-  catalogPageSize?: number
-}): number {
-  const raw = config?.catalogPageSize
-  if (typeof raw !== "number" || !Number.isFinite(raw)) {
-    return CATALOG_PAGE_SIZE
-  }
-  return Math.max(1, Math.min(20, Math.floor(raw)))
+async function clearAlbumMessages(
+  ctx: Context,
+  chatId: number,
+  messageIds: readonly number[]
+): Promise<void> {
+  if (messageIds.length === 0) return
+  await Promise.all(
+    messageIds.map((messageId) =>
+      ctx.api.deleteMessage(chatId, messageId).catch(() => undefined)
+    )
+  )
 }
 
 export type CatalogSnapshot = Awaited<ReturnType<typeof publicCatalog>>
@@ -282,6 +297,10 @@ export async function showCatalog(
     } else {
       await renderText(ctx, emptyMessage, emptyFooter, { inPlace })
     }
+    if (currentScreen.albumMessageIds.length > 0) {
+      await clearAlbumMessages(ctx, chat, currentScreen.albumMessageIds)
+      await patchScreen(store.id, chat, { albumMessageIds: [] }, currentScreen)
+    }
     return
   }
 
@@ -301,11 +320,12 @@ export async function showCatalog(
     return
   }
 
-  const pageSize = resolveCatalogPageSize(store.botUiConfigJson)
-  const pageCount = Math.max(1, Math.ceil(products.length / pageSize))
-  const page = Math.max(0, Math.min(currentScreen.page, pageCount - 1))
-  const start = page * pageSize
-  const slice = products.slice(start, start + pageSize)
+  const pageSize = resolveCatalogViewPageSize("list", store.botUiConfigJson)
+  const { page, pageCount, items: slice } = paginateCatalogItems(
+    products,
+    currentScreen.page,
+    pageSize
+  )
 
   const text = buildCatalogListText({
     config: store.botUiConfigJson,
@@ -341,8 +361,16 @@ export async function showCatalog(
   } else {
     await renderText(ctx, text, keyboard, { inPlace })
   }
+  const screenPatch: Partial<BotScreen> = {}
   if (page !== currentScreen.page) {
-    await patchScreen(store.id, chat, { page }, currentScreen)
+    screenPatch.page = page
+  }
+  if (currentScreen.albumMessageIds.length > 0) {
+    await clearAlbumMessages(ctx, chat, currentScreen.albumMessageIds)
+    screenPatch.albumMessageIds = []
+  }
+  if (Object.keys(screenPatch).length > 0) {
+    await patchScreen(store.id, chat, screenPatch, currentScreen)
   }
 }
 
@@ -646,19 +674,6 @@ export function buildProductKeyboard(input: {
   return inlineRows(rows)
 }
 
-function formatProductPriceSummary(product: CatalogProduct): string {
-  const inStock = product.variants.filter((v) => v.availableQty > 0)
-  const pool = inStock.length > 0 ? inStock : product.variants
-  if (pool.length === 0) return ""
-  const currency = pool[0]?.currency ?? "USD"
-  const prices = pool.map((v) => v.priceMinor)
-  const min = Math.min(...prices)
-  const max = Math.max(...prices)
-  return min === max
-    ? formatMinor(min, currency)
-    : `${formatMinor(min, currency)}–${formatMinor(max, currency)}`
-}
-
 function buildCatalogListText(input: {
   config: BotStoreContext["store"]["botUiConfigJson"]
   searchQuery: string | null
@@ -805,122 +820,142 @@ async function showCatalogImageView(
   const chat = ctx.chat?.id
   if (!chat) return
 
-  const index = Math.max(
-    0,
-    Math.min(currentScreen.imageIndex, products.length - 1)
+  const pageSize = resolveCatalogViewPageSize("image", store.botUiConfigJson)
+  const { page, pageCount, start, items: slice } = paginateCatalogItems(
+    products,
+    currentScreen.page,
+    pageSize
   )
-  const product = products[index]!
-  const firstInStock =
-    product.variants.find((v) => v.availableQty > 0) ?? null
-  const price = formatProductPriceSummary(product)
-  const totalAvailable = product.variants.reduce(
-    (sum, v) => sum + Math.max(0, v.availableQty),
-    0
-  )
-  const stockLabel =
-    totalAvailable <= 0
-      ? copy.outOfStock
-      : totalAvailable <= 5
-        ? copy.onlyLeft(totalAvailable)
-        : copy.inStock(totalAvailable)
-  const priceLine = price ? `<b>${escapeHtml(price)}</b> · ` : ""
-  const displayName = localizedName(product, locale)
-  const headerLine = `${renderBotIcon(store.botUiConfigJson, "catalog", "🖼")} <b>${escapeHtml(truncateRaw(displayName, 140))}</b> (${index + 1}/${products.length})`
-  const metaLine = `${priceLine}${stockLabel}`
-  const descBudget = Math.min(
-    240,
-    Math.max(0, 1000 - headerLine.length - metaLine.length - 4)
-  )
-  const escapedDesc = product.description
-    ? fitEscapedRaw(product.description, descBudget)
-    : ""
-  const caption = escapedDesc
-    ? `${headerLine}\n${metaLine}\n\n${escapedDesc}`
-    : `${headerLine}\n${metaLine}`
 
-  const keyboard = buildCatalogImageKeyboard({
-    catalog,
-    product,
-    firstInStock,
-    screen: currentScreen,
-    index,
-    total: products.length,
-    locale,
-    copy,
-  })
-
-  const imageUrl =
-    product.imageUrl?.trim() || product.galleryUrls?.[0]?.trim() || null
-  const source = await photoSource(imageUrl, store.id)
   const callbackMessage = ctx.callbackQuery?.message
   const callbackMsgId = callbackMessage?.message_id ?? null
   const callbackHasPhoto = Boolean(
     callbackMessage && "photo" in callbackMessage && callbackMessage.photo
   )
 
-  let inPlaceEditFailed = false
-  if (inPlace && callbackMsgId && callbackHasPhoto && typeof source === "string") {
-    try {
-      const edited = await ctx.api.editMessageMedia(
-        chat,
-        callbackMsgId,
-        {
-          type: "photo",
-          media: source,
-          caption,
-          parse_mode: "HTML",
-        },
-        { reply_markup: keyboard }
-      )
-      if (typeof edited === "object" && "photo" in edited) {
-        await cacheTelegramPhotoId(store.id, imageUrl, edited.photo)
-      }
-      if (index !== currentScreen.imageIndex) {
-        await patchScreen(store.id, chat, { imageIndex: index }, currentScreen)
-      }
-      return
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message.includes("message is not modified")
-      ) {
+  if (slice.length === 1) {
+    const product = slice[0]!
+    const firstInStock =
+      product.variants.find((v) => v.availableQty > 0) ?? null
+    const price = formatProductPriceSummary(product)
+    const totalAvailable = product.variants.reduce(
+      (sum, v) => sum + Math.max(0, v.availableQty),
+      0
+    )
+    const stockLabel =
+      totalAvailable <= 0
+        ? copy.outOfStock
+        : totalAvailable <= 5
+          ? copy.onlyLeft(totalAvailable)
+          : copy.inStock(totalAvailable)
+    const priceLine = price ? `<b>${escapeHtml(price)}</b> · ` : ""
+    const displayName = localizedName(product, locale)
+    const headerLine = `${renderBotIcon(store.botUiConfigJson, "catalog", "🖼")} <b>${escapeHtml(truncateRaw(displayName, 140))}</b> (${start + 1}/${products.length})`
+    const metaLine = `${priceLine}${stockLabel}`
+    const descBudget = Math.min(
+      240,
+      Math.max(0, 1000 - headerLine.length - metaLine.length - 4)
+    )
+    const escapedDesc = product.description
+      ? fitEscapedRaw(product.description, descBudget)
+      : ""
+    const caption = escapedDesc
+      ? `${headerLine}\n${metaLine}\n\n${escapedDesc}`
+      : `${headerLine}\n${metaLine}`
+
+    const keyboard = buildCatalogImageKeyboard({
+      catalog,
+      product,
+      firstInStock,
+      screen: currentScreen,
+      page,
+      pageCount,
+      locale,
+      copy,
+    })
+
+    const imageUrl =
+      product.imageUrl?.trim() || product.galleryUrls?.[0]?.trim() || null
+    const source = await photoSource(imageUrl, store.id)
+
+    let inPlaceEditFailed = false
+    if (
+      inPlace &&
+      callbackMsgId &&
+      callbackHasPhoto &&
+      typeof source === "string" &&
+      currentScreen.albumMessageIds.length === 0
+    ) {
+      try {
+        const edited = await ctx.api.editMessageMedia(
+          chat,
+          callbackMsgId,
+          {
+            type: "photo",
+            media: source,
+            caption,
+            parse_mode: "HTML",
+          },
+          { reply_markup: keyboard }
+        )
+        if (typeof edited === "object" && "photo" in edited) {
+          await cacheTelegramPhotoId(store.id, imageUrl, edited.photo)
+        }
+        if (page !== currentScreen.page) {
+          await patchScreen(store.id, chat, { page }, currentScreen)
+        }
         return
-      }
-      inPlaceEditFailed = true
-      if (imageUrl) {
-        await clearCachedTelegramFileId(store.id, imageUrl)
-      }
-    }
-  }
-
-  const sendSource =
-    inPlaceEditFailed && imageUrl ? await photoSource(imageUrl) : source
-
-  if (sendSource) {
-    let delivered = false
-    try {
-      await sendActionHint(ctx, "upload_photo")
-      const sent = await renderPhoto(ctx, sendSource, caption, keyboard)
-      await cacheTelegramPhotoId(store.id, imageUrl, sent?.photo)
-      delivered = true
-    } catch {
-      if (typeof sendSource === "string" && imageUrl) {
-        await clearCachedTelegramFileId(store.id, imageUrl)
-        const fresh = await photoSource(imageUrl)
-        if (fresh && fresh !== sendSource) {
-          try {
-            const sent = await renderPhoto(ctx, fresh, caption, keyboard)
-            await cacheTelegramPhotoId(store.id, imageUrl, sent?.photo)
-            delivered = true
-          } catch {
-            delivered = false
-          }
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message.includes("message is not modified")
+        ) {
+          return
+        }
+        inPlaceEditFailed = true
+        if (imageUrl) {
+          await clearCachedTelegramFileId(store.id, imageUrl)
         }
       }
     }
-    if (delivered) {
-      if (inPlace && callbackMsgId) {
+
+    const sendSource =
+      inPlaceEditFailed && imageUrl ? await photoSource(imageUrl) : source
+
+    if (sendSource) {
+      let delivered = false
+      try {
+        await sendActionHint(ctx, "upload_photo")
+        const sent = await renderPhoto(ctx, sendSource, caption, keyboard)
+        await cacheTelegramPhotoId(store.id, imageUrl, sent?.photo)
+        delivered = true
+      } catch {
+        if (typeof sendSource === "string" && imageUrl) {
+          await clearCachedTelegramFileId(store.id, imageUrl)
+          const fresh = await photoSource(imageUrl)
+          if (fresh && fresh !== sendSource) {
+            try {
+              const sent = await renderPhoto(ctx, fresh, caption, keyboard)
+              await cacheTelegramPhotoId(store.id, imageUrl, sent?.photo)
+              delivered = true
+            } catch {
+              delivered = false
+            }
+          }
+        }
+      }
+      if (delivered) {
+        if (inPlace && callbackMsgId) {
+          await ctx.api.deleteMessage(chat, callbackMsgId).catch(() => undefined)
+        }
+      } else if (inPlace && callbackMsgId && callbackHasPhoto) {
+        await ctx.reply(caption, {
+          parse_mode: "HTML",
+          reply_markup: keyboard,
+        })
         await ctx.api.deleteMessage(chat, callbackMsgId).catch(() => undefined)
+      } else {
+        await renderText(ctx, caption, keyboard, { inPlace })
       }
     } else if (inPlace && callbackMsgId && callbackHasPhoto) {
       await ctx.reply(caption, {
@@ -931,18 +966,194 @@ async function showCatalogImageView(
     } else {
       await renderText(ctx, caption, keyboard, { inPlace })
     }
-  } else if (inPlace && callbackMsgId && callbackHasPhoto) {
-    await ctx.reply(caption, {
-      parse_mode: "HTML",
-      reply_markup: keyboard,
-    })
-    await ctx.api.deleteMessage(chat, callbackMsgId).catch(() => undefined)
-  } else {
-    await renderText(ctx, caption, keyboard, { inPlace })
+
+    const singlePatch: Partial<BotScreen> = {}
+    if (page !== currentScreen.page) {
+      singlePatch.page = page
+    }
+    if (currentScreen.albumMessageIds.length > 0) {
+      await clearAlbumMessages(ctx, chat, currentScreen.albumMessageIds)
+      singlePatch.albumMessageIds = []
+    }
+    if (Object.keys(singlePatch).length > 0) {
+      await patchScreen(store.id, chat, singlePatch, currentScreen)
+    }
+    return
   }
 
-  if (index !== currentScreen.imageIndex) {
-    await patchScreen(store.id, chat, { imageIndex: index }, currentScreen)
+  const resolvedEntries = (
+    await Promise.all(
+      slice.map(async (product) => {
+        const url =
+          product.imageUrl?.trim() || product.galleryUrls?.[0]?.trim() || null
+        if (!url) return null
+        const source = await photoSource(url, store.id)
+        return source ? { url, source } : null
+      })
+    )
+  ).filter(
+    (entry): entry is { url: string; source: string | InputFile } =>
+      entry !== null
+  )
+
+  const caption = buildCatalogImagePageText({
+    config: store.botUiConfigJson,
+    items: slice,
+    searchQuery: currentScreen.searchQuery,
+    start,
+    page,
+    pageCount,
+    totalCount: products.length,
+    locale,
+    copy,
+  })
+  const actionText = buildCatalogListText({
+    config: store.botUiConfigJson,
+    searchQuery: currentScreen.searchQuery,
+    page,
+    pageCount,
+    totalCount: products.length,
+    copy,
+  })
+  const keyboard = buildCatalogImagePageKeyboard({
+    config: store.botUiConfigJson,
+    categories: catalog.categories,
+    items: slice,
+    screen: currentScreen,
+    start,
+    page,
+    pageCount,
+    locale,
+    copy,
+  })
+
+  let deliveredVisual = false
+  let nextAlbumIds: number[] = []
+
+  if (resolvedEntries.length >= 2) {
+    await sendActionHint(ctx, "upload_photo")
+    const sendAlbumEntries = async (
+      entries: Array<{ url: string; source: string | InputFile }>
+    ) => {
+      const sentAlbum = await renderAlbum(
+        ctx,
+        entries.map((entry) => entry.source),
+        caption,
+        actionText,
+        keyboard
+      )
+      await Promise.all(
+        sentAlbum.map((msg, idx) =>
+          cacheTelegramPhotoId(
+            store.id,
+            entries[idx]?.url ?? null,
+            "photo" in msg ? msg.photo : undefined
+          )
+        )
+      )
+      nextAlbumIds = sentAlbum.map((msg) => msg.message_id)
+      deliveredVisual = true
+    }
+
+    try {
+      await sendAlbumEntries(resolvedEntries)
+    } catch {
+      await Promise.all(
+        resolvedEntries
+          .filter((entry) => typeof entry.source === "string")
+          .map((entry) => clearCachedTelegramFileId(store.id, entry.url))
+      )
+      const freshEntries = (
+        await Promise.all(
+          resolvedEntries.map(async (entry) => {
+            const source = await photoSource(entry.url)
+            return source ? { url: entry.url, source } : null
+          })
+        )
+      ).filter(
+        (entry): entry is { url: string; source: string | InputFile } =>
+          entry !== null
+      )
+      if (freshEntries.length >= 2) {
+        try {
+          await sendAlbumEntries(freshEntries)
+        } catch {
+          deliveredVisual = false
+        }
+      }
+      if (!deliveredVisual && freshEntries[0]) {
+        try {
+          await sendActionHint(ctx, "upload_photo")
+          const sent = await renderPhoto(
+            ctx,
+            freshEntries[0].source,
+            caption,
+            keyboard
+          )
+          await cacheTelegramPhotoId(store.id, freshEntries[0].url, sent?.photo)
+          deliveredVisual = true
+        } catch {
+          deliveredVisual = false
+        }
+      }
+    }
+  } else if (resolvedEntries.length === 1) {
+    const entry = resolvedEntries[0]!
+    try {
+      await sendActionHint(ctx, "upload_photo")
+      const sent = await renderPhoto(ctx, entry.source, caption, keyboard)
+      await cacheTelegramPhotoId(store.id, entry.url, sent?.photo)
+      deliveredVisual = true
+    } catch {
+      if (typeof entry.source === "string") {
+        await clearCachedTelegramFileId(store.id, entry.url)
+        const fresh = await photoSource(entry.url)
+        if (fresh && fresh !== entry.source) {
+          try {
+            const sent = await renderPhoto(ctx, fresh, caption, keyboard)
+            await cacheTelegramPhotoId(store.id, entry.url, sent?.photo)
+            deliveredVisual = true
+          } catch {
+            deliveredVisual = false
+          }
+        }
+      }
+    }
+  }
+
+  let usedInPlaceTextEdit = false
+  if (!deliveredVisual) {
+    if (inPlace && callbackMsgId && callbackHasPhoto) {
+      await ctx.reply(caption, {
+        parse_mode: "HTML",
+        reply_markup: keyboard,
+      })
+    } else {
+      usedInPlaceTextEdit = Boolean(inPlace && callbackMsgId && !callbackHasPhoto)
+      await renderText(ctx, caption, keyboard, { inPlace })
+    }
+  }
+
+  if (currentScreen.albumMessageIds.length > 0) {
+    await clearAlbumMessages(ctx, chat, currentScreen.albumMessageIds)
+  }
+  if (inPlace && callbackMsgId && !usedInPlaceTextEdit) {
+    await ctx.api.deleteMessage(chat, callbackMsgId).catch(() => undefined)
+  }
+
+  const albumChanged =
+    nextAlbumIds.length !== currentScreen.albumMessageIds.length ||
+    nextAlbumIds.some((id, idx) => currentScreen.albumMessageIds[idx] !== id)
+  if (page !== currentScreen.page || albumChanged) {
+    await patchScreen(
+      store.id,
+      chat,
+      {
+        ...(page !== currentScreen.page ? { page } : {}),
+        ...(albumChanged ? { albumMessageIds: nextAlbumIds } : {}),
+      },
+      currentScreen
+    )
   }
 }
 
@@ -955,8 +1166,8 @@ function buildCatalogImageKeyboard(input: {
     searchQuery: string | null
     cart: readonly CartEntry[]
   }
-  index: number
-  total: number
+  page: number
+  pageCount: number
   locale: BotLanguage
   copy: BotCopy
 }): InlineKeyboard {
@@ -992,13 +1203,13 @@ function buildCatalogImageKeyboard(input: {
     ])
   }
 
-  if (input.total > 1) {
-    const prevIdx = input.index > 0 ? input.index - 1 : input.total - 1
-    const nextIdx = input.index + 1 < input.total ? input.index + 1 : 0
+  if (input.pageCount > 1) {
+    const prevPage = input.page > 0 ? input.page - 1 : input.pageCount - 1
+    const nextPage = input.page + 1 < input.pageCount ? input.page + 1 : 0
     rows.push([
-      { text: input.copy.prevButton, data: `iv:${prevIdx}` },
-      { text: `🖼 ${input.index + 1} / ${input.total}`, data: "q:imgpage" },
-      { text: input.copy.nextButton, data: `iv:${nextIdx}` },
+      { text: input.copy.prevButton, data: `n:${prevPage}` },
+      { text: `🖼 ${input.page + 1} / ${input.pageCount}`, data: "q:imgpage" },
+      { text: input.copy.nextButton, data: `n:${nextPage}` },
     ])
   }
 

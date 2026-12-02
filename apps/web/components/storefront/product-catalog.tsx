@@ -1,16 +1,18 @@
 "use client"
 
-import Image from "next/image"
+import NextImage from "next/image"
 import {
+  Badge,
   Button,
+  Caption,
   Card,
+  Cell,
   IconButton,
+  Image as TelegramImage,
   Placeholder,
   Section,
   Subheadline,
   Text,
-  Caption,
-  Cell,
 } from "@telegram-apps/telegram-ui"
 import { MinusIcon, PlusIcon, ShoppingBagIcon } from "lucide-react"
 
@@ -35,6 +37,13 @@ interface ProductCatalogProps {
   onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
 }
 
+function formatVariantGroupLabel(product: ProductRecord): string | undefined {
+  if (product.variants.length <= 1) return undefined
+  return `${product.variants.length} options · ${product.variants
+    .map((variant) => variant.title)
+    .join(", ")}`
+}
+
 function ProductActionControls({
   product,
   cart,
@@ -56,9 +65,9 @@ function ProductActionControls({
 
   if (outOfStock) {
     return (
-      <span className="inline-flex h-8 shrink-0 items-center rounded-full bg-red-muted-fill px-2.5 text-body-mini-medium text-red-emphasis">
+      <Badge type="number" mode="critical" className="m-0 shrink-0">
         Sold out
-      </span>
+      </Badge>
     )
   }
 
@@ -72,7 +81,7 @@ function ProductActionControls({
           triggerHaptic("selection")
           onSelectProduct(product.id, defaultVariant.id)
         }}
-        className="hangbong-tma-compact-btn hangbong-tma-control-radius h-8 shrink-0 tabular-nums"
+        className="h-8 shrink-0 tabular-nums"
       >
         {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
       </Button>
@@ -90,7 +99,7 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
         }}
-        className="hangbong-tma-compact-btn hangbong-tma-control-radius h-8 shrink-0"
+        className="h-8 shrink-0"
       >
         Add
       </Button>
@@ -108,7 +117,7 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, -1, defaultVariant.availableQty)
         }}
-        className="hangbong-tma-control-radius size-7"
+        className="size-7"
       >
         <MinusIcon aria-hidden="true" className="size-3.5" />
       </IconButton>
@@ -125,7 +134,7 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
         }}
-        className="hangbong-tma-control-radius size-7"
+        className="size-7"
       >
         <PlusIcon aria-hidden="true" className="size-3.5" />
       </IconButton>
@@ -162,10 +171,7 @@ export function ProductCatalog({
             ) : undefined
           }
         >
-          <ShoppingBagIcon
-            aria-hidden="true"
-            className="size-10 hangbong-tma-hint"
-          />
+          <ShoppingBagIcon aria-hidden="true" className="size-10" />
         </Placeholder>
       </Section>
     )
@@ -181,6 +187,7 @@ export function ProductCatalog({
         const priceLabel = priceSummary.hasMultiplePrices
           ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
           : formatMoney(defaultVariant.priceMinor, currency)
+        const variantGroupLabel = formatVariantGroupLabel(product)
 
         return (
           <Cell
@@ -196,23 +203,16 @@ export function ProductCatalog({
                   onSelectProduct(product.id, defaultVariant.id)
                 }}
                 aria-label={`View ${product.name}`}
-                className="hangbong-tma-media-frame flex size-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg"
+                className="cursor-pointer"
               >
-                {safeProductImage ? (
-                  <Image
-                    src={safeProductImage}
-                    alt={product.name}
-                    width={48}
-                    height={48}
-                    unoptimized
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <ShoppingBagIcon
-                    aria-hidden="true"
-                    className="size-5 hangbong-tma-hint"
-                  />
-                )}
+                <TelegramImage
+                  size={48}
+                  src={safeProductImage ?? undefined}
+                  alt={product.name}
+                  fallbackIcon={
+                    <ShoppingBagIcon aria-hidden="true" className="size-5" />
+                  }
+                />
               </button>
             }
             after={
@@ -235,10 +235,17 @@ export function ProductCatalog({
               <Text weight="2" className="line-clamp-1">
                 {product.name}
               </Text>
-              {product.nameKm && product.nameKm !== product.name ? (
+              {variantGroupLabel ? (
                 <Caption
                   level="1"
-                  className="hangbong-tma-hint line-clamp-1 leading-relaxed"
+                  className="line-clamp-1 text-text-secondary"
+                >
+                  {variantGroupLabel}
+                </Caption>
+              ) : product.nameKm && product.nameKm !== product.name ? (
+                <Caption
+                  level="1"
+                  className="line-clamp-1 leading-relaxed text-text-secondary"
                 >
                   {product.nameKm}
                 </Caption>
@@ -271,12 +278,14 @@ export function ProductCatalog({
           ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
           : formatMoney(defaultVariant.priceMinor, currency)
         const isFeatured = productLayout === "featured_cards"
+        const variantGroupLabel = formatVariantGroupLabel(product)
 
         return (
           <Card
             key={product.id}
             type="plain"
-            className="hangbong-tma-card shadow-none justify-between gap-2.5 p-3"
+            className="flex w-full flex-col justify-between shadow-none"
+            style={{ backgroundColor: "var(--tgui--card_bg_color)" }}
           >
             <button
               type="button"
@@ -284,16 +293,16 @@ export function ProductCatalog({
                 triggerHaptic("selection")
                 onSelectProduct(product.id, defaultVariant.id)
               }}
-              className="flex cursor-pointer flex-col gap-2 text-left"
+              className="w-full cursor-pointer text-left"
             >
               {safeProductImage ? (
                 <div
                   className={cn(
-                    "hangbong-tma-media-frame w-full overflow-hidden rounded-lg",
+                    "relative w-full overflow-hidden",
                     isFeatured ? "aspect-video" : "aspect-square"
                   )}
                 >
-                  <Image
+                  <NextImage
                     src={safeProductImage}
                     alt={product.name}
                     width={isFeatured ? 480 : 240}
@@ -304,59 +313,74 @@ export function ProductCatalog({
                 </div>
               ) : null}
 
-              <div className="flex flex-col gap-1">
-                <Subheadline
-                  level={isFeatured ? "1" : "2"}
-                  weight="2"
-                  className="line-clamp-2"
-                >
-                  {product.name}
-                </Subheadline>
-                {isFeatured &&
-                product.nameKm &&
-                product.nameKm !== product.name ? (
-                  <Caption
-                    level="1"
-                    className="hangbong-tma-hint line-clamp-1 leading-relaxed"
-                  >
-                    {product.nameKm}
-                  </Caption>
-                ) : null}
-                {product.description ? (
-                  <Caption
-                    level="1"
-                    className="hangbong-tma-hint line-clamp-2"
-                  >
-                    {product.description}
-                  </Caption>
-                ) : null}
-              </div>
+              <Card.Cell
+                Component="div"
+                readOnly
+                multiline
+                className={cn("shadow-none", !isFeatured && "px-3")}
+                subtitle={
+                  isFeatured ? (
+                    variantGroupLabel ||
+                    (product.nameKm && product.nameKm !== product.name
+                      ? product.nameKm
+                      : undefined)
+                  ) : (
+                    <span className="flex flex-col gap-0.5">
+                      {variantGroupLabel ? (
+                        <Caption
+                          level="1"
+                          className="line-clamp-1 text-text-secondary"
+                        >
+                          {variantGroupLabel}
+                        </Caption>
+                      ) : null}
+                      <Subheadline
+                        level="2"
+                        weight="2"
+                        className="tabular-nums text-text-primary"
+                      >
+                        {priceLabel}
+                      </Subheadline>
+                    </span>
+                  )
+                }
+              >
+                {product.name}
+              </Card.Cell>
             </button>
 
-            <div
-              className={cn(
-                "flex gap-2 pt-1",
-                isFeatured
-                  ? "min-h-8 items-center justify-between"
-                  : "flex-col items-start sm:flex-row sm:items-center sm:justify-between"
-              )}
-            >
-              <Subheadline
-                level={isFeatured ? "1" : "2"}
-                weight="2"
-                className="tabular-nums"
+            {isFeatured ? (
+              <Card.Cell
+                Component="div"
+                readOnly
+                className="shadow-none"
+                after={
+                  <div className="flex h-8 items-center">
+                    <ProductActionControls
+                      product={product}
+                      cart={cart}
+                      onSelectProduct={onSelectProduct}
+                      onUpdateCart={onUpdateCart}
+                    />
+                  </div>
+                }
               >
-                {priceLabel}
-              </Subheadline>
-              <div className="flex h-8 items-center">
-                <ProductActionControls
-                  product={product}
-                  cart={cart}
-                  onSelectProduct={onSelectProduct}
-                  onUpdateCart={onUpdateCart}
-                />
+                <Subheadline level="1" weight="2" className="tabular-nums">
+                  {priceLabel}
+                </Subheadline>
+              </Card.Cell>
+            ) : (
+              <div className="flex items-center justify-end px-3 pb-3">
+                <div className="flex h-8 items-center">
+                  <ProductActionControls
+                    product={product}
+                    cart={cart}
+                    onSelectProduct={onSelectProduct}
+                    onUpdateCart={onUpdateCart}
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </Card>
         )
       })}

@@ -514,7 +514,13 @@ export function MerchantHangBongProvider({
     )
     return {
       name: merchant?.user.displayName ?? "",
-      contact: merchant?.user.email ?? "",
+      contact:
+        merchant?.user.email ??
+        (selfMember?.telegramUsername
+          ? selfMember.telegramUsername.startsWith("@")
+            ? selfMember.telegramUsername
+            : `@${selfMember.telegramUsername}`
+          : "Telegram account"),
       telegramLinked: selfMember?.telegramLinked ?? false,
       telegramHandle: selfMember?.telegramUsername
         ? selfMember.telegramUsername.startsWith("@")
@@ -975,7 +981,10 @@ export function MerchantHangBongProvider({
             disconnectStoreBotAction(storeId, callScope)
           )
           if (!result.ok) {
-            toast.warning({ heading: result.message })
+            toast.error({
+              heading: "Could not disconnect Telegram bot",
+              description: result.message,
+            })
             return false
           }
           void refreshStore()
@@ -988,7 +997,10 @@ export function MerchantHangBongProvider({
             reconnectStoreBotAction(storeId, callScope)
           )
           if (!result.ok) {
-            toast.warning({ heading: result.message })
+            toast.error({
+              heading: "Could not reconnect Telegram bot",
+              description: result.message,
+            })
             return false
           }
           void refreshStore()

@@ -6,7 +6,7 @@ export type AuthMethod = z.infer<typeof authMethodSchema>
 
 export const sessionClaimsSchema = z.object({
   sub: z.uuid(),
-  email: z.email(),
+  email: z.email().nullable(),
   platformRole: z.enum(PLATFORM_ROLES),
   mfaEnabled: z.boolean(),
   amr: z.array(authMethodSchema),
@@ -19,10 +19,11 @@ export type SessionClaims = z.infer<typeof sessionClaimsSchema>
 
 export const authUserSchema = z.object({
   id: z.uuid(),
-  email: z.email(),
+  email: z.email().nullable(),
   displayName: z.string().min(1),
   platformRole: z.enum(PLATFORM_ROLES),
   mfaEnabled: z.boolean(),
+  onboardingComplete: z.boolean(),
 })
 
 export type AuthUser = z.infer<typeof authUserSchema>
@@ -39,8 +40,33 @@ export const loginResultSchema = z.discriminatedUnion("mfaRequired", [
   }),
 ])
 
+export const registerStartResultSchema = z.object({
+  verificationToken: z.string().min(16),
+  email: z.email(),
+  expiresInSeconds: z.number().int().positive(),
+  resendCooldownSeconds: z.number().int().nonnegative(),
+})
+
+export type RegisterStartResult = z.infer<typeof registerStartResultSchema>
+
+export const registerResendResultSchema = z.object({
+  expiresInSeconds: z.number().int().positive(),
+  resendCooldownSeconds: z.number().int().nonnegative(),
+})
+
+export type RegisterResendResult = z.infer<typeof registerResendResultSchema>
+
+export const registerVerifyResultSchema = z.object({
+  completionToken: z.string().min(16),
+  email: z.email(),
+  expiresInSeconds: z.number().int().positive(),
+})
+
+export type RegisterVerifyResult = z.infer<typeof registerVerifyResultSchema>
+
 export const authProvidersSchema = z.object({
   google: z.boolean(),
+  telegram: z.boolean().default(false),
 })
 
 export type AuthProviders = z.infer<typeof authProvidersSchema>
@@ -64,23 +90,29 @@ export const googleOAuthCallbackSchema = z.discriminatedUnion("mfaRequired", [
   }),
 ])
 
+export const telegramOAuthStartSchema = googleOAuthStartSchema
+export const telegramOAuthCallbackSchema = googleOAuthCallbackSchema
+
 export const meSchema = z.object({
   userId: z.uuid(),
-  email: z.email(),
+  email: z.email().nullable(),
+  displayName: z.string().min(1).optional(),
   platformRole: z.enum(PLATFORM_ROLES),
   mfaEnabled: z.boolean(),
   amr: z.array(authMethodSchema),
+  onboardingComplete: z.boolean(),
 })
 
 export type MeResponse = z.infer<typeof meSchema>
 
 export type SessionUser = {
   id: string
-  email: string
+  email: string | null
   displayName: string
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: AuthMethod[]
+  onboardingComplete: boolean
 }
 
 /** Optimistic read of an access token. Signature checks happen on the API. */

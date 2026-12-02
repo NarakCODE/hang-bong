@@ -5,9 +5,6 @@ import Link from "next/link"
 import {
   ArrowRightIcon,
   CheckIcon,
-  LockIcon,
-  PackageIcon,
-  ReceiptTextIcon,
   XIcon,
 } from "lucide-react"
 
@@ -32,10 +29,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import {
   DashboardInlineListSkeleton,
@@ -179,7 +173,7 @@ export default function DashboardOverviewPage() {
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
-          icon={<LockIcon aria-hidden="true" />}
+          icon="lock"
           title="Analytics are limited to owner and manager roles"
           description="Your current role has direct access to your daily workspace."
           action={
@@ -205,19 +199,25 @@ export default function DashboardOverviewPage() {
             {locale === "km" ? `សួស្តី, ${activeStore.name}` : activeStore.name}
           </h1>
           <div className="flex items-center gap-2">
-            <SegmentedToggleGroup
+            <Tabs.Root
               value={timeframe}
               onValueChange={(next) => setTimeframe(next as Timeframe)}
-              aria-label="Analytics timeframe"
             >
-              <SegmentedToggleGroupItem value="today">
-                Today
-              </SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem value="7d">7d</SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem value="30d">
-                30d
-              </SegmentedToggleGroupItem>
-            </SegmentedToggleGroup>
+              <Tabs.List
+                aria-label="Analytics timeframe"
+                className="border-b border-fill-quaternary"
+              >
+                <Tabs.Trigger value="today" className="h-9">
+                  Today
+                </Tabs.Trigger>
+                <Tabs.Trigger value="7d" className="h-9">
+                  7d
+                </Tabs.Trigger>
+                <Tabs.Trigger value="30d" className="h-9">
+                  30d
+                </Tabs.Trigger>
+              </Tabs.List>
+            </Tabs.Root>
             <Button
               mode="primary"
               size="small"
@@ -478,7 +478,7 @@ export default function DashboardOverviewPage() {
               ) : pendingOrders.length === 0 ? (
                 <EmptyState
                   size="inline"
-                  icon={<ReceiptTextIcon aria-hidden="true" />}
+                  icon="wallet-content"
                   title="No pending slips"
                   description="All uploaded KHQR transfer slips have been verified."
                 />
@@ -549,7 +549,7 @@ export default function DashboardOverviewPage() {
               ) : lowStockVariants.length === 0 ? (
                 <EmptyState
                   size="inline"
-                  icon={<PackageIcon aria-hidden="true" />}
+                  icon="box"
                   title="Inventory healthy"
                   description="Every active variant is above its low-stock threshold."
                 />

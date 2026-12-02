@@ -38,6 +38,7 @@ import { handleCartItemAdjust, handleProductAddToCart, showCart } from "./cart.j
 import {
   filterCatalogProducts,
   resolveCatalogPageSize,
+  resolveCatalogViewPageSize,
   showCatalog,
   showHome,
   showProduct,
@@ -499,16 +500,21 @@ async function onCallback(
       const nextScreen = await patchScreen(
         store.id,
         chat,
-        { imageIndex: Number.isInteger(parsed) && parsed >= 0 ? parsed : 0 },
+        {
+          page: Number.isInteger(parsed) && parsed >= 0 ? parsed : 0,
+          imageIndex: 0,
+        },
         screen
       )
       await showCatalog(ctx, botCtx, true, nextScreen)
     } else if (data === "q:imgpage") {
       const catalog = await publicCatalog(store.id)
       const filtered = filterCatalogProducts(catalog, screen)
-      const current = Math.min(screen.imageIndex, Math.max(0, filtered.length - 1)) + 1
+      const pageSize = resolveCatalogViewPageSize("image", store.botUiConfigJson)
+      const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+      const current = Math.min(screen.page, pageCount - 1) + 1
       await ctx.answerCallbackQuery({
-        text: `Product ${current} of ${filtered.length}`,
+        text: `Page ${current} of ${pageCount} (${filtered.length} products)`,
       })
       return
     } else if (data === "q:page") {

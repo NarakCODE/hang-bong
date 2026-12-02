@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Button, Caption, Cell, Section } from "@telegram-apps/telegram-ui"
+import { Badge, Button, Caption, Cell, Section } from "@telegram-apps/telegram-ui"
 
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import type { OrderRecord } from "@/lib/api/schemas"
@@ -10,7 +10,6 @@ import {
   formatOrderStatusLabel,
   getOrderStatusTone,
 } from "@/lib/storefront-helpers"
-import { cn } from "@/lib/utils"
 
 interface ActiveOrderSectionProps {
   activeOrder: OrderRecord
@@ -19,10 +18,10 @@ interface ActiveOrderSectionProps {
   onCancelOrder: () => void
 }
 
-const STATUS_TONE_CLASSES = {
-  green: "bg-green-muted-fill text-green-emphasis",
-  amber: "bg-amber-muted-fill text-amber-emphasis",
-  red: "bg-red-muted-fill text-red-emphasis",
+const BADGE_MODES = {
+  green: "primary",
+  amber: "secondary",
+  red: "critical",
 } as const
 
 export function ActiveOrderSection({
@@ -47,14 +46,13 @@ export function ActiveOrderSection({
         <span className="tabular-nums">Total {activeOrder.totalLabel}</span>
       }
       after={
-        <span
-          className={cn(
-            "shrink-0 rounded-full px-2.5 py-0.5 text-body-mini-medium",
-            STATUS_TONE_CLASSES[tone]
-          )}
+        <Badge
+          type="number"
+          mode={BADGE_MODES[tone]}
+          className="m-0 shrink-0"
         >
           {formatOrderStatusLabel(activeOrder.status)}
-        </span>
+        </Badge>
       }
     >
       <span className="font-mono tabular-nums">{activeOrder.orderNumber}</span>
@@ -67,7 +65,7 @@ export function ActiveOrderSection({
         key="khqr"
         className="flex flex-col items-center gap-2 px-4 py-3"
       >
-        <div className="hangbong-tma-khqr-surface flex justify-center rounded-xl bg-text-white p-3 text-text-black">
+        <div className="flex justify-center rounded-xl border border-border-gray bg-text-white p-3 text-text-black">
           <LightboxImage
             src={safeKhqrUrl}
             alt="KHQR payment code"
@@ -78,7 +76,7 @@ export function ActiveOrderSection({
             className="size-full object-contain"
           />
         </div>
-        <Caption level="1" className="hangbong-tma-hint text-center">
+        <Caption level="1" className="text-center text-text-secondary">
           Scan with Bakong or your banking app to pay
         </Caption>
       </div>

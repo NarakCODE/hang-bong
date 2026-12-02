@@ -74,6 +74,7 @@ export function ImpersonationBanner() {
         mode="secondary"
         secondarySurface="page"
         size="micro"
+        iconStart="x"
         loading={{ isLoading: exiting }}
         onClick={() => {
           if (exitingRef.current) return

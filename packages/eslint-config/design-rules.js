@@ -236,5 +236,86 @@ export const designRulesPlugin = {
         }
       },
     },
+    "loading-button-requires-icon": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Require async <Button loading={{ ... }}> controls to include iconStart or iconEnd so labels stay visible.",
+        },
+        schema: [],
+      },
+      create(context) {
+        let narakButtonName = null
+        return {
+          ImportDeclaration(node) {
+            if (
+              node.importKind === "type" ||
+              node.source?.value !== "@workspace/ui/components/ui/button"
+            ) {
+              return
+            }
+            for (const spec of node.specifiers ?? []) {
+              if (
+                spec.type === "ImportSpecifier" &&
+                spec.importKind !== "type" &&
+                spec.imported?.type === "Identifier" &&
+                spec.imported.name === "Button"
+              ) {
+                narakButtonName = spec.local?.name ?? "Button"
+              }
+            }
+          },
+          JSXOpeningElement(node) {
+            if (!narakButtonName || getJsxElementName(node.name) !== narakButtonName) return
+            let hasSpread = false
+            let loadingAttr = null
+            let hasIconSlot = false
+            let isIconSize = false
+
+            for (const attr of node.attributes ?? []) {
+              if (attr.type === "JSXSpreadAttribute") {
+                hasSpread = true
+                break
+              }
+              if (attr.type === "JSXAttribute" && attr.name?.type === "JSXIdentifier") {
+                if (attr.name.name === "loading") loadingAttr = attr
+                else if (
+                  attr.name.name === "iconStart" ||
+                  attr.name.name === "iconEnd"
+                ) {
+                  hasIconSlot = true
+                } else if (attr.name.name === "size") {
+                  const rawValue = attr.value
+                  const sizeVal =
+                    rawValue?.type === "Literal" && typeof rawValue.value === "string"
+                      ? rawValue.value
+                      : rawValue?.type === "JSXExpressionContainer"
+                        ? rawValue.expression?.type === "Literal" &&
+                          typeof rawValue.expression.value === "string"
+                          ? rawValue.expression.value
+                          : rawValue.expression?.type === "TemplateLiteral" &&
+                              rawValue.expression.expressions.length === 0
+                            ? (rawValue.expression.quasis[0]?.value?.cooked ?? null)
+                            : null
+                        : null
+                  if (typeof sizeVal === "string" && /^icon(?:-(?:xs|sm|lg))?$/.test(sizeVal)) {
+                    isIconSize = true
+                  }
+                }
+              }
+            }
+
+            if (!hasSpread && loadingAttr && !hasIconSlot && !isIconSize) {
+              context.report({
+                node: loadingAttr,
+                message:
+                  "Async <Button loading={{ ... }}> must pass iconStart or iconEnd so the spinner replaces the icon while keeping the label visible (DESIGN.md).",
+              })
+            }
+          },
+        }
+      },
+    },
   },
 }

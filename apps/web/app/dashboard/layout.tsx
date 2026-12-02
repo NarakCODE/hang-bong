@@ -1,4 +1,3 @@
-import { hasPlatformPermission } from "@hangbong/contracts"
 import { redirect } from "next/navigation"
 
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner"
@@ -13,6 +12,7 @@ import {
   SidebarProvider,
 } from "@workspace/ui/components/ui/sidebar"
 import { loadDashboardBootstrap } from "@/lib/auth/dal"
+import { isPlatformAdminSession } from "@/lib/models/access"
 
 export default async function DashboardLayout({
   children,
@@ -21,11 +21,13 @@ export default async function DashboardLayout({
 }>) {
   const { session, memberships, requestedStoreId: requested } =
     await loadDashboardBootstrap()
-  if (memberships.length === 0) {
+  if (!session.user.onboardingComplete || memberships.length === 0) {
     if (
-      session.user.mfaEnabled &&
-      session.user.amr.includes("otp") &&
-      hasPlatformPermission(session.user.platformRole, "stores:read")
+      isPlatformAdminSession(
+        session.user.platformRole,
+        session.user.mfaEnabled,
+        session.user.amr
+      )
     ) {
       redirect("/admin")
     }

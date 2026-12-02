@@ -1,10 +1,10 @@
 "use client"
 
 import {
+  Avatar,
   Banner,
   Button,
   Cell,
-  Chip,
   IconButton,
   Input,
   Section,
@@ -17,8 +17,8 @@ import {
   XIcon,
 } from "lucide-react"
 
-import { LightboxImage } from "@/components/ui/image-lightbox"
 import { triggerHaptic } from "@/components/storefront/telegram-webapp"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import type { CategoryRecord } from "@/lib/api/schemas"
 import type { PublicStorefrontData } from "@/lib/api/storefront"
 import { cn } from "@/lib/utils"
@@ -62,11 +62,10 @@ export function StorefrontHeader({
           before={
             <MegaphoneIcon
               aria-hidden="true"
-              className="size-4 shrink-0 hangbong-tma-accent-text"
+              className="size-5 shrink-0"
             />
           }
           header={ui.announcement}
-          className="hangbong-tma-banner-flush hangbong-tma-control-radius"
         />
       ) : null}
 
@@ -75,16 +74,7 @@ export function StorefrontHeader({
           Component="div"
           readOnly
           multiline
-          before={
-            <LightboxImage
-              src={logoUrl}
-              alt={storeTitle}
-              width={44}
-              height={44}
-              buttonClassName="size-11 shrink-0 overflow-hidden rounded-full hangbong-tma-media-frame"
-              className="size-full object-cover"
-            />
-          }
+          before={<Avatar size={48} src={logoUrl} alt={storeTitle} />}
           subtitle={
             ui.tagline ? (
               <span className={cn(KHMER_SCRIPT_RE.test(ui.tagline) && "leading-relaxed")}>
@@ -128,12 +118,7 @@ export function StorefrontHeader({
         onChange={(event) => onSearchChange(event.target.value)}
         placeholder="Search products"
         aria-label="Search products"
-        before={
-          <SearchIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 hangbong-tma-hint"
-          />
-        }
+        before={<SearchIcon aria-hidden="true" className="size-4 shrink-0" />}
         after={
           search ? (
             <IconButton
@@ -153,44 +138,25 @@ export function StorefrontHeader({
       />
 
       {categories.length > 0 ? (
-        <div
-          role="group"
-          aria-label="Categories"
-          className="hangbong-tma-scroll-rail flex gap-2 overflow-x-auto pb-0.5"
+        <Tabs.Root
+          value={activeCategory}
+          onValueChange={(next) => {
+            triggerHaptic("selection")
+            onCategoryChange(next)
+          }}
         >
-          <Chip
-            Component="button"
-            type="button"
-            mode="outline"
-            aria-pressed={activeCategory === "all"}
-            onClick={() => {
-              triggerHaptic("selection")
-              onCategoryChange("all")
-            }}
-            className={cn(
-              "shrink-0 hangbong-tma-chip hangbong-tma-control-radius",
-              activeCategory === "all" && "hangbong-tma-chip-active"
-            )}
+          <Tabs.List
+            aria-label="Categories"
+            className="hangbong-tma-scroll-rail w-full overflow-x-auto border-b border-fill-quaternary pb-px"
           >
-            All
-          </Chip>
-          {categories.map((category) => {
-            const selected = activeCategory === category.id
-            return (
-              <Chip
+            <Tabs.Trigger value="all" className="h-10 shrink-0">
+              All
+            </Tabs.Trigger>
+            {categories.map((category) => (
+              <Tabs.Trigger
                 key={category.id}
-                Component="button"
-                type="button"
-                mode="outline"
-                aria-pressed={selected}
-                onClick={() => {
-                  triggerHaptic("selection")
-                  onCategoryChange(category.id)
-                }}
-                className={cn(
-                  "shrink-0 hangbong-tma-chip hangbong-tma-control-radius",
-                  selected && "hangbong-tma-chip-active"
-                )}
+                value={category.id}
+                className="h-10 shrink-0"
               >
                 <span
                   className={cn(
@@ -199,10 +165,10 @@ export function StorefrontHeader({
                 >
                   {category.name}
                 </span>
-              </Chip>
-            )
-          })}
-        </div>
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        </Tabs.Root>
       ) : null}
     </header>
   )

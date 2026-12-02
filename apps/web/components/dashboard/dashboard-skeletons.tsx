@@ -149,7 +149,7 @@ export function DashboardQueryError({
     <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
       <EmptyState
         size="section"
-        icon={<AlertCircleIcon aria-hidden="true" />}
+        icon="triangle-warning"
         title={title}
         description={message}
         action={
@@ -157,6 +157,7 @@ export function DashboardQueryError({
             type="button"
             mode="secondary"
             size="small"
+            iconStart="refresh"
             loading={{ isLoading: retrying }}
             onClick={onRetry}
           >
@@ -190,6 +191,7 @@ export function DashboardInlineError({
         type="button"
         mode="secondary"
         size="micro"
+        iconStart="refresh"
         loading={{ isLoading: retrying }}
         onClick={onRetry}
       >

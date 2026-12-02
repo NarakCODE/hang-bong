@@ -17,16 +17,7 @@ import { buildProductDeepLink } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
-import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import {
@@ -815,6 +806,7 @@ function ProductDetailsDrawerInner({
                       type="submit"
                       mode="primary"
                       size="small"
+                      iconStart="check"
                       disabled={deleting}
                       loading={{ isLoading: saving }}
                     >
@@ -828,49 +820,19 @@ function ProductDetailsDrawerInner({
         </SheetContent>
       </Sheet>
 
-      <Dialog
+      <ConfirmDialog
         open={deleteConfirmOpen}
-        onOpenChange={(open) => {
-          if (!deletingRef.current) setDeleteConfirmOpen(open)
+        onOpenChange={(nextOpen) => {
+          if (!deletingRef.current) setDeleteConfirmOpen(nextOpen)
         }}
-      >
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Delete product</DialogTitle>
-            <DialogDescription>
-              Products with past orders will be archived and hidden from your
-              storefront.
-            </DialogDescription>
-            <DialogCloseButton />
-          </DialogHeader>
-          <DialogBody>
-            <p className="text-body-small-regular text-text-secondary">
-              Remove <span className="text-text-primary">{product.name}</span>{" "}
-              from your active catalog?
-            </p>
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              type="button"
-              mode="secondary"
-              size="small"
-              disabled={deleting}
-              onClick={() => setDeleteConfirmOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              mode="destructive"
-              size="small"
-              loading={{ isLoading: deleting }}
-              onClick={() => void handleConfirmDelete()}
-            >
-              Delete product
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title="Delete this product?"
+        description={`“${product.name}” will be removed from your active catalog. Products with past orders will be archived and hidden from your storefront.`}
+        confirmText="Delete product"
+        variant="destructive"
+        overlayZIndex="drawer"
+        isLoading={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+      />
     </>
   )
 }

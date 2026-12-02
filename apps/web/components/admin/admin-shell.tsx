@@ -7,6 +7,7 @@ import {
   ActivityIcon,
   ArrowUpRightIcon,
   FileCheck2Icon,
+  LogOutIcon,
   ScrollTextIcon,
   ShieldCheckIcon,
   StoreIcon,
@@ -122,6 +123,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Button
               mode="ghost"
               size="small"
+              iconStart={<LogOutIcon aria-hidden="true" />}
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}
             >

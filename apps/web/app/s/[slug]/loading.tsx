@@ -1,44 +1,69 @@
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
+"use client"
+
+import {
+  AppRoot,
+  Cell,
+  List,
+  Section,
+  Skeleton,
+  Tabbar,
+} from "@telegram-apps/telegram-ui"
+import { ReceiptTextIcon, ShoppingBagIcon, ShoppingCartIcon } from "lucide-react"
 
 export default function StorefrontLoading() {
   return (
-    <div className="min-h-dvh bg-bg-secondary text-text-primary">
-      <SkeletonGroup
-        label="Loading storefront"
-        className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-3 p-4 pb-28"
-      >
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3 rounded-xl border border-border-gray bg-bg-primary px-4 py-3">
-            <Skeleton width="44px" height="44px" className="shrink-0 rounded-full" />
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Skeleton width="152px" height="18px" />
-              <Skeleton width="204px" height="14px" />
-            </div>
-          </div>
-          <Skeleton width="100%" height="44px" className="rounded-xl" />
-          <div className="flex gap-2 pb-0.5">
-            <Skeleton width="56px" height="34px" className="rounded-xl" />
-            <Skeleton width="84px" height="34px" className="rounded-xl" />
-            <Skeleton width="92px" height="34px" className="rounded-xl" />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div
-              key={index}
-              className="flex flex-col gap-2.5 rounded-xl border border-border-gray bg-bg-primary p-3"
+    <AppRoot platform="ios" className="hangbong-tma">
+      <div className="hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col">
+        <List>
+          <Section>
+            <Cell
+              Component="div"
+              readOnly
+              before={
+                <Skeleton visible className="size-12 rounded-full" />
+              }
+              subtitle={
+                <Skeleton visible className="mt-1 h-3.5 w-44 rounded-md" />
+              }
             >
-              <Skeleton width="100%" height="144px" className="aspect-square rounded-lg" />
-              <Skeleton width="78%" height="16px" />
-              <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
-                <Skeleton width="52px" height="16px" />
-                <Skeleton width="64px" height="32px" className="rounded-lg" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </SkeletonGroup>
-    </div>
+              <Skeleton visible className="h-4 w-36 rounded-md" />
+            </Cell>
+          </Section>
+
+          <Skeleton visible className="h-11 w-full rounded-xl" />
+
+          <div className="grid grid-cols-2 gap-3">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Section key={index}>
+                <Skeleton visible className="aspect-square w-full" />
+                <Cell
+                  Component="div"
+                  readOnly
+                  subtitle={<Skeleton visible className="mt-1 h-3.5 w-16 rounded-md" />}
+                >
+                  <Skeleton visible className="h-4 w-24 rounded-md" />
+                </Cell>
+              </Section>
+            ))}
+          </div>
+        </List>
+
+        <Tabbar
+          role="navigation"
+          aria-label="Storefront navigation"
+          className="hangbong-tma-tabbar"
+        >
+          <Tabbar.Item text="Shop" selected disabled>
+            <ShoppingBagIcon aria-hidden="true" className="size-6" />
+          </Tabbar.Item>
+          <Tabbar.Item text="Cart" disabled>
+            <ShoppingCartIcon aria-hidden="true" className="size-6" />
+          </Tabbar.Item>
+          <Tabbar.Item text="Order" disabled>
+            <ReceiptTextIcon aria-hidden="true" className="size-6" />
+          </Tabbar.Item>
+        </Tabbar>
+      </div>
+    </AppRoot>
   )
 }

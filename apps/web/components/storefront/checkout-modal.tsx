@@ -20,15 +20,15 @@ import {
   AlertTriangleIcon,
   CheckIcon,
   ExternalLinkIcon,
-  MinusIcon,
-  PlusIcon,
   XIcon,
 } from "lucide-react"
 
+import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
   triggerHaptic,
   useTelegramBackButton,
 } from "@/components/storefront/telegram-webapp"
+import type { ProductRecord } from "@/lib/api/schemas"
 import type { PublicStorefrontData, WalletSummary } from "@/lib/api/storefront"
 import { formatMoney } from "@/lib/hangbong-types"
 import type { CartSummary, TelegramPlatform } from "@/lib/storefront-helpers"
@@ -37,6 +37,7 @@ interface CheckoutModalProps {
   open: boolean
   onOpenChange: (next: boolean) => void
   store: PublicStorefrontData["store"]
+  products: readonly ProductRecord[]
   platform: TelegramPlatform
   inTelegram: boolean
   initData: string
@@ -58,6 +59,7 @@ interface CheckoutModalProps {
   onNoteChange: (next: string) => void
   submitting: boolean
   onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
+  onSwitchVariant: (fromVariantId: string, toVariantId: string) => void
   onSubmit: (event: React.FormEvent) => void
 }
 
@@ -65,6 +67,7 @@ export function CheckoutModal({
   open,
   onOpenChange,
   store,
+  products,
   platform,
   inTelegram,
   initData,
@@ -86,6 +89,7 @@ export function CheckoutModal({
   onNoteChange,
   submitting,
   onUpdateCart,
+  onSwitchVariant,
   onSubmit,
 }: CheckoutModalProps) {
   const ui = store.uiConfig
@@ -146,7 +150,7 @@ export function CheckoutModal({
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
-            <Caption level="1" className="hangbong-tma-hint">
+            <Caption level="1" className="text-text-secondary">
               Wallet balance
             </Caption>
             <Skeleton visible={walletLoading}>
@@ -306,7 +310,7 @@ export function CheckoutModal({
                 Confirm order
               </Title>
             ) : null}
-            <Caption level="1" className="hangbong-tma-hint tabular-nums">
+            <Caption level="1" className="text-text-secondary tabular-nums">
               {cartSummary.count}{" "}
               {cartSummary.count === 1 ? "item" : "items"} ·{" "}
               {formatMoney(cartSummary.totalMinor, store.currency)}
@@ -324,7 +328,6 @@ export function CheckoutModal({
               }
               header="Open inside Telegram to place an order"
               description="Send /start to the store bot in Telegram, then open the Mini App from the chat menu."
-              className="hangbong-tma-banner-warning hangbong-tma-control-radius"
             >
               {startBotUrl ? (
                 <Button
@@ -345,60 +348,14 @@ export function CheckoutModal({
           ) : null}
 
           {cartSummary.items.length > 0 ? (
-            <Section header="Order items">
-              {cartSummary.items.map((item) => (
-                <Cell
-                  key={item.variantId}
-                  Component="div"
-                  readOnly
-                  multiline
-                  subtitle={
-                    <span className="tabular-nums">
-                      {item.variantTitle} ·{" "}
-                      {formatMoney(item.priceMinor, store.currency)}
-                    </span>
-                  }
-                  after={
-                    <div className="flex items-center gap-1.5">
-                      <IconButton
-                        type="button"
-                        mode="gray"
-                        size="s"
-                        disabled={submitting}
-                        aria-label={`Decrease ${item.productName}`}
-                        onClick={() => {
-                          triggerHaptic("light")
-                          onUpdateCart(item.variantId, -1, item.availableQty)
-                        }}
-                      >
-                        <MinusIcon aria-hidden="true" className="size-3.5" />
-                      </IconButton>
-                      <Text
-                        weight="2"
-                        className="min-w-5 text-center tabular-nums"
-                      >
-                        {item.qty}
-                      </Text>
-                      <IconButton
-                        type="button"
-                        mode="bezeled"
-                        size="s"
-                        disabled={submitting || item.qty >= item.availableQty}
-                        aria-label={`Increase ${item.productName}`}
-                        onClick={() => {
-                          triggerHaptic("light")
-                          onUpdateCart(item.variantId, 1, item.availableQty)
-                        }}
-                      >
-                        <PlusIcon aria-hidden="true" className="size-3.5" />
-                      </IconButton>
-                    </div>
-                  }
-                >
-                  {item.productName}
-                </Cell>
-              ))}
-            </Section>
+            <CartProductSections
+              items={cartSummary.items}
+              products={products}
+              currency={store.currency}
+              disabled={submitting}
+              onUpdateCart={onUpdateCart}
+              onSwitchVariant={onSwitchVariant}
+            />
           ) : null}
 
           {store.walletEnabled ? (

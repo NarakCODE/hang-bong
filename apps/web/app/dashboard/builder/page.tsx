@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, CopyIcon, LockIcon } from "lucide-react"
+import { CheckIcon, CopyIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
@@ -54,7 +54,7 @@ function TelegramChatShopBuilderInner() {
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
-          icon={<LockIcon aria-hidden="true" />}
+          icon="lock"
           title="Telegram chat shop settings are restricted"
           description="Only authorized store roles can configure Telegram chat messages, reply keyboard buttons, and commands."
           action={

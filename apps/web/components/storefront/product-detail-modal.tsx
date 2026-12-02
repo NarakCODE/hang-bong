@@ -1,7 +1,8 @@
 "use client"
 
-import Image from "next/image"
+import NextImage from "next/image"
 import {
+  Badge,
   Button,
   Caption,
   Cell,
@@ -33,7 +34,10 @@ interface ProductDetailModalProps {
   platform: TelegramPlatform
   inTelegram: boolean
   cart: Record<string, number>
+  cartCount: number
+  cartTotalMinor: number
   onClose: () => void
+  onCheckout: () => void
   onSelectVariant: (variantId: string) => void
   onSelectImage: (idx: number) => void
   onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
@@ -47,7 +51,10 @@ export function ProductDetailModal({
   platform,
   inTelegram,
   cart,
+  cartCount,
+  cartTotalMinor,
   onClose,
+  onCheckout,
   onSelectVariant,
   onSelectImage,
   onUpdateCart,
@@ -106,7 +113,7 @@ export function ProductDetailModal({
           <div className="flex flex-col gap-4 px-4 pb-5 pt-2">
             {activePhoto ? (
               <div className="flex flex-col items-center gap-2.5">
-                <div className="hangbong-tma-media-frame aspect-square w-full overflow-hidden rounded-xl">
+                <div className="aspect-square w-full overflow-hidden rounded-xl border border-border-gray bg-bg-tertiary">
                   <LightboxImage
                     src={activePhoto}
                     alt={product.name}
@@ -156,7 +163,7 @@ export function ProductDetailModal({
                               : "ring-border opacity-75 hover:opacity-100"
                           )}
                         >
-                          <Image
+                          <NextImage
                             src={url}
                             alt={`${product.name} ${idx + 1}`}
                             width={48}
@@ -179,7 +186,7 @@ export function ProductDetailModal({
                 </Title>
               ) : null}
               {product.nameKm && product.nameKm !== product.name ? (
-                <Text className="hangbong-tma-hint leading-relaxed">
+                <Text className="leading-relaxed text-text-secondary">
                   {product.nameKm}
                 </Text>
               ) : null}
@@ -193,34 +200,34 @@ export function ProductDetailModal({
                 >
                   {formatMoney(activeVariant.priceMinor, currency)}
                 </Title>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2.5 py-0.5 text-body-mini-medium tabular-nums",
-                    detailOut
-                      ? "bg-red-muted-fill text-red-emphasis"
-                      : "bg-green-muted-fill text-green-emphasis"
-                  )}
+                <Badge
+                  type="number"
+                  mode={detailOut ? "critical" : "secondary"}
+                  className="m-0 shrink-0 tabular-nums"
                 >
                   {detailOut
                     ? "Sold out"
                     : `${activeVariant.availableQty} available`}
-                </span>
+                </Badge>
               </div>
             </div>
 
             {product.description ? (
               <Caption
                 level="1"
-                className="hangbong-tma-hint max-w-prose whitespace-pre-line leading-relaxed"
+                className="max-w-prose whitespace-pre-line leading-relaxed text-text-secondary"
               >
                 {product.description}
               </Caption>
             ) : null}
 
-            {product.variants.length > 1 ? (
-              <Section header="Options">
+            {product.variants.length > 0 ? (
+              <Section
+                header={product.variants.length > 1 ? "Variants" : "Variant"}
+              >
                 {product.variants.map((variant) => {
                   const selected = variant.id === activeVariant.id
+                  const variantQty = cart[variant.id] ?? 0
                   const variantStock =
                     variant.availableQty > 0
                       ? `${formatMoney(variant.priceMinor, currency)} · ${variant.availableQty} available`
@@ -236,12 +243,16 @@ export function ProductDetailModal({
                       }}
                       subtitle={variantStock}
                       after={
-                        selected ? (
-                          <CheckIcon
-                            aria-hidden="true"
-                            className="size-4 hangbong-tma-accent-text"
-                          />
-                        ) : undefined
+                        <div className="flex items-center gap-2">
+                          {variantQty > 0 ? (
+                            <Badge type="number" mode="primary" className="m-0">
+                              {variantQty}
+                            </Badge>
+                          ) : null}
+                          {selected ? (
+                            <CheckIcon aria-hidden="true" className="size-4" />
+                          ) : null}
+                        </div>
                       }
                       className="w-full text-left"
                     >
@@ -255,15 +266,31 @@ export function ProductDetailModal({
 
           <div className="hangbong-tma-modal-footer sticky bottom-0 flex items-center gap-3 px-4 pt-3">
             {detailOut ? (
-              <Button
-                type="button"
-                mode="gray"
-                size="l"
-                stretched
-                onClick={onClose}
-              >
-                Close
-              </Button>
+              cartCount > 0 ? (
+                <Button
+                  type="button"
+                  mode="filled"
+                  size="l"
+                  stretched
+                  className="tabular-nums"
+                  onClick={() => {
+                    triggerHaptic("light")
+                    onCheckout()
+                  }}
+                >
+                  Checkout · {formatMoney(cartTotalMinor, currency)}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  mode="gray"
+                  size="l"
+                  stretched
+                  onClick={onClose}
+                >
+                  Close
+                </Button>
+              )
             ) : detailQty === 0 ? (
               <Button
                 type="button"
@@ -325,10 +352,12 @@ export function ProductDetailModal({
                   size="l"
                   stretched
                   className="tabular-nums"
-                  onClick={onClose}
+                  onClick={() => {
+                    triggerHaptic("light")
+                    onCheckout()
+                  }}
                 >
-                  Done ·{" "}
-                  {formatMoney(activeVariant.priceMinor * detailQty, currency)}
+                  Checkout · {formatMoney(cartTotalMinor, currency)}
                 </Button>
               </>
             )}
