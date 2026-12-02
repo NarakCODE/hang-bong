@@ -10,6 +10,7 @@ import {
 } from "@hangbong/contracts"
 import {
   checkTransactionByMd5,
+  createNotificationsForStore,
   customerChatId,
   listPendingTier2Payments,
   markPaymentRaw,
@@ -161,6 +162,41 @@ async function notifySettlement(
   await enqueueOutboundBulk(jobs)
   await redis.del(`catalog:public:${storeId}`).catch(() => {})
   if (order) {
+    try {
+      const inserted = await createNotificationsForStore({
+        storeId,
+        permission: "orders:view",
+        type: "order.paid",
+        severity: "success",
+        title: `Payment received · ${order.orderNumber}`,
+        body: `${formatMinor(order.totalMinor, order.currency)} confirmed via KHQR.`,
+        href: "/dashboard/orders",
+        entityType: "order",
+        entityId: order.id,
+        metadata: {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          totalMinor: order.totalMinor,
+          currency: order.currency,
+        },
+        dedupeKey: `order:paid:${order.id}`,
+      })
+      await Promise.all(
+        inserted.map((item) =>
+          redis
+            .publish(
+              `ws:user:${item.userId}`,
+              JSON.stringify({
+                type: "notification.created",
+                notification: item,
+              })
+            )
+            .catch(() => {})
+        )
+      )
+    } catch {
+      // Best-effort notification emission.
+    }
     await redis
       .publish(
         `orders:events:${storeId}`,

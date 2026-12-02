@@ -13,8 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import type {
@@ -173,23 +173,33 @@ function AdjustStockDialogBody({
           </div>
         </div>
 
-        <Tabs.Root
-          value={direction}
-          onValueChange={(next) => setDirection(next as "add" | "remove")}
-          className="w-full"
-        >
-          <Tabs.List
-            aria-label="Stock adjustment direction"
-            className="w-full border-b border-fill-quaternary"
-          >
-            <Tabs.Trigger value="add" className="h-9 flex-1">
-              Add stock
-            </Tabs.Trigger>
-            <Tabs.Trigger value="remove" className="h-9 flex-1">
-              Remove stock
-            </Tabs.Trigger>
-          </Tabs.List>
-        </Tabs.Root>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-body-small-medium text-text-primary">
+            Adjustment type
+          </span>
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              fullSizeAndButtonWithChevronToTheRight
+              aria-label="Stock adjustment direction"
+              className="w-full"
+            >
+              {direction === "add" ? "Add stock" : "Remove stock"}
+            </Dropdown.Trigger>
+            <Dropdown.Content fullWidth align="start">
+              <Dropdown.RadioGroup
+                value={direction}
+                onValueChange={(next) =>
+                  setDirection(next as "add" | "remove")
+                }
+              >
+                <Dropdown.RadioItem value="add">Add stock</Dropdown.RadioItem>
+                <Dropdown.RadioItem value="remove">
+                  Remove stock
+                </Dropdown.RadioItem>
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+        </div>
 
         <Input
           label="Quantity"

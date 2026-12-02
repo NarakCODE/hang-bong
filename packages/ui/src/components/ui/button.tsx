@@ -197,28 +197,31 @@ const DISABLED_TRANSPARENT_CLASSES = 'bg-transparent text-text-tertiary shadow-n
 
 const SIZE_CLASSES: Record<NormalizedSize, string> = {
   micro: 'h-6 rounded-sm px-1.5 text-body-micro-medium [&_svg]:size-3',
-  small: 'h-7 rounded-sm px-2 text-body-mini-medium [&_svg]:size-3.5',
-  regular: 'h-8 rounded-md px-2.5 text-body-small-medium [&_svg]:size-4',
+  small:
+    'h-7 rounded-sm px-2 text-body-mini-medium [&_svg]:size-3.5 max-md:h-9 max-md:rounded-md max-md:px-3 max-md:text-body-regular-medium max-md:[&_svg]:size-4',
+  regular:
+    'h-8 rounded-md px-2.5 text-body-small-medium [&_svg]:size-4 max-md:h-9 max-md:px-3 max-md:text-body-regular-medium',
   large: 'h-9 rounded-md px-3 text-body-regular-medium [&_svg]:size-4',
 };
 
 const ICON_ONLY_SIZE_CLASSES: Record<NormalizedSize, string> = {
   micro: 'size-6 rounded-sm px-0 [&_svg]:size-3',
-  small: 'size-7 rounded-sm px-0 [&_svg]:size-3.5',
-  regular: 'size-8 rounded-md px-0 [&_svg]:size-4',
+  small:
+    'size-7 rounded-sm px-0 [&_svg]:size-3.5 max-md:size-9 max-md:rounded-md max-md:[&_svg]:size-4',
+  regular: 'size-8 rounded-md px-0 [&_svg]:size-4 max-md:size-9',
   large: 'size-9 rounded-md px-0 [&_svg]:size-4',
 };
 
 const CONTENT_GAP_CLASSES: Record<NormalizedSize, string> = {
   micro: 'gap-1',
-  small: 'gap-1.5',
-  regular: 'gap-1.5',
+  small: 'gap-1.5 max-md:gap-2',
+  regular: 'gap-1.5 max-md:gap-2',
   large: 'gap-2',
 };
 
 const SPINNER_SIZE_CLASSES: Record<NormalizedSize, string> = {
   micro: 'size-3',
-  small: 'size-3.5',
+  small: 'size-3.5 max-md:size-4',
   regular: 'size-4',
   large: 'size-4',
 };
@@ -336,7 +339,7 @@ export interface ButtonProps extends ComponentProps<'button'> {
   variant?: LegacyButtonVariant;
   /** Gives a secondary button the page background when placed on a tinted surface. */
   secondarySurface?: ButtonSecondarySurface;
-  /** Size of the button on desktop. */
+  /** Size of the button on desktop (`small` and `regular` scale to `large` below `md`; `micro` stays compact). */
   size?: ButtonSize;
   /** Icon name, descriptor `{ name, variant }`, or custom artwork shown at the start. */
   iconStart?: ButtonIconValue;

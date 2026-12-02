@@ -8,6 +8,7 @@ import { PlusIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
@@ -340,30 +341,37 @@ export default function ProductsPage() {
   )
 
   const pageSizeSelector = (
-    <Tabs.Root
-      value={String(pageSize)}
-      onValueChange={(next) => {
-        const parsed = PAGE_SIZE_OPTIONS.find(
-          (option) => String(option) === next
-        )
-        if (parsed) setPageSize(parsed)
-      }}
-    >
-      <Tabs.List
+    <Dropdown.Root>
+      <Dropdown.Trigger
+        buttonWithChevron
+        size="small"
         aria-label="Products per page"
-        className="border-b border-fill-quaternary"
+        className="min-w-24 justify-between tabular-nums"
       >
-        {PAGE_SIZE_OPTIONS.map((option) => (
-          <Tabs.Trigger
-            key={option}
-            value={String(option)}
-            className="h-9 tabular-nums"
-          >
-            {option}
-          </Tabs.Trigger>
-        ))}
-      </Tabs.List>
-    </Tabs.Root>
+        {pageSize} / page
+      </Dropdown.Trigger>
+      <Dropdown.Content align="start" size={148}>
+        <Dropdown.RadioGroup
+          value={String(pageSize)}
+          onValueChange={(next) => {
+            const parsed = PAGE_SIZE_OPTIONS.find(
+              (option) => String(option) === next
+            )
+            if (parsed) setPageSize(parsed)
+          }}
+        >
+          {PAGE_SIZE_OPTIONS.map((option) => (
+            <Dropdown.RadioItem
+              key={option}
+              value={String(option)}
+              className="tabular-nums"
+            >
+              {option} per page
+            </Dropdown.RadioItem>
+          ))}
+        </Dropdown.RadioGroup>
+      </Dropdown.Content>
+    </Dropdown.Root>
   )
 
   return (
@@ -414,7 +422,10 @@ export default function ProductsPage() {
               {activeStore.plan} plan catalog quota
             </span>
             <span className="text-text-primary tabular-nums">
-              {storeProductCount ?? "–"} / {activeStore.maxProducts} products
+              <span className="inline-block min-w-[2ch] text-right tabular-nums">
+                {storeProductCount ?? "–"}
+              </span>{" "}
+              / {activeStore.maxProducts} products
             </span>
           </div>
           <LinearProgress
@@ -451,14 +462,26 @@ export default function ProductsPage() {
               aria-label="Filter products by status"
               className="flex-wrap border-b border-fill-quaternary"
             >
-              <Tabs.Trigger value="all" className="h-10">
-                {counts ? `All (${counts.all})` : "All"}
+              <Tabs.Trigger value="all" className="h-9 tabular-nums">
+                All (
+                <span className="inline-block min-w-[2ch] text-center tabular-nums">
+                  {counts ? counts.all : "–"}
+                </span>
+                )
               </Tabs.Trigger>
-              <Tabs.Trigger value="published" className="h-10">
-                {counts ? `Published (${counts.published})` : "Published"}
+              <Tabs.Trigger value="published" className="h-9 tabular-nums">
+                Published (
+                <span className="inline-block min-w-[2ch] text-center tabular-nums">
+                  {counts ? counts.published : "–"}
+                </span>
+                )
               </Tabs.Trigger>
-              <Tabs.Trigger value="draft" className="h-10">
-                {counts ? `Draft (${counts.draft})` : "Draft"}
+              <Tabs.Trigger value="draft" className="h-9 tabular-nums">
+                Draft (
+                <span className="inline-block min-w-[2ch] text-center tabular-nums">
+                  {counts ? counts.draft : "–"}
+                </span>
+                )
               </Tabs.Trigger>
             </Tabs.List>
           </Tabs.Root>
@@ -515,6 +538,7 @@ export default function ProductsPage() {
               <>
                 {/* Compact mobile inventory list (< sm) */}
                 <div
+                  key={`${paginationKey}:${currentPage}`}
                   aria-busy={switchingPage}
                   className={cn(
                     "divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary transition-opacity duration-150 ease-out motion-reduce:transition-none sm:hidden",
@@ -534,7 +558,7 @@ export default function ProductsPage() {
                         key={variant.id}
                         className="flex flex-col gap-2.5 p-3.5"
                       >
-                          <div className="flex items-baseline justify-between gap-2">
+                          <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-2.5">
                               {toSafeMediaUrl(product.imageUrl) ? (
                                 <LightboxImage
@@ -618,30 +642,61 @@ export default function ProductsPage() {
 
                 {/* Desktop table (>= sm) */}
                 <div
+                  key={`${paginationKey}:${currentPage}`}
                   aria-busy={switchingPage}
                   className={cn(
                     "hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary transition-opacity duration-150 ease-out motion-reduce:transition-none sm:block",
                     switchingPage && "opacity-60"
                   )}
                 >
-                  <table className="w-full border-collapse text-left">
+                  <table className="w-full table-fixed border-collapse text-left">
                     <thead>
                       <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                        <th className="px-4 py-2.5 font-medium">
+                        <th
+                          className={cn(
+                            "px-4 py-2.5 font-medium",
+                            canAdjustStock || canEditCatalog
+                              ? "w-[32%]"
+                              : "w-[36%]"
+                          )}
+                        >
                           Product & variant
                         </th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
-                        <th className="hidden px-4 py-2.5 font-medium md:table-cell">
+                        <th className="w-[12%] px-4 py-2.5 font-medium">
+                          Status
+                        </th>
+                        <th
+                          className={cn(
+                            "hidden px-4 py-2.5 font-medium md:table-cell",
+                            canAdjustStock || canEditCatalog
+                              ? "w-[14%]"
+                              : "w-[16%]"
+                          )}
+                        >
                           SKU
                         </th>
-                        <th className="px-4 py-2.5 text-right font-medium">
+                        <th
+                          className={cn(
+                            "px-4 py-2.5 text-right font-medium",
+                            canAdjustStock || canEditCatalog
+                              ? "w-[11%]"
+                              : "w-[13%]"
+                          )}
+                        >
                           Price
                         </th>
-                        <th className="px-4 py-2.5 font-medium">
+                        <th
+                          className={cn(
+                            "px-4 py-2.5 font-medium",
+                            canAdjustStock || canEditCatalog
+                              ? "w-[21%]"
+                              : "w-[23%]"
+                          )}
+                        >
                           Available stock
                         </th>
                         {canAdjustStock || canEditCatalog ? (
-                          <th className="px-4 py-2.5 text-right font-medium">
+                          <th className="w-[10%] px-4 py-2.5 text-right font-medium">
                             Actions
                           </th>
                         ) : null}

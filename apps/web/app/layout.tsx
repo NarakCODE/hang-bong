@@ -29,25 +29,27 @@ const geistRounded = localFont({
   src: "./fonts/GeistRounded.woff2",
   weight: "100 900",
   style: "normal",
-  display: "swap",
+  display: "optional",
   variable: "--font-geist-rounded",
 })
 
 const geistMono = Geist_Mono({
   subsets: ["latin"],
+  display: "optional",
   variable: "--font-geist-mono",
 })
 
 const kantumruyPro = Kantumruy_Pro({
   subsets: ["khmer", "latin"],
   weight: ["400", "500"],
+  display: "optional",
   variable: "--font-khmer",
 })
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["500"],
-  display: "swap",
+  display: "optional",
   variable: "--font-wordmark",
 })
 

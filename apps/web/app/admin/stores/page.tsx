@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
@@ -341,34 +342,40 @@ function StoreLifecycleDrawer({
                       <span className="text-body-small-medium text-text-primary">
                         Plan tier
                       </span>
-                      <Tabs.Root
-                        value={plan}
-                        onValueChange={(next) => {
-                          const selectedPlan = next as AdminPlanTier
-                          setPlan(selectedPlan)
-                          const preset = PLAN_OPTIONS.find(
-                            (p) => p.id === selectedPlan
-                          )
-                          if (preset) {
-                            setMaxProducts(String(preset.defaultMax))
-                          }
-                        }}
-                      >
-                        <Tabs.List
+                      <Dropdown.Root>
+                        <Dropdown.Trigger
+                          fullSizeAndButtonWithChevronToTheRight
                           aria-label="Store plan tier"
-                          className="flex-wrap border-b border-fill-quaternary"
+                          className="w-full"
                         >
-                          {PLAN_OPTIONS.map((item) => (
-                            <Tabs.Trigger
-                              key={item.id}
-                              value={item.id}
-                              className="h-9"
-                            >
-                              {item.label}
-                            </Tabs.Trigger>
-                          ))}
-                        </Tabs.List>
-                      </Tabs.Root>
+                          {PLAN_OPTIONS.find((p) => p.id === plan)?.label ??
+                            plan}
+                        </Dropdown.Trigger>
+                        <Dropdown.Content fullWidth align="start">
+                          <Dropdown.RadioGroup
+                            value={plan}
+                            onValueChange={(next) => {
+                              const selectedPlan = next as AdminPlanTier
+                              setPlan(selectedPlan)
+                              const preset = PLAN_OPTIONS.find(
+                                (p) => p.id === selectedPlan
+                              )
+                              if (preset) {
+                                setMaxProducts(String(preset.defaultMax))
+                              }
+                            }}
+                          >
+                            {PLAN_OPTIONS.map((item) => (
+                              <Dropdown.RadioItem
+                                key={item.id}
+                                value={item.id}
+                              >
+                                {item.label}
+                              </Dropdown.RadioItem>
+                            ))}
+                          </Dropdown.RadioGroup>
+                        </Dropdown.Content>
+                      </Dropdown.Root>
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
@@ -385,22 +392,32 @@ function StoreLifecycleDrawer({
                         <span className="text-body-small-medium text-text-primary">
                           KHQR tier
                         </span>
-                        <Tabs.Root
-                          value={khqrTier}
-                          onValueChange={(next) => setKhqrTier(next as KhqrTier)}
-                        >
-                          <Tabs.List
+                        <Dropdown.Root>
+                          <Dropdown.Trigger
+                            fullSizeAndButtonWithChevronToTheRight
                             aria-label="KHQR tier"
-                            className="flex-wrap border-b border-fill-quaternary"
+                            className="w-full"
                           >
-                            <Tabs.Trigger value="tier1" className="h-9">
-                              Tier 1 (Slip)
-                            </Tabs.Trigger>
-                            <Tabs.Trigger value="tier2" className="h-9">
-                              Tier 2 (Auto)
-                            </Tabs.Trigger>
-                          </Tabs.List>
-                        </Tabs.Root>
+                            {khqrTier === "tier2"
+                              ? "Tier 2 (Auto)"
+                              : "Tier 1 (Slip)"}
+                          </Dropdown.Trigger>
+                          <Dropdown.Content fullWidth align="start">
+                            <Dropdown.RadioGroup
+                              value={khqrTier}
+                              onValueChange={(next) =>
+                                setKhqrTier(next as KhqrTier)
+                              }
+                            >
+                              <Dropdown.RadioItem value="tier1">
+                                Tier 1 (Slip)
+                              </Dropdown.RadioItem>
+                              <Dropdown.RadioItem value="tier2">
+                                Tier 2 (Auto)
+                              </Dropdown.RadioItem>
+                            </Dropdown.RadioGroup>
+                          </Dropdown.Content>
+                        </Dropdown.Root>
                       </div>
                     </div>
 
@@ -732,24 +749,31 @@ function AdminStoresContent() {
       ) : (
         <div className="flex flex-col gap-4">
           <div className="overflow-x-auto rounded-xl border border-border-gray bg-bg-primary">
-            <table className="w-full border-collapse text-left">
+            <table className="w-full table-fixed border-collapse text-left">
               <thead>
                 <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                  <th className="px-4 py-3 font-medium">Store</th>
-                  <th className="hidden px-4 py-3 font-medium md:table-cell">
+                  <th className="w-[26%] px-4 py-3 font-medium">Store</th>
+                  <th className="hidden w-[22%] px-4 py-3 font-medium md:table-cell">
                     Owner
                   </th>
-                  <th className="hidden px-4 py-3 font-medium sm:table-cell">
+                  <th className="hidden w-[18%] px-4 py-3 font-medium sm:table-cell">
                     Bot & webhook
                   </th>
-                  <th className="hidden px-4 py-3 font-medium lg:table-cell">
+                  <th className="hidden w-[14%] px-4 py-3 font-medium lg:table-cell">
                     Plan & quota
                   </th>
-                  <th className="px-4 py-3 text-right font-medium">24h GMV</th>
-                  <th className="px-4 py-3 text-right font-medium">Status</th>
+                  <th className="w-[10%] px-4 py-3 text-right font-medium">
+                    24h GMV
+                  </th>
+                  <th className="w-[10%] px-4 py-3 text-right font-medium">
+                    Status
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-gray">
+              <tbody
+                key={`${statusFilter}:${query.trim()}`}
+                className="divide-y divide-border-gray"
+              >
                 {filteredStores.map((store) => {
                   const statusBadge = STATUS_BADGE[store.status]
                   const rowBusy =
@@ -783,17 +807,17 @@ function AdminStoresContent() {
                         </div>
                       </td>
                       <td className="hidden px-4 py-3 md:table-cell">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-body-small-regular text-text-primary">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="truncate text-body-small-regular text-text-primary">
                             {store.ownerName}
                           </span>
-                          <span className="text-body-mini-regular text-text-tertiary">
+                          <span className="truncate text-body-mini-regular text-text-tertiary">
                             {store.ownerEmail}
                           </span>
                         </div>
                       </td>
                       <td className="hidden px-4 py-3 sm:table-cell">
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <span
                             aria-hidden="true"
                             className={cn(
@@ -801,7 +825,7 @@ function AdminStoresContent() {
                               store.webhookHealthy ? "bg-green-base" : "bg-red-base"
                             )}
                           />
-                          <span className="font-mono text-body-mini-regular text-text-primary">
+                          <span className="truncate font-mono text-body-mini-regular text-text-primary">
                             {store.botUsername}
                           </span>
                         </div>

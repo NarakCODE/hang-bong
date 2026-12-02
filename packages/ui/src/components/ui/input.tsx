@@ -150,8 +150,10 @@ function renderInputIcon(value: InputIconValue | undefined): ReactNode {
 const INPUT_SIZE_CLASSES: Record<InputSize, string> = {
   mini: "min-h-6 px-1.5 py-0.5 text-body-mini-regular",
   micro: "min-h-6 px-1.5 py-0.5 text-body-mini-regular",
-  small: "min-h-7 px-1.5 py-0.5 text-body-small-regular",
-  regular: "min-h-9.5 px-1.5 py-1 text-body-small-regular",
+  small:
+    "min-h-7 px-1.5 py-0.5 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:py-1 max-md:text-body-regular",
+  regular:
+    "min-h-9.5 px-1.5 py-1 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:text-body-regular",
   large: "min-h-10 px-2 py-1 text-body-regular",
 }
 
@@ -187,6 +189,8 @@ export interface InputProps extends Omit<
   fieldOverlay?: ReactNode
   /** Helper text displayed below the input. */
   hint?: ReactNode
+  /** Keeps the 18px feedback row reserved when neither hint nor error is shown. */
+  reserveFeedbackSpace?: boolean
   /** Browser autocomplete mode. */
   autoComplete?: "off" | "on" | (string & {})
   /** Additional CSS classes applied to the outer container (or standalone input). */
@@ -224,6 +228,7 @@ function Input({
   preInputNode,
   fieldOverlay,
   hint,
+  reserveFeedbackSpace = false,
   value,
   defaultValue,
   onChange,
@@ -273,7 +278,7 @@ function Input({
             ? "text-body-mini-regular"
             : resolvedSize === "large"
               ? "text-body-regular"
-              : "text-body-small-regular",
+              : "text-body-small-regular max-md:text-body-regular",
           disabled && "cursor-not-allowed text-text-quaternary",
           readOnly && !disabled && "cursor-default"
         )
@@ -357,17 +362,19 @@ function Input({
   const feedbackRow = hasErrorText ? (
     <span
       id={errorId}
-      className="text-body-small-medium text-text-red select-none"
+      className="min-h-[18px] text-body-small-medium leading-[18px] text-text-red select-none"
     >
       {errorMessage}
     </span>
   ) : hasHintText ? (
     <div
       id={hintId}
-      className="text-body-mini-regular text-text-tertiary select-none"
+      className="min-h-[18px] text-body-mini-regular leading-[18px] text-text-tertiary select-none"
     >
       {hint}
     </div>
+  ) : reserveFeedbackSpace ? (
+    <div aria-hidden="true" className="min-h-[18px]" />
   ) : null
 
   if (standalone) {

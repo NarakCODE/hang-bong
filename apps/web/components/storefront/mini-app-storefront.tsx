@@ -341,6 +341,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
 
               <main>
                 <ProductCatalog
+                  key={`${activeCategory}:${ui.productLayout}`}
                   products={visibleProducts}
                   currency={store.currency}
                   productLayout={ui.productLayout}
@@ -522,7 +523,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                 <Badge
                   type="number"
                   mode="primary"
-                  className="absolute -right-5 -top-1.5 m-0"
+                  className="absolute left-4 -top-1.5 m-0 min-w-6 justify-center tabular-nums"
                 >
                   {cartSummary.count}
                 </Badge>

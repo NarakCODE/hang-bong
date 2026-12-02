@@ -65,49 +65,61 @@ function ProductActionControls({
 
   if (outOfStock) {
     return (
-      <Badge type="number" mode="critical" className="m-0 shrink-0">
-        Sold out
-      </Badge>
+      <div className="flex w-22 shrink-0 justify-end">
+        <Badge
+          type="number"
+          mode="critical"
+          className="m-0 w-full justify-center"
+        >
+          Sold out
+        </Badge>
+      </div>
     )
   }
 
   if (hasMultipleVariants) {
     return (
-      <Button
-        type="button"
-        mode="bezeled"
-        size="s"
-        onClick={() => {
-          triggerHaptic("selection")
-          onSelectProduct(product.id, defaultVariant.id)
-        }}
-        className="shrink-0"
-      >
-        {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
-      </Button>
+      <div className="w-26 shrink-0">
+        <Button
+          type="button"
+          mode="bezeled"
+          size="s"
+          stretched
+          onClick={() => {
+            triggerHaptic("selection")
+            onSelectProduct(product.id, defaultVariant.id)
+          }}
+          className="h-8 justify-center tabular-nums"
+        >
+          {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
+        </Button>
+      </div>
     )
   }
 
   if (defaultQty === 0) {
     return (
-      <Button
-        type="button"
-        mode="bezeled"
-        size="s"
-        before={<PlusIcon aria-hidden="true" className="size-3.5" />}
-        onClick={() => {
-          triggerHaptic("light")
-          onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
-        }}
-        className="shrink-0"
-      >
-        Add
-      </Button>
+      <div className="w-22 shrink-0">
+        <Button
+          type="button"
+          mode="bezeled"
+          size="s"
+          stretched
+          before={<PlusIcon aria-hidden="true" className="size-3.5" />}
+          onClick={() => {
+            triggerHaptic("light")
+            onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
+          }}
+          className="h-8 justify-center"
+        >
+          Add
+        </Button>
+      </div>
     )
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex h-8 w-22 shrink-0 items-center justify-between gap-1">
       <IconButton
         type="button"
         mode="gray"
@@ -117,10 +129,11 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, -1, defaultVariant.availableQty)
         }}
+        className="size-7"
       >
         <MinusIcon aria-hidden="true" className="size-3.5" />
       </IconButton>
-      <Text weight="2" className="min-w-5 text-center tabular-nums">
+      <Text weight="2" className="min-w-6 text-center tabular-nums">
         {defaultQty}
       </Text>
       <IconButton
@@ -133,6 +146,7 @@ function ProductActionControls({
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
         }}
+        className="size-7"
       >
         <PlusIcon aria-hidden="true" className="size-3.5" />
       </IconButton>
@@ -353,12 +367,14 @@ export function ProductCatalog({
                 readOnly
                 className="shadow-none"
                 after={
-                  <ProductActionControls
-                    product={product}
-                    cart={cart}
-                    onSelectProduct={onSelectProduct}
-                    onUpdateCart={onUpdateCart}
-                  />
+                  <div className="flex h-8 items-center">
+                    <ProductActionControls
+                      product={product}
+                      cart={cart}
+                      onSelectProduct={onSelectProduct}
+                      onUpdateCart={onUpdateCart}
+                    />
+                  </div>
                 }
               >
                 <Subheadline level="1" weight="2" className="tabular-nums">
@@ -367,12 +383,14 @@ export function ProductCatalog({
               </Card.Cell>
             ) : (
               <div className="flex items-center justify-end px-3 pb-3">
-                <ProductActionControls
-                  product={product}
-                  cart={cart}
-                  onSelectProduct={onSelectProduct}
-                  onUpdateCart={onUpdateCart}
-                />
+                <div className="flex h-8 items-center">
+                  <ProductActionControls
+                    product={product}
+                    cart={cart}
+                    onSelectProduct={onSelectProduct}
+                    onUpdateCart={onUpdateCart}
+                  />
+                </div>
               </div>
             )}
           </Card>

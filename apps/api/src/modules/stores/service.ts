@@ -42,6 +42,7 @@ import { redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
+import { emitStoreNotifications } from "../notifications/service.js"
 
 const db = getDb()
 type LoadedStore = { store: Store; entitlement: StoreEntitlement }
@@ -696,6 +697,24 @@ export async function acceptInvitation(token: string, userId: string) {
       .where(eq(storeInvitations.id, invitation.id))
   })
   await invalidateStoreAccess(invitation.storeId)
+  await emitStoreNotifications({
+    storeId: invitation.storeId,
+    permission: "team:view",
+    excludeUserId: userId,
+    type: "team.invite_accepted",
+    severity: "info",
+    title: "Team invitation accepted",
+    body: `${user.displayName || user.email} joined as ${invitation.role}.`,
+    href: "/dashboard/team",
+    entityType: "store_invitation",
+    entityId: invitation.id,
+    metadata: {
+      invitationId: invitation.id,
+      userId,
+      role: invitation.role,
+    },
+    dedupeKey: `invite:accepted:${invitation.id}`,
+  })
   return { storeId: invitation.storeId, role: invitation.role }
 }
 

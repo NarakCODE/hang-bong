@@ -285,6 +285,13 @@ const STYLE_RULES = [
     message:
       "Use Tailwind/NarakUI scale tokens instead of arbitrary px/rem values or inline color-mix().",
   },
+  {
+    id: "design/no-layout-property-transitions",
+    regex:
+      /\btransition-\[[^\]]*(?<![a-z-])(?:width|height|left|right|top|bottom|margin|padding)\b/g,
+    message:
+      "Avoid animating layout geometry properties (width, height, top/left/right/bottom, margin, padding); use transition-none or transform/opacity.",
+  },
 ]
 
 const SHADOW_RE = /\bshadow-(?!none\b)[a-z0-9-[\]]+\b/g
@@ -459,6 +466,21 @@ function lintSource(filePath, rawSource, { strict = false } = {}) {
         "<Card>",
         "NarakUI <Card> defaults to shadow-medium. Add shadow-none border border-border-gray on non-floating cards."
       )
+    }
+  }
+
+  // 6. Data tables must use table-fixed with explicit column widths
+  for (const tagName of ["table", "Table"]) {
+    for (const tag of findJsxOpeningTags(clean, tagName)) {
+      if (/\{\.\.\./.test(tag.attrs)) continue
+      if (!/\btable-fixed\b/.test(tag.attrs)) {
+        report(
+          "design/table-requires-fixed-layout",
+          tag.start,
+          `<${tagName}>`,
+          "Data tables must use table-fixed with explicit column widths to prevent layout shift."
+        )
+      }
     }
   }
 

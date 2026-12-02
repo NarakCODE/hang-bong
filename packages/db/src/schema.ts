@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm"
 import {
   bigint,
+  bigserial,
   boolean,
   check,
   index,
@@ -119,6 +120,13 @@ export const kycSubmissionStatusEnum = pgEnum("kyc_submission_status", [
 export const oauthProviderEnum = pgEnum("oauth_provider", [
   "google",
   "telegram",
+])
+
+export const notificationSeverityEnum = pgEnum("notification_severity", [
+  "info",
+  "success",
+  "warning",
+  "critical",
 ])
 
 const createdAt = () =>
@@ -804,6 +812,48 @@ export const kycSubmissions = pgTable(
   ]
 )
 
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id").references(() => stores.id, {
+      onDelete: "cascade",
+    }),
+    type: text("type").notNull(),
+    severity: notificationSeverityEnum("severity").notNull().default("info"),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    href: text("href"),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    dedupeKey: text("dedupe_key"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("notifications_seq_uidx").on(table.seq),
+    index("notifications_user_seq_idx").on(table.userId, table.seq.desc()),
+    index("notifications_user_unread_idx")
+      .on(table.userId, table.seq.desc())
+      .where(sql`${table.readAt} IS NULL`),
+    index("notifications_user_store_seq_idx")
+      .on(table.userId, table.storeId, table.seq.desc())
+      .where(sql`${table.storeId} IS NOT NULL`),
+    uniqueIndex("notifications_user_dedupe_uidx")
+      .on(table.userId, table.dedupeKey)
+      .where(sql`${table.dedupeKey} IS NOT NULL`),
+    index("notifications_retention_idx").on(table.readAt, table.createdAt),
+  ]
+)
+
 export type User = typeof users.$inferSelect
 export type OAuthAccount = typeof oauthAccounts.$inferSelect
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect
@@ -825,3 +875,4 @@ export type PlatformAuditLog = typeof platformAuditLogs.$inferSelect
 export type AdminImpersonationSession =
   typeof adminImpersonationSessions.$inferSelect
 export type KycSubmission = typeof kycSubmissions.$inferSelect
+export type Notification = typeof notifications.$inferSelect

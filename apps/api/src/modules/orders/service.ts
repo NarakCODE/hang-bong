@@ -44,6 +44,7 @@ import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
 import { publishStoreOrderEvent } from "../../lib/order-events.js"
 import { enqueueTelegram, enqueueTelegramBulk } from "../../queues.js"
 import { invalidatePublicCatalog } from "../catalog/service.js"
+import { emitStoreNotifications } from "../notifications/service.js"
 import { alertRecipients } from "../stores/service.js"
 
 const db = getDb()
@@ -255,6 +256,25 @@ export async function createCheckout(input: CheckoutInput) {
       } else {
         await notifyNewOrder(withImage, input.customer)
       }
+      await emitStoreNotifications({
+        storeId: input.store.id,
+        permission: "orders:view",
+        type: "order.created",
+        severity: "info",
+        title: `New order ${withImage.orderNumber}`,
+        body: `${formatMinor(withImage.totalMinor, withImage.currency)} · ${formatCustomerLabel(input.customer)}`,
+        href: "/dashboard/orders",
+        entityType: "order",
+        entityId: withImage.id,
+        metadata: {
+          orderId: withImage.id,
+          orderNumber: withImage.orderNumber,
+          totalMinor: withImage.totalMinor,
+          currency: withImage.currency,
+          status: withImage.status,
+        },
+        dedupeKey: `order:created:${withImage.id}`,
+      })
       publishStoreOrderEvent(input.store.id, {
         type: "created",
         orderId: withImage.id,
@@ -334,7 +354,8 @@ export async function decidePayment(
   storeId: string,
   orderId: string,
   decision: "approve" | "reject",
-  reason?: string
+  reason?: string,
+  actorUserId?: string
 ) {
   const order = await requireOrder(storeId, orderId)
   if (decision === "reject") {
@@ -356,7 +377,28 @@ export async function decidePayment(
   const paid = await db.transaction((tx) =>
     commitOrderPayment(tx, order.id, { externalRef: "staff" })
   )
-  if (!paid.alreadyPaid) await notifyPaid(paid.order)
+  if (!paid.alreadyPaid) {
+    await notifyPaid(paid.order)
+    await emitStoreNotifications({
+      storeId,
+      permission: "orders:view",
+      excludeUserId: actorUserId,
+      type: "order.paid",
+      severity: "success",
+      title: `Payment approved · ${paid.order.orderNumber}`,
+      body: `${formatMinor(paid.order.totalMinor, paid.order.currency)} marked as paid.`,
+      href: "/dashboard/orders",
+      entityType: "order",
+      entityId: paid.order.id,
+      metadata: {
+        orderId: paid.order.id,
+        orderNumber: paid.order.orderNumber,
+        totalMinor: paid.order.totalMinor,
+        currency: paid.order.currency,
+      },
+      dedupeKey: `order:paid:${paid.order.id}`,
+    })
+  }
   publishStoreOrderEvent(storeId, {
     type: "updated",
     orderId: paid.order.id,
@@ -408,6 +450,24 @@ export async function checkTier2Payment(
         })
         if (settled.applied && settled.order) {
           await notifyPaid(settled.order)
+          await emitStoreNotifications({
+            storeId,
+            permission: "orders:view",
+            type: "order.paid",
+            severity: "success",
+            title: `Payment received · ${settled.order.orderNumber}`,
+            body: `${formatMinor(settled.order.totalMinor, settled.order.currency)} confirmed via KHQR.`,
+            href: "/dashboard/orders",
+            entityType: "order",
+            entityId: settled.order.id,
+            metadata: {
+              orderId: settled.order.id,
+              orderNumber: settled.order.orderNumber,
+              totalMinor: settled.order.totalMinor,
+              currency: settled.order.currency,
+            },
+            dedupeKey: `order:paid:${settled.order.id}`,
+          })
           await invalidatePublicCatalog(storeId)
           await enqueueOrderChannelSync(storeId, order.id)
           publishStoreOrderEvent(storeId, {
@@ -466,6 +526,24 @@ export async function attachSlip(input: {
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
   await notifySlip(updated, input.telegramFileId, stored)
+  await emitStoreNotifications({
+    storeId: input.storeId,
+    permission: "orders:verify_payment",
+    type: "order.awaiting_verification",
+    severity: "warning",
+    title: `Slip uploaded · ${updated.orderNumber}`,
+    body: `${formatMinor(updated.totalMinor, updated.currency)} awaiting payment verification.`,
+    href: "/dashboard/orders",
+    entityType: "order",
+    entityId: updated.id,
+    metadata: {
+      orderId: updated.id,
+      orderNumber: updated.orderNumber,
+      totalMinor: updated.totalMinor,
+      currency: updated.currency,
+    },
+    dedupeKey: `order:slip:${updated.id}:${Date.now()}`,
+  })
   publishStoreOrderEvent(input.storeId, {
     type: "updated",
     orderId: updated.id,
@@ -670,13 +748,20 @@ async function attachKhqrCard(order: Order): Promise<Order> {
   }
 }
 
+function formatCustomerLabel(customer: Customer): string {
+  return (
+    [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() ||
+    (customer.telegramUsername
+      ? `@${customer.telegramUsername.replace(/^@/, "")}`
+      : null) ||
+    `ID ${customer.telegramUserId}`
+  )
+}
+
 async function notifyNewOrder(order: Order, customer: Customer): Promise<void> {
   const staff = await alertRecipients(order.storeId, "payment:verify")
   if (staff.length === 0) return
-  const customerLabel =
-    [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() ||
-    (customer.telegramUsername ? `@${customer.telegramUsername.replace(/^@/, "")}` : null) ||
-    `ID ${customer.telegramUserId}`
+  const customerLabel = formatCustomerLabel(customer)
   const jobs: TelegramOutboundJob[] = []
   for (const member of staff) {
     if (member.telegramChatId === null) continue

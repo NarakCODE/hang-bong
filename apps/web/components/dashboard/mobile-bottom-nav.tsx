@@ -89,7 +89,7 @@ export function MobileBottomNav() {
               {item.label}
             </span>
             {item.badge > 0 ? (
-              <span className="absolute top-1 right-2 inline-flex min-w-4 items-center justify-center rounded-full border border-amber-border bg-amber-muted-fill px-1 text-body-micro-medium text-amber-emphasis tabular-nums">
+              <span className="absolute top-1 left-[calc(50%+6px)] inline-flex min-w-4 items-center justify-center rounded-full border border-amber-border bg-amber-muted-fill px-1 text-body-micro-medium text-amber-emphasis tabular-nums">
                 {item.badge}
               </span>
             ) : null}

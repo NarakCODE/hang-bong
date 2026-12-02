@@ -218,7 +218,10 @@ export default function AdminKycPage() {
                 className="bg-transparent shadow-none"
               >
                 <List.Body className="p-0">
-                  <List.Items className="divide-y divide-border-gray">
+                  <List.Items
+                    key={filter}
+                    className="divide-y divide-border-gray"
+                  >
                     {filtered.map((item) => {
                       const isSelected = activeSubmission?.id === item.id
                       const badge = KYC_BADGE[item.status]

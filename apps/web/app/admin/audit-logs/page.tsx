@@ -153,7 +153,10 @@ export default function AdminAuditLogsPage() {
         />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+          <div
+            key={`${actionFilter}:${query.trim()}`}
+            className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary"
+          >
             {filtered.map((entry) => {
               const isExpanded = expandedId === entry.id
               const badge = ACTION_BADGE_MAP[entry.action]
