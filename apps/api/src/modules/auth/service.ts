@@ -20,6 +20,7 @@ import type { AuthContext } from "../../types.js"
 import { defaultEmailTransport, type EmailTransport } from "../../lib/email.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { escapeHtml } from "../../lib/html.js"
+import { publishSessionRevoked } from "../../lib/ws-hub.js"
 import {
   SIGNUP_COMPLETE_TTL_SECONDS,
   SIGNUP_OTP_EMAIL_SUBJECT,
@@ -1120,7 +1121,7 @@ export async function resetPassword(input: {
   const rawToken = input.token.trim()
   const tokenHash = sha256Hex(rawToken)
 
-  const resetUserId = await db.transaction(async (tx) => {
+  const resetResult = await db.transaction(async (tx) => {
     const [claimed] = await tx
       .update(passwordResetTokens)
       .set({ usedAt: sql`NOW()` })
@@ -1152,7 +1153,7 @@ export async function resetPassword(input: {
       .where(
         and(eq(users.id, claimed.userId), isNotNull(users.passwordHash))
       )
-      .returning({ id: users.id })
+      .returning({ id: users.id, sessionVersion: users.sessionVersion })
 
     if (!updatedUser) {
       throw new AppError(
@@ -1161,10 +1162,11 @@ export async function resetPassword(input: {
         INVALID_RESET_LINK_MESSAGE
       )
     }
-    return updatedUser.id
+    return updatedUser
   })
 
-  invalidateUserAuthCache(resetUserId)
+  invalidateUserAuthCache(resetResult.id)
+  publishSessionRevoked(resetResult.id, resetResult.sessionVersion)
 
   return { ok: true as const }
 }

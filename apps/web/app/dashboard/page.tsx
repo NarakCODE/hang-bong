@@ -27,10 +27,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
+import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import {
   DashboardInlineListSkeleton,
   DashboardQueryError,
@@ -70,6 +70,26 @@ export default function DashboardOverviewPage() {
   })
   const refreshAnalytics = analyticsQuery.refresh
 
+  const [heldAnalytics, setHeldAnalytics] = React.useState<{
+    storeId: string
+    data: NonNullable<typeof analyticsQuery.data>
+  } | null>(null)
+  if (
+    analyticsQuery.data &&
+    (heldAnalytics === null ||
+      heldAnalytics.storeId !== activeStore.id ||
+      heldAnalytics.data !== analyticsQuery.data)
+  ) {
+    setHeldAnalytics({ storeId: activeStore.id, data: analyticsQuery.data })
+  }
+  const visibleAnalytics =
+    analyticsQuery.data ??
+    (heldAnalytics?.storeId === activeStore.id ? heldAnalytics.data : undefined)
+  const analyticsInitialLoading =
+    analyticsQuery.loading && visibleAnalytics === undefined
+  const analyticsSwitching =
+    analyticsQuery.loading && visibleAnalytics !== undefined
+
   React.useEffect(() => {
     if (ordersRevision === 0) return
     void refreshAnalytics()
@@ -80,9 +100,9 @@ export default function DashboardOverviewPage() {
     [orders]
   )
 
-  const displayRevenueMinor = analyticsQuery.data?.paidRevenueMinor ?? 0
-  const displayPaidCount = analyticsQuery.data?.paidOrderCount ?? 0
-  const conversionRate = `${(analyticsQuery.data?.conversionRate ?? 0).toFixed(1)}%`
+  const displayRevenueMinor = visibleAnalytics?.paidRevenueMinor ?? 0
+  const displayPaidCount = visibleAnalytics?.paidOrderCount ?? 0
+  const conversionRate = `${(visibleAnalytics?.conversionRate ?? 0).toFixed(1)}%`
 
   const lowStockVariants = React.useMemo(() => {
     const items: {
@@ -179,25 +199,33 @@ export default function DashboardOverviewPage() {
             {locale === "km" ? `សួស្តី, ${activeStore.name}` : activeStore.name}
           </h1>
           <div className="flex items-center gap-2">
-            <Tabs.Root
-              value={timeframe}
-              onValueChange={(next) => setTimeframe(next as Timeframe)}
-            >
-              <Tabs.List
+            <Dropdown.Root>
+              <Dropdown.Trigger
+                buttonWithChevron
+                size="small"
+                iconStart="calendar"
                 aria-label="Analytics timeframe"
-                className="border-b border-fill-quaternary"
+                className="min-w-32 justify-between"
               >
-                <Tabs.Trigger value="today" className="h-9">
-                  Today
-                </Tabs.Trigger>
-                <Tabs.Trigger value="7d" className="h-9">
-                  7d
-                </Tabs.Trigger>
-                <Tabs.Trigger value="30d" className="h-9">
-                  30d
-                </Tabs.Trigger>
-              </Tabs.List>
-            </Tabs.Root>
+                {timeframe === "today"
+                  ? "Today"
+                  : timeframe === "7d"
+                    ? "Last 7 days"
+                    : "Last 30 days"}
+              </Dropdown.Trigger>
+              <Dropdown.Content align="end" size={160}>
+                <Dropdown.RadioGroup
+                  value={timeframe}
+                  onValueChange={(next) => setTimeframe(next as Timeframe)}
+                >
+                  <Dropdown.RadioItem value="today">Today</Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="7d">Last 7 days</Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="30d">
+                    Last 30 days
+                  </Dropdown.RadioItem>
+                </Dropdown.RadioGroup>
+              </Dropdown.Content>
+            </Dropdown.Root>
             <Button
               mode="primary"
               size="small"
@@ -298,16 +326,21 @@ export default function DashboardOverviewPage() {
             padding="md"
             className="border border-border-gray bg-bg-primary shadow-none"
           >
-            <CardContent className="flex flex-col gap-1.5 p-0">
+            <CardContent
+              className={cn(
+                "flex flex-col gap-1.5 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                analyticsSwitching && "opacity-60"
+              )}
+            >
               <span className="text-body-mini-medium text-text-secondary">
                 {timeframe === "today" ? "Today's revenue" : "Period revenue"}
               </span>
-              {analyticsQuery.loading ? (
+              {analyticsInitialLoading ? (
                 <>
                   <SkeletonText variant="text-title-small-medium" width="55%" />
                   <SkeletonText variant="text-body-mini-regular" width="65%" />
                 </>
-              ) : analyticsQuery.error ? (
+              ) : analyticsQuery.error && visibleAnalytics === undefined ? (
                 <>
                   <span className="text-title-small-medium text-text-tertiary tabular-nums">
                     —
@@ -337,13 +370,18 @@ export default function DashboardOverviewPage() {
             padding="md"
             className="border border-border-gray bg-bg-primary shadow-none"
           >
-            <CardContent className="flex flex-col gap-1.5 p-0">
+            <CardContent
+              className={cn(
+                "flex flex-col gap-1.5 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                analyticsSwitching && "opacity-60"
+              )}
+            >
               <span className="text-body-mini-medium text-text-secondary">
                 Paid orders
               </span>
-              {analyticsQuery.loading ? (
+              {analyticsInitialLoading ? (
                 <SkeletonText variant="text-title-small-medium" width="35%" />
-              ) : analyticsQuery.error ? (
+              ) : analyticsQuery.error && visibleAnalytics === undefined ? (
                 <span className="text-title-small-medium text-text-tertiary tabular-nums">
                   —
                 </span>
@@ -367,7 +405,7 @@ export default function DashboardOverviewPage() {
                 Awaiting verification
               </span>
               {ordersStatus.loading ? (
-                <Skeleton width="88px" height="28px" />
+                <SkeletonText variant="text-title-small-medium" width="88px" />
               ) : (
                 <div className="flex items-baseline gap-2">
                   <span className="text-title-small-medium text-text-primary tabular-nums">
@@ -390,13 +428,18 @@ export default function DashboardOverviewPage() {
             padding="md"
             className="border border-border-gray bg-bg-primary shadow-none"
           >
-            <CardContent className="flex flex-col gap-1.5 p-0">
+            <CardContent
+              className={cn(
+                "flex flex-col gap-1.5 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                analyticsSwitching && "opacity-60"
+              )}
+            >
               <span className="text-body-mini-medium text-text-secondary">
                 Checkout conversion
               </span>
-              {analyticsQuery.loading ? (
+              {analyticsInitialLoading ? (
                 <SkeletonText variant="text-title-small-medium" width="42%" />
-              ) : analyticsQuery.error ? (
+              ) : analyticsQuery.error && visibleAnalytics === undefined ? (
                 <span className="text-title-small-medium text-text-tertiary tabular-nums">
                   —
                 </span>
@@ -427,7 +470,7 @@ export default function DashboardOverviewPage() {
                 </Button>
               </CardAction>
             </CardHeader>
-            <CardContent className="pt-3">
+            <CardContent className="min-h-40 pt-3">
               {ordersStatus.loading ? (
                 <DashboardInlineListSkeleton
                   label="Loading pending orders"
@@ -469,7 +512,7 @@ export default function DashboardOverviewPage() {
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
+                        <span className="min-w-20 text-right text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
                           {formatMoney(order.totalMinor, currency)}
                         </span>
                         <ArrowRightIcon
@@ -498,7 +541,7 @@ export default function DashboardOverviewPage() {
                 </Button>
               </CardAction>
             </CardHeader>
-            <CardContent className="pt-3">
+            <CardContent className="min-h-40 pt-3">
               {productsStatus.loading ? (
                 <DashboardInlineListSkeleton
                   label="Loading low-stock alerts"

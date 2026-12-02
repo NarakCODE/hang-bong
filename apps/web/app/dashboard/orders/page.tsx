@@ -204,8 +204,8 @@ export default function OrdersPage() {
   return (
     <>
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-0.5">
             <h1
               className={cn(
                 "text-title-mini-medium text-text-primary",
@@ -225,11 +225,12 @@ export default function OrdersPage() {
           <Button
             type="button"
             mode="secondary"
-            size="regular"
+            size="small"
             iconStart="refresh"
             loading={{ isLoading: ordersStatus.refreshing }}
             disabled={ordersStatus.loading || ordersStatus.refreshing}
             onClick={() => void ordersStatus.retry()}
+            className="self-start sm:self-auto"
           >
             Refresh
           </Button>
@@ -260,7 +261,7 @@ export default function OrdersPage() {
                   className="h-10 gap-1.5"
                 >
                   <span>{tab.label}</span>
-                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                  <span className="min-w-4 text-center text-body-mini-regular text-text-tertiary tabular-nums">
                     {tab.count}
                   </span>
                 </Tabs.Trigger>
@@ -311,7 +312,10 @@ export default function OrdersPage() {
         ) : (
           <>
             {/* Compact mobile order list (< sm) */}
-            <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+            <div
+              key={`${filter}:${search.trim()}`}
+              className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden"
+            >
               {filteredOrders.map((order) => {
                 const statusMeta = STATUS_BADGE_MAP[order.status]
                 const itemCount = order.items.reduce(
@@ -360,17 +364,22 @@ export default function OrdersPage() {
             </div>
 
             {/* Desktop table (>= sm) */}
-            <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
-              <table className="w-full border-collapse text-left">
+            <div
+              key={`${filter}:${search.trim()}`}
+              className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block"
+            >
+              <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                    <th className="px-4 py-2.5 font-medium">Order</th>
-                    <th className="px-4 py-2.5 font-medium">Customer</th>
-                    <th className="hidden px-4 py-2.5 font-medium md:table-cell">
+                    <th className="w-[18%] px-4 py-2.5 font-medium">Order</th>
+                    <th className="w-[26%] px-4 py-2.5 font-medium">
+                      Customer
+                    </th>
+                    <th className="hidden w-[28%] px-4 py-2.5 font-medium md:table-cell">
                       Items
                     </th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="w-[15%] px-4 py-2.5 font-medium">Status</th>
+                    <th className="w-[13%] px-4 py-2.5 text-right font-medium">
                       Total
                     </th>
                   </tr>
@@ -399,17 +408,17 @@ export default function OrdersPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="text-body-small-medium text-text-primary">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="truncate text-body-small-medium text-text-primary">
                               {order.customerName}
                             </span>
-                            <span className="text-body-mini-regular text-text-tertiary">
+                            <span className="truncate text-body-mini-regular text-text-tertiary">
                               {order.telegramHandle} · {order.phone}
                             </span>
                           </div>
                         </td>
                         <td className="hidden px-4 py-3 md:table-cell">
-                          <span className="text-body-small-regular text-text-secondary">
+                          <span className="block truncate text-body-small-regular text-text-secondary">
                             {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
                             {order.items[0]?.name}
                           </span>

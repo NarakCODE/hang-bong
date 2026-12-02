@@ -237,25 +237,6 @@ export function SignupForm({
         </p>
       ) : null}
 
-      {activeNotice && activeStep !== "details" ? (
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
-        >
-          <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{activeNotice}</span>
-        </div>
-      ) : null}
-
-      {activeError ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-        >
-          {activeError}
-        </p>
-      ) : null}
-
       {activeStep === "verify" ? (
         <>
           <form
@@ -288,6 +269,7 @@ export function SignupForm({
                 inputClassName="tabular-nums tracking-widest"
                 autoFocus
                 required
+                reserveFeedbackSpace
                 error={Boolean(state.fieldErrors?.code)}
                 errorMessage={state.fieldErrors?.code}
               />
@@ -365,41 +347,46 @@ export function SignupForm({
                 onEndIconClick={() => setShowPassword((prev) => !prev)}
                 autoFocus
                 required
+                reserveFeedbackSpace
                 error={Boolean(state.fieldErrors?.password)}
                 errorMessage={state.fieldErrors?.password}
               />
 
-              {password.length > 0 ? (
-                <div className="flex items-center gap-3 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-fill-quinary">
-                    <div
-                      style={{
-                        transform: `scaleX(${passwordStrength.scale})`,
-                      }}
-                      className={cn(
-                        "h-full w-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
-                        passwordStrength.level === "strong"
-                          ? "bg-green-base"
-                          : passwordStrength.level === "fair"
-                            ? "bg-amber-base"
-                            : "bg-red-base"
-                      )}
-                    />
-                  </div>
-                  <span
+              <div
+                aria-hidden={password.length === 0 || undefined}
+                className={cn(
+                  "flex items-center gap-3 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                  password.length === 0 && "opacity-0"
+                )}
+              >
+                <div className="h-1 flex-1 overflow-hidden rounded-full bg-fill-quinary">
+                  <div
+                    style={{
+                      transform: `scaleX(${passwordStrength.scale})`,
+                    }}
                     className={cn(
-                      "text-body-mini-medium",
+                      "h-full w-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
                       passwordStrength.level === "strong"
-                        ? "text-green-emphasis"
+                        ? "bg-green-base"
                         : passwordStrength.level === "fair"
-                          ? "text-amber-emphasis"
-                          : "text-text-tertiary"
+                          ? "bg-amber-base"
+                          : "bg-red-base"
                     )}
-                  >
-                    {passwordStrength.label}
-                  </span>
+                  />
                 </div>
-              ) : null}
+                <span
+                  className={cn(
+                    "min-w-14 text-right text-body-mini-medium",
+                    passwordStrength.level === "strong"
+                      ? "text-green-emphasis"
+                      : passwordStrength.level === "fair"
+                        ? "text-amber-emphasis"
+                        : "text-text-tertiary"
+                  )}
+                >
+                  {password.length > 0 ? passwordStrength.label : ""}
+                </span>
+              </div>
             </div>
 
             <Input
@@ -417,6 +404,7 @@ export function SignupForm({
               }
               onEndIconClick={() => setShowConfirmPassword((prev) => !prev)}
               required
+              reserveFeedbackSpace
               error={Boolean(state.fieldErrors?.confirmPassword)}
               errorMessage={state.fieldErrors?.confirmPassword}
             />
@@ -470,6 +458,7 @@ export function SignupForm({
             onChange={(event) => setDisplayName(event.target.value)}
             autoFocus
             required
+            reserveFeedbackSpace
             error={Boolean(state.fieldErrors?.displayName)}
             errorMessage={state.fieldErrors?.displayName}
           />
@@ -484,8 +473,15 @@ export function SignupForm({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             required
-            error={Boolean(state.fieldErrors?.email)}
-            errorMessage={state.fieldErrors?.email}
+            reserveFeedbackSpace
+            error={Boolean(
+              state.fieldErrors?.email ||
+                (!state.fieldErrors?.displayName && activeError)
+            )}
+            errorMessage={
+              state.fieldErrors?.email ??
+              (!state.fieldErrors?.displayName ? activeError : undefined)
+            }
           />
 
           <Button
@@ -535,6 +531,26 @@ export function SignupForm({
           Sign in
         </Link>
       </p>
+
+      {activeNotice && activeStep !== "details" ? (
+        <div
+          role="status"
+          className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
+        >
+          <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{activeNotice}</span>
+        </div>
+      ) : null}
+
+      {activeError &&
+      (activeStep !== "details" || Boolean(state.fieldErrors?.displayName)) ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
+        >
+          {activeError}
+        </p>
+      ) : null}
     </AuthShell>
   )
 }

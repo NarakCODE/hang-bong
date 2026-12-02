@@ -6,6 +6,7 @@ import {
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
+  createNotificationsForStore,
   customerChatId,
   expireDueReservations,
   orderProductIdsForChannelSync,
@@ -61,7 +62,8 @@ export function startReservationWorker(): Worker {
           pruned.stockReservations +
           pruned.passwordResetTokens +
           pruned.adminImpersonationSessions +
-          pruned.storeInvitations
+          pruned.storeInvitations +
+          pruned.notifications
         if (total > 0) {
           console.log(
             JSON.stringify({
@@ -112,6 +114,44 @@ export function startReservationWorker(): Worker {
         }
       }
       await enqueueOutboundBulk(jobs)
+      await Promise.all(
+        expired.map(async (order) => {
+          try {
+            const inserted = await createNotificationsForStore({
+              storeId: order.storeId,
+              permission: "orders:view",
+              type: "order.expired",
+              severity: "warning",
+              title: `Order expired · ${order.orderNumber}`,
+              body: "Reserved items were released after payment timeout.",
+              href: "/dashboard/orders",
+              entityType: "order",
+              entityId: order.id,
+              metadata: {
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                status: order.status,
+              },
+              dedupeKey: `order:expired:${order.id}`,
+            })
+            await Promise.all(
+              inserted.map((item) =>
+                redis
+                  .publish(
+                    `ws:user:${item.userId}`,
+                    JSON.stringify({
+                      type: "notification.created",
+                      notification: item,
+                    })
+                  )
+                  .catch(() => {})
+              )
+            )
+          } catch {
+            // Best-effort notification emission.
+          }
+        })
+      )
       await Promise.all(
         expired.flatMap((order) => [
           redis.del(`catalog:public:${order.storeId}`).catch(() => {}),

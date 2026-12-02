@@ -114,6 +114,7 @@ export function LoginForm({
               maxLength={6}
               autoFocus
               required
+              reserveFeedbackSpace
               error={Boolean(state.error)}
               errorMessage={state.error}
             />
@@ -152,6 +153,7 @@ export function LoginForm({
               endIconLabel={showPassword ? "Hide password" : "Show password"}
               onEndIconClick={() => setShowPassword((prev) => !prev)}
               required
+              reserveFeedbackSpace
               error={Boolean(state.error)}
               errorMessage={state.error}
             />

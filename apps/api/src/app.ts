@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import cookie from "@fastify/cookie"
 import cors from "@fastify/cors"
 import rateLimit from "@fastify/rate-limit"
+import websocket from "@fastify/websocket"
 import Fastify from "fastify"
 import {
   serializerCompiler,
@@ -17,11 +18,13 @@ import { env } from "./env.js"
 import type { EmailTransport } from "./lib/email.js"
 import { r2ConfigStatus, readMedia } from "./lib/media.js"
 import { redis } from "./lib/redis.js"
+import { wsHub } from "./lib/ws-hub.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
 import { registerAuthRoutes } from "./modules/auth/routes.js"
 import { registerCatalogRoutes } from "./modules/catalog/routes.js"
+import { registerNotificationRoutes } from "./modules/notifications/routes.js"
 import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerStorefrontRoutes } from "./modules/storefront/routes.js"
 import { registerStoreRoutes } from "./modules/stores/routes.js"
@@ -67,6 +70,12 @@ export async function buildApp(options?: {
     max: 300,
     timeWindow: "1 minute",
     redis,
+  })
+  await app.register(websocket, {
+    options: { maxPayload: 64 * 1024 },
+  })
+  app.addHook("onClose", async () => {
+    await wsHub.close()
   })
   registerErrorHandler(app)
   registerIdempotencyPersistence(app)
@@ -158,6 +167,7 @@ export async function buildApp(options?: {
   await registerOrderRoutes(app)
   await registerStorefrontRoutes(app)
   await registerAdminRoutes(app)
+  await registerNotificationRoutes(app)
   await registerWebhookRoutes(app)
   return app
 }

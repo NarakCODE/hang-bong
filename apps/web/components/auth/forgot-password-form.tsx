@@ -107,16 +107,6 @@ function ForgotPasswordFlow({
         account exists.
       </p>
 
-      {state.error && !state.fieldErrors?.email ? (
-        <div
-          role="alert"
-          className="mt-4 flex items-start gap-2.5 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-        >
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{state.error}</span>
-        </div>
-      ) : null}
-
       <form
         className="mt-6 flex flex-col gap-4"
         action={formAction}
@@ -138,6 +128,7 @@ function ForgotPasswordFlow({
           }}
           autoFocus
           required
+          reserveFeedbackSpace
           error={Boolean(resolvedEmailError)}
           errorMessage={resolvedEmailError}
         />
@@ -152,6 +143,19 @@ function ForgotPasswordFlow({
         >
           {pending ? "Sending link" : "Send reset link"}
         </Button>
+
+        {state.error && !state.fieldErrors?.email ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
+          >
+            <AlertCircle
+              className="mt-0.5 size-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{state.error}</span>
+          </div>
+        ) : null}
       </form>
 
       <p className="mt-6 text-body-small-regular text-text-secondary">

@@ -163,29 +163,6 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         Enter a new password for your HangBong account.
       </p>
 
-      {showBannerError ? (
-        <div
-          role="alert"
-          className="mt-4 flex flex-col gap-2 rounded-md border border-red-border bg-red-muted-fill px-3 py-2.5 text-body-small-regular text-red-emphasis"
-        >
-          <div className="flex items-start gap-2">
-            <AlertCircle
-              className="mt-0.5 size-4 shrink-0"
-              aria-hidden="true"
-            />
-            <span>{state.error}</span>
-          </div>
-          {state.tokenInvalid ? (
-            <Link
-              href="/forgot-password"
-              className="w-fit text-body-mini-medium text-red-emphasis underline underline-offset-4 transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-            >
-              Request a new reset link
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
-
       <form
         className="mt-6 flex flex-col gap-4"
         action={formAction}
@@ -215,6 +192,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           onEndIconClick={() => setShowPassword((prev) => !prev)}
           autoFocus
           required
+          reserveFeedbackSpace
           error={Boolean(resolvedPasswordError)}
           errorMessage={resolvedPasswordError}
         />
@@ -243,6 +221,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           }
           onEndIconClick={() => setShowConfirmPassword((prev) => !prev)}
           required
+          reserveFeedbackSpace
           error={Boolean(resolvedConfirmError)}
           errorMessage={resolvedConfirmError}
         />
@@ -257,6 +236,29 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         >
           {pending ? "Updating password" : "Update password"}
         </Button>
+
+        {showBannerError ? (
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-md border border-red-border bg-red-muted-fill px-3 py-2.5 text-body-small-regular text-red-emphasis"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{state.error}</span>
+            </div>
+            {state.tokenInvalid ? (
+              <Link
+                href="/forgot-password"
+                className="w-fit text-body-mini-medium text-red-emphasis underline underline-offset-4 transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              >
+                Request a new reset link
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
       </form>
 
       <p className="mt-6 text-body-small-regular text-text-secondary">

@@ -11,10 +11,10 @@ import {
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
 import {
@@ -34,6 +34,8 @@ import {
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
+
+const BOTFATHER_DEEPLINK = "https://t.me/BotFather"
 
 const PAYMENT_MODES: PaymentMode[] = [
   "static_qr",
@@ -396,22 +398,31 @@ function SettingsPageInner() {
                 <span className="text-body-small-medium text-text-primary">
                   Primary currency
                 </span>
-                <Tabs.Root
-                  value={storeCurrency}
-                  onValueChange={(next) => setStoreCurrency(next as Currency)}
-                >
-                  <Tabs.List
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    buttonWithChevron
+                    size="small"
                     aria-label="Primary currency"
-                    className="w-fit border-b border-fill-quaternary"
+                    className="min-w-28 justify-between"
                   >
-                    <Tabs.Trigger value="USD" className="h-9">
-                      USD ($)
-                    </Tabs.Trigger>
-                    <Tabs.Trigger value="KHR" className="h-9">
-                      KHR (៛)
-                    </Tabs.Trigger>
-                  </Tabs.List>
-                </Tabs.Root>
+                    {storeCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content align="end" size={160}>
+                    <Dropdown.RadioGroup
+                      value={storeCurrency}
+                      onValueChange={(next) =>
+                        setStoreCurrency(next as Currency)
+                      }
+                    >
+                      <Dropdown.RadioItem value="USD">
+                        USD ($)
+                      </Dropdown.RadioItem>
+                      <Dropdown.RadioItem value="KHR">
+                        KHR (៛)
+                      </Dropdown.RadioItem>
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Content>
+                </Dropdown.Root>
               </div>
             </SettingsGroup>
 
@@ -715,8 +726,19 @@ function SettingsPageInner() {
             <Dialog.Body className="flex flex-col gap-3">
               <Input
                 label="BotFather token"
+                endLabel={
+                  <a
+                    href={BOTFATHER_DEEPLINK}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-body-mini-regular text-text-secondary underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                  >
+                    @BotFather
+                  </a>
+                }
                 type="password"
                 autoFocus
+                reserveFeedbackSpace
                 placeholder="123456789:AAH..."
                 value={botToken}
                 onChange={(event) => {

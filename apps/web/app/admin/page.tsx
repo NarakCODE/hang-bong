@@ -14,7 +14,11 @@ import {
   CardTitle,
 } from "@workspace/ui/components/ui/card"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
+import {
+  Skeleton,
+  SkeletonGroup,
+  SkeletonText,
+} from "@workspace/ui/components/ui/skeleton"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
 import type { PlatformAuditLogRecord } from "@/lib/admin-types"
@@ -94,8 +98,8 @@ export default function AdminOverviewPage() {
             </span>
             {storesStatus.loading ? (
               <>
-                <Skeleton width="96px" height="28px" />
-                <Skeleton width="132px" height="14px" />
+                <SkeletonText variant="text-title-small-medium" width="96px" />
+                <SkeletonText variant="text-body-mini-regular" width="132px" />
               </>
             ) : storesStatus.error && stores.length === 0 ? (
               <>
@@ -129,8 +133,8 @@ export default function AdminOverviewPage() {
             </span>
             {storesStatus.loading ? (
               <>
-                <Skeleton width="112px" height="28px" />
-                <Skeleton width="144px" height="14px" />
+                <SkeletonText variant="text-title-small-medium" width="112px" />
+                <SkeletonText variant="text-body-mini-regular" width="144px" />
               </>
             ) : storesStatus.error && stores.length === 0 ? (
               <>
@@ -163,7 +167,7 @@ export default function AdminOverviewPage() {
               Webhook health
             </span>
             {storesStatus.loading ? (
-              <Skeleton width="120px" height="28px" />
+              <SkeletonText variant="text-title-small-medium" width="120px" />
             ) : storesStatus.error && stores.length === 0 ? (
               <div className="flex items-baseline gap-2">
                 <span className="text-title-small-medium text-text-primary tabular-nums">
@@ -198,7 +202,7 @@ export default function AdminOverviewPage() {
               Pending KYC reviews
             </span>
             {kycStatus.loading ? (
-              <Skeleton width="120px" height="28px" />
+              <SkeletonText variant="text-title-small-medium" width="120px" />
             ) : kycStatus.error ? (
               <div className="flex items-baseline gap-2">
                 <span className="text-title-small-medium text-text-primary tabular-nums">
@@ -240,7 +244,7 @@ export default function AdminOverviewPage() {
               </Button>
             </CardAction>
           </CardHeader>
-          <CardContent className="pt-3">
+          <CardContent className="min-h-40 pt-3">
             {storesStatus.loading ? (
               <SkeletonGroup
                 label="Loading stores needing attention"
@@ -251,14 +255,14 @@ export default function AdminOverviewPage() {
                     key={index}
                     className="flex items-center justify-between gap-3 py-2.5"
                   >
-                    <div className="flex items-center gap-3">
-                      <Skeleton width="36px" height="36px" className="rounded-full" />
-                      <div className="flex flex-col gap-1.5">
-                        <Skeleton width="130px" height="14px" />
-                        <Skeleton width="170px" height="12px" />
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <Skeleton width="36px" height="36px" className="shrink-0 rounded-full" />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <SkeletonText variant="text-body-small-medium" width="130px" />
+                        <SkeletonText variant="text-body-mini-regular" width="170px" />
                       </div>
                     </div>
-                    <Skeleton width="72px" height="20px" className="rounded-full" />
+                    <Skeleton width="72px" height="22px" className="shrink-0 rounded-full" />
                   </div>
                 ))}
               </SkeletonGroup>
@@ -355,7 +359,7 @@ export default function AdminOverviewPage() {
               </Button>
             </CardAction>
           </CardHeader>
-          <CardContent className="pt-3">
+          <CardContent className="min-h-40 pt-3">
             {auditLogsStatus.loading ? (
               <SkeletonGroup
                 label="Loading recent audit log"
@@ -366,11 +370,11 @@ export default function AdminOverviewPage() {
                     key={index}
                     className="flex items-center justify-between gap-3 py-2.5"
                   >
-                    <div className="flex flex-col gap-1.5">
-                      <Skeleton width="150px" height="14px" />
-                      <Skeleton width="200px" height="12px" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <SkeletonText variant="text-body-small-medium" width="150px" />
+                      <SkeletonText variant="text-body-mini-regular" width="200px" />
                     </div>
-                    <Skeleton width="72px" height="12px" />
+                    <Skeleton width="72px" height="16px" className="hidden shrink-0 sm:block" />
                   </div>
                 ))}
               </SkeletonGroup>

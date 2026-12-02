@@ -326,7 +326,13 @@ export async function staffDecision(
   }
   const decision = data.startsWith("ord:approve:") ? "approve" : "reject"
   try {
-    const order = await decidePayment(store.id, orderId, decision)
+    const order = await decidePayment(
+      store.id,
+      orderId,
+      decision,
+      undefined,
+      member.userId
+    )
     await ctx.answerCallbackQuery({
       text: decision === "approve" ? "Confirmed" : "Rejected",
     })

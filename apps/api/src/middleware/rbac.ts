@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from "fastify"
 import {
   ERROR_CODES,
   WRITE_STORE_PERMISSIONS,
+  hasPlatformPermission,
   hasStorePermission,
   type StorePermission,
   type StoreRole,
@@ -19,6 +20,7 @@ import {
 import { AppError } from "../lib/errors.js"
 import { redis } from "../lib/redis.js"
 import { TtlCache } from "../lib/ttl-cache.js"
+import { loadUserAuth } from "./auth-merchant.js"
 
 const db = getDb()
 const RBAC_VERSION_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -52,6 +54,14 @@ function rbacEntryKey(storeId: string, version: string, userId: string): string 
   return `rbac:{${storeId}}:${version}:${userId}`
 }
 
+export function storeRbacChannel(storeId: string): string {
+  return `ws:store:${storeId}:rbac`
+}
+
+export function clearLocalStoreAccessCache(storeId: string): void {
+  localMemberCache.deleteByPrefix(`${storeId}:`)
+}
+
 export async function invalidateStoreAccess(storeId: string): Promise<void> {
   localMemberCache.deleteByPrefix(`${storeId}:`)
   await redis.eval(
@@ -60,6 +70,12 @@ export async function invalidateStoreAccess(storeId: string): Promise<void> {
     rbacVersionKey(storeId),
     String(RBAC_VERSION_TTL_SECONDS)
   )
+  void redis
+    .publish(
+      storeRbacChannel(storeId),
+      JSON.stringify({ storeId, ts: Date.now() })
+    )
+    .catch(() => {})
 }
 
 async function loadMember(
@@ -191,4 +207,37 @@ export async function assertStoreMember(
     throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Store access denied")
   }
   return member
+}
+
+export async function canSubscribeStoreOrders(
+  userId: string,
+  storeId: string,
+  impersonationSessionId?: string
+): Promise<boolean> {
+  if (impersonationSessionId) {
+    const user = await loadUserAuth(userId)
+    if (
+      !user ||
+      (!hasPlatformPermission(user.platformRole, "impersonate:create") &&
+        !hasPlatformPermission(user.platformRole, "stores:read"))
+    ) {
+      return false
+    }
+    const [session] = await db
+      .select({ expiresAt: adminImpersonationSessions.expiresAt })
+      .from(adminImpersonationSessions)
+      .where(
+        and(
+          eq(adminImpersonationSessions.id, impersonationSessionId),
+          eq(adminImpersonationSessions.adminUserId, userId),
+          eq(adminImpersonationSessions.storeId, storeId),
+          isNull(adminImpersonationSessions.revokedAt)
+        )
+      )
+      .limit(1)
+    return Boolean(session && session.expiresAt.getTime() > Date.now())
+  }
+
+  const member = await loadMember(storeId, userId)
+  return Boolean(member && hasStorePermission(member.role, "orders:view"))
 }

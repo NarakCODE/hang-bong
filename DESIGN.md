@@ -38,7 +38,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   - Body / table primary: `text-body-small-regular` (`13px / 18px`, 400) and `text-body-small-medium` (`13px / 18px`, 500).
   - Caption / metadata / table header: `text-body-mini-regular` (`12px / 16px`, 400) and `text-body-mini-medium` (`12px / 16px`, 500).
   - Compact badge / mobile tab label: `text-body-micro-regular` (`10px / 14px`, 400) and `text-body-micro-medium` (`10px / 14px`, 500).
-  - Numeric values, money (`$4.50` / `18,000៛`), SKU/order counts: `tabular-nums`, right-aligned in tables.
+  - Numeric values, money (`$4.50` / `18,000៛`), SKU/order counts, and dynamic counters/tab counts/quota pills/badges: `tabular-nums` (right-aligned in tables) plus reserved `min-w-*` (`min-w-[2ch]` / `min-w-6`), left-anchored (`left-*`) when badge growth would shift sibling labels.
   - Khmer script (`locale === "km"`): apply `leading-relaxed` on Khmer text and headings so stacked consonants (*ជើង*) and diacritics never clip; keep English headings at their default tight scale line-height.
 - **Use exact corner radii from `--radius: 0.625rem` (`10px`):**
   - Compact buttons / micro controls: `rounded-sm` (`6px`).
@@ -49,11 +49,11 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 - **Stay within the motion budget (strictly `< 300ms`):**
   - Pointer hover / color / opacity micro-transitions: `150ms` (`duration-150`, `ease-out`).
   - Floating overlays (dialogs, drawers/sheets, popovers): enter `180ms–200ms` (`duration-200`, `ease-out`), exit faster than entry at `100ms–150ms` (`duration-150` or `duration-100`).
-  - Keyboard-driven focus, tab, sidebar, combobox, and table row highlights: `0ms` (`transition-none`); pointer-triggered vertical nav `<ActiveBar>` glides at `200ms ease-in-out`.
+  - Keyboard-driven focus, tab, sidebar, combobox, and table row highlights: `0ms` (`transition-none`); pointer-triggered vertical nav `<ActiveBar>` glides at `200ms ease-in-out`; never animate layout-geometry properties (`transition-[width]`, `transition-[left,right,width]`) on persistent shells such as `Sidebar`.
   - Respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
 - **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`). When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
 - **Keep KHQR payment cards scannable in both themes:** Render the QR matrix dark-on-light (`bg-text-white text-text-black`) even when `.dark` is active, and verify high contrast on the KHQR header bar.
-- **Design for `375px` mobile intentionally:** Every table or toolbar must remain legible and actionable at `375px` without horizontal clipping; keep mobile bottom navigation labels concise (1 word per tab).
+- **Design for `375px` mobile intentionally:** Every table or toolbar must remain legible and actionable at `375px` without horizontal clipping; keep mobile bottom navigation labels concise (1 word per tab), and auto-scale interactive primitives (`Button`, `Input`, `SuggestionInput`, `SearchField`, `Switch`) from `default`/`regular`/`small` to `large`/`lg` below `768px` via pure CSS `max-md:` classes while keeping `micro`/`mini`/`icon-xs` compact.
 
 ---
 
@@ -119,13 +119,15 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: restricting to two restrained weights creates a calm, consistent type hierarchy aligned with NarakUI without visual shouting.
   <!-- 2026-11-25: unslop-ui-design.md "Regular and medium font weights only; one type scale"; refactor-ui-design.md "never below 400 for UI text" -->
 
-- **Choose heading tags (`h1`–`h6`) for document structure rather than font size, and align mixed font sizes on the same row with `items-baseline` instead of `items-center`.**
-  Why: semantic heading order preserves accessibility while explicit utility classes control rank; baseline alignment keeps mixed-size text visually anchored.
+- **Choose heading tags (`h1`–`h6`) for document structure rather than font size, and align mixed font sizes of text on the same row with `items-baseline` instead of `items-center` — except rows pairing an `<img>`/thumbnail with text, which must use `items-center` and `block` on `<img>`.**
+  Why: semantic heading order preserves accessibility while explicit utility classes control rank; baseline alignment anchors mixed-size text, whereas `items-center` + `block` prevents image arrival from shifting the row baseline.
   <!-- 2026-11-25: refactor-ui-design.md "Choose elements semantically, style them hierarchically"; "Mixed font sizes on one line — baseline-aligned or center-aligned?" -->
+  <!-- 2026-12-02: "Record every layout shift: content that jumps when fonts, images, or data arrive..." -->
 
-- **Constrain body paragraphs to 45–75 characters (`max-w-prose`), keep English headings at tight scale line-height (apply `leading-relaxed` to headings only for Khmer `locale === "km"`), left-align any text block over 2–3 lines, and right-align numeric table columns with `text-right tabular-nums`.**
-  Why: overly wide or centered paragraphs hurt readability, tall English heading line-heights break multi-line titles apart while Khmer diacritics need vertical room, and right-aligned tabular figures scan cleanly down columns.
+- **Constrain body paragraphs to 45–75 characters (`max-w-prose`), keep English headings at tight scale line-height (apply `leading-relaxed` to headings only for Khmer `locale === "km"`), left-align any text block over 2–3 lines, always apply `tabular-nums` plus a reserved `min-w-*` (`min-w-[2ch]` / `min-w-6`) to all live/dynamic counters, tab counts, quota pills, and badges (right-aligned in numeric table columns), and anchor growing badges from the left (`left-*`) when right-anchoring shifts sibling labels.**
+  Why: overly wide or centered paragraphs hurt readability, tall English heading line-heights break multi-line titles apart while Khmer diacritics need vertical room, and `tabular-nums` with reserved/left-anchored sizing prevents numbers and adjacent tabs/buttons from shifting horizontally when counts update.
   <!-- 2026-11-25: refactor-ui-design.md "Text measures 45–75 characters; line-height rises with line length and falls as font size grows"; "Centered text longer than two or three lines? Numeric table columns right-aligned?" -->
+  <!-- 2026-12-02: "text that changes width when a number updates... use tabular numbers" -->
 
 ## Spacing & layout
 
@@ -145,6 +147,14 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: eliminates redundant page-level back buttons while preserving consistent parent navigation across desktop and mobile headers.
   <!-- 2026-12-01: "Fix the breadcrumb of Create new product page or edit product page to support breadcrump so we can delete the back button e.g. > products > new or > products > edit (:productId)" -->
 
+- **Reserve space and set explicit dimensions on load and post-interaction: pass `reserveFeedbackSpace` on `<Input>` validation fields, top-anchor auth shells (`justify-start` with top padding, never `justify-center`), use `table-fixed` with explicit column widths and `truncate` on data tables, keep skeletons the same height/width as rendered content, wrap unlayered third-party buttons (`@telegram-apps/telegram-ui`) in fixed-width containers (`w-* shrink-0`), and retain the last non-null item in state during modal/drawer exit animations.** *(Tables enforced by ESLint: `design-rules/table-requires-fixed-layout` and `pnpm lint:design`)*
+  Why: prevents content jumps when fonts, images, validation feedback, or data arrive, and stops buttons from moving right before a click.
+  <!-- 2026-12-02: "Reserve space, set dimensions, use tabular numbers, and keep skeletons the same size as the content they stand in for." / "check for shifts after interaction too, not just on load. Fix the cause of each one, not the symptom." -->
+
+- **Interactive primitives in `packages/ui` (`Button` + wrappers `ComboboxTrigger`/`DropdownTrigger`/`DialogCloseButton`/`PaginationLink`/`Lightbox*`, `Input`/`SuggestionInput`, `SearchField`, `Switch`) must auto-scale `default`/`regular`/`small` (`sm`, `icon`, `icon-sm`) to `large`/`lg` (`icon-lg`) below `768px` via pure CSS `max-md:` utilities (never JS viewport hooks), while keeping `micro`/`mini`/`icon-xs` compact for dense mobile rows.**
+  Why: provides comfortable mobile touch targets and legibility with zero SSR hydration mismatch or layout shift, without bloating dense mobile rows.
+  <!-- 2026-12-02: "Make the component dynamic when in mobile screen turn it to size lg for mobile." + confirmed interactive controls only & keeping micro/mini/icon-xs compact -->
+
 ## Motion
 
 - **Keep all UI transitions strictly under `300ms` (`150ms` hover/micro, `180ms–200ms` overlay enter, `100ms–150ms` faster overlay exit), and never use bounce easing (`animate-bounce`), staggered entrances, or hover-fanning avatars.** *(Enforced by ESLint: `design-rules/no-slow-or-bouncy-motion`)*
@@ -162,6 +172,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 - **Vertical navigation lists (such as `AppSidebar`) use `@workspace/ui/components/ui/active-bar` (`ActiveBar` with `bg-fill-quinary`, `duration-200 ease-in-out` on pointer clicks, `transition-none` on keyboard activation, and fixed `--item-height` matching collapsed icon size) behind transparent nav buttons instead of static per-item active fills.**
   Why: gives pointer navigation smooth spatial continuity between adjacent items while keeping keyboard navigation instant (`0ms`).
   <!-- 2026-12-01: "/emil-design-eng Update the sidebar menu to active bar component from ... <ActiveBar top={activeIndex * ITEM_HEIGHT} />" -->
+
+- **Never animate layout-affecting geometry properties (`transition-[width]`, `transition-[left,right,width]`, etc.) on persistent shells like `Sidebar`; use `transition-none` or compositor-only `transform`/`opacity`.** *(Enforced by ESLint: `design-rules/no-layout-property-transitions` and `pnpm lint:design`)*
+  Why: animating layout geometry reflows the main content column every frame during collapse/expand, causing measurable interaction CLS and jank.
+  <!-- 2026-12-02: "check for shifts after interaction too, not just on load. Fix the cause of each one, not the symptom." -->
 
 ## Interaction
 
@@ -192,6 +206,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 - **Always import shared primitives (`ActiveBar`, `Button`, `Input`, `Card`, `ConfirmDialog`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Badge`, `SegmentedTabs`, `EmptyState`, `SearchField`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
   Why: page-local duplicates cause divergent heights, padding, borders, and interaction states across the product.
   <!-- 2026-11-25: audit-design-system-consistency.md "Identify duplicated components... Identify pages that bypass shared components... Don't introduce a new UI library without approval"; refactor-ui-design.md "Never install a dependency, never migrate a styling approach" -->
+
+- **Use `@workspace/ui/components/ui/dropdown-menu` (`Dropdown.RadioGroup` / `Dropdown.RadioItem` with `buttonWithChevron` + fixed `min-w-*` or `fullSizeAndButtonWithChevronToTheRight`, `z-[60]` overlay stacking above `z-50` dialogs/drawers, and `transition-none` on menu item highlights) for single-select options, settings, and form choices (page size, timeframe, currency, pricing mode, stock direction, plan/tier, language, view mode); reserve `<Tabs>` for `<Tabs.Content>` panels and primary directory/queue status filter bars.**
+  Why: tabs signal view switching or primary queue filters; single-select options and form enums read more cleanly, stay compact on `375px` mobile, and keep keyboard menu navigation instant (`0ms`) as a radio dropdown.
+  <!-- 2026-12-02: "Replace some places using /emil-design-eng skills where it is option or choice to Dropdown options instead of tabs component. Here is the resouces: https://ui.narakcode.dev/docs/components/dropdown-menu" -->
 
 ## Copy
 

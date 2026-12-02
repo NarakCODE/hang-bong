@@ -24,6 +24,7 @@ import { env } from "../../env.js"
 import { decodeCursor, encodeCursor, likeContains } from "../../lib/cursor.js"
 import { AppError } from "../../lib/errors.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
+import { emitStoreNotifications } from "../notifications/service.js"
 import {
   invalidateStoreCache,
   loadStore,
@@ -230,6 +231,23 @@ export async function suspendStore(input: {
       telegramErrorCode,
     },
   })
+  await emitStoreNotifications({
+    storeId: input.storeId,
+    permission: "settings:billing",
+    excludeUserId: input.actorUserId,
+    type: "store.suspended",
+    severity: "critical",
+    title: `Store suspended · ${store.name}`,
+    body: input.reason,
+    href: "/dashboard/settings",
+    entityType: "store",
+    entityId: input.storeId,
+    metadata: {
+      storeId: input.storeId,
+      reason: input.reason,
+    },
+    dedupeKey: `store:suspended:${input.storeId}:${now.getTime()}`,
+  })
   return toStoreDto(updated, entitlement)
 }
 
@@ -263,6 +281,22 @@ export async function reactivateStore(input: {
     storeId: input.storeId,
     requestId: input.requestId,
     metadata: { previousStatus: store.status },
+  })
+  await emitStoreNotifications({
+    storeId: input.storeId,
+    permission: "settings:billing",
+    excludeUserId: input.actorUserId,
+    type: "store.reactivated",
+    severity: "success",
+    title: `Store reactivated · ${store.name}`,
+    body: "Your store has been reactivated and is accepting orders again.",
+    href: "/dashboard/settings",
+    entityType: "store",
+    entityId: input.storeId,
+    metadata: {
+      storeId: input.storeId,
+    },
+    dedupeKey: `store:reactivated:${input.storeId}:${now.getTime()}`,
   })
   return toStoreDto(updated, entitlement)
 }
@@ -519,6 +553,32 @@ export async function reviewKycSubmission(input: {
       bankName: existing.bankName,
       note: input.note ?? null,
     },
+  })
+  await emitStoreNotifications({
+    storeId: existing.storeId,
+    permission: "settings:payment",
+    excludeUserId: input.actorUserId,
+    type: input.decision === "approved" ? "kyc.approved" : "kyc.rejected",
+    severity: input.decision === "approved" ? "success" : "warning",
+    title:
+      input.decision === "approved"
+        ? "KYC verification approved"
+        : "KYC verification rejected",
+    body:
+      input.decision === "approved"
+        ? "Your store is now approved for Tier 2 dynamic KHQR payments."
+        : input.note?.trim()
+          ? `KYC rejected: ${input.note.trim()}`
+          : "Your KYC submission was rejected. Please review and resubmit.",
+    href: "/dashboard/settings",
+    entityType: "kyc_submission",
+    entityId: existing.id,
+    metadata: {
+      submissionId: existing.id,
+      decision: input.decision,
+      note: input.note ?? null,
+    },
+    dedupeKey: `kyc:reviewed:${existing.id}`,
   })
   return loadKycSubmissionDto(updated.id)
 }

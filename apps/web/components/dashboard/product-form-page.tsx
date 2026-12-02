@@ -18,9 +18,9 @@ import { buildProductDeepLink } from "@hangbong/contracts"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -768,22 +768,29 @@ export function ProductFormPage({
                 </div>
 
                 {isCreate ? (
-                  <Tabs.Root
-                    value={hasMultiVariants ? "multi" : "single"}
-                    onValueChange={handleVariantModeChange}
-                  >
-                    <Tabs.List
+                  <Dropdown.Root>
+                    <Dropdown.Trigger
+                      buttonWithChevron
+                      size="small"
                       aria-label="Pricing mode"
-                      className="border-b border-fill-quaternary"
+                      className="min-w-36 justify-between"
                     >
-                      <Tabs.Trigger value="single" className="h-9">
-                        Single price
-                      </Tabs.Trigger>
-                      <Tabs.Trigger value="multi" className="h-9">
-                        Multiple options
-                      </Tabs.Trigger>
-                    </Tabs.List>
-                  </Tabs.Root>
+                      {hasMultiVariants ? "Multiple options" : "Single price"}
+                    </Dropdown.Trigger>
+                    <Dropdown.Content align="end" size={184}>
+                      <Dropdown.RadioGroup
+                        value={hasMultiVariants ? "multi" : "single"}
+                        onValueChange={handleVariantModeChange}
+                      >
+                        <Dropdown.RadioItem value="single">
+                          Single price
+                        </Dropdown.RadioItem>
+                        <Dropdown.RadioItem value="multi">
+                          Multiple options
+                        </Dropdown.RadioItem>
+                      </Dropdown.RadioGroup>
+                    </Dropdown.Content>
+                  </Dropdown.Root>
                 ) : canEditCatalog ? (
                   <Button
                     type="button"
