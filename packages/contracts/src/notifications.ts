@@ -1,5 +1,12 @@
 import { z } from "zod"
 
+import { paymentRequestSchema } from "./chat-commerce.js"
+import {
+  inboxConversationSchema,
+  inboxMessageSchema,
+  messageDeliveryStatusSchema,
+} from "./inbox.js"
+
 export const NOTIFICATION_TYPES = [
   "order.created",
   "order.awaiting_verification",
@@ -103,6 +110,15 @@ export const wsClientFrameSchema = z.discriminatedUnion("type", [
     storeId: z.string().uuid(),
   }),
   z.object({
+    type: z.literal("subscribe_inbox"),
+    storeId: z.string().uuid(),
+    impersonationSessionId: z.string().uuid().optional(),
+  }),
+  z.object({
+    type: z.literal("unsubscribe_inbox"),
+    storeId: z.string().uuid(),
+  }),
+  z.object({
     type: z.literal("ping"),
   }),
 ])
@@ -149,6 +165,48 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     type: z.literal("store.unsubscribed"),
     storeId: z.string().uuid(),
     reason: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("inbox.subscribed"),
+    storeId: z.string().uuid(),
+  }),
+  z.object({
+    type: z.literal("inbox.unsubscribed"),
+    storeId: z.string().uuid(),
+    reason: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("inbox.message.created"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    message: inboxMessageSchema,
+  }),
+  z.object({
+    type: z.literal("inbox.message.status_changed"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    messageId: z.string().uuid(),
+    deliveryStatus: messageDeliveryStatusSchema,
+    providerMessageId: z.string().nullable(),
+    deliveryError: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.conversation.updated"),
+    storeId: z.string().uuid(),
+    conversation: inboxConversationSchema.extend({
+      unreadCount: z.number().int().nonnegative().optional(),
+    }),
+  }),
+  z.object({
+    type: z.literal("payment.verified"),
+    storeId: z.string().uuid(),
+    paymentRequest: paymentRequestSchema,
+    conversationId: z.string().uuid().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.payment_request.updated"),
+    storeId: z.string().uuid(),
+    paymentRequest: paymentRequestSchema,
   }),
   z.object({
     type: z.literal("pong"),

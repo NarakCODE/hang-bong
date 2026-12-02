@@ -1,0 +1,1199 @@
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm"
+
+import type {
+  ConversationChannel,
+  ConversationListQuery,
+  ConversationStatus,
+  InboxAttachment,
+  InboxConversation,
+  InboxConversationCustomer,
+  InboxConversationItem,
+  InboxConversationListMeta,
+  InboxMessage,
+  InboxMessageListMeta,
+  InboxQuickReply,
+  MessageDeliveryStatus,
+  MessageDirection,
+  MessageListQuery,
+  MessageType,
+} from "@hangbong/contracts"
+
+import { getDb, type Database, type Transaction } from "./client.js"
+import {
+  conversationReads,
+  conversations,
+  customers,
+  messageAttachments,
+  messages,
+  quickReplies,
+  type Conversation,
+  type Customer,
+  type Message,
+  type MessageAttachment,
+  type QuickReply,
+} from "./schema.js"
+
+export class InboxError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly details?: unknown
+  ) {
+    super(message)
+    this.name = "InboxError"
+  }
+}
+
+const PREVIEW_MAX_LENGTH = 160
+
+const TYPE_PREVIEW_LABELS: Record<MessageType, string> = {
+  text: "",
+  image: "[Image]",
+  product_card: "[Product]",
+  payment_request: "[Payment request]",
+  receipt: "[Receipt]",
+}
+
+export function buildMessagePreview(
+  type: MessageType,
+  body: string | null | undefined
+): string {
+  const trimmed = body?.trim().replace(/\s+/g, " ") ?? ""
+  if (trimmed.length > 0) {
+    if (trimmed.length <= PREVIEW_MAX_LENGTH) return trimmed
+    return `${trimmed.slice(0, PREVIEW_MAX_LENGTH - 1).trimEnd()}…`
+  }
+  return TYPE_PREVIEW_LABELS[type] || "[Message]"
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function encodeConversationCursor(ts: string, id: string): string {
+  return Buffer.from(JSON.stringify({ ts, id }), "utf8").toString("base64url")
+}
+
+export function decodeConversationCursor(
+  cursor: string
+): { ts: Date; id: string } | null {
+  try {
+    const raw = Buffer.from(cursor, "base64url").toString("utf8")
+    const parsed = JSON.parse(raw) as { ts?: unknown; id?: unknown }
+    if (typeof parsed.ts !== "string" || typeof parsed.id !== "string") {
+      return null
+    }
+    if (!UUID_RE.test(parsed.id)) return null
+    const ts = new Date(parsed.ts)
+    if (Number.isNaN(ts.getTime())) return null
+    return { ts, id: parsed.id }
+  } catch {
+    return null
+  }
+}
+
+export function toInboxAttachment(row: MessageAttachment): InboxAttachment {
+  return {
+    id: row.id,
+    storeId: row.storeId,
+    messageId: row.messageId,
+    objectKey: row.objectKey,
+    mimeType: row.mimeType,
+    byteSize: row.byteSize,
+    telegramFileId: row.telegramFileId,
+    createdAt: row.createdAt.toISOString(),
+  }
+}
+
+export function toInboxMessage(
+  row: Message,
+  attachments: InboxAttachment[] = []
+): InboxMessage {
+  return {
+    id: row.id,
+    seq: row.seq,
+    storeId: row.storeId,
+    conversationId: row.conversationId,
+    direction: row.direction as MessageDirection,
+    type: row.type as MessageType,
+    body: row.body,
+    metadata: row.metadata ?? {},
+    senderUserId: row.senderUserId,
+    providerMessageId: row.providerMessageId,
+    deliveryStatus: row.deliveryStatus as MessageDeliveryStatus,
+    deliveryError: row.deliveryError,
+    attachments,
+    createdAt: row.createdAt.toISOString(),
+  }
+}
+
+export function toInboxConversationCustomer(
+  row: Customer
+): InboxConversationCustomer {
+  return {
+    id: row.id,
+    telegramUserId: row.telegramUserId,
+    telegramUsername: row.telegramUsername,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    phone: row.phone,
+    avatarUrl: row.avatarUrl,
+    languageCode: row.languageCode,
+  }
+}
+
+export function toInboxConversation(
+  row: Conversation,
+  customer: Customer
+): InboxConversation {
+  return {
+    id: row.id,
+    storeId: row.storeId,
+    customerId: row.customerId,
+    channel: row.channel as ConversationChannel,
+    externalChatId: row.externalChatId,
+    status: row.status as ConversationStatus,
+    automationPausedAt: row.automationPausedAt
+      ? row.automationPausedAt.toISOString()
+      : null,
+    automationPausedBy: row.automationPausedBy,
+    lastMessageSeq: row.lastMessageSeq,
+    lastMessagePreview: row.lastMessagePreview,
+    lastMessageAt: row.lastMessageAt ? row.lastMessageAt.toISOString() : null,
+    customer: toInboxConversationCustomer(customer),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+export function toInboxConversationItem(
+  row: Conversation,
+  customer: Customer,
+  unreadCount: number,
+  lastReadSeq?: number
+): InboxConversationItem {
+  return {
+    ...toInboxConversation(row, customer),
+    unreadCount,
+    ...(lastReadSeq !== undefined ? { lastReadSeq } : {}),
+  }
+}
+
+export function toInboxQuickReply(row: QuickReply): InboxQuickReply {
+  return {
+    id: row.id,
+    storeId: row.storeId,
+    shortcut: row.shortcut,
+    title: row.title,
+    bodyEn: row.bodyEn,
+    bodyKm: row.bodyKm,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&")
+}
+
+async function fetchAttachmentsByMessageIds(
+  executor: Database | Transaction,
+  storeId: string,
+  messageIds: string[]
+): Promise<Map<string, InboxAttachment[]>> {
+  const byMessage = new Map<string, InboxAttachment[]>()
+  if (messageIds.length === 0) return byMessage
+
+  const rows = await executor
+    .select()
+    .from(messageAttachments)
+    .where(
+      and(
+        eq(messageAttachments.storeId, storeId),
+        inArray(messageAttachments.messageId, messageIds)
+      )
+    )
+    .orderBy(asc(messageAttachments.createdAt), asc(messageAttachments.id))
+
+  for (const row of rows) {
+    if (!row.messageId) continue
+    const list = byMessage.get(row.messageId) ?? []
+    list.push(toInboxAttachment(row))
+    byMessage.set(row.messageId, list)
+  }
+
+  return byMessage
+}
+
+async function findOrCreateConversationRow(
+  tx: Database | Transaction,
+  input: {
+    storeId: string
+    customerId: string
+    channel?: ConversationChannel
+    externalChatId: number
+  },
+  options?: { forUpdate?: boolean }
+): Promise<Conversation> {
+  const channel = input.channel ?? "telegram"
+  const selectExisting = () => {
+    const query = tx
+      .select()
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.storeId, input.storeId),
+          eq(conversations.channel, channel),
+          eq(conversations.externalChatId, input.externalChatId)
+        )
+      )
+      .limit(1)
+    return options?.forUpdate ? query.for("update") : query
+  }
+
+  const [existing] = await selectExisting()
+  if (existing) return existing
+
+  const [inserted] = await tx
+    .insert(conversations)
+    .values({
+      storeId: input.storeId,
+      customerId: input.customerId,
+      channel,
+      externalChatId: input.externalChatId,
+    })
+    .onConflictDoNothing({
+      target: [
+        conversations.storeId,
+        conversations.channel,
+        conversations.externalChatId,
+      ],
+    })
+    .returning()
+
+  if (inserted) return inserted
+
+  const [raced] = await selectExisting()
+  if (!raced) {
+    throw new InboxError(
+      "INTERNAL_ERROR",
+      "Failed to find or create conversation"
+    )
+  }
+  return raced
+}
+
+async function requireStoreCustomer(
+  executor: Database | Transaction,
+  storeId: string,
+  customerId: string
+): Promise<Customer> {
+  const [customer] = await executor
+    .select()
+    .from(customers)
+    .where(and(eq(customers.id, customerId), eq(customers.storeId, storeId)))
+    .limit(1)
+
+  if (!customer) {
+    throw new InboxError("NOT_FOUND", "Customer not found for store")
+  }
+  return customer
+}
+
+export async function findOrCreateConversation(
+  input: {
+    storeId: string
+    customerId: string
+    channel?: ConversationChannel
+    externalChatId: number
+  },
+  executor: Database | Transaction = getDb()
+): Promise<InboxConversation> {
+  const [conv, customer] = await Promise.all([
+    findOrCreateConversationRow(executor, input),
+    requireStoreCustomer(executor, input.storeId, input.customerId),
+  ])
+  return toInboxConversation(conv, customer)
+}
+
+export interface RecordInboundMessageInput {
+  storeId: string
+  customerId: string
+  channel?: ConversationChannel
+  externalChatId: number
+  type?: MessageType
+  body?: string | null
+  metadata?: Record<string, unknown>
+  providerMessageId?: string | null
+  attachment?: {
+    objectKey: string
+    mimeType: string
+    byteSize: number
+    telegramFileId?: string | null
+  }
+}
+
+export async function recordInboundMessage(
+  input: RecordInboundMessageInput
+): Promise<{
+  conversation: InboxConversation
+  message: InboxMessage
+  inserted: boolean
+}> {
+  const type = input.type ?? "text"
+  const body = input.body ?? null
+  const providerMsgId = input.providerMessageId || null
+
+  return getDb().transaction(async (tx) => {
+    const conv = await findOrCreateConversationRow(
+      tx,
+      {
+        storeId: input.storeId,
+        customerId: input.customerId,
+        channel: input.channel,
+        externalChatId: input.externalChatId,
+      },
+      { forUpdate: true }
+    )
+    const customer = await requireStoreCustomer(
+      tx,
+      input.storeId,
+      conv.customerId
+    )
+
+    const [insertedMsg] = await tx
+      .insert(messages)
+      .values({
+        storeId: input.storeId,
+        conversationId: conv.id,
+        direction: "inbound",
+        type,
+        body,
+        metadata: input.metadata ?? {},
+        providerMessageId: providerMsgId,
+        deliveryStatus: "sent",
+      })
+      .onConflictDoNothing({
+        target: [
+          messages.conversationId,
+          messages.direction,
+          messages.providerMessageId,
+        ],
+        where: sql`${messages.providerMessageId} IS NOT NULL`,
+      })
+      .returning()
+
+    if (!insertedMsg) {
+      if (!providerMsgId) {
+        throw new InboxError("INTERNAL_ERROR", "Failed to insert message")
+      }
+      const [existingMsg] = await tx
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, conv.id),
+            eq(messages.direction, "inbound"),
+            eq(messages.providerMessageId, providerMsgId)
+          )
+        )
+        .limit(1)
+
+      if (!existingMsg) {
+        throw new InboxError("INTERNAL_ERROR", "Duplicate message not found")
+      }
+      const attachmentsMap = await fetchAttachmentsByMessageIds(
+        tx,
+        input.storeId,
+        [existingMsg.id]
+      )
+      return {
+        conversation: toInboxConversation(conv, customer),
+        message: toInboxMessage(
+          existingMsg,
+          attachmentsMap.get(existingMsg.id) ?? []
+        ),
+        inserted: false,
+      }
+    }
+
+    const attachments: InboxAttachment[] = []
+    if (input.attachment) {
+      const [attRow] = await tx
+        .insert(messageAttachments)
+        .values({
+          storeId: input.storeId,
+          messageId: insertedMsg.id,
+          objectKey: input.attachment.objectKey,
+          mimeType: input.attachment.mimeType,
+          byteSize: input.attachment.byteSize,
+          telegramFileId: input.attachment.telegramFileId ?? null,
+        })
+        .returning()
+      if (attRow) {
+        attachments.push(toInboxAttachment(attRow))
+      }
+    }
+
+    const now = new Date()
+    const nextStatus: ConversationStatus =
+      conv.status === "resolved" ? "open" : conv.status
+    const preview = buildMessagePreview(type, body)
+
+    const [updatedConv] = await tx
+      .update(conversations)
+      .set({
+        status: nextStatus,
+        lastMessageSeq: insertedMsg.seq,
+        lastMessagePreview: preview,
+        lastMessageAt: insertedMsg.createdAt,
+        updatedAt: now,
+      })
+      .where(
+        and(eq(conversations.id, conv.id), eq(conversations.storeId, input.storeId))
+      )
+      .returning()
+
+    return {
+      conversation: toInboxConversation(updatedConv ?? conv, customer),
+      message: toInboxMessage(insertedMsg, attachments),
+      inserted: true,
+    }
+  })
+}
+
+export interface CreateOutboundMessageInput {
+  storeId: string
+  conversationId: string
+  senderUserId: string
+  type?: MessageType
+  body?: string | null
+  metadata?: Record<string, unknown>
+  attachmentIds?: string[]
+}
+
+export async function createOutboundMessage(
+  input: CreateOutboundMessageInput
+): Promise<{ conversation: InboxConversation; message: InboxMessage }> {
+  const type = input.type ?? "text"
+  const body = input.body ?? null
+  const uniqueAttachmentIds = Array.from(new Set(input.attachmentIds ?? []))
+
+  return getDb().transaction(async (tx) => {
+    const [conv] = await tx
+      .select()
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.id, input.conversationId),
+          eq(conversations.storeId, input.storeId)
+        )
+      )
+      .for("update")
+
+    if (!conv) {
+      throw new InboxError("NOT_FOUND", "Conversation not found")
+    }
+
+    const customer = await requireStoreCustomer(
+      tx,
+      input.storeId,
+      conv.customerId
+    )
+
+    const [insertedMsg] = await tx
+      .insert(messages)
+      .values({
+        storeId: input.storeId,
+        conversationId: conv.id,
+        direction: "outbound",
+        type,
+        body,
+        metadata: input.metadata ?? {},
+        senderUserId: input.senderUserId,
+        deliveryStatus: "pending",
+      })
+      .returning()
+
+    if (!insertedMsg) {
+      throw new InboxError("INTERNAL_ERROR", "Failed to create outbound message")
+    }
+
+    const attachments: InboxAttachment[] = []
+    if (uniqueAttachmentIds.length > 0) {
+      const bound = await tx
+        .update(messageAttachments)
+        .set({ messageId: insertedMsg.id })
+        .where(
+          and(
+            eq(messageAttachments.storeId, input.storeId),
+            inArray(messageAttachments.id, uniqueAttachmentIds),
+            isNull(messageAttachments.messageId)
+          )
+        )
+        .returning()
+
+      if (bound.length !== uniqueAttachmentIds.length) {
+        throw new InboxError(
+          "BAD_REQUEST",
+          "One or more attachments are invalid or already attached"
+        )
+      }
+
+      const byId = new Map(bound.map((row) => [row.id, toInboxAttachment(row)]))
+      for (const attId of uniqueAttachmentIds) {
+        const item = byId.get(attId)
+        if (item) attachments.push(item)
+      }
+    }
+
+    const now = new Date()
+    const preview = buildMessagePreview(type, body)
+    const shouldPause = conv.automationPausedAt === null
+
+    const [updatedConv] = await tx
+      .update(conversations)
+      .set({
+        ...(shouldPause
+          ? {
+              automationPausedAt: now,
+              automationPausedBy: input.senderUserId,
+            }
+          : {}),
+        lastMessageSeq: insertedMsg.seq,
+        lastMessagePreview: preview,
+        lastMessageAt: insertedMsg.createdAt,
+        updatedAt: now,
+      })
+      .where(
+        and(eq(conversations.id, conv.id), eq(conversations.storeId, input.storeId))
+      )
+      .returning()
+
+    return {
+      conversation: toInboxConversation(updatedConv ?? conv, customer),
+      message: toInboxMessage(insertedMsg, attachments),
+    }
+  })
+}
+
+export async function updateMessageDeliveryStatus(input: {
+  storeId: string
+  messageId: string
+  deliveryStatus: MessageDeliveryStatus
+  providerMessageId?: string | null
+  deliveryError?: string | null
+}): Promise<InboxMessage | null> {
+  const db = getDb()
+  const patch: Partial<typeof messages.$inferInsert> = {
+    deliveryStatus: input.deliveryStatus,
+    deliveryError:
+      input.deliveryStatus === "failed"
+        ? (input.deliveryError ?? "Delivery failed")
+        : null,
+  }
+  if (input.providerMessageId !== undefined) {
+    patch.providerMessageId = input.providerMessageId
+  }
+
+  const [updated] = await db
+    .update(messages)
+    .set(patch)
+    .where(
+      and(eq(messages.id, input.messageId), eq(messages.storeId, input.storeId))
+    )
+    .returning()
+
+  if (!updated) return null
+
+  const attachmentsMap = await fetchAttachmentsByMessageIds(
+    db,
+    input.storeId,
+    [updated.id]
+  )
+  return toInboxMessage(updated, attachmentsMap.get(updated.id) ?? [])
+}
+
+export async function resetMessageForRetry(input: {
+  storeId: string
+  conversationId: string
+  messageId: string
+}): Promise<InboxMessage | null> {
+  const db = getDb()
+  const [updated] = await db
+    .update(messages)
+    .set({
+      deliveryStatus: "pending",
+      deliveryError: null,
+    })
+    .where(
+      and(
+        eq(messages.id, input.messageId),
+        eq(messages.conversationId, input.conversationId),
+        eq(messages.storeId, input.storeId),
+        eq(messages.direction, "outbound"),
+        eq(messages.deliveryStatus, "failed")
+      )
+    )
+    .returning()
+
+  if (!updated) return null
+
+  const attachmentsMap = await fetchAttachmentsByMessageIds(
+    db,
+    input.storeId,
+    [updated.id]
+  )
+  return toInboxMessage(updated, attachmentsMap.get(updated.id) ?? [])
+}
+
+export async function getStoreInboxUnreadCount(
+  storeId: string,
+  userId: string
+): Promise<number> {
+  const [row] = await getDb()
+    .select({
+      unreadCount: sql<number>`COUNT(*)::int`,
+    })
+    .from(messages)
+    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .leftJoin(
+      conversationReads,
+      and(
+        eq(conversationReads.conversationId, conversations.id),
+        eq(conversationReads.userId, userId)
+      )
+    )
+    .where(
+      and(
+        eq(conversations.storeId, storeId),
+        eq(messages.storeId, storeId),
+        eq(messages.direction, "inbound"),
+        sql`${messages.seq} > COALESCE(${conversationReads.lastReadSeq}, 0)`
+      )
+    )
+
+  return Number(row?.unreadCount ?? 0)
+}
+
+export async function listStoreConversations(input: {
+  storeId: string
+  userId: string
+  query: ConversationListQuery
+}): Promise<{ data: InboxConversationItem[]; meta: InboxConversationListMeta }> {
+  const db = getDb()
+  const sortTimestamp = sql`COALESCE(${conversations.lastMessageAt}, ${conversations.createdAt})`
+  const conditions: SQL[] = [eq(conversations.storeId, input.storeId)]
+
+  if (input.query.status !== undefined) {
+    conditions.push(eq(conversations.status, input.query.status))
+  }
+
+  const trimmedSearch = input.query.search?.trim()
+  if (trimmedSearch) {
+    const pattern = `%${escapeIlikePattern(trimmedSearch)}%`
+    conditions.push(
+      or(
+        sql`${customers.firstName} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${customers.lastName} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${customers.telegramUsername} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${customers.phone} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${conversations.lastMessagePreview} ILIKE ${pattern} ESCAPE '\\'`
+      )!
+    )
+  }
+
+  if (input.query.cursor !== undefined) {
+    const decoded = decodeConversationCursor(input.query.cursor)
+    if (!decoded) {
+      throw new InboxError("BAD_REQUEST", "Invalid conversation cursor")
+    }
+    conditions.push(
+      sql`(${sortTimestamp}, ${conversations.id}) < (${decoded.ts.toISOString()}::timestamptz, ${decoded.id}::uuid)`
+    )
+  }
+
+  const unreadCountExpr = sql<number>`(
+    SELECT COUNT(*)::int
+    FROM ${messages} m
+    WHERE m.conversation_id = ${conversations.id}
+      AND m.store_id = ${input.storeId}
+      AND m.direction = 'inbound'
+      AND m.seq > COALESCE(${conversationReads.lastReadSeq}, 0)
+  )`
+
+  const [rows, unreadTotal] = await Promise.all([
+    db
+      .select({
+        conversation: conversations,
+        customer: customers,
+        unreadCount: unreadCountExpr,
+        lastReadSeq: sql<number>`COALESCE(${conversationReads.lastReadSeq}, 0)`,
+      })
+      .from(conversations)
+      .innerJoin(
+        customers,
+        and(
+          eq(customers.id, conversations.customerId),
+          eq(customers.storeId, input.storeId)
+        )
+      )
+      .leftJoin(
+        conversationReads,
+        and(
+          eq(conversationReads.conversationId, conversations.id),
+          eq(conversationReads.userId, input.userId)
+        )
+      )
+      .where(and(...conditions))
+      .orderBy(sql`${sortTimestamp} DESC`, desc(conversations.id))
+      .limit(input.query.limit + 1),
+    getStoreInboxUnreadCount(input.storeId, input.userId),
+  ])
+
+  const hasMore = rows.length > input.query.limit
+  const sliced = hasMore ? rows.slice(0, input.query.limit) : rows
+  const data = sliced.map((row) =>
+    toInboxConversationItem(
+      row.conversation,
+      row.customer,
+      Number(row.unreadCount ?? 0),
+      Number(row.lastReadSeq ?? 0)
+    )
+  )
+
+  const last = sliced[sliced.length - 1]
+  const nextCursor =
+    hasMore && last
+      ? encodeConversationCursor(
+          (
+            last.conversation.lastMessageAt ?? last.conversation.createdAt
+          ).toISOString(),
+          last.conversation.id
+        )
+      : null
+
+  return {
+    data,
+    meta: {
+      hasMore,
+      nextCursor,
+      unreadTotal,
+    },
+  }
+}
+
+export async function getStoreConversation(input: {
+  storeId: string
+  conversationId: string
+  userId?: string
+}): Promise<InboxConversationItem | null> {
+  const db = getDb()
+
+  if (!input.userId) {
+    const [row] = await db
+      .select({
+        conversation: conversations,
+        customer: customers,
+      })
+      .from(conversations)
+      .innerJoin(
+        customers,
+        and(
+          eq(customers.id, conversations.customerId),
+          eq(customers.storeId, input.storeId)
+        )
+      )
+      .where(
+        and(
+          eq(conversations.id, input.conversationId),
+          eq(conversations.storeId, input.storeId)
+        )
+      )
+      .limit(1)
+
+    return row ? toInboxConversationItem(row.conversation, row.customer, 0) : null
+  }
+
+  const unreadCountExpr = sql<number>`(
+    SELECT COUNT(*)::int
+    FROM ${messages} m
+    WHERE m.conversation_id = ${conversations.id}
+      AND m.store_id = ${input.storeId}
+      AND m.direction = 'inbound'
+      AND m.seq > COALESCE(${conversationReads.lastReadSeq}, 0)
+  )`
+
+  const [row] = await db
+    .select({
+      conversation: conversations,
+      customer: customers,
+      unreadCount: unreadCountExpr,
+      lastReadSeq: sql<number>`COALESCE(${conversationReads.lastReadSeq}, 0)`,
+    })
+    .from(conversations)
+    .innerJoin(
+      customers,
+      and(
+        eq(customers.id, conversations.customerId),
+        eq(customers.storeId, input.storeId)
+      )
+    )
+    .leftJoin(
+      conversationReads,
+      and(
+        eq(conversationReads.conversationId, conversations.id),
+        eq(conversationReads.userId, input.userId)
+      )
+    )
+    .where(
+      and(
+        eq(conversations.id, input.conversationId),
+        eq(conversations.storeId, input.storeId)
+      )
+    )
+    .limit(1)
+
+  return row
+    ? toInboxConversationItem(
+        row.conversation,
+        row.customer,
+        Number(row.unreadCount ?? 0),
+        Number(row.lastReadSeq ?? 0)
+      )
+    : null
+}
+
+export async function listConversationMessages(input: {
+  storeId: string
+  conversationId: string
+  query: MessageListQuery
+}): Promise<{ data: InboxMessage[]; meta: InboxMessageListMeta } | null> {
+  const db = getDb()
+
+  const [conv] = await db
+    .select({
+      id: conversations.id,
+      lastMessageSeq: conversations.lastMessageSeq,
+    })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.id, input.conversationId),
+        eq(conversations.storeId, input.storeId)
+      )
+    )
+    .limit(1)
+
+  if (!conv) return null
+
+  const conditions: SQL[] = [
+    eq(messages.conversationId, input.conversationId),
+    eq(messages.storeId, input.storeId),
+  ]
+
+  const isBackfill = input.query.afterSeq !== undefined
+  if (isBackfill) {
+    conditions.push(gt(messages.seq, input.query.afterSeq!))
+  } else if (input.query.beforeSeq !== undefined) {
+    conditions.push(lt(messages.seq, input.query.beforeSeq))
+  }
+
+  const [rows, latestRow] = await Promise.all([
+    db
+      .select()
+      .from(messages)
+      .where(and(...conditions))
+      .orderBy(isBackfill ? asc(messages.seq) : desc(messages.seq))
+      .limit(input.query.limit + 1),
+    db
+      .select({
+        latestSeq: sql<string>`COALESCE(MAX(${messages.seq}), 0)`,
+      })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, input.conversationId),
+          eq(messages.storeId, input.storeId)
+        )
+      ),
+  ])
+
+  const latestSeq = Number(latestRow[0]?.latestSeq ?? conv.lastMessageSeq ?? 0)
+  const hasMore = rows.length > input.query.limit
+  const sliced = hasMore ? rows.slice(0, input.query.limit) : rows
+  const ordered = isBackfill ? sliced : [...sliced].reverse()
+
+  const attachmentsMap = await fetchAttachmentsByMessageIds(
+    db,
+    input.storeId,
+    ordered.map((row) => row.id)
+  )
+
+  const data = ordered.map((row) =>
+    toInboxMessage(row, attachmentsMap.get(row.id) ?? [])
+  )
+
+  if (isBackfill) {
+    return {
+      data,
+      meta: {
+        hasMore,
+        nextBeforeSeq: null,
+        latestSeq,
+        ...(hasMore ? { truncated: true } : {}),
+      },
+    }
+  }
+
+  const nextBeforeSeq =
+    hasMore && data.length > 0 ? data[0]!.seq : null
+
+  return {
+    data,
+    meta: {
+      hasMore,
+      nextBeforeSeq,
+      latestSeq,
+    },
+  }
+}
+
+export async function patchStoreConversation(input: {
+  storeId: string
+  conversationId: string
+  userId: string
+  status?: ConversationStatus
+  automationPaused?: boolean
+}): Promise<InboxConversationItem | null> {
+  const now = new Date()
+  const patch: Partial<typeof conversations.$inferInsert> = {
+    updatedAt: now,
+  }
+
+  if (input.status !== undefined) {
+    patch.status = input.status
+  }
+  if (input.automationPaused === true) {
+    patch.automationPausedAt = now
+    patch.automationPausedBy = input.userId
+  } else if (input.automationPaused === false) {
+    patch.automationPausedAt = null
+    patch.automationPausedBy = null
+  }
+
+  const [updated] = await getDb()
+    .update(conversations)
+    .set(patch)
+    .where(
+      and(
+        eq(conversations.id, input.conversationId),
+        eq(conversations.storeId, input.storeId)
+      )
+    )
+    .returning({ id: conversations.id })
+
+  if (!updated) return null
+
+  return getStoreConversation({
+    storeId: input.storeId,
+    conversationId: input.conversationId,
+    userId: input.userId,
+  })
+}
+
+export async function markConversationRead(input: {
+  storeId: string
+  conversationId: string
+  userId: string
+  lastReadSeq?: number
+}): Promise<{
+  conversationId: string
+  userId: string
+  lastReadSeq: number
+  updatedAt: string
+} | null> {
+  const db = getDb()
+  const [conv] = await db
+    .select({
+      id: conversations.id,
+      lastMessageSeq: conversations.lastMessageSeq,
+    })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.id, input.conversationId),
+        eq(conversations.storeId, input.storeId)
+      )
+    )
+    .limit(1)
+
+  if (!conv) return null
+
+  const targetSeq = input.lastReadSeq ?? conv.lastMessageSeq
+  const now = new Date()
+
+  const [row] = await db
+    .insert(conversationReads)
+    .values({
+      conversationId: input.conversationId,
+      userId: input.userId,
+      lastReadSeq: targetSeq,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [conversationReads.conversationId, conversationReads.userId],
+      set: {
+        lastReadSeq: sql`GREATEST(${conversationReads.lastReadSeq}, EXCLUDED.last_read_seq)`,
+        updatedAt: now,
+      },
+    })
+    .returning()
+
+  if (!row) return null
+
+  return {
+    conversationId: row.conversationId,
+    userId: row.userId,
+    lastReadSeq: row.lastReadSeq,
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+export async function createMessageAttachment(input: {
+  storeId: string
+  messageId?: string | null
+  objectKey: string
+  mimeType: string
+  byteSize: number
+  telegramFileId?: string | null
+}): Promise<InboxAttachment> {
+  const [row] = await getDb()
+    .insert(messageAttachments)
+    .values({
+      storeId: input.storeId,
+      messageId: input.messageId ?? null,
+      objectKey: input.objectKey,
+      mimeType: input.mimeType,
+      byteSize: input.byteSize,
+      telegramFileId: input.telegramFileId ?? null,
+    })
+    .returning()
+
+  if (!row) {
+    throw new InboxError("INTERNAL_ERROR", "Failed to create attachment")
+  }
+  return toInboxAttachment(row)
+}
+
+export async function getStoreAttachment(
+  storeId: string,
+  attachmentId: string
+): Promise<InboxAttachment | null> {
+  const [row] = await getDb()
+    .select()
+    .from(messageAttachments)
+    .where(
+      and(
+        eq(messageAttachments.id, attachmentId),
+        eq(messageAttachments.storeId, storeId)
+      )
+    )
+    .limit(1)
+
+  return row ? toInboxAttachment(row) : null
+}
+
+export async function listQuickReplies(
+  storeId: string
+): Promise<InboxQuickReply[]> {
+  const rows = await getDb()
+    .select()
+    .from(quickReplies)
+    .where(eq(quickReplies.storeId, storeId))
+    .orderBy(asc(quickReplies.shortcut), asc(quickReplies.id))
+
+  return rows.map(toInboxQuickReply)
+}
+
+export async function createQuickReply(input: {
+  storeId: string
+  shortcut: string
+  title: string
+  bodyEn: string
+  bodyKm: string
+}): Promise<InboxQuickReply> {
+  const [row] = await getDb()
+    .insert(quickReplies)
+    .values({
+      storeId: input.storeId,
+      shortcut: input.shortcut,
+      title: input.title,
+      bodyEn: input.bodyEn,
+      bodyKm: input.bodyKm,
+    })
+    .returning()
+
+  if (!row) {
+    throw new InboxError("INTERNAL_ERROR", "Failed to create quick reply")
+  }
+  return toInboxQuickReply(row)
+}
+
+export async function updateQuickReply(input: {
+  storeId: string
+  quickReplyId: string
+  shortcut?: string
+  title?: string
+  bodyEn?: string
+  bodyKm?: string
+}): Promise<InboxQuickReply | null> {
+  const patch: Partial<typeof quickReplies.$inferInsert> = {
+    updatedAt: new Date(),
+  }
+  if (input.shortcut !== undefined) patch.shortcut = input.shortcut
+  if (input.title !== undefined) patch.title = input.title
+  if (input.bodyEn !== undefined) patch.bodyEn = input.bodyEn
+  if (input.bodyKm !== undefined) patch.bodyKm = input.bodyKm
+
+  const [row] = await getDb()
+    .update(quickReplies)
+    .set(patch)
+    .where(
+      and(
+        eq(quickReplies.id, input.quickReplyId),
+        eq(quickReplies.storeId, input.storeId)
+      )
+    )
+    .returning()
+
+  return row ? toInboxQuickReply(row) : null
+}
+
+export async function deleteQuickReply(
+  storeId: string,
+  quickReplyId: string
+): Promise<boolean> {
+  const [deleted] = await getDb()
+    .delete(quickReplies)
+    .where(
+      and(
+        eq(quickReplies.id, quickReplyId),
+        eq(quickReplies.storeId, storeId)
+      )
+    )
+    .returning({ id: quickReplies.id })
+
+  return Boolean(deleted)
+}

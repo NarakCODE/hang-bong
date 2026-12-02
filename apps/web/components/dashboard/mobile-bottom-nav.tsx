@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  InboxIcon,
   LayoutDashboardIcon,
   MessageSquareIcon,
   PackageIcon,
@@ -16,10 +17,19 @@ import { cn } from "@/lib/utils"
 
 export function MobileBottomNav() {
   const pathname = usePathname()
-  const { role, locale, awaitingVerificationCount } = useHangBong()
+  const { role, locale, awaitingVerificationCount, inboxUnreadCount } =
+    useHangBong()
   const labels = NAV_LABELS[locale]
 
   const items = [
+    {
+      href: "/dashboard/inbox",
+      label: labels.inbox,
+      icon: InboxIcon,
+      visible: hasStorePermission(role, "inbox:view"),
+      badge: inboxUnreadCount,
+      tone: "blue" as const,
+    },
     {
       href: "/dashboard/orders",
       label: labels.orders,
@@ -28,6 +38,7 @@ export function MobileBottomNav() {
       badge: hasStorePermission(role, "orders:verify_payment")
         ? awaitingVerificationCount
         : 0,
+      tone: "amber" as const,
     },
     {
       href: "/dashboard/products",
@@ -35,6 +46,7 @@ export function MobileBottomNav() {
       icon: PackageIcon,
       visible: hasStorePermission(role, "catalog:view"),
       badge: 0,
+      tone: "amber" as const,
     },
     {
       href: "/dashboard/builder",
@@ -42,13 +54,15 @@ export function MobileBottomNav() {
       icon: MessageSquareIcon,
       visible: hasStorePermission(role, "builder:edit"),
       badge: 0,
+      tone: "amber" as const,
     },
     {
-      href: "/dashboard",
-      label: labels.overview,
+      href: "/dashboard?view=overview",
+      label: locale === "km" ? "សង្ខេប" : labels.overview,
       icon: LayoutDashboardIcon,
       visible: hasStorePermission(role, "analytics:view"),
       badge: 0,
+      tone: "amber" as const,
     },
     {
       href: "/dashboard/settings",
@@ -56,6 +70,7 @@ export function MobileBottomNav() {
       icon: SettingsIcon,
       visible: hasStorePermission(role, "settings:payment"),
       badge: 0,
+      tone: "amber" as const,
     },
   ].filter((item) => item.visible)
 
@@ -68,28 +83,39 @@ export function MobileBottomNav() {
     >
       {items.map((item) => {
         const Icon = item.icon
+        const itemPath = item.href.split("?")[0] ?? item.href
         const isActive =
-          item.href === "/dashboard"
+          itemPath === "/dashboard"
             ? pathname === "/dashboard"
-            : pathname.startsWith(item.href)
+            : pathname.startsWith(itemPath)
         return (
           <Link
             key={item.href}
             href={item.href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1 text-body-micro-medium transition-none",
+              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-body-micro-medium transition-none",
               isActive ? "text-blue-emphasis" : "text-text-secondary"
             )}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             <span
-              className={cn("truncate", locale === "km" && "leading-relaxed")}
+              className={cn(
+                "max-w-full truncate",
+                locale === "km" && "leading-relaxed"
+              )}
             >
               {item.label}
             </span>
             {item.badge > 0 ? (
-              <span className="absolute top-1 left-[calc(50%+6px)] inline-flex min-w-4 items-center justify-center rounded-full border border-amber-border bg-amber-muted-fill px-1 text-body-micro-medium text-amber-emphasis tabular-nums">
+              <span
+                className={cn(
+                  "absolute top-1 left-[calc(50%+6px)] inline-flex min-w-6 items-center justify-center rounded-full border px-1 text-body-micro-medium tabular-nums",
+                  item.tone === "blue"
+                    ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                    : "border-amber-border bg-amber-muted-fill text-amber-emphasis"
+                )}
+              >
                 {item.badge}
               </span>
             ) : null}

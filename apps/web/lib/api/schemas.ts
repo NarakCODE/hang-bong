@@ -317,8 +317,8 @@ export const orderSchema = z.object({
   items: z.array(
     z.object({
       id: z.uuid(),
-      productId: z.uuid(),
-      variantId: z.uuid(),
+      productId: z.uuid().nullable(),
+      variantId: z.uuid().nullable(),
       name: z.string(),
       variantTitle: z.string(),
       fulfillmentType: fulfillmentTypeSchema,

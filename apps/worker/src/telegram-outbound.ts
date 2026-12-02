@@ -5,6 +5,7 @@ import {
   QUEUE_NAMES,
   buildChannelProductCard,
   telegramOutboundJobSchema,
+  type InboxMessage,
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
@@ -12,10 +13,19 @@ import {
   decryptSecret,
   deliveredKeyCiphertexts,
   productChannelSyncSnapshot,
+  sha256Hex,
   storeBotTokenCiphertext,
+  updateMessageDeliveryStatus,
 } from "@hangbong/db"
 
+import { readPrivateMedia } from "./media.js"
 import { bullConnection, redis } from "./redis.js"
+import {
+  buildInboxStatusChangedFrame,
+  isFinalOutboundFailure,
+  redactOutboundSecrets,
+  storeInboxChannel,
+} from "./telegram-outbound-pure.js"
 
 const PER_SECOND = 25
 const API_CACHE_TTL_MS = 30_000
@@ -29,13 +39,15 @@ end
 return count
 `
 
-const TELEGRAM_SECRET_PATTERN =
-  /(?:https?:\/\/api\.telegram\.org\/file\/bot[^\s"'<>]+|\bbot\d{5,}:[A-Za-z0-9_-]{15,}\b|\b\d{6,16}:[A-Za-z0-9_-]{20,}\b)/gi
-
 const storeApiCache = new Map<string, { api: Api; expiresAt: number }>()
 
-function redactSecrets(value: string): string {
-  return value.replace(TELEGRAM_SECRET_PATTERN, "[REDACTED_TELEGRAM_SECRET]")
+async function publishInboxStatusChanged(
+  storeId: string,
+  conversationId: string,
+  message: InboxMessage
+): Promise<void> {
+  const frame = buildInboxStatusChangedFrame(storeId, conversationId, message)
+  await redis.publish(storeInboxChannel(storeId), JSON.stringify(frame)).catch(() => {})
 }
 
 async function getStoreApi(storeId: string): Promise<Api> {
@@ -67,25 +79,66 @@ export function startTelegramOutboundWorker(): Worker<TelegramOutboundJob> {
         throw new DelayedError()
       }
       try {
-        await deliver(data)
+        const result = await deliver(data)
+        if (data.inboxMessageId) {
+          const updated = await updateMessageDeliveryStatus({
+            storeId: data.storeId,
+            messageId: data.inboxMessageId,
+            deliveryStatus: "sent",
+            providerMessageId: result.providerMessageId,
+          })
+          if (updated) {
+            await publishInboxStatusChanged(
+              data.storeId,
+              data.conversationId ?? updated.conversationId,
+              updated
+            )
+          }
+        }
       } catch (error) {
         if (error instanceof GrammyError && error.error_code === 429) {
           const retryAfter = error.parameters.retry_after ?? 1
           await job.moveToDelayed(Date.now() + retryAfter * 1000, job.token)
           throw new DelayedError()
         }
-        if (
+        const finalError =
           error instanceof GrammyError &&
           (error.error_code === 400 ||
             error.error_code === 401 ||
             error.error_code === 403)
+            ? (() => {
+                if (error.error_code === 401) {
+                  storeApiCache.delete(data.storeId)
+                }
+                return new UnrecoverableError(`telegram ${error.error_code}`)
+              })()
+            : error
+
+        if (
+          data.inboxMessageId &&
+          isFinalOutboundFailure(
+            finalError,
+            job.attemptsMade,
+            job.opts.attempts ?? 1
+          )
         ) {
-          if (error.error_code === 401) {
-            storeApiCache.delete(data.storeId)
+          const errMsg =
+            finalError instanceof Error ? finalError.message : "Delivery failed"
+          const updated = await updateMessageDeliveryStatus({
+            storeId: data.storeId,
+            messageId: data.inboxMessageId,
+            deliveryStatus: "failed",
+            deliveryError: redactOutboundSecrets(errMsg).slice(0, 500),
+          }).catch(() => null)
+          if (updated) {
+            await publishInboxStatusChanged(
+              data.storeId,
+              data.conversationId ?? updated.conversationId,
+              updated
+            )
           }
-          throw new UnrecoverableError(`telegram ${error.error_code}`)
         }
-        throw error
+        throw finalError
       }
     },
     { connection: bullConnection(), concurrency: 10 }
@@ -99,25 +152,71 @@ async function takeToken(storeId: string): Promise<boolean> {
   return count <= PER_SECOND
 }
 
-async function deliver(job: TelegramOutboundJob): Promise<void> {
+const TG_FILE_CACHE_TTL_SECONDS = 2_592_000
+
+type InlineButton =
+  | { text: string; callback_data: string }
+  | { text: string; url: string }
+
+function buildReplyMarkup(
+  job: TelegramOutboundJob
+): { inline_keyboard: InlineButton[][] } | undefined {
+  const inlineKeyboard: InlineButton[][] = []
+  if (job.replyRows) {
+    for (const row of job.replyRows) {
+      if (row.length === 0) continue
+      inlineKeyboard.push(
+        row.map((button) => ({
+          text: button.text,
+          callback_data: button.callbackData,
+        }))
+      )
+    }
+  }
+  if (job.replyUrlButtons && job.replyUrlButtons.length > 0) {
+    inlineKeyboard.push(
+      job.replyUrlButtons.map((button) => ({
+        text: button.text,
+        url: button.url,
+      }))
+    )
+  }
+  return inlineKeyboard.length > 0
+    ? { inline_keyboard: inlineKeyboard }
+    : undefined
+}
+
+async function cachePhotoFileId(
+  storeId: string,
+  photoCacheUrl: string | undefined,
+  fileId: string | undefined
+): Promise<void> {
+  const trimmedUrl = photoCacheUrl?.trim()
+  const cleanFileId = fileId?.trim()
+  if (!trimmedUrl || !cleanFileId) return
+  const cacheKey = `tgfile:${storeId}`
+  const field = sha256Hex(trimmedUrl)
+  await redis.hset(cacheKey, field, cleanFileId).catch(() => {})
+  await redis.expire(cacheKey, TG_FILE_CACHE_TTL_SECONDS).catch(() => {})
+}
+
+async function deliver(
+  job: TelegramOutboundJob
+): Promise<{ providerMessageId: string | null }> {
   if (job.kind === "channel_product_sync") {
     if (!job.productId) {
       throw new UnrecoverableError("channel sync job has no productId")
     }
     await syncChannelProduct(job.storeId, job.productId)
-    return
+    return { providerMessageId: null }
   }
   const api = await getStoreApi(job.storeId)
-  const replyMarkup = job.replyRows
-    ? {
-        inline_keyboard: job.replyRows.map((row) =>
-          row.map((button) => ({
-            text: button.text,
-            callback_data: button.callbackData,
-          }))
-        ),
-      }
-    : undefined
+  const replyMarkup = buildReplyMarkup(job)
+  const parseMode =
+    job.replyUrlButtons && job.replyUrlButtons.length > 0
+      ? ("HTML" as const)
+      : undefined
+
   if (job.kind === "digital_keys") {
     if (!job.orderId)
       throw new UnrecoverableError("digital key job has no order")
@@ -126,20 +225,34 @@ async function deliver(job: TelegramOutboundJob): Promise<void> {
     )
     const text = ["Your keys", ...keys].join("\n").slice(0, 4000)
     await api.sendMessage(job.chatId, text)
-    return
+    return { providerMessageId: null }
   }
   if (job.kind === "photo") {
-    const photo = photoInput(job)
+    const photo = await resolvePhotoInput(job)
     if (!photo) throw new UnrecoverableError("photo job has no image")
-    await api.sendPhoto(job.chatId, photo, {
+    const sent = await api.sendPhoto(job.chatId, photo, {
       caption: job.text,
-      reply_markup: replyMarkup,
+      ...(parseMode ? { parse_mode: parseMode } : {}),
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     })
-    return
+    if (!job.photoFileId && job.photoCacheUrl) {
+      await cachePhotoFileId(
+        job.storeId,
+        job.photoCacheUrl,
+        sent.photo.at(-1)?.file_id
+      )
+    }
+    return { providerMessageId: String(sent.message_id) }
   }
-  await api.sendMessage(job.chatId, job.text ?? "Update from the store", {
-    reply_markup: replyMarkup,
-  })
+  const sent = await api.sendMessage(
+    job.chatId,
+    job.text ?? "Update from the store",
+    {
+      ...(parseMode ? { parse_mode: parseMode } : {}),
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    }
+  )
+  return { providerMessageId: String(sent.message_id) }
 }
 
 async function syncChannelProduct(
@@ -198,11 +311,20 @@ async function syncChannelProduct(
   }
 }
 
-function photoInput(job: TelegramOutboundJob): string | InputFile | null {
+async function resolvePhotoInput(
+  job: TelegramOutboundJob
+): Promise<string | InputFile | null> {
   if (job.photoFileId) return job.photoFileId
   if (job.photoUrl) return job.photoUrl
   if (job.photoBase64) {
-    return new InputFile(Buffer.from(job.photoBase64, "base64"), "slip.jpg")
+    return new InputFile(Buffer.from(job.photoBase64, "base64"), "attachment.jpg")
+  }
+  if (job.attachmentObjectKey) {
+    const bytes = await readPrivateMedia(job.attachmentObjectKey)
+    if (bytes) {
+      const filename = job.attachmentObjectKey.split("/").pop() || "attachment.jpg"
+      return new InputFile(bytes, filename)
+    }
   }
   return null
 }
@@ -217,7 +339,7 @@ export function logJobFailure(
       jobId: job?.id ?? null,
       storeId: job?.data.storeId ?? null,
       name: error.name,
-      message: redactSecrets(error.message),
+      message: redactOutboundSecrets(error.message),
     })
   )
 }

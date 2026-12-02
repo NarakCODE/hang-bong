@@ -1,10 +1,16 @@
 import type { Context } from "grammy"
 
-import { hasStorePermission } from "@hangbong/contracts"
+import { ERROR_CODES, hasStorePermission } from "@hangbong/contracts"
 import type { Customer, Store } from "@hangbong/db"
 
+import { env } from "../env.js"
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
+import { publicCatalog } from "../modules/catalog/service.js"
+import {
+  DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE,
+  isDigitalKeyKhqrBlocked,
+} from "../modules/orders/checkout-policy-pure.js"
 import {
   attachSlip,
   cancelOrder,
@@ -17,6 +23,7 @@ import { memberByTelegram } from "../modules/stores/service.js"
 import { walletSummary } from "../modules/wallet/service.js"
 
 import { resolveLiveCart, showCart } from "./cart.js"
+import { findVariantInCatalog } from "./catalog.js"
 import { inlineRows } from "./renderer.js"
 import { clearCart, type BotScreen } from "./state.js"
 import {
@@ -41,6 +48,29 @@ export async function checkoutItems(
   screen?: BotScreen
 ): Promise<void> {
   const { store, entitlement } = botCtx
+  if (paymentMethod === "khqr_direct" && !env.ALLOW_TELEGRAM_DIGITAL_KHQR) {
+    const catalog = await publicCatalog(store.id)
+    const fulfillmentTypes = items
+      .map(
+        (item) =>
+          findVariantInCatalog(catalog, item.variantId)?.product.fulfillmentType
+      )
+      .filter((type): type is NonNullable<typeof type> => Boolean(type))
+    if (
+      isDigitalKeyKhqrBlocked({
+        paymentMethod,
+        fulfillmentTypes,
+        channel: "telegram_bot",
+        allowTelegramDigitalKhqr: env.ALLOW_TELEGRAM_DIGITAL_KHQR,
+      })
+    ) {
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        403,
+        DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE
+      )
+    }
+  }
   await sendActionHint(
     ctx,
     paymentMethod === "khqr_direct" ? "upload_photo" : "typing"
@@ -51,6 +81,7 @@ export async function checkoutItems(
     customer,
     items,
     paymentMethod,
+    channel: "telegram_bot",
   })
   const chatId = ctx.chat?.id
   const nextScreen =
@@ -157,6 +188,20 @@ export async function checkoutCart(
     await showCart(ctx, botCtx, customer, false, liveScreen)
     return
   }
+  if (
+    isDigitalKeyKhqrBlocked({
+      paymentMethod,
+      fulfillmentTypes: lines.map((line) => line.product.fulfillmentType),
+      channel: "telegram_bot",
+      allowTelegramDigitalKhqr: env.ALLOW_TELEGRAM_DIGITAL_KHQR,
+    })
+  ) {
+    await ctx.answerCallbackQuery({
+      text: DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE.slice(0, 180),
+      show_alert: true,
+    })
+    return
+  }
   await ctx.answerCallbackQuery({
     text:
       paymentMethod === "wallet"
@@ -250,11 +295,19 @@ export async function handleCancelOrder(
 export async function ingestSlip(
   ctx: Context,
   store: Store,
-  screen?: BotScreen
+  screen?: BotScreen,
+  preloaded?: {
+    customer?: Customer
+    order?: Awaited<ReturnType<typeof latestKhqrOrder>>
+    image?: Buffer
+  }
 ): Promise<void> {
-  const customer = await ensureCustomer(ctx, store.id)
+  const customer = preloaded?.customer ?? (await ensureCustomer(ctx, store.id))
   if (!customer) return
-  const order = await latestKhqrOrder(store.id, customer.id)
+  const order =
+    preloaded && "order" in preloaded
+      ? preloaded.order
+      : await latestKhqrOrder(store.id, customer.id)
   if (!order || order.status !== "pending_payment") {
     await renderText(
       ctx,
@@ -268,7 +321,7 @@ export async function ingestSlip(
   if (!fileId) return
   let image: Buffer
   try {
-    image = await downloadTelegramFile(ctx, fileId)
+    image = preloaded?.image ?? (await downloadTelegramFile(ctx, fileId))
   } catch {
     await renderText(
       ctx,

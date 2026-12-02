@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto"
 import type { Bot, Context } from "grammy"
+import sharp from "sharp"
 
 import {
   formatMinor,
   parseProductDeepLink,
   type BotMenuAction,
+  type InboxConversation,
 } from "@hangbong/contracts"
 import {
   CommerceError,
+  recordInboundMessage,
   type Customer,
   type Store,
   type StoreEntitlement,
@@ -16,8 +19,12 @@ import {
 import { env } from "../env.js"
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
+import { redactTelegramSecrets, uploadPrivateMedia } from "../lib/media.js"
 import { redis } from "../lib/redis.js"
+import { publishInboxEvent } from "../lib/ws-hub.js"
 import { publicCatalog } from "../modules/catalog/service.js"
+import { shouldRunBotAutomation } from "../modules/inbox/handover-pure.js"
+import { latestKhqrOrder } from "../modules/orders/service.js"
 import { bindStaffLink } from "../modules/stores/service.js"
 
 import {
@@ -67,6 +74,7 @@ import {
 } from "./state.js"
 import {
   BACK_TO_MENU,
+  downloadTelegramFile,
   ensureCustomer,
   formatSupportTag,
   isPrivate,
@@ -75,12 +83,140 @@ import {
 } from "./telegram-ui.js"
 import { isExpiredCallbackError } from "./update-guard.js"
 
+type InboundCapture = {
+  customer: Customer
+  conversation: InboxConversation | null
+  photoBuffer?: Buffer
+}
+
+const inboundCaptureMap = new WeakMap<Context, InboundCapture>()
+
+async function capturePrivateInboundMessage(
+  ctx: Context,
+  storeId: string
+): Promise<InboundCapture | null> {
+  if (!isPrivate(ctx) || !ctx.chat?.id || !ctx.message) return null
+  const hasText = "text" in ctx.message && typeof ctx.message.text === "string"
+  const hasPhoto =
+    "photo" in ctx.message &&
+    Array.isArray(ctx.message.photo) &&
+    ctx.message.photo.length > 0
+  if (!hasText && !hasPhoto) return null
+
+  const customer = await ensureCustomer(ctx, storeId)
+  if (!customer) return null
+
+  let photoBuffer: Buffer | undefined
+  let attachment:
+    | {
+        objectKey: string
+        mimeType: string
+        byteSize: number
+        telegramFileId?: string | null
+      }
+    | undefined
+
+  if (hasPhoto && "photo" in ctx.message && ctx.message.photo) {
+    const fileId = ctx.message.photo.at(-1)?.file_id
+    if (fileId) {
+      try {
+        photoBuffer = await downloadTelegramFile(ctx, fileId)
+        const normalized = await sharp(photoBuffer, {
+          limitInputPixels: 40_000_000,
+        })
+          .rotate()
+          .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+          .jpeg({ quality: 86, mozjpeg: true })
+          .toBuffer()
+        const objectKey = await uploadPrivateMedia(
+          `private/inbox/${storeId}/${randomUUID()}.jpg`,
+          normalized,
+          "image/jpeg"
+        )
+        attachment = {
+          objectKey,
+          mimeType: "image/jpeg",
+          byteSize: normalized.length,
+          telegramFileId: fileId,
+        }
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            scope: "bot-inbox",
+            event: "inbound_photo_store_failed",
+            storeId,
+            message: redactTelegramSecrets(
+              error instanceof Error ? error.message : "Unknown error"
+            ),
+          })
+        )
+      }
+    }
+  }
+
+  let conversation: InboxConversation | null = null
+  try {
+    const body = hasText
+      ? ctx.message.text
+      : "caption" in ctx.message && typeof ctx.message.caption === "string"
+        ? ctx.message.caption.trim() || null
+        : null
+    const recorded = await recordInboundMessage({
+      storeId,
+      customerId: customer.id,
+      externalChatId: ctx.chat.id,
+      type: hasPhoto ? "image" : "text",
+      body,
+      providerMessageId: String(ctx.message.message_id),
+      ...(attachment ? { attachment } : {}),
+    })
+    conversation = recorded.conversation
+    if (recorded.inserted) {
+      publishInboxEvent(storeId, {
+        type: "inbox.message.created",
+        storeId,
+        conversationId: recorded.conversation.id,
+        message: recorded.message,
+      })
+      publishInboxEvent(storeId, {
+        type: "inbox.conversation.updated",
+        storeId,
+        conversation: recorded.conversation,
+      })
+    }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        scope: "bot-inbox",
+        event: "record_inbound_failed",
+        storeId,
+        message: redactTelegramSecrets(
+          error instanceof Error ? error.message : "Unknown error"
+        ),
+      })
+    )
+  }
+
+  const capture: InboundCapture = {
+    customer,
+    conversation,
+    ...(photoBuffer ? { photoBuffer } : {}),
+  }
+  inboundCaptureMap.set(ctx, capture)
+  return capture
+}
+
 export function registerBotHandlers(
   bot: Bot,
   store: Store,
   entitlement: StoreEntitlement
 ): void {
   const botCtx: BotStoreContext = { store, entitlement }
+
+  bot.use(async (ctx, next) => {
+    await capturePrivateInboundMessage(ctx, store.id)
+    await next()
+  })
 
   bot.command("start", async (ctx) => {
     if (!isPrivate(ctx)) return
@@ -149,9 +285,17 @@ export function registerBotHandlers(
     if (!isPrivate(ctx)) return
     const text = ctx.message.text.trim()
     if (!text || text.startsWith("/")) return
-    const screen = await requireStarted(ctx, store.id)
-    if (!screen || !ctx.chat) return
-    const customer = await ensureCustomer(ctx, store.id)
+    if (!ctx.chat) return
+    const inbound = inboundCaptureMap.get(ctx)
+    const automationAllowed = shouldRunBotAutomation(
+      inbound?.conversation ?? null,
+      { isCommand: false }
+    )
+    const screen = automationAllowed
+      ? await requireStarted(ctx, store.id)
+      : await readScreen(store.id, ctx.chat.id)
+    if (!screen || !screen.started) return
+    const customer = inbound?.customer ?? (await ensureCustomer(ctx, store.id))
     if (!customer) return
     const action = resolvePersistentActionFromText(store.botUiConfigJson, text)
     if (action) {
@@ -162,6 +306,7 @@ export function registerBotHandlers(
       await handleTopupAmountText(ctx, botCtx, customer, text, screen)
       return
     }
+    if (!automationAllowed) return
     const nextScreen = await patchScreen(
       store.id,
       ctx.chat.id,
@@ -178,10 +323,31 @@ export function registerBotHandlers(
   })
 
   bot.on("message:photo", async (ctx) => {
-    if (!isPrivate(ctx)) return
-    const screen = await requireStarted(ctx, store.id)
+    if (!isPrivate(ctx) || !ctx.chat) return
+    const inbound = inboundCaptureMap.get(ctx)
+    const customer = inbound?.customer ?? (await ensureCustomer(ctx, store.id))
+    if (!customer) return
+    const pendingOrder = await latestKhqrOrder(store.id, customer.id)
+    const isAwaitingSlipPhoto = Boolean(
+      pendingOrder && pendingOrder.status === "pending_payment"
+    )
+    if (
+      !shouldRunBotAutomation(inbound?.conversation ?? null, {
+        isCommand: false,
+        isAwaitingSlipPhoto,
+      })
+    ) {
+      return
+    }
+    const screen = isAwaitingSlipPhoto
+      ? await readScreen(store.id, ctx.chat.id)
+      : await requireStarted(ctx, store.id)
     if (!screen) return
-    await ingestSlip(ctx, store, screen)
+    await ingestSlip(ctx, store, screen, {
+      customer,
+      order: pendingOrder,
+      image: inbound?.photoBuffer,
+    })
   })
 
   bot.on("callback_query:data", async (ctx) => {

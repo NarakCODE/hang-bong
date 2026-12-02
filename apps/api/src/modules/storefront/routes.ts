@@ -90,6 +90,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         customer: loaded.customer,
         items: request.body.items,
         paymentMethod: request.body.paymentMethod,
+        channel: "telegram_mini_app",
         phone: request.body.phone,
         address: request.body.address,
         note: request.body.note,

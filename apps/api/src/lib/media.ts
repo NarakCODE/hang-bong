@@ -11,6 +11,8 @@ import {
   extractMediaKeyFromUrl,
   getR2ConfigStatus,
   inferContentType,
+  isPrivateMediaKey,
+  isRejectedPublicMediaKey,
   resolveMediaUrlWithConfig,
   safeMediaKey,
   type R2ConfigStatus,
@@ -22,6 +24,8 @@ import {
 
 export {
   inferContentType,
+  isPrivateMediaKey,
+  isRejectedPublicMediaKey,
   isTelegramBotFileUrl,
   redactTelegramSecrets,
   safeMediaKey,
@@ -84,15 +88,14 @@ function s3(): S3Client {
   return client
 }
 
-export async function uploadMedia(
-  key: string,
+async function storeMediaBytes(
+  safeKey: string,
   body: Buffer,
   contentType: string
-): Promise<string> {
-  const safeKey = safeMediaKey(key)
-  if (!safeKey) throw new Error("Invalid media key")
+): Promise<"s3" | "local"> {
   if (!r2Enabled() || !env.S3_BUCKET) {
-    return saveLocal(safeKey, body)
+    await saveLocalBytes(safeKey, body)
+    return "local"
   }
   try {
     await s3().send(
@@ -103,6 +106,7 @@ export async function uploadMedia(
         ContentType: contentType,
       })
     )
+    return "s3"
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -115,8 +119,33 @@ export async function uploadMedia(
     )
     throw error
   }
-  if (env.S3_PUBLIC_BASE_URL) return `${env.S3_PUBLIC_BASE_URL}/${safeKey}`
+}
+
+export async function uploadMedia(
+  key: string,
+  body: Buffer,
+  contentType: string
+): Promise<string> {
+  const safeKey = safeMediaKey(key)
+  if (!safeKey) throw new Error("Invalid media key")
+  const location = await storeMediaBytes(safeKey, body, contentType)
+  if (location === "s3" && env.S3_PUBLIC_BASE_URL) {
+    return `${env.S3_PUBLIC_BASE_URL}/${safeKey}`
+  }
   return `${env.API_PUBLIC_URL}/media/${safeKey}`
+}
+
+export async function uploadPrivateMedia(
+  key: string,
+  body: Buffer,
+  contentType: string
+): Promise<string> {
+  const safeKey = safeMediaKey(key)
+  if (!safeKey || !isPrivateMediaKey(safeKey)) {
+    throw new Error("Invalid private media key")
+  }
+  await storeMediaBytes(safeKey, body, contentType)
+  return safeKey
 }
 
 export function resolveMediaUrlSync(stored: string | null): string | null {
@@ -200,12 +229,11 @@ export async function readLocalMedia(key: string): Promise<Buffer | null> {
   }
 }
 
-async function saveLocal(key: string, body: Buffer): Promise<string> {
+async function saveLocalBytes(key: string, body: Buffer): Promise<void> {
   const full = safePath(key)
   if (!full) throw new Error("Invalid media key")
   await mkdir(dirname(full), { recursive: true })
   await writeFile(full, body)
-  return `${env.API_PUBLIC_URL}/media/${key}`
 }
 
 function safePath(key: string): string | null {

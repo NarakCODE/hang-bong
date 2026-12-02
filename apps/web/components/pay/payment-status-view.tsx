@@ -1,0 +1,455 @@
+"use client"
+
+import * as React from "react"
+import {
+  formatMinor,
+  type PublicPaymentRequest,
+} from "@hangbong/contracts"
+import {
+  CheckIcon,
+  ExternalLinkIcon,
+  RefreshCwIcon,
+  StoreIcon,
+} from "lucide-react"
+
+import { Badge } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import { Separator } from "@workspace/ui/components/ui/separator"
+import { toast } from "@workspace/ui/components/ui/toast"
+import { containsKhmer } from "@/components/inbox/inbox-utils"
+import {
+  formatRemainingCountdown,
+  formatVerificationSourceLabel,
+  isPaymentVerificationSourceProvider,
+} from "@/lib/chat-commerce-state"
+import { checkPublicPaymentRequest } from "@/lib/api/pay-public"
+import { toSafeMediaUrl } from "@/lib/media-url"
+import { generateQrMatrix } from "@/lib/qr-svg"
+import { cn } from "@/lib/utils"
+
+interface PaymentStatusViewProps {
+  initialPayment: PublicPaymentRequest
+}
+
+function formatTelegramSupportHref(supportHandle: string | null): string | null {
+  const clean = supportHandle?.trim().replace(/^@+/, "")
+  if (!clean) return null
+  return `https://t.me/${encodeURIComponent(clean)}`
+}
+
+function formatVerifiedAt(iso: string | null): string {
+  if (!iso) return ""
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ""
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+export function PaymentStatusView({ initialPayment }: PaymentStatusViewProps) {
+  const [payment, setPayment] = React.useState<PublicPaymentRequest>(
+    initialPayment
+  )
+  const [locale, setLocale] = React.useState<"en" | "km">("en")
+  const [nowMs, setNowMs] = React.useState<number | null>(null)
+  const [checking, setChecking] = React.useState(false)
+  const checkingRef = React.useRef(false)
+
+  React.useEffect(() => {
+    const initialTimer = window.setTimeout(() => setNowMs(Date.now()), 0)
+    const interval = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => {
+      window.clearTimeout(initialTimer)
+      window.clearInterval(interval)
+    }
+  }, [])
+
+  const countdown = React.useMemo(
+    () => formatRemainingCountdown(payment.expiresAt, nowMs),
+    [nowMs, payment.expiresAt]
+  )
+
+  const isVerified = payment.status === "verified"
+  const isReviewRequired = payment.status === "review_required"
+  const isCancelled = payment.status === "cancelled"
+  const isExpired =
+    payment.status === "expired" ||
+    (payment.status === "pending" && countdown.expired)
+  const isPending = payment.status === "pending" && !countdown.expired
+
+  const formattedAmount = formatMinor(payment.amountMinor, payment.currency)
+  const safeStoreLogo = toSafeMediaUrl(payment.store.logoUrl)
+  const safeKhqrImageUrl = toSafeMediaUrl(payment.khqrImageUrl)
+  const supportHref = formatTelegramSupportHref(payment.store.supportHandle)
+
+  const qrMatrix = React.useMemo(() => {
+    if (!payment.khqrString) return null
+    const byteLength = new TextEncoder().encode(payment.khqrString).length
+    if (byteLength > 213) return null
+    return generateQrMatrix(payment.khqrString)
+  }, [payment.khqrString])
+
+  const verificationLabel = formatVerificationSourceLabel(
+    payment.verificationSource
+  )
+  const isProviderVerified = isPaymentVerificationSourceProvider(
+    payment.verificationSource
+  )
+
+  const handleCheckPayment = async () => {
+    if (checkingRef.current) return
+    checkingRef.current = true
+    setChecking(true)
+    try {
+      const res = await checkPublicPaymentRequest(payment.publicToken)
+      if (!res.ok) {
+        toast.warning({ heading: res.message })
+        return
+      }
+      setPayment(res.data.paymentRequest)
+      const nextStatus = res.data.paymentRequest.status
+      if (nextStatus === "verified") {
+        toast.success({ heading: "Payment confirmed" })
+      } else if (nextStatus === "review_required") {
+        toast.warning({
+          heading: "Payment is under merchant review",
+        })
+      } else if (nextStatus === "expired") {
+        toast.warning({ heading: "Payment request has expired" })
+      } else {
+        toast.info({ heading: "Waiting for payment confirmation" })
+      }
+    } finally {
+      checkingRef.current = false
+      setChecking(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-bg-base px-4 pt-6 pb-10">
+      <div className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary shadow-none">
+        <div className="flex items-center justify-between bg-red-emphasis px-4 py-2.5 text-text-white dark:text-text-black">
+          <span className="text-body-small-medium tracking-wide">KHQR</span>
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                "text-body-mini-regular",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km" ? "ការទូទាត់ Bakong" : "Bakong payment"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLocale((prev) => (prev === "en" ? "km" : "en"))}
+              className="rounded-sm bg-bg-primary px-2 py-0.5 text-body-micro-medium text-text-primary transition-none hover:bg-bg-secondary"
+            >
+              {locale === "en" ? "ខ្មែរ" : "EN"}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-bg-secondary ring-1 ring-inset ring-border">
+                {safeStoreLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={safeStoreLogo}
+                    alt={payment.store.name}
+                    className="block size-full object-cover"
+                  />
+                ) : (
+                  <StoreIcon
+                    aria-hidden="true"
+                    className="size-4 text-text-tertiary"
+                  />
+                )}
+              </div>
+              <div className="flex min-w-0 flex-col">
+                <span
+                  className={cn(
+                    "truncate text-body-small-medium text-text-primary",
+                    containsKhmer(payment.store.name) && "leading-relaxed"
+                  )}
+                >
+                  {payment.store.name}
+                </span>
+                <span className="truncate text-body-mini-regular text-text-tertiary">
+                  {payment.recipientMerchantCity}
+                </span>
+              </div>
+            </div>
+
+            {isVerified ? (
+              <Badge
+                title={locale === "km" ? "បានបង់" : "Paid"}
+                type="green"
+                size="small"
+              />
+            ) : isReviewRequired ? (
+              <Badge
+                title={locale === "km" ? "កំពុងពិនិត្យ" : "Under review"}
+                type="red"
+                size="small"
+              />
+            ) : isCancelled ? (
+              <Badge
+                title={locale === "km" ? "បានបោះបង់" : "Cancelled"}
+                type="gray"
+                size="small"
+              />
+            ) : isExpired ? (
+              <Badge
+                title={locale === "km" ? "ផុតកំណត់" : "Expired"}
+                type="gray"
+                size="small"
+              />
+            ) : (
+              <Badge
+                title={locale === "km" ? "កំពុងរង់ចាំ" : "Pending"}
+                type="amber"
+                size="small"
+              />
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <h1
+              className={cn(
+                "text-body-regular-medium text-text-primary",
+                (locale === "km" || containsKhmer(payment.title)) &&
+                  "leading-relaxed"
+              )}
+            >
+              {payment.title}
+            </h1>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-title-small-medium text-text-primary tabular-nums">
+                {formattedAmount}
+              </span>
+              {isPending ? (
+                <span
+                  className={cn(
+                    "text-body-mini-medium text-text-secondary tabular-nums",
+                    locale === "km" && "leading-relaxed"
+                  )}
+                >
+                  {locale === "km" ? "ផុតកំណត់ក្នុង" : "Expires in"}{" "}
+                  {countdown.label}
+                </span>
+              ) : null}
+            </div>
+            {payment.note ? (
+              <p className="text-body-mini-regular text-text-secondary">
+                {payment.note}
+              </p>
+            ) : null}
+          </div>
+
+          <Separator />
+
+          {isVerified ? (
+            <div className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-green-emphasis">
+                  <CheckIcon aria-hidden="true" className="size-4 shrink-0" />
+                  <span
+                    className={cn(
+                      "text-body-small-medium",
+                      locale === "km" && "leading-relaxed"
+                    )}
+                  >
+                    {locale === "km"
+                      ? "បានផ្ទៀងផ្ទាត់ការទូទាត់"
+                      : "Payment verified"}
+                  </span>
+                </div>
+                {verificationLabel ? (
+                  <Badge
+                    title={
+                      locale === "km"
+                        ? isProviderVerified
+                          ? "ផ្ទៀងផ្ទាត់ដោយ Bakong"
+                          : "បញ្ជាក់ដោយបុគ្គលិក"
+                        : verificationLabel
+                    }
+                    type={isProviderVerified ? "green" : "blue"}
+                    size="micro"
+                  />
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-1 text-body-mini-regular text-text-secondary">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className={cn(locale === "km" && "leading-relaxed")}>
+                    {locale === "km" ? "ចំនួនទឹកប្រាក់បានបង់" : "Amount paid"}
+                  </span>
+                  <span className="font-medium text-text-primary tabular-nums">
+                    {formattedAmount}
+                  </span>
+                </div>
+                {payment.verifiedAt ? (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className={cn(locale === "km" && "leading-relaxed")}>
+                      {locale === "km" ? "ផ្ទៀងផ្ទាត់នៅ" : "Verified at"}
+                    </span>
+                    <span className="tabular-nums">
+                      {formatVerifiedAt(payment.verifiedAt)}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className={cn(locale === "km" && "leading-relaxed")}>
+                    {locale === "km" ? "អ្នកទទួល" : "Recipient"}
+                  </span>
+                  <span className="truncate text-text-primary">
+                    {payment.recipientMerchantName}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : isExpired || isCancelled ? (
+            <div className="flex flex-col gap-1.5 rounded-lg bg-bg-secondary p-4">
+              <span
+                className={cn(
+                  "text-body-small-medium text-text-primary",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {locale === "km"
+                  ? isCancelled
+                    ? "សំណើទូទាត់ត្រូវបានបោះបង់"
+                    : "តំណទូទាត់បានផុតកំណត់"
+                  : isCancelled
+                    ? "Payment request cancelled"
+                    : "Payment link expired"}
+              </span>
+              <p
+                className={cn(
+                  "text-body-mini-regular text-text-secondary",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {locale === "km"
+                  ? `សូមទាក់ទង ${payment.store.name} លើ Telegram ដើម្បីទទួលបានតំណ KHQR ថ្មីមុនពេលផ្ទេរប្រាក់។`
+                  : `Ask ${payment.store.name} on Telegram for a new KHQR payment link before transferring.`}
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-3">
+              {isReviewRequired ? (
+                <div
+                  className={cn(
+                    "w-full rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis",
+                    locale === "km" && "leading-relaxed"
+                  )}
+                >
+                  {locale === "km"
+                    ? `ការទូទាត់នេះត្រូវការការពិនិត្យដោយផ្ទាល់ពី ${payment.store.name}។ សូមចុចពិនិត្យការទូទាត់ ឬទាក់ទងហាងខាងក្រោម។`
+                    : `This payment requires manual review by ${payment.store.name}. Tap check payment or contact the store below.`}
+                </div>
+              ) : null}
+
+              {/* Dark-on-light QR container in both light and .dark themes */}
+              <div className="flex items-center justify-center rounded-xl bg-text-white p-4 text-text-black ring-1 ring-inset ring-border">
+                {qrMatrix ? (
+                  <svg
+                    viewBox={`-2 -2 ${qrMatrix.size + 4} ${qrMatrix.size + 4}`}
+                    role="img"
+                    aria-label={`KHQR code for ${payment.title} ${formattedAmount}`}
+                    className="size-48"
+                  >
+                    {qrMatrix.modules.map((filled, idx) => {
+                      if (!filled) return null
+                      const x = idx % qrMatrix.size
+                      const y = Math.floor(idx / qrMatrix.size)
+                      return (
+                        <rect
+                          key={idx}
+                          x={x}
+                          y={y}
+                          width={1}
+                          height={1}
+                          fill="currentColor"
+                        />
+                      )
+                    })}
+                  </svg>
+                ) : safeKhqrImageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={safeKhqrImageUrl}
+                    alt={`KHQR code for ${payment.title}`}
+                    className="block size-48 object-contain"
+                  />
+                ) : (
+                  <div className="flex size-48 items-center justify-center text-center text-body-mini-regular text-text-black">
+                    {locale === "km"
+                      ? "មិនមានកូដ QR"
+                      : "QR code unavailable"}
+                  </div>
+                )}
+              </div>
+
+              <span
+                className={cn(
+                  "text-center text-body-mini-regular text-text-secondary",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {locale === "km"
+                  ? "ស្កេនជាមួយ Bakong, ABA, ACLEDA ឬកម្មវិធីធនាគារ KHQR ណាមួយ។"
+                  : "Scan with Bakong, ABA, ACLEDA, or any KHQR banking app."}
+              </span>
+
+              <Button
+                type="button"
+                mode="primary"
+                className="w-full"
+                iconStart={<RefreshCwIcon aria-hidden="true" />}
+                loading={{ isLoading: checking }}
+                disabled={checking}
+                onClick={() => void handleCheckPayment()}
+              >
+                {locale === "km" ? "ពិនិត្យការទូទាត់" : "Check payment"}
+              </Button>
+            </div>
+          )}
+
+          {supportHref ? (
+            <>
+              <Separator />
+              <Button mode="secondary" className="w-full px-4" asChild>
+                <a
+                  href={supportHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-w-0 items-center justify-center gap-2"
+                >
+                  <span
+                    className={cn(
+                      "min-w-0 truncate",
+                      locale === "km" && "leading-relaxed"
+                    )}
+                  >
+                    {locale === "km"
+                      ? `ទាក់ទង ${payment.store.name} លើ Telegram`
+                      : `Message ${payment.store.name} on Telegram`}
+                  </span>
+                  <ExternalLinkIcon
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0"
+                  />
+                </a>
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </main>
+  )
+}

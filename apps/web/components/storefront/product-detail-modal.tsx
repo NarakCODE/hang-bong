@@ -14,7 +14,8 @@ import {
   Text,
   Title,
 } from "@telegram-apps/telegram-ui"
-import { CheckIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react"
+import { Icon24Close } from "@telegram-apps/telegram-ui/dist/icons/24/close"
+import { CheckIcon, MinusIcon, PlusIcon } from "lucide-react"
 
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
@@ -25,7 +26,6 @@ import type { ProductRecord } from "@/lib/api/schemas"
 import { formatMoney } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import type { TelegramPlatform } from "@/lib/storefront-helpers"
-import { cn } from "@/lib/utils"
 
 interface ProductDetailModalProps {
   product: ProductRecord | null
@@ -117,7 +117,7 @@ export function ProductDetailModal({
                 size="s"
                 aria-label="Close product details"
               >
-                <XIcon aria-hidden="true" className="size-5" />
+                <Icon24Close />
               </IconButton>
             </Modal.Close>
           }
@@ -131,7 +131,7 @@ export function ProductDetailModal({
           <div className="flex flex-col gap-4 px-4 pb-5 pt-2">
             {activePhoto ? (
               <div className="flex flex-col items-center gap-2.5">
-                <div className="aspect-square w-full overflow-hidden rounded-xl border border-border-gray bg-bg-tertiary">
+                <div className="hangbong-tma-hero aspect-square w-full">
                   <LightboxImage
                     src={activePhoto}
                     alt={renderedProduct.name}
@@ -174,12 +174,8 @@ export function ProductDetailModal({
                             onSelectImage(idx)
                           }}
                           aria-label={`Select photo ${idx + 1}`}
-                          className={cn(
-                            "size-12 shrink-0 cursor-pointer overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset transition-none",
-                            idx === safeImageIdx
-                              ? "ring-2 ring-blue-base"
-                              : "ring-border opacity-75 hover:opacity-100"
-                          )}
+                          data-selected={idx === safeImageIdx ? "true" : "false"}
+                          className="hangbong-tma-thumb size-12 shrink-0 cursor-pointer"
                         >
                           <NextImage
                             src={url}
@@ -205,9 +201,9 @@ export function ProductDetailModal({
               ) : null}
               {renderedProduct.nameKm &&
               renderedProduct.nameKm !== renderedProduct.name ? (
-                <Text className="leading-relaxed text-text-secondary">
+                <Caption level="1" className="leading-relaxed">
                   {renderedProduct.nameKm}
-                </Text>
+                </Caption>
               ) : null}
 
               <div className="flex items-baseline justify-between gap-3 pt-1">
@@ -234,7 +230,7 @@ export function ProductDetailModal({
             {renderedProduct.description ? (
               <Caption
                 level="1"
-                className="max-w-prose whitespace-pre-line leading-relaxed text-text-secondary"
+                className="max-w-prose whitespace-pre-line leading-relaxed"
               >
                 {renderedProduct.description}
               </Caption>

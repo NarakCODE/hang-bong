@@ -9,7 +9,9 @@ import {
   isAllowedWsOrigin,
   issueWsTicketWithRedis,
   pureOrderEventsChannel,
+  pureStoreInboxChannel,
   pureStoreRbacChannel,
+  publishInboxEventWith,
   redeemWsTicketWithRedis,
   userWsChannel,
   type RedisSubscriberLike,
@@ -403,5 +405,148 @@ describe("ws-hub", () => {
     assert.equal(second.sent.length, 1)
 
     await singleHub.close()
+  })
+
+  it("authorizes inbox subscriptions, delivers store-isolated inbox events, and preserves shared :rbac ref counts", async () => {
+    const sub = new FakeSubscriber()
+    const storeA = "11111111-1111-4111-8111-111111111111"
+    const storeB = "22222222-2222-4222-8222-222222222222"
+    let allowOrdersA = true
+    let allowInboxA = false
+
+    const hub = new WsHub({
+      createSubscriber: () => sub,
+      canSubscribeStoreOrders: async (_userId, storeId) =>
+        storeId === storeA ? allowOrdersA : true,
+      canSubscribeStoreInbox: async (_userId, storeId) =>
+        storeId === storeA ? allowInboxA : true,
+      heartbeatIntervalMs: 0,
+    })
+
+    const sockA = new FakeSocket()
+    const sockB = new FakeSocket()
+    const ordersOnlySock = new FakeSocket()
+
+    const connA = await hub.registerConnection({
+      socket: sockA,
+      userId: "u-a",
+      sessionVersion: 1,
+    })
+    const connB = await hub.registerConnection({
+      socket: sockB,
+      userId: "u-b",
+      sessionVersion: 1,
+    })
+    const connOrdersOnly = await hub.registerConnection({
+      socket: ordersOnlySock,
+      userId: "u-orders",
+      sessionVersion: 1,
+    })
+
+    // Denied inbox subscription
+    assert.equal(await hub.subscribeInbox(connA, storeA), false)
+    assert.deepEqual(JSON.parse(sockA.sent.at(-1)!), {
+      type: "error",
+      code: "FORBIDDEN",
+      message: "Store access denied",
+    })
+    assert.equal(hub.getInboxSocketCount(storeA), 0)
+    assert.equal(hub.getChannelRefCount(pureStoreInboxChannel(storeA)), 0)
+
+    // Allowed inbox + orders subscription on same socket
+    allowInboxA = true
+    assert.equal(await hub.subscribeStore(connA, storeA), true)
+    assert.equal(await hub.subscribeInbox(connA, storeA), true)
+    assert.equal(await hub.subscribeInbox(connB, storeB), true)
+    assert.equal(await hub.subscribeStore(connOrdersOnly, storeA), true)
+
+    assert.deepEqual(JSON.parse(sockA.sent.at(-1)!), {
+      type: "inbox.subscribed",
+      storeId: storeA,
+    })
+    assert.equal(hub.getInboxSocketCount(storeA), 1)
+    assert.equal(hub.getChannelRefCount(pureStoreInboxChannel(storeA)), 1)
+    // connA has orders + inbox on storeA (2) + connOrdersOnly has orders on storeA (1) = 3
+    assert.equal(hub.getChannelRefCount(pureStoreRbacChannel(storeA)), 3)
+
+    // Unsubscribing inbox drops inbox channel but keeps :rbac alive for orders
+    await hub.unsubscribeInbox(connA, storeA)
+    assert.equal(hub.getChannelRefCount(pureStoreInboxChannel(storeA)), 0)
+    assert.equal(hub.getChannelRefCount(pureStoreRbacChannel(storeA)), 2)
+    assert.deepEqual(JSON.parse(sockA.sent.at(-1)!), {
+      type: "inbox.unsubscribed",
+      storeId: storeA,
+    })
+
+    // Re-subscribe inbox and publish an inbox event
+    assert.equal(await hub.subscribeInbox(connA, storeA), true)
+    const published: Array<{ channel: string; payload: string }> = []
+    publishInboxEventWith(
+      storeA,
+      {
+        type: "inbox.message.created",
+        storeId: storeA,
+        conversationId: "33333333-3333-4333-8333-333333333333",
+        message: {
+          id: "44444444-4444-4444-8444-444444444444",
+          seq: 1,
+          storeId: storeA,
+          conversationId: "33333333-3333-4333-8333-333333333333",
+          direction: "inbound",
+          type: "text",
+          body: "Hello",
+          metadata: {},
+          senderUserId: null,
+          providerMessageId: "99",
+          deliveryStatus: "sent",
+          deliveryError: null,
+          attachments: [],
+          createdAt: new Date().toISOString(),
+        },
+      },
+      (channel, payload) => published.push({ channel, payload })
+    )
+    assert.equal(published.length, 1)
+    assert.equal(published[0]!.channel, pureStoreInboxChannel(storeA))
+
+    const sockBBefore = sockB.sent.length
+    const ordersOnlyBefore = ordersOnlySock.sent.length
+    sub.emit("message", published[0]!.channel, published[0]!.payload)
+    await new Promise((r) => setTimeout(r, 10))
+
+    assert.equal(JSON.parse(sockA.sent.at(-1)!).type, "inbox.message.created")
+    assert.equal(sockB.sent.length, sockBBefore)
+    assert.equal(ordersOnlySock.sent.length, ordersOnlyBefore)
+
+    // Revoking inbox access unsubscribes inbox without dropping subscribeStore
+    allowInboxA = false
+    sub.emit(
+      "message",
+      pureStoreRbacChannel(storeA),
+      JSON.stringify({ storeId: storeA })
+    )
+    await new Promise((r) => setTimeout(r, 10))
+
+    assert.deepEqual(JSON.parse(sockA.sent.at(-1)!), {
+      type: "inbox.unsubscribed",
+      storeId: storeA,
+      reason: "access_changed",
+    })
+    assert.equal(hub.getInboxSocketCount(storeA), 0)
+    assert.equal(hub.getStoreSocketCount(storeA), 2)
+    assert.equal(hub.getChannelRefCount(pureStoreRbacChannel(storeA)), 2)
+
+    // Revoking orders access drops remaining store subscriptions and :rbac ref count
+    allowOrdersA = false
+    sub.emit(
+      "message",
+      pureStoreRbacChannel(storeA),
+      JSON.stringify({ storeId: storeA })
+    )
+    await new Promise((r) => setTimeout(r, 10))
+    assert.equal(hub.getStoreSocketCount(storeA), 0)
+    assert.equal(hub.getChannelRefCount(pureStoreRbacChannel(storeA)), 0)
+
+    await hub.close()
   })
 })

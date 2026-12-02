@@ -19,7 +19,28 @@ import { env } from "../../env.js"
 import type { AuthContext } from "../../types.js"
 import { defaultEmailTransport, type EmailTransport } from "../../lib/email.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
-import { escapeHtml } from "../../lib/html.js"
+import {
+  evaluateOtpAttempt,
+  evaluateOtpResend,
+  resolveRemainingTtlSeconds as resolveOtpRemainingTtlSeconds,
+  verifyOtpHash,
+} from "../../lib/otp-pure.js"
+import {
+  PASSWORD_CHANGED_EMAIL_SUBJECT,
+  PASSWORD_RESET_OTP_EMAIL_SUBJECT,
+  PASSWORD_RESET_OTP_MAX_ATTEMPTS,
+  PASSWORD_RESET_OTP_MAX_RESENDS,
+  PASSWORD_RESET_OTP_RESEND_COOLDOWN_SECONDS,
+  PASSWORD_RESET_OTP_TTL_SECONDS,
+  PASSWORD_RESET_TOKEN_TTL_SECONDS,
+  buildPasswordChangedEmailHtml,
+  buildPasswordChangedEmailText,
+  buildPasswordResetOtpEmailHtml,
+  buildPasswordResetOtpEmailText,
+  buildPasswordResetOtpRedisKey,
+  parsePendingPasswordResetRecord,
+  type PendingPasswordResetRecord,
+} from "../../lib/password-reset-otp-pure.js"
 import { publishSessionRevoked } from "../../lib/ws-hub.js"
 import {
   SIGNUP_COMPLETE_TTL_SECONDS,
@@ -990,9 +1011,8 @@ export async function confirmMfa(userId: string, code: string) {
   return issueAccessForUser({ ...user, mfaEnabled: true }, ["pwd", "otp"])
 }
 
-const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000
 const FORGOT_PASSWORD_MESSAGE =
-  "If an account with that email exists, we sent a password reset link."
+  "If an account with that email exists, we sent a 6-digit verification code."
 const INVALID_RESET_LINK_MESSAGE =
   "Password reset link is invalid or has expired"
 
@@ -1001,34 +1021,47 @@ export type AuthLogger = {
   error: (obj: Record<string, unknown>, msg: string) => void
 }
 
-function buildPasswordResetEmailHtml(
-  displayName: string,
-  resetUrl: string
-): string {
-  const safeName = escapeHtml(displayName)
-  const safeUrl = escapeHtml(resetUrl)
-  return [
-    `<p>Hi ${safeName},</p>`,
-    "<p>We received a request to reset your HangBong password. This link expires in 30 minutes and can only be used once.</p>",
-    `<p><a href="${safeUrl}">Reset password</a></p>`,
-    `<p>If the button does not work, copy and paste this URL into your browser:<br />${safeUrl}</p>`,
-    "<p>If you did not request a password reset, you can safely ignore this email.</p>",
-  ].join("\n")
+function createDecoyOtpHash(): string {
+  return sha256Hex(randomBytes(32).toString("hex"))
 }
 
-function buildPasswordResetEmailText(
-  displayName: string,
-  resetUrl: string
-): string {
-  return [
-    `Hi ${displayName},`,
-    "",
-    "We received a request to reset your HangBong password. This link expires in 30 minutes and can only be used once.",
-    "",
-    `Reset password: ${resetUrl}`,
-    "",
-    "If you did not request a password reset, you can safely ignore this email.",
-  ].join("\n")
+async function sendPasswordResetOtpEmail(
+  target: { userId: string; email: string; displayName: string },
+  code: string,
+  emailTransport: EmailTransport,
+  logger?: AuthLogger
+): Promise<boolean> {
+  if (!emailTransport.isEmailConfigured()) {
+    if (env.NODE_ENV === "production") {
+      logger?.error(
+        { userId: target.userId, email: target.email },
+        "Email not configured; password reset OTP cannot be delivered in production"
+      )
+      return false
+    }
+    logger?.info(
+      { userId: target.userId, email: target.email, code },
+      "Email not configured; skipping password reset verification email in non-production"
+    )
+    return true
+  }
+
+  try {
+    await emailTransport.sendEmail({
+      to: target.email,
+      subject: PASSWORD_RESET_OTP_EMAIL_SUBJECT,
+      html: buildPasswordResetOtpEmailHtml(target.displayName, code),
+      text: buildPasswordResetOtpEmailText(target.displayName, code),
+    })
+    return true
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Unknown error"
+    logger?.error(
+      { userId: target.userId, email: target.email, error: detail },
+      "Failed to send password reset verification email"
+    )
+    return false
+  }
 }
 
 export async function requestPasswordReset(
@@ -1050,13 +1083,212 @@ export async function requestPasswordReset(
     .where(eq(users.email, email))
     .limit(1)
 
-  if (!user || !user.email || user.passwordHash === null) {
-    return { ok: true as const, message: FORGOT_PASSWORD_MESSAGE }
+  const verificationToken = randomBytes(32).toString("base64url")
+  const redisKey = buildPasswordResetOtpRedisKey(verificationToken)
+  const now = Date.now()
+
+  if (user && user.email && user.passwordHash !== null) {
+    const code = generateSixDigitOtp()
+    const record: PendingPasswordResetRecord = {
+      userId: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      otpHash: sha256Hex(code),
+      attempts: 0,
+      resendCount: 0,
+      lastSentAt: now,
+    }
+    await redis.set(
+      redisKey,
+      JSON.stringify(record),
+      "EX",
+      PASSWORD_RESET_OTP_TTL_SECONDS
+    )
+
+    const delivered = await sendPasswordResetOtpEmail(
+      { userId: user.id, email: user.email, displayName: user.displayName },
+      code,
+      emailTransport,
+      logger
+    )
+    if (!delivered) {
+      await redis
+        .set(
+          redisKey,
+          JSON.stringify({ ...record, otpHash: createDecoyOtpHash() }),
+          "EX",
+          PASSWORD_RESET_OTP_TTL_SECONDS
+        )
+        .catch(() => undefined)
+    }
+  } else {
+    const decoyRecord: PendingPasswordResetRecord = {
+      userId: null,
+      email,
+      displayName: null,
+      otpHash: createDecoyOtpHash(),
+      attempts: 0,
+      resendCount: 0,
+      lastSentAt: now,
+    }
+    await redis.set(
+      redisKey,
+      JSON.stringify(decoyRecord),
+      "EX",
+      PASSWORD_RESET_OTP_TTL_SECONDS
+    )
   }
 
-  const rawToken = randomBytes(32).toString("base64url")
-  const tokenHash = sha256Hex(rawToken)
-  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS)
+  return {
+    ok: true as const,
+    verificationToken,
+    email,
+    expiresInSeconds: PASSWORD_RESET_OTP_TTL_SECONDS,
+    resendCooldownSeconds: PASSWORD_RESET_OTP_RESEND_COOLDOWN_SECONDS,
+    message: FORGOT_PASSWORD_MESSAGE,
+  }
+}
+
+export async function resendPasswordResetOtp(
+  input: { verificationToken: string },
+  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+) {
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  const logger = deps?.logger
+  const redisKey = buildPasswordResetOtpRedisKey(
+    input.verificationToken.trim()
+  )
+  const record = parsePendingPasswordResetRecord(await redis.get(redisKey))
+  if (!record) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification session expired. Start password reset again."
+    )
+  }
+
+  const now = Date.now()
+  const decision = evaluateOtpResend(record, now, {
+    cooldownSeconds: PASSWORD_RESET_OTP_RESEND_COOLDOWN_SECONDS,
+    maxResends: PASSWORD_RESET_OTP_MAX_RESENDS,
+  })
+  if (!decision.allowed) {
+    if (decision.reason === "max_resends") {
+      throw new AppError(
+        ERROR_CODES.RATE_LIMITED,
+        429,
+        "Too many code requests. Start password reset again."
+      )
+    }
+    throw new AppError(
+      ERROR_CODES.RATE_LIMITED,
+      429,
+      "Please wait before requesting another code."
+    )
+  }
+
+  let nextOtpHash = createDecoyOtpHash()
+  if (record.userId !== null && record.displayName !== null) {
+    const code = generateSixDigitOtp()
+    const delivered = await sendPasswordResetOtpEmail(
+      {
+        userId: record.userId,
+        email: record.email,
+        displayName: record.displayName,
+      },
+      code,
+      emailTransport,
+      logger
+    )
+    if (delivered) {
+      nextOtpHash = sha256Hex(code)
+    }
+  }
+
+  const updatedRecord: PendingPasswordResetRecord = {
+    ...record,
+    otpHash: nextOtpHash,
+    attempts: 0,
+    resendCount: record.resendCount + 1,
+    lastSentAt: now,
+  }
+
+  await redis.set(
+    redisKey,
+    JSON.stringify(updatedRecord),
+    "EX",
+    PASSWORD_RESET_OTP_TTL_SECONDS
+  )
+
+  return {
+    expiresInSeconds: PASSWORD_RESET_OTP_TTL_SECONDS,
+    resendCooldownSeconds: PASSWORD_RESET_OTP_RESEND_COOLDOWN_SECONDS,
+  }
+}
+
+export async function verifyPasswordResetOtp(input: {
+  verificationToken: string
+  code: string
+}) {
+  const redisKey = buildPasswordResetOtpRedisKey(
+    input.verificationToken.trim()
+  )
+  const record = parsePendingPasswordResetRecord(await redis.get(redisKey))
+  if (!record) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification code expired. Start password reset again."
+    )
+  }
+
+  const matched =
+    record.userId !== null && verifyOtpHash(input.code, record.otpHash)
+  if (!matched || record.userId === null) {
+    const attempt = evaluateOtpAttempt(
+      record.attempts,
+      PASSWORD_RESET_OTP_MAX_ATTEMPTS
+    )
+    if (attempt.exhausted) {
+      await redis.del(redisKey)
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "Too many incorrect attempts. Start password reset again."
+      )
+    }
+    const remainingTtl = resolveOtpRemainingTtlSeconds(
+      await redis.ttl(redisKey),
+      PASSWORD_RESET_OTP_TTL_SECONDS
+    )
+    await redis.set(
+      redisKey,
+      JSON.stringify({ ...record, attempts: attempt.nextAttempts }),
+      "EX",
+      remainingTtl
+    )
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification code is incorrect"
+    )
+  }
+
+  const deleted = await redis.del(redisKey)
+  if (deleted === 0) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification code expired. Start password reset again."
+    )
+  }
+
+  const userId = record.userId
+  const resetToken = randomBytes(32).toString("base64url")
+  const tokenHash = sha256Hex(resetToken)
+  const expiresAt = new Date(
+    Date.now() + PASSWORD_RESET_TOKEN_TTL_SECONDS * 1000
+  )
 
   await db.transaction(async (tx) => {
     await tx
@@ -1064,60 +1296,33 @@ export async function requestPasswordReset(
       .set({ usedAt: sql`NOW()` })
       .where(
         and(
-          eq(passwordResetTokens.userId, user.id),
+          eq(passwordResetTokens.userId, userId),
           isNull(passwordResetTokens.usedAt)
         )
       )
     await tx.insert(passwordResetTokens).values({
-      userId: user.id,
+      userId,
       tokenHash,
       expiresAt,
     })
   })
 
-  if (!emailTransport.isEmailConfigured()) {
-    if (env.NODE_ENV !== "production") {
-      logger?.info(
-        { userId: user.id },
-        "Email not configured; skipping password reset email in non-production"
-      )
-    }
-    return { ok: true as const, message: FORGOT_PASSWORD_MESSAGE }
+  return {
+    resetToken,
+    email: record.email,
+    expiresInSeconds: PASSWORD_RESET_TOKEN_TTL_SECONDS,
   }
-
-  const resetUrl = `${env.MINI_APP_BASE_URL}/reset-password?token=${encodeURIComponent(rawToken)}`
-  try {
-    await emailTransport.sendEmail({
-      to: user.email,
-      subject: "Reset your HangBong password",
-      html: buildPasswordResetEmailHtml(user.displayName, resetUrl),
-      text: buildPasswordResetEmailText(user.displayName, resetUrl),
-    })
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "Unknown error"
-    logger?.error(
-      { userId: user.id, error: detail },
-      "Failed to send password reset email"
-    )
-    await db
-      .update(passwordResetTokens)
-      .set({ usedAt: sql`NOW()` })
-      .where(
-        and(
-          eq(passwordResetTokens.tokenHash, tokenHash),
-          isNull(passwordResetTokens.usedAt)
-        )
-      )
-      .catch(() => undefined)
-  }
-
-  return { ok: true as const, message: FORGOT_PASSWORD_MESSAGE }
 }
 
-export async function resetPassword(input: {
-  token: string
-  password: string
-}) {
+export async function resetPassword(
+  input: {
+    token: string
+    password: string
+  },
+  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+) {
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  const logger = deps?.logger
   const rawToken = input.token.trim()
   const tokenHash = sha256Hex(rawToken)
 
@@ -1153,7 +1358,12 @@ export async function resetPassword(input: {
       .where(
         and(eq(users.id, claimed.userId), isNotNull(users.passwordHash))
       )
-      .returning({ id: users.id, sessionVersion: users.sessionVersion })
+      .returning({
+        id: users.id,
+        email: users.email,
+        displayName: users.displayName,
+        sessionVersion: users.sessionVersion,
+      })
 
     if (!updatedUser) {
       throw new AppError(
@@ -1167,6 +1377,39 @@ export async function resetPassword(input: {
 
   invalidateUserAuthCache(resetResult.id)
   publishSessionRevoked(resetResult.id, resetResult.sessionVersion)
+
+  if (resetResult.email) {
+    const changedAt = new Date()
+    if (!emailTransport.isEmailConfigured()) {
+      if (env.NODE_ENV !== "production") {
+        logger?.info(
+          { userId: resetResult.id },
+          "Email not configured; skipping password changed alert email in non-production"
+        )
+      }
+    } else {
+      try {
+        await emailTransport.sendEmail({
+          to: resetResult.email,
+          subject: PASSWORD_CHANGED_EMAIL_SUBJECT,
+          html: buildPasswordChangedEmailHtml(
+            resetResult.displayName,
+            changedAt
+          ),
+          text: buildPasswordChangedEmailText(
+            resetResult.displayName,
+            changedAt
+          ),
+        })
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Unknown error"
+        logger?.error(
+          { userId: resetResult.id, error: detail },
+          "Failed to send password changed alert email"
+        )
+      }
+    }
+  }
 
   return { ok: true as const }
 }

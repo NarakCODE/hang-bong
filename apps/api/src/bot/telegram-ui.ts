@@ -244,17 +244,39 @@ function tgFileCacheField(url: string): string {
   return sha256Hex(url.trim())
 }
 
+export async function getCachedTelegramPhotoId(
+  storeId: string,
+  mediaUrl: string | null | undefined
+): Promise<string | null> {
+  const trimmed = mediaUrl?.trim()
+  if (!trimmed) return null
+  return redis
+    .hget(tgFileCacheKey(storeId), tgFileCacheField(trimmed))
+    .catch(() => null)
+}
+
+export async function setCachedTelegramPhotoId(
+  storeId: string,
+  mediaUrl: string | null | undefined,
+  fileId: string | null | undefined
+): Promise<void> {
+  const trimmed = mediaUrl?.trim()
+  const cleanFileId = fileId?.trim()
+  if (!trimmed || !cleanFileId) return
+  const cacheKey = tgFileCacheKey(storeId)
+  await redis
+    .hset(cacheKey, tgFileCacheField(trimmed), cleanFileId)
+    .catch(() => undefined)
+  await redis.expire(cacheKey, TG_FILE_CACHE_TTL_SECONDS).catch(() => undefined)
+}
+
 export async function cacheTelegramPhotoId(
   storeId: string,
   url: string | null,
   photoSizes: ReadonlyArray<{ file_id: string }> | undefined
 ): Promise<void> {
-  const trimmed = url?.trim()
   const fileId = photoSizes?.at(-1)?.file_id
-  if (!trimmed || !fileId) return
-  const cacheKey = tgFileCacheKey(storeId)
-  await redis.hset(cacheKey, tgFileCacheField(trimmed), fileId).catch(() => undefined)
-  await redis.expire(cacheKey, TG_FILE_CACHE_TTL_SECONDS).catch(() => undefined)
+  await setCachedTelegramPhotoId(storeId, url, fileId)
 }
 
 export async function clearCachedTelegramFileId(
@@ -278,9 +300,7 @@ export async function photoSource(
   const trimmed = url.trim()
   if (!trimmed || isTelegramBotFileUrl(trimmed)) return null
   if (storeId) {
-    const cachedFileId = await redis
-      .hget(tgFileCacheKey(storeId), tgFileCacheField(trimmed))
-      .catch(() => null)
+    const cachedFileId = await getCachedTelegramPhotoId(storeId, trimmed)
     if (cachedFileId) return cachedFileId
   }
   const local = await resolveLocalMediaBuffer(trimmed)

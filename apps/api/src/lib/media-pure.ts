@@ -28,6 +28,40 @@ export function safeMediaKey(key: string): string | null {
   return trimmed
 }
 
+export function isPrivateMediaKey(key: string): boolean {
+  const normalized = key.trim().replace(/^\/+/, "")
+  const safeKey = safeMediaKey(normalized)
+  if (!safeKey) return false
+  return safeKey === "private" || safeKey.startsWith("private/")
+}
+
+export function isRejectedPublicMediaKey(rawKey: string): boolean {
+  const trimmed = rawKey.trim()
+  if (!trimmed) return true
+  let decoded = trimmed
+  try {
+    decoded = decodeURIComponent(trimmed)
+  } catch {
+    return true
+  }
+  const normalizedRaw = trimmed.replace(/^\/+/, "")
+  const normalizedDecoded = decoded.replace(/^\/+/, "")
+  if (
+    !safeMediaKey(trimmed) ||
+    !safeMediaKey(decoded) ||
+    isPrivateMediaKey(trimmed) ||
+    isPrivateMediaKey(decoded) ||
+    isPrivateMediaKey(normalizedRaw) ||
+    isPrivateMediaKey(normalizedDecoded)
+  ) {
+    return true
+  }
+  return (
+    normalizedRaw.toLowerCase().includes("private/") ||
+    normalizedDecoded.toLowerCase().includes("private/")
+  )
+}
+
 export type R2ConfigInput = {
   endpoint?: string
   bucket?: string

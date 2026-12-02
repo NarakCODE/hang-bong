@@ -9,13 +9,19 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
-import type { BotUiConfig, PaymentConfig, UiConfig } from "@hangbong/contracts"
+import type {
+  BotUiConfig,
+  OrderDraftItem,
+  PaymentConfig,
+  UiConfig,
+} from "@hangbong/contracts"
 
 /**
  * Money columns are BIGINT minor units: USD cents or KHR riels. Never floats.
@@ -128,6 +134,56 @@ export const notificationSeverityEnum = pgEnum("notification_severity", [
   "warning",
   "critical",
 ])
+
+export const conversationChannelEnum = pgEnum("conversation_channel", [
+  "telegram",
+])
+
+export const conversationStatusEnum = pgEnum("conversation_status", [
+  "open",
+  "pending",
+  "resolved",
+])
+
+export const messageDirectionEnum = pgEnum("message_direction", [
+  "inbound",
+  "outbound",
+  "system",
+])
+
+export const messageTypeEnum = pgEnum("message_type", [
+  "text",
+  "image",
+  "product_card",
+  "payment_request",
+  "receipt",
+])
+
+export const messageDeliveryStatusEnum = pgEnum("message_delivery_status", [
+  "pending",
+  "sent",
+  "failed",
+])
+
+export const orderDraftStatusEnum = pgEnum("order_draft_status", [
+  "draft",
+  "confirmed",
+  "cancelled",
+  "expired",
+])
+
+export const paymentRequestStatusEnum = pgEnum("payment_request_status", [
+  "pending",
+  "verified",
+  "expired",
+  "review_required",
+  "cancelled",
+])
+
+export const paymentVerificationSourceEnum = pgEnum(
+  "payment_verification_source",
+  ["provider_verified", "staff_confirmed"]
+)
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
@@ -638,12 +694,12 @@ export const orderItems = pgTable(
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
-    productId: uuid("product_id")
-      .notNull()
-      .references(() => products.id, { onDelete: "restrict" }),
-    variantId: uuid("variant_id")
-      .notNull()
-      .references(() => productVariants.id, { onDelete: "restrict" }),
+    productId: uuid("product_id").references(() => products.id, {
+      onDelete: "restrict",
+    }),
+    variantId: uuid("variant_id").references(() => productVariants.id, {
+      onDelete: "restrict",
+    }),
     name: text("name").notNull(),
     variantTitle: text("variant_title").notNull(),
     fulfillmentType: fulfillmentTypeEnum("fulfillment_type").notNull(),
@@ -854,6 +910,318 @@ export const notifications = pgTable(
   ]
 )
 
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    channel: conversationChannelEnum("channel").notNull().default("telegram"),
+    externalChatId: bigint("external_chat_id", { mode: "number" }).notNull(),
+    status: conversationStatusEnum("status").notNull().default("open"),
+    automationPausedAt: timestamp("automation_paused_at", {
+      withTimezone: true,
+    }),
+    automationPausedBy: uuid("automation_paused_by").references(
+      () => users.id,
+      { onDelete: "set null" }
+    ),
+    lastMessageSeq: bigint("last_message_seq", { mode: "number" })
+      .notNull()
+      .default(0),
+    lastMessagePreview: text("last_message_preview"),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("conversations_store_channel_chat_uidx").on(
+      table.storeId,
+      table.channel,
+      table.externalChatId
+    ),
+    index("conversations_store_status_last_msg_idx").on(
+      table.storeId,
+      table.status,
+      table.lastMessageAt.desc(),
+      table.id.desc()
+    ),
+    index("conversations_store_customer_idx").on(
+      table.storeId,
+      table.customerId
+    ),
+  ]
+)
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    direction: messageDirectionEnum("direction").notNull(),
+    type: messageTypeEnum("type").notNull().default("text"),
+    body: text("body"),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    senderUserId: uuid("sender_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    providerMessageId: text("provider_message_id"),
+    deliveryStatus: messageDeliveryStatusEnum("delivery_status")
+      .notNull()
+      .default("sent"),
+    deliveryError: text("delivery_error"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("messages_seq_uidx").on(table.seq),
+    index("messages_conversation_seq_idx").on(
+      table.conversationId,
+      table.seq.desc()
+    ),
+    index("messages_store_seq_idx").on(table.storeId, table.seq.desc()),
+    uniqueIndex("messages_conv_dir_provider_uidx")
+      .on(table.conversationId, table.direction, table.providerMessageId)
+      .where(sql`${table.providerMessageId} IS NOT NULL`),
+  ]
+)
+
+export const messageAttachments = pgTable(
+  "message_attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").references(() => messages.id, {
+      onDelete: "cascade",
+    }),
+    objectKey: text("object_key").notNull(),
+    mimeType: text("mime_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    telegramFileId: text("telegram_file_id"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("message_attachments_message_idx").on(table.messageId),
+    index("message_attachments_store_id_idx").on(table.storeId, table.id),
+  ]
+)
+
+export const conversationReads = pgTable(
+  "conversation_reads",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lastReadSeq: bigint("last_read_seq", { mode: "number" })
+      .notNull()
+      .default(0),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.userId] }),
+  ]
+)
+
+export const quickReplies = pgTable(
+  "quick_replies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    shortcut: text("shortcut").notNull(),
+    title: text("title").notNull(),
+    bodyEn: text("body_en").notNull(),
+    bodyKm: text("body_km").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("quick_replies_store_shortcut_uidx").on(
+      table.storeId,
+      table.shortcut
+    ),
+  ]
+)
+
+export const orderDrafts = pgTable(
+  "order_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    status: orderDraftStatusEnum("status").notNull().default("draft"),
+    currency: currencyEnum("currency").notNull(),
+    itemsJson: jsonb("items_json")
+      .$type<OrderDraftItem[]>()
+      .notNull()
+      .default([]),
+    subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
+    deliveryFeeMinor: bigint("delivery_fee_minor", { mode: "number" })
+      .notNull()
+      .default(0),
+    totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    note: text("note"),
+    confirmedOrderId: uuid("confirmed_order_id").references(() => orders.id, {
+      onDelete: "set null",
+    }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    confirmedByUserId: uuid("confirmed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("order_drafts_store_conv_created_idx").on(
+      table.storeId,
+      table.conversationId,
+      table.createdAt.desc()
+    ),
+    index("order_drafts_store_status_created_idx").on(
+      table.storeId,
+      table.status,
+      table.createdAt.desc()
+    ),
+    uniqueIndex("order_drafts_confirmed_order_uidx")
+      .on(table.confirmedOrderId)
+      .where(sql`${table.confirmedOrderId} IS NOT NULL`),
+    check(
+      "order_drafts_totals_check",
+      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.totalMinor} >= 0`
+    ),
+  ]
+)
+
+export const paymentRequests = pgTable(
+  "payment_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    customerId: uuid("customer_id").references(() => customers.id, {
+      onDelete: "set null",
+    }),
+    orderId: uuid("order_id").references(() => orders.id, {
+      onDelete: "set null",
+    }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    publicToken: text("public_token").notNull(),
+    status: paymentRequestStatusEnum("status").notNull().default("pending"),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currency: currencyEnum("currency").notNull(),
+    title: text("title").notNull(),
+    note: text("note"),
+    khqrTier: khqrTierEnum("khqr_tier").notNull(),
+    recipientBakongAccountId: text("recipient_bakong_account_id").notNull(),
+    recipientMerchantName: text("recipient_merchant_name").notNull(),
+    recipientMerchantCity: text("recipient_merchant_city").notNull(),
+    khqrString: text("khqr_string"),
+    khqrMd5: text("khqr_md5"),
+    khqrImageUrl: text("khqr_image_url"),
+    verificationSource: paymentVerificationSourceEnum("verification_source"),
+    providerTxRef: text("provider_tx_ref"),
+    providerRaw: jsonb("provider_raw").$type<Record<string, unknown>>(),
+    slipAttachmentId: uuid("slip_attachment_id").references(
+      () => messageAttachments.id,
+      { onDelete: "set null" }
+    ),
+    verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    auditNote: text("audit_note"),
+    receiptMessageId: uuid("receipt_message_id").references(() => messages.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("payment_requests_public_token_uidx").on(table.publicToken),
+    uniqueIndex("payment_requests_store_provider_tx_uidx")
+      .on(table.storeId, table.providerTxRef)
+      .where(sql`${table.providerTxRef} IS NOT NULL`),
+    index("payment_requests_store_status_created_id_idx").on(
+      table.storeId,
+      table.status,
+      table.createdAt.desc(),
+      table.id.desc()
+    ),
+    index("payment_requests_store_conv_created_idx").on(
+      table.storeId,
+      table.conversationId,
+      table.createdAt.desc()
+    ),
+    index("payment_requests_pending_tier2_idx")
+      .on(table.status, table.khqrTier, table.expiresAt)
+      .where(sql`${table.status} = 'pending' AND ${table.khqrMd5} IS NOT NULL`),
+    check("payment_requests_amount_check", sql`${table.amountMinor} > 0`),
+  ]
+)
+
+export const outboxEvents = pgTable(
+  "outbox_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    eventType: text("event_type").notNull(),
+    aggregateType: text("aggregate_type").notNull(),
+    aggregateId: uuid("aggregate_id").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    payload: jsonb("payload")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("outbox_events_dedupe_key_uidx").on(table.dedupeKey),
+    index("outbox_events_pending_idx")
+      .on(table.processedAt, table.createdAt)
+      .where(sql`${table.processedAt} IS NULL`),
+  ]
+)
+
 export type User = typeof users.$inferSelect
 export type OAuthAccount = typeof oauthAccounts.$inferSelect
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect
@@ -876,3 +1244,11 @@ export type AdminImpersonationSession =
   typeof adminImpersonationSessions.$inferSelect
 export type KycSubmission = typeof kycSubmissions.$inferSelect
 export type Notification = typeof notifications.$inferSelect
+export type Conversation = typeof conversations.$inferSelect
+export type Message = typeof messages.$inferSelect
+export type MessageAttachment = typeof messageAttachments.$inferSelect
+export type ConversationRead = typeof conversationReads.$inferSelect
+export type QuickReply = typeof quickReplies.$inferSelect
+export type OrderDraft = typeof orderDrafts.$inferSelect
+export type PaymentRequest = typeof paymentRequests.$inferSelect
+export type OutboxEvent = typeof outboxEvents.$inferSelect

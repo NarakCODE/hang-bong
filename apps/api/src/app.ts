@@ -16,7 +16,11 @@ import { pingDb } from "@hangbong/db"
 import { registerWebhookRoutes } from "./bot/routes.js"
 import { env } from "./env.js"
 import type { EmailTransport } from "./lib/email.js"
-import { r2ConfigStatus, readMedia } from "./lib/media.js"
+import {
+  isRejectedPublicMediaKey,
+  r2ConfigStatus,
+  readMedia,
+} from "./lib/media.js"
 import { redis } from "./lib/redis.js"
 import { wsHub } from "./lib/ws-hub.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
@@ -24,6 +28,10 @@ import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
 import { registerAuthRoutes } from "./modules/auth/routes.js"
 import { registerCatalogRoutes } from "./modules/catalog/routes.js"
+import {
+  registerInboxRoutes,
+  registerPublicPayRoutes,
+} from "./modules/inbox/routes.js"
 import { registerNotificationRoutes } from "./modules/notifications/routes.js"
 import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerStorefrontRoutes } from "./modules/storefront/routes.js"
@@ -143,7 +151,7 @@ export async function buildApp(options?: {
 
   app.get("/media/*", async (request, reply) => {
     const key = (request.params as { "*": string })["*"]
-    const media = await readMedia(key)
+    const media = isRejectedPublicMediaKey(key) ? null : await readMedia(key)
     if (!media) {
       return reply.code(404).send({
         error: {
@@ -167,6 +175,8 @@ export async function buildApp(options?: {
   await registerOrderRoutes(app)
   await registerStorefrontRoutes(app)
   await registerAdminRoutes(app)
+  await registerInboxRoutes(app)
+  await registerPublicPayRoutes(app)
   await registerNotificationRoutes(app)
   await registerWebhookRoutes(app)
   return app

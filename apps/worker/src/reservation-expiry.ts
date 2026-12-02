@@ -8,6 +8,7 @@ import {
 import {
   createNotificationsForStore,
   customerChatId,
+  expireDuePaymentRequests,
   expireDueReservations,
   orderProductIdsForChannelSync,
   pruneOperationalRecords,
@@ -15,6 +16,7 @@ import {
 
 import { enqueueOutboundBulk, reservationQueue } from "./queues.js"
 import { bullConnection, redis } from "./redis.js"
+import { storeInboxChannel } from "./telegram-outbound-pure.js"
 
 const OPERATIONAL_PRUNE_JOB_NAME = "prune"
 const OPERATIONAL_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -76,7 +78,10 @@ export function startReservationWorker(): Worker {
         return pruned
       }
       const data = reservationSweepJobSchema.parse(job.data ?? {})
-      const expired = await expireDueReservations(data.limit)
+      const [expired, expiredPaymentRequests] = await Promise.all([
+        expireDueReservations(data.limit),
+        expireDuePaymentRequests(data.limit),
+      ])
       const jobs: TelegramOutboundJob[] = []
       for (const order of expired) {
         try {
@@ -168,7 +173,24 @@ export function startReservationWorker(): Worker {
             .catch(() => {}),
         ])
       )
-      return { expired: expired.length }
+      await Promise.all(
+        expiredPaymentRequests.map((pr) =>
+          redis
+            .publish(
+              storeInboxChannel(pr.storeId),
+              JSON.stringify({
+                type: "inbox.payment_request.updated",
+                storeId: pr.storeId,
+                paymentRequest: pr,
+              })
+            )
+            .catch(() => {})
+        )
+      )
+      return {
+        expired: expired.length,
+        expiredPaymentRequests: expiredPaymentRequests.length,
+      }
     },
     { connection: bullConnection(), concurrency: 1 }
   )
