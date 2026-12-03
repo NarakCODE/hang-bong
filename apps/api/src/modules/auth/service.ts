@@ -12,6 +12,7 @@ import {
   passwordResetTokens,
   sha256Hex,
   storeMembers,
+  stores,
   users,
 } from "@hangbong/db"
 
@@ -89,7 +90,8 @@ async function hasCompletedOnboarding(userId: string): Promise<boolean> {
   const [membership] = await db
     .select({ id: storeMembers.id })
     .from(storeMembers)
-    .where(eq(storeMembers.userId, userId))
+    .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+    .where(and(eq(storeMembers.userId, userId), isNull(stores.deletedAt)))
     .limit(1)
   return Boolean(membership)
 }

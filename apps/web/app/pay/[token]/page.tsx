@@ -4,6 +4,7 @@ import type { Metadata } from "next"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { PaymentStatusView } from "@/components/pay/payment-status-view"
 import { fetchPublicPaymentRequest } from "@/lib/api/pay-public"
+import { resolveServerDirectSseOrigin } from "@/lib/realtime/direct-stream"
 
 const getCachedPaymentRequest = cache((token: string) =>
   fetchPublicPaymentRequest(token)
@@ -48,5 +49,10 @@ export default async function PublicPayStatusPage({
     )
   }
 
-  return <PaymentStatusView initialPayment={loaded.data} />
+  return (
+    <PaymentStatusView
+      initialPayment={loaded.data}
+      directSseOrigin={resolveServerDirectSseOrigin()}
+    />
+  )
 }

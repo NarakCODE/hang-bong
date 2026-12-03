@@ -338,7 +338,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
                 onClick={() =>
                   header.onBack ? header.onBack() : handleRequestClose()
                 }
-                className="group inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 pl-1 text-left text-title-mini-medium text-text-primary transition-[background-color,transform] duration-150 ease-out hover:bg-control-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 pl-1 text-left text-title-mini-medium text-text-primary transition-[background-color] duration-150 ease-out hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronLeft
                   aria-hidden="true"
@@ -392,7 +392,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
                 size="small"
                 iconStart="x"
                 aria-label="Close drawer"
-                className="relative before:absolute before:-inset-2 before:content-[''] active:scale-[0.97]"
+                className="relative before:absolute before:-inset-2 before:content-['']"
                 onClick={handleRequestClose}
               />
             ) : null}

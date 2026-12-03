@@ -25,6 +25,8 @@ const IGNORED_DIRS = new Set([
   "out",
   "build",
   "coverage",
+  // Upstream Panelo registry source. It keeps its own type scale and motion.
+  "panelo-ui",
 ])
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx"])
 

@@ -808,11 +808,12 @@ export class WsHub {
         return
       }
       if (!parsed || typeof parsed !== "object") return
-      const frame = parsed as { type?: unknown; storeId?: unknown }
+      const frame = parsed as { type?: unknown; storeId?: unknown; userId?: unknown }
       if (
         frame.type !== "inbox.message.created" &&
         frame.type !== "inbox.message.status_changed" &&
         frame.type !== "inbox.conversation.updated" &&
+        frame.type !== "inbox.unread_count" &&
         frame.type !== "payment.verified" &&
         frame.type !== "inbox.payment_request.updated"
       ) {
@@ -824,6 +825,13 @@ export class WsHub {
       const conns = this.inboxSocketsByStore.get(storeId)
       if (!conns || conns.size === 0) return
       for (const conn of conns) {
+        if (
+          frame.type === "inbox.unread_count" &&
+          typeof frame.userId === "string" &&
+          frame.userId !== conn.userId
+        ) {
+          continue
+        }
         this.sendRaw(conn.socket, rawMessage)
       }
       return

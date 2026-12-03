@@ -1,0 +1,1577 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import {
+  formatMinor,
+  type Currency,
+  type DeliveryZoneDto,
+  type InboxConversationItem,
+  type InboxMessage,
+  type InboxProductItem,
+  type OrderDraft,
+  type PaymentRequest,
+} from "@hangbong/contracts"
+import {
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  MinusIcon,
+  PackageIcon,
+  PlusIcon,
+  SaveIcon,
+  SendIcon,
+  Trash2Icon,
+  TruckIcon,
+  XIcon,
+} from "lucide-react"
+
+import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import { Checkbox } from "@workspace/ui/components/ui/checkbox"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { Input } from "@workspace/ui/components/ui/input"
+import { SearchField } from "@workspace/ui/components/ui/search-field"
+import { Separator } from "@workspace/ui/components/ui/separator"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui/components/ui/sheet"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { toast } from "@workspace/ui/components/ui/toast"
+import { CustomerContextBody } from "@/components/inbox/customer-context-panel"
+import {
+  containsKhmer,
+  formatCustomerName,
+} from "@/components/inbox/inbox-utils"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { runServerAction } from "@/hooks"
+import {
+  cancelOrderDraft,
+  confirmOrderDraft,
+  createConversationOrderDraft,
+  createStorePaymentRequest,
+  searchInboxProducts,
+  updateConversationOrderDraft,
+} from "@/lib/api/chat-commerce"
+import type {
+  InboxCustomerOrderSummary,
+  InboxCustomerStats,
+} from "@/lib/api/inbox"
+import {
+  buildPublicPayUrl,
+  parseMinorAmountInput,
+} from "@/lib/chat-commerce-state"
+import type { Locale, ProductRecord } from "@/lib/hangbong-types"
+import {
+  addVariantToDraftLines,
+  buildInboxOrderChatSummary,
+  computeInboxDeliveryFee,
+  computeInboxOrderTotals,
+  firstAddableInboxVariant,
+  getInboxOrderBlocker,
+  hydrateDraftLinesFromOrderDraft,
+  inboxProductMatchesQuery,
+  updateDraftLineQty,
+  type DraftOrderLine,
+  type DraftPaymentMethod,
+  type FulfillmentMode,
+} from "@/lib/inbox-order-state"
+import { toSafeMediaUrl } from "@/lib/media-url"
+import { cn } from "@/lib/utils"
+
+export type RightPaneTab = "order" | "customer"
+
+export interface InboxRightWorkspaceProps {
+  open: boolean
+  activeTab: RightPaneTab
+  onOpenChange: (open: boolean) => void
+  onTabChange: (tab: RightPaneTab) => void
+  storeId: string
+  storeName: string
+  storeCurrency: Currency
+  displayCurrency: Currency
+  locale: Locale
+  impersonationSessionId?: string
+  canReply: boolean
+  khqrAvailable: boolean
+  conversation: InboxConversationItem | null
+  activeDrafts: readonly OrderDraft[]
+  selectedDraftId: string | null
+  lines: readonly DraftOrderLine[]
+  onLinesChange: React.Dispatch<React.SetStateAction<DraftOrderLine[]>>
+  onSelectDraft: (draft: OrderDraft | null) => void
+  customerOrders: readonly InboxCustomerOrderSummary[]
+  customerStats: InboxCustomerStats | null
+  customerContextLoading: boolean
+  deliveryZones: readonly DeliveryZoneDto[]
+  storeProducts: readonly ProductRecord[]
+  onSendSummaryMessage: (text: string) => Promise<boolean>
+  onDraftSaved: (draft: OrderDraft) => void
+  onDraftCancelled: (draft: OrderDraft) => void
+  onDraftConfirmed: (result: {
+    draft: OrderDraft
+    orderId: string
+    alreadyConfirmed: boolean
+    paymentRequestResult?: {
+      paymentRequest: PaymentRequest
+      message: InboxMessage | null
+      conversation: InboxConversationItem | null
+    }
+  }) => void
+}
+
+const PAST_ORDER_BADGE: Record<string, { label: string; type: BadgeType }> = {
+  awaiting_verification: { label: "Awaiting slip", type: "amber" },
+  pending_payment: { label: "Pending QR", type: "gray" },
+  paid: { label: "Paid", type: "green" },
+  preparing: { label: "Preparing", type: "blue" },
+  shipped: { label: "Shipped", type: "cyan" },
+  completed: { label: "Completed", type: "green" },
+  rejected: { label: "Rejected", type: "red" },
+  cancelled: { label: "Cancelled", type: "gray" },
+  expired: { label: "Expired", type: "gray" },
+}
+
+const PAYMENT_OPTIONS: Array<{
+  id: DraftPaymentMethod
+  label: string
+  labelKm: string
+}> = [
+  { id: "khqr_direct", label: "KHQR", labelKm: "KHQR" },
+  { id: "aba_payway", label: "PayWay", labelKm: "PayWay" },
+  { id: "cod", label: "COD", labelKm: "ទូទាត់ពេលដល់" },
+  { id: "wallet", label: "Wallet", labelKm: "កាបូប" },
+]
+
+export function productRecordToInboxProduct(
+  product: ProductRecord,
+  currency: Currency
+): InboxProductItem {
+  const variants = product.variants.map((v) => {
+    const availableQty = Math.max(0, v.onHand - v.reserved)
+    return {
+      id: v.id,
+      title: v.title,
+      sku: v.sku,
+      priceMinor: v.priceMinor,
+      currency,
+      stockQty: v.onHand,
+      reservedQty: v.reserved,
+      availableQty,
+    }
+  })
+  const prices = variants.map((v) => v.priceMinor)
+  return {
+    id: product.id,
+    name: product.name,
+    nameKm: product.nameKm,
+    description: product.description,
+    fulfillmentType: "physical",
+    active: product.active,
+    imageUrl: product.imageUrl ?? null,
+    currency,
+    minPriceMinor: prices.length > 0 ? Math.min(...prices) : 0,
+    maxPriceMinor: prices.length > 0 ? Math.max(...prices) : 0,
+    totalAvailableQty: variants.reduce((sum, v) => sum + v.availableQty, 0),
+    deepLink: null,
+    variants,
+  }
+}
+
+function formatMinorInputValue(minor: number, currency: Currency): string {
+  if (minor <= 0) return ""
+  return currency === "KHR" ? String(minor) : (minor / 100).toFixed(2)
+}
+
+function subscribeDesktopXl(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {}
+  const mq = window.matchMedia("(min-width: 1280px)")
+  mq.addEventListener("change", callback)
+  return () => mq.removeEventListener("change", callback)
+}
+
+export function useIsDesktopXl(): boolean {
+  return React.useSyncExternalStore(
+    subscribeDesktopXl,
+    () => window.matchMedia("(min-width: 1280px)").matches,
+    () => false
+  )
+}
+
+export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
+  const isDesktopXl = useIsDesktopXl()
+  const { open, onOpenChange } = props
+  const paneKey = `${props.conversation?.id ?? "none"}-${props.selectedDraftId ?? "new"}`
+
+  if (isDesktopXl) {
+    if (!open) return null
+    return (
+      <aside
+        aria-label={
+          props.locale === "km"
+            ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
+            : "Order builder and customer panel"
+        }
+        className="flex h-full min-h-0 w-[372px] shrink-0 flex-col border-l border-border-gray bg-bg-primary"
+      >
+        <InboxRightPaneContent
+          key={paneKey}
+          {...props}
+          onClose={() => onOpenChange(false)}
+        />
+      </aside>
+    )
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-md"
+      >
+        <SheetHeader className="sr-only">
+          <SheetTitle>
+            {props.locale === "km"
+              ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
+              : "Order builder and customer details"}
+          </SheetTitle>
+          <SheetDescription>
+            {props.locale === "km"
+              ? "បង្កើតការបញ្ជាទិញ និងពិនិត្យព័ត៌មានអតិថិជន"
+              : "Build and confirm orders while chatting with the buyer."}
+          </SheetDescription>
+        </SheetHeader>
+        <InboxRightPaneContent
+          key={paneKey}
+          {...props}
+          onClose={() => onOpenChange(false)}
+        />
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function InboxRightPaneContent({
+  activeTab,
+  onTabChange,
+  onClose,
+  storeId,
+  storeName,
+  storeCurrency,
+  displayCurrency,
+  locale,
+  impersonationSessionId,
+  canReply,
+  khqrAvailable,
+  conversation,
+  activeDrafts,
+  selectedDraftId,
+  lines,
+  onLinesChange,
+  onSelectDraft,
+  customerOrders,
+  customerStats,
+  customerContextLoading,
+  deliveryZones,
+  storeProducts,
+  onSendSummaryMessage,
+  onDraftSaved,
+  onDraftCancelled,
+  onDraftConfirmed,
+}: InboxRightWorkspaceProps & { onClose: () => void }) {
+  const { activeStore } = useHangBong()
+  const isKm = locale === "km"
+  const loadedDraft =
+    selectedDraftId && activeDrafts.length > 0
+      ? activeDrafts.find((d) => d.id === selectedDraftId) ?? null
+      : null
+
+  const activeCurrency = loadedDraft?.currency ?? storeCurrency
+  const [catalogProducts, setCatalogProducts] = React.useState<
+    InboxProductItem[]
+  >([])
+  const [loadingCatalog, setLoadingCatalog] = React.useState(false)
+  const [searchInput, setSearchInput] = React.useState("")
+  const [debouncedSearch, setDebouncedSearch] = React.useState("")
+
+  const [fulfillmentMode, setFulfillmentMode] =
+    React.useState<FulfillmentMode>("delivery")
+  const [selectedZoneId, setSelectedZoneId] = React.useState<string>(() =>
+    loadedDraft ? "manual" : (deliveryZones[0]?.id ?? "manual")
+  )
+  const [freeShipping, setFreeShipping] = React.useState(
+    () => loadedDraft?.deliveryFeeMinor === 0
+  )
+  const [deliveryFeeInput, setDeliveryFeeInput] = React.useState(() =>
+    loadedDraft && loadedDraft.deliveryFeeMinor > 0
+      ? formatMinorInputValue(loadedDraft.deliveryFeeMinor, loadedDraft.currency)
+      : ""
+  )
+  const [phone, setPhone] = React.useState(
+    () => conversation?.customer.phone?.trim() ?? ""
+  )
+  const [address, setAddress] = React.useState("")
+  const [note, setNote] = React.useState(() => loadedDraft?.note ?? "")
+  const [paymentMethod, setPaymentMethod] =
+    React.useState<DraftPaymentMethod>("khqr_direct")
+  const [sendKhqrNow, setSendKhqrNow] = React.useState(true)
+
+  const [pastOrdersExpanded, setPastOrdersExpanded] = React.useState(false)
+  const [customExpanded, setCustomExpanded] = React.useState(false)
+  const [customTitle, setCustomTitle] = React.useState("")
+  const [customQty, setCustomQty] = React.useState("1")
+  const [customPriceInput, setCustomPriceInput] = React.useState("")
+  const [customError, setCustomError] = React.useState<string | null>(null)
+  const [lineFeedback, setLineFeedback] = React.useState<string | null>(null)
+
+  const [submitting, setSubmitting] = React.useState<
+    "save" | "confirm" | "summary" | "cancel" | null
+  >(null)
+  const submittingRef = React.useRef(false)
+
+  const fallbackCatalog = React.useMemo(
+    () =>
+      storeProducts
+        .filter((p) => p.active)
+        .map((p) => productRecordToInboxProduct(p, activeCurrency)),
+    [storeProducts, activeCurrency]
+  )
+
+  const mergedCatalog = React.useMemo(() => {
+    if (catalogProducts.length === 0) return fallbackCatalog
+    const byId = new Map(fallbackCatalog.map((item) => [item.id, item]))
+    for (const item of catalogProducts) byId.set(item.id, item)
+    return Array.from(byId.values())
+  }, [catalogProducts, fallbackCatalog])
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim())
+    }, 180)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
+
+  React.useEffect(() => {
+    if (!storeId) return
+    let active = true
+    void (async () => {
+      setLoadingCatalog(true)
+      const res = await runServerAction(() =>
+        searchInboxProducts(
+          storeId,
+          { search: debouncedSearch || undefined, limit: 20 },
+          impersonationSessionId
+        )
+      )
+      if (!active) return
+      if (res.ok) {
+        setCatalogProducts(res.data)
+      }
+      setLoadingCatalog(false)
+    })()
+    return () => {
+      active = false
+    }
+  }, [debouncedSearch, impersonationSessionId, storeId])
+
+  const handleAddVariant = React.useCallback(
+    (
+      product: InboxProductItem,
+      variant: InboxProductItem["variants"][number]
+    ) => {
+      onLinesChange((prev) => {
+        const res = addVariantToDraftLines(prev, product, variant, activeCurrency)
+        if (res.error) {
+          setLineFeedback(res.error)
+        } else {
+          setLineFeedback(null)
+        }
+        return res.lines
+      })
+    },
+    [activeCurrency, onLinesChange]
+  )
+
+  const visibleSearchResults = React.useMemo(() => {
+    const q = searchInput.trim()
+    if (!q) return mergedCatalog.slice(0, 5)
+    return mergedCatalog
+      .filter((item) => inboxProductMatchesQuery(item, q))
+      .slice(0, 6)
+  }, [mergedCatalog, searchInput])
+
+  const selectedZone =
+    selectedZoneId !== "manual"
+      ? deliveryZones.find((z) => z.id === selectedZoneId) ?? null
+      : null
+
+  const linesSubtotal = React.useMemo(
+    () =>
+      lines.reduce((sum, line) => sum + line.qty * line.unitPriceMinor, 0),
+    [lines]
+  )
+
+  const manualFeeMinor = React.useMemo(() => {
+    if (!deliveryFeeInput.trim()) return 0
+    return parseMinorAmountInput(deliveryFeeInput, activeCurrency) ?? 0
+  }, [activeCurrency, deliveryFeeInput])
+
+  const deliveryCalc = React.useMemo(
+    () =>
+      computeInboxDeliveryFee({
+        fulfillmentMode,
+        freeShipping,
+        selectedZone,
+        manualFeeMinor,
+        subtotalMinor: linesSubtotal,
+      }),
+    [fulfillmentMode, freeShipping, selectedZone, manualFeeMinor, linesSubtotal]
+  )
+
+  const totals = React.useMemo(
+    () =>
+      computeInboxOrderTotals({
+        lines,
+        deliveryFeeMinor: deliveryCalc.feeMinor,
+        paymentMethod,
+      }),
+    [deliveryCalc.feeMinor, lines, paymentMethod]
+  )
+
+  const blocker = React.useMemo(
+    () =>
+      getInboxOrderBlocker({
+        lines,
+        paymentMethod,
+        khqrAvailable,
+        walletEnabled: activeStore.plan !== "Free",
+        locale,
+      }),
+    [activeStore.plan, khqrAvailable, lines, locale, paymentMethod]
+  )
+
+  const handleAddCustom = () => {
+    const cleanTitle = customTitle.trim()
+    const qtyNum = Number(customQty.trim())
+    const parsedPrice = parseMinorAmountInput(customPriceInput, activeCurrency)
+    if (!cleanTitle) {
+      setCustomError(isKm ? "បញ្ចូលឈ្មោះទំនិញ" : "Enter an item name.")
+      return
+    }
+    if (!Number.isInteger(qtyNum) || qtyNum < 1 || qtyNum > 999) {
+      setCustomError(
+        isKm ? "ចំនួនត្រូវនៅចន្លោះ 1 ដល់ 999" : "Quantity must be 1–999."
+      )
+      return
+    }
+    if (parsedPrice === null) {
+      setCustomError(
+        activeCurrency === "KHR"
+          ? "បញ្ចូលតម្លៃជាប្រាក់រៀល (ឧ. 18000)"
+          : "Enter USD amount (e.g. 4.50)"
+      )
+      return
+    }
+    setCustomError(null)
+    onLinesChange((prev) => [
+      ...prev,
+      {
+        key: `custom:${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: "custom",
+        title: cleanTitle,
+        qty: qtyNum,
+        unitPriceMinor: parsedPrice,
+      },
+    ])
+    setCustomTitle("")
+    setCustomQty("1")
+    setCustomPriceInput("")
+    setCustomExpanded(false)
+  }
+
+  const buildPayloadItems = () =>
+    lines.map((line) =>
+      line.kind === "catalog"
+        ? {
+            kind: "catalog" as const,
+            variantId: line.variantId,
+            qty: line.qty,
+          }
+        : {
+            kind: "custom" as const,
+            title: line.title,
+            qty: line.qty,
+            unitPriceMinor: line.unitPriceMinor,
+          }
+    )
+
+  const handleSaveOrUpdateDraft = async (): Promise<OrderDraft | null> => {
+    if (!conversation || lines.length === 0) return null
+    const body = {
+      items: buildPayloadItems(),
+      currency: activeCurrency,
+      deliveryFeeMinor: deliveryCalc.feeMinor,
+      note: note.trim() || undefined,
+    }
+    const res = await runServerAction(() =>
+      loadedDraft
+        ? updateConversationOrderDraft(
+            storeId,
+            loadedDraft.id,
+            body,
+            impersonationSessionId
+          )
+        : createConversationOrderDraft(
+            storeId,
+            conversation.id,
+            body,
+            impersonationSessionId
+          )
+    )
+    if (!res.ok) {
+      toast.warning({ heading: res.message })
+      return null
+    }
+    onDraftSaved(res.data)
+    onSelectDraft(res.data)
+    return res.data
+  }
+
+  const handleSaveDraftClick = async () => {
+    if (!conversation || submittingRef.current || lines.length === 0) return
+    submittingRef.current = true
+    setSubmitting("save")
+    try {
+      const saved = await handleSaveOrUpdateDraft()
+      if (saved) {
+        toast.success({
+          heading: loadedDraft
+            ? isKm
+              ? "បានកែប្រែព្រាងការបញ្ជាទិញ"
+              : "Order draft updated"
+            : isKm
+              ? "បានរក្សាទុកព្រាងការបញ្ជាទិញ"
+              : "Order draft saved",
+        })
+      }
+    } finally {
+      submittingRef.current = false
+      setSubmitting(null)
+    }
+  }
+
+  const handlePostSummaryClick = async () => {
+    if (!conversation || submittingRef.current || lines.length === 0) return
+    submittingRef.current = true
+    setSubmitting("summary")
+    try {
+      const summaryText = buildInboxOrderChatSummary({
+        storeName,
+        customerName: formatCustomerName(conversation.customer),
+        lines,
+        subtotalMinor: totals.subtotalMinor,
+        deliveryFeeMinor: totals.deliveryFeeMinor,
+        totalMinor: totals.totalMinor,
+        currency: activeCurrency,
+        fulfillmentMode,
+        phone,
+        address,
+        zoneName: selectedZone?.name,
+        note,
+        locale,
+      })
+      const sent = await onSendSummaryMessage(summaryText)
+      if (sent) {
+        toast.success({
+          heading: isKm
+            ? "បានផ្ញើសង្ខេបទៅការជជែក"
+            : "Order summary posted to chat",
+        })
+      }
+    } finally {
+      submittingRef.current = false
+      setSubmitting(null)
+    }
+  }
+
+  const handleCancelDraftClick = async (draftId: string) => {
+    if (submittingRef.current) return
+    submittingRef.current = true
+    setSubmitting("cancel")
+    try {
+      const res = await runServerAction(() =>
+        cancelOrderDraft(storeId, draftId, impersonationSessionId)
+      )
+      if (!res.ok) {
+        toast.warning({ heading: res.message })
+        return
+      }
+      onDraftCancelled(res.data)
+      if (selectedDraftId === draftId) {
+        onSelectDraft(null)
+        onLinesChange([])
+        setNote("")
+        setDeliveryFeeInput("")
+      }
+      toast.success({ heading: "Order draft cancelled" })
+    } finally {
+      submittingRef.current = false
+      setSubmitting(null)
+    }
+  }
+
+  const handleConfirmOrderClick = async () => {
+    if (!conversation || submittingRef.current || blocker) return
+    submittingRef.current = true
+    setSubmitting("confirm")
+    try {
+      const savedDraft = await handleSaveOrUpdateDraft()
+      if (!savedDraft) return
+
+      const confirmRes = await runServerAction(() =>
+        confirmOrderDraft(
+          storeId,
+          savedDraft.id,
+          {
+            paymentMethod,
+            deliveryZoneId:
+              fulfillmentMode === "delivery" && selectedZone
+                ? selectedZone.id
+                : undefined,
+            phone: phone.trim() || undefined,
+            address:
+              fulfillmentMode === "delivery"
+                ? address.trim() || undefined
+                : "Store pickup",
+            note: note.trim() || undefined,
+          },
+          impersonationSessionId
+        )
+      )
+      if (!confirmRes.ok) {
+        toast.warning({ heading: confirmRes.message })
+        return
+      }
+
+      let paymentRequestResult:
+        | {
+            paymentRequest: PaymentRequest
+            message: InboxMessage | null
+            conversation: InboxConversationItem | null
+          }
+        | undefined
+
+      if (paymentMethod === "khqr_direct" && sendKhqrNow) {
+        const titlePreview =
+          savedDraft.items[0]?.title?.slice(0, 100) ?? "Order payment"
+        const prRes = await runServerAction(() =>
+          createStorePaymentRequest(
+            storeId,
+            {
+              conversationId: conversation.id,
+              orderId: confirmRes.data.orderId,
+              title: titlePreview,
+              expiresInMinutes: 15,
+            },
+            impersonationSessionId
+          )
+        )
+        if (!prRes.ok) {
+          toast.warning({
+            heading: "Order created, but KHQR link failed",
+            description: prRes.message,
+          })
+        } else {
+          paymentRequestResult = {
+            paymentRequest: prRes.data.paymentRequest,
+            message: prRes.data.message,
+            conversation: prRes.data.conversation
+              ? {
+                  ...conversation,
+                  ...prRes.data.conversation,
+                  customer: conversation.customer,
+                }
+              : null,
+          }
+          if (typeof window !== "undefined" && navigator.clipboard) {
+            const url = buildPublicPayUrl(
+              window.location.origin,
+              prRes.data.paymentRequest.publicToken
+            )
+            void navigator.clipboard.writeText(url)
+          }
+        }
+      }
+
+      onDraftConfirmed({
+        ...confirmRes.data,
+        paymentRequestResult,
+      })
+
+      onSelectDraft(null)
+      onLinesChange([])
+      setNote("")
+      setDeliveryFeeInput("")
+
+      toast.success({
+        heading: paymentRequestResult
+          ? isKm
+            ? "បានបង្កើតការបញ្ជាទិញ និងផ្ញើ KHQR"
+            : "Order confirmed and KHQR sent"
+          : isKm
+            ? "បានបញ្ជាក់ការបញ្ជាទិញ"
+            : "Order created",
+      })
+    } finally {
+      submittingRef.current = false
+      setSubmitting(null)
+    }
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg-primary">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border-gray px-3">
+        <Tabs.Root
+          value={activeTab}
+          onValueChange={(next) => onTabChange(next as RightPaneTab)}
+          className="min-w-0 flex-1"
+        >
+          <Tabs.List
+            variant="default"
+            aria-label="Conversation right pane view"
+            className="grid w-full grid-cols-2"
+          >
+            <Tabs.Trigger
+              value="order"
+              className={cn(
+                "justify-center gap-1.5 transition-none",
+                isKm && "leading-relaxed"
+              )}
+            >
+              <span>{isKm ? "ការបញ្ជាទិញ" : "Order"}</span>
+              {totals.itemCount > 0 || activeDrafts.length > 0 ? (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1 text-body-micro-medium text-blue-emphasis tabular-nums">
+                  {totals.itemCount > 0 ? totals.itemCount : activeDrafts.length}
+                </span>
+              ) : null}
+            </Tabs.Trigger>
+            <Tabs.Trigger
+              value="customer"
+              className={cn(
+                "justify-center gap-1.5 transition-none",
+                isKm && "leading-relaxed"
+              )}
+            >
+              <span>{isKm ? "អតិថិជន" : "Customer"}</span>
+              {customerOrders.length > 0 ? (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-bg-tertiary px-1 text-body-micro-medium text-text-secondary tabular-nums">
+                  {customerOrders.length}
+                </span>
+              ) : null}
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>
+
+        <Button
+          type="button"
+          mode="ghost"
+          size="icon-sm"
+          aria-label="Close workspace panel"
+          onClick={onClose}
+        >
+          <XIcon aria-hidden="true" className="size-4" />
+        </Button>
+      </div>
+
+      {!conversation ? (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <EmptyState
+            size="inline"
+            icon="user-plus"
+            title="No conversation selected"
+            description="Select a Telegram conversation to build an order or view customer history."
+          />
+        </div>
+      ) : activeTab === "customer" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <CustomerContextBody
+            conversation={conversation}
+            orders={customerOrders}
+            stats={customerStats}
+            loading={customerContextLoading}
+            currency={displayCurrency}
+            locale={locale}
+          />
+        </div>
+      ) : !canReply ? (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <EmptyState
+            size="inline"
+            icon="lock"
+            title="Read-only inbox access"
+            description="Switch to a role with inbox reply permissions to create and confirm orders."
+          />
+        </div>
+      ) : (
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-3.5 p-3.5">
+              {activeDrafts.length > 0 ? (
+                <div className="flex flex-col gap-1.5 rounded-lg bg-bg-secondary p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-body-mini-medium text-text-secondary">
+                      {isKm ? "ព្រាងរក្សាទុក" : "Saved drafts"}
+                    </span>
+                    {loadedDraft ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="micro"
+                        onClick={() => {
+                          onSelectDraft(null)
+                          onLinesChange([])
+                          setNote("")
+                          setDeliveryFeeInput("")
+                        }}
+                      >
+                        {isKm ? "បង្កើតថ្មី" : "New order"}
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {activeDrafts.map((draft) => {
+                      const active = draft.id === loadedDraft?.id
+                      return (
+                        <div
+                          key={draft.id}
+                          className={cn(
+                            "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-body-mini-regular",
+                            active
+                              ? "bg-control-selected text-text-primary"
+                              : "bg-bg-primary text-text-secondary"
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelectDraft(draft)}
+                            className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+                          >
+                            <span className="truncate font-medium">
+                              {draft.items.length}{" "}
+                              {draft.items.length === 1 ? "item" : "items"}
+                            </span>
+                            <span className="shrink-0 tabular-nums">
+                              {formatMinor(draft.totalMinor, draft.currency)}
+                            </span>
+                          </button>
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="icon-xs"
+                            aria-label="Cancel draft"
+                            disabled={submitting !== null}
+                            onClick={() => void handleCancelDraftClick(draft.id)}
+                          >
+                            <Trash2Icon
+                              aria-hidden="true"
+                              className="size-3 text-text-tertiary"
+                            />
+                          </Button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {customerOrders.length > 0 ? (
+                <div className="flex flex-col gap-1.5 border-b border-border-gray pb-3">
+                  <button
+                    type="button"
+                    aria-expanded={pastOrdersExpanded}
+                    onClick={() => setPastOrdersExpanded((v) => !v)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-body-mini-medium text-text-secondary hover:text-text-primary"
+                  >
+                    <span>
+                      {isKm ? "ការបញ្ជាទិញមុនៗ" : "Past orders"} (
+                      <span className="tabular-nums">{customerOrders.length}</span>
+                      )
+                    </span>
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn(
+                        "size-3.5 transition-transform duration-150",
+                        !pastOrdersExpanded && "-rotate-90"
+                      )}
+                    />
+                  </button>
+                  {pastOrdersExpanded ? (
+                    <div className="flex flex-col divide-y divide-border-gray">
+                      {customerOrders.slice(0, 4).map((ord) => {
+                        const badge = PAST_ORDER_BADGE[ord.status] ?? {
+                          label: ord.status,
+                          type: "gray" as const,
+                        }
+                        return (
+                          <Link
+                            key={ord.id}
+                            href={`/dashboard/orders?order=${ord.id}`}
+                            className="flex items-center justify-between gap-2 py-1.5 text-body-mini-regular hover:bg-control-hover/50"
+                          >
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="font-mono text-text-primary tabular-nums">
+                                #{ord.orderNumber}
+                              </span>
+                              <Badge
+                                title={badge.label}
+                                type={badge.type}
+                                size="micro"
+                              />
+                            </div>
+                            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-text-primary tabular-nums">
+                              {formatMoneyOrFallback(
+                                ord.totalMinor,
+                                ord.currency as Currency
+                              )}
+                              <ArrowUpRightIcon
+                                aria-hidden="true"
+                                className="size-3 text-text-tertiary"
+                              />
+                            </span>
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={cn(
+                      "truncate text-body-small-medium text-text-primary",
+                      containsKhmer(formatCustomerName(conversation.customer)) &&
+                        "leading-relaxed"
+                    )}
+                  >
+                    {formatCustomerName(conversation.customer)}
+                  </span>
+                  <div className="inline-flex rounded-md bg-bg-tertiary p-0.5 text-body-mini-medium">
+                    {(["delivery", "pickup"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setFulfillmentMode(mode)}
+                        className={cn(
+                          "cursor-pointer rounded-sm px-2 py-1 transition-none",
+                          fulfillmentMode === mode
+                            ? "bg-control-bg text-text-primary"
+                            : "text-text-secondary hover:text-text-primary"
+                        )}
+                      >
+                        {mode === "delivery"
+                          ? isKm
+                            ? "ដឹកជញ្ជូន"
+                            : "Delivery"
+                          : isKm
+                            ? "ទទួលនៅហាង"
+                            : "Pickup"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <Input
+                  label={isKm ? "លេខទូរស័ព្ទ" : "Phone"}
+                  placeholder="012 345 678"
+                  inputMode="tel"
+                  size="small"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+
+                {fulfillmentMode === "delivery" ? (
+                  <div className="flex flex-col gap-2">
+                    <Input
+                      label={isKm ? "អាសយដ្ឋានដឹកជញ្ជូន" : "Delivery address"}
+                      placeholder="Street, sangkat, khan"
+                      size="small"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                    />
+                    {deliveryZones.length > 0 ? (
+                      <div className="flex flex-col gap-1">
+                        <span className="text-body-mini-medium text-text-secondary">
+                          {isKm ? "តំបន់ដឹកជញ្ជូន" : "Delivery zone"}
+                        </span>
+                        <Dropdown.Root>
+                          <Dropdown.Trigger
+                            fullSizeAndButtonWithChevronToTheRight
+                            size="small"
+                            aria-label="Delivery zone"
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              <TruckIcon
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-text-tertiary"
+                              />
+                              <span className="truncate">
+                                {selectedZone
+                                  ? `${selectedZone.name} · ${formatMinor(
+                                      selectedZone.feeMinor,
+                                      activeCurrency
+                                    )}`
+                                  : isKm
+                                    ? "កំណត់តម្លៃដឹកដោយដៃ"
+                                    : "Custom delivery fee"}
+                              </span>
+                            </span>
+                          </Dropdown.Trigger>
+                          <Dropdown.Content align="start" fullWidth>
+                            <Dropdown.RadioGroup
+                              value={selectedZoneId}
+                              onValueChange={(next) => {
+                                setSelectedZoneId(next)
+                                setFreeShipping(false)
+                              }}
+                            >
+                              {deliveryZones.map((zone) => (
+                                <Dropdown.RadioItem
+                                  key={zone.id}
+                                  value={zone.id}
+                                  className="transition-none"
+                                >
+                                  <span className="flex w-full items-center justify-between gap-2">
+                                    <span className="truncate">{zone.name}</span>
+                                    <span className="shrink-0 text-text-tertiary tabular-nums">
+                                      {formatMinor(zone.feeMinor, activeCurrency)}
+                                    </span>
+                                  </span>
+                                </Dropdown.RadioItem>
+                              ))}
+                              <Dropdown.RadioItem
+                                value="manual"
+                                className="transition-none"
+                              >
+                                {isKm
+                                  ? "កំណត់តម្លៃដឹកដោយដៃ"
+                                  : "Custom delivery fee"}
+                              </Dropdown.RadioItem>
+                            </Dropdown.RadioGroup>
+                          </Dropdown.Content>
+                        </Dropdown.Root>
+                      </div>
+                    ) : null}
+
+                    <div className="flex items-end gap-2">
+                      {!selectedZone ? (
+                        <div className="min-w-0 flex-1">
+                          <Input
+                            label={
+                              isKm
+                                ? `ថ្លៃដឹក (${activeCurrency})`
+                                : `Delivery fee (${activeCurrency})`
+                            }
+                            placeholder={activeCurrency === "KHR" ? "0" : "0.00"}
+                            inputMode="decimal"
+                            size="small"
+                            disabled={freeShipping}
+                            value={freeShipping ? "0" : deliveryFeeInput}
+                            onChange={(e) => setDeliveryFeeInput(e.target.value)}
+                          />
+                        </div>
+                      ) : null}
+                      <Button
+                        type="button"
+                        mode={freeShipping ? "secondary" : "ghost"}
+                        size="small"
+                        onClick={() => setFreeShipping((v) => !v)}
+                        className="shrink-0"
+                      >
+                        {isKm ? "ដឹកហ្វ្រី" : "Free shipping"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <Separator />
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-body-small-medium text-text-primary">
+                    {isKm ? "ទំនិញ" : "Items"} (
+                    <span className="tabular-nums">{totals.itemCount}</span>)
+                  </span>
+                  <Button
+                    type="button"
+                    mode="ghost"
+                    size="micro"
+                    onClick={() => setCustomExpanded((v) => !v)}
+                  >
+                    <PlusIcon aria-hidden="true" className="size-3" />
+                    <span>{isKm ? "ទំនិញផ្ទាល់ខ្លួន" : "Custom item"}</span>
+                  </Button>
+                </div>
+
+                <SearchField
+                  size="small"
+                  value={searchInput}
+                  placeholder={
+                    isKm
+                      ? "ស្វែងរកទំនិញ (Enter ដើម្បីបន្ថែម)"
+                      : "Add product by name or SKU (Enter)"
+                  }
+                  clearLabel="Clear product search"
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      const match = firstAddableInboxVariant(
+                        visibleSearchResults,
+                        searchInput,
+                        activeCurrency
+                      )
+                      if (match) {
+                        handleAddVariant(match.product, match.variant)
+                        setSearchInput("")
+                      }
+                    }
+                  }}
+                />
+
+                {searchInput.trim() || lines.length === 0 ? (
+                  <div className="max-h-44 overflow-y-auto rounded-lg border border-border-gray bg-bg-secondary/60 divide-y divide-border-gray">
+                    {loadingCatalog && visibleSearchResults.length === 0 ? (
+                      <div className="px-3 py-2.5 text-body-mini-regular text-text-tertiary">
+                        Loading store catalog...
+                      </div>
+                    ) : visibleSearchResults.length === 0 ? (
+                      <div className="px-3 py-2.5 text-body-mini-regular text-text-tertiary">
+                        {isKm ? "រកមិនឃើញទំនិញទេ" : "No matching items"}
+                      </div>
+                    ) : (
+                      visibleSearchResults.map((product) => {
+                        const primaryVariant = product.variants[0]
+                        if (!primaryVariant) return null
+                        const outOfStock =
+                          product.fulfillmentType === "physical" &&
+                          product.variants.every((v) => v.availableQty <= 0)
+                        const thumbUrl = toSafeMediaUrl(product.imageUrl)
+
+                        return (
+                          <div
+                            key={product.id}
+                            className="flex flex-col gap-1 px-2.5 py-2"
+                          >
+                            <div className="flex items-center gap-2">
+                              {thumbUrl ? (
+                                <div className="size-8 shrink-0 overflow-hidden rounded-md bg-bg-primary ring-1 ring-inset ring-border">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={thumbUrl}
+                                    alt={product.name}
+                                    className="block size-full object-cover"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-bg-primary text-text-tertiary ring-1 ring-inset ring-border">
+                                  <PackageIcon
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                  />
+                                </div>
+                              )}
+                              <div className="flex min-w-0 flex-1 flex-col">
+                                <span
+                                  className={cn(
+                                    "truncate text-body-mini-medium text-text-primary",
+                                    (isKm || containsKhmer(product.name)) &&
+                                      "leading-relaxed"
+                                  )}
+                                >
+                                  {isKm && product.nameKm.trim()
+                                    ? product.nameKm
+                                    : product.name}
+                                </span>
+                                <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                                  {outOfStock
+                                    ? isKm
+                                      ? "អស់ស្តុក"
+                                      : "Out of stock"
+                                    : `${product.totalAvailableQty} left`}
+                                </span>
+                              </div>
+                              {product.variants.length === 1 ? (
+                                <Button
+                                  type="button"
+                                  mode="secondary"
+                                  size="micro"
+                                  disabled={outOfStock}
+                                  onClick={() => {
+                                    handleAddVariant(product, primaryVariant)
+                                    setSearchInput("")
+                                  }}
+                                  className="tabular-nums"
+                                >
+                                  {formatMinor(
+                                    primaryVariant.priceMinor,
+                                    primaryVariant.currency
+                                  )}
+                                </Button>
+                              ) : null}
+                            </div>
+
+                            {product.variants.length > 1 ? (
+                              <div className="flex flex-wrap gap-1 pl-10">
+                                {product.variants.map((variant) => {
+                                  const variantOos =
+                                    product.fulfillmentType === "physical" &&
+                                    variant.availableQty <= 0
+                                  return (
+                                    <Button
+                                      key={variant.id}
+                                      type="button"
+                                      mode="secondary"
+                                      size="micro"
+                                      disabled={variantOos}
+                                      onClick={() => {
+                                        handleAddVariant(product, variant)
+                                        setSearchInput("")
+                                      }}
+                                      className="tabular-nums"
+                                    >
+                                      <span>
+                                        {variant.title} ·{" "}
+                                        {formatMinor(
+                                          variant.priceMinor,
+                                          variant.currency
+                                        )}
+                                      </span>
+                                    </Button>
+                                  )
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                ) : null}
+
+                {customExpanded ? (
+                  <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary p-2.5">
+                    <Input
+                      placeholder={
+                        isKm ? "ឈ្មោះសេវាកម្ម ឬទំនិញ" : "Custom item description"
+                      }
+                      size="small"
+                      value={customTitle}
+                      onChange={(e) => setCustomTitle(e.target.value)}
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        placeholder="Qty"
+                        inputMode="numeric"
+                        size="small"
+                        value={customQty}
+                        onChange={(e) => setCustomQty(e.target.value)}
+                      />
+                      <Input
+                        placeholder={
+                          activeCurrency === "KHR" ? "18000" : "4.50"
+                        }
+                        inputMode="decimal"
+                        size="small"
+                        value={customPriceInput}
+                        onChange={(e) => setCustomPriceInput(e.target.value)}
+                      />
+                    </div>
+                    {customError ? (
+                      <span className="text-body-micro-regular text-text-red">
+                        {customError}
+                      </span>
+                    ) : null}
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="micro"
+                        onClick={() => setCustomExpanded(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        mode="secondary"
+                        size="micro"
+                        onClick={handleAddCustom}
+                      >
+                        Add line
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {lineFeedback ? (
+                  <span className="text-body-micro-regular text-amber-emphasis">
+                    {lineFeedback}
+                  </span>
+                ) : null}
+
+                {lines.length > 0 ? (
+                  <div className="flex flex-col divide-y divide-border-gray">
+                    {lines.map((line) => (
+                      <div
+                        key={line.key}
+                        className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <span
+                            className={cn(
+                              "truncate text-body-small-medium text-text-primary",
+                              containsKhmer(line.title) && "leading-relaxed"
+                            )}
+                          >
+                            {line.title}
+                          </span>
+                          <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                            {formatMinor(line.unitPriceMinor, activeCurrency)}{" "}
+                            {line.kind === "custom" ? "· custom" : "each"}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="icon-xs"
+                            aria-label={`Decrease quantity for ${line.title}`}
+                            onClick={() =>
+                              onLinesChange((prev) =>
+                                updateDraftLineQty(prev, line.key, -1)
+                              )
+                            }
+                          >
+                            <MinusIcon
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                          </Button>
+                          <span className="min-w-5 text-center text-body-small-medium text-text-primary tabular-nums">
+                            {line.qty}
+                          </span>
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="icon-xs"
+                            aria-label={`Increase quantity for ${line.title}`}
+                            onClick={() =>
+                              onLinesChange((prev) =>
+                                updateDraftLineQty(prev, line.key, 1)
+                              )
+                            }
+                          >
+                            <PlusIcon
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
+                          </Button>
+                          <span className="min-w-14 text-right text-body-small-medium text-text-primary tabular-nums">
+                            {formatMinor(
+                              line.qty * line.unitPriceMinor,
+                              activeCurrency
+                            )}
+                          </span>
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="icon-xs"
+                            aria-label={`Remove ${line.title}`}
+                            onClick={() =>
+                              onLinesChange((prev) =>
+                                prev.filter((item) => item.key !== line.key)
+                              )
+                            }
+                          >
+                            <Trash2Icon
+                              aria-hidden="true"
+                              className="size-3.5 text-red-emphasis"
+                            />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              <Separator />
+
+              <div className="flex flex-col gap-2">
+                <span className="text-body-mini-medium text-text-secondary">
+                  {isKm ? "វិធីទូទាត់" : "Payment method"}
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PAYMENT_OPTIONS.map((option) => {
+                    const selected = paymentMethod === option.id
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(option.id)}
+                        className={cn(
+                          "cursor-pointer rounded-md border px-2.5 py-1.5 text-left text-body-mini-medium transition-none",
+                          selected
+                            ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                            : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover hover:text-text-primary"
+                        )}
+                      >
+                        {isKm ? option.labelKm : option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {paymentMethod === "khqr_direct" ? (
+                  <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-body-mini-regular text-text-primary select-none">
+                    <Checkbox
+                      checked={sendKhqrNow}
+                      onCheckedChange={(checked) =>
+                        setSendKhqrNow(checked === true)
+                      }
+                    />
+                    <span>
+                      {isKm
+                        ? "ផ្ញើកូដ KHQR ចូលការជជែកភ្លាមៗ"
+                        : "Send KHQR payment link to chat right away"}
+                    </span>
+                  </label>
+                ) : null}
+
+                <Input
+                  label={isKm ? "ចំណាំការបញ្ជាទិញ" : "Order note"}
+                  placeholder={
+                    isKm
+                      ? "ម៉ោងដឹក ឬព័ត៌មានបន្ថែម"
+                      : "Delivery instructions or customer request"
+                  }
+                  size="small"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="shrink-0 border-t border-border-gray bg-bg-secondary/60 p-3.5">
+            <div className="flex flex-col gap-1 text-body-mini-regular">
+              <div className="flex items-baseline justify-between gap-2 text-text-secondary">
+                <span>{isKm ? "តម្លៃទំនិញ" : "Subtotal"}</span>
+                <span className="tabular-nums">
+                  {formatMinor(totals.subtotalMinor, activeCurrency)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 text-text-secondary">
+                <span>
+                  {isKm ? "ការដឹកជញ្ជូន" : "Delivery"}
+                  {deliveryCalc.qualifiedFreeShipping ? " · Free" : ""}
+                </span>
+                <span className="tabular-nums">
+                  {totals.deliveryFeeMinor === 0
+                    ? "Free"
+                    : formatMinor(totals.deliveryFeeMinor, activeCurrency)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 border-t border-border-gray pt-1.5 text-body-small-medium text-text-primary">
+                <span>
+                  {isKm ? "សរុប" : "Total"} ({activeCurrency})
+                </span>
+                <span className="tabular-nums">
+                  {formatMinor(totals.totalMinor, activeCurrency)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 text-body-micro-regular text-text-tertiary">
+                <span>{isKm ? "ត្រូវទទួលបន្ថែម" : "Still to collect"}</span>
+                <span className="tabular-nums">
+                  {formatMinor(totals.stillToCollectMinor, activeCurrency)}
+                </span>
+              </div>
+            </div>
+
+            {blocker ? (
+              <p className="mt-2 text-body-micro-regular text-amber-emphasis">
+                {blocker}
+              </p>
+            ) : null}
+
+            <div className="mt-3 flex flex-col gap-2">
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  iconStart={<SendIcon aria-hidden="true" />}
+                  loading={{ isLoading: submitting === "summary" }}
+                  disabled={submitting !== null || lines.length === 0}
+                  onClick={() => void handlePostSummaryClick()}
+                >
+                  {isKm ? "ផ្ញើសង្ខេប" : "Post summary"}
+                </Button>
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  iconStart={<SaveIcon aria-hidden="true" />}
+                  loading={{ isLoading: submitting === "save" }}
+                  disabled={submitting !== null || lines.length === 0}
+                  onClick={() => void handleSaveDraftClick()}
+                >
+                  {loadedDraft
+                    ? isKm
+                      ? "រក្សាទុកកែប្រែ"
+                      : "Save changes"
+                    : isKm
+                      ? "រក្សាទុកព្រាង"
+                      : "Save draft"}
+                </Button>
+              </div>
+              <Button
+                type="button"
+                mode="primary"
+                size="small"
+                iconStart={<CheckIcon aria-hidden="true" />}
+                loading={{ isLoading: submitting === "confirm" }}
+                disabled={submitting !== null || Boolean(blocker)}
+                onClick={() => void handleConfirmOrderClick()}
+                className="w-full justify-center"
+              >
+                {paymentMethod === "khqr_direct" && sendKhqrNow
+                  ? isKm
+                    ? "បញ្ជាក់ និងផ្ញើ KHQR"
+                    : "Confirm & send KHQR"
+                  : isKm
+                    ? "បញ្ជាក់ការបញ្ជាទិញ"
+                    : "Confirm order"}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function formatMoneyOrFallback(minor: number, currency: Currency): string {
+  try {
+    return formatMinor(minor, currency)
+  } catch {
+    return `${minor}`
+  }
+}

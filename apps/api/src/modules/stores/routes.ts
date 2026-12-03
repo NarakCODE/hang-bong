@@ -1,3 +1,5 @@
+import { z } from "zod"
+
 import type { ZodApp } from "../../types.js"
 
 import {
@@ -20,6 +22,7 @@ import {
   createInvitation,
   createOwnerLink,
   createStore,
+  deleteStore,
   disconnectBot,
   getStore,
   listInvitations,
@@ -68,6 +71,23 @@ export async function registerStoreRoutes(app: ZodApp): Promise<void> {
       data: await updateStoreBasics(
         (request.params as { storeId: string }).storeId,
         request.body
+      ),
+    })
+  )
+
+  app.delete(
+    "/api/v1/stores/:storeId",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("settings:payment", { isWrite: true }),
+      ],
+      schema: { params: z.object({ storeId: z.uuid() }) },
+    },
+    async (request) => ({
+      data: await deleteStore(
+        (request.params as { storeId: string }).storeId,
+        request.auth!.userId
       ),
     })
   )

@@ -177,9 +177,10 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
   const status = mapOrderStatus(order.status)
   const hasSlip = Boolean(
     order.slipImageUrl ||
-      order.rejectionReason ||
-      order.paidAt ||
-      status === "awaiting_verification"
+      (order.paymentMethod === "khqr_direct" &&
+        (order.rejectionReason ||
+          order.paidAt ||
+          status === "awaiting_verification"))
   )
   const telegramFullName = [
     order.customer?.firstName?.trim(),
@@ -228,16 +229,27 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     subtotalMinor: order.subtotalMinor,
     deliveryFeeMinor: order.deliveryFeeMinor,
     totalMinor: order.totalMinor,
+    paidMinor: order.paidMinor,
+    refundedMinor: order.refundedMinor,
+    exchangeRateKhr: order.exchangeRateKhr,
+    codStatus: order.codStatus ?? null,
+    deliveryZoneId: order.deliveryZoneId ?? null,
     paymentMethod:
       order.paymentMethod === "wallet"
         ? "wallet"
-        : order.khqrTier === "tier2"
-          ? "khqr_dynamic"
-          : "khqr_slip",
+        : order.paymentMethod === "aba_payway"
+          ? "aba_payway"
+          : order.paymentMethod === "cod"
+            ? "cod"
+            : order.khqrTier === "tier2"
+              ? "khqr_dynamic"
+              : "khqr_slip",
     paidAt: order.paidAt ? formatShortTimestamp(order.paidAt) : undefined,
     slipImageUrl: toSafeMediaUrl(order.slipImageUrl),
     slip:
-      order.paymentMethod === "wallet"
+      order.paymentMethod === "wallet" ||
+      order.paymentMethod === "cod" ||
+      order.paymentMethod === "aba_payway"
         ? undefined
         : hasSlip
           ? {

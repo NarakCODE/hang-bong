@@ -61,7 +61,7 @@ export interface CustomerContextContentProps {
   onNavigateOrder?: () => void
 }
 
-function CustomerContextBody({
+export function CustomerContextBody({
   conversation,
   orders,
   stats,
@@ -253,17 +253,6 @@ function CustomerContextBody({
   )
 }
 
-export function CustomerContextPanel(props: CustomerContextContentProps) {
-  return (
-    <aside
-      aria-label="Customer context"
-      className="hidden h-full min-h-0 flex-col overflow-y-auto border-l border-border-gray bg-bg-primary xl:flex"
-    >
-      <CustomerContextBody {...props} />
-    </aside>
-  )
-}
-
 export function CustomerContextSheet({
   open,
   onOpenChange,
@@ -279,11 +268,23 @@ export function CustomerContextSheet({
         className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-sm"
       >
         <SheetHeader className="shrink-0 border-b border-border-gray px-4 py-3.5">
-          <SheetTitle className="text-title-mini-medium text-text-primary">
-            Customer details
+          <SheetTitle
+            className={cn(
+              "text-title-mini-medium text-text-primary",
+              props.locale === "km" && "leading-relaxed"
+            )}
+          >
+            {props.locale === "km" ? "ព័ត៌មានអតិថិជន" : "Customer details"}
           </SheetTitle>
-          <SheetDescription className="text-body-mini-regular text-text-secondary">
-            Telegram profile and recent store orders.
+          <SheetDescription
+            className={cn(
+              "text-body-mini-regular text-text-secondary",
+              props.locale === "km" && "leading-relaxed"
+            )}
+          >
+            {props.locale === "km"
+              ? "ព័ត៌មាន Telegram និងការបញ្ជាទិញថ្មីៗ"
+              : "Telegram profile and recent store orders."}
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">

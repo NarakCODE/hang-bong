@@ -165,9 +165,9 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: animating keyboard selection lags behind rapid arrow-key navigation and makes interactive lists feel sluggish.
   <!-- 2026-11-25: unslop-ui-design.md "keyboard-driven highlights move instantly — only the mouse gets the glide" -->
 
-- **Keep NarakUI `Button`'s built-in `active:not-aria-[haspopup]:scale-[0.97]` press feedback (`packages/ui/src/components/ui/button.tsx`) instead of stacking extra press transforms in `apps/**`.**
-  Why: following the shared `@workspace/ui` primitive keeps tactile press feedback consistent across the product without double-scaling.
-  <!-- 2026-11-25: aligned with NarakUI Button active:not-aria-[haspopup]:scale-[0.97] and unslop-ui-design.md ~0.97 press feedback -->
+- **Do not scale NarakUI `Button` while it is held (`packages/ui/src/components/ui/button.tsx`). Pressed feedback stays on the mode's active color and opacity. Do not stack press transforms on `Button` in `apps/**`.**
+  Why: a hold would otherwise leave the control shrunk until release. Color and opacity already mark the pressed state.
+  <!-- 2026-12-03: hold no longer applies active:scale-[0.97]; pressed feedback is the mode active color and opacity -->
 
 - **Vertical navigation lists (such as `AppSidebar`) use `@workspace/ui/components/ui/active-bar` (`ActiveBar` with `bg-fill-quinary`, `duration-200 ease-in-out` on pointer clicks, `transition-none` on keyboard activation, and fixed `--item-height` matching collapsed icon size) behind transparent nav buttons instead of static per-item active fills.**
   Why: gives pointer navigation smooth spatial continuity between adjacent items while keeping keyboard navigation instant (`0ms`).

@@ -27,10 +27,10 @@ export interface SwitchProps
 }
 
 const TRACK_SIZE_CLASSES: Record<SwitchSize, string> = {
-  sm: 'h-3.5 w-5.5 items-center py-0 px-0.5 max-md:h-5 max-md:w-8 max-md:px-[3px] max-md:py-[3px] [&:not(:disabled):active_[data-slot="switch-thumb"]]:scale-x-[1.15]',
+  sm: 'h-3.5 w-5.5 items-center py-0 px-0.5 max-md:h-5 max-md:w-8 max-md:px-[3px] max-md:py-[3px]',
   default:
-    'h-4 w-6 items-center p-0.5 max-md:h-5 max-md:w-8 max-md:p-[3px] [&:not(:disabled):active_[data-slot="switch-thumb"]]:scale-x-[1.15]',
-  lg: 'h-5 w-8 items-center p-[3px] [&:not(:disabled):active_[data-slot="switch-thumb"]]:scale-x-[1.15]',
+    'h-4 w-6 items-center p-0.5 max-md:h-5 max-md:w-8 max-md:p-[3px]',
+  lg: 'h-5 w-8 items-center p-[3px]',
 };
 
 const THUMB_SIZE_CLASSES: Record<SwitchSize, string> = {
@@ -91,7 +91,7 @@ function Switch({
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
         className={cn(
-          'pointer-events-none flex items-center justify-center rounded-full bg-bg-primary transition-transform duration-160 ease-out data-[state=checked]:origin-right data-[state=unchecked]:origin-left motion-reduce:transition-none',
+          'pointer-events-none flex items-center justify-center rounded-full bg-bg-primary transition-transform duration-160 ease-out motion-reduce:transition-none',
           THUMB_SIZE_CLASSES[size],
         )}
       >

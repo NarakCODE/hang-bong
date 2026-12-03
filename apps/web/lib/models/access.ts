@@ -16,11 +16,25 @@ type MerchantRule = {
 /** Longer prefixes are listed before `/dashboard` so overview stays exact. */
 export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   { prefix: "/dashboard/inbox", anyOf: ["inbox:view"] },
+  { prefix: "/dashboard/pos", anyOf: ["orders:view", "orders:fulfill"] },
   { prefix: "/dashboard/orders", anyOf: ["orders:view"] },
+  { prefix: "/dashboard/finance", anyOf: ["finance:view"] },
+  { prefix: "/dashboard/analytics", anyOf: ["analytics:view"] },
   { prefix: "/dashboard/products", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
+  { prefix: "/dashboard/promotions", anyOf: ["catalog:view", "catalog:edit"] },
+  { prefix: "/dashboard/customers", anyOf: ["orders:view", "inbox:view"] },
+  {
+    prefix: "/dashboard/marketing/broadcasts",
+    anyOf: ["analytics:view", "inbox:reply"],
+  },
   { prefix: "/dashboard/builder", anyOf: ["builder:edit"] },
+  { prefix: "/dashboard/stores", anyOf: ["analytics:view", "settings:payment"] },
   { prefix: "/dashboard/team", anyOf: ["team:view"] },
+  {
+    prefix: "/dashboard/billing",
+    anyOf: ["settings:billing", "settings:payment"],
+  },
   {
     prefix: "/dashboard/settings",
     anyOf: ["settings:bot", "settings:payment", "settings:billing"],
@@ -31,6 +45,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
 const MERCHANT_FALLBACKS = [
   "/dashboard/inbox",
   "/dashboard/orders",
+  "/dashboard/finance",
   "/dashboard/products",
   "/dashboard/categories",
   "/dashboard",

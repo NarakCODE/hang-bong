@@ -3,11 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import {
-  ArrowRightIcon,
-  CheckIcon,
-  XIcon,
-} from "lucide-react"
+import { ArrowRightIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -18,19 +14,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/ui/card"
-import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import {
   DashboardInlineListSkeleton,
@@ -38,7 +23,6 @@ import {
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useStoreAnalytics } from "@/hooks"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
@@ -71,7 +55,6 @@ function DashboardOverviewContent() {
     ordersRevision,
     products,
     productsStatus,
-    dismissOnboarding,
   } = useHangBong()
 
   const viewParam = searchParams.get("view")
@@ -90,7 +73,6 @@ function DashboardOverviewContent() {
   }, [redirectToInbox, router])
 
   const [timeframe, setTimeframe] = React.useState<Timeframe>("today")
-  const [khqrPreviewOpen, setKhqrPreviewOpen] = React.useState(false)
 
   const canViewAnalytics = hasStorePermission(role, "analytics:view")
 
@@ -161,36 +143,6 @@ function DashboardOverviewContent() {
     return items.sort((a, b) => a.available - b.available)
   }, [products, locale])
 
-  const onboardingSteps = [
-    {
-      key: "basicsDone" as const,
-      stepParam: "basics" as const,
-      title: "Store basics",
-      detail: `shop.hangbong.app/${activeStore.slug} · ${activeStore.currency}`,
-      done: activeStore.onboarding.basicsDone,
-    },
-    {
-      key: "botDone" as const,
-      stepParam: "bot" as const,
-      title: "Connect Telegram bot",
-      detail: activeStore.botConnected
-        ? `Connected to ${activeStore.botUsername}`
-        : "Paste token from @BotFather to launch your Mini App",
-      done: activeStore.onboarding.botDone,
-    },
-    {
-      key: "khqrDone" as const,
-      stepParam: "khqr" as const,
-      title: "Link Telegram alerts & KHQR",
-      detail: `Bakong ID ${activeStore.bakongAccountId}`,
-      done: activeStore.onboarding.khqrDone,
-    },
-  ]
-
-  const completedStepCount = onboardingSteps.filter((s) => s.done).length
-  const showOnboarding =
-    !activeStore.onboarding.dismissed && completedStepCount < 3
-
   if (redirectToInbox) {
     return <DashboardRouteSkeleton label="Opening inbox" showToolbar={false} />
   }
@@ -221,7 +173,6 @@ function DashboardOverviewContent() {
   }
 
   return (
-    <>
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h1
@@ -270,87 +221,6 @@ function DashboardOverviewContent() {
             </Button>
           </div>
         </div>
-
-        {showOnboarding ? (
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
-                Finish store setup ({completedStepCount}/3)
-              </CardTitle>
-              <CardAction>
-                <Button
-                  mode="ghost"
-                  size="icon-sm"
-                  aria-label="Dismiss setup checklist"
-                  onClick={dismissOnboarding}
-                >
-                  <XIcon aria-hidden="true" />
-                </Button>
-              </CardAction>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4 pt-3">
-              <LinearProgress
-                value={(completedStepCount / 3) * 100}
-                size="sm"
-                aria-label="Setup completion progress"
-              />
-              <div className="grid divide-y divide-border-gray md:grid-cols-3 md:divide-x md:divide-y-0">
-                {onboardingSteps.map((step) => (
-                  <div
-                    key={step.key}
-                    className="flex flex-col justify-between gap-3 py-3 first:pt-0 last:pb-0 md:px-4 md:py-0 md:first:pl-0 md:last:pr-0"
-                  >
-                    <div className="flex items-start gap-2.5">
-                      {step.done ? (
-                        <CheckIcon
-                          aria-hidden="true"
-                          className="mt-0.5 size-4 shrink-0 text-green-emphasis"
-                        />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          className="mt-2 size-1.5 shrink-0 rounded-full bg-text-tertiary"
-                        />
-                      )}
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <span className="text-body-small-medium text-text-primary">
-                          {step.title}
-                        </span>
-                        <span className="text-body-mini-regular text-text-secondary">
-                          {step.detail}
-                        </span>
-                      </div>
-                    </div>
-                    {!step.done ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {step.key === "khqrDone" ? (
-                          <Button
-                            mode="secondary"
-                            size="small"
-                            onClick={() => setKhqrPreviewOpen(true)}
-                          >
-                            Test $1.00 QR
-                          </Button>
-                        ) : (
-                          <Button
-                            mode="secondary"
-                            size="small"
-                            href={`/onboarding?store=${activeStore.id}&step=${step.stepParam}`}
-                          >
-                            Open setup
-                          </Button>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        ) : null}
 
         <section
           aria-label="Key store metrics"
@@ -641,52 +511,5 @@ function DashboardOverviewContent() {
           </Card>
         </section>
       </div>
-
-      <Dialog open={khqrPreviewOpen} onOpenChange={setKhqrPreviewOpen}>
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle>Sample $1.00 KHQR card</DialogTitle>
-              <DialogCloseButton />
-            </div>
-            <DialogDescription>
-              Test scanning this card in ABA Mobile, ACLEDA, Wing, or Bakong to
-              confirm your Bakong ID before going live.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="flex justify-center">
-            <KhqrCard
-              merchantName={activeStore.name}
-              bakongAccountId={activeStore.bakongAccountId}
-              amountMinorUsd={100}
-              currency={currency}
-              compact
-            />
-          </DialogBody>
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="secondary"
-              onClick={() => setKhqrPreviewOpen(false)}
-            >
-              Close
-            </Button>
-            <Button
-              type="button"
-              mode="primary"
-              onClick={() => setKhqrPreviewOpen(false)}
-            >
-              Done
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
   )
 }

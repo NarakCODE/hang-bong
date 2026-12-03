@@ -16,11 +16,13 @@ import { requirePlatformPermission } from "../../middleware/auth-merchant.js"
 import {
   adminStore,
   createImpersonation,
+  listAdminDeadLetterOutbox,
   listAdminStores,
   listAuditLogs,
   listKycSubmissions,
   overrideEntitlement,
   reactivateStore,
+  requeueAdminDeadLetterOutbox,
   resyncStoreWebhook,
   reviewKycSubmission,
   suspendStore,
@@ -30,6 +32,22 @@ import {
 const storeParams = z.object({ storeId: z.uuid() })
 const kycParams = z.object({ submissionId: z.uuid() })
 const auditQuery = cursorQuerySchema.extend({ storeId: z.uuid().optional() })
+const outboxDeadLetterQuery = z.object({
+  storeId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  minAttempts: z.coerce.number().int().min(1).max(10).optional(),
+})
+const requeueOutboxBody = z
+  .object({
+    ids: z.array(z.uuid()).min(1).max(100).optional(),
+    storeId: z.uuid().optional(),
+    limit: z.number().int().min(1).max(200).default(50),
+    includeAll: z.boolean().optional(),
+  })
+  .refine(
+    (data) => Boolean(data.ids?.length || data.storeId || data.includeAll),
+    "Specify ids, storeId, or includeAll=true"
+  )
 
 export async function registerAdminRoutes(app: ZodApp): Promise<void> {
   app.get(
@@ -231,5 +249,43 @@ export async function registerAdminRoutes(app: ZodApp): Promise<void> {
         limit: request.query.limit,
         storeId: request.query.storeId,
       })
+  )
+
+  app.get(
+    "/api/v1/admin/outbox/dead-letter",
+    {
+      preHandler: requirePlatformPermission("stores:read"),
+      schema: { querystring: outboxDeadLetterQuery },
+    },
+    async (request) => ({
+      data: await listAdminDeadLetterOutbox({
+        storeId: request.query.storeId,
+        limit: request.query.limit,
+        minAttempts: request.query.minAttempts,
+      }),
+    })
+  )
+
+  app.post(
+    "/api/v1/admin/outbox/requeue",
+    {
+      preHandler: requirePlatformPermission("stores:suspend"),
+      schema: { body: requeueOutboxBody },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await requeueAdminDeadLetterOutbox({
+          actorUserId: actor.userId,
+          requestId: request.id,
+          ids: request.body.ids,
+          storeId: request.body.storeId,
+          limit: request.body.limit,
+        }),
+      }
+    }
   )
 }

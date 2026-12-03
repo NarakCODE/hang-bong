@@ -460,7 +460,7 @@ function Input({
               onClick={onEndIconClick}
               disabled={disabled}
               aria-label={endIconLabel ?? "Input action"}
-              className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-text-secondary transition-[transform,color] duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:shadow-focus active:scale-[0.95] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&>*]:size-full"
+              className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-text-secondary transition-colors duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&>*]:size-full"
             >
               {endIconNode}
             </button>

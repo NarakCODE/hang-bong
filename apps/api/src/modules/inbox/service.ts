@@ -53,6 +53,7 @@ import { publicCatalog } from "../catalog/service.js"
 import { loadStore } from "../stores/service.js"
 
 import {
+  isReservedInboxSlashCommand,
   isStoreInboxAttachmentKey,
   normalizeEntryKitBotUsername,
   normalizeQuickReplyShortcut,
@@ -259,6 +260,9 @@ export async function sendInboxMessage(
       senderUserId,
       type: body.type,
       body: body.body ?? null,
+      metadata: body.clientMessageId
+        ? { clientMessageId: body.clientMessageId }
+        : {},
       attachmentIds: body.attachmentIds,
     })
   } catch (error) {
@@ -274,12 +278,23 @@ export async function sendInboxMessage(
   try {
     await enqueueTelegram(job)
   } catch (error) {
-    await updateMessageDeliveryStatus({
+    const failed = await updateMessageDeliveryStatus({
       storeId,
       messageId: created.message.id,
       deliveryStatus: "failed",
       deliveryError: "Failed to queue message for delivery",
-    }).catch(() => undefined)
+    }).catch(() => null)
+    if (failed) {
+      publishInboxEvent(storeId, {
+        type: "inbox.message.status_changed",
+        storeId,
+        conversationId: created.conversation.id,
+        messageId: failed.id,
+        deliveryStatus: failed.deliveryStatus,
+        providerMessageId: failed.providerMessageId,
+        deliveryError: failed.deliveryError,
+      })
+    }
     throw error
   }
 
@@ -353,12 +368,23 @@ export async function retryInboxMessage(
   try {
     await enqueueTelegram(job)
   } catch (error) {
-    await updateMessageDeliveryStatus({
+    const failed = await updateMessageDeliveryStatus({
       storeId,
       messageId: retried.id,
       deliveryStatus: "failed",
       deliveryError: "Failed to queue message for retry",
-    }).catch(() => undefined)
+    }).catch(() => null)
+    if (failed) {
+      publishInboxEvent(storeId, {
+        type: "inbox.message.status_changed",
+        storeId,
+        conversationId,
+        messageId: failed.id,
+        deliveryStatus: failed.deliveryStatus,
+        providerMessageId: failed.providerMessageId,
+        deliveryError: failed.deliveryError,
+      })
+    }
     throw error
   }
 
@@ -392,10 +418,11 @@ export async function patchInboxConversation(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
   }
 
+  const { unreadCount: _actorUnread, ...broadcastConversation } = updated
   publishInboxEvent(storeId, {
     type: "inbox.conversation.updated",
     storeId,
-    conversation: updated,
+    conversation: broadcastConversation,
   })
 
   return updated
@@ -422,6 +449,15 @@ export async function markInboxConversationRead(
   }
 
   const unreadTotal = await getStoreInboxUnreadCount(storeId, userId)
+  publishInboxEvent(storeId, {
+    type: "inbox.unread_count",
+    storeId,
+    userId,
+    unreadTotal,
+    conversationId: result.conversationId,
+    conversationUnreadCount: 0,
+    lastReadSeq: result.lastReadSeq,
+  })
   return {
     conversationId: result.conversationId,
     lastReadSeq: result.lastReadSeq,
@@ -530,10 +566,18 @@ export async function createInboxQuickReply(
   storeId: string,
   body: QuickReplyBody
 ): Promise<InboxQuickReply> {
+  const shortcut = normalizeQuickReplyShortcut(body.shortcut)
+  if (isReservedInboxSlashCommand(shortcut)) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Shortcut cannot use reserved slash commands (khqr, item, order, km, en)"
+    )
+  }
   try {
     return await createQuickReply({
       storeId,
-      shortcut: normalizeQuickReplyShortcut(body.shortcut),
+      shortcut,
       title: body.title,
       bodyEn: body.bodyEn,
       bodyKm: body.bodyKm,
@@ -560,7 +604,15 @@ export async function updateInboxQuickReply(
       updatedAt: new Date(),
     }
     if (body.shortcut !== undefined) {
-      patch.shortcut = normalizeQuickReplyShortcut(body.shortcut)
+      const shortcut = normalizeQuickReplyShortcut(body.shortcut)
+      if (isReservedInboxSlashCommand(shortcut)) {
+        throw new AppError(
+          ERROR_CODES.VALIDATION_ERROR,
+          400,
+          "Shortcut cannot use reserved slash commands (khqr, item, order, km, en)"
+        )
+      }
+      patch.shortcut = shortcut
     }
     if (body.title !== undefined) patch.title = body.title
     if (body.bodyEn !== undefined) patch.bodyEn = body.bodyEn
@@ -614,10 +666,12 @@ export {
   createInboxPaymentRequest,
   dispatchOutboxEventsForPayment,
   getPublicPaymentRequest,
+  initiatePublicPaywayCheckout,
   listConversationOrderDraftsForInbox,
   listInboxPaymentRequests,
   searchInboxProducts,
   sendInboxProductCard,
+  updateInboxOrderDraft,
 } from "./chat-commerce-service.js"
 
 export async function getInboxEntryKit(storeId: string): Promise<

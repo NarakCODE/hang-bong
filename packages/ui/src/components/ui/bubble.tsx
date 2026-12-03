@@ -43,20 +43,25 @@ const bubbleVariants = cva(
   }
 )
 
+export type BubblePosition = "single" | "first" | "middle" | "last"
+
 function Bubble({
   variant = "muted",
   align = "start",
+  position = "single",
   className,
   ...props
 }: React.ComponentProps<"div"> &
   VariantProps<typeof bubbleVariants> & {
     align?: "start" | "end"
+    position?: BubblePosition
   }) {
   return (
     <div
       data-slot="bubble"
       data-variant={variant}
       data-align={align}
+      data-position={position}
       className={cn(bubbleVariants({ variant }), className)}
       {...props}
     />
@@ -76,7 +81,17 @@ function BubbleContent({
     <Comp
       data-slot="bubble-content"
       className={cn(
-        "w-fit max-w-full min-w-0 overflow-hidden rounded-xl border px-3.5 py-2 text-body-small-regular whitespace-pre-wrap wrap-break-word group-data-[align=end]/bubble:self-end",
+        "w-fit max-w-full min-w-0 overflow-hidden rounded-2xl border px-3.5 py-2 text-body-small-regular whitespace-pre-wrap wrap-break-word group-data-[align=end]/bubble:self-end",
+        // Inbound clustering + tail anchor
+        "group-data-[align=start]/bubble:group-data-[position=single]/bubble:rounded-bl-xs",
+        "group-data-[align=start]/bubble:group-data-[position=first]/bubble:rounded-bl-md",
+        "group-data-[align=start]/bubble:group-data-[position=middle]/bubble:rounded-l-md",
+        "group-data-[align=start]/bubble:group-data-[position=last]/bubble:rounded-tl-md group-data-[align=start]/bubble:group-data-[position=last]/bubble:rounded-bl-xs",
+        // Outbound clustering + tail anchor
+        "group-data-[align=end]/bubble:group-data-[position=single]/bubble:rounded-br-xs",
+        "group-data-[align=end]/bubble:group-data-[position=first]/bubble:rounded-br-md",
+        "group-data-[align=end]/bubble:group-data-[position=middle]/bubble:rounded-r-md",
+        "group-data-[align=end]/bubble:group-data-[position=last]/bubble:rounded-tr-md group-data-[align=end]/bubble:group-data-[position=last]/bubble:rounded-br-xs",
         className
       )}
       {...props}

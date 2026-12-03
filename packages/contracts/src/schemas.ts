@@ -221,7 +221,8 @@ export const checkoutItemSchema = z.object({
 
 export const createOrderBodySchema = z.object({
   items: z.array(checkoutItemSchema).min(1).max(20),
-  paymentMethod: z.enum(["khqr_direct", "wallet"]),
+  paymentMethod: z.enum(["khqr_direct", "aba_payway", "cod", "wallet"]),
+  deliveryZoneId: z.uuid().optional(),
   phone: z.string().trim().max(32).optional(),
   address: z.string().trim().max(300).optional(),
   note: z.string().trim().max(500).optional(),
@@ -321,6 +322,7 @@ export const orderListQuerySchema = cursorQuerySchema.omit({ q: true }).extend({
       "pending_payment",
       "pending_qr",
       "awaiting_verification",
+      "partially_paid",
       "paid",
       "preparing",
       "shipped",
@@ -328,6 +330,8 @@ export const orderListQuerySchema = cursorQuerySchema.omit({ q: true }).extend({
       "rejected",
       "expired",
       "cancelled",
+      "refunded",
+      "partially_refunded",
     ])
     .optional(),
 })

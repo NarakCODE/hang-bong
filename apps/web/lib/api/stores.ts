@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/result"
 import {
   botConnectionSchema,
+  deletedStoreSchema,
   ownerLinkSchema,
   storeRecordSchema,
   storeSyncSchema,
@@ -58,6 +59,15 @@ export async function updateStoreBasics(
 export async function disconnectStoreBot(storeId: string, call?: ApiCall) {
   return settle(() =>
     apiData(storePath(storeId, "/bot"), storeRecordSchema, {
+      method: "DELETE",
+      ...call,
+    })
+  )
+}
+
+export async function deleteStore(storeId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(storePath(storeId), deletedStoreSchema, {
       method: "DELETE",
       ...call,
     })

@@ -13,7 +13,7 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9:_-]{8,128}$/
 const API_TIMEOUT_MS = 15_000
 
 type SendOptions = ApiCall & {
-  method?: "GET" | "POST" | "PATCH" | "DELETE"
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   query?: Record<string, string | number | boolean | undefined>
   body?: unknown
 }

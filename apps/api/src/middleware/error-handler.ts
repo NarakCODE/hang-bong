@@ -42,6 +42,13 @@ export function registerErrorHandler(app: FastifyInstance): void {
     }
     const rawMessage = error instanceof Error ? error.message : "Unknown error"
     const message = redactTelegramSecrets(rawMessage)
+    if (reply.raw.headersSent) {
+      request.log.error({ message }, "unhandled error after headers sent")
+      if (!reply.raw.writableEnded) {
+        reply.raw.end()
+      }
+      return
+    }
     request.log.error({ message }, "unhandled error")
     return reply.code(500).send({
       error: {

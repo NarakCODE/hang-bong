@@ -7,7 +7,7 @@ import { ShieldCheckIcon } from "lucide-react"
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { SidebarTrigger } from "@workspace/ui/components/ui/sidebar"
+import { SidebarTrigger, useSidebar } from "@workspace/ui/components/ui/sidebar"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
@@ -28,11 +28,20 @@ function resolveRouteTitle(
   labels: (typeof NAV_LABELS)["en"]
 ): string {
   if (pathname.startsWith("/dashboard/inbox")) return labels.inbox
+  if (pathname.startsWith("/dashboard/pos")) return labels.pos
   if (pathname.startsWith("/dashboard/orders")) return labels.orders
+  if (pathname.startsWith("/dashboard/finance")) return labels.finance
+  if (pathname.startsWith("/dashboard/analytics")) return labels.analytics
   if (pathname.startsWith("/dashboard/products")) return labels.products
   if (pathname.startsWith("/dashboard/categories")) return labels.categories
+  if (pathname.startsWith("/dashboard/promotions")) return labels.promotions
+  if (pathname.startsWith("/dashboard/customers")) return labels.customers
+  if (pathname.startsWith("/dashboard/marketing/broadcasts"))
+    return labels.broadcasts
   if (pathname.startsWith("/dashboard/builder")) return labels.builder
+  if (pathname.startsWith("/dashboard/stores")) return labels.stores
   if (pathname.startsWith("/dashboard/team")) return labels.team
+  if (pathname.startsWith("/dashboard/billing")) return labels.billing
   if (pathname.startsWith("/dashboard/settings")) return labels.settings
   return labels.overview
 }
@@ -43,14 +52,25 @@ function resolveBreadcrumbItems(
   products: ProductRecord[],
   locale: Locale
 ): CrumbEntry[] {
-  if (pathname === "/dashboard/products/new" || pathname.startsWith("/dashboard/products/new/")) {
+  const opsLabel = locale === "km" ? "ប្រតិបត្តិការ" : "Workspace"
+  const catalogLabel = locale === "km" ? "កាតាឡុក" : "Catalog"
+  const telegramLabel = locale === "km" ? "តេឡេក្រាម" : "Telegram"
+  const reportsLabel = locale === "km" ? "របាយការណ៍" : "Reports"
+  const storeLabel = locale === "km" ? "ការកំណត់ហាង" : "Store"
+
+  if (
+    pathname === "/dashboard/products/new" ||
+    pathname.startsWith("/dashboard/products/new/")
+  ) {
     return [
+      { label: catalogLabel, href: "/dashboard/products" },
       { label: labels.products, href: "/dashboard/products" },
       { label: locale === "km" ? "ទំនិញថ្មី" : "New product" },
     ]
   }
   if (pathname.startsWith("/dashboard/products/")) {
-    const rawSegment = pathname.slice("/dashboard/products/".length).split("/")[0] ?? ""
+    const rawSegment =
+      pathname.slice("/dashboard/products/".length).split("/")[0] ?? ""
     if (rawSegment) {
       let productId = rawSegment
       try {
@@ -67,10 +87,61 @@ function resolveBreadcrumbItems(
           ? "កែប្រែទំនិញ"
           : "Edit product"
       return [
+        { label: catalogLabel, href: "/dashboard/products" },
         { label: labels.products, href: "/dashboard/products" },
         { label: leafLabel },
       ]
     }
+  }
+  if (
+    pathname.startsWith("/dashboard/inbox") ||
+    pathname.startsWith("/dashboard/orders") ||
+    pathname.startsWith("/dashboard/pos") ||
+    pathname.startsWith("/dashboard/customers")
+  ) {
+    return [
+      { label: opsLabel, href: "/dashboard/inbox" },
+      { label: resolveRouteTitle(pathname, labels) },
+    ]
+  }
+  if (
+    pathname.startsWith("/dashboard/products") ||
+    pathname.startsWith("/dashboard/categories") ||
+    pathname.startsWith("/dashboard/promotions")
+  ) {
+    return [
+      { label: catalogLabel, href: "/dashboard/products" },
+      { label: resolveRouteTitle(pathname, labels) },
+    ]
+  }
+  if (
+    pathname.startsWith("/dashboard/builder") ||
+    pathname.startsWith("/dashboard/marketing/broadcasts")
+  ) {
+    return [
+      { label: telegramLabel, href: "/dashboard/builder" },
+      { label: resolveRouteTitle(pathname, labels) },
+    ]
+  }
+  if (
+    pathname.startsWith("/dashboard/finance") ||
+    pathname.startsWith("/dashboard/analytics")
+  ) {
+    return [
+      { label: reportsLabel, href: "/dashboard/finance" },
+      { label: resolveRouteTitle(pathname, labels) },
+    ]
+  }
+  if (
+    pathname.startsWith("/dashboard/stores") ||
+    pathname.startsWith("/dashboard/team") ||
+    pathname.startsWith("/dashboard/billing") ||
+    pathname.startsWith("/dashboard/settings")
+  ) {
+    return [
+      { label: storeLabel, href: "/dashboard/settings" },
+      { label: resolveRouteTitle(pathname, labels) },
+    ]
   }
   return [{ label: resolveRouteTitle(pathname, labels) }]
 }
@@ -78,6 +149,8 @@ function resolveBreadcrumbItems(
 export function DashboardHeader() {
   const pathname = usePathname()
   const router = useRouter()
+  const { state, isMobile } = useSidebar()
+  const showSidebarExpand = isMobile || state === "collapsed"
   const {
     activeStore,
     role,
@@ -118,14 +191,18 @@ export function DashboardHeader() {
     : null
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-4 backdrop-blur-xs md:rounded-t-xl">
+    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-4 backdrop-blur-xs md:rounded-t-xl">
       <div className="flex min-w-0 items-center gap-2">
-        <SidebarTrigger className="-ml-1" />
-        <Separator
-          orientation="vertical"
-          decorative
-          className="mr-1 h-4 self-center"
-        />
+        {showSidebarExpand ? (
+          <>
+            <SidebarTrigger className="-ml-1" />
+            <Separator
+              orientation="vertical"
+              decorative
+              className="mr-1 h-4 self-center"
+            />
+          </>
+        ) : null}
         <Breadcrumb className="[&_ol>li:first-child]:hidden [&_ol>li:nth-child(2)>svg]:hidden md:[&_ol>li:first-child]:flex md:[&_ol>li:nth-child(2)>svg]:block">
           <BreadcrumbItem
             label={activeStore.name}

@@ -5,10 +5,12 @@ import {
   asc,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
   lt,
   ne,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm"
@@ -54,7 +56,7 @@ import {
   type PaymentRequest,
 } from "./schema.js"
 
-const MAX_OUTBOX_ATTEMPTS = 10
+export const MAX_OUTBOX_ATTEMPTS = 10
 
 export class ChatCommerceError extends Error {
   constructor(
@@ -401,6 +403,68 @@ export async function cancelOrderDraft(input: {
     const [updated] = await tx
       .update(orderDrafts)
       .set({ status: "cancelled", updatedAt: new Date() })
+      .where(
+        and(
+          eq(orderDrafts.id, locked.id),
+          eq(orderDrafts.storeId, input.storeId)
+        )
+      )
+      .returning()
+
+    return toOrderDraft(updated ?? locked)
+  })
+}
+
+export async function updateOrderDraft(input: {
+  storeId: string
+  draftId: string
+  currency: Currency
+  items: ReadonlyArray<OrderDraftItem>
+  deliveryFeeMinor?: number
+  note?: string | null
+}): Promise<OrderDraftDto | null> {
+  const normalizedItems: OrderDraftItem[] = input.items.map((item) => ({
+    ...item,
+    lineTotalMinor: item.qty * item.unitPriceMinor,
+  }))
+  const totals = calculateOrderDraftTotals(
+    normalizedItems,
+    input.deliveryFeeMinor ?? 0
+  )
+
+  return getDb().transaction(async (tx) => {
+    const [locked] = await tx
+      .select()
+      .from(orderDrafts)
+      .where(
+        and(
+          eq(orderDrafts.id, input.draftId),
+          eq(orderDrafts.storeId, input.storeId)
+        )
+      )
+      .for("update")
+
+    if (!locked) return null
+    if (locked.status !== "draft") {
+      throw new ChatCommerceError(
+        "CONFLICT",
+        `Order draft is ${locked.status} and cannot be edited`,
+        409,
+        { status: locked.status }
+      )
+    }
+
+    const [updated] = await tx
+      .update(orderDrafts)
+      .set({
+        currency: input.currency,
+        itemsJson: normalizedItems,
+        subtotalMinor: totals.subtotalMinor,
+        deliveryFeeMinor: totals.deliveryFeeMinor,
+        totalMinor: totals.totalMinor,
+        note: input.note === undefined ? locked.note : input.note,
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(orderDrafts.id, locked.id),
@@ -1200,4 +1264,94 @@ export async function recordOutboxEventFailure(
       lastError: errorMessage.slice(0, 2000),
     })
     .where(eq(outboxEvents.id, eventId))
+}
+
+export async function countStuckOutboxEvents(
+  minAttempts = 3,
+  staleMinutes = 2
+): Promise<number> {
+  const cutoff = new Date(Date.now() - Math.max(1, staleMinutes) * 60_000)
+  const [row] = await getDb()
+    .select({ count: sql<number>`count(*)::int` })
+    .from(outboxEvents)
+    .where(
+      and(
+        isNull(outboxEvents.processedAt),
+        or(
+          gte(outboxEvents.attempts, Math.max(1, minAttempts)),
+          lt(outboxEvents.createdAt, cutoff)
+        )
+      )
+    )
+  return Number(row?.count ?? 0)
+}
+
+export async function listDeadLetterOutboxEvents(options?: {
+  storeId?: string
+  limit?: number
+  minAttempts?: number
+}): Promise<OutboxEventDto[]> {
+  const safeLimit = Math.min(200, Math.max(1, options?.limit ?? 50))
+  const safeMinAttempts = Math.min(
+    MAX_OUTBOX_ATTEMPTS,
+    Math.max(1, options?.minAttempts ?? MAX_OUTBOX_ATTEMPTS)
+  )
+  const conditions: SQL[] = [
+    isNull(outboxEvents.processedAt),
+    gte(outboxEvents.attempts, safeMinAttempts),
+  ]
+  if (options?.storeId) {
+    conditions.push(eq(outboxEvents.storeId, options.storeId))
+  }
+  const rows = await getDb()
+    .select()
+    .from(outboxEvents)
+    .where(and(...conditions))
+    .orderBy(asc(outboxEvents.createdAt))
+    .limit(safeLimit)
+  return rows.map(toOutboxEvent)
+}
+
+export async function requeueDeadLetterOutboxEvents(options?: {
+  ids?: string[]
+  storeId?: string
+  limit?: number
+}): Promise<OutboxEventDto[]> {
+  if (options?.ids && options.ids.length === 0) return []
+  const safeLimit = Math.min(200, Math.max(1, options?.limit ?? 50))
+  return getDb().transaction(async (tx) => {
+    const conditions: SQL[] = [
+      isNull(outboxEvents.processedAt),
+      gte(outboxEvents.attempts, MAX_OUTBOX_ATTEMPTS),
+    ]
+    if (options?.storeId) {
+      conditions.push(eq(outboxEvents.storeId, options.storeId))
+    }
+    if (options?.ids && options.ids.length > 0) {
+      conditions.push(inArray(outboxEvents.id, options.ids))
+    }
+    const targets = await tx
+      .select({ id: outboxEvents.id })
+      .from(outboxEvents)
+      .where(and(...conditions))
+      .orderBy(asc(outboxEvents.createdAt))
+      .limit(safeLimit)
+      .for("update", { skipLocked: true })
+
+    if (targets.length === 0) return []
+
+    const updated = await tx
+      .update(outboxEvents)
+      .set({ attempts: 0, lastError: null })
+      .where(
+        inArray(
+          outboxEvents.id,
+          targets.map((row) => row.id)
+        )
+      )
+      .returning()
+
+    updated.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    return updated.map(toOutboxEvent)
+  })
 }

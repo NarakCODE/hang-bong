@@ -47,6 +47,10 @@ import {
   fulfillOrder as fulfillOrderAction,
   verifyOrderPayment as verifyOrderPaymentAction,
 } from "@/lib/api/orders"
+import {
+  refundOrder as refundOrderAction,
+  updateOrderCodStatus as updateOrderCodStatusAction,
+} from "@/lib/api/finance"
 import { listConversations as listInboxConversationsAction } from "@/lib/api/inbox"
 import {
   connectStoreBot as connectStoreBotAction,
@@ -67,6 +71,7 @@ import {
   getStoreLogoUrl,
   hasStorePermission,
   type CategoryRecord,
+  type CodStatus,
   type Currency,
   type Locale,
   type OrderRecord,
@@ -113,6 +118,14 @@ interface HangBongContextValue {
     orderId: string,
     nextStatus: OrderStatus
   ) => Promise<boolean>
+  refundOrder: (
+    orderId: string,
+    input: { amountMinor?: number; reason?: string }
+  ) => Promise<boolean>
+  updateOrderCodStatus: (
+    orderId: string,
+    input: { codStatus: CodStatus; note?: string }
+  ) => Promise<boolean>
   products: ProductRecord[]
   productsStatus: CursorQueryStatus
   categories: CategoryRecord[]
@@ -152,6 +165,7 @@ interface HangBongContextValue {
         StoreWorkspace,
         | "name"
         | "slug"
+        | "location"
         | "currency"
         | "supportHandle"
         | "telegramChannelId"
@@ -427,6 +441,7 @@ export function MerchantHangBongProvider({
   React.useEffect(() => {
     if (!storeId || !canViewInbox) return
     let active = true
+    const seenInboundIds = new Set<string>()
     void (async () => {
       const res = await runServerAction(() =>
         listInboxConversationsAction(
@@ -443,22 +458,27 @@ export function MerchantHangBongProvider({
       }
     })()
     const unsubscribe = subscribeInbox(storeId, impersonationSessionId, (frame) => {
-      if (
+      if (frame.type === "inbox.connected" || frame.type === "inbox.unread_count") {
+        setInboxUnreadState({
+          storeId,
+          count: Math.max(0, frame.unreadTotal),
+        })
+      } else if (
         frame.type === "inbox.message.created" &&
         frame.message.direction === "inbound"
       ) {
+        if (seenInboundIds.has(frame.message.id)) return
+        seenInboundIds.add(frame.message.id)
+        if (seenInboundIds.size > 200) {
+          const oldest = seenInboundIds.values().next().value
+          if (oldest !== undefined) seenInboundIds.delete(oldest)
+        }
         if (!pathname.startsWith("/dashboard/inbox")) {
           setInboxUnreadState((prev) => ({
             storeId,
             count: (prev.storeId === storeId ? prev.count : 0) + 1,
           }))
         }
-      } else if (frame.type === "inbox.conversation.updated") {
-        if (frame.conversation.unreadCount !== undefined) {
-          void refreshInboxUnreadCount()
-        }
-      } else if (frame.type === "inbox.subscribed") {
-        void refreshInboxUnreadCount()
       }
     })
     return () => {
@@ -469,7 +489,6 @@ export function MerchantHangBongProvider({
     canViewInbox,
     impersonationSessionId,
     pathname,
-    refreshInboxUnreadCount,
     storeId,
     subscribeInbox,
   ])
@@ -713,6 +732,57 @@ export function MerchantHangBongProvider({
             completed: "Order completed",
           }
         toast.success({ heading: labelMap[nextStatus] })
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [callScope, refreshOrders, runAction, storeId]
+  )
+
+  const refundOrder = React.useCallback(
+    async (
+      orderId: string,
+      input: { amountMinor?: number; reason?: string }
+    ): Promise<boolean> => {
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          refundOrderAction(storeId, orderId, input, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshOrders()
+        toast.success({ heading: "Refund recorded" })
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [callScope, refreshOrders, runAction, storeId]
+  )
+
+  const updateOrderCodStatus = React.useCallback(
+    async (
+      orderId: string,
+      input: { codStatus: CodStatus; note?: string }
+    ): Promise<boolean> => {
+      const res = await runAction(`order:${orderId}`, async () => {
+        const result = await runServerAction(() =>
+          updateOrderCodStatusAction(storeId, orderId, input, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        void refreshOrders()
+        toast.success({
+          heading:
+            input.codStatus === "collected"
+              ? "Cash on delivery marked collected"
+              : input.codStatus === "failed"
+                ? "Cash on delivery marked failed"
+                : "Cash on delivery status updated",
+        })
         return true
       })
       return res.ok ? res.value : false
@@ -1035,6 +1105,7 @@ export function MerchantHangBongProvider({
           StoreWorkspace,
           | "name"
           | "slug"
+          | "location"
           | "currency"
           | "supportHandle"
           | "telegramChannelId"
@@ -1085,6 +1156,7 @@ export function MerchantHangBongProvider({
         const hasBasics =
           patch.name !== undefined ||
           patch.slug !== undefined ||
+          patch.location !== undefined ||
           patch.currency !== undefined ||
           patch.supportHandle !== undefined ||
           patch.telegramChannelId !== undefined
@@ -1104,6 +1176,10 @@ export function MerchantHangBongProvider({
               {
                 name: patch.name,
                 slug: patch.slug,
+                location:
+                  patch.location !== undefined
+                    ? patch.location.trim() || null
+                    : undefined,
                 currency: patch.currency,
                 supportHandle:
                   patch.supportHandle !== undefined
@@ -1331,6 +1407,8 @@ export function MerchantHangBongProvider({
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,
+      refundOrder,
+      updateOrderCodStatus,
       products,
       productsStatus,
       categories,
@@ -1381,6 +1459,8 @@ export function MerchantHangBongProvider({
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,
+      refundOrder,
+      updateOrderCodStatus,
       products,
       productsStatus,
       categories,

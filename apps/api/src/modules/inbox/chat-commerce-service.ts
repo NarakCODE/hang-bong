@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto"
-import { and, asc, eq, exists, ilike, inArray, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, exists, ilike, inArray, or, sql } from "drizzle-orm"
 
 import {
   ERROR_CODES,
@@ -10,6 +10,7 @@ import {
   type ConfirmPaymentRequestStaffBody,
   type CreateOrderDraftBody,
   type CreatePaymentRequestBody,
+  type Currency,
   type InboxConversation,
   type InboxMessage,
   type InboxProductItem,
@@ -18,9 +19,12 @@ import {
   type PaymentRequest,
   type PaymentRequestListMeta,
   type PaymentRequestListQuery,
+  type PaywayCheckoutResponse,
+  type PaywayMethod,
   type PublicPaymentRequest,
   type SendProductCardBody,
   type TelegramOutboundJob,
+  type UpdateOrderDraftBody,
 } from "@hangbong/contracts"
 import {
   ChatCommerceError,
@@ -32,11 +36,14 @@ import {
   createPaymentRequest,
   customerChatId,
   customers,
+  deliveryZones,
   getDb,
   getPublicPaymentRequestByToken,
   getStoreConversation,
   getStoreOrderDraft,
   getStorePaymentRequest,
+  getStorePaywayConfigDto,
+  getStorePaywayCredentials,
   listConversationOrderDrafts,
   listStorePaymentRequests,
   markOutboxEventProcessed,
@@ -45,11 +52,13 @@ import {
   orderItems,
   orders,
   paymentRequests,
+  paymentTransactions,
   productVariants,
   products,
   recordOutboxEventFailure,
   storeBotTokenCiphertext,
   updateMessageDeliveryStatus,
+  updateOrderDraft,
   verifyPaymentRequestAtomically,
   type OutboxEventDto,
   type ProductVariant,
@@ -71,6 +80,7 @@ import { publishStoreOrderEvent } from "../../lib/order-events.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { enqueueTelegram } from "../../queues.js"
 import { invalidatePublicCatalog } from "../catalog/service.js"
+import { initiatePaywayCheckout } from "../finance/service.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import { isDigitalKeyKhqrBlocked, DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE } from "../orders/checkout-policy-pure.js"
 import {
@@ -434,23 +444,15 @@ export async function listConversationOrderDraftsForInbox(
   return listConversationOrderDrafts({ storeId, conversationId })
 }
 
-export async function createInboxOrderDraft(
-  storeId: string,
-  conversationId: string,
-  createdByUserId: string,
-  body: CreateOrderDraftBody
-): Promise<OrderDraft> {
-  const [{ store }, conv] = await Promise.all([
-    loadStore(storeId),
-    getStoreConversation({ storeId, conversationId }),
-  ])
-  if (!conv) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
-  }
-
+async function resolveDraftItemsForStore(input: {
+  storeId: string
+  storeCurrency: Currency
+  requestedCurrency?: Currency
+  items: CreateOrderDraftBody["items"]
+}) {
   const catalogVariantIds = Array.from(
     new Set(
-      body.items
+      input.items
         .filter((item) => item.kind === "catalog")
         .map((item) => item.variantId)
     )
@@ -472,8 +474,8 @@ export async function createInboxOrderDraft(
       .innerJoin(products, eq(products.id, productVariants.productId))
       .where(
         and(
-          eq(productVariants.storeId, storeId),
-          eq(products.storeId, storeId),
+          eq(productVariants.storeId, input.storeId),
+          eq(products.storeId, input.storeId),
           inArray(productVariants.id, catalogVariantIds)
         )
       )
@@ -483,11 +485,33 @@ export async function createInboxOrderDraft(
     }
   }
 
-  const { currency, items } = resolveOrderDraftItems({
+  return resolveOrderDraftItems({
+    storeCurrency: input.storeCurrency,
+    requestedCurrency: input.requestedCurrency,
+    items: input.items,
+    catalogLookup,
+  })
+}
+
+export async function createInboxOrderDraft(
+  storeId: string,
+  conversationId: string,
+  createdByUserId: string,
+  body: CreateOrderDraftBody
+): Promise<OrderDraft> {
+  const [{ store }, conv] = await Promise.all([
+    loadStore(storeId),
+    getStoreConversation({ storeId, conversationId }),
+  ])
+  if (!conv) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+
+  const { currency, items } = await resolveDraftItemsForStore({
+    storeId,
     storeCurrency: store.currency,
     requestedCurrency: body.currency,
     items: body.items,
-    catalogLookup,
   })
 
   try {
@@ -501,6 +525,44 @@ export async function createInboxOrderDraft(
       deliveryFeeMinor: body.deliveryFeeMinor,
       note: body.note ?? null,
     })
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+}
+
+export async function updateInboxOrderDraft(
+  storeId: string,
+  draftId: string,
+  body: UpdateOrderDraftBody
+): Promise<OrderDraft> {
+  const [{ store }, existing] = await Promise.all([
+    loadStore(storeId),
+    getStoreOrderDraft({ storeId, draftId }),
+  ])
+  if (!existing) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order draft not found")
+  }
+
+  const { currency, items } = await resolveDraftItemsForStore({
+    storeId,
+    storeCurrency: store.currency,
+    requestedCurrency: body.currency ?? existing.currency,
+    items: body.items,
+  })
+
+  try {
+    const updated = await updateOrderDraft({
+      storeId,
+      draftId,
+      currency,
+      items,
+      deliveryFeeMinor: body.deliveryFeeMinor,
+      note: body.note ?? null,
+    })
+    if (!updated) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order draft not found")
+    }
+    return updated
   } catch (error) {
     mapChatCommerceError(error)
   }
@@ -545,7 +607,32 @@ export async function confirmInboxOrderDraft(
     }
   }
 
-  const { store, entitlement } = await loadStore(storeId)
+  const [{ store, entitlement }, paywayCreds, deliveryZone] = await Promise.all([
+    loadStore(storeId),
+    getStorePaywayCredentials(storeId),
+    body.deliveryZoneId
+      ? db
+          .select({ id: deliveryZones.id })
+          .from(deliveryZones)
+          .where(
+            and(
+              eq(deliveryZones.id, body.deliveryZoneId),
+              eq(deliveryZones.storeId, storeId),
+              eq(deliveryZones.active, true)
+            )
+          )
+          .limit(1)
+          .then((rows) => rows[0] ?? null)
+      : Promise.resolve(null),
+  ])
+
+  if (body.deliveryZoneId && !deliveryZone) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Selected delivery zone is invalid or inactive"
+    )
+  }
 
   const catalogVariantIds = existing.items
     .filter(
@@ -571,10 +658,16 @@ export async function confirmInboxOrderDraft(
     fulfillmentTypes.push(...rows.map((row) => row.fulfillmentType))
   }
 
+  const paywayConfigured = !(
+    paywayCreds.environment === "production" &&
+    (!paywayCreds.merchantId || !paywayCreds.apiKey)
+  )
+
   validateDraftCheckoutPolicy({
     storeStatus: store.status,
     paymentMethod: body.paymentMethod,
     walletEnabled: entitlement.walletEnabled,
+    paywayConfigured,
     paymentConfig: store.paymentConfigJson,
     fulfillmentTypes,
     allowTelegramDigitalKhqr: env.ALLOW_TELEGRAM_DIGITAL_KHQR,
@@ -592,6 +685,8 @@ export async function confirmInboxOrderDraft(
           entitlement,
           draft: lockedDraft,
           paymentMethod: body.paymentMethod,
+          deliveryZoneId: deliveryZone?.id,
+          exchangeRateKhr: paywayCreds.usdToKhrRate,
           phone: body.phone,
           address: body.address,
           note: body.note,
@@ -602,6 +697,13 @@ export async function confirmInboxOrderDraft(
   }
 
   if (!result.alreadyConfirmed) {
+    if (body.paymentMethod === "aba_payway") {
+      await initiatePaywayCheckout(storeId, {
+        orderId: result.orderId,
+        paymentOption: "abapay_khqr",
+        txType: "full",
+      })
+    }
     const [[order], [customer]] = await Promise.all([
       db
         .select()
@@ -1131,19 +1233,141 @@ export async function checkInboxPaymentRequest(
   }
 }
 
+export type EnrichedPublicPaymentRequest = PublicPaymentRequest & {
+  usdToKhrRate: number
+  enabledMethods: PaywayMethod[]
+  abapayDeeplink: string | null
+  checkoutUrl: string | null
+  paidMinor: number
+  refundedMinor: number
+}
+
 export async function getPublicPaymentRequest(
   token: string
-): Promise<PublicPaymentRequest> {
-  const pr = await getPublicPaymentRequestByToken(token)
+): Promise<EnrichedPublicPaymentRequest> {
+  const [row] = await db
+    .select({
+      id: paymentRequests.id,
+      storeId: paymentRequests.storeId,
+      orderId: paymentRequests.orderId,
+    })
+    .from(paymentRequests)
+    .where(eq(paymentRequests.publicToken, token))
+    .limit(1)
+
+  if (!row) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Payment request not found")
+  }
+
+  const [pr, paywayConfig, orderRow, txRow] = await Promise.all([
+    getPublicPaymentRequestByToken(token),
+    getStorePaywayConfigDto(row.storeId),
+    row.orderId
+      ? db
+          .select({
+            paidMinor: orders.paidMinor,
+            refundedMinor: orders.refundedMinor,
+          })
+          .from(orders)
+          .where(eq(orders.id, row.orderId))
+          .limit(1)
+          .then((rows) => rows[0] ?? null)
+      : Promise.resolve(null),
+    db
+      .select({
+        abapayDeeplink: paymentTransactions.abapayDeeplink,
+        checkoutUrl: paymentTransactions.checkoutUrl,
+      })
+      .from(paymentTransactions)
+      .where(
+        and(
+          eq(paymentTransactions.storeId, row.storeId),
+          eq(paymentTransactions.provider, "aba_payway"),
+          row.orderId
+            ? or(
+                eq(paymentTransactions.orderId, row.orderId),
+                sql`${paymentTransactions.rawJson}->>'paymentRequestId' = ${row.id}`
+              )
+            : sql`${paymentTransactions.rawJson}->>'paymentRequestId' = ${row.id}`
+        )
+      )
+      .orderBy(desc(paymentTransactions.createdAt))
+      .limit(1)
+      .then((rows) => rows[0] ?? null),
+  ])
+
   if (!pr) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Payment request not found")
   }
-  return presentPublicPaymentRequest(pr)
+
+  return {
+    ...presentPublicPaymentRequest(pr),
+    usdToKhrRate: paywayConfig.usdToKhrRate,
+    enabledMethods: paywayConfig.enabledMethods,
+    abapayDeeplink: txRow?.abapayDeeplink ?? null,
+    checkoutUrl: txRow?.checkoutUrl ?? null,
+    paidMinor: orderRow?.paidMinor ?? 0,
+    refundedMinor: orderRow?.refundedMinor ?? 0,
+  }
+}
+
+export async function initiatePublicPaywayCheckout(
+  token: string,
+  paymentOption: "abapay_khqr" | "abapay_deeplink" | "cards"
+): Promise<PaywayCheckoutResponse> {
+  const [row] = await db
+    .select()
+    .from(paymentRequests)
+    .where(eq(paymentRequests.publicToken, token))
+    .limit(1)
+
+  if (!row) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Payment request not found")
+  }
+  if (row.status !== "pending") {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      `Payment request is ${row.status}`
+    )
+  }
+  if (row.expiresAt.getTime() <= Date.now()) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Payment request has expired"
+    )
+  }
+
+  const checkout = await initiatePaywayCheckout(
+    row.storeId,
+    {
+      orderId: row.orderId ?? undefined,
+      paymentOption,
+      txType: "full",
+      amountMinor: row.amountMinor,
+    },
+    {
+      paymentRequestId: row.id,
+      amountMinorOverride: row.amountMinor,
+      currencyOverride: row.currency as Currency,
+      customerIdOverride: row.customerId,
+    }
+  )
+
+  if (checkout.khqrString) {
+    await db
+      .update(paymentRequests)
+      .set({ khqrString: checkout.khqrString, updatedAt: new Date() })
+      .where(eq(paymentRequests.id, row.id))
+  }
+
+  return checkout
 }
 
 export async function checkPublicPaymentRequest(
   token: string
-): Promise<PublicPaymentRequest> {
+): Promise<EnrichedPublicPaymentRequest> {
   const [row] = await db
     .select({
       id: paymentRequests.id,

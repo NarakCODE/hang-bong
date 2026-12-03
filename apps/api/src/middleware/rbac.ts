@@ -103,7 +103,11 @@ async function loadMember(
     .from(storeMembers)
     .innerJoin(stores, eq(stores.id, storeMembers.storeId))
     .where(
-      and(eq(storeMembers.storeId, storeId), eq(storeMembers.userId, userId))
+      and(
+        eq(storeMembers.storeId, storeId),
+        eq(storeMembers.userId, userId),
+        isNull(stores.deletedAt)
+      )
     )
     .limit(1)
   if (!row) return null
@@ -122,23 +126,37 @@ async function loadImpersonation(
   storeId: string
 ): Promise<void> {
   const header = request.headers["x-impersonation-session"]
-  if (typeof header !== "string" || header.length === 0) return
+  const querySession =
+    request.method === "GET"
+      ? (request.query as { impersonationSessionId?: unknown } | undefined)
+          ?.impersonationSessionId
+      : undefined
+  const rawSession =
+    typeof header === "string" && header.length > 0
+      ? header
+      : typeof querySession === "string" && querySession.length > 0
+        ? querySession
+        : null
+  if (!rawSession) return
   const auth = request.auth
   if (!auth) {
     throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
   }
-  const [session] = await db
-    .select()
+  const [row] = await db
+    .select({ session: adminImpersonationSessions })
     .from(adminImpersonationSessions)
+    .innerJoin(stores, eq(stores.id, adminImpersonationSessions.storeId))
     .where(
       and(
-        eq(adminImpersonationSessions.id, header),
+        eq(adminImpersonationSessions.id, rawSession),
         eq(adminImpersonationSessions.adminUserId, auth.userId),
         eq(adminImpersonationSessions.storeId, storeId),
-        isNull(adminImpersonationSessions.revokedAt)
+        isNull(adminImpersonationSessions.revokedAt),
+        isNull(stores.deletedAt)
       )
     )
     .limit(1)
+  const session = row?.session
   if (!session || session.expiresAt.getTime() <= Date.now()) {
     throw new AppError(
       ERROR_CODES.IMPERSONATION_EXPIRED,
@@ -225,12 +243,14 @@ async function hasValidImpersonationSession(
   const [session] = await db
     .select({ expiresAt: adminImpersonationSessions.expiresAt })
     .from(adminImpersonationSessions)
+    .innerJoin(stores, eq(stores.id, adminImpersonationSessions.storeId))
     .where(
       and(
         eq(adminImpersonationSessions.id, impersonationSessionId),
         eq(adminImpersonationSessions.adminUserId, userId),
         eq(adminImpersonationSessions.storeId, storeId),
-        isNull(adminImpersonationSessions.revokedAt)
+        isNull(adminImpersonationSessions.revokedAt),
+        isNull(stores.deletedAt)
       )
     )
     .limit(1)

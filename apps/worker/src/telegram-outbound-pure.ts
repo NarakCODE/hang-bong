@@ -17,7 +17,7 @@ export function buildInboxStatusChangedFrame(
   storeId: string,
   conversationId: string,
   message: InboxMessage
-): WsServerFrame {
+): Extract<WsServerFrame, { type: "inbox.message.status_changed" }> {
   return {
     type: "inbox.message.status_changed",
     storeId,

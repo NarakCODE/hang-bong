@@ -44,6 +44,16 @@ redis.on("error", (error) => {
   )
 })
 
+// Pub/sub subscribers must skip INFO ready-checks and CLIENT SETINFO to avoid
+// "Connection in subscriber mode" errors during concurrent cold-start subscribes.
+export function createRedisSubscriber(): Redis {
+  return redis.duplicate({
+    enableReadyCheck: false,
+    disableClientInfo: true,
+    maxRetriesPerRequest: null,
+  })
+}
+
 export function bullConnection(): {
   host: string
   port: number

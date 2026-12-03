@@ -213,6 +213,31 @@ describe("chat-commerce backend unit tests", () => {
         allowTelegramDigitalKhqr: true,
       })
     )
+
+    assert.doesNotThrow(() =>
+      validateDraftCheckoutPolicy({
+        storeStatus: "active",
+        paymentMethod: "cod",
+        walletEnabled: false,
+        paymentConfig: basePaymentConfig,
+        fulfillmentTypes: ["physical"],
+        allowTelegramDigitalKhqr: false,
+      })
+    )
+
+    assert.throws(
+      () =>
+        validateDraftCheckoutPolicy({
+          storeStatus: "active",
+          paymentMethod: "aba_payway",
+          walletEnabled: false,
+          paywayConfigured: false,
+          paymentConfig: basePaymentConfig,
+          fulfillmentTypes: ["physical"],
+          allowTelegramDigitalKhqr: false,
+        }),
+      /PayWay credentials/i
+    )
   })
 
   it("enforces staff_confirmed auditNote requirement and verification source distinction", () => {

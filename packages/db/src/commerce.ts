@@ -344,6 +344,74 @@ async function lockOrder(
   return order ?? null
 }
 
+export async function commitOrderReservations(
+  tx: Transaction,
+  order: Order,
+  now: Date = new Date()
+): Promise<void> {
+  const reservations = await tx
+    .select()
+    .from(stockReservations)
+    .where(
+      and(
+        eq(stockReservations.storeId, order.storeId),
+        eq(stockReservations.orderId, order.id),
+        eq(stockReservations.status, "active")
+      )
+    )
+    .for("update")
+  if (reservations.length === 0) return
+
+  const qtyByVariant = new Map<string, number>()
+  const digitalItemIds: string[] = []
+  const reservationIds: string[] = []
+  for (const reservation of reservations) {
+    qtyByVariant.set(
+      reservation.variantId,
+      (qtyByVariant.get(reservation.variantId) ?? 0) + reservation.qty
+    )
+    if (reservation.digitalStockItemId) {
+      digitalItemIds.push(reservation.digitalStockItemId)
+    }
+    reservationIds.push(reservation.id)
+  }
+  const sortedVariantIds = [...qtyByVariant.keys()].sort()
+  for (const variantId of sortedVariantIds) {
+    const qty = qtyByVariant.get(variantId) ?? 0
+    const variant = await lockVariant(tx, order.storeId, variantId)
+    if (!variant) {
+      throw new CommerceError("NOT_FOUND", "Reserved variant is missing")
+    }
+    if (variant.reservedQty < qty || variant.stockQty < qty) {
+      throw new CommerceError("INSUFFICIENT_STOCK", "Stock invariant failed", {
+        variantId: variant.id,
+      })
+    }
+    await tx
+      .update(productVariants)
+      .set({
+        stockQty: variant.stockQty - qty,
+        reservedQty: variant.reservedQty - qty,
+        updatedAt: now,
+      })
+      .where(eq(productVariants.id, variant.id))
+  }
+  if (digitalItemIds.length > 0) {
+    await tx
+      .update(digitalStockItems)
+      .set({
+        status: "delivered",
+        deliveredOrderId: order.id,
+        deliveredAt: now,
+      })
+      .where(inArray(digitalStockItems.id, digitalItemIds))
+  }
+  await tx
+    .update(stockReservations)
+    .set({ status: "committed" })
+    .where(inArray(stockReservations.id, reservationIds))
+}
+
 export async function commitOrderPayment(
   tx: Transaction,
   orderId: string,
@@ -356,77 +424,23 @@ export async function commitOrderPayment(
   }
   if (
     order.status !== "pending_payment" &&
-    order.status !== "awaiting_verification"
+    order.status !== "awaiting_verification" &&
+    order.status !== "partially_paid"
   ) {
     throw new CommerceError("ORDER_NOT_PAYABLE", "Order cannot be paid", {
       status: order.status,
     })
   }
   const now = new Date()
-  const reservations = await tx
-    .select()
-    .from(stockReservations)
-    .where(
-      and(
-        eq(stockReservations.storeId, order.storeId),
-        eq(stockReservations.orderId, orderId),
-        eq(stockReservations.status, "active")
-      )
-    )
-    .for("update")
-  if (reservations.length > 0) {
-    const qtyByVariant = new Map<string, number>()
-    const digitalItemIds: string[] = []
-    const reservationIds: string[] = []
-    for (const reservation of reservations) {
-      qtyByVariant.set(
-        reservation.variantId,
-        (qtyByVariant.get(reservation.variantId) ?? 0) + reservation.qty
-      )
-      if (reservation.digitalStockItemId) {
-        digitalItemIds.push(reservation.digitalStockItemId)
-      }
-      reservationIds.push(reservation.id)
-    }
-    const sortedVariantIds = [...qtyByVariant.keys()].sort()
-    for (const variantId of sortedVariantIds) {
-      const qty = qtyByVariant.get(variantId) ?? 0
-      const variant = await lockVariant(tx, order.storeId, variantId)
-      if (!variant) {
-        throw new CommerceError("NOT_FOUND", "Reserved variant is missing")
-      }
-      if (variant.reservedQty < qty || variant.stockQty < qty) {
-        throw new CommerceError("INSUFFICIENT_STOCK", "Stock invariant failed", {
-          variantId: variant.id,
-        })
-      }
-      await tx
-        .update(productVariants)
-        .set({
-          stockQty: variant.stockQty - qty,
-          reservedQty: variant.reservedQty - qty,
-          updatedAt: now,
-        })
-        .where(eq(productVariants.id, variant.id))
-    }
-    if (digitalItemIds.length > 0) {
-      await tx
-        .update(digitalStockItems)
-        .set({
-          status: "delivered",
-          deliveredOrderId: orderId,
-          deliveredAt: now,
-        })
-        .where(inArray(digitalStockItems.id, digitalItemIds))
-    }
-    await tx
-      .update(stockReservations)
-      .set({ status: "committed" })
-      .where(inArray(stockReservations.id, reservationIds))
-  }
+  await commitOrderReservations(tx, order, now)
   const [updated] = await tx
     .update(orders)
-    .set({ status: "paid", paidAt: now, updatedAt: now })
+    .set({
+      status: "paid",
+      paidAt: now,
+      paidMinor: Math.max(order.paidMinor, order.totalMinor),
+      updatedAt: now,
+    })
     .where(eq(orders.id, orderId))
     .returning()
   await tx

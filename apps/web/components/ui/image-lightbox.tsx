@@ -25,6 +25,10 @@ import {
   LightboxZoomIn,
   LightboxZoomOut,
 } from "@/components/lightbox"
+import {
+  resolveNaturalImageDimensions,
+  type ImageDimensions,
+} from "@/lib/lightbox-sizing"
 import { cn } from "@/lib/utils"
 
 export interface LightboxMediaItem {
@@ -36,6 +40,7 @@ export interface LightboxMediaItem {
 export interface LightboxImageProps {
   src: string
   alt: string
+  caption?: string
   width?: number
   height?: number
   fill?: boolean
@@ -51,6 +56,7 @@ export interface LightboxImageProps {
 export function LightboxImage({
   src,
   alt,
+  caption,
   width,
   height,
   className,
@@ -61,10 +67,35 @@ export function LightboxImage({
   onError,
 }: LightboxImageProps) {
   const items = React.useMemo<readonly LightboxMediaItem[]>(
-    () => (gallery && gallery.length > 0 ? gallery : [{ src, alt }]),
-    [gallery, src, alt]
+    () =>
+      gallery && gallery.length > 0
+        ? gallery
+        : [{ src, alt, caption }],
+    [gallery, src, alt, caption]
   )
   const safeInitialIndex = Math.max(0, Math.min(items.length - 1, initialIndex))
+  const [dimsBySrc, setDimsBySrc] = React.useState<
+    Record<string, ImageDimensions>
+  >({})
+
+  const recordNaturalDims = React.useCallback(
+    (url: string, naturalWidth: number, naturalHeight: number) => {
+      const dims = resolveNaturalImageDimensions(naturalWidth, naturalHeight)
+      if (!dims) return
+      setDimsBySrc((prev) => {
+        const existing = prev[url]
+        if (
+          existing &&
+          existing.width === dims.width &&
+          existing.height === dims.height
+        ) {
+          return prev
+        }
+        return { ...prev, [url]: dims }
+      })
+    },
+    []
+  )
 
   return (
     <Lightbox>
@@ -80,14 +111,26 @@ export function LightboxImage({
         {({ imageRef }) => (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            ref={imageRef}
+            ref={(node) => {
+              imageRef(node)
+              if (node && node.complete && node.naturalWidth > 0) {
+                recordNaturalDims(src, node.naturalWidth, node.naturalHeight)
+              }
+            }}
             src={src}
             alt={alt}
             width={width}
             height={height}
+            onLoad={(event) =>
+              recordNaturalDims(
+                src,
+                event.currentTarget.naturalWidth,
+                event.currentTarget.naturalHeight
+              )
+            }
             onError={onError}
             className={cn(
-              "block size-full transition-transform duration-150 ease-out group-hover:scale-[1.02] motion-reduce:transition-none",
+              "block size-full transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none",
               className
             )}
           />
@@ -96,35 +139,49 @@ export function LightboxImage({
 
       <LightboxContent aria-label={alt}>
         <LightboxSlides aria-label={alt} aria-roledescription="carousel">
-          {items.map((item, idx) => (
-            <LightboxSlide key={`${item.src}-${idx}`}>
-              <LightboxItem
-                itemId={String(idx)}
-                index={idx}
-                caption={item.caption ?? item.alt}
-                aria-roledescription="slide"
-                aria-label={`${idx + 1} of ${items.length}`}
-              >
-                <LightboxZoom>
-                  <LightboxMedia
-                    width={1200}
-                    height={900}
-                    className={
-                      surface === "light" ? "bg-text-white" : undefined
-                    }
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={item.src}
-                      alt={item.alt ?? alt}
-                      draggable={false}
-                      className="size-full object-contain"
-                    />
-                  </LightboxMedia>
-                </LightboxZoom>
-              </LightboxItem>
-            </LightboxSlide>
-          ))}
+          {items.map((item, idx) => {
+            const dims = dimsBySrc[item.src]
+            return (
+              <LightboxSlide key={`${item.src}-${idx}`}>
+                <LightboxItem
+                  itemId={String(idx)}
+                  index={idx}
+                  caption={item.caption ?? item.alt}
+                  aria-roledescription="slide"
+                  aria-label={`${idx + 1} of ${items.length}`}
+                >
+                  <LightboxZoom>
+                    <LightboxMedia
+                      width={dims?.width}
+                      height={dims?.height}
+                      className={cn(
+                        !dims && "max-h-full max-w-full",
+                        surface === "light" ? "bg-text-white" : undefined
+                      )}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.src}
+                        alt={item.alt ?? alt}
+                        draggable={false}
+                        onLoad={(event) =>
+                          recordNaturalDims(
+                            item.src,
+                            event.currentTarget.naturalWidth,
+                            event.currentTarget.naturalHeight
+                          )
+                        }
+                        className={cn(
+                          "object-contain",
+                          dims ? "size-full" : "h-auto max-h-full w-auto max-w-full"
+                        )}
+                      />
+                    </LightboxMedia>
+                  </LightboxZoom>
+                </LightboxItem>
+              </LightboxSlide>
+            )
+          })}
         </LightboxSlides>
 
         <LightboxHeader>

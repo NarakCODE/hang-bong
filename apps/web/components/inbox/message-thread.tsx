@@ -17,20 +17,28 @@ import {
   AlertCircleIcon,
   ArrowDownIcon,
   ArrowLeftIcon,
+  ArrowUpIcon,
   BotIcon,
-  CheckIcon,
+  CheckCheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   ClipboardListIcon,
+  ClockIcon,
   CopyIcon,
   ExternalLinkIcon,
   ImagePlusIcon,
-  Maximize2Icon,
   PackageIcon,
+  PanelRightIcon,
+  PaperclipIcon,
   PauseIcon,
   PlayIcon,
   QrCodeIcon,
   RefreshCwIcon,
+  ReplyIcon,
+  SearchIcon,
+  ShoppingBagIcon,
   SlashIcon,
-  UserIcon,
+  SmileIcon,
   XIcon,
 } from "lucide-react"
 
@@ -40,10 +48,8 @@ import {
   AttachmentActions,
   AttachmentContent,
   AttachmentDescription,
-  AttachmentGroup,
   AttachmentMedia,
   AttachmentTitle,
-  AttachmentTrigger,
 } from "@workspace/ui/components/ui/attachment"
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -66,17 +72,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@workspace/ui/components/ui/drawer"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import {
+  EmojiPicker,
+  EmojiPickerPanel,
+} from "@workspace/ui/components/ui/emoji-picker"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "@workspace/ui/components/ui/input-group"
+import { Kbd, KbdGroup } from "@workspace/ui/components/ui/kbd"
 import { Marker, MarkerContent } from "@workspace/ui/components/ui/marker"
 import {
   Message,
@@ -92,13 +100,20 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
+  useMessageScrollerScrollable,
 } from "@workspace/ui/components/ui/message-scroller"
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui/components/ui/popover"
+import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton } from "@workspace/ui/components/ui/skeleton"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { Tooltip, TooltipProvider } from "@workspace/ui/components/ui/tooltip"
-import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CONVERSATION_STATUS_META,
   containsKhmer,
@@ -109,6 +124,7 @@ import {
   safeCustomerAvatar,
   type InboxImageMime,
 } from "@/components/inbox/inbox-utils"
+import type { InboxCustomerOrderSummary } from "@/lib/api/inbox"
 import {
   buildPublicPayUrl,
   formatRemainingCountdown,
@@ -116,7 +132,27 @@ import {
   isPaymentVerificationSourceProvider,
 } from "@/lib/chat-commerce-state"
 import type { Locale, ProductRecord } from "@/lib/hangbong-types"
-import { filterQuickReplies, privateAttachmentUrl } from "@/lib/inbox-state"
+import {
+  filterBuiltinSlashCommands,
+  filterCustomerOrdersForSlash,
+  filterQuickRepliesForLanguage,
+  formatOrderStatusSummary,
+  getOrderStatusLabel,
+  parseInboxSlashInput,
+  type BuiltinSlashCommandMeta,
+} from "@/lib/inbox-slash-commands"
+import {
+  filterQuickReplies,
+  privateAttachmentUrl,
+  resolveHandoverAutoReturnState,
+} from "@/lib/inbox-state"
+import {
+  buildQuotePreview,
+  composeQuotedMessageBody,
+  findMatchingThreadMessageIds,
+  resolveBubblePosition,
+  type QuotedInboxMessage,
+} from "@/lib/inbox-thread-helpers"
 import { buildThreadRenderItems } from "@/lib/inbox-thread-items"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { generateQrMatrix } from "@/lib/qr-svg"
@@ -126,12 +162,6 @@ export type PendingAttachmentPreview = {
   id: string
   previewUrl: string
   mimeType: InboxImageMime
-}
-
-type AttachmentPreviewState = {
-  url: string
-  label: string
-  subtitle?: string
 }
 
 type ActiveQrModalState = {
@@ -155,6 +185,7 @@ interface MessageThreadProps {
   activeDrafts?: readonly OrderDraft[]
   paymentRequests?: readonly PaymentRequest[]
   storeProducts?: readonly ProductRecord[]
+  customerOrders?: readonly InboxCustomerOrderSummary[]
   unreadAfterSeq?: number | null
   messagesLoading: boolean
   loadingOlder: boolean
@@ -168,6 +199,8 @@ interface MessageThreadProps {
   checkingPaymentRequestId?: string | null
   canReply: boolean
   canCheckPayment?: boolean
+  khqrAvailable?: boolean
+  customerSheetOpen?: boolean
   locale: Locale
   quickReplies: readonly InboxQuickReply[]
   draftText: string
@@ -176,9 +209,14 @@ interface MessageThreadProps {
   onBackMobile: () => void
   onOpenCustomerSheet: () => void
   onOpenQuickRepliesDialog: () => void
-  onOpenProductPicker?: () => void
+  onOpenProductPicker?: (initialSearch?: string) => void
   onOpenOrderDraft?: () => void
-  onOpenPaymentRequest?: () => void
+  onAddProductToOrder?: (productId: string) => void
+  onOpenPaymentRequest?: (prefill?: {
+    amount?: string
+    note?: string
+    currency?: Currency
+  }) => void
   onConfirmDraft?: (draft: OrderDraft) => void
   onCancelDraft?: (draftId: string) => void
   onCheckPaymentRequest?: (paymentRequestId: string) => void
@@ -192,7 +230,7 @@ interface MessageThreadProps {
   }) => void
   onClearPendingAttachment: () => void
   onUploadError: (message: string) => void
-  onSend: () => void
+  onSend: (bodyOverride?: string) => Promise<boolean> | void
   onRetryMessage: (messageId: string) => void
 }
 
@@ -342,7 +380,32 @@ function resolveAttachmentLabel(
     : `Photo ${index > 0 ? `#${index + 1}` : ""}`.trim()
 }
 
-export function MessageThread({
+export function MessageThread(props: MessageThreadProps) {
+  if (!props.conversation) {
+    return (
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-bg-base p-6">
+        <EmptyState
+          size="page"
+          icon="chat-bubbles"
+          title="Select a conversation"
+          description="Choose a Telegram customer thread from the left to view messages and reply."
+        />
+      </div>
+    )
+  }
+
+  return (
+    <MessageScrollerProvider
+      key={props.conversation.id}
+      autoScroll
+      defaultScrollPosition="end"
+    >
+      <MessageThreadInner {...props} conversation={props.conversation} />
+    </MessageScrollerProvider>
+  )
+}
+
+function MessageThreadInner({
   storeId,
   impersonationSessionId,
   conversation,
@@ -350,6 +413,7 @@ export function MessageThread({
   activeDrafts = [],
   paymentRequests = [],
   storeProducts = [],
+  customerOrders = [],
   unreadAfterSeq = null,
   messagesLoading,
   loadingOlder,
@@ -363,6 +427,8 @@ export function MessageThread({
   checkingPaymentRequestId = null,
   canReply,
   canCheckPayment = false,
+  khqrAvailable = true,
+  customerSheetOpen = false,
   locale,
   quickReplies,
   draftText,
@@ -373,6 +439,7 @@ export function MessageThread({
   onOpenQuickRepliesDialog,
   onOpenProductPicker,
   onOpenOrderDraft,
+  onAddProductToOrder,
   onOpenPaymentRequest,
   onConfirmDraft,
   onCancelDraft,
@@ -385,24 +452,60 @@ export function MessageThread({
   onUploadError,
   onSend,
   onRetryMessage,
-}: MessageThreadProps) {
-  const isMobile = useIsMobile()
-  const viewportRef = React.useRef<HTMLDivElement | null>(null)
+}: Omit<MessageThreadProps, "conversation"> & {
+  conversation: InboxConversationItem
+}) {
+  const { scrollToMessage } = useMessageScroller()
+  const scrollable = useMessageScrollerScrollable()
+
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null)
-  const prependSnapshotRef = React.useRef<{
-    firstId: string
-    scrollHeight: number
-    scrollTop: number
-  } | null>(null)
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null)
+  const composerAnchorRef = React.useRef<HTMLDivElement | null>(null)
+  const dragDepthRef = React.useRef(0)
 
   const [slashDismissed, setSlashDismissed] = React.useState(false)
   const [highlightedIndex, setHighlightedIndex] = React.useState(0)
   const [nowMs, setNowMs] = React.useState<number | null>(null)
-  const [previewAttachment, setPreviewAttachment] =
-    React.useState<AttachmentPreviewState | null>(null)
+
+  const [qrModalOpen, setQrModalOpen] = React.useState(false)
   const [activeQrModal, setActiveQrModal] =
     React.useState<ActiveQrModalState | null>(null)
+
+  const [attachPopoverOpen, setAttachPopoverOpen] = React.useState(false)
+  const [emojiPopoverOpen, setEmojiPopoverOpen] = React.useState(false)
+  const [quotedMessage, setQuotedMessage] =
+    React.useState<QuotedInboxMessage | null>(null)
+  const [isDragOver, setIsDragOver] = React.useState(false)
+
+  const [searchOpen, setSearchOpen] = React.useState(false)
+  const [searchQuery, setSearchQuery] = React.useState("")
+  const [activeMatchIndex, setActiveMatchIndex] = React.useState(0)
+
+  const latestMessageSeq =
+    messages.length > 0 ? messages[messages.length - 1]!.seq : 0
+  const [seenSeqAtBottom, setSeenSeqAtBottom] = React.useState(latestMessageSeq)
+
+  React.useEffect(() => {
+    if (!scrollable.end && seenSeqAtBottom !== latestMessageSeq) {
+      const timer = window.setTimeout(
+        () => setSeenSeqAtBottom(latestMessageSeq),
+        0
+      )
+      return () => window.clearTimeout(timer)
+    }
+  }, [latestMessageSeq, scrollable.end, seenSeqAtBottom])
+
+  const scrolledUnreadCount = React.useMemo(() => {
+    if (!scrollable.end) return 0
+    let count = 0
+    for (const msg of messages) {
+      if (msg.direction === "inbound" && msg.seq > seenSeqAtBottom) {
+        count += 1
+      }
+    }
+    return count
+  }, [messages, scrollable.end, seenSeqAtBottom])
 
   const paymentRequestById = React.useMemo(() => {
     const byId = new Map<string, PaymentRequest>()
@@ -423,7 +526,7 @@ export function MessageThread({
   }, [storeProducts])
 
   const hasPendingTimer = React.useMemo(() => {
-    if (activeQrModal?.status === "pending") return true
+    if (qrModalOpen && activeQrModal?.status === "pending") return true
     return messages.some((msg) => {
       if (msg.type !== "payment_request") return false
       const meta = msg.metadata ?? {}
@@ -438,52 +541,293 @@ export function MessageThread({
           "pending")
       return status === "pending"
     })
-  }, [activeQrModal, messages, paymentRequestById, paymentRequestByToken])
+  }, [activeQrModal, messages, paymentRequestById, paymentRequestByToken, qrModalOpen])
+
+  const pauseExpiresAt = conversation.automationPauseExpiresAt ?? null
+  const hasActiveHandoverTimer = Boolean(
+    conversation.automationPausedAt && pauseExpiresAt
+  )
 
   React.useEffect(() => {
     const initTimer = window.setTimeout(() => setNowMs(Date.now()), 0)
-    if (!hasPendingTimer) {
+    if (!hasPendingTimer && !hasActiveHandoverTimer) {
       return () => window.clearTimeout(initTimer)
     }
-    const interval = window.setInterval(() => setNowMs(Date.now()), 1000)
+    const intervalMs = hasPendingTimer ? 1000 : 15_000
+    const interval = window.setInterval(() => setNowMs(Date.now()), intervalMs)
     return () => {
       window.clearTimeout(initTimer)
       window.clearInterval(interval)
     }
-  }, [hasPendingTimer])
+  }, [hasActiveHandoverTimer, hasPendingTimer])
 
-  React.useLayoutEffect(() => {
-    const snap = prependSnapshotRef.current
-    const viewport = viewportRef.current
-    if (!snap || !viewport || messages.length === 0) return
-    const nextFirstId = messages[0]!.id
-    if (nextFirstId !== snap.firstId) {
-      const delta = viewport.scrollHeight - snap.scrollHeight
-      if (delta > 0) {
-        viewport.scrollTop = snap.scrollTop + delta
+  const matchingMessageIds = React.useMemo(
+    () => (searchOpen ? findMatchingThreadMessageIds(messages, searchQuery) : []),
+    [messages, searchOpen, searchQuery]
+  )
+  const matchingIdSet = React.useMemo(
+    () => new Set(matchingMessageIds),
+    [matchingMessageIds]
+  )
+  const clampedMatchIndex =
+    matchingMessageIds.length === 0
+      ? 0
+      : Math.min(activeMatchIndex, matchingMessageIds.length - 1)
+  const activeMatchMessageId =
+    matchingMessageIds.length > 0 ? matchingMessageIds[clampedMatchIndex] : null
+
+  const jumpToMessage = React.useCallback(
+    (messageId: string) => {
+      const scrolled = scrollToMessage(messageId, {
+        align: "center",
+        behavior: "smooth",
+      })
+      if (!scrolled && typeof document !== "undefined") {
+        document
+          .getElementById(`inbox-msg-${messageId}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" })
       }
-      prependSnapshotRef.current = null
-    }
-  }, [messages])
+    },
+    [scrollToMessage]
+  )
 
-  const slashMatch = React.useMemo(() => {
-    if (!canReply || slashDismissed) return null
-    if (!draftText.startsWith("/")) return null
-    const spaceIdx = draftText.search(/\s/)
-    if (spaceIdx !== -1) return null
-    return draftText.slice(1)
+  React.useEffect(() => {
+    if (!searchOpen || !activeMatchMessageId) return
+    jumpToMessage(activeMatchMessageId)
+  }, [activeMatchMessageId, jumpToMessage, searchOpen])
+
+  const stepSearchMatch = (delta: 1 | -1) => {
+    if (matchingMessageIds.length === 0) return
+    setActiveMatchIndex(
+      (idx) =>
+        (idx + delta + matchingMessageIds.length) % matchingMessageIds.length
+    )
+  }
+
+  const parsedSlash = React.useMemo(() => {
+    if (!canReply || slashDismissed) return { active: false as const }
+    return parseInboxSlashInput(draftText)
   }, [canReply, draftText, slashDismissed])
 
-  const filteredReplies = React.useMemo(() => {
-    if (slashMatch === null) return []
-    return filterQuickReplies(quickReplies, slashMatch).slice(0, 8)
-  }, [quickReplies, slashMatch])
+  type SlashPaletteAction =
+    | { id: string; kind: "builtin"; command: BuiltinSlashCommandMeta }
+    | {
+        id: string
+        kind: "quick_reply"
+        reply: InboxQuickReply
+        text: string
+        langTag?: "KM" | "EN"
+      }
+    | {
+        id: string
+        kind: "khqr_open"
+        amountInput: string
+        note: string
+        currencyHint: Currency | null
+      }
+    | { id: string; kind: "item_open"; query: string }
+    | {
+        id: string
+        kind: "order_insert"
+        order: InboxCustomerOrderSummary
+        summary: string
+      }
 
-  const showQuickReplyPicker = slashMatch !== null
+  const paletteState = React.useMemo(() => {
+    if (!parsedSlash.active) {
+      return {
+        open: false,
+        builtinCommands: [] as BuiltinSlashCommandMeta[],
+        actions: [] as SlashPaletteAction[],
+        emptyMessage: null as string | null,
+      }
+    }
+
+    const canUseKhqr = Boolean(onOpenPaymentRequest) && khqrAvailable
+    const canUseItem = Boolean(onOpenProductPicker)
+
+    if (parsedSlash.mode === "root" || parsedSlash.mode === "command_search") {
+      const builtinCommands = filterBuiltinSlashCommands(parsedSlash.query, {
+        khqrEnabled: canUseKhqr,
+      }).filter((cmd) => (cmd.name === "item" ? canUseItem : true))
+
+      const matchedReplies = filterQuickReplies(
+        quickReplies,
+        parsedSlash.query
+      ).slice(0, 8)
+
+      const actions: SlashPaletteAction[] = [
+        ...builtinCommands.map((command) => ({
+          id: `cmd:${command.name}`,
+          kind: "builtin" as const,
+          command,
+        })),
+        ...matchedReplies.map((reply) => ({
+          id: `qr:${reply.id}`,
+          kind: "quick_reply" as const,
+          reply,
+          text: quickReplyBodyForLocale(reply, locale),
+        })),
+      ]
+
+      return {
+        open: true,
+        builtinCommands,
+        actions,
+        emptyMessage:
+          actions.length === 0
+            ? locale === "km"
+              ? "គ្មានពាក្យបញ្ជា ឬចម្លើយរហ័សដែលត្រូវគ្នាទេ។"
+              : "No matching commands or quick replies."
+            : null,
+      }
+    }
+
+    if (parsedSlash.mode === "khqr") {
+      if (!onOpenPaymentRequest) {
+        return {
+          open: true,
+          builtinCommands: [],
+          actions: [],
+          emptyMessage:
+            locale === "km"
+              ? "អ្នកមិនមានសិទ្ធិស្នើការទូទាត់ KHQR ទេ។"
+              : "You do not have permission to request KHQR payments.",
+        }
+      }
+      if (!khqrAvailable) {
+        return {
+          open: true,
+          builtinCommands: [],
+          actions: [],
+          emptyMessage:
+            locale === "km"
+              ? "ហាងនេះមិនទាន់បានកំណត់ KHQR នៅឡើយទេ។ សូមកំណត់ Bakong ID ឬរូបភាព QR នៅក្នុងការកំណត់។"
+              : "KHQR is not configured for this store. Add a Bakong ID or static QR in Settings.",
+        }
+      }
+      if (parsedSlash.hasArgs && !parsedSlash.amountValid) {
+        return {
+          open: true,
+          builtinCommands: [],
+          actions: [],
+          emptyMessage:
+            locale === "km"
+              ? "សូមបញ្ចូលចំនួនទឹកប្រាក់វិជ្ជមាន (ឧទាហរណ៍ /khqr 12.50 deposit ឬ /khqr 18000)"
+              : "Enter a positive amount, for example /khqr 12.50 deposit or /khqr 18000.",
+        }
+      }
+      return {
+        open: true,
+        builtinCommands: [],
+        actions: [
+          {
+            id: "khqr:open",
+            kind: "khqr_open" as const,
+            amountInput: parsedSlash.amountInput,
+            note: parsedSlash.note,
+            currencyHint: parsedSlash.currencyHint,
+          },
+        ],
+        emptyMessage: null,
+      }
+    }
+
+    if (parsedSlash.mode === "item") {
+      if (!onOpenProductPicker) {
+        return {
+          open: true,
+          builtinCommands: [],
+          actions: [],
+          emptyMessage:
+            locale === "km"
+              ? "មិនអាចបើកឧបករណ៍ជ្រើសផលិតផលបានទេ។"
+              : "Product picker is unavailable.",
+        }
+      }
+      return {
+        open: true,
+        builtinCommands: [],
+        actions: [
+          {
+            id: "item:open",
+            kind: "item_open" as const,
+            query: parsedSlash.query,
+          },
+        ],
+        emptyMessage: null,
+      }
+    }
+
+    if (parsedSlash.mode === "order") {
+      const matchedOrders = filterCustomerOrdersForSlash(
+        customerOrders,
+        parsedSlash.query,
+        6
+      )
+      const actions: SlashPaletteAction[] = matchedOrders.map((order) => ({
+        id: `order:${order.id}`,
+        kind: "order_insert" as const,
+        order,
+        summary: formatOrderStatusSummary(order, locale),
+      }))
+      return {
+        open: true,
+        builtinCommands: [],
+        actions,
+        emptyMessage:
+          actions.length === 0
+            ? parsedSlash.query
+              ? locale === "km"
+                ? `គ្មានការបញ្ជាទិញត្រូវនឹង "${parsedSlash.query}" ទេ។`
+                : `No customer orders match "${parsedSlash.query}".`
+              : locale === "km"
+                ? "អតិថិជននេះមិនទាន់មានការបញ្ជាទិញនៅឡើយទេ។"
+                : "No orders placed by this customer yet."
+            : null,
+      }
+    }
+
+    // parsedSlash.mode === "lang_quick_reply"
+    const langMatches = filterQuickRepliesForLanguage(
+      quickReplies,
+      parsedSlash.query,
+      parsedSlash.lang
+    ).slice(0, 8)
+    const actions: SlashPaletteAction[] = langMatches.map((reply) => ({
+      id: `qr-lang:${parsedSlash.lang}:${reply.id}`,
+      kind: "quick_reply" as const,
+      reply,
+      text:
+        parsedSlash.lang === "km" ? reply.bodyKm.trim() : reply.bodyEn.trim(),
+      langTag: parsedSlash.lang === "km" ? ("KM" as const) : ("EN" as const),
+    }))
+    return {
+      open: true,
+      builtinCommands: [],
+      actions,
+      emptyMessage:
+        actions.length === 0
+          ? parsedSlash.lang === "km"
+            ? "គ្មានចម្លើយរហ័សជាភាសាខ្មែរដែលត្រូវគ្នាទេ។"
+            : "No matching English quick replies."
+          : null,
+    }
+  }, [
+    customerOrders,
+    khqrAvailable,
+    locale,
+    onOpenPaymentRequest,
+    onOpenProductPicker,
+    parsedSlash,
+    quickReplies,
+  ])
+
+  const showCommandPalette = paletteState.open
   const activeHighlightedIndex =
-    filteredReplies.length === 0
+    paletteState.actions.length === 0
       ? 0
-      : Math.min(highlightedIndex, filteredReplies.length - 1)
+      : Math.min(highlightedIndex, paletteState.actions.length - 1)
 
   const renderItems = React.useMemo(
     () =>
@@ -492,9 +836,9 @@ export function MessageThread({
         locale,
         nowMs,
         unreadAfterSeq,
-        automationPausedAt: conversation?.automationPausedAt ?? null,
+        automationPausedAt: conversation.automationPausedAt ?? null,
       }),
-    [conversation?.automationPausedAt, locale, messages, nowMs, unreadAfterSeq]
+    [conversation.automationPausedAt, locale, messages, nowMs, unreadAfterSeq]
   )
 
   const liveQrState = React.useMemo(() => {
@@ -533,18 +877,6 @@ export function MessageThread({
     return generateQrMatrix(modalQrPayload)
   }, [modalQrPayload])
 
-  const handleLoadOlderClick = () => {
-    const viewport = viewportRef.current
-    if (viewport && messages.length > 0) {
-      prependSnapshotRef.current = {
-        firstId: messages[0]!.id,
-        scrollHeight: viewport.scrollHeight,
-        scrollTop: viewport.scrollTop,
-      }
-    }
-    onLoadOlder()
-  }
-
   const copyTextToClipboard = (text: string, heading: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(text)
@@ -563,16 +895,94 @@ export function MessageThread({
     )
   }
 
-  const applyQuickReply = React.useCallback(
-    (reply: InboxQuickReply) => {
-      const text = quickReplyBodyForLocale(reply, locale)
+  const focusComposer = React.useCallback(() => {
+    window.requestAnimationFrame(() => {
+      textareaRef.current?.focus()
+    })
+  }, [])
+
+  const applyDraftInsertion = React.useCallback(
+    (text: string) => {
       onDraftTextChange(text)
       setSlashDismissed(false)
-      window.requestAnimationFrame(() => {
-        textareaRef.current?.focus()
+      setHighlightedIndex(0)
+      focusComposer()
+    },
+    [focusComposer, onDraftTextChange]
+  )
+
+  const executePaletteAction = React.useCallback(
+    (action: SlashPaletteAction, trigger: "enter" | "tab") => {
+      if (action.kind === "quick_reply") {
+        applyDraftInsertion(action.text)
+        return
+      }
+      if (action.kind === "order_insert") {
+        applyDraftInsertion(action.summary)
+        return
+      }
+      if (action.kind === "builtin") {
+        if (
+          trigger === "tab" ||
+          action.command.name === "order" ||
+          action.command.name === "km" ||
+          action.command.name === "en"
+        ) {
+          applyDraftInsertion(`/${action.command.name} `)
+          return
+        }
+        if (action.command.name === "khqr") {
+          onDraftTextChange("")
+          setSlashDismissed(false)
+          onOpenPaymentRequest?.()
+          return
+        }
+        if (action.command.name === "item") {
+          onDraftTextChange("")
+          setSlashDismissed(false)
+          onOpenProductPicker?.()
+          return
+        }
+      }
+      if (action.kind === "khqr_open") {
+        onDraftTextChange("")
+        setSlashDismissed(false)
+        onOpenPaymentRequest?.({
+          amount: action.amountInput || undefined,
+          note: action.note || undefined,
+          currency: action.currencyHint ?? undefined,
+        })
+        return
+      }
+      if (action.kind === "item_open") {
+        onDraftTextChange("")
+        setSlashDismissed(false)
+        onOpenProductPicker?.(action.query || undefined)
+      }
+    },
+    [
+      applyDraftInsertion,
+      onDraftTextChange,
+      onOpenPaymentRequest,
+      onOpenProductPicker,
+    ]
+  )
+
+  const uploadImageFile = React.useCallback(
+    async (file: File) => {
+      if (!canReply || uploadingAttachment || sending) return
+      const prepared = await prepareInboxAttachmentPayload(file)
+      if (!prepared.ok) {
+        onUploadError(prepared.message)
+        return
+      }
+      onUploadAttachment({
+        imageBase64: prepared.imageBase64,
+        contentType: prepared.contentType,
+        previewUrl: prepared.previewUrl,
       })
     },
-    [locale, onDraftTextChange]
+    [canReply, onUploadAttachment, onUploadError, sending, uploadingAttachment]
   )
 
   const handleFileChange = async (
@@ -581,38 +991,104 @@ export function MessageThread({
     const file = event.target.files?.[0]
     event.target.value = ""
     if (!file) return
-    const prepared = await prepareInboxAttachmentPayload(file)
-    if (!prepared.ok) {
-      onUploadError(prepared.message)
-      return
-    }
-    onUploadAttachment({
-      imageBase64: prepared.imageBase64,
-      contentType: prepared.contentType,
-      previewUrl: prepared.previewUrl,
-    })
+    await uploadImageFile(file)
   }
+
+  const handleComposerPaste = (
+    event: React.ClipboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (!canReply || uploadingAttachment || sending) return
+    const items = Array.from(event.clipboardData?.items ?? [])
+    const imageItem = items.find(
+      (item) => item.kind === "file" && item.type.startsWith("image/")
+    )
+    const file = imageItem?.getAsFile()
+    if (!file) return
+    event.preventDefault()
+    void uploadImageFile(file)
+  }
+
+  const handleThreadDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!canReply) return
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return
+    event.preventDefault()
+    dragDepthRef.current += 1
+    setIsDragOver(true)
+  }
+
+  const handleThreadDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!canReply) return
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = "copy"
+  }
+
+  const handleThreadDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!canReply) return
+    event.preventDefault()
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+    if (dragDepthRef.current === 0) {
+      setIsDragOver(false)
+    }
+  }
+
+  const handleThreadDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!canReply) return
+    event.preventDefault()
+    dragDepthRef.current = 0
+    setIsDragOver(false)
+    const file = event.dataTransfer.files?.[0]
+    if (file) {
+      void uploadImageFile(file)
+    }
+  }
+
+  const triggerSend = React.useCallback(async () => {
+    if (!canReply || sending || uploadingAttachment) return
+    const composed = composeQuotedMessageBody(quotedMessage, draftText)
+    if (!composed && !pendingAttachment) return
+    const ok = await onSend(composed || undefined)
+    if (ok !== false) {
+      setQuotedMessage(null)
+    }
+  }, [
+    canReply,
+    draftText,
+    onSend,
+    pendingAttachment,
+    quotedMessage,
+    sending,
+    uploadingAttachment,
+  ])
 
   const handleTextareaKeyDown = (
     event: React.KeyboardEvent<HTMLTextAreaElement>
   ) => {
-    if (showQuickReplyPicker && filteredReplies.length > 0) {
-      if (event.key === "ArrowDown") {
+    if (showCommandPalette) {
+      if (event.key === "ArrowDown" && paletteState.actions.length > 0) {
         event.preventDefault()
-        setHighlightedIndex((idx) => (idx + 1) % filteredReplies.length)
+        setHighlightedIndex((idx) => (idx + 1) % paletteState.actions.length)
         return
       }
-      if (event.key === "ArrowUp") {
+      if (event.key === "ArrowUp" && paletteState.actions.length > 0) {
         event.preventDefault()
         setHighlightedIndex(
-          (idx) => (idx - 1 + filteredReplies.length) % filteredReplies.length
+          (idx) =>
+            (idx - 1 + paletteState.actions.length) %
+            paletteState.actions.length
         )
+        return
+      }
+      if (event.key === "Tab" && paletteState.actions.length > 0) {
+        event.preventDefault()
+        const picked = paletteState.actions[activeHighlightedIndex]
+        if (picked) executePaletteAction(picked, "tab")
         return
       }
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault()
-        const picked = filteredReplies[activeHighlightedIndex]
-        if (picked) applyQuickReply(picked)
+        const picked = paletteState.actions[activeHighlightedIndex]
+        if (picked) executePaletteAction(picked, "enter")
         return
       }
       if (event.key === "Escape") {
@@ -624,36 +1100,123 @@ export function MessageThread({
 
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault()
-      if (!sending && (draftText.trim() || pendingAttachment)) {
-        onSend()
+      if (!sending && (draftText.trim() || pendingAttachment || quotedMessage)) {
+        void triggerSend()
       }
     }
   }
 
-  if (!conversation) {
-    return (
-      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-bg-base p-6">
-        <EmptyState
-          size="page"
-          icon="chat-bubbles"
-          title="Select a conversation"
-          description="Choose a Telegram customer thread from the left to view messages and reply."
-        />
-      </div>
-    )
+  const handleThreadKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+      event.preventDefault()
+      setSearchOpen(true)
+      window.requestAnimationFrame(() => {
+        searchInputRef.current?.focus()
+      })
+    }
   }
 
   const customerName = formatCustomerName(conversation.customer)
   const customerHandle = formatTelegramHandle(
     conversation.customer.telegramUsername
   )
-  const isPaused = conversation.automationPausedAt !== null
+  const handoverState = resolveHandoverAutoReturnState({
+    automationPausedAt: conversation.automationPausedAt,
+    automationPauseExpiresAt: pauseExpiresAt,
+    nowMs,
+    locale,
+  })
+  const isPaused = handoverState.isPaused
   const statusMeta = CONVERSATION_STATUS_META[conversation.status]
   const canSubmit =
     canReply &&
     !sending &&
     !uploadingAttachment &&
-    (Boolean(draftText.trim()) || Boolean(pendingAttachment))
+    (Boolean(draftText.trim()) ||
+      Boolean(pendingAttachment) ||
+      Boolean(quotedMessage))
+
+  const subtitleParts = [
+    customerHandle,
+    isPaused
+      ? handoverState.resumeLabel
+        ? locale === "km"
+          ? `ផ្អាកបូត · ${handoverState.resumeLabel}`
+          : `Bot paused · ${handoverState.resumeLabel.replace(/^Bot\s+/i, "")}`
+        : locale === "km"
+          ? "ផ្អាកបូត"
+          : "Bot paused"
+      : locale === "km"
+        ? "បូតកំពុងសកម្ម"
+        : "Bot active",
+  ].filter(Boolean)
+
+  const renderInlineDeliveryIcon = (msg: InboxMessage) => {
+    if (msg.direction !== "outbound") return null
+    if (msg.deliveryStatus === "pending") {
+      return (
+        <ClockIcon
+          aria-label="Sending"
+          className="size-3 shrink-0 text-text-tertiary"
+        />
+      )
+    }
+    if (msg.deliveryStatus === "failed") {
+      return (
+        <AlertCircleIcon
+          aria-label="Failed to send"
+          className="size-3 shrink-0 text-red-emphasis"
+        />
+      )
+    }
+    return (
+      <CheckCheckIcon
+        aria-label="Sent"
+        className="size-3 shrink-0 text-blue-emphasis"
+      />
+    )
+  }
+
+  const renderInlineTimestamp = (msg: InboxMessage, className?: string) => (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 text-body-micro-regular text-text-tertiary tabular-nums select-none",
+        className
+      )}
+    >
+      <span>{formatMessageTimestamp(msg.createdAt)}</span>
+      {renderInlineDeliveryIcon(msg)}
+    </span>
+  )
+
+  const renderFailedDeliveryFooter = (msg: InboxMessage) => {
+    if (msg.direction !== "outbound" || msg.deliveryStatus !== "failed") {
+      return null
+    }
+    const errorText = msg.deliveryError ?? "Telegram delivery failed"
+    return (
+      <MessageFooter className="py-0.5">
+        <Tooltip content={errorText} focusableTrigger>
+          <span className="inline-flex items-center gap-1 text-red-emphasis">
+            <AlertCircleIcon aria-hidden="true" className="size-3 shrink-0" />
+            <span>{locale === "km" ? "បរាជ័យក្នុងការផ្ញើ" : "Failed"}</span>
+          </span>
+        </Tooltip>
+        {canReply ? (
+          <Button
+            type="button"
+            mode="ghost"
+            size="micro"
+            iconStart="refresh"
+            loading={{ isLoading: retryingMessageId === msg.id }}
+            onClick={() => onRetryMessage(msg.id)}
+          >
+            {locale === "km" ? "សាកល្បងម្តងទៀត" : "Retry"}
+          </Button>
+        ) : null}
+      </MessageFooter>
+    )
+  }
 
   const renderMessageRichCard = (
     msg: InboxMessage,
@@ -673,7 +1236,7 @@ export function MessageThread({
       const stockBadge = resolveProductStockBadge(meta, storeProduct, locale)
 
       return (
-        <div className="flex w-full max-w-sm flex-col gap-2 rounded-xl border border-border-gray bg-bg-primary p-3 text-text-primary">
+        <div className="flex w-full max-w-sm flex-col gap-2 rounded-2xl border border-border-gray bg-bg-primary p-3 text-text-primary">
           <div className="flex items-center gap-3">
             {imageUrl ? (
               <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
@@ -715,27 +1278,38 @@ export function MessageThread({
             </div>
           </div>
 
-          {isSafeExternalLink(deepLink) ? (
-            <div className="flex items-center justify-between gap-2 border-t border-border-gray pt-2">
-              <span
-                className={cn(
-                  "truncate font-mono text-body-micro-regular text-text-tertiary",
-                  locale === "km" && "leading-relaxed"
-                )}
-              >
-                {locale === "km" ? "តំណ Telegram" : "Telegram link"}
-              </span>
-              <Button mode="secondary" size="micro" asChild>
-                <a href={deepLink} target="_blank" rel="noreferrer">
-                  <span>{locale === "km" ? "មើលផលិតផល" : "View product"}</span>
-                  <ExternalLinkIcon
+          <div className="flex items-center justify-between gap-2 border-t border-border-gray pt-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canReply && productId && onAddProductToOrder ? (
+                <Button
+                  type="button"
+                  mode="primary"
+                  size="micro"
+                  onClick={() => onAddProductToOrder(productId)}
+                >
+                  <ShoppingBagIcon
                     aria-hidden="true"
                     className="size-3 shrink-0"
                   />
-                </a>
-              </Button>
+                  <span>
+                    {locale === "km" ? "បញ្ចូលការបញ្ជាទិញ" : "Add to order"}
+                  </span>
+                </Button>
+              ) : null}
+              {isSafeExternalLink(deepLink) ? (
+                <Button mode="secondary" size="micro" asChild>
+                  <a href={deepLink} target="_blank" rel="noreferrer">
+                    <span>{locale === "km" ? "មើលផលិតផល" : "View product"}</span>
+                    <ExternalLinkIcon
+                      aria-hidden="true"
+                      className="size-3 shrink-0"
+                    />
+                  </a>
+                </Button>
+              ) : null}
             </div>
-          ) : null}
+            {renderInlineTimestamp(msg)}
+          </div>
         </div>
       )
     }
@@ -780,7 +1354,7 @@ export function MessageThread({
         (status === "pending" || status === "review_required")
 
       return (
-        <div className="flex w-full max-w-sm flex-col gap-2 rounded-xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-text-primary">
+        <div className="flex w-full max-w-sm flex-col gap-2 rounded-2xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-text-primary">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="shrink-0 rounded bg-red-muted-fill px-1.5 py-0.5 text-body-micro-medium text-red-emphasis">
@@ -849,60 +1423,65 @@ export function MessageThread({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {canShowCheck && paymentRequestId ? (
-              <Button
-                type="button"
-                mode="secondary"
-                size="micro"
-                iconStart={<RefreshCwIcon aria-hidden="true" />}
-                loading={{
-                  isLoading: checkingPaymentRequestId === paymentRequestId,
-                }}
-                disabled={Boolean(checkingPaymentRequestId)}
-                onClick={() => onCheckPaymentRequest?.(paymentRequestId)}
-              >
-                {locale === "km" ? "ពិនិត្យការទូទាត់" : "Check payment"}
-              </Button>
-            ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canShowCheck && paymentRequestId ? (
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="micro"
+                  iconStart={<RefreshCwIcon aria-hidden="true" />}
+                  loading={{
+                    isLoading: checkingPaymentRequestId === paymentRequestId,
+                  }}
+                  disabled={Boolean(checkingPaymentRequestId)}
+                  onClick={() => onCheckPaymentRequest?.(paymentRequestId)}
+                >
+                  {locale === "km" ? "ពិនិត្យការទូទាត់" : "Check payment"}
+                </Button>
+              ) : null}
 
-            {publicToken || khqrString || khqrImageUrl ? (
-              <Button
-                type="button"
-                mode="secondary"
-                size="micro"
-                iconStart={<QrCodeIcon aria-hidden="true" />}
-                onClick={() =>
-                  setActiveQrModal({
-                    paymentRequestId,
-                    publicToken,
-                    title,
-                    amountLabel,
-                    status,
-                    statusMeta: prStatusMeta,
-                    expiresAt,
-                    khqrString,
-                    khqrImageUrl,
-                    recipientName:
-                      linkedPaymentRequest?.recipientMerchantName ?? null,
-                  })
-                }
-              >
-                {locale === "km" ? "មើល QR" : "View QR"}
-              </Button>
-            ) : null}
+              {publicToken || khqrString || khqrImageUrl ? (
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="micro"
+                  iconStart={<QrCodeIcon aria-hidden="true" />}
+                  onClick={() => {
+                    setActiveQrModal({
+                      paymentRequestId,
+                      publicToken,
+                      title,
+                      amountLabel,
+                      status,
+                      statusMeta: prStatusMeta,
+                      expiresAt,
+                      khqrString,
+                      khqrImageUrl,
+                      recipientName:
+                        linkedPaymentRequest?.recipientMerchantName ?? null,
+                    })
+                    setQrModalOpen(true)
+                  }}
+                >
+                  {locale === "km" ? "មើល QR" : "View QR"}
+                </Button>
+              ) : null}
 
-            {publicToken ? (
-              <Button
-                type="button"
-                mode="ghost"
-                size="micro"
-                iconStart={<CopyIcon aria-hidden="true" />}
-                onClick={() => copyPayLink(publicToken)}
-              >
-                {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
-              </Button>
-            ) : null}
+              {publicToken ? (
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="micro"
+                  iconStart={<CopyIcon aria-hidden="true" />}
+                  onClick={() => copyPayLink(publicToken)}
+                >
+                  {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
+                </Button>
+              ) : null}
+            </div>
+
+            {renderInlineTimestamp(msg)}
           </div>
         </div>
       )
@@ -924,7 +1503,7 @@ export function MessageThread({
       linkedPaymentRequest?.providerTxRef ?? readMetaString(meta, "providerTxRef")
 
     return (
-      <div className="flex w-full max-w-sm flex-col gap-2 rounded-xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-text-primary">
+      <div className="flex w-full max-w-sm flex-col gap-2 rounded-2xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-text-primary">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="rounded bg-green-muted-fill px-1.5 py-0.5 text-body-micro-medium text-green-emphasis">
@@ -966,82 +1545,46 @@ export function MessageThread({
             Ref {providerTxRef}
           </span>
         ) : null}
-        {publicToken ? (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <Button mode="secondary" size="micro" asChild>
-              <a
-                href={`/pay/${encodeURIComponent(publicToken)}`}
-                target="_blank"
-                rel="noreferrer"
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          {publicToken ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button mode="secondary" size="micro" asChild>
+                <a
+                  href={`/pay/${encodeURIComponent(publicToken)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>
+                    {locale === "km" ? "មើលបង្កាន់ដៃ" : "View receipt"}
+                  </span>
+                  <ExternalLinkIcon
+                    aria-hidden="true"
+                    className="size-3 shrink-0"
+                  />
+                </a>
+              </Button>
+              <Button
+                type="button"
+                mode="ghost"
+                size="micro"
+                iconStart={<CopyIcon aria-hidden="true" />}
+                onClick={() => copyPayLink(publicToken)}
               >
-                <span>{locale === "km" ? "មើលបង្កាន់ដៃ" : "View receipt"}</span>
-                <ExternalLinkIcon
-                  aria-hidden="true"
-                  className="size-3 shrink-0"
-                />
-              </a>
-            </Button>
-            <Button
-              type="button"
-              mode="ghost"
-              size="micro"
-              iconStart={<CopyIcon aria-hidden="true" />}
-              onClick={() => copyPayLink(publicToken)}
-            >
-              {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
-            </Button>
-          </div>
-        ) : null}
+                {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
+              </Button>
+            </div>
+          ) : (
+            <span />
+          )}
+          {renderInlineTimestamp(msg)}
+        </div>
       </div>
-    )
-  }
-
-  const renderMessageDeliveryStatus = (msg: InboxMessage) => {
-    if (msg.direction !== "outbound") return null
-    if (msg.deliveryStatus === "pending") {
-      return (
-        <span className="inline-flex items-center gap-1 text-text-tertiary">
-          <Spinner className="size-3" />
-          <span>{locale === "km" ? "កំពុងផ្ញើ" : "Sending"}</span>
-        </span>
-      )
-    }
-    if (msg.deliveryStatus === "failed") {
-      const errorText = msg.deliveryError ?? "Telegram delivery failed"
-      return (
-        <span className="inline-flex items-center gap-1.5">
-          <Tooltip content={errorText} focusableTrigger>
-            <span className="inline-flex items-center gap-1 text-red-emphasis">
-              <AlertCircleIcon aria-hidden="true" className="size-3 shrink-0" />
-              <span>{locale === "km" ? "បរាជ័យ" : "Failed"}</span>
-            </span>
-          </Tooltip>
-          {canReply ? (
-            <Button
-              type="button"
-              mode="ghost"
-              size="micro"
-              iconStart="refresh"
-              loading={{ isLoading: retryingMessageId === msg.id }}
-              onClick={() => onRetryMessage(msg.id)}
-            >
-              {locale === "km" ? "សាកល្បងម្តងទៀត" : "Retry"}
-            </Button>
-          ) : null}
-        </span>
-      )
-    }
-    return (
-      <span className="inline-flex items-center gap-1 text-text-tertiary">
-        <CheckIcon aria-hidden="true" className="size-3 shrink-0" />
-        <span>{locale === "km" ? "បានផ្ញើ" : "Sent"}</span>
-      </span>
     )
   }
 
   const renderSingleMessageWithMenu = (
     msg: InboxMessage,
-    groupMeta: { isFirst: boolean; isLast: boolean; groupSize: number }
+    groupMeta: { index: number; groupSize: number }
   ) => {
     const isRichCard =
       msg.type === "product_card" ||
@@ -1052,6 +1595,9 @@ export function MessageThread({
     const hasKhmer = containsKhmer(msg.body)
     const attachments = msg.attachments ?? []
     const meta = msg.metadata ?? {}
+    const position = resolveBubblePosition(groupMeta.index, groupMeta.groupSize)
+    const isSearchMatch = matchingIdSet.has(msg.id)
+    const isActiveSearchMatch = activeMatchMessageId === msg.id
 
     const linkedPaymentRequest = (() => {
       const prId = readMetaString(meta, "paymentRequestId")
@@ -1067,25 +1613,35 @@ export function MessageThread({
       linkedPaymentRequest?.publicToken ?? readMetaString(meta, "publicToken")
     const copyableText = msg.body?.trim() || readMetaString(meta, "name") || null
 
-    const bubbleCornersClass =
-      groupMeta.groupSize > 1
-        ? isOutbound
-          ? cn(
-              !groupMeta.isFirst && "rounded-tr-md",
-              !groupMeta.isLast && "rounded-br-md"
-            )
-          : cn(
-              !groupMeta.isFirst && "rounded-tl-md",
-              !groupMeta.isLast && "rounded-bl-md"
-            )
+    const startQuote = () => {
+      setQuotedMessage(buildQuotePreview(msg, customerName, locale))
+      focusComposer()
+    }
+
+    const searchRingClass = isActiveSearchMatch
+      ? "ring-2 ring-blue-emphasis"
+      : isSearchMatch
+        ? "ring-2 ring-blue-border"
         : undefined
 
-    const bubbleNode = (
-      <div className="flex w-full min-w-0 flex-col gap-1.5 group-data-[align=end]/message:items-end">
-        {attachments.length > 0 ? (
-          <AttachmentGroup
-            className={cn(isOutbound && "justify-end")}
-          >
+    const bubbleContentNode = isRichCard ? (
+      <Bubble
+        variant="ghost"
+        align={isOutbound ? "end" : "start"}
+        className={cn("w-full max-w-sm", searchRingClass && "rounded-2xl", searchRingClass)}
+      >
+        <BubbleContent asChild>
+          {renderMessageRichCard(msg, linkedPaymentRequest)}
+        </BubbleContent>
+      </Bubble>
+    ) : attachments.length > 0 ? (
+      <Bubble
+        variant={isFailed ? "destructive" : isOutbound ? "tinted" : "muted"}
+        align={isOutbound ? "end" : "start"}
+        position={position}
+      >
+        <BubbleContent className={cn("p-1.5", searchRingClass)}>
+          <div className="flex flex-col gap-1.5">
             {attachments.map((att, attIdx) => {
               const src = privateAttachmentUrl(
                 storeId,
@@ -1093,94 +1649,190 @@ export function MessageThread({
                 impersonationSessionId
               )
               const attLabel = resolveAttachmentLabel(msg, attIdx, locale)
-              const sizeKb = Math.max(1, Math.round(att.byteSize / 1024))
               return (
-                <Attachment key={att.id} state="done" size="default">
-                  <AttachmentMedia variant="image" className="size-14 rounded-lg">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={src} alt={attLabel} />
-                  </AttachmentMedia>
-                  <AttachmentContent>
-                    <AttachmentTitle
-                      className={cn(
-                        "text-body-mini-medium",
-                        containsKhmer(attLabel) && "leading-relaxed"
-                      )}
-                    >
-                      {attLabel}
-                    </AttachmentTitle>
-                    <AttachmentDescription className="tabular-nums">
-                      {sizeKb} KB · {att.mimeType.replace("image/", "")}
-                    </AttachmentDescription>
-                  </AttachmentContent>
-                  <AttachmentActions>
-                    <Maximize2Icon
-                      aria-hidden="true"
-                      className="size-3.5 text-text-tertiary"
-                    />
-                  </AttachmentActions>
-                  <AttachmentTrigger
-                    aria-label={`Preview ${attLabel}`}
-                    onClick={() =>
-                      setPreviewAttachment({
-                        url: src,
-                        label: attLabel,
-                        subtitle: formatMessageTimestamp(msg.createdAt),
-                      })
-                    }
-                  />
-                </Attachment>
+                <LightboxImage
+                  key={att.id}
+                  src={src}
+                  alt={attLabel}
+                  caption={msg.body?.trim() || attLabel}
+                  gallery={
+                    attachments.length > 1
+                      ? attachments.map((item, idx) => ({
+                          src: privateAttachmentUrl(
+                            storeId,
+                            item.id,
+                            impersonationSessionId
+                          ),
+                          alt: resolveAttachmentLabel(msg, idx, locale),
+                          caption:
+                            msg.body?.trim() ||
+                            resolveAttachmentLabel(msg, idx, locale),
+                        }))
+                      : undefined
+                  }
+                  initialIndex={attIdx}
+                  buttonClassName="w-full max-w-64 rounded-xl bg-bg-secondary ring-1 ring-inset ring-border sm:max-w-72"
+                  className="max-h-72 w-full object-cover"
+                />
               )
             })}
-          </AttachmentGroup>
-        ) : null}
-
-        {isRichCard ? (
-          <Bubble
-            variant="ghost"
-            align={isOutbound ? "end" : "start"}
-            className="w-full max-w-sm"
-          >
-            <BubbleContent asChild>
-              {renderMessageRichCard(msg, linkedPaymentRequest)}
-            </BubbleContent>
-          </Bubble>
-        ) : msg.body ? (
-          <Bubble
-            variant={isFailed ? "destructive" : isOutbound ? "tinted" : "muted"}
-            align={isOutbound ? "end" : "start"}
-          >
-            <BubbleContent
+            {msg.body ? (
+              <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5 px-2 pt-0.5 pb-0.5">
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 text-body-small-regular whitespace-pre-wrap wrap-break-word",
+                    hasKhmer && "leading-relaxed"
+                  )}
+                >
+                  {msg.body}
+                </span>
+                {renderInlineTimestamp(msg, "ml-auto")}
+              </div>
+            ) : (
+              <div className="flex justify-end px-2 pb-0.5">
+                {renderInlineTimestamp(msg)}
+              </div>
+            )}
+          </div>
+        </BubbleContent>
+      </Bubble>
+    ) : msg.body ? (
+      <Bubble
+        variant={isFailed ? "destructive" : isOutbound ? "tinted" : "muted"}
+        align={isOutbound ? "end" : "start"}
+        position={position}
+      >
+        <BubbleContent className={searchRingClass}>
+          <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
+            <span
               className={cn(
-                bubbleCornersClass,
+                "min-w-0 flex-1 whitespace-pre-wrap wrap-break-word",
                 hasKhmer && "leading-relaxed"
               )}
             >
               {msg.body}
-            </BubbleContent>
-          </Bubble>
-        ) : msg.type !== "image" ? (
-          <Bubble variant="secondary" align={isOutbound ? "end" : "start"}>
-            <BubbleContent className="text-body-mini-regular text-text-secondary">
-              {msg.type.replaceAll("_", " ")}
-            </BubbleContent>
-          </Bubble>
+            </span>
+            {renderInlineTimestamp(msg, "ml-auto")}
+          </div>
+        </BubbleContent>
+      </Bubble>
+    ) : (
+      <Bubble
+        variant="secondary"
+        align={isOutbound ? "end" : "start"}
+        position={position}
+      >
+        <BubbleContent className={cn("text-body-mini-regular text-text-secondary", searchRingClass)}>
+          <div className="flex flex-wrap items-end gap-x-2 gap-y-0.5">
+            <span>{msg.type.replaceAll("_", " ")}</span>
+            {renderInlineTimestamp(msg, "ml-auto")}
+          </div>
+        </BubbleContent>
+      </Bubble>
+    )
+
+    const hasQuickActions = Boolean(
+      copyableText || payToken || canReply || (isFailed && canReply)
+    )
+
+    const rowNode = (
+      <div
+        id={`inbox-msg-${msg.id}`}
+        className={cn(
+          "group/row flex w-full min-w-0 items-end gap-1.5",
+          isOutbound ? "flex-row-reverse" : "flex-row"
+        )}
+      >
+        {bubbleContentNode}
+
+        {hasQuickActions ? (
+          <div
+            className={cn(
+              "inline-flex shrink-0 items-center gap-0.5 rounded-full border border-border-gray bg-bg-primary p-0.5 opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+              "group-focus-within/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100"
+            )}
+          >
+            {canReply ? (
+              <Tooltip content={locale === "km" ? "ឆ្លើយតប" : "Quote"}>
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="icon-xs"
+                  aria-label="Quote message"
+                  onClick={startQuote}
+                >
+                  <ReplyIcon aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            ) : null}
+            {copyableText ? (
+              <Tooltip content={locale === "km" ? "ចម្លង" : "Copy"}>
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="icon-xs"
+                  aria-label="Copy message"
+                  onClick={() =>
+                    copyTextToClipboard(
+                      copyableText,
+                      locale === "km"
+                        ? "បានចម្លងអត្ថបទ"
+                        : "Copied message text"
+                    )
+                  }
+                >
+                  <CopyIcon aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            ) : payToken ? (
+              <Tooltip content={locale === "km" ? "ចម្លងតំណ" : "Copy link"}>
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="icon-xs"
+                  aria-label="Copy payment link"
+                  onClick={() => copyPayLink(payToken)}
+                >
+                  <CopyIcon aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            ) : null}
+            {isFailed && canReply ? (
+              <Tooltip content={locale === "km" ? "ផ្ញើឡើងវិញ" : "Retry"}>
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="icon-xs"
+                  aria-label="Retry failed send"
+                  onClick={() => onRetryMessage(msg.id)}
+                >
+                  <RefreshCwIcon aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            ) : null}
+          </div>
         ) : null}
       </div>
     )
 
     const hasMenuActions = Boolean(
-      copyableText || payToken || (isFailed && canReply)
+      copyableText || payToken || canReply || (isFailed && canReply)
     )
 
     if (!hasMenuActions) {
-      return bubbleNode
+      return rowNode
     }
 
     return (
       <ContextMenu>
-        <ContextMenuTrigger asChild>{bubbleNode}</ContextMenuTrigger>
+        <ContextMenuTrigger asChild>{rowNode}</ContextMenuTrigger>
         <ContextMenuContent>
+          {canReply ? (
+            <ContextMenuItem onSelect={startQuote}>
+              <ReplyIcon aria-hidden="true" />
+              <span>{locale === "km" ? "ដកស្រង់ឆ្លើយតប" : "Quote reply"}</span>
+            </ContextMenuItem>
+          ) : null}
           {copyableText ? (
             <ContextMenuItem
               onSelect={() =>
@@ -1204,7 +1856,9 @@ export function MessageThread({
           ) : null}
           {isFailed && canReply ? (
             <>
-              {(copyableText || payToken) ? <ContextMenuSeparator /> : null}
+              {(canReply || copyableText || payToken) ? (
+                <ContextMenuSeparator />
+              ) : null}
               <ContextMenuItem onSelect={() => onRetryMessage(msg.id)}>
                 <RefreshCwIcon aria-hidden="true" />
                 <span>
@@ -1219,9 +1873,16 @@ export function MessageThread({
   }
 
   return (
-    <TooltipProvider delayDuration={250}>
-      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-bg-base">
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-3 py-2.5 md:px-4">
+    <TooltipProvider delayDuration={350} skipDelayDuration={300}>
+      <div
+        className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-bg-base"
+        onKeyDown={handleThreadKeyDown}
+        onDragEnter={handleThreadDragEnter}
+        onDragOver={handleThreadDragOver}
+        onDragLeave={handleThreadDragLeave}
+        onDrop={handleThreadDrop}
+      >
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-3 md:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <Button
               type="button"
@@ -1233,31 +1894,115 @@ export function MessageThread({
             >
               <ArrowLeftIcon aria-hidden="true" className="size-4" />
             </Button>
-            <Avatar
-              src={safeCustomerAvatar(conversation.customer.avatarUrl)}
-              fallbackText={customerName}
-              size={34}
-              textSize="small"
-              className="rounded-full"
-            />
-            <div className="flex min-w-0 flex-col">
-              <span
-                className={cn(
-                  "truncate text-body-small-medium text-text-primary",
-                  containsKhmer(customerName) && "leading-relaxed"
-                )}
-              >
-                {customerName}
-              </span>
-              {customerHandle ? (
-                <span className="truncate font-mono text-body-micro-regular text-text-tertiary">
-                  {customerHandle}
+
+            <button
+              type="button"
+              aria-expanded={customerSheetOpen}
+              onClick={onOpenCustomerSheet}
+              className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg py-1 pr-1.5 text-left transition-colors duration-150 ease-out outline-none hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            >
+              <Avatar
+                src={safeCustomerAvatar(conversation.customer.avatarUrl)}
+                fallbackText={customerName}
+                size={36}
+                textSize="small"
+                className="shrink-0 rounded-full"
+              />
+              <div className="flex min-w-0 flex-col">
+                <span
+                  className={cn(
+                    "truncate text-body-small-medium text-text-primary",
+                    containsKhmer(customerName) && "leading-relaxed"
+                  )}
+                >
+                  {customerName}
                 </span>
-              ) : null}
-            </div>
+                <span
+                  className={cn(
+                    "truncate text-body-micro-regular tabular-nums",
+                    isPaused ? "text-amber-emphasis" : "text-text-tertiary",
+                    locale === "km" && "leading-relaxed"
+                  )}
+                >
+                  {subtitleParts.join(" · ")}
+                </span>
+              </div>
+            </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
+            <Tooltip
+              content={
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{locale === "km" ? "ស្វែងរកសារ" : "Search messages"}</span>
+                  <Kbd keys={["mod", "F"]} />
+                </span>
+              }
+            >
+              <Button
+                type="button"
+                mode={searchOpen ? "secondary" : "ghost"}
+                size="icon-sm"
+                aria-label="Search messages in thread"
+                aria-pressed={searchOpen}
+                onClick={() => {
+                  setSearchOpen((prev) => {
+                    const next = !prev
+                    if (next) {
+                      window.requestAnimationFrame(() => {
+                        searchInputRef.current?.focus()
+                      })
+                    } else {
+                      setSearchQuery("")
+                      setActiveMatchIndex(0)
+                    }
+                    return next
+                  })
+                }}
+              >
+                <SearchIcon aria-hidden="true" className="size-4" />
+              </Button>
+            </Tooltip>
+
+            {canReply ? (
+              <Tooltip
+                content={
+                  isPaused
+                    ? locale === "km"
+                      ? "បន្តការឆ្លើយតបស្វ័យប្រវត្តិ"
+                      : "Resume bot auto-replies"
+                    : locale === "km"
+                      ? "ផ្អាកបូតសម្រាប់ការឆ្លើយតបផ្ទាល់"
+                      : "Pause bot for human handover"
+                }
+              >
+                <Button
+                  type="button"
+                  mode={isPaused ? "secondary" : "ghost"}
+                  size="small"
+                  iconStart={
+                    isPaused ? (
+                      <PlayIcon aria-hidden="true" />
+                    ) : (
+                      <PauseIcon aria-hidden="true" />
+                    )
+                  }
+                  loading={{ isLoading: togglingHandover }}
+                  onClick={() => onToggleAutomation(!isPaused)}
+                >
+                  <span className="hidden sm:inline">
+                    {isPaused
+                      ? locale === "km"
+                        ? "បន្តបូត"
+                        : "Resume"
+                      : locale === "km"
+                        ? "ផ្អាកបូត"
+                        : "Pause"}
+                  </span>
+                </Button>
+              </Tooltip>
+            ) : null}
+
             {canReply ? (
               <Dropdown.Root>
                 <Dropdown.Trigger
@@ -1265,7 +2010,7 @@ export function MessageThread({
                   size="small"
                   disabled={updatingStatus}
                   aria-label="Conversation status"
-                  className="min-w-28 justify-between"
+                  className="min-w-24 justify-between"
                 >
                   {locale === "km" ? statusMeta.labelKm : statusMeta.label}
                 </Dropdown.Trigger>
@@ -1302,77 +2047,174 @@ export function MessageThread({
               />
             )}
 
-            <Button
-              type="button"
-              mode="ghost"
-              size="icon-sm"
-              aria-label="Open customer details"
-              className="xl:hidden"
-              onClick={onOpenCustomerSheet}
+            {canReply && onOpenOrderDraft ? (
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                onClick={onOpenOrderDraft}
+                className="gap-1.5"
+              >
+                <ClipboardListIcon aria-hidden="true" className="size-3.5" />
+                <span className="hidden sm:inline">
+                  {locale === "km" ? "បញ្ជាទិញ" : "Order"}
+                </span>
+                {activeDrafts.length > 0 ? (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1 text-body-micro-medium text-blue-emphasis tabular-nums">
+                    {activeDrafts.length}
+                  </span>
+                ) : null}
+              </Button>
+            ) : null}
+
+            <Tooltip
+              content={
+                <span className="inline-flex items-center gap-1.5">
+                  <span>
+                    {locale === "km"
+                      ? "ព័ត៌មានអតិថិជន"
+                      : "Customer details"}
+                  </span>
+                  <Kbd keys={["mod", "I"]} />
+                </span>
+              }
             >
-              <UserIcon aria-hidden="true" className="size-4" />
-            </Button>
+              <Button
+                type="button"
+                mode={customerSheetOpen ? "secondary" : "ghost"}
+                size="icon-sm"
+                aria-label={
+                  locale === "km"
+                    ? "ព័ត៌មានអតិថិជន"
+                    : "Customer details"
+                }
+                aria-expanded={customerSheetOpen}
+                onClick={onOpenCustomerSheet}
+              >
+                <PanelRightIcon aria-hidden="true" className="size-4" />
+              </Button>
+            </Tooltip>
           </div>
         </header>
 
-        <div
-          className={cn(
-            "flex shrink-0 items-center justify-between gap-2 border-b border-border-gray px-4 py-2 text-body-mini-regular",
-            isPaused ? "bg-amber-muted-fill/60" : "bg-bg-secondary"
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <BotIcon
-              aria-hidden="true"
-              className={cn(
-                "size-3.5 shrink-0",
-                isPaused ? "text-amber-emphasis" : "text-text-secondary"
-              )}
-            />
-            <span
-              className={cn(
-                "truncate",
-                locale === "km" && "leading-relaxed",
-                isPaused
-                  ? "font-medium text-amber-emphasis"
-                  : "text-text-secondary"
-              )}
-            >
-              {isPaused
-                ? locale === "km"
+        {isPaused ? (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-amber-muted-fill/60 px-4 py-1.5 text-body-mini-regular">
+            <div className="flex min-w-0 items-center gap-2">
+              <BotIcon
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-amber-emphasis"
+              />
+              <span
+                className={cn(
+                  "truncate font-medium text-amber-emphasis",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {locale === "km"
                   ? "ផ្អាកបូតសម្រាប់ការឆ្លើយតបផ្ទាល់"
-                  : "Bot paused for human handover"
-                : locale === "km"
-                  ? "ការឆ្លើយតបស្វ័យប្រវត្តិកំពុងបើក"
-                  : "Auto-replies active"}
-            </span>
-          </div>
+                  : "Bot paused for human handover"}
+              </span>
+            </div>
 
-          {canReply ? (
-            <Button
-              type="button"
-              mode="secondary"
-              size="micro"
-              iconStart={
-                isPaused ? (
-                  <PlayIcon aria-hidden="true" />
-                ) : (
-                  <PauseIcon aria-hidden="true" />
-                )
-              }
-              loading={{ isLoading: togglingHandover }}
-              onClick={() => onToggleAutomation(!isPaused)}
-            >
-              {isPaused
-                ? locale === "km"
-                  ? "បន្តបូត"
-                  : "Resume bot"
-                : locale === "km"
-                  ? "ផ្អាកបូត"
-                  : "Pause bot"}
-            </Button>
-          ) : null}
-        </div>
+            {handoverState.resumeLabel ? (
+              <span
+                className={cn(
+                  "shrink-0 text-body-mini-regular text-amber-emphasis tabular-nums",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {handoverState.resumeLabel}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {searchOpen ? (
+          <div className="flex shrink-0 items-center gap-2 border-b border-border-gray bg-bg-primary px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <SearchField
+                ref={searchInputRef}
+                value={searchQuery}
+                size="small"
+                placeholder={
+                  locale === "km"
+                    ? "ស្វែងរកក្នុងសន្ទនានេះ..."
+                    : "Search in conversation"
+                }
+                clearLabel="Clear thread search"
+                onChange={(event) => {
+                  setSearchQuery(event.target.value)
+                  setActiveMatchIndex(0)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault()
+                    stepSearchMatch(-1)
+                    return
+                  }
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault()
+                    stepSearchMatch(1)
+                    return
+                  }
+                  if (event.key === "Enter") {
+                    event.preventDefault()
+                    stepSearchMatch(event.shiftKey ? -1 : 1)
+                    return
+                  }
+                  if (event.key === "Escape") {
+                    event.preventDefault()
+                    setSearchOpen(false)
+                    setSearchQuery("")
+                    setActiveMatchIndex(0)
+                    focusComposer()
+                  }
+                }}
+              />
+            </div>
+            <span className="min-w-12 shrink-0 text-right text-body-mini-regular text-text-secondary tabular-nums">
+              {matchingMessageIds.length > 0
+                ? `${clampedMatchIndex + 1} / ${matchingMessageIds.length}`
+                : "0 / 0"}
+            </span>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-xs"
+                aria-label="Previous match"
+                disabled={matchingMessageIds.length === 0}
+                onClick={() => stepSearchMatch(-1)}
+              >
+                <ChevronUpIcon aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-xs"
+                aria-label="Next match"
+                disabled={matchingMessageIds.length === 0}
+                onClick={() => stepSearchMatch(1)}
+              >
+                <ChevronDownIcon aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-xs"
+                aria-label="Close search"
+                onClick={() => {
+                  setSearchOpen(false)
+                  setSearchQuery("")
+                  setActiveMatchIndex(0)
+                  focusComposer()
+                }}
+              >
+                <XIcon aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {activeDrafts.length > 0 ? (
           <div className="flex shrink-0 flex-col divide-y divide-border-gray border-b border-border-gray bg-bg-secondary px-4">
@@ -1405,7 +2247,7 @@ export function MessageThread({
                         size="micro"
                         onClick={() => onConfirmDraft(draft)}
                       >
-                        Confirm draft
+                        {locale === "km" ? "បើកព្រាង" : "Open draft"}
                       </Button>
                     ) : null}
                     {onCancelDraft ? (
@@ -1428,355 +2270,208 @@ export function MessageThread({
           </div>
         ) : null}
 
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <MessageScrollerProvider
-            key={conversation.id}
-            autoScroll
-            defaultScrollPosition="end"
-          >
-            <MessageScroller className="min-h-0 flex-1">
-              <MessageScrollerViewport
-                ref={viewportRef}
-                preserveScrollOnPrepend
-              >
-                <MessageScrollerContent className="px-3 py-4 md:px-4">
-                  {hasMoreOlder ? (
-                    <div className="flex justify-center pb-1">
-                      <Button
-                        type="button"
-                        mode="secondary"
-                        size="small"
-                        iconStart="arrow-up"
-                        loading={{ isLoading: loadingOlder }}
-                        onClick={handleLoadOlderClick}
-                      >
-                        {locale === "km"
-                          ? "ផ្ទុកសារចាស់ៗ"
-                          : "Load older messages"}
-                      </Button>
-                    </div>
-                  ) : null}
+        <div className="relative flex min-h-0 flex-1 flex-col bg-bg-secondary/60">
+          <MessageScroller className="min-h-0 flex-1">
+            <MessageScrollerViewport preserveScrollOnPrepend>
+              <MessageScrollerContent className="px-3 py-4 md:px-4">
+                {hasMoreOlder ? (
+                  <div className="flex justify-center pb-1">
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      iconStart="arrow-up"
+                      loading={{ isLoading: loadingOlder }}
+                      onClick={onLoadOlder}
+                    >
+                      {locale === "km"
+                        ? "ផ្ទុកសារចាស់ៗ"
+                        : "Load older messages"}
+                    </Button>
+                  </div>
+                ) : null}
 
-                  {messagesLoading && messages.length === 0 ? (
-                    <div className="flex flex-col gap-3 py-4">
-                      <Skeleton className="h-12 w-56 rounded-xl" />
-                      <Skeleton className="ml-auto h-12 w-64 rounded-xl" />
-                      <Skeleton className="h-16 w-60 rounded-xl" />
-                    </div>
-                  ) : messages.length === 0 ? (
-                    <div className="flex flex-1 items-center justify-center py-8">
-                      <EmptyState
-                        size="inline"
-                        icon="message-square"
-                        title="No messages yet"
-                        description="Messages with this customer on Telegram appear here."
-                      />
-                    </div>
-                  ) : (
-                    renderItems.map((item, idx) => {
-                      const isLastItem = idx === renderItems.length - 1
+                {messagesLoading && messages.length === 0 ? (
+                  <div className="flex flex-col gap-3 py-4">
+                    <Skeleton className="h-12 w-56 rounded-2xl" />
+                    <Skeleton className="ml-auto h-12 w-64 rounded-2xl" />
+                    <Skeleton className="h-16 w-60 rounded-2xl" />
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div className="flex flex-1 items-center justify-center py-8">
+                    <EmptyState
+                      size="inline"
+                      icon="message-square"
+                      title="No messages yet"
+                      description="Messages with this customer on Telegram appear here."
+                    />
+                  </div>
+                ) : (
+                  renderItems.map((item, idx) => {
+                    const isLastItem = idx === renderItems.length - 1
 
-                      if (item.kind === "date_marker") {
-                        return (
-                          <MessageScrollerItem
-                            key={item.key}
-                            scrollAnchor={isLastItem}
-                          >
-                            <Marker variant="separator" className="my-1">
-                              <MarkerContent
-                                className={cn(
-                                  "rounded-full bg-bg-secondary px-2.5 py-0.5 text-body-micro-medium text-text-tertiary",
-                                  locale === "km" && "leading-relaxed"
-                                )}
-                              >
-                                {item.label}
-                              </MarkerContent>
-                            </Marker>
-                          </MessageScrollerItem>
-                        )
-                      }
-
-                      if (item.kind === "unread_marker") {
-                        return (
-                          <MessageScrollerItem
-                            key={item.key}
-                            scrollAnchor={isLastItem}
-                          >
-                            <Marker
-                              variant="separator"
-                              className="my-1 text-blue-emphasis before:bg-blue-border after:bg-blue-border"
-                            >
-                              <MarkerContent
-                                className={cn(
-                                  "rounded-full bg-blue-muted-fill px-2.5 py-0.5 text-body-micro-medium text-blue-emphasis",
-                                  locale === "km" && "leading-relaxed"
-                                )}
-                              >
-                                {locale === "km" ? "សារថ្មី" : "New messages"}
-                              </MarkerContent>
-                            </Marker>
-                          </MessageScrollerItem>
-                        )
-                      }
-
-                      if (item.kind === "event_marker") {
-                        return (
-                          <MessageScrollerItem
-                            key={item.key}
-                            scrollAnchor={isLastItem}
-                          >
-                            <Marker
-                              variant="separator"
-                              className={cn(
-                                "my-1",
-                                item.tone === "amber" &&
-                                  "text-amber-emphasis before:bg-amber-border after:bg-amber-border",
-                                item.tone === "green" &&
-                                  "text-green-emphasis before:bg-green-border after:bg-green-border"
-                              )}
-                            >
-                              <MarkerContent
-                                className={cn(
-                                  "rounded-full px-2.5 py-0.5 text-body-micro-medium",
-                                  item.tone === "amber"
-                                    ? "bg-amber-muted-fill text-amber-emphasis"
-                                    : item.tone === "green"
-                                      ? "bg-green-muted-fill text-green-emphasis"
-                                      : "bg-bg-secondary text-text-tertiary",
-                                  containsKhmer(item.label) && "leading-relaxed"
-                                )}
-                              >
-                                {item.label}
-                              </MarkerContent>
-                            </Marker>
-                          </MessageScrollerItem>
-                        )
-                      }
-
-                      // item.kind === "message_group"
-                      const isOutbound = item.direction === "outbound"
-                      const isInbound = item.direction === "inbound"
-                      const lastMsg = item.messages[item.messages.length - 1]!
-                      const lastMeta = lastMsg.metadata ?? {}
-                      const lastCopyText =
-                        lastMsg.body?.trim() ||
-                        readMetaString(lastMeta, "name") ||
-                        null
-                      const lastPayToken = readMetaString(lastMeta, "publicToken")
-
+                    if (item.kind === "date_marker") {
                       return (
                         <MessageScrollerItem
                           key={item.key}
-                          messageId={lastMsg.id}
                           scrollAnchor={isLastItem}
                         >
-                          <MessageGroup>
-                            <Message align={isOutbound ? "end" : "start"}>
-                              {isInbound ? (
-                                <MessageAvatar>
-                                  <Avatar
-                                    src={safeCustomerAvatar(
-                                      conversation.customer.avatarUrl
-                                    )}
-                                    fallbackText={customerName}
-                                    size={28}
-                                    textSize="small"
-                                    className="rounded-full"
-                                  />
-                                </MessageAvatar>
-                              ) : null}
-
-                              <MessageContent>
-                                <BubbleGroup>
-                                  {item.messages.map((msg, msgIdx) => {
-                                    const isFirstInGroup = msgIdx === 0
-                                    const isLastInGroup =
-                                      msgIdx === item.messages.length - 1
-                                    const showInlineFailedFooter =
-                                      !isLastInGroup &&
-                                      msg.direction === "outbound" &&
-                                      msg.deliveryStatus === "failed"
-
-                                    return (
-                                      <React.Fragment key={msg.id}>
-                                        {renderSingleMessageWithMenu(msg, {
-                                          isFirst: isFirstInGroup,
-                                          isLast: isLastInGroup,
-                                          groupSize: item.messages.length,
-                                        })}
-                                        {showInlineFailedFooter ? (
-                                          <MessageFooter className="py-0.5">
-                                            {renderMessageDeliveryStatus(msg)}
-                                          </MessageFooter>
-                                        ) : null}
-                                      </React.Fragment>
-                                    )
-                                  })}
-                                </BubbleGroup>
-
-                                <MessageFooter>
-                                  <span>
-                                    {formatMessageTimestamp(lastMsg.createdAt)}
-                                  </span>
-                                  {renderMessageDeliveryStatus(lastMsg)}
-                                  {lastCopyText ? (
-                                    <button
-                                      type="button"
-                                      aria-label="Copy message"
-                                      onClick={() =>
-                                        copyTextToClipboard(
-                                          lastCopyText,
-                                          locale === "km"
-                                            ? "បានចម្លងអត្ថបទ"
-                                            : "Copied message text"
-                                        )
-                                      }
-                                      className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-text-tertiary opacity-0 transition-opacity duration-150 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:bg-control-hover hover:text-text-primary"
-                                    >
-                                      <CopyIcon
-                                        aria-hidden="true"
-                                        className="size-3"
-                                      />
-                                    </button>
-                                  ) : lastPayToken ? (
-                                    <button
-                                      type="button"
-                                      aria-label="Copy payment link"
-                                      onClick={() => copyPayLink(lastPayToken)}
-                                      className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-text-tertiary opacity-0 transition-opacity duration-150 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:bg-control-hover hover:text-text-primary"
-                                    >
-                                      <CopyIcon
-                                        aria-hidden="true"
-                                        className="size-3"
-                                      />
-                                    </button>
-                                  ) : null}
-                                </MessageFooter>
-                              </MessageContent>
-                            </Message>
-                          </MessageGroup>
+                          <Marker variant="default" className="my-1.5 justify-center">
+                            <MarkerContent
+                              className={cn(
+                                "rounded-full border border-border-gray bg-bg-primary px-3 py-0.5 text-body-micro-medium text-text-secondary",
+                                locale === "km" && "leading-relaxed"
+                              )}
+                            >
+                              {item.label}
+                            </MarkerContent>
+                          </Marker>
                         </MessageScrollerItem>
                       )
-                    })
-                  )}
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
+                    }
 
-              <MessageScrollerButton
-                direction="end"
-                className="gap-1.5 rounded-full px-3 text-body-mini-medium"
-              >
-                <ArrowDownIcon aria-hidden="true" className="size-3.5" />
-                <span>
-                  {locale === "km" ? "ទៅសារថ្មីបំផុត" : "Jump to latest"}
+                    if (item.kind === "unread_marker") {
+                      return (
+                        <MessageScrollerItem
+                          key={item.key}
+                          scrollAnchor={isLastItem}
+                        >
+                          <Marker
+                            variant="separator"
+                            className="my-1 text-blue-emphasis before:bg-blue-border after:bg-blue-border"
+                          >
+                            <MarkerContent
+                              className={cn(
+                                "rounded-full bg-blue-muted-fill px-2.5 py-0.5 text-body-micro-medium text-blue-emphasis",
+                                locale === "km" && "leading-relaxed"
+                              )}
+                            >
+                              {locale === "km" ? "សារថ្មី" : "New messages"}
+                            </MarkerContent>
+                          </Marker>
+                        </MessageScrollerItem>
+                      )
+                    }
+
+                    if (item.kind === "event_marker") {
+                      return (
+                        <MessageScrollerItem
+                          key={item.key}
+                          scrollAnchor={isLastItem}
+                        >
+                          <Marker
+                            variant="separator"
+                            className={cn(
+                              "my-1",
+                              item.tone === "amber" &&
+                                "text-amber-emphasis before:bg-amber-border after:bg-amber-border",
+                              item.tone === "green" &&
+                                "text-green-emphasis before:bg-green-border after:bg-green-border"
+                            )}
+                          >
+                            <MarkerContent
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-body-micro-medium",
+                                item.tone === "amber"
+                                  ? "bg-amber-muted-fill text-amber-emphasis"
+                                  : item.tone === "green"
+                                    ? "bg-green-muted-fill text-green-emphasis"
+                                    : "bg-bg-primary text-text-tertiary",
+                                containsKhmer(item.label) && "leading-relaxed"
+                              )}
+                            >
+                              {item.label}
+                            </MarkerContent>
+                          </Marker>
+                        </MessageScrollerItem>
+                      )
+                    }
+
+                    // item.kind === "message_group"
+                    const isOutbound = item.direction === "outbound"
+                    const isInbound = item.direction === "inbound"
+                    const lastMsg = item.messages[item.messages.length - 1]!
+
+                    return (
+                      <MessageScrollerItem
+                        key={item.key}
+                        messageId={lastMsg.id}
+                        scrollAnchor={isLastItem}
+                      >
+                        <MessageGroup>
+                          <Message align={isOutbound ? "end" : "start"}>
+                            {isInbound ? (
+                              <MessageAvatar>
+                                <Avatar
+                                  src={safeCustomerAvatar(
+                                    conversation.customer.avatarUrl
+                                  )}
+                                  fallbackText={customerName}
+                                  size={28}
+                                  textSize="small"
+                                  className="rounded-full"
+                                />
+                              </MessageAvatar>
+                            ) : null}
+
+                            <MessageContent>
+                              <BubbleGroup>
+                                {item.messages.map((msg, msgIdx) => (
+                                  <React.Fragment key={msg.id}>
+                                    {renderSingleMessageWithMenu(msg, {
+                                      index: msgIdx,
+                                      groupSize: item.messages.length,
+                                    })}
+                                    {renderFailedDeliveryFooter(msg)}
+                                  </React.Fragment>
+                                ))}
+                              </BubbleGroup>
+                            </MessageContent>
+                          </Message>
+                        </MessageGroup>
+                      </MessageScrollerItem>
+                    )
+                  })
+                )}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+
+            <MessageScrollerButton
+              direction="end"
+              position="end"
+              aria-label="Scroll to latest messages"
+              onClick={() => setSeenSeqAtBottom(latestMessageSeq)}
+              className="gap-1.5 px-2.5 text-body-mini-medium"
+            >
+              <ArrowDownIcon aria-hidden="true" className="size-4" />
+              {scrolledUnreadCount > 0 ? (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                  {scrolledUnreadCount > 99 ? "99+" : scrolledUnreadCount}
                 </span>
-              </MessageScrollerButton>
-            </MessageScroller>
-          </MessageScrollerProvider>
+              ) : null}
+            </MessageScrollerButton>
+          </MessageScroller>
+
+          {isDragOver && canReply ? (
+            <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-border bg-bg-primary/90 p-6 text-center">
+              <ImagePlusIcon
+                aria-hidden="true"
+                className="size-6 text-blue-emphasis"
+              />
+              <span className="text-body-small-medium text-text-primary">
+                {locale === "km"
+                  ? "ទម្លាក់រូបភាពដើម្បីផ្ញើ"
+                  : "Drop image to attach"}
+              </span>
+              <span className="text-body-mini-regular text-text-secondary">
+                PNG, JPG, or WebP up to 3.2 MB
+              </span>
+            </div>
+          ) : null}
         </div>
 
         {canReply ? (
           <div className="relative shrink-0 border-t border-border-gray bg-bg-primary p-3">
-            {showQuickReplyPicker ? (
-              <div
-                role="listbox"
-                aria-label="Quick replies"
-                className="absolute right-3 bottom-full left-3 z-20 mb-2 overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
-              >
-                <div className="flex items-center justify-between border-b border-border-gray px-3 py-2">
-                  <span className="text-body-mini-medium text-text-secondary">
-                    Quick replies
-                  </span>
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    size="micro"
-                    onClick={onOpenQuickRepliesDialog}
-                  >
-                    Manage
-                  </Button>
-                </div>
-                {filteredReplies.length === 0 ? (
-                  <div className="px-3 py-3 text-body-mini-regular text-text-tertiary">
-                    No matching quick replies.
-                  </div>
-                ) : (
-                  <div className="max-h-56 divide-y divide-border-gray overflow-y-auto">
-                    {filteredReplies.map((reply, idx) => {
-                      const isActive = idx === activeHighlightedIndex
-                      const preview = quickReplyBodyForLocale(reply, locale)
-                      return (
-                        <button
-                          key={reply.id}
-                          type="button"
-                          role="option"
-                          aria-selected={isActive}
-                          onMouseEnter={() => setHighlightedIndex(idx)}
-                          onClick={() => applyQuickReply(reply)}
-                          className={cn(
-                            "flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left transition-none",
-                            isActive
-                              ? "bg-control-selected"
-                              : "hover:bg-control-hover"
-                          )}
-                        >
-                          <div className="flex items-baseline gap-2">
-                            <span className="font-mono text-body-mini-medium text-blue-emphasis">
-                              /{reply.shortcut}
-                            </span>
-                            <span className="truncate text-body-mini-medium text-text-primary">
-                              {reply.title}
-                            </span>
-                          </div>
-                          <span
-                            className={cn(
-                              "truncate text-body-mini-regular text-text-secondary",
-                              containsKhmer(preview) && "leading-relaxed"
-                            )}
-                          >
-                            {preview}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : null}
-
-            {pendingAttachment ? (
-              <div className="mb-2 flex items-center">
-                <Attachment size="sm" state="done">
-                  <AttachmentMedia variant="image">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={pendingAttachment.previewUrl}
-                      alt="Pending upload"
-                    />
-                  </AttachmentMedia>
-                  <AttachmentContent>
-                    <AttachmentTitle className="text-body-mini-medium">
-                      {locale === "km"
-                        ? "រូបភាពត្រៀមផ្ញើ"
-                        : "Image ready to send"}
-                    </AttachmentTitle>
-                    <AttachmentDescription>
-                      {pendingAttachment.mimeType.replace("image/", "")}
-                    </AttachmentDescription>
-                  </AttachmentContent>
-                  <AttachmentActions>
-                    <AttachmentAction
-                      type="button"
-                      aria-label="Remove attachment"
-                      onClick={onClearPendingAttachment}
-                    >
-                      <XIcon aria-hidden="true" className="size-3.5" />
-                    </AttachmentAction>
-                  </AttachmentActions>
-                </Attachment>
-              </div>
-            ) : null}
-
             <input
               ref={fileInputRef}
               type="file"
@@ -1785,115 +2480,723 @@ export function MessageThread({
               onChange={(event) => void handleFileChange(event)}
             />
 
-            {onOpenProductPicker || onOpenOrderDraft || onOpenPaymentRequest ? (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                {onOpenProductPicker ? (
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="micro"
-                    iconStart={<PackageIcon aria-hidden="true" />}
-                    onClick={onOpenProductPicker}
-                  >
-                    {locale === "km" ? "កាតផលិតផល" : "Product card"}
-                  </Button>
-                ) : null}
-                {onOpenOrderDraft ? (
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="micro"
-                    iconStart={<ClipboardListIcon aria-hidden="true" />}
-                    onClick={onOpenOrderDraft}
-                  >
-                    {locale === "km" ? "ព្រាងការបញ្ជាទិញ" : "Order draft"}
-                  </Button>
-                ) : null}
-                {onOpenPaymentRequest ? (
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="micro"
-                    iconStart={<QrCodeIcon aria-hidden="true" />}
-                    onClick={onOpenPaymentRequest}
-                  >
-                    {locale === "km" ? "ស្នើ KHQR" : "Request KHQR"}
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
+            <Popover open={showCommandPalette}>
+              <PopoverAnchor asChild>
+                <div ref={composerAnchorRef} className="w-full">
+                  <InputGroup>
+                    {quotedMessage || uploadingAttachment || pendingAttachment ? (
+                      <InputGroupAddon
+                        align="block-start"
+                        className="flex-col items-stretch gap-2 border-b border-border-gray"
+                      >
+                        {quotedMessage ? (
+                          <div className="flex items-center justify-between gap-2 rounded-r-md border-l-2 border-blue-emphasis bg-bg-secondary px-2.5 py-1.5">
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span className="truncate text-body-micro-medium text-blue-emphasis">
+                                {quotedMessage.senderLabel}
+                              </span>
+                              <span
+                                className={cn(
+                                  "truncate text-body-mini-regular text-text-secondary",
+                                  containsKhmer(quotedMessage.snippet) &&
+                                    "leading-relaxed"
+                                )}
+                              >
+                                {quotedMessage.snippet}
+                              </span>
+                            </div>
+                            <Button
+                              type="button"
+                              mode="ghost"
+                              size="icon-xs"
+                              aria-label="Remove quoted reply"
+                              onClick={() => setQuotedMessage(null)}
+                            >
+                              <XIcon aria-hidden="true" />
+                            </Button>
+                          </div>
+                        ) : null}
 
-            <div className="flex items-end gap-2">
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  type="button"
-                  mode="ghost"
-                  size="icon-sm"
-                  aria-label="Attach image"
-                  disabled={uploadingAttachment || sending}
-                  loading={{ isLoading: uploadingAttachment }}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <ImagePlusIcon aria-hidden="true" className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  mode="ghost"
-                  size="icon-sm"
-                  aria-label="Insert quick reply"
-                  onClick={() => {
-                    if (draftText.startsWith("/")) {
-                      onOpenQuickRepliesDialog()
-                      return
-                    }
-                    setSlashDismissed(false)
-                    onDraftTextChange("/")
-                    window.requestAnimationFrame(() => {
-                      textareaRef.current?.focus()
-                    })
-                  }}
-                >
-                  <SlashIcon aria-hidden="true" className="size-4" />
-                </Button>
-              </div>
+                        {uploadingAttachment ? (
+                          <Attachment size="sm" state="uploading">
+                            <AttachmentMedia variant="icon">
+                              <ImagePlusIcon aria-hidden="true" />
+                            </AttachmentMedia>
+                            <AttachmentContent>
+                              <AttachmentTitle className="text-body-mini-medium">
+                                {locale === "km"
+                                  ? "កំពុងផ្ទុកឡើងរូបភាព..."
+                                  : "Uploading image..."}
+                              </AttachmentTitle>
+                              <AttachmentDescription>
+                                Telegram media
+                              </AttachmentDescription>
+                            </AttachmentContent>
+                          </Attachment>
+                        ) : pendingAttachment ? (
+                          <Attachment size="sm" state="done">
+                            <AttachmentMedia variant="image">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={pendingAttachment.previewUrl}
+                                alt="Pending upload"
+                              />
+                            </AttachmentMedia>
+                            <AttachmentContent>
+                              <AttachmentTitle className="text-body-mini-medium">
+                                {locale === "km"
+                                  ? "រូបភាពត្រៀមផ្ញើ"
+                                  : "Image ready to send"}
+                              </AttachmentTitle>
+                              <AttachmentDescription>
+                                {pendingAttachment.mimeType.replace(
+                                  "image/",
+                                  ""
+                                )}
+                              </AttachmentDescription>
+                            </AttachmentContent>
+                            <AttachmentActions>
+                              <AttachmentAction
+                                type="button"
+                                aria-label="Remove attachment"
+                                onClick={onClearPendingAttachment}
+                              >
+                                <XIcon aria-hidden="true" className="size-3.5" />
+                              </AttachmentAction>
+                            </AttachmentActions>
+                          </Attachment>
+                        ) : null}
+                      </InputGroupAddon>
+                    ) : null}
 
-              <div className="min-w-0 flex-1">
-                <Textarea
-                  ref={textareaRef}
-                  value={draftText}
-                  size="small"
-                  rows={1}
-                  placeholder={
-                    locale === "km"
-                      ? "សរសេរសារ ឬវាយ / សម្រាប់ចម្លើយរហ័ស..."
-                      : "Reply on Telegram or type / for quick replies..."
-                  }
-                  contentClassName={cn(
-                    "max-h-32 min-h-9",
-                    (locale === "km" || containsKhmer(draftText)) &&
-                      "leading-relaxed"
-                  )}
-                  onChange={(event) => {
-                    setSlashDismissed(false)
-                    setHighlightedIndex(0)
-                    onDraftTextChange(event.target.value)
-                  }}
-                  onKeyDown={handleTextareaKeyDown}
-                />
-              </div>
+                    <InputGroupTextarea
+                      ref={textareaRef}
+                      value={draftText}
+                      size="small"
+                      rows={1}
+                      placeholder={
+                        locale === "km"
+                          ? "សរសេរសារ ឬវាយ / សម្រាប់ពាក្យបញ្ជា..."
+                          : "Write a message or type / for commands..."
+                      }
+                      contentClassName={cn(
+                        "max-h-36 min-h-9",
+                        (locale === "km" || containsKhmer(draftText)) &&
+                          "leading-relaxed"
+                      )}
+                      onChange={(event) => {
+                        setSlashDismissed(false)
+                        setHighlightedIndex(0)
+                        onDraftTextChange(event.target.value)
+                      }}
+                      onKeyDown={handleTextareaKeyDown}
+                      onPaste={handleComposerPaste}
+                    />
 
-              <Button
-                type="button"
-                mode="primary"
-                size="small"
-                iconStart="arrow-up"
-                disabled={!canSubmit}
-                loading={{ isLoading: sending }}
-                onClick={onSend}
+                    <InputGroupAddon align="block-end">
+                      <div className="flex items-center gap-0.5">
+                        <Popover
+                          open={attachPopoverOpen}
+                          onOpenChange={setAttachPopoverOpen}
+                        >
+                          <Tooltip
+                            content={
+                              locale === "km"
+                                ? "ភ្ជាប់ និងពាណិជ្ជកម្ម"
+                                : "Attach & commerce"
+                            }
+                          >
+                            <PopoverTrigger asChild>
+                              <InputGroupButton
+                                size="icon-sm"
+                                aria-label="Attach or insert commerce action"
+                              >
+                                <PaperclipIcon aria-hidden="true" />
+                              </InputGroupButton>
+                            </PopoverTrigger>
+                          </Tooltip>
+                          <PopoverContent
+                            side="top"
+                            align="start"
+                            sideOffset={8}
+                            className="w-60 p-1.5"
+                          >
+                            <div className="flex flex-col gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAttachPopoverOpen(false)
+                                  fileInputRef.current?.click()
+                                }}
+                                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <ImagePlusIcon
+                                    aria-hidden="true"
+                                    className="size-4 text-text-secondary"
+                                  />
+                                  <span>
+                                    {locale === "km"
+                                      ? "ផ្ញើរូបភាព"
+                                      : "Upload photo"}
+                                  </span>
+                                </span>
+                              </button>
+
+                              {onOpenProductPicker ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAttachPopoverOpen(false)
+                                    onOpenProductPicker()
+                                  }}
+                                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <PackageIcon
+                                      aria-hidden="true"
+                                      className="size-4 text-text-secondary"
+                                    />
+                                    <span>
+                                      {locale === "km"
+                                        ? "កាតផលិតផល"
+                                        : "Product card"}
+                                    </span>
+                                  </span>
+                                  <Kbd>/item</Kbd>
+                                </button>
+                              ) : null}
+
+                              {onOpenOrderDraft ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAttachPopoverOpen(false)
+                                    onOpenOrderDraft()
+                                  }}
+                                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <ClipboardListIcon
+                                      aria-hidden="true"
+                                      className="size-4 text-text-secondary"
+                                    />
+                                    <span>
+                                      {locale === "km"
+                                        ? "ព្រាងការបញ្ជាទិញ"
+                                        : "Order draft"}
+                                    </span>
+                                  </span>
+                                </button>
+                              ) : null}
+
+                              {onOpenPaymentRequest ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAttachPopoverOpen(false)
+                                    onOpenPaymentRequest()
+                                  }}
+                                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <QrCodeIcon
+                                      aria-hidden="true"
+                                      className="size-4 text-text-secondary"
+                                    />
+                                    <span>
+                                      {locale === "km"
+                                        ? "ស្នើ KHQR"
+                                        : "Request KHQR"}
+                                    </span>
+                                  </span>
+                                  <Kbd>/khqr</Kbd>
+                                </button>
+                              ) : null}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+
+                        <Tooltip
+                          content={
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>
+                                {locale === "km"
+                                  ? "ពាក្យបញ្ជា និងចម្លើយរហ័ស"
+                                  : "Commands & quick replies"}
+                              </span>
+                              <Kbd>/</Kbd>
+                            </span>
+                          }
+                        >
+                          <InputGroupButton
+                            size="icon-sm"
+                            aria-label="Insert slash command or quick reply"
+                            onClick={() => {
+                              if (draftText.startsWith("/")) {
+                                onOpenQuickRepliesDialog()
+                                return
+                              }
+                              setSlashDismissed(false)
+                              onDraftTextChange("/")
+                              focusComposer()
+                            }}
+                          >
+                            <SlashIcon aria-hidden="true" />
+                          </InputGroupButton>
+                        </Tooltip>
+
+                        <Popover
+                          open={emojiPopoverOpen}
+                          onOpenChange={setEmojiPopoverOpen}
+                        >
+                          <Tooltip
+                            content={locale === "km" ? "បញ្ចូល Emoji" : "Emoji"}
+                          >
+                            <PopoverTrigger asChild>
+                              <InputGroupButton
+                                size="icon-sm"
+                                aria-label="Insert emoji"
+                              >
+                                <SmileIcon aria-hidden="true" />
+                              </InputGroupButton>
+                            </PopoverTrigger>
+                          </Tooltip>
+                          <PopoverContent
+                            side="top"
+                            align="start"
+                            sideOffset={8}
+                            className="w-fit overflow-hidden border border-border-gray bg-bg-primary p-0"
+                          >
+                            <EmojiPicker
+                              value={null}
+                              onValueChange={(emoji) => {
+                                if (!emoji) return
+                                const el = textareaRef.current
+                                const start =
+                                  el?.selectionStart ?? draftText.length
+                                const end =
+                                  el?.selectionEnd ?? draftText.length
+                                const next =
+                                  draftText.slice(0, start) +
+                                  emoji +
+                                  draftText.slice(end)
+                                onDraftTextChange(next)
+                                setEmojiPopoverOpen(false)
+                                window.requestAnimationFrame(() => {
+                                  const pos = start + emoji.length
+                                  textareaRef.current?.focus()
+                                  textareaRef.current?.setSelectionRange(
+                                    pos,
+                                    pos
+                                  )
+                                })
+                              }}
+                            >
+                              <EmojiPickerPanel />
+                            </EmojiPicker>
+                          </PopoverContent>
+                        </Popover>
+
+                        <div className="hidden items-center gap-0.5 sm:flex">
+                          <Tooltip
+                            content={
+                              locale === "km" ? "ផ្ញើរូបភាព" : "Upload photo"
+                            }
+                          >
+                            <InputGroupButton
+                              size="icon-sm"
+                              aria-label="Attach image"
+                              disabled={uploadingAttachment || sending}
+                              loading={{ isLoading: uploadingAttachment }}
+                              onClick={() => fileInputRef.current?.click()}
+                            >
+                              <ImagePlusIcon aria-hidden="true" />
+                            </InputGroupButton>
+                          </Tooltip>
+
+                          {onOpenProductPicker ? (
+                            <Tooltip
+                              content={
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span>
+                                    {locale === "km"
+                                      ? "កាតផលិតផល"
+                                      : "Product card"}
+                                  </span>
+                                  <Kbd>/item</Kbd>
+                                </span>
+                              }
+                            >
+                              <InputGroupButton
+                                size="icon-sm"
+                                aria-label="Send product card"
+                                onClick={() => onOpenProductPicker()}
+                              >
+                                <PackageIcon aria-hidden="true" />
+                              </InputGroupButton>
+                            </Tooltip>
+                          ) : null}
+
+                          {onOpenPaymentRequest ? (
+                            <Tooltip
+                              content={
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span>
+                                    {locale === "km"
+                                      ? "ស្នើ KHQR"
+                                      : "Request KHQR"}
+                                  </span>
+                                  <Kbd>/khqr</Kbd>
+                                </span>
+                              }
+                            >
+                              <InputGroupButton
+                                size="icon-sm"
+                                aria-label="Request KHQR payment"
+                                onClick={() => onOpenPaymentRequest()}
+                              >
+                                <QrCodeIcon aria-hidden="true" />
+                              </InputGroupButton>
+                            </Tooltip>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        mode="primary"
+                        size="icon-sm"
+                        aria-label={locale === "km" ? "ផ្ញើសារ" : "Send message"}
+                        disabled={!canSubmit}
+                        loading={{ isLoading: sending }}
+                        onClick={() => void triggerSend()}
+                      >
+                        <ArrowUpIcon aria-hidden="true" className="size-4" />
+                      </Button>
+                    </InputGroupAddon>
+                  </InputGroup>
+                </div>
+              </PopoverAnchor>
+
+              <PopoverContent
+                role="listbox"
+                aria-label="Inbox commands and quick replies"
+                side="top"
+                align="start"
+                sideOffset={8}
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                onCloseAutoFocus={(event) => event.preventDefault()}
+                onFocusOutside={(event) => event.preventDefault()}
+                className="w-(--radix-popover-anchor-width) gap-0 overflow-hidden p-0 transition-none duration-0 data-closed:animate-none data-open:animate-none"
               >
-                {locale === "km" ? "ផ្ញើ" : "Send"}
-              </Button>
-            </div>
+                <div className="flex items-center justify-between gap-2 border-b border-border-gray px-3 py-2">
+                  <span
+                    className={cn(
+                      "text-body-mini-medium text-text-secondary",
+                      locale === "km" && "leading-relaxed"
+                    )}
+                  >
+                    {parsedSlash.active && parsedSlash.mode === "khqr"
+                      ? locale === "km"
+                        ? "ស្នើ KHQR"
+                        : "Request KHQR"
+                      : parsedSlash.active && parsedSlash.mode === "item"
+                        ? locale === "km"
+                          ? "ស្វែងរកផលិតផល"
+                          : "Catalog search"
+                        : parsedSlash.active && parsedSlash.mode === "order"
+                          ? locale === "km"
+                            ? "ការបញ្ជាទិញរបស់អតិថិជន"
+                            : "Customer orders"
+                          : parsedSlash.active &&
+                              parsedSlash.mode === "lang_quick_reply"
+                            ? parsedSlash.lang === "km"
+                              ? "Quick replies · Khmer"
+                              : "Quick replies · English"
+                            : locale === "km"
+                              ? "ពាក្យបញ្ជា និងចម្លើយរហ័ស"
+                              : "Commands & quick replies"}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <KbdGroup className="hidden sm:inline-flex">
+                      <Kbd>↑↓</Kbd>
+                      <Kbd keys={["enter"]} />
+                      <Kbd>Esc</Kbd>
+                    </KbdGroup>
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="micro"
+                      onClick={onOpenQuickRepliesDialog}
+                    >
+                      {locale === "km" ? "គ្រប់គ្រង" : "Manage"}
+                    </Button>
+                  </div>
+                </div>
+
+                {paletteState.emptyMessage ? (
+                  <div
+                    className={cn(
+                      "px-3 py-3 text-body-mini-regular text-text-tertiary",
+                      locale === "km" && "leading-relaxed"
+                    )}
+                  >
+                    {paletteState.emptyMessage}
+                  </div>
+                ) : (
+                  <div className="max-h-64 divide-y divide-border-gray overflow-y-auto">
+                    {paletteState.actions.map((action, idx) => {
+                      const isActive = idx === activeHighlightedIndex
+                      const isFirstReplyAfterCommands =
+                        action.kind === "quick_reply" &&
+                        paletteState.builtinCommands.length > 0 &&
+                        idx === paletteState.builtinCommands.length
+                      const isFirstBuiltin =
+                        action.kind === "builtin" && idx === 0
+
+                      if (action.kind === "builtin") {
+                        const cmd = action.command
+                        const title = locale === "km" ? cmd.titleKm : cmd.titleEn
+                        const desc =
+                          locale === "km" ? cmd.descriptionKm : cmd.descriptionEn
+                        return (
+                          <React.Fragment key={action.id}>
+                            {isFirstBuiltin ? (
+                              <div className="bg-bg-secondary px-3 py-1 text-body-micro-medium text-text-tertiary">
+                                {locale === "km" ? "ពាក្យបញ្ជា" : "Commands"}
+                              </div>
+                            ) : null}
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              onMouseEnter={() => setHighlightedIndex(idx)}
+                              onClick={() =>
+                                executePaletteAction(action, "enter")
+                              }
+                              className={cn(
+                                "flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left transition-none",
+                                isActive
+                                  ? "bg-control-selected"
+                                  : "hover:bg-control-hover"
+                              )}
+                            >
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="font-mono text-body-mini-medium text-blue-emphasis">
+                                  {cmd.usage}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "truncate text-body-mini-medium text-text-primary",
+                                    locale === "km" && "leading-relaxed"
+                                  )}
+                                >
+                                  {title}
+                                </span>
+                              </div>
+                              <span
+                                className={cn(
+                                  "truncate text-body-mini-regular text-text-secondary",
+                                  locale === "km" && "leading-relaxed"
+                                )}
+                              >
+                                {desc}
+                              </span>
+                            </button>
+                          </React.Fragment>
+                        )
+                      }
+
+                      if (action.kind === "khqr_open") {
+                        return (
+                          <button
+                            key={action.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseEnter={() => setHighlightedIndex(idx)}
+                            onClick={() =>
+                              executePaletteAction(action, "enter")
+                            }
+                            className={cn(
+                              "flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2.5 text-left transition-none",
+                              isActive
+                                ? "bg-control-selected"
+                                : "hover:bg-control-hover"
+                            )}
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-mono text-body-mini-medium text-blue-emphasis">
+                                {action.amountInput
+                                  ? `/khqr ${action.amountInput}${action.currencyHint ? ` ${action.currencyHint}` : ""}`
+                                  : "/khqr"}
+                              </span>
+                              <span className="text-body-mini-medium text-text-primary tabular-nums">
+                                {action.amountInput
+                                  ? `Open dialog (${action.amountInput}${action.currencyHint ? ` ${action.currencyHint}` : ""})`
+                                  : "Open payment dialog"}
+                              </span>
+                            </div>
+                            <span className="truncate text-body-mini-regular text-text-secondary">
+                              {action.note
+                                ? `Note: ${action.note} · Review in dialog before sending`
+                                : "Review amount and title in payment dialog before sending"}
+                            </span>
+                          </button>
+                        )
+                      }
+
+                      if (action.kind === "item_open") {
+                        return (
+                          <button
+                            key={action.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseEnter={() => setHighlightedIndex(idx)}
+                            onClick={() =>
+                              executePaletteAction(action, "enter")
+                            }
+                            className={cn(
+                              "flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2.5 text-left transition-none",
+                              isActive
+                                ? "bg-control-selected"
+                                : "hover:bg-control-hover"
+                            )}
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-mono text-body-mini-medium text-blue-emphasis">
+                                {action.query
+                                  ? `/item ${action.query}`
+                                  : "/item"}
+                              </span>
+                              <span className="text-body-mini-medium text-text-primary">
+                                {action.query
+                                  ? `Search "${action.query}"`
+                                  : "Browse store catalog"}
+                              </span>
+                            </div>
+                            <span className="truncate text-body-mini-regular text-text-secondary">
+                              Open product picker with live store stock
+                            </span>
+                          </button>
+                        )
+                      }
+
+                      if (action.kind === "order_insert") {
+                        const orderCur: Currency =
+                          action.order.currency === "KHR" ? "KHR" : "USD"
+                        const cleanNum = action.order.orderNumber.replace(
+                          /^#+/,
+                          ""
+                        )
+                        return (
+                          <button
+                            key={action.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseEnter={() => setHighlightedIndex(idx)}
+                            onClick={() =>
+                              executePaletteAction(action, "enter")
+                            }
+                            className={cn(
+                              "flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left transition-none",
+                              isActive
+                                ? "bg-control-selected"
+                                : "hover:bg-control-hover"
+                            )}
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-mono text-body-mini-medium text-blue-emphasis tabular-nums">
+                                #{cleanNum}
+                              </span>
+                              <div className="flex items-baseline gap-2">
+                                <span className="text-body-mini-regular text-text-secondary">
+                                  {getOrderStatusLabel(
+                                    action.order.status,
+                                    locale
+                                  )}
+                                </span>
+                                <span className="text-body-mini-medium text-text-primary tabular-nums">
+                                  {formatMinor(
+                                    action.order.totalMinor,
+                                    orderCur
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                            <span
+                              className={cn(
+                                "truncate text-body-mini-regular text-text-secondary",
+                                containsKhmer(action.summary) &&
+                                  "leading-relaxed"
+                              )}
+                            >
+                              {action.summary}
+                            </span>
+                          </button>
+                        )
+                      }
+
+                      // action.kind === "quick_reply"
+                      const { reply, text, langTag } = action
+                      return (
+                        <React.Fragment key={action.id}>
+                          {isFirstReplyAfterCommands ? (
+                            <div className="bg-bg-secondary px-3 py-1 text-body-micro-medium text-text-tertiary">
+                              {locale === "km"
+                                ? "ចម្លើយរហ័ស"
+                                : "Quick replies"}
+                            </div>
+                          ) : null}
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseEnter={() => setHighlightedIndex(idx)}
+                            onClick={() =>
+                              executePaletteAction(action, "enter")
+                            }
+                            className={cn(
+                              "flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left transition-none",
+                              isActive
+                                ? "bg-control-selected"
+                                : "hover:bg-control-hover"
+                            )}
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div className="flex min-w-0 items-baseline gap-2">
+                                <span className="font-mono text-body-mini-medium text-blue-emphasis">
+                                  /{reply.shortcut}
+                                </span>
+                                <span className="truncate text-body-mini-medium text-text-primary">
+                                  {reply.title}
+                                </span>
+                              </div>
+                              {langTag ? (
+                                <span className="shrink-0 rounded bg-bg-secondary px-1.5 py-0.5 text-body-micro-medium text-text-secondary">
+                                  {langTag}
+                                </span>
+                              ) : null}
+                            </div>
+                            <span
+                              className={cn(
+                                "truncate text-body-mini-regular text-text-secondary",
+                                containsKhmer(text) && "leading-relaxed"
+                              )}
+                            >
+                              {text}
+                            </span>
+                          </button>
+                        </React.Fragment>
+                      )
+                    })}
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
           </div>
         ) : (
           <div className="shrink-0 border-t border-border-gray bg-bg-secondary px-4 py-2.5 text-body-mini-regular text-text-secondary">
@@ -1902,128 +3205,11 @@ export function MessageThread({
         )}
       </div>
 
-      {/* Responsive attachment zoom preview (Dialog on desktop, Drawer on mobile) */}
-      {isMobile ? (
-        <Drawer
-          open={Boolean(previewAttachment)}
-          onOpenChange={(open) => {
-            if (!open) setPreviewAttachment(null)
-          }}
-        >
-          <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle className="text-body-regular-medium">
-                {previewAttachment?.label ?? "Attachment"}
-              </DrawerTitle>
-              {previewAttachment?.subtitle ? (
-                <DrawerDescription>
-                  {previewAttachment.subtitle}
-                </DrawerDescription>
-              ) : null}
-            </DrawerHeader>
-            {previewAttachment ? (
-              <div className="flex max-h-[65dvh] items-center justify-center overflow-auto px-4 pb-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={previewAttachment.url}
-                  alt={previewAttachment.label}
-                  className="max-h-[60dvh] w-auto rounded-lg object-contain"
-                />
-              </div>
-            ) : null}
-            <DrawerFooter>
-              {previewAttachment ? (
-                <Button mode="secondary" size="small" asChild>
-                  <a
-                    href={previewAttachment.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <span>
-                      {locale === "km" ? "បើករូបភាពដើម" : "Open original"}
-                    </span>
-                    <ExternalLinkIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0"
-                    />
-                  </a>
-                </Button>
-              ) : null}
-              <DrawerClose asChild>
-                <Button type="button" mode="primary" size="small">
-                  {locale === "km" ? "បិទ" : "Close"}
-                </Button>
-              </DrawerClose>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      ) : (
-        <Dialog
-          open={Boolean(previewAttachment)}
-          onOpenChange={(open) => {
-            if (!open) setPreviewAttachment(null)
-          }}
-        >
-          <DialogContent variant="structured" size="lg">
-            <DialogHeader divider>
-              <div className="flex items-start justify-between gap-3">
-                <DialogTitle className="text-body-regular-medium">
-                  {previewAttachment?.label ?? "Attachment"}
-                </DialogTitle>
-                <DialogCloseButton />
-              </div>
-              {previewAttachment?.subtitle ? (
-                <DialogDescription>
-                  {previewAttachment.subtitle}
-                </DialogDescription>
-              ) : null}
-            </DialogHeader>
-            <DialogBody className="flex items-center justify-center bg-bg-secondary p-4">
-              {previewAttachment ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previewAttachment.url}
-                  alt={previewAttachment.label}
-                  className="max-h-[70dvh] w-auto rounded-lg object-contain"
-                />
-              ) : null}
-            </DialogBody>
-            <DialogFooter divider>
-              {previewAttachment ? (
-                <Button mode="secondary" size="small" asChild>
-                  <a
-                    href={previewAttachment.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <span>
-                      {locale === "km" ? "បើករូបភាពដើម" : "Open original"}
-                    </span>
-                    <ExternalLinkIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0"
-                    />
-                  </a>
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                mode="primary"
-                size="small"
-                onClick={() => setPreviewAttachment(null)}
-              >
-                {locale === "km" ? "បិទ" : "Close"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* Full KHQR QR modal */}
+      {/* Full KHQR QR modal (retains last non-null item during exit animation) */}
       <Dialog
-        open={Boolean(liveQrState)}
+        open={qrModalOpen && Boolean(liveQrState)}
         onOpenChange={(open) => {
-          if (!open) setActiveQrModal(null)
+          if (!open) setQrModalOpen(false)
         }}
       >
         <DialogContent variant="structured" size="md">
@@ -2181,7 +3367,7 @@ export function MessageThread({
                   type="button"
                   mode="primary"
                   size="small"
-                  onClick={() => setActiveQrModal(null)}
+                  onClick={() => setQrModalOpen(false)}
                 >
                   {locale === "km" ? "រួចរាល់" : "Done"}
                 </Button>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import cookie from "@fastify/cookie"
 import cors from "@fastify/cors"
 import rateLimit from "@fastify/rate-limit"
+import { fastifySSE } from "@fastify/sse"
 import websocket from "@fastify/websocket"
 import Fastify from "fastify"
 import {
@@ -22,20 +23,33 @@ import {
   readMedia,
 } from "./lib/media.js"
 import { redis } from "./lib/redis.js"
+import { isOperationalRequestAuthorized } from "./lib/realtime-pure.js"
+import {
+  SSE_HEARTBEAT_INTERVAL_MS,
+  evaluateSseHealthAlerts,
+  formatRealtimePrometheusMetrics,
+  realtimeHub,
+  type RealtimeHubStats,
+} from "./lib/realtime.js"
 import { wsHub } from "./lib/ws-hub.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
 import { registerAuthRoutes } from "./modules/auth/routes.js"
 import { registerCatalogRoutes } from "./modules/catalog/routes.js"
+import { registerFinanceRoutes } from "./modules/finance/routes.js"
 import {
   registerInboxRoutes,
   registerPublicPayRoutes,
 } from "./modules/inbox/routes.js"
 import { registerNotificationRoutes } from "./modules/notifications/routes.js"
 import { registerOrderRoutes } from "./modules/orders/routes.js"
+import { registerRealtimeRoutes } from "./modules/realtime/routes.js"
 import { registerStorefrontRoutes } from "./modules/storefront/routes.js"
 import { registerStoreRoutes } from "./modules/stores/routes.js"
+import { startStoreCacheSubscriber } from "./modules/stores/service.js"
+
+export { isOperationalRequestAuthorized }
 
 export async function buildApp(options?: {
   emailTransport?: EmailTransport
@@ -72,6 +86,17 @@ export async function buildApp(options?: {
   await app.register(cors, {
     origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
     credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Authorization",
+      "Content-Type",
+      "Idempotency-Key",
+      "Last-Event-ID",
+      "X-Impersonation-Session",
+      "X-Request-Id",
+      "X-Telegram-Bot-Api-Secret-Token",
+    ],
+    maxAge: 86_400,
   })
   await app.register(cookie)
   await app.register(rateLimit, {
@@ -79,11 +104,54 @@ export async function buildApp(options?: {
     timeWindow: "1 minute",
     redis,
   })
+  await app.register(fastifySSE, {
+    heartbeatInterval: SSE_HEARTBEAT_INTERVAL_MS,
+  })
   await app.register(websocket, {
     options: { maxPayload: 64 * 1024 },
   })
+  const storeCacheSubscriber = await startStoreCacheSubscriber()
+  let shuttingDown = false
+  let prevStats: RealtimeHubStats | null = null
+  const activeAlertSet = new Set<string>()
+  const monitorTimer = setInterval(() => {
+    const current = realtimeHub.getStats()
+    const alerts = evaluateSseHealthAlerts(current, {
+      previous: prevStats,
+      memoryWarnMb: env.SSE_MEMORY_WARN_MB,
+    })
+    prevStats = current
+    const firing = new Set<string>(alerts.map((a) => a.alert))
+    for (const item of alerts) {
+      if (!activeAlertSet.has(item.alert)) {
+        const logFn = item.severity === "critical" ? app.log.error.bind(app.log) : app.log.warn.bind(app.log)
+        logFn({ scope: "sse-monitor", ...item }, item.message)
+      }
+    }
+    for (const prevAlert of activeAlertSet) {
+      if (!firing.has(prevAlert)) {
+        app.log.info(
+          { scope: "sse-monitor", alert: prevAlert, event: "resolved" },
+          `SSE alert resolved: ${prevAlert}`
+        )
+      }
+    }
+    activeAlertSet.clear()
+    for (const name of firing) activeAlertSet.add(name)
+  }, 30_000)
+  monitorTimer.unref()
+
+  app.addHook("preClose", async () => {
+    shuttingDown = true
+    clearInterval(monitorTimer)
+    await storeCacheSubscriber.close()
+    await Promise.allSettled([realtimeHub.close(), wsHub.close()])
+  })
   app.addHook("onClose", async () => {
-    await wsHub.close()
+    shuttingDown = true
+    clearInterval(monitorTimer)
+    await storeCacheSubscriber.close()
+    await Promise.allSettled([realtimeHub.close(), wsHub.close()])
   })
   registerErrorHandler(app)
   registerIdempotencyPersistence(app)
@@ -100,11 +168,56 @@ export async function buildApp(options?: {
     )
   }
 
-  app.get("/health", async () => ({
+  app.get("/health", { config: { rateLimit: false } }, async () => ({
     data: { ok: true, service: "hangbong-api" },
   }))
 
-  app.get("/ready", async (_request, reply) => {
+  app.get("/metrics", { config: { rateLimit: false } }, async (request, reply) => {
+    if (
+      !isOperationalRequestAuthorized(request, env.METRICS_TOKEN, env.NODE_ENV)
+    ) {
+      return reply.code(403).send({
+        error: {
+          code: ERROR_CODES.FORBIDDEN,
+          message: "Operational metrics endpoint restricted",
+          details: null,
+          requestId: request.id,
+        },
+      })
+    }
+    return reply
+      .header("content-type", "text/plain; version=0.0.4; charset=utf-8")
+      .header("cache-control", "no-store")
+      .send(
+        formatRealtimePrometheusMetrics(realtimeHub.getStats(), {
+          memoryWarnMb: env.SSE_MEMORY_WARN_MB,
+        })
+      )
+  })
+
+  app.get("/ready", { config: { rateLimit: false } }, async (request, reply) => {
+    const realtime = realtimeHub.getStats()
+    const authorizedOps = isOperationalRequestAuthorized(
+      request,
+      env.METRICS_TOKEN,
+      env.NODE_ENV
+    )
+    if (shuttingDown) {
+      return reply.code(503).send({
+        data: {
+          ok: false,
+          service: "hangbong-api",
+          reason: "shutting_down",
+          checks: {
+            db: "skipped",
+            redis: "skipped",
+            realtimeSubscriber: realtime.subscriberStatus,
+          },
+          ...(authorizedOps ? { realtime } : {}),
+        },
+      })
+    }
+
     const withTimeout = async <T>(promise: Promise<T>, label: string): Promise<T> => {
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
@@ -129,25 +242,59 @@ export async function buildApp(options?: {
       ),
     ])
 
+    const subscriberHealthy =
+      realtime.subscriberStatus === "idle" ||
+      realtime.subscriberStatus === "ready" ||
+      realtime.subscriberStatus === "connecting"
+
     const checks = {
       db: dbCheck.status === "fulfilled" ? "ok" : "error",
       redis: redisCheck.status === "fulfilled" ? "ok" : "error",
+      realtimeSubscriber: subscriberHealthy ? "ok" : realtime.subscriberStatus,
     }
     const ok = checks.db === "ok" && checks.redis === "ok"
     return reply.code(ok ? 200 : 503).send({
-      data: { ok, service: "hangbong-api", checks },
+      data: {
+        ok,
+        service: "hangbong-api",
+        checks,
+        ...(authorizedOps
+          ? {
+              realtime,
+              process: {
+                uptimeSeconds: Math.floor(process.uptime()),
+                rssBytes: process.memoryUsage().rss,
+                heapUsedBytes: process.memoryUsage().heapUsed,
+              },
+            }
+          : {}),
+      },
     })
   })
 
-  // TEMP: proxy-chain diagnostic, remove after trustProxy is pinned
-  app.get("/health/proxy-chain", async (request) => ({
-    data: {
-      ip: request.ip,
-      ips: request.ips ?? [],
-      remote: request.socket.remoteAddress ?? null,
-      xff: request.headers["x-forwarded-for"] ?? null,
-    },
-  }))
+  // Diagnostic endpoint restricted alongside /metrics in production.
+  app.get("/health/proxy-chain", async (request, reply) => {
+    if (
+      !isOperationalRequestAuthorized(request, env.METRICS_TOKEN, env.NODE_ENV)
+    ) {
+      return reply.code(403).send({
+        error: {
+          code: ERROR_CODES.FORBIDDEN,
+          message: "Operational diagnostic endpoint restricted",
+          details: null,
+          requestId: request.id,
+        },
+      })
+    }
+    return {
+      data: {
+        ip: request.ip,
+        ips: request.ips ?? [],
+        remote: request.socket.remoteAddress ?? null,
+        xff: request.headers["x-forwarded-for"] ?? null,
+      },
+    }
+  })
 
   app.get("/media/*", async (request, reply) => {
     const key = (request.params as { "*": string })["*"]
@@ -171,6 +318,7 @@ export async function buildApp(options?: {
 
   await registerAuthRoutes(app, { emailTransport: options?.emailTransport })
   await registerStoreRoutes(app)
+  await registerFinanceRoutes(app)
   await registerCatalogRoutes(app)
   await registerOrderRoutes(app)
   await registerStorefrontRoutes(app)
@@ -178,6 +326,7 @@ export async function buildApp(options?: {
   await registerInboxRoutes(app)
   await registerPublicPayRoutes(app)
   await registerNotificationRoutes(app)
+  await registerRealtimeRoutes(app)
   await registerWebhookRoutes(app)
   return app
 }

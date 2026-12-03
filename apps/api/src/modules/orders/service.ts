@@ -1,8 +1,9 @@
-import { randomInt, randomUUID } from "node:crypto"
+import { randomBytes, randomInt, randomUUID } from "node:crypto"
 import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm"
 
 import {
   ERROR_CODES,
+  computeDeliveryZoneFee,
   formatMinor,
   type Currency,
   type OrderDraft as OrderDraftDto,
@@ -12,23 +13,28 @@ import {
   RESERVATION_TTL_MS,
   checkTransactionByMd5,
   commitOrderPayment,
-  markPaymentRaw,
-  paymentTransactions,
-  settleTier2Payment,
+  createPaywayTransaction,
   customers,
   debitWallet,
   decryptSecret,
+  deliveryZones,
   digitalStockItems,
   ensureWallet,
   getDb,
+  getStorePaywayCredentials,
   insertOrderItems,
   insertReservations,
+  markPaymentRaw,
   orderItems,
   orders,
+  paymentTransactions,
   releaseOrder,
   reserveLines,
+  resolvePaywayClient,
+  settleTier2Payment,
   stores,
   type Customer,
+  type DeliveryZone,
   type Order,
   type OrderItem,
   type Store,
@@ -107,7 +113,8 @@ type CheckoutInput = {
   entitlement: StoreEntitlement
   customer: Customer
   items: Array<{ variantId: string; qty: number }>
-  paymentMethod: "khqr_direct" | "wallet"
+  paymentMethod: "khqr_direct" | "aba_payway" | "cod" | "wallet"
+  deliveryZoneId?: string
   channel?: CheckoutChannel
   phone?: string
   address?: string
@@ -145,6 +152,45 @@ export async function createCheckout(input: CheckoutInput) {
       "Upload a static QR image or add a Bakong account before taking QR payments"
     )
   }
+
+  const [paywayCreds, deliveryZone] = await Promise.all([
+    getStorePaywayCredentials(input.store.id),
+    input.deliveryZoneId
+      ? db
+          .select()
+          .from(deliveryZones)
+          .where(
+            and(
+              eq(deliveryZones.id, input.deliveryZoneId),
+              eq(deliveryZones.storeId, input.store.id),
+              eq(deliveryZones.active, true)
+            )
+          )
+          .limit(1)
+          .then((rows): DeliveryZone | null => rows[0] ?? null)
+      : Promise.resolve(null),
+  ])
+
+  if (input.deliveryZoneId && !deliveryZone) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Selected delivery zone is invalid or inactive"
+    )
+  }
+
+  if (
+    input.paymentMethod === "aba_payway" &&
+    paywayCreds.environment === "production" &&
+    (!paywayCreds.merchantId || !paywayCreds.apiKey)
+  ) {
+    throw new AppError(
+      ERROR_CODES.PAYMENT_NOT_CONFIGURED,
+      409,
+      "Configure ABA PayWay credentials before accepting PayWay payments"
+    )
+  }
+
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const created = await db.transaction(async (tx) => {
@@ -177,7 +223,9 @@ export async function createCheckout(input: CheckoutInput) {
           (sum, line) => sum + line.unitPriceMinor * line.qty,
           0
         )
-        const deliveryFeeMinor = paymentConfig.deliveryFeeMinor
+        const deliveryFeeMinor = deliveryZone
+          ? computeDeliveryZoneFee(subtotalMinor, deliveryZone)
+          : paymentConfig.deliveryFeeMinor
         const totalMinor = subtotalMinor + deliveryFeeMinor
         const orderId = randomUUID()
         const orderNumber = newOrderNumber()
@@ -215,6 +263,9 @@ export async function createCheckout(input: CheckoutInput) {
             subtotalMinor,
             deliveryFeeMinor,
             totalMinor,
+            deliveryZoneId: deliveryZone?.id ?? null,
+            exchangeRateKhr: paywayCreds.usdToKhrRate,
+            codStatus: input.paymentMethod === "cod" ? "unpaid" : null,
             khqrString: khqr?.qr ?? null,
             khqrMd5: khqr?.md5 ?? null,
             khqrImageUrl:
@@ -233,23 +284,38 @@ export async function createCheckout(input: CheckoutInput) {
           expiresAt,
           lines,
         })
-        await tx.insert(paymentTransactions).values({
-          storeId: input.store.id,
-          orderId,
-          customerId: input.customer.id,
-          purpose: "order",
-          method: input.paymentMethod,
-          tier:
-            input.paymentMethod === "khqr_direct" ? paymentConfig.tier : null,
-          amountMinor: totalMinor,
-          currency: input.store.currency,
-          status: "pending",
-          khqrMd5: khqr?.md5 ?? null,
-          khqrString: khqr?.qr ?? null,
-          khqrImageUrl:
-            input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
-          expiresAt,
-        })
+        if (input.paymentMethod !== "aba_payway") {
+          await tx.insert(paymentTransactions).values({
+            storeId: input.store.id,
+            orderId,
+            customerId: input.customer.id,
+            purpose: "order",
+            method: input.paymentMethod,
+            provider:
+              input.paymentMethod === "cod"
+                ? "cod"
+                : input.paymentMethod === "wallet"
+                  ? "wallet"
+                  : "aba_payway",
+            paymentOption:
+              input.paymentMethod === "cod"
+                ? "cod"
+                : input.paymentMethod === "wallet"
+                  ? "wallet"
+                  : "abapay_khqr",
+            exchangeRateKhr: paywayCreds.usdToKhrRate,
+            tier:
+              input.paymentMethod === "khqr_direct" ? paymentConfig.tier : null,
+            amountMinor: totalMinor,
+            currency: input.store.currency,
+            status: "pending",
+            khqrMd5: khqr?.md5 ?? null,
+            khqrString: khqr?.qr ?? null,
+            khqrImageUrl:
+              input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
+            expiresAt,
+          })
+        }
         if (input.paymentMethod === "wallet") {
           await ensureWallet(tx, {
             storeId: input.store.id,
@@ -270,7 +336,78 @@ export async function createCheckout(input: CheckoutInput) {
         }
         return order
       })
-      const withImage = await finalizeCreatedOrder(input.store, created, input.customer)
+
+      let finalizedOrder = created
+      if (input.paymentMethod === "aba_payway") {
+        const tranId = `HB${Date.now().toString(36).toUpperCase()}${randomBytes(4).toString("hex").toUpperCase()}`
+        const client = resolvePaywayClient({
+          environment: paywayCreds.environment,
+          merchantId: paywayCreds.merchantId,
+          apiKey: paywayCreds.apiKey,
+          baseUrl: env.PAYWAY_API_BASE_URL,
+          mockMode: env.PAYWAY_MOCK_MODE,
+        })
+        const checkout = await client.createCheckout({
+          tranId,
+          amountMinor: created.totalMinor,
+          currency: created.currency as Currency,
+          paymentOption: "abapay_khqr",
+          customerFirstName: input.customer.firstName,
+          customerLastName: input.customer.lastName,
+          customerPhone: input.phone ?? input.customer.phone,
+          itemsSummary: created.orderNumber,
+        })
+        if (checkout.status === "error") {
+          await db
+            .transaction((tx) =>
+              releaseOrder(
+                tx,
+                created.id,
+                "rejected",
+                checkout.errorMessage ?? "PayWay checkout failed"
+              )
+            )
+            .catch(() => undefined)
+          throw new AppError(
+            ERROR_CODES.PAYMENT_QR_FAILED,
+            502,
+            checkout.errorMessage ?? "ABA PayWay checkout failed"
+          )
+        }
+        await createPaywayTransaction({
+          storeId: input.store.id,
+          orderId: created.id,
+          customerId: input.customer.id,
+          purpose: "order",
+          method: "aba_payway",
+          provider: "aba_payway",
+          tranId,
+          txType: "full",
+          paymentOption: "abapay_khqr",
+          amountMinor: created.totalMinor,
+          currency: created.currency as Currency,
+          exchangeRateKhr: paywayCreds.usdToKhrRate,
+          khqrString: checkout.khqrString,
+          abapayDeeplink: checkout.abapayDeeplink,
+          checkoutUrl: checkout.checkoutUrl,
+          expiresAt: created.expiresAt,
+          rawJson: checkout.raw,
+        })
+        if (checkout.khqrString) {
+          const [withQr] = await db
+            .update(orders)
+            .set({ khqrString: checkout.khqrString, updatedAt: new Date() })
+            .where(eq(orders.id, created.id))
+            .returning()
+          if (withQr) finalizedOrder = withQr
+        }
+      }
+
+      const withImage = await finalizeCreatedOrder(
+        input.store,
+        finalizedOrder,
+        input.customer
+      )
       const items = await itemsOf(withImage.id)
       return presentOrder(withImage, items, input.customer)
     } catch (error) {
@@ -336,7 +473,9 @@ export async function createOrderFromDraftInTx(
     store: Store
     entitlement: StoreEntitlement
     draft: OrderDraftDto
-    paymentMethod: "khqr_direct" | "wallet"
+    paymentMethod: "khqr_direct" | "aba_payway" | "cod" | "wallet"
+    deliveryZoneId?: string
+    exchangeRateKhr?: number
     phone?: string
     address?: string
     note?: string
@@ -477,6 +616,9 @@ export async function createOrderFromDraftInTx(
           subtotalMinor,
           deliveryFeeMinor,
           totalMinor,
+          deliveryZoneId: input.deliveryZoneId ?? null,
+          exchangeRateKhr: input.exchangeRateKhr ?? 4100,
+          codStatus: input.paymentMethod === "cod" ? "unpaid" : null,
           khqrString: khqr?.qr ?? null,
           khqrMd5: khqr?.md5 ?? null,
           khqrImageUrl:
@@ -536,27 +678,42 @@ export async function createOrderFromDraftInTx(
     )
   }
 
-  await tx.insert(paymentTransactions).values({
-    storeId: input.store.id,
-    orderId: order.id,
-    customerId: input.draft.customerId,
-    purpose: "order",
-    method: input.paymentMethod,
-    tier:
-      input.paymentMethod === "khqr_direct"
-        ? staticQrImageUrl
-          ? "tier1"
-          : paymentConfig.tier
-        : null,
-    amountMinor: totalMinor,
-    currency: input.draft.currency,
-    status: "pending",
-    khqrMd5: khqr?.md5 ?? null,
-    khqrString: khqr?.qr ?? null,
-    khqrImageUrl:
-      input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
-    expiresAt,
-  })
+  if (input.paymentMethod !== "aba_payway") {
+    await tx.insert(paymentTransactions).values({
+      storeId: input.store.id,
+      orderId: order.id,
+      customerId: input.draft.customerId,
+      purpose: "order",
+      method: input.paymentMethod,
+      provider:
+        input.paymentMethod === "cod"
+          ? "cod"
+          : input.paymentMethod === "wallet"
+            ? "wallet"
+            : "aba_payway",
+      paymentOption:
+        input.paymentMethod === "cod"
+          ? "cod"
+          : input.paymentMethod === "wallet"
+            ? "wallet"
+            : "abapay_khqr",
+      exchangeRateKhr: input.exchangeRateKhr ?? 4100,
+      tier:
+        input.paymentMethod === "khqr_direct"
+          ? staticQrImageUrl
+            ? "tier1"
+            : paymentConfig.tier
+          : null,
+      amountMinor: totalMinor,
+      currency: input.draft.currency,
+      status: "pending",
+      khqrMd5: khqr?.md5 ?? null,
+      khqrString: khqr?.qr ?? null,
+      khqrImageUrl:
+        input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
+      expiresAt,
+    })
+  }
 
   if (input.paymentMethod === "wallet") {
     await ensureWallet(tx, {
@@ -1062,6 +1219,44 @@ async function notifyNewOrder(order: Order, customer: Customer): Promise<void> {
   }
 }
 
+export async function notifyOrderPaidEffects(
+  order: Order,
+  options?: { actorUserId?: string; methodLabel?: string }
+): Promise<void> {
+  await notifyPaid(order)
+  await emitStoreNotifications({
+    storeId: order.storeId,
+    permission: "orders:view",
+    excludeUserId: options?.actorUserId,
+    type: "order.paid",
+    severity: "success",
+    title: `Payment received · ${order.orderNumber}`,
+    body: `${formatMinor(order.totalMinor, order.currency)} confirmed${options?.methodLabel ? ` via ${options.methodLabel}` : ""}.`,
+    href: "/dashboard/orders",
+    entityType: "order",
+    entityId: order.id,
+    metadata: {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      totalMinor: order.totalMinor,
+      currency: order.currency,
+    },
+    dedupeKey: `order:paid:${order.id}`,
+  }).catch(() => undefined)
+  publishStoreOrderEvent(order.storeId, {
+    type: "updated",
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    status: order.status,
+  })
+  await invalidatePublicCatalog(order.storeId)
+  await enqueueOrderChannelSync(order.storeId, order.id)
+}
+
+export async function presentOrderByRow(order: Order) {
+  return presentOrder(order, await itemsOf(order.id))
+}
+
 async function notifyPaid(order: Order): Promise<void> {
   const [[customer], items, staff] = await Promise.all([
     db
@@ -1257,6 +1452,12 @@ async function presentOrder(
     deliveryFeeMinor: order.deliveryFeeMinor,
     totalMinor: order.totalMinor,
     totalLabel: formatMinor(order.totalMinor, order.currency as Currency),
+    deliveryZoneId: order.deliveryZoneId ?? null,
+    exchangeRateKhr: order.exchangeRateKhr,
+    paidMinor: order.paidMinor,
+    refundedMinor: order.refundedMinor,
+    codStatus: order.codStatus ?? null,
+    codCollectedAt: order.codCollectedAt?.toISOString() ?? null,
     khqrString: order.khqrString,
     khqrImageUrl,
     slipImageUrl,
