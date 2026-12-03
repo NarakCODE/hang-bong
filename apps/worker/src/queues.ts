@@ -33,6 +33,14 @@ export const khqrQueue = new Queue(QUEUE_NAMES.khqrPoller, {
   },
 })
 
+export const paywayReconcileQueue = new Queue(QUEUE_NAMES.paywayReconcile, {
+  connection: queueConnection,
+  defaultJobOptions: {
+    removeOnComplete: { count: 20 },
+    removeOnFail: { count: 50 },
+  },
+})
+
 export const dailyOpsQueue = new Queue(QUEUE_NAMES.dailyOpsSummary, {
   connection: queueConnection,
   defaultJobOptions: {

@@ -21,6 +21,7 @@ import {
   listConversationMessages,
   listConversations,
 } from "@/lib/api/inbox"
+import { isOptimisticMessage } from "@/lib/inbox-state"
 
 export type UseInboxSocketOptions = {
   storeId: string
@@ -60,6 +61,8 @@ export function useInboxSocket({
   const { connectionState, subscribeInbox } = useNotifications()
 
   const lastSeenSeqByConvRef = React.useRef<Map<string, number>>(new Map())
+  const lastSeenStoreSeqRef = React.useRef(0)
+  const hasConnectedInboxRef = React.useRef(false)
   const prevConnectionRef =
     React.useRef<NotificationsConnectionState | null>(null)
   const activeConversationIdRef = React.useRef(activeConversationId)
@@ -84,6 +87,8 @@ export function useInboxSocket({
 
   React.useEffect(() => {
     lastSeenSeqByConvRef.current.clear()
+    lastSeenStoreSeqRef.current = 0
+    hasConnectedInboxRef.current = false
     prevConnectionRef.current = null
   }, [storeId])
 
@@ -91,7 +96,11 @@ export function useInboxSocket({
     if (!activeConversationId || activeMessages.length === 0) return
     let maxSeq = lastSeenSeqByConvRef.current.get(activeConversationId) ?? 0
     for (const msg of activeMessages) {
+      if (isOptimisticMessage(msg)) continue
       if (msg.seq > maxSeq) maxSeq = msg.seq
+      if (msg.seq > lastSeenStoreSeqRef.current) {
+        lastSeenStoreSeqRef.current = msg.seq
+      }
     }
     if (maxSeq > 0) {
       lastSeenSeqByConvRef.current.set(activeConversationId, maxSeq)
@@ -173,15 +182,37 @@ export function useInboxSocket({
 
     return subscribeInbox(storeId, impersonationSessionId, (frame) => {
       if (frame.type === "inbox.message.created") {
-        const currentMax =
-          lastSeenSeqByConvRef.current.get(frame.conversationId) ?? 0
-        if (frame.message.seq > currentMax) {
-          lastSeenSeqByConvRef.current.set(
-            frame.conversationId,
-            frame.message.seq
-          )
+        if (!isOptimisticMessage(frame.message)) {
+          const currentMax =
+            lastSeenSeqByConvRef.current.get(frame.conversationId) ?? 0
+          if (frame.message.seq > currentMax) {
+            lastSeenSeqByConvRef.current.set(
+              frame.conversationId,
+              frame.message.seq
+            )
+          }
+          if (frame.message.seq > lastSeenStoreSeqRef.current) {
+            lastSeenStoreSeqRef.current = frame.message.seq
+          }
         }
-      } else if (frame.type === "inbox.subscribed") {
+      } else if (frame.type === "inbox.connected") {
+        const wasConnectedBefore = hasConnectedInboxRef.current
+        hasConnectedInboxRef.current = true
+        if (
+          (wasConnectedBefore &&
+            prevConnectionRef.current !== "connected") ||
+          (lastSeenStoreSeqRef.current > 0 &&
+            frame.latestSeq > lastSeenStoreSeqRef.current)
+        ) {
+          void runReconnectBackfill()
+        }
+        if (frame.latestSeq > lastSeenStoreSeqRef.current) {
+          lastSeenStoreSeqRef.current = frame.latestSeq
+        }
+      } else if (
+        frame.type === "inbox.subscribed" ||
+        frame.type === "inbox.resync_required"
+      ) {
         void runReconnectBackfill()
       }
       onInboxFrameRef.current(frame)
@@ -195,14 +226,8 @@ export function useInboxSocket({
   ])
 
   React.useEffect(() => {
-    if (!enabled || !storeId) return
-    const prev = prevConnectionRef.current
     prevConnectionRef.current = connectionState
-
-    if (connectionState === "connected" && prev !== "connected") {
-      void runReconnectBackfill()
-    }
-  }, [connectionState, enabled, runReconnectBackfill, storeId])
+  }, [connectionState])
 
   return { connectionState }
 }

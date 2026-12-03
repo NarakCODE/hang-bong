@@ -167,7 +167,7 @@ function SheetContent({
               <Button
                 variant="ghost"
                 data-vaul-no-drag
-                className="absolute top-3.5 right-3 before:absolute before:-inset-2 before:content-[''] active:scale-[0.97]"
+                className="absolute top-3.5 right-3 before:absolute before:-inset-2 before:content-['']"
                 size="icon-sm"
               >
                 <XIcon />
@@ -197,7 +197,7 @@ function SheetContent({
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-3 right-3 before:absolute before:-inset-2 before:content-[''] active:scale-[0.97]"
+              className="absolute top-3 right-3 before:absolute before:-inset-2 before:content-['']"
               size="icon-sm"
             >
               <XIcon />

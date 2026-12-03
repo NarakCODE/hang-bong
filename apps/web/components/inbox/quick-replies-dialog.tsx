@@ -28,6 +28,10 @@ import {
   updateQuickReply,
 } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
+import {
+  isReservedSlashShortcut,
+  normalizeSlashShortcut,
+} from "@/lib/inbox-slash-commands"
 import { cn } from "@/lib/utils"
 
 interface QuickRepliesDialogProps {
@@ -104,7 +108,7 @@ export function QuickRepliesDialog({
     event.preventDefault()
     if (savingRef.current || !canManage) return
 
-    const cleanShortcut = shortcut.trim().toLowerCase().replace(/^\/+/, "")
+    const cleanShortcut = normalizeSlashShortcut(shortcut)
     const cleanTitle = title.trim()
     const cleanBodyEn = bodyEn.trim()
     const cleanBodyKm = bodyKm.trim()
@@ -112,6 +116,15 @@ export function QuickRepliesDialog({
     if (!cleanShortcut || !cleanTitle || (!cleanBodyEn && !cleanBodyKm)) {
       toast.warning({
         heading: "Shortcut, title, and at least one message body are required",
+      })
+      return
+    }
+
+    if (isReservedSlashShortcut(cleanShortcut)) {
+      toast.warning({
+        heading: `/${cleanShortcut} is reserved for a built-in inbox command`,
+        description:
+          "Choose a different shortcut (reserved: /khqr, /item, /order, /km, /en).",
       })
       return
     }
@@ -199,6 +212,11 @@ export function QuickRepliesDialog({
     }
   }
 
+  const normalizedShortcutInput = normalizeSlashShortcut(shortcut)
+  const isReservedShortcutInput = isReservedSlashShortcut(
+    normalizedShortcutInput
+  )
+
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -231,13 +249,19 @@ export function QuickRepliesDialog({
                 onSubmit={handleSave}
                 className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4"
               >
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid items-start gap-3 sm:grid-cols-2">
                   <Input
                     label="Shortcut"
                     placeholder="delivery"
                     value={shortcut}
                     onChange={(event) => setShortcut(event.target.value)}
-                    hint="Lowercase letters, numbers, - or _"
+                    error={isReservedShortcutInput}
+                    errorMessage={
+                      isReservedShortcutInput
+                        ? `/${normalizedShortcutInput} is reserved for a built-in command (/khqr, /item, /order, /km, /en).`
+                        : undefined
+                    }
+                    hint="Lowercase letters, numbers, - or _. Reserved: khqr, item, order, km, en"
                     reserveFeedbackSpace
                   />
                   <Input

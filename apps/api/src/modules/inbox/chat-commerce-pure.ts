@@ -150,8 +150,9 @@ export function resolveOrderDraftItems(input: {
 
 export function validateDraftCheckoutPolicy(input: {
   storeStatus: string
-  paymentMethod: "khqr_direct" | "wallet"
+  paymentMethod: "khqr_direct" | "aba_payway" | "cod" | "wallet"
   walletEnabled: boolean
+  paywayConfigured?: boolean
   paymentConfig: PaymentConfig
   fulfillmentTypes: ReadonlyArray<FulfillmentType>
   allowTelegramDigitalKhqr: boolean
@@ -168,6 +169,13 @@ export function validateDraftCheckoutPolicy(input: {
       ERROR_CODES.FORBIDDEN,
       403,
       "Wallet checkout is not enabled"
+    )
+  }
+  if (input.paymentMethod === "aba_payway" && input.paywayConfigured === false) {
+    throw new AppError(
+      ERROR_CODES.PAYMENT_NOT_CONFIGURED,
+      409,
+      "Configure ABA PayWay credentials before accepting PayWay payments"
     )
   }
 

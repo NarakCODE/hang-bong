@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 
+import { inboxMock, isInboxMockEnabled } from "@/lib/api/inbox-mock"
 import {
   apiBaseUrl,
   applyNgrokBypassHeader,
@@ -47,6 +48,32 @@ export async function GET(
       { error: "Invalid impersonation session" },
       { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     )
+  }
+
+  if (isInboxMockEnabled()) {
+    const file = inboxMock.readAttachment(storeId, attachmentId)
+    const contentType = file?.mimeType.toLowerCase() ?? ""
+    if (
+      !file ||
+      !contentType.startsWith("image/") ||
+      contentType.includes("svg")
+    ) {
+      return NextResponse.json(
+        { error: file ? "Unsupported attachment media type" : "Attachment not found" },
+        {
+          status: file ? 415 : 404,
+          headers: PRIVATE_NO_STORE_HEADERS,
+        }
+      )
+    }
+    return new NextResponse(Buffer.from(file.bytes), {
+      status: 200,
+      headers: {
+        "content-type": contentType,
+        "content-length": String(file.bytes.byteLength),
+        ...PRIVATE_NO_STORE_HEADERS,
+      },
+    })
   }
 
   const baseUrl = apiBaseUrl()

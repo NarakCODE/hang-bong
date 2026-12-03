@@ -15,6 +15,7 @@ import {
   quickReplyPatchSchema,
   sendInboxMessageBodySchema,
   sendProductCardBodySchema,
+  updateOrderDraftBodySchema,
 } from "@hangbong/contracts"
 
 import { requireUser } from "../../middleware/auth-merchant.js"
@@ -35,6 +36,7 @@ import {
   getInboxConversationDetail,
   getInboxEntryKit,
   getPublicPaymentRequest,
+  initiatePublicPaywayCheckout,
   listConversationOrderDraftsForInbox,
   listInboxConversations,
   listInboxMessages,
@@ -47,6 +49,7 @@ import {
   searchInboxProducts,
   sendInboxMessage,
   sendInboxProductCard,
+  updateInboxOrderDraft,
   updateInboxQuickReply,
   uploadInboxAttachment,
 } from "./service.js"
@@ -79,6 +82,11 @@ const paymentRequestParams = z.object({
 })
 const publicPayParams = z.object({
   token: z.string().trim().min(8).max(128),
+})
+const publicPaywayCheckoutBodySchema = z.object({
+  paymentOption: z
+    .enum(["abapay_khqr", "abapay_deeplink", "cards"])
+    .default("abapay_khqr"),
 })
 const uploadAttachmentBodySchema = z.object({
   imageBase64: z.string().min(16).max(8_000_000),
@@ -419,6 +427,24 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
     }
   )
 
+  app.patch(
+    "/api/v1/stores/:storeId/inbox/order-drafts/:draftId",
+    {
+      preHandler: replyAccess,
+      schema: {
+        params: draftParams,
+        body: updateOrderDraftBodySchema,
+      },
+    },
+    async (request) => ({
+      data: await updateInboxOrderDraft(
+        request.params.storeId,
+        request.params.draftId,
+        request.body
+      ),
+    })
+  )
+
   app.post(
     "/api/v1/stores/:storeId/inbox/order-drafts/:draftId/cancel",
     {
@@ -546,6 +572,26 @@ export async function registerPublicPayRoutes(app: ZodApp): Promise<void> {
       return {
         data: await checkPublicPaymentRequest(request.params.token),
       }
+    }
+  )
+
+  app.post(
+    "/api/v1/pay/:token/payway/checkout",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: {
+        params: publicPayParams,
+        body: publicPaywayCheckoutBodySchema,
+      },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return reply.code(201).send({
+        data: await initiatePublicPaywayCheckout(
+          request.params.token,
+          request.body.paymentOption
+        ),
+      })
     }
   )
 }

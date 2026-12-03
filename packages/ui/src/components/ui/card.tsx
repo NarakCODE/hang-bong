@@ -22,7 +22,7 @@ const cardVariants = cva(
       },
       interactive: {
         false: '',
-        true: 'cursor-pointer transition-[transform,background-color] duration-150 ease-out active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-base motion-reduce:transition-[background-color,opacity] motion-reduce:active:scale-100',
+        true: 'cursor-pointer transition-[background-color] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-base motion-reduce:transition-none',
       },
     },
     defaultVariants: {

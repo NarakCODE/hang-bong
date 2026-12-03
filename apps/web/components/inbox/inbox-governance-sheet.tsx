@@ -1,0 +1,295 @@
+"use client"
+
+import * as React from "react"
+import type { InboxConversationItem } from "@hangbong/contracts"
+import { LockIcon } from "lucide-react"
+
+import { Avatar } from "@workspace/ui/components/ui/avatar"
+import { Badge } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { Separator } from "@workspace/ui/components/ui/separator"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui/components/ui/sheet"
+import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { toast } from "@workspace/ui/components/ui/toast"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import {
+  formatCustomerName,
+  formatTelegramHandle,
+} from "@/components/inbox/inbox-utils"
+import { STORE_ROLE_META, type Locale } from "@/lib/hangbong-types"
+import { useStaticMvp } from "@/lib/static-mvp-store"
+import { cn } from "@/lib/utils"
+
+interface InboxGovernanceSheetProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  conversation: InboxConversationItem | null
+  locale: Locale
+}
+
+function formatNoteTimestamp(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ""
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+export function InboxGovernanceSheet({
+  open,
+  onOpenChange,
+  conversation,
+  locale,
+}: InboxGovernanceSheetProps) {
+  const { staff, ownerProfile } = useHangBong()
+  const { assignments, assignEntity, internalNotes, addInternalNote } =
+    useStaticMvp()
+
+  const [lastConversation, setLastConversation] =
+    React.useState<InboxConversationItem | null>(conversation)
+  const [noteDraft, setNoteDraft] = React.useState("")
+
+  if (conversation && conversation.id !== lastConversation?.id) {
+    setLastConversation(conversation)
+  }
+
+  const activeConv = conversation ?? lastConversation
+  const entityKey = activeConv ? `conv:${activeConv.id}` : ""
+  const currentAssignee = entityKey ? (assignments[entityKey] ?? "") : ""
+
+  const staffOptions = React.useMemo(() => {
+    const items: Array<{ id: string; name: string; roleLabel: string }> = []
+    const seen = new Set<string>()
+    for (const member of staff) {
+      const cleanName = member.name.trim()
+      if (!cleanName || seen.has(cleanName.toLowerCase())) continue
+      seen.add(cleanName.toLowerCase())
+      items.push({
+        id: member.id,
+        name: cleanName,
+        roleLabel: STORE_ROLE_META[member.role].label,
+      })
+    }
+    if (
+      ownerProfile.name.trim() &&
+      !seen.has(ownerProfile.name.trim().toLowerCase())
+    ) {
+      items.unshift({
+        id: "owner",
+        name: ownerProfile.name.trim(),
+        roleLabel: "Owner",
+      })
+    }
+    return items
+  }, [ownerProfile.name, staff])
+
+  const conversationNotes = React.useMemo(() => {
+    if (!activeConv) return []
+    return internalNotes.filter(
+      (note) =>
+        note.entityType === "conversation" && note.entityId === activeConv.id
+    )
+  }, [activeConv, internalNotes])
+
+  const handleAssignChange = (nextValue: string) => {
+    if (!activeConv) return
+    const nextAssignee = nextValue === "__unassigned__" ? "" : nextValue
+    assignEntity(`conv:${activeConv.id}`, nextAssignee)
+    toast.success({
+      heading: nextAssignee
+        ? `Assigned conversation to ${nextAssignee}`
+        : "Conversation unassigned",
+    })
+  }
+
+  const handleAddNote = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!activeConv) return
+    const clean = noteDraft.trim()
+    if (!clean) {
+      toast.warning({ heading: "Write an internal note before saving" })
+      return
+    }
+    addInternalNote("conversation", activeConv.id, clean)
+    setNoteDraft("")
+    toast.success({ heading: "Internal staff note saved" })
+  }
+
+  const customerName = activeConv
+    ? formatCustomerName(activeConv.customer)
+    : ""
+  const customerHandle = activeConv
+    ? formatTelegramHandle(activeConv.customer.telegramUsername)
+    : null
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-md"
+      >
+        <SheetHeader className="shrink-0 border-b border-border-gray px-5 py-4">
+          <SheetTitle
+            className={cn(
+              "text-title-mini-medium text-text-primary",
+              locale === "km" && "leading-relaxed"
+            )}
+          >
+            {locale === "km"
+              ? "ការចាត់តាំង និងកំណត់ចំណាំផ្ទៃក្នុង"
+              : "Assignment & internal notes"}
+          </SheetTitle>
+          <SheetDescription className="text-body-mini-regular text-text-secondary">
+            {activeConv
+              ? `${customerName}${customerHandle ? ` (${customerHandle})` : ""}`
+              : "Assign a teammate and leave private handover notes."}
+          </SheetDescription>
+        </SheetHeader>
+
+        {!activeConv ? (
+          <div className="flex flex-1 items-center justify-center p-6">
+            <EmptyState
+              size="inline"
+              icon="user-plus"
+              title="No conversation selected"
+              description="Select a Telegram conversation to assign staff or add internal notes."
+            />
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <div className="flex flex-col gap-5">
+              <section className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-body-small-medium text-text-primary">
+                    Assigned teammate
+                  </h2>
+                  {currentAssignee ? (
+                    <Badge title={currentAssignee} type="blue" size="micro" />
+                  ) : (
+                    <Badge title="Unassigned" type="gray" size="micro" />
+                  )}
+                </div>
+
+                <Dropdown>
+                  <Dropdown.Trigger
+                    fullSizeAndButtonWithChevronToTheRight
+                    size="regular"
+                    iconStart="user-plus"
+                  >
+                    {currentAssignee || "Unassigned"}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content fullWidth>
+                    <Dropdown.RadioGroup
+                      value={currentAssignee || "__unassigned__"}
+                      onValueChange={handleAssignChange}
+                    >
+                      <Dropdown.RadioItem value="__unassigned__">
+                        Unassigned
+                      </Dropdown.RadioItem>
+                      {staffOptions.map((member) => (
+                        <Dropdown.RadioItem
+                          key={member.id}
+                          value={member.name}
+                        >
+                          {member.name} ({member.roleLabel})
+                        </Dropdown.RadioItem>
+                      ))}
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Content>
+                </Dropdown>
+              </section>
+
+              <Separator />
+
+              <section className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-body-small-medium text-text-primary">
+                    Staff-only internal notes
+                  </h2>
+                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                    {conversationNotes.length}
+                  </span>
+                </div>
+
+                <div className="flex items-start gap-2 rounded-lg bg-amber-muted-fill px-3 py-2.5 text-amber-emphasis">
+                  <LockIcon
+                    aria-hidden="true"
+                    className="mt-0.5 size-3.5 shrink-0"
+                  />
+                  <p className="text-body-mini-regular">
+                    Private team notes only. Customers never see these messages
+                    on Telegram.
+                  </p>
+                </div>
+
+                <form onSubmit={handleAddNote} className="flex flex-col gap-2.5">
+                  <Textarea
+                    label="New internal note"
+                    placeholder="Record VIP preferences, refund context, or delivery follow-up for staff..."
+                    value={noteDraft}
+                    onChange={(event) => setNoteDraft(event.target.value)}
+                    rows={3}
+                  />
+                  <div className="flex justify-end">
+                    <Button type="submit" mode="primary" size="small">
+                      Add internal note
+                    </Button>
+                  </div>
+                </form>
+
+                {conversationNotes.length === 0 ? (
+                  <EmptyState
+                    size="inline"
+                    icon="file-text"
+                    title="No internal notes yet"
+                    description="Leave private team context for shift handovers."
+                  />
+                ) : (
+                  <div className="flex flex-col divide-y divide-border-gray">
+                    {conversationNotes.map((note) => (
+                      <div
+                        key={note.id}
+                        className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Avatar
+                              fallbackText={note.authorName}
+                              size={22}
+                              textSize="small"
+                              className="rounded-full"
+                            />
+                            <span className="truncate text-body-mini-medium text-text-primary">
+                              {note.authorName}
+                            </span>
+                          </div>
+                          <span className="shrink-0 text-body-micro-regular text-text-tertiary tabular-nums">
+                            {formatNoteTimestamp(note.createdAt)}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap break-words text-body-small-regular text-text-secondary">
+                          {note.body}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}

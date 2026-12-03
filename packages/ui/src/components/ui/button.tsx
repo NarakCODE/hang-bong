@@ -349,8 +349,6 @@ export interface ButtonProps extends ComponentProps<'button'> {
   loading?: ButtonLoading;
   /** Custom class name for the button content wrapper. */
   contentClassName?: string;
-  /** Shrinks the button while pressed; defaults to true except on `aria-haspopup` triggers. */
-  allowScaleOnClick?: boolean;
   /** Displays the button in an error state. */
   error?: boolean;
   /** Renders a Next.js Link instead of a `<button>`, or a non-interactive span when disabled. */
@@ -371,7 +369,6 @@ function Button({
   iconEnd,
   loading,
   contentClassName,
-  allowScaleOnClick,
   error = false,
   className,
   children,
@@ -431,23 +428,14 @@ function Button({
     }
   }
 
-  let scaleClasses = '';
-  if (!isDisabled) {
-    if (allowScaleOnClick === true) {
-      scaleClasses = 'active:scale-[0.97]';
-    } else if (allowScaleOnClick === undefined) {
-      scaleClasses = 'active:not-aria-[haspopup]:scale-[0.97]';
-    }
-  }
-
   const classes = cn(
     BASE_BUTTON_CLASSES,
     isIconOnly ? ICON_ONLY_SIZE_CLASSES[normalizedSize] : SIZE_CLASSES[normalizedSize],
     asChild && !isIconOnly && CONTENT_GAP_CLASSES[normalizedSize],
     modeClasses,
-    scaleClasses,
     error && 'ring-1 ring-red-base',
     className,
+    'active:scale-100',
   );
 
   const innerContent = (

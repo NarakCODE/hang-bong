@@ -218,11 +218,15 @@ jobs:
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
           API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
+          GH_NEXT_PUBLIC_SSE_ORIGIN: ${{ vars.NEXT_PUBLIC_SSE_ORIGIN }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: |
           VERCEL_ENV=$([[ "${{ inputs.vercel_prod }}" == "true" ]] && echo "production" || echo "preview")
           pnpm dlx vercel@latest pull --yes --environment="$VERCEL_ENV"
+          if [[ -n "${GH_NEXT_PUBLIC_SSE_ORIGIN:-}" ]]; then
+            export NEXT_PUBLIC_SSE_ORIGIN="$GH_NEXT_PUBLIC_SSE_ORIGIN"
+          fi
           if [[ "${{ inputs.vercel_prod }}" == "true" ]]; then
             pnpm dlx vercel@latest build --prod --yes
             DEPLOY_URL=$(pnpm dlx vercel@latest deploy --prebuilt --prod --yes)
@@ -241,6 +245,8 @@ jobs:
           web_public_url: ${{ vars.WEB_PUBLIC_URL || steps.vercel.outputs.url }}
           worker_health_url: ${{ vars.WORKER_HEALTH_URL }}
           storefront_slug: ${{ vars.SMOKE_STOREFRONT_SLUG }}
+          verify_sse: "true"
+          metrics_token: ${{ secrets.METRICS_TOKEN }}
 
       - name: Auto-rollback API & Worker on deploy/smoke failure
         if: failure() && steps.preflight.outputs.should_deploy == 'true' && (steps.deploy_api.outputs.previous_image != '' || steps.deploy_worker.outputs.previous_image != '')

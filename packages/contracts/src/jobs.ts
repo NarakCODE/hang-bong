@@ -4,6 +4,7 @@ export const QUEUE_NAMES = {
   telegramOutbound: "telegram-outbound",
   reservationExpiry: "reservation-expiry",
   khqrPoller: "khqr-poller",
+  paywayReconcile: "payway-reconcile",
   dailyOpsSummary: "daily-ops-summary",
 } as const
 
@@ -44,6 +45,11 @@ export const reservationSweepJobSchema = z.object({
 
 export const khqrPollJobSchema = z.object({
   limit: z.number().int().min(1).max(100).default(25),
+})
+
+export const paywayReconcileJobSchema = z.object({
+  limit: z.number().int().min(1).max(100).default(25),
+  olderThanMs: z.number().int().min(0).default(120_000),
 })
 
 export const dailyOpsSummaryJobSchema = z.object({

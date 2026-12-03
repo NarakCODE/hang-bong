@@ -43,12 +43,17 @@ export const STORE_ROLE_META: Record<
 export type OrderStatus =
   | "awaiting_verification"
   | "pending_qr"
+  | "partially_paid"
   | "paid"
   | "preparing"
   | "shipped"
   | "completed"
+  | "partially_refunded"
+  | "refunded"
   | "rejected"
   | "expired"
+
+export type CodStatus = "unpaid" | "collected" | "failed"
 
 interface OrderItem {
   id: string
@@ -88,7 +93,12 @@ export interface OrderRecord {
   subtotalMinor: number
   deliveryFeeMinor: number
   totalMinor: number
-  paymentMethod: "khqr_slip" | "khqr_dynamic" | "wallet"
+  paidMinor?: number
+  refundedMinor?: number
+  exchangeRateKhr?: number
+  codStatus?: CodStatus | null
+  deliveryZoneId?: string | null
+  paymentMethod: "khqr_slip" | "khqr_dynamic" | "aba_payway" | "cod" | "wallet"
   paidAt?: string
   slipImageUrl?: string | null
   slip?: OrderPaymentSlip
@@ -261,11 +271,19 @@ export const NAV_LABELS: Record<
   {
     inbox: string
     overview: string
+    pos: string
     orders: string
+    finance: string
+    analytics: string
     products: string
     categories: string
+    promotions: string
+    customers: string
+    broadcasts: string
     builder: string
+    stores: string
     team: string
+    billing: string
     settings: string
     more: string
   }
@@ -273,22 +291,38 @@ export const NAV_LABELS: Record<
   en: {
     inbox: "Inbox",
     overview: "Overview",
+    pos: "Counter POS",
     orders: "Orders",
+    finance: "Finance",
+    analytics: "Analytics",
     products: "Products",
     categories: "Categories",
+    promotions: "Promotions",
+    customers: "Customers",
+    broadcasts: "Broadcasts",
     builder: "Telegram chat shop",
+    stores: "Stores & branches",
     team: "Team",
+    billing: "Billing",
     settings: "Settings",
     more: "More",
   },
   km: {
     inbox: "ប្រអប់សារ",
     overview: "ទិដ្ឋភាពទូទៅ",
+    pos: "បញ្ជរលក់ POS",
     orders: "ការបញ្ជាទិញ",
+    finance: "ហិរញ្ញវត្ថុ",
+    analytics: "របាយការណ៍",
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
+    promotions: "ប្រូម៉ូសិន",
+    customers: "អតិថិជន",
+    broadcasts: "ផ្សព្វផ្សាយ",
     builder: "ហាងជជែក Telegram",
+    stores: "ហាង និងសាខា",
     team: "ក្រុមការងារ",
+    billing: "គម្រោងសេវា",
     settings: "ការកំណត់",
     more: "បន្ថែម",
   },

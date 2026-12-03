@@ -4,9 +4,9 @@ import * as React from "react"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { PlusIcon } from "lucide-react"
+import { PlusIcon, SlidersHorizontalIcon, UploadIcon } from "lucide-react"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
+import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
@@ -14,11 +14,16 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { Pagination } from "@workspace/ui/components/ui/pagination"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
+import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import {
   AdjustStockDialog,
   type StockAdjustTarget,
 } from "@/components/dashboard/adjust-stock-dialog"
+import {
+  BatchEditDialog,
+  BulkImportExportDialog,
+} from "@/components/dashboard/catalog-bulk-dialogs"
 import {
   DashboardInlineError,
   DashboardInlineListSkeleton,
@@ -41,6 +46,8 @@ import {
   type ProductVariant,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import type { StockMovementType } from "@/lib/static-mvp-helpers"
+import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 
 const STOCK_HISTORY_DRAWER_ID = "hangbong-stock-history"
@@ -73,11 +80,57 @@ function resolveTotalPages(meta: PageMeta | undefined, page: number): number {
   return meta.hasMore ? page + 1 : page
 }
 
+const MOVEMENT_TYPE_BADGE: Record<
+  StockMovementType,
+  { label: string; type: BadgeType }
+> = {
+  restock: { label: "Restock", type: "green" },
+  transfer_in: { label: "Transfer in", type: "green" },
+  refund_restock: { label: "Refund restock", type: "green" },
+  pos_sale: { label: "POS sale", type: "blue" },
+  sale: { label: "Order sale", type: "blue" },
+  transfer_out: { label: "Transfer out", type: "cyan" },
+  adjustment: { label: "Adjustment", type: "amber" },
+  edit_delta: { label: "Order edit", type: "amber" },
+}
+
+function formatMovementTime(iso: string): string {
+  const parsed = Date.parse(iso)
+  if (Number.isNaN(parsed)) return iso
+  return new Date(parsed).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
 function StockHistoryDrawerBody() {
-  const { catalogScope } = useHangBong()
+  const { catalogScope, currency, products } = useHangBong()
+  const {
+    stockMovements,
+    lowStockAutoAlertEnabled,
+    setLowStockAutoAlertEnabled,
+  } = useStaticMvp()
   const storeId = catalogScope.storeId
+  const [drawerTab, setDrawerTab] = React.useState<"movements" | "audit">(
+    "movements"
+  )
   const [pageState, setPageState] = React.useState({ storeId, page: 1 })
   const page = pageState.storeId === storeId ? pageState.page : 1
+
+  const stockAlertCounts = React.useMemo(() => {
+    let low = 0
+    let out = 0
+    for (const product of products) {
+      for (const variant of product.variants) {
+        const available = Math.max(0, variant.onHand - variant.reserved)
+        if (available === 0) out += 1
+        else if (available <= variant.lowStockThreshold) low += 1
+      }
+    }
+    return { low, out }
+  }, [products])
 
   const query = useStockHistory(
     storeId,
@@ -107,101 +160,205 @@ function StockHistoryDrawerBody() {
     setPageState({ storeId, page: Math.max(1, Math.min(totalPages, next)) })
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-body-mini-regular text-text-secondary">
-        Every manual adjustment and order reservation recorded for this store.
-      </p>
-      {query.error && result !== undefined ? (
-        <DashboardInlineError
-          message={query.error.message}
-          onRetry={() => void query.refresh()}
-          retrying={query.refreshing || query.loading}
-        />
-      ) : null}
-      {query.loading && result === undefined ? (
-        <DashboardInlineListSkeleton label="Loading stock history" rows={5} />
-      ) : query.error && result === undefined ? (
-        <DashboardQueryError
-          title="Could not load stock history"
-          message={query.error.message}
-          onRetry={() => void query.refresh()}
-          retrying={query.refreshing || query.loading}
-        />
-      ) : entries.length === 0 ? (
-        <p className="py-6 text-body-small-regular text-text-tertiary">
-          No stock adjustments recorded yet.
-        </p>
-      ) : (
-        <>
-          <div
-            aria-busy={switchingPage}
-            className={cn(
-              "flex flex-col divide-y divide-border-gray transition-opacity duration-150 ease-out motion-reduce:transition-none",
-              switchingPage && "opacity-60"
-            )}
-          >
-            {entries.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-start justify-between gap-3 py-3 first:pt-0"
-              >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate text-body-small-medium text-text-primary">
-                    {entry.productName} · {entry.variantTitle}
-                  </span>
-                  <span className="text-body-mini-regular text-text-secondary">
-                    {entry.reason}
-                    {entry.note ? ` — ${entry.note}` : ""}
-                  </span>
-                  <span className="text-body-mini-regular text-text-tertiary">
-                    {entry.actor} · {entry.createdAt}
-                  </span>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-0.5">
-                  <Badge
-                    title={
-                      entry.delta > 0 ? `+${entry.delta}` : `${entry.delta}`
-                    }
-                    type={entry.delta > 0 ? "green" : "amber"}
-                    size="small"
-                  />
-                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                    {entry.resultingAvailable} avail
-                  </span>
-                </div>
-              </div>
-            ))}
+    <div className="flex flex-col gap-4">
+      {/* Automated low-stock alerts */}
+      <div className="flex flex-col gap-2.5 rounded-xl bg-bg-secondary p-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-body-small-medium text-text-primary">
+              Automated low-stock alerts
+            </span>
+            <span className="text-body-micro-regular text-text-secondary">
+              Notify Telegram staff when available stock hits variant threshold.
+            </span>
           </div>
+          <Switch
+            size="sm"
+            checked={lowStockAutoAlertEnabled}
+            onCheckedChange={setLowStockAutoAlertEnabled}
+            aria-label="Automated low-stock alerts"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            title={`${stockAlertCounts.low} low stock`}
+            type={stockAlertCounts.low > 0 ? "amber" : "gray"}
+            size="micro"
+          />
+          <Badge
+            title={`${stockAlertCounts.out} out of stock`}
+            type={stockAlertCounts.out > 0 ? "red" : "gray"}
+            size="micro"
+          />
+        </div>
+      </div>
 
-          {totalPages > 1 ? (
-            result?.meta.total !== undefined ? (
-              <Pagination
-                page={page}
-                limit={result.meta.limit ?? STOCK_HISTORY_PAGE_SIZE}
-                offset={
-                  (page - 1) * (result.meta.limit ?? STOCK_HISTORY_PAGE_SIZE)
-                }
-                totalItems={result.meta.total}
-                onPageChange={goToPage}
-                isLoading={switchingPage}
-                showPageIndicatorBetweenArrows
-                aria-label="Stock history pagination"
-                className="flex-wrap pt-2"
-              />
-            ) : (
-              <Pagination
-                mode="cursor"
-                page={page}
-                hasNextPage={Boolean(result?.meta.hasMore)}
-                onPageChange={goToPage}
-                isLoading={switchingPage}
-                aria-label="Stock history pagination"
-                className="flex-wrap pt-2"
-              />
-            )
+      <Tabs.Root
+        value={drawerTab}
+        onValueChange={(next) => {
+          if (next === "movements" || next === "audit") setDrawerTab(next)
+        }}
+      >
+        <Tabs.List className="border-b border-fill-quaternary">
+          <Tabs.Trigger value="movements" className="h-9 tabular-nums">
+            Movements & COGS ({stockMovements.length})
+          </Tabs.Trigger>
+          <Tabs.Trigger value="audit" className="h-9">
+            Audit log
+          </Tabs.Trigger>
+        </Tabs.List>
+
+        <Tabs.Content value="movements" className="pt-3">
+          {stockMovements.length === 0 ? (
+            <p className="py-6 text-body-small-regular text-text-tertiary">
+              No stock movements recorded yet.
+            </p>
+          ) : (
+            <div className="flex flex-col divide-y divide-border-gray">
+              {stockMovements.map((mov) => {
+                const typeMeta = MOVEMENT_TYPE_BADGE[mov.movementType]
+                return (
+                  <div
+                    key={mov.id}
+                    className="flex items-start justify-between gap-3 py-3 first:pt-0"
+                  >
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="truncate text-body-small-medium text-text-primary">
+                        {mov.productName} · {mov.variantTitle}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          title={typeMeta.label}
+                          type={typeMeta.type}
+                          size="micro"
+                        />
+                        <span className="font-mono text-body-micro-regular text-text-secondary">
+                          {mov.sku} · {mov.refLabel}
+                        </span>
+                      </div>
+                      <span className="text-body-micro-regular text-text-tertiary">
+                        {mov.note ? `${mov.note} · ` : ""}
+                        {mov.actorName} · {formatMovementTime(mov.createdAt)}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge
+                        title={
+                          mov.qtyDelta > 0
+                            ? `+${mov.qtyDelta}`
+                            : `${mov.qtyDelta}`
+                        }
+                        type={mov.qtyDelta > 0 ? "green" : "amber"}
+                        size="small"
+                      />
+                      <span className="text-body-micro-regular text-text-secondary tabular-nums">
+                        COGS {formatMoney(mov.unitCostMinor, currency)}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </Tabs.Content>
+
+        <Tabs.Content value="audit" className="flex flex-col gap-3 pt-3">
+          <p className="text-body-mini-regular text-text-secondary">
+            Every manual adjustment and order reservation recorded for this store.
+          </p>
+          {query.error && result !== undefined ? (
+            <DashboardInlineError
+              message={query.error.message}
+              onRetry={() => void query.refresh()}
+              retrying={query.refreshing || query.loading}
+            />
           ) : null}
-        </>
-      )}
+          {query.loading && result === undefined ? (
+            <DashboardInlineListSkeleton label="Loading stock history" rows={5} />
+          ) : query.error && result === undefined ? (
+            <DashboardQueryError
+              title="Could not load stock history"
+              message={query.error.message}
+              onRetry={() => void query.refresh()}
+              retrying={query.refreshing || query.loading}
+            />
+          ) : entries.length === 0 ? (
+            <p className="py-6 text-body-small-regular text-text-tertiary">
+              No stock adjustments recorded yet.
+            </p>
+          ) : (
+            <>
+              <div
+                aria-busy={switchingPage}
+                className={cn(
+                  "flex flex-col divide-y divide-border-gray transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                  switchingPage && "opacity-60"
+                )}
+              >
+                {entries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-start justify-between gap-3 py-3 first:pt-0"
+                  >
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate text-body-small-medium text-text-primary">
+                        {entry.productName} · {entry.variantTitle}
+                      </span>
+                      <span className="text-body-mini-regular text-text-secondary">
+                        {entry.reason}
+                        {entry.note ? ` — ${entry.note}` : ""}
+                      </span>
+                      <span className="text-body-mini-regular text-text-tertiary">
+                        {entry.actor} · {entry.createdAt}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5">
+                      <Badge
+                        title={
+                          entry.delta > 0 ? `+${entry.delta}` : `${entry.delta}`
+                        }
+                        type={entry.delta > 0 ? "green" : "amber"}
+                        size="small"
+                      />
+                      <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                        {entry.resultingAvailable} avail
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {totalPages > 1 ? (
+                result?.meta.total !== undefined ? (
+                  <Pagination
+                    page={page}
+                    limit={result.meta.limit ?? STOCK_HISTORY_PAGE_SIZE}
+                    offset={
+                      (page - 1) * (result.meta.limit ?? STOCK_HISTORY_PAGE_SIZE)
+                    }
+                    totalItems={result.meta.total}
+                    onPageChange={goToPage}
+                    isLoading={switchingPage}
+                    showPageIndicatorBetweenArrows
+                    aria-label="Stock history pagination"
+                    className="flex-wrap pt-2"
+                  />
+                ) : (
+                  <Pagination
+                    mode="cursor"
+                    page={page}
+                    hasNextPage={Boolean(result?.meta.hasMore)}
+                    onPageChange={goToPage}
+                    isLoading={switchingPage}
+                    aria-label="Stock history pagination"
+                    className="flex-wrap pt-2"
+                  />
+                )
+              ) : null}
+            </>
+          )}
+        </Tabs.Content>
+      </Tabs.Root>
     </div>
   )
 }
@@ -213,12 +370,18 @@ export default function ProductsPage() {
     role,
     locale,
     currency,
+    products: storeProducts,
+    categories,
     catalogScope,
     adjustStock,
     updateProduct,
     postProductToChannel,
     isActionPending,
   } = useHangBong()
+  const { lowStockAutoAlertEnabled } = useStaticMvp()
+
+  const [bulkImportOpen, setBulkImportOpen] = React.useState(false)
+  const [batchEditOpen, setBatchEditOpen] = React.useState(false)
 
   const [search, setSearch] = React.useState("")
   const [q, setQ] = React.useState("")
@@ -301,6 +464,22 @@ export default function ProductsPage() {
       ),
     [products]
   )
+  const bulkCatalogProducts = React.useMemo(() => {
+    const byId = new Map<string, ProductRecord>()
+    for (const product of storeProducts) byId.set(product.id, product)
+    for (const product of products) byId.set(product.id, product)
+    return [...byId.values()]
+  }, [products, storeProducts])
+  const lowStockVariantCount = React.useMemo(() => {
+    let count = 0
+    for (const product of bulkCatalogProducts) {
+      for (const variant of product.variants) {
+        const available = Math.max(0, variant.onHand - variant.reserved)
+        if (available <= variant.lowStockThreshold) count += 1
+      }
+    }
+    return count
+  }, [bulkCatalogProducts])
   const displayPage = pageMeta?.page ?? currentPage
   const displayLimit = pageMeta?.limit ?? pageSize
 
@@ -395,7 +574,25 @@ export default function ProductsPage() {
               </p>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              mode="secondary"
+              size="small"
+              iconStart={<UploadIcon aria-hidden="true" />}
+              onClick={() => setBulkImportOpen(true)}
+            >
+              Import / export
+            </Button>
+            {canEditCatalog || canAdjustStock ? (
+              <Button
+                mode="secondary"
+                size="small"
+                iconStart={<SlidersHorizontalIcon aria-hidden="true" />}
+                onClick={() => setBatchEditOpen(true)}
+              >
+                Batch edit
+              </Button>
+            ) : null}
             <Button
               mode="secondary"
               size="small"
@@ -417,10 +614,19 @@ export default function ProductsPage() {
         </div>
 
         <div className="flex flex-col gap-1.5 rounded-xl border border-border-gray bg-bg-primary p-3.5">
-          <div className="flex items-center justify-between text-body-mini-medium">
-            <span className="text-text-secondary">
-              {activeStore.plan} plan catalog quota
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-body-mini-medium">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-text-secondary">
+                {activeStore.plan} plan catalog quota
+              </span>
+              {lowStockVariantCount > 0 ? (
+                <Badge
+                  title={`${lowStockVariantCount} low-stock ${lowStockAutoAlertEnabled ? "· alerts on" : "· alerts off"}`}
+                  type="amber"
+                  size="micro"
+                />
+              ) : null}
+            </div>
             <span className="text-text-primary tabular-nums">
               <span className="inline-block min-w-[2ch] text-right tabular-nums">
                 {storeProductCount ?? "–"}
@@ -848,6 +1054,26 @@ export default function ProductsPage() {
         target={adjustTarget}
         onClose={() => setAdjustTarget(null)}
         onConfirm={adjustStock}
+      />
+
+      <BulkImportExportDialog
+        open={bulkImportOpen}
+        onOpenChange={setBulkImportOpen}
+        products={bulkCatalogProducts}
+        categories={categories}
+        currency={activeStore.currency}
+        canEditCatalog={canEditCatalog}
+        onImportComplete={() => void productsQuery.refresh()}
+      />
+
+      <BatchEditDialog
+        open={batchEditOpen}
+        onOpenChange={setBatchEditOpen}
+        products={bulkCatalogProducts}
+        currency={activeStore.currency}
+        canEditCatalog={canEditCatalog}
+        canAdjustStock={canAdjustStock}
+        onBatchComplete={() => void productsQuery.refresh()}
       />
     </>
   )

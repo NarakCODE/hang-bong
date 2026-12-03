@@ -10,9 +10,14 @@ import {
   applyInboxConversationUpdated,
   applyInboxMessageCreated,
   applyInboxMessageStatusChanged,
+  applyInboxUnreadCount,
+  applyOptimisticMessageToConversation,
+  createOptimisticOutboundMessage,
   filterQuickReplies,
   mergeConversationMessages,
   privateAttachmentUrl,
+  removeOptimisticMessage,
+  resolveHandoverAutoReturnState,
   shouldRedirectDashboardToInbox,
 } from "@/lib/inbox-state"
 import {
@@ -381,4 +386,130 @@ test("buildThreadRenderItems groups consecutive sender messages and inserts date
       [1, 2]
     )
   }
+})
+
+test("resolveHandoverAutoReturnState handles paused countdown, missing expiry, and expired auto-return", () => {
+  const pausedAt = "2026-12-03T10:00:00.000Z"
+  const expiresAt = "2026-12-03T10:45:00.000Z"
+
+  assert.deepEqual(
+    resolveHandoverAutoReturnState({
+      automationPausedAt: null,
+      automationPauseExpiresAt: expiresAt,
+      nowMs: Date.parse("2026-12-03T10:07:00.000Z"),
+      locale: "en",
+    }),
+    { isPaused: false, resumeLabel: null }
+  )
+
+  assert.deepEqual(
+    resolveHandoverAutoReturnState({
+      automationPausedAt: pausedAt,
+      automationPauseExpiresAt: null,
+      nowMs: Date.parse("2026-12-03T10:07:00.000Z"),
+      locale: "en",
+    }),
+    { isPaused: true, resumeLabel: null }
+  )
+
+  assert.deepEqual(
+    resolveHandoverAutoReturnState({
+      automationPausedAt: pausedAt,
+      automationPauseExpiresAt: expiresAt,
+      nowMs: null,
+      locale: "en",
+    }),
+    { isPaused: true, resumeLabel: null }
+  )
+
+  assert.deepEqual(
+    resolveHandoverAutoReturnState({
+      automationPausedAt: pausedAt,
+      automationPauseExpiresAt: expiresAt,
+      nowMs: Date.parse("2026-12-03T10:07:00.000Z"),
+      locale: "en",
+    }),
+    { isPaused: true, resumeLabel: "Bot resumes in 38m" }
+  )
+
+  assert.deepEqual(
+    resolveHandoverAutoReturnState({
+      automationPausedAt: pausedAt,
+      automationPauseExpiresAt: expiresAt,
+      nowMs: Date.parse("2026-12-03T10:07:00.000Z"),
+      locale: "km",
+    }),
+    { isPaused: true, resumeLabel: "បូតនឹងបន្តក្នុង 38 នាទី" }
+  )
+
+  assert.deepEqual(
+    resolveHandoverAutoReturnState({
+      automationPausedAt: pausedAt,
+      automationPauseExpiresAt: expiresAt,
+      nowMs: Date.parse("2026-12-03T10:45:00.000Z"),
+      locale: "en",
+    }),
+    { isPaused: false, resumeLabel: null }
+  )
+})
+
+test("reconciles optimistic outbound messages with SSE/HTTP responses without duplication and supports rollback & unread sync", () => {
+  const clientMessageId = "11111111-1111-4111-8111-111111111111"
+  const existing = makeMessage(5)
+  const optimistic = createOptimisticOutboundMessage({
+    storeId: STORE_ID,
+    conversationId: CONV_A,
+    clientMessageId,
+    type: "text",
+    body: "On the way!",
+  })
+
+  const afterOptimistic = mergeConversationMessages([existing], [optimistic])
+  assert.equal(afterOptimistic.length, 2)
+  assert.equal(afterOptimistic[1]?.id, `optimistic:${clientMessageId}`)
+
+  const serverMessage = makeMessage(6, {
+    id: "22222222-2222-4222-8222-222222222222",
+    direction: "outbound",
+    body: "On the way!",
+    metadata: { clientMessageId },
+    deliveryStatus: "pending",
+  })
+
+  const afterSse = mergeConversationMessages(afterOptimistic, [serverMessage])
+  assert.equal(afterSse.length, 2)
+  assert.equal(afterSse[1]?.id, serverMessage.id)
+
+  // Subsequent HTTP response with same serverMessage dedupes cleanly
+  const afterHttp = mergeConversationMessages(afterSse, [serverMessage])
+  assert.equal(afterHttp.length, 2)
+
+  // Rollback removes only failed optimistic item
+  const rolledBack = removeOptimisticMessage(afterOptimistic, clientMessageId)
+  assert.deepEqual(rolledBack.map((m) => m.id), [existing.id])
+
+  // Optimistic preview & unread count sync
+  const convA = makeConversation(CONV_A, { unreadCount: 3 })
+  const convB = makeConversation(CONV_B, {
+    unreadCount: 1,
+    lastMessageAt: "2026-12-02T10:05:00.000Z",
+  })
+  const bubbled = applyOptimisticMessageToConversation(
+    [convB, convA],
+    CONV_A,
+    optimistic
+  )
+  assert.equal(bubbled[0]?.id, CONV_A)
+  assert.equal(bubbled[0]?.lastMessagePreview, "On the way!")
+
+  const cleared = applyInboxUnreadCount(bubbled, {
+    type: "inbox.unread_count",
+    storeId: STORE_ID,
+    unreadTotal: 1,
+    conversationId: CONV_A,
+    conversationUnreadCount: 0,
+    lastReadSeq: 6,
+  })
+  assert.equal(cleared.find((c) => c.id === CONV_A)?.unreadCount, 0)
+  assert.equal(cleared.find((c) => c.id === CONV_A)?.lastReadSeq, 6)
 })

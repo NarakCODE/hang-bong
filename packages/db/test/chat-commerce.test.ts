@@ -11,6 +11,7 @@ import {
   confirmOrderDraftBodySchema,
   confirmPaymentRequestStaffBodySchema,
   createOrderDraftBodySchema,
+  updateOrderDraftBodySchema,
   createPaymentRequestBodySchema,
   inboxProductItemSchema,
   inboxProductSearchQuerySchema,
@@ -110,6 +111,20 @@ describe("chat-commerce contracts", () => {
       address: "Phnom Penh",
     })
     assert.equal(confirmDraft.paymentMethod, "khqr_direct")
+
+    const codConfirm = confirmOrderDraftBodySchema.parse({
+      paymentMethod: "cod",
+      deliveryZoneId: TEST_UUID_4,
+      phone: "012345678",
+    })
+    assert.equal(codConfirm.paymentMethod, "cod")
+    assert.equal(codConfirm.deliveryZoneId, TEST_UUID_4)
+
+    const updatedDraft = updateOrderDraftBodySchema.parse({
+      items: [{ kind: "custom", title: "Coffee", qty: 2, unitPriceMinor: 300 }],
+      deliveryFeeMinor: 100,
+    })
+    assert.equal(updatedDraft.items.length, 1)
   })
 
   it("validates payment request, staff confirmation, product picker, and WS frames", () => {

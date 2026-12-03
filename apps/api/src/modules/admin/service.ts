@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { Api, GrammyError } from "grammy"
-import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm"
 
 import { ERROR_CODES, type PaymentConfig } from "@hangbong/contracts"
 import {
@@ -9,9 +9,11 @@ import {
   getDb,
   hashWebhookSecret,
   kycSubmissions,
+  listDeadLetterOutboxEvents,
   orders,
   platformAuditLogs,
   products,
+  requeueDeadLetterOutboxEvents,
   storeEntitlements,
   storeMembers,
   stores,
@@ -147,6 +149,7 @@ export async function listAdminStores(query: {
     .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
     .where(
       and(
+        isNull(stores.deletedAt),
         query.status ? eq(stores.status, query.status) : undefined,
         pattern
           ? or(ilike(stores.name, pattern), ilike(stores.slug, pattern))
@@ -777,6 +780,49 @@ export async function listAuditLogs(query: {
   }
 }
 
+export async function listAdminDeadLetterOutbox(query: {
+  storeId?: string
+  limit: number
+  minAttempts?: number
+}) {
+  return listDeadLetterOutboxEvents(query)
+}
+
+export async function requeueAdminDeadLetterOutbox(input: {
+  actorUserId: string
+  requestId: string
+  ids?: string[]
+  storeId?: string
+  limit: number
+}) {
+  const requeued = await requeueDeadLetterOutboxEvents({
+    ids: input.ids,
+    storeId: input.storeId,
+    limit: input.limit,
+  })
+  if (requeued.length > 0) {
+    const distinctStores = new Set(requeued.map((event) => event.storeId))
+    const storeId =
+      input.storeId ?? (distinctStores.size === 1 ? requeued[0]!.storeId : null)
+    await writeAudit({
+      actorUserId: input.actorUserId,
+      action: "outbox.dead_letter.requeue",
+      targetType: "outbox_event",
+      targetId:
+        requeued.length === 1 ? requeued[0]!.id : (input.storeId ?? "batch"),
+      storeId,
+      requestId: input.requestId,
+      metadata: {
+        count: requeued.length,
+        ids: requeued.map((event) => event.id),
+        requestedIds: input.ids ?? null,
+        requestedStoreId: input.storeId ?? null,
+      },
+    })
+  }
+  return { count: requeued.length, events: requeued }
+}
+
 function nextPaymentConfig(
   current: PaymentConfig,
   khqrTier: "tier1" | "tier2"
@@ -796,7 +842,7 @@ async function writeAudit(input: {
   action: string
   targetType: string
   targetId: string
-  storeId: string
+  storeId?: string | null
   requestId: string
   metadata: Record<string, unknown>
 }) {
@@ -805,7 +851,7 @@ async function writeAudit(input: {
     action: input.action,
     targetType: input.targetType,
     targetId: input.targetId,
-    storeId: input.storeId,
+    storeId: input.storeId ?? null,
     requestId: input.requestId,
     metadata: input.metadata,
   })

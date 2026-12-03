@@ -1,17 +1,25 @@
 import { createServer, type Server } from "node:http"
 import type { Worker } from "bullmq"
 
-import { closeDb, pingDb } from "@hangbong/db"
+import { closeDb, countStuckOutboxEvents, pingDb } from "@hangbong/db"
 
 import { env } from "./env.js"
 import {
   scheduleDailyOpsSummary,
   startDailyOpsWorker,
 } from "./daily-ops-summary.js"
-import { scheduleKhqrPoller, startKhqrWorker } from "./khqr-poller.js"
+import {
+  scheduleKhqrPoller,
+  startKhqrWorker,
+} from "./khqr-poller.js"
+import {
+  schedulePaywayReconcile,
+  startPaywayReconcileWorker,
+} from "./payway-reconcile.js"
 import {
   dailyOpsQueue,
   khqrQueue,
+  paywayReconcileQueue,
   reservationQueue,
   telegramOutboundQueue,
 } from "./queues.js"
@@ -41,25 +49,35 @@ function attachWorkerErrorLog(worker: Worker, scope: string): void {
 
 const telegramWorker = startTelegramOutboundWorker()
 const reservationWorker = startReservationWorker()
-const khqrWorker = env.BAKONG_API_TOKEN ? startKhqrWorker() : null
+const khqrWorker = startKhqrWorker()
+const paywayReconcileWorker = startPaywayReconcileWorker()
 const dailyOpsWorker = startDailyOpsWorker()
 
 attachWorkerErrorLog(telegramWorker, "telegram-outbound")
 attachWorkerErrorLog(reservationWorker, "reservation-expiry")
+attachWorkerErrorLog(khqrWorker, "khqr-poller")
+attachWorkerErrorLog(paywayReconcileWorker, "payway-reconcile")
 attachWorkerErrorLog(dailyOpsWorker, "daily-ops-summary")
-if (khqrWorker) {
-  attachWorkerErrorLog(khqrWorker, "khqr-poller")
-  khqrWorker.on("failed", (job, error) => {
-    console.error(
-      JSON.stringify({
-        scope: "khqr-poller",
-        jobId: job?.id ?? null,
-        name: error.name,
-        message: error.message,
-      })
-    )
-  })
-}
+khqrWorker.on("failed", (job, error) => {
+  console.error(
+    JSON.stringify({
+      scope: "khqr-poller",
+      jobId: job?.id ?? null,
+      name: error.name,
+      message: error.message,
+    })
+  )
+})
+paywayReconcileWorker.on("failed", (job, error) => {
+  console.error(
+    JSON.stringify({
+      scope: "payway-reconcile",
+      jobId: job?.id ?? null,
+      name: error.name,
+      message: error.message,
+    })
+  )
+})
 
 telegramWorker.on("failed", (job, error) => {
   logJobFailure(job, error)
@@ -88,7 +106,35 @@ dailyOpsWorker.on("failed", (job, error) => {
 await scheduleReservationSweep()
 await scheduleOperationalPrune()
 await scheduleKhqrPoller()
+await schedulePaywayReconcile()
 await scheduleDailyOpsSummary()
+
+const outboxMonitorTimer = setInterval(() => {
+  if (shuttingDown) return
+  void countStuckOutboxEvents(3, 2)
+    .then((count: number) => {
+      if (count > 0) {
+        console.warn(
+          JSON.stringify({
+            scope: "worker-monitor",
+            severity: "warning",
+            alert: "outbox_backlog",
+            count,
+          })
+        )
+      }
+    })
+    .catch((error: unknown) => {
+      console.error(
+        JSON.stringify({
+          scope: "worker-monitor",
+          event: "outbox_check_failed",
+          message: error instanceof Error ? error.message : "Unknown error",
+        })
+      )
+    })
+}, 60_000)
+outboxMonitorTimer.unref()
 
 let shuttingDown = false
 
@@ -144,6 +190,11 @@ const health: Server = createServer((request, response) => {
             ok,
             service: "hangbong-worker",
             checks: { db, redis: redisStatus },
+            process: {
+              uptimeSeconds: Math.floor(process.uptime()),
+              rssBytes: process.memoryUsage().rss,
+              heapUsedBytes: process.memoryUsage().heapUsed,
+            },
           },
         })
       )
@@ -163,7 +214,8 @@ console.log(
     scope: "worker",
     event: "listening",
     port: env.WORKER_HEALTH_PORT,
-    khqrPolling: Boolean(env.BAKONG_API_TOKEN),
+    paywayReconcile: true,
+    paywayMockMode: env.PAYWAY_MOCK_MODE,
     dailyOpsAlerts: Boolean(
       env.TELEGRAM_NOTIFY_BOT_TOKEN && env.TELEGRAM_NOTIFY_CHAT_ID
     ),
@@ -183,13 +235,16 @@ async function shutdown(signal: string): Promise<void> {
 
   try {
     console.log(JSON.stringify({ scope: "worker", event: "shutdown", signal }))
+    clearInterval(outboxMonitorTimer)
     await telegramWorker.close()
     await reservationWorker.close()
-    if (khqrWorker) await khqrWorker.close()
+    await khqrWorker.close()
+    await paywayReconcileWorker.close()
     await dailyOpsWorker.close()
     await telegramOutboundQueue.close()
     await reservationQueue.close()
     await khqrQueue.close()
+    await paywayReconcileQueue.close()
     await dailyOpsQueue.close()
     await new Promise<void>((resolve, reject) => {
       health.close((error) => (error ? reject(error) : resolve()))

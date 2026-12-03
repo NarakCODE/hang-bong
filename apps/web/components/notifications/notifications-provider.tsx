@@ -4,10 +4,9 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 
 import {
-  wsServerFrameSchema,
+  realtimeSseEventSchema,
   type NotificationItem,
-  type WsClientFrame,
-  type WsServerFrame,
+  type RealtimeSseEvent,
 } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { runServerAction } from "@/hooks"
@@ -36,21 +35,25 @@ export type NotificationsConnectionState =
   | "offline"
 
 export type OrderChangedEvent = Extract<
-  WsServerFrame,
+  RealtimeSseEvent,
   { type: "order.changed" }
 >["event"]
 
 export type InboxWsFrame = Extract<
-  WsServerFrame,
+  RealtimeSseEvent,
   {
     type:
+      | "inbox.connected"
       | "inbox.subscribed"
       | "inbox.unsubscribed"
       | "inbox.message.created"
       | "inbox.message.status_changed"
       | "inbox.conversation.updated"
+      | "inbox.unread_count"
       | "payment.verified"
       | "inbox.payment_request.updated"
+      | "inbox.resync_required"
+      | "inbox.access_revoked"
   }
 >
 
@@ -93,9 +96,29 @@ type NotificationsContextValue = {
   ) => () => void
 }
 
-const POLL_INTERVAL_MS = 30_000
-const POLL_WS_RETRY_MS = 120_000
-const MAX_WS_ATTEMPTS_BEFORE_POLLING = 3
+const SSE_STREAM_SYNC_DEBOUNCE_MS = 25
+const SSE_EVENT_NAMES = [
+  "auth.ok",
+  "notification.created",
+  "notification.read",
+  "notification.read_all",
+  "order.changed",
+  "store.subscribed",
+  "store.unsubscribed",
+  "inbox.connected",
+  "inbox.subscribed",
+  "inbox.unsubscribed",
+  "inbox.message.created",
+  "inbox.message.status_changed",
+  "inbox.conversation.updated",
+  "inbox.unread_count",
+  "payment.verified",
+  "inbox.payment_request.updated",
+  "inbox.resync_required",
+  "inbox.access_revoked",
+  "session.revoked",
+  "error",
+] as const
 
 const NotificationsContext =
   React.createContext<NotificationsContextValue | null>(null)
@@ -147,6 +170,23 @@ function maybeToastNotification(
   }
 }
 
+function pickFirstStoreSubscription<T extends { impersonationSessionId?: string }>(
+  map: Map<string, Set<T>>
+): { storeId: string; impersonationSessionId?: string } | null {
+  for (const [storeId, entries] of map.entries()) {
+    if (entries.size === 0) continue
+    let impersonationSessionId: string | undefined
+    for (const entry of entries) {
+      if (entry.impersonationSessionId) {
+        impersonationSessionId = entry.impersonationSessionId
+        break
+      }
+    }
+    return { storeId, impersonationSessionId }
+  }
+  return null
+}
+
 export function NotificationsProvider({
   children,
 }: {
@@ -163,17 +203,20 @@ export function NotificationsProvider({
 
   const stateRef = React.useRef<NotificationsState>(EMPTY_NOTIFICATIONS_STATE)
   const lastSeenSeqRef = React.useRef(0)
+  const lastInboxSeqRef = React.useRef(0)
+  const lastEventIdRef = React.useRef<string | null>(null)
   const loadingMoreRef = React.useRef(false)
-  const wsRef = React.useRef<WebSocket | null>(null)
-  const authOkRef = React.useRef(false)
+  const esRef = React.useRef<EventSource | null>(null)
+  const activeStreamKeyRef = React.useRef<string | null>(null)
+  const connectSeqRef = React.useRef(0)
+  const forceProxyFallbackRef = React.useRef(false)
   const attemptRef = React.useRef(0)
   const stoppedRef = React.useRef(false)
   const unmountedRef = React.useRef(false)
   const backfillingRef = React.useRef(false)
   const bufferedFramesRef = React.useRef<NotificationItem[]>([])
   const reconnectTimerRef = React.useRef<number | null>(null)
-  const pollTimerRef = React.useRef<number | null>(null)
-  const wsRetryTimerRef = React.useRef<number | null>(null)
+  const syncTimerRef = React.useRef<number | null>(null)
   const storeListenersRef = React.useRef<
     Map<string, Set<StoreSubscriptionEntry>>
   >(new Map())
@@ -198,24 +241,9 @@ export function NotificationsProvider({
       window.clearTimeout(reconnectTimerRef.current)
       reconnectTimerRef.current = null
     }
-    if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current)
-      pollTimerRef.current = null
-    }
-    if (wsRetryTimerRef.current !== null) {
-      window.clearTimeout(wsRetryTimerRef.current)
-      wsRetryTimerRef.current = null
-    }
-  }, [])
-
-  const sendFrame = React.useCallback((frame: WsClientFrame): boolean => {
-    const ws = wsRef.current
-    if (!ws || ws.readyState !== WebSocket.OPEN) return false
-    try {
-      ws.send(JSON.stringify(frame))
-      return true
-    } catch {
-      return false
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current)
+      syncTimerRef.current = null
     }
   }, [])
 
@@ -328,36 +356,30 @@ export function NotificationsProvider({
     [commitState]
   )
 
-  const connectWsRef = React.useRef<() => Promise<void>>(async () => {})
+  const computeSubscriptionDescriptor = React.useCallback(() => {
+    const storeSub = pickFirstStoreSubscription(storeListenersRef.current)
+    const inboxSub = pickFirstStoreSubscription(inboxListenersRef.current)
+    const impersonationSessionId =
+      inboxSub?.impersonationSessionId ?? storeSub?.impersonationSessionId
+    const key = `${storeSub?.storeId ?? ""}|${inboxSub?.storeId ?? ""}|${impersonationSessionId ?? ""}`
+    return {
+      key,
+      storeId: storeSub?.storeId,
+      inboxStoreId: inboxSub?.storeId,
+      impersonationSessionId,
+    }
+  }, [])
 
-  const handleDisconnect = React.useCallback(() => {
+  const connectSseRef = React.useRef<() => void>(() => {})
+
+  const scheduleReconnect = React.useCallback(() => {
     if (unmountedRef.current || stoppedRef.current) return
-
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       clearTimers()
       setConnectionState("offline")
       return
     }
-
     attemptRef.current += 1
-
-    if (attemptRef.current >= MAX_WS_ATTEMPTS_BEFORE_POLLING) {
-      setConnectionState("polling")
-      if (pollTimerRef.current === null) {
-        pollTimerRef.current = window.setInterval(() => {
-          void runBackfill(lastSeenSeqRef.current)
-        }, POLL_INTERVAL_MS)
-      }
-      if (wsRetryTimerRef.current !== null) {
-        window.clearTimeout(wsRetryTimerRef.current)
-      }
-      wsRetryTimerRef.current = window.setTimeout(() => {
-        wsRetryTimerRef.current = null
-        void connectWsRef.current()
-      }, POLL_WS_RETRY_MS)
-      return
-    }
-
     setConnectionState("reconnecting")
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current)
@@ -365,26 +387,30 @@ export function NotificationsProvider({
     const delayMs = computeBackoffMs(attemptRef.current - 1)
     reconnectTimerRef.current = window.setTimeout(() => {
       reconnectTimerRef.current = null
-      void connectWsRef.current()
+      connectSseRef.current()
     }, delayMs)
-  }, [clearTimers, runBackfill])
+  }, [clearTimers])
 
-  const connectWs = React.useCallback(async () => {
+  const connectSse = React.useCallback(() => {
     if (unmountedRef.current || stoppedRef.current) return
-
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       clearTimers()
       setConnectionState("offline")
       return
     }
 
-    const existing = wsRef.current
+    const desc = computeSubscriptionDescriptor()
     if (
-      existing &&
-      (existing.readyState === WebSocket.OPEN ||
-        existing.readyState === WebSocket.CONNECTING)
+      esRef.current &&
+      esRef.current.readyState !== EventSource.CLOSED &&
+      activeStreamKeyRef.current === desc.key
     ) {
       return
+    }
+
+    if (esRef.current) {
+      esRef.current.close()
+      esRef.current = null
     }
 
     if (reconnectTimerRef.current !== null) {
@@ -392,231 +418,298 @@ export function NotificationsProvider({
       reconnectTimerRef.current = null
     }
 
-    if (attemptRef.current < MAX_WS_ATTEMPTS_BEFORE_POLLING) {
-      setConnectionState(attemptRef.current > 0 ? "reconnecting" : "connecting")
+    const attemptToken = connectSeqRef.current + 1
+    connectSeqRef.current = attemptToken
+
+    activeStreamKeyRef.current = desc.key
+    setConnectionState(attemptRef.current > 0 ? "reconnecting" : "connecting")
+
+    const params = new URLSearchParams()
+    if (lastSeenSeqRef.current > 0) {
+      params.set("afterSeq", String(lastSeenSeqRef.current))
+    }
+    if (desc.storeId) {
+      params.set("storeId", desc.storeId)
+    }
+    if (desc.inboxStoreId) {
+      params.set("inboxStoreId", desc.inboxStoreId)
+      if (lastInboxSeqRef.current > 0) {
+        params.set("afterInboxSeq", String(lastInboxSeqRef.current))
+      }
+      if (lastEventIdRef.current) {
+        params.set("lastEventId", lastEventIdRef.current)
+      }
+    }
+    if (desc.impersonationSessionId) {
+      params.set("impersonationSessionId", desc.impersonationSessionId)
     }
 
-    let ticketRes: Response
-    try {
-      ticketRes = await fetch("/api/ws/ticket", {
-        method: "POST",
-        cache: "no-store",
-        credentials: "same-origin",
-      })
-    } catch {
-      handleDisconnect()
-      return
-    }
-
-    if (unmountedRef.current || stoppedRef.current) return
-
-    if (ticketRes.status === 401) {
-      stoppedRef.current = true
-      clearTimers()
-      router.replace("/session/end")
-      return
-    }
-
-    if (!ticketRes.ok) {
-      handleDisconnect()
-      return
-    }
-
-    let ticketPayload: unknown
-    try {
-      ticketPayload = await ticketRes.json()
-    } catch {
-      handleDisconnect()
-      return
-    }
-
-    if (
-      !ticketPayload ||
-      typeof ticketPayload !== "object" ||
-      !("ticket" in ticketPayload) ||
-      !("wsUrl" in ticketPayload) ||
-      typeof (ticketPayload as { ticket: unknown }).ticket !== "string" ||
-      typeof (ticketPayload as { wsUrl: unknown }).wsUrl !== "string"
-    ) {
-      handleDisconnect()
-      return
-    }
-
-    const { ticket, wsUrl } = ticketPayload as {
-      ticket: string
-      wsUrl: string
-    }
-
-    if (unmountedRef.current || stoppedRef.current) return
-
-    let ws: WebSocket
-    try {
-      ws = new WebSocket(wsUrl)
-    } catch {
-      handleDisconnect()
-      return
-    }
-
-    wsRef.current = ws
-    authOkRef.current = false
-
-    ws.addEventListener("open", () => {
-      if (unmountedRef.current || wsRef.current !== ws) {
-        ws.close(1000)
+    const openEventSource = (url: string, usingDirectTicket: boolean) => {
+      if (
+        unmountedRef.current ||
+        stoppedRef.current ||
+        connectSeqRef.current !== attemptToken
+      ) {
         return
       }
-      sendFrame({ type: "auth", ticket })
-    })
+      let opened = false
+      const es = new EventSource(url, { withCredentials: !usingDirectTicket })
+      esRef.current = es
 
-    ws.addEventListener("message", (event) => {
-      if (unmountedRef.current || wsRef.current !== ws) return
-      let raw: unknown
-      try {
-        raw = JSON.parse(String(event.data))
-      } catch {
-        return
-      }
-      const parsed = wsServerFrameSchema.safeParse(raw)
-      if (!parsed.success) return
-
-      const frame = parsed.data
-      switch (frame.type) {
-        case "auth.ok": {
-          authOkRef.current = true
-          attemptRef.current = 0
-          clearTimers()
-          setConnectionState("connected")
-
-          for (const [sid, entries] of storeListenersRef.current.entries()) {
-            let impersonationSessionId: string | undefined
-            for (const entry of entries) {
-              if (entry.impersonationSessionId) {
-                impersonationSessionId = entry.impersonationSessionId
-                break
-              }
-            }
-            sendFrame({
-              type: "subscribe_store",
-              storeId: sid,
-              ...(impersonationSessionId ? { impersonationSessionId } : {}),
-            })
-          }
-
-          for (const [sid, entries] of inboxListenersRef.current.entries()) {
-            let impersonationSessionId: string | undefined
-            for (const entry of entries) {
-              if (entry.impersonationSessionId) {
-                impersonationSessionId = entry.impersonationSessionId
-                break
-              }
-            }
-            sendFrame({
-              type: "subscribe_inbox",
-              storeId: sid,
-              ...(impersonationSessionId ? { impersonationSessionId } : {}),
-            })
-          }
-
-          if (frame.latestSeq > lastSeenSeqRef.current) {
-            void runBackfill(lastSeenSeqRef.current)
-          } else {
-            commitState((prev) =>
-              prev.unreadCount === frame.unreadCount
-                ? prev
-                : { ...prev, unreadCount: frame.unreadCount }
-            )
-          }
-          break
+      const handleFrameEvent = (event: MessageEvent<string>) => {
+        if (unmountedRef.current || esRef.current !== es) return
+        if (event.lastEventId) {
+          lastEventIdRef.current = event.lastEventId
         }
-        case "notification.created": {
-          if (backfillingRef.current) {
-            bufferedFramesRef.current.push(frame.notification)
+        let raw: unknown
+        try {
+          raw = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        const parsed = realtimeSseEventSchema.safeParse(raw)
+        if (!parsed.success) return
+
+        const frame = parsed.data
+        switch (frame.type) {
+          case "auth.ok": {
+            attemptRef.current = 0
+            setConnectionState("connected")
+            if (frame.latestSeq > lastSeenSeqRef.current) {
+              void runBackfill(lastSeenSeqRef.current)
+            } else {
+              commitState((prev) =>
+                prev.unreadCount === frame.unreadCount
+                  ? prev
+                  : { ...prev, unreadCount: frame.unreadCount }
+              )
+            }
             break
           }
-          commitState((prev) => applyLiveNotification(prev, frame.notification))
-          maybeToastNotification(frame.notification, (item, href) => {
-            if (item.readAt === null) {
-              void markRead(item.id)
+          case "notification.created": {
+            if (backfillingRef.current) {
+              bufferedFramesRef.current.push(frame.notification)
+              break
             }
-            router.push(href)
-          })
-          break
-        }
-        case "notification.read": {
-          commitState((prev) =>
-            applyReadEvent(prev, { id: frame.id, readAt: frame.readAt })
-          )
-          break
-        }
-        case "notification.read_all": {
-          commitState((prev) =>
-            applyReadAllEvent(prev, {
-              upToSeq: frame.upToSeq,
-              storeId: frame.storeId,
-              readAt: frame.readAt,
+            commitState((prev) => applyLiveNotification(prev, frame.notification))
+            maybeToastNotification(frame.notification, (item, href) => {
+              if (item.readAt === null) {
+                void markRead(item.id)
+              }
+              router.push(href)
             })
-          )
-          break
+            break
+          }
+          case "notification.read": {
+            commitState((prev) =>
+              applyReadEvent(prev, { id: frame.id, readAt: frame.readAt })
+            )
+            break
+          }
+          case "notification.read_all": {
+            commitState((prev) =>
+              applyReadAllEvent(prev, {
+                upToSeq: frame.upToSeq,
+                storeId: frame.storeId,
+                readAt: frame.readAt,
+              })
+            )
+            break
+          }
+          case "order.changed": {
+            notifyStoreListeners(frame.storeId, frame.event)
+            break
+          }
+          case "inbox.connected": {
+            attemptRef.current = 0
+            setConnectionState("connected")
+            if (frame.latestSeq > lastInboxSeqRef.current) {
+              lastInboxSeqRef.current = frame.latestSeq
+            }
+            notifyInboxListeners(frame)
+            break
+          }
+          case "inbox.message.created": {
+            if (frame.message.seq > lastInboxSeqRef.current) {
+              lastInboxSeqRef.current = frame.message.seq
+            }
+            notifyInboxListeners(frame)
+            break
+          }
+          case "inbox.subscribed":
+          case "inbox.unsubscribed":
+          case "inbox.message.status_changed":
+          case "inbox.conversation.updated":
+          case "inbox.unread_count":
+          case "payment.verified":
+          case "inbox.payment_request.updated":
+          case "inbox.resync_required": {
+            notifyInboxListeners(frame)
+            break
+          }
+          case "inbox.access_revoked": {
+            notifyInboxListeners(frame)
+            break
+          }
+          case "session.revoked": {
+            stoppedRef.current = true
+            clearTimers()
+            es.close()
+            if (esRef.current === es) esRef.current = null
+            router.replace("/session/end")
+            break
+          }
+          case "store.subscribed":
+          case "store.unsubscribed":
+          case "heartbeat":
+          case "error":
+            break
         }
-        case "order.changed": {
-          notifyStoreListeners(frame.storeId, frame.event)
-          break
+      }
+
+      for (const name of SSE_EVENT_NAMES) {
+        es.addEventListener(name, handleFrameEvent as EventListener)
+      }
+
+      es.addEventListener("open", () => {
+        if (unmountedRef.current || esRef.current !== es) return
+        opened = true
+        if (usingDirectTicket) {
+          forceProxyFallbackRef.current = false
         }
-        case "inbox.subscribed":
-        case "inbox.unsubscribed":
-        case "inbox.message.created":
-        case "inbox.message.status_changed":
-        case "inbox.conversation.updated":
-        case "payment.verified":
-        case "inbox.payment_request.updated": {
-          notifyInboxListeners(frame)
-          break
+        attemptRef.current = 0
+        setConnectionState("connected")
+      })
+
+      es.addEventListener("error", () => {
+        if (unmountedRef.current || stoppedRef.current || esRef.current !== es) {
+          return
         }
-        case "store.subscribed":
-        case "store.unsubscribed":
-        case "pong":
-        case "error":
-          break
-      }
-    })
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          es.close()
+          esRef.current = null
+          clearTimers()
+          setConnectionState("offline")
+          return
+        }
+        if (usingDirectTicket) {
+          es.close()
+          esRef.current = null
+          if (!opened) {
+            forceProxyFallbackRef.current = true
+            connectSseRef.current()
+            return
+          }
+          void runServerAction(() => listNotifications({ limit: 1 })).then((res) => {
+            if (unmountedRef.current || stoppedRef.current) return
+            if (!res.ok && res.code === "UNAUTHENTICATED") {
+              stoppedRef.current = true
+              clearTimers()
+              router.replace("/session/end")
+              return
+            }
+            scheduleReconnect()
+          })
+          return
+        }
+        if (es.readyState === EventSource.CONNECTING) {
+          // Browser EventSource is automatically reconnecting with Last-Event-ID.
+          setConnectionState("reconnecting")
+          return
+        }
+        es.close()
+        esRef.current = null
+        void runServerAction(() => listNotifications({ limit: 1 })).then((res) => {
+          if (unmountedRef.current || stoppedRef.current) return
+          if (!res.ok && res.code === "UNAUTHENTICATED") {
+            stoppedRef.current = true
+            clearTimers()
+            router.replace("/session/end")
+            return
+          }
+          scheduleReconnect()
+        })
+      })
+    }
 
-    ws.addEventListener("close", (event) => {
-      if (wsRef.current === ws) {
-        wsRef.current = null
-      }
-      authOkRef.current = false
-      if (unmountedRef.current || stoppedRef.current) return
+    const proxyQs = params.toString()
+    const proxyUrl = proxyQs
+      ? `/api/realtime/events?${proxyQs}`
+      : "/api/realtime/events"
 
-      if (event.code === 4001) {
-        stoppedRef.current = true
-        clearTimers()
-        router.replace("/session/end")
-        return
-      }
-      if (event.code === 4003) {
-        stoppedRef.current = true
-        clearTimers()
-        setConnectionState("offline")
-        return
-      }
+    if (forceProxyFallbackRef.current) {
+      openEventSource(proxyUrl, false)
+      return
+    }
 
-      handleDisconnect()
-    })
+    void (async () => {
+      try {
+        const res = await fetch("/api/realtime/ticket", {
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+        })
+        if (
+          unmountedRef.current ||
+          stoppedRef.current ||
+          connectSeqRef.current !== attemptToken
+        ) {
+          return
+        }
+        if (res.status === 401) {
+          stoppedRef.current = true
+          clearTimers()
+          router.replace("/session/end")
+          return
+        }
+        if (res.ok) {
+          const payload = (await res.json().catch(() => null)) as {
+            ticket?: string | null
+            streamOrigin?: string | null
+          } | null
+          if (payload?.ticket && payload?.streamOrigin) {
+            const directParams = new URLSearchParams(params)
+            directParams.set("ticket", payload.ticket)
+            openEventSource(
+              `${payload.streamOrigin}/api/v1/realtime/events?${directParams.toString()}`,
+              true
+            )
+            return
+          }
+        }
+      } catch {
+        // Fall back to same-origin Next.js SSE proxy cleanly.
+      }
+      openEventSource(proxyUrl, false)
+    })()
   }, [
     clearTimers,
     commitState,
-    handleDisconnect,
+    computeSubscriptionDescriptor,
     markRead,
     notifyInboxListeners,
     notifyStoreListeners,
     router,
     runBackfill,
-    sendFrame,
+    scheduleReconnect,
   ])
 
   React.useEffect(() => {
-    connectWsRef.current = connectWs
-  }, [connectWs])
+    connectSseRef.current = connectSse
+  }, [connectSse])
+
+  const scheduleStreamSync = React.useCallback(() => {
+    if (unmountedRef.current || stoppedRef.current) return
+    const desc = computeSubscriptionDescriptor()
+    if (desc.key === activeStreamKeyRef.current && esRef.current) return
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current)
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null
+      connectSseRef.current()
+    }, SSE_STREAM_SYNC_DEBOUNCE_MS)
+  }, [computeSubscriptionDescriptor])
 
   const refresh = React.useCallback(async () => {
     const res = await runServerAction(() => listNotifications({ limit: 20 }))
@@ -643,7 +736,7 @@ export function NotificationsProvider({
       } finally {
         if (active && !unmountedRef.current) {
           setLoading(false)
-          void connectWsRef.current()
+          connectSseRef.current()
         }
       }
     })()
@@ -652,18 +745,19 @@ export function NotificationsProvider({
       if (unmountedRef.current || stoppedRef.current) return
       attemptRef.current = 0
       clearTimers()
-      const ws = wsRef.current
-      if (!ws || ws.readyState === WebSocket.CLOSED) {
-        void connectWsRef.current()
+      const es = esRef.current
+      if (!es || es.readyState === EventSource.CLOSED) {
+        connectSseRef.current()
       }
     }
 
     const onOffline = () => {
       clearTimers()
       setConnectionState("offline")
-      const ws = wsRef.current
-      if (ws && ws.readyState !== WebSocket.CLOSED) {
-        ws.close(1000)
+      const es = esRef.current
+      esRef.current = null
+      if (es && es.readyState !== EventSource.CLOSED) {
+        es.close()
       }
     }
 
@@ -676,11 +770,11 @@ export function NotificationsProvider({
         return
       }
       if (typeof navigator !== "undefined" && !navigator.onLine) return
-      const ws = wsRef.current
-      if (!ws || ws.readyState === WebSocket.CLOSED) {
+      const es = esRef.current
+      if (!es || es.readyState === EventSource.CLOSED) {
         clearTimers()
         attemptRef.current = 0
-        void connectWsRef.current()
+        connectSseRef.current()
       }
     }
 
@@ -695,10 +789,10 @@ export function NotificationsProvider({
       window.removeEventListener("online", onOnline)
       window.removeEventListener("offline", onOffline)
       document.removeEventListener("visibilitychange", onVisibilityChange)
-      const ws = wsRef.current
-      wsRef.current = null
-      if (ws && ws.readyState !== WebSocket.CLOSED) {
-        ws.close(1000)
+      const es = esRef.current
+      esRef.current = null
+      if (es && es.readyState !== EventSource.CLOSED) {
+        es.close()
       }
     }
   }, [clearTimers, commitState])
@@ -770,13 +864,8 @@ export function NotificationsProvider({
         storeListenersRef.current.set(storeId, set)
       }
       set.add(entry)
-
-      if (isFirstForStore && authOkRef.current) {
-        sendFrame({
-          type: "subscribe_store",
-          storeId,
-          ...(impersonationSessionId ? { impersonationSessionId } : {}),
-        })
+      if (isFirstForStore) {
+        scheduleStreamSync()
       }
 
       return () => {
@@ -785,13 +874,11 @@ export function NotificationsProvider({
         currentSet.delete(entry)
         if (currentSet.size === 0) {
           storeListenersRef.current.delete(storeId)
-          if (authOkRef.current) {
-            sendFrame({ type: "unsubscribe_store", storeId })
-          }
+          scheduleStreamSync()
         }
       }
     },
-    [sendFrame]
+    [scheduleStreamSync]
   )
 
   const subscribeInbox = React.useCallback(
@@ -812,13 +899,10 @@ export function NotificationsProvider({
         inboxListenersRef.current.set(storeId, set)
       }
       set.add(entry)
-
-      if (isFirstForStore && authOkRef.current) {
-        sendFrame({
-          type: "subscribe_inbox",
-          storeId,
-          ...(impersonationSessionId ? { impersonationSessionId } : {}),
-        })
+      if (isFirstForStore) {
+        lastInboxSeqRef.current = 0
+        lastEventIdRef.current = null
+        scheduleStreamSync()
       }
 
       return () => {
@@ -827,13 +911,11 @@ export function NotificationsProvider({
         currentSet.delete(entry)
         if (currentSet.size === 0) {
           inboxListenersRef.current.delete(storeId)
-          if (authOkRef.current) {
-            sendFrame({ type: "unsubscribe_inbox", storeId })
-          }
+          scheduleStreamSync()
         }
       }
     },
-    [sendFrame]
+    [scheduleStreamSync]
   )
 
   const value = React.useMemo<NotificationsContextValue>(

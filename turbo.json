@@ -55,7 +55,8 @@
     "EMAIL_FROM",
     "EMAIL_REPLY_TO",
     "ALLOW_TEST_WALLET_TOPUP",
-    "ALLOW_TELEGRAM_DIGITAL_KHQR"
+    "ALLOW_TELEGRAM_DIGITAL_KHQR",
+    "INBOX_MOCK"
   ],
   "tasks": {
     "build": {

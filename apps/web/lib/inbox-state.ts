@@ -1,8 +1,10 @@
 import type {
+  InboxAttachment,
   InboxConversation,
   InboxConversationItem,
   InboxMessage,
   InboxQuickReply,
+  InboxSseEvent,
   WsServerFrame,
 } from "@hangbong/contracts"
 
@@ -20,6 +22,62 @@ export type InboxConversationUpdatedFrame = Extract<
   WsServerFrame,
   { type: "inbox.conversation.updated" }
 >
+
+export type InboxUnreadCountFrame = Extract<
+  InboxSseEvent,
+  { type: "inbox.unread_count" }
+>
+
+export const OPTIMISTIC_MESSAGE_PREFIX = "optimistic:"
+
+export function isOptimisticMessage(message: Pick<InboxMessage, "id">): boolean {
+  return message.id.startsWith(OPTIMISTIC_MESSAGE_PREFIX)
+}
+
+export function getClientMessageId(
+  message: Pick<InboxMessage, "metadata">
+): string | null {
+  const raw = message.metadata?.clientMessageId
+  return typeof raw === "string" && raw.length > 0 ? raw : null
+}
+
+export function createOptimisticOutboundMessage(input: {
+  storeId: string
+  conversationId: string
+  clientMessageId: string
+  type: "text" | "image"
+  body: string | null
+  attachments?: InboxAttachment[]
+  createdAt?: string
+}): InboxMessage {
+  return {
+    id: `${OPTIMISTIC_MESSAGE_PREFIX}${input.clientMessageId}`,
+    seq: 0,
+    storeId: input.storeId,
+    conversationId: input.conversationId,
+    direction: "outbound",
+    type: input.type,
+    body: input.body,
+    metadata: {
+      clientMessageId: input.clientMessageId,
+      optimistic: true,
+    },
+    senderUserId: null,
+    providerMessageId: null,
+    deliveryStatus: "pending",
+    deliveryError: null,
+    attachments: input.attachments ?? [],
+    createdAt: input.createdAt ?? new Date().toISOString(),
+  }
+}
+
+export function removeOptimisticMessage(
+  messages: readonly InboxMessage[],
+  clientMessageId: string
+): InboxMessage[] {
+  const targetId = `${OPTIMISTIC_MESSAGE_PREFIX}${clientMessageId}`
+  return messages.filter((msg) => msg.id !== targetId)
+}
 
 export function privateAttachmentUrl(
   storeId: string,
@@ -67,10 +125,29 @@ export function mergeConversationMessages(
   incoming: readonly InboxMessage[]
 ): InboxMessage[] {
   const byId = new Map<string, InboxMessage>()
+  const optimisticIdByClientMsgId = new Map<string, string>()
+
   for (const item of existing) {
     byId.set(item.id, item)
+    if (isOptimisticMessage(item)) {
+      const clientId = getClientMessageId(item)
+      if (clientId) {
+        optimisticIdByClientMsgId.set(clientId, item.id)
+      }
+    }
   }
   for (const item of incoming) {
+    if (!isOptimisticMessage(item)) {
+      const clientId = getClientMessageId(item)
+      if (clientId) {
+        const optimisticId = optimisticIdByClientMsgId.get(clientId)
+        if (optimisticId) {
+          byId.delete(optimisticId)
+          optimisticIdByClientMsgId.delete(clientId)
+        }
+      }
+    }
+
     const prev = byId.get(item.id)
     if (!prev) {
       byId.set(item.id, item)
@@ -84,7 +161,10 @@ export function mergeConversationMessages(
     })
   }
   return Array.from(byId.values()).sort((a, b) => {
-    if (a.seq !== b.seq) return a.seq - b.seq
+    const aOpt = isOptimisticMessage(a)
+    const bOpt = isOptimisticMessage(b)
+    if (aOpt !== bOpt) return aOpt ? 1 : -1
+    if (!aOpt && !bOpt && a.seq !== b.seq) return a.seq - b.seq
     const timeDiff = Date.parse(a.createdAt) - Date.parse(b.createdAt)
     if (!Number.isNaN(timeDiff) && timeDiff !== 0) return timeDiff
     return a.id.localeCompare(b.id)
@@ -102,8 +182,13 @@ export function applyInboxMessageCreated(
   inserted: boolean
 } {
   const currentMessages = messagesByConv[frame.conversationId] ?? []
+  const incomingClientId = getClientMessageId(frame.message)
   const alreadyExists = currentMessages.some(
-    (msg) => msg.id === frame.message.id
+    (msg) =>
+      msg.id === frame.message.id ||
+      (incomingClientId !== null &&
+        isOptimisticMessage(msg) &&
+        getClientMessageId(msg) === incomingClientId)
   )
   const mergedMessages = mergeConversationMessages(currentMessages, [
     frame.message,
@@ -151,6 +236,54 @@ export function applyInboxMessageCreated(
     messagesByConv: nextMessagesByConv,
     inserted: !alreadyExists,
   }
+}
+
+export function applyOptimisticMessageToConversation(
+  conversations: readonly InboxConversationItem[],
+  conversationId: string,
+  message: InboxMessage
+): InboxConversationItem[] {
+  let matched = false
+  const next = conversations.map((conv) => {
+    if (conv.id !== conversationId) return conv
+    matched = true
+    return {
+      ...conv,
+      lastMessagePreview: buildMessagePreview(message),
+      lastMessageAt: message.createdAt,
+      updatedAt: message.createdAt,
+    }
+  })
+  return matched ? sortConversationsDesc(next) : [...conversations]
+}
+
+export function applyInboxUnreadCount(
+  conversations: readonly InboxConversationItem[],
+  event: InboxUnreadCountFrame
+): InboxConversationItem[] {
+  if (!event.conversationId) return [...conversations]
+  let changed = false
+  const next = conversations.map((conv) => {
+    if (conv.id !== event.conversationId) return conv
+    const nextUnread =
+      event.conversationUnreadCount !== undefined
+        ? Math.max(0, event.conversationUnreadCount)
+        : conv.unreadCount
+    const nextLastRead =
+      event.lastReadSeq !== undefined
+        ? Math.max(conv.lastReadSeq ?? 0, event.lastReadSeq)
+        : conv.lastReadSeq
+    if (conv.unreadCount === nextUnread && conv.lastReadSeq === nextLastRead) {
+      return conv
+    }
+    changed = true
+    return {
+      ...conv,
+      unreadCount: nextUnread,
+      ...(nextLastRead !== undefined ? { lastReadSeq: nextLastRead } : {}),
+    }
+  })
+  return changed ? next : [...conversations]
 }
 
 export function applyInboxMessageStatusChanged(
@@ -236,4 +369,42 @@ export function shouldRedirectDashboardToInbox(input: {
   return Boolean(
     input.botConnected && input.hasInboxView && input.viewParam !== "overview"
   )
+}
+
+export function resolveHandoverAutoReturnState(input: {
+  automationPausedAt: string | null | undefined
+  automationPauseExpiresAt?: string | null
+  nowMs: number | null
+  locale: "en" | "km"
+}): { isPaused: boolean; resumeLabel: string | null } {
+  if (!input.automationPausedAt) {
+    return { isPaused: false, resumeLabel: null }
+  }
+
+  const expiresIso = input.automationPauseExpiresAt
+  if (!expiresIso) {
+    return { isPaused: true, resumeLabel: null }
+  }
+
+  const expiresMs = Date.parse(expiresIso)
+  if (Number.isNaN(expiresMs)) {
+    return { isPaused: true, resumeLabel: null }
+  }
+
+  if (input.nowMs === null) {
+    return { isPaused: true, resumeLabel: null }
+  }
+
+  const remainingMs = expiresMs - input.nowMs
+  if (remainingMs <= 0) {
+    return { isPaused: false, resumeLabel: null }
+  }
+
+  const remainingMinutes = Math.max(1, Math.ceil(remainingMs / 60_000))
+  const resumeLabel =
+    input.locale === "km"
+      ? `បូតនឹងបន្តក្នុង ${remainingMinutes} នាទី`
+      : `Bot resumes in ${remainingMinutes}m`
+
+  return { isPaused: true, resumeLabel }
 }

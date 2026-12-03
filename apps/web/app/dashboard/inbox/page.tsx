@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation"
 import {
   formatMinor,
   type ConversationStatus,
+  type Currency,
+  type DeliveryZoneDto,
   type InboxConversation,
   type InboxConversationItem,
   type InboxConversationListMeta,
@@ -17,6 +19,7 @@ import {
   type PaymentRequestListMeta,
 } from "@hangbong/contracts"
 
+import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
@@ -27,17 +30,20 @@ import {
   ConversationList,
   type ConversationStatusFilter,
 } from "@/components/inbox/conversation-list"
-import {
-  CustomerContextPanel,
-  CustomerContextSheet,
-} from "@/components/inbox/customer-context-panel"
 import { EntryKitDialog } from "@/components/inbox/entry-kit-dialog"
+import { FaqRulesDialog } from "@/components/inbox/faq-rules-dialog"
+import {
+  InboxRightWorkspace,
+  productRecordToInboxProduct,
+  useIsDesktopXl,
+  type RightPaneTab,
+} from "@/components/inbox/inbox-order-panel"
+import { InboxGovernanceSheet } from "@/components/inbox/inbox-governance-sheet"
 import type { InboxImageMime } from "@/components/inbox/inbox-utils"
 import {
   MessageThread,
   type PendingAttachmentPreview,
 } from "@/components/inbox/message-thread"
-import { OrderDraftDialog } from "@/components/inbox/order-draft-dialog"
 import { PaymentRequestDialog } from "@/components/inbox/payment-request-dialog"
 import {
   PaymentsInboxPanel,
@@ -49,6 +55,7 @@ import { QuickRepliesDialog } from "@/components/inbox/quick-replies-dialog"
 import { useInboxSocket } from "@/components/inbox/use-inbox-socket"
 import type { InboxWsFrame } from "@/components/notifications/notifications-provider"
 import { runServerAction } from "@/hooks"
+import { listDeliveryZones } from "@/lib/api/finance"
 import {
   cancelOrderDraft,
   checkStorePaymentRequest,
@@ -80,9 +87,21 @@ import {
   applyInboxConversationUpdated,
   applyInboxMessageCreated,
   applyInboxMessageStatusChanged,
+  applyInboxUnreadCount,
+  applyOptimisticMessageToConversation,
+  createOptimisticOutboundMessage,
+  getClientMessageId,
+  isOptimisticMessage,
   mergeConversationMessages,
+  removeOptimisticMessage,
   sortConversationsDesc,
 } from "@/lib/inbox-state"
+import {
+  addVariantToDraftLines,
+  hydrateDraftLinesFromOrderDraft,
+  type DraftOrderLine,
+} from "@/lib/inbox-order-state"
+import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 
 type ThreadMeta = {
@@ -118,6 +137,7 @@ function InboxWorkspace() {
   const impersonationSessionId = impersonation?.id
   const { activeStore, role, locale, currency, products, setInboxUnreadCount } =
     useHangBong()
+  const { assignments, internalNotes } = useStaticMvp()
 
   const canViewInbox =
     Boolean(impersonation) || hasStorePermission(role, "inbox:view")
@@ -173,14 +193,32 @@ function InboxWorkspace() {
     null
   )
   const [mobileView, setMobileView] = React.useState<"list" | "thread">("list")
-  const [customerSheetOpen, setCustomerSheetOpen] = React.useState(false)
+  const isDesktopXl = useIsDesktopXl()
+  const [rightPaneOverride, setRightPaneOverride] = React.useState<
+    boolean | null
+  >(null)
+  const rightPaneOpen = rightPaneOverride ?? isDesktopXl
+  const [rightPaneTab, setRightPaneTab] = React.useState<RightPaneTab>("order")
+  const [selectedDraftByConv, setSelectedDraftByConv] = React.useState<
+    Record<string, string | null>
+  >({})
+  const [draftLinesByConv, setDraftLinesByConv] = React.useState<
+    Record<string, DraftOrderLine[]>
+  >({})
+  const [deliveryZones, setDeliveryZones] = React.useState<DeliveryZoneDto[]>([])
   const [entryKitOpen, setEntryKitOpen] = React.useState(false)
   const [quickRepliesOpen, setQuickRepliesOpen] = React.useState(false)
+  const [faqRulesOpen, setFaqRulesOpen] = React.useState(false)
+  const [governanceSheetOpen, setGovernanceSheetOpen] = React.useState(false)
   const [productPickerOpen, setProductPickerOpen] = React.useState(false)
-  const [orderDraftOpen, setOrderDraftOpen] = React.useState(false)
-  const [activeDraftToConfirm, setActiveDraftToConfirm] =
-    React.useState<OrderDraft | null>(null)
+  const [productPickerInitialSearch, setProductPickerInitialSearch] =
+    React.useState<string | undefined>(undefined)
   const [paymentRequestOpen, setPaymentRequestOpen] = React.useState(false)
+  const [paymentRequestPrefill, setPaymentRequestPrefill] = React.useState<{
+    amount?: string
+    note?: string
+    currency?: Currency
+  } | null>(null)
   const [cancellingDraftId, setCancellingDraftId] = React.useState<
     string | null
   >(null)
@@ -232,7 +270,6 @@ function InboxWorkspace() {
   const [pendingAttachment, setPendingAttachment] =
     React.useState<PendingAttachmentPreview | null>(null)
   const [uploadingAttachment, setUploadingAttachment] = React.useState(false)
-  const [sending, setSending] = React.useState(false)
   const [togglingHandover, setTogglingHandover] = React.useState(false)
   const [updatingStatus, setUpdatingStatus] = React.useState(false)
   const [retryingMessageId, setRetryingMessageId] = React.useState<
@@ -360,9 +397,43 @@ function InboxWorkspace() {
     })()
   }, [activeStore.botConnected, canViewInbox, impersonationSessionId, storeId])
 
+  React.useEffect(() => {
+    if (!storeId || !activeStore.botConnected) return
+    void (async () => {
+      const res = await runServerAction(() =>
+        listDeliveryZones(storeId, { impersonationSessionId })
+      )
+      if (res.ok) {
+        setDeliveryZones(res.data.filter((zone) => zone.active))
+      }
+    })()
+  }, [activeStore.botConnected, impersonationSessionId, storeId])
+
   const markReadAndSync = React.useCallback(
     async (convId: string, lastReadSeq?: number) => {
       if (!storeId) return
+      let removedUnread = 0
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c
+          removedUnread = c.unreadCount
+          return c.unreadCount === 0 && lastReadSeq === undefined
+            ? c
+            : {
+                ...c,
+                unreadCount: 0,
+                ...(lastReadSeq !== undefined
+                  ? { lastReadSeq: Math.max(c.lastReadSeq ?? 0, lastReadSeq) }
+                  : {}),
+              }
+        })
+      )
+      if (removedUnread > 0) {
+        setListMeta((prev) => ({
+          ...prev,
+          unreadTotal: Math.max(0, prev.unreadTotal - removedUnread),
+        }))
+      }
       const res = await runServerAction(() =>
         markConversationRead(
           storeId,
@@ -509,11 +580,33 @@ function InboxWorkspace() {
 
   const handleInboxFrame = React.useCallback(
     (frame: InboxWsFrame) => {
+      if (frame.type === "inbox.connected") {
+        setListMeta((prev) => ({
+          ...prev,
+          unreadTotal: frame.unreadTotal,
+        }))
+        return
+      }
+
+      if (frame.type === "inbox.unread_count") {
+        setListMeta((prev) => ({
+          ...prev,
+          unreadTotal: frame.unreadTotal,
+        }))
+        setConversations((prev) => applyInboxUnreadCount(prev, frame))
+        return
+      }
+
       if (frame.type === "inbox.message.created") {
         const currentForConv =
           messagesByConvRef.current[frame.conversationId] ?? []
+        const incomingClientId = getClientMessageId(frame.message)
         const alreadySeen = currentForConv.some(
-          (msg) => msg.id === frame.message.id
+          (msg) =>
+            msg.id === frame.message.id ||
+            (incomingClientId !== null &&
+              isOptimisticMessage(msg) &&
+              getClientMessageId(msg) === incomingClientId)
         )
 
         setConversations((prevConvs) =>
@@ -820,47 +913,101 @@ function InboxWorkspace() {
     }
   }
 
-  const handleSend = async () => {
-    if (!selectedConvId || !canReply || sending) return
-    const trimmed = draftText.trim()
-    if (!trimmed && !pendingAttachment) return
+  const handleSend = async (bodyOverride?: string): Promise<boolean> => {
+    if (!selectedConvId || !canReply) return false
+    const targetConvId = selectedConvId
+    const rawDraft = bodyOverride ?? draftText
+    const trimmed = rawDraft.trim()
+    const attachmentSnapshot = pendingAttachment
+    if (!trimmed && !attachmentSnapshot) return false
 
-    setSending(true)
-    try {
-      const res = await runServerAction(() =>
-        sendInboxMessage(
-          storeId,
-          selectedConvId,
-          {
-            type: pendingAttachment ? "image" : "text",
-            body: trimmed || undefined,
-            attachmentIds: pendingAttachment ? [pendingAttachment.id] : undefined,
-          },
-          impersonationSessionId
-        )
-      )
-      if (!res.ok) {
-        toast.warning({ heading: res.message })
-        return
-      }
+    const clientMessageId = crypto.randomUUID()
+    const msgType = attachmentSnapshot ? "image" : "text"
+    const optimisticMsg = createOptimisticOutboundMessage({
+      storeId,
+      conversationId: targetConvId,
+      clientMessageId,
+      type: msgType,
+      body: trimmed || null,
+      attachments: attachmentSnapshot
+        ? [
+            {
+              id: attachmentSnapshot.id,
+              storeId,
+              messageId: null,
+              objectKey: "",
+              mimeType: attachmentSnapshot.mimeType,
+              byteSize: 0,
+              telegramFileId: null,
+              createdAt: new Date().toISOString(),
+            },
+          ]
+        : [],
+    })
+
+    if (bodyOverride === undefined) {
       setDraftText("")
-      setPendingAttachment(null)
-      setUnreadDividerByConv((prev) => ({
-        ...prev,
-        [selectedConvId]: null,
-      }))
+    }
+    setPendingAttachment(null)
+    setUnreadDividerByConv((prev) => ({
+      ...prev,
+      [targetConvId]: null,
+    }))
+    setMessagesByConv((prev) => ({
+      ...prev,
+      [targetConvId]: mergeConversationMessages(prev[targetConvId] ?? [], [
+        optimisticMsg,
+      ]),
+    }))
+    setConversations((prev) =>
+      applyOptimisticMessageToConversation(prev, targetConvId, optimisticMsg)
+    )
+
+    const res = await runServerAction(() =>
+      sendInboxMessage(
+        storeId,
+        targetConvId,
+        {
+          type: msgType,
+          body: trimmed || undefined,
+          attachmentIds: attachmentSnapshot
+            ? [attachmentSnapshot.id]
+            : undefined,
+          clientMessageId,
+        },
+        impersonationSessionId,
+        clientMessageId
+      )
+    )
+
+    if (!res.ok) {
       setMessagesByConv((prev) => ({
         ...prev,
-        [selectedConvId]: mergeConversationMessages(prev[selectedConvId] ?? [], [
-          res.data.message,
-        ]),
+        [targetConvId]: removeOptimisticMessage(
+          prev[targetConvId] ?? [],
+          clientMessageId
+        ),
       }))
-      setConversations((prev) =>
-        applyInboxConversationUpdated(prev, res.data.conversation)
-      )
-    } finally {
-      setSending(false)
+      if (bodyOverride === undefined) {
+        setDraftText((prev) => (prev.length === 0 ? rawDraft : prev))
+      }
+      if (attachmentSnapshot) {
+        setPendingAttachment((prev) => prev ?? attachmentSnapshot)
+      }
+      toast.warning({ heading: res.message })
+      return false
     }
+
+    setMessagesByConv((prev) => ({
+      ...prev,
+      [targetConvId]: mergeConversationMessages(prev[targetConvId] ?? [], [
+        res.data.message,
+      ]),
+    }))
+    setConversations((prev) =>
+      applyInboxConversationUpdated(prev, res.data.conversation)
+    )
+    return true
   }
 
   const handleRetryMessage = async (messageId: string) => {
@@ -1041,6 +1188,28 @@ function InboxWorkspace() {
     [impersonationSessionId, storeId]
   )
 
+  React.useEffect(() => {
+    if (activeTab !== "conversations") return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "i"
+      ) {
+        event.preventDefault()
+        if (!rightPaneOpen || rightPaneTab !== "customer") {
+          setRightPaneTab("customer")
+          setRightPaneOverride(true)
+        } else {
+          setRightPaneOverride(false)
+        }
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [activeTab, rightPaneOpen, rightPaneTab])
+
   const activeThreadMeta = selectedConvId
     ? threadMetaByConv[selectedConvId]
     : undefined
@@ -1056,10 +1225,28 @@ function InboxWorkspace() {
         : [],
     [draftsByConv, selectedConvId]
   )
+  const activeAssignee = selectedConvId
+    ? (assignments[`conv:${selectedConvId}`] ?? "")
+    : ""
+  const activeNotesCount = React.useMemo(
+    () =>
+      selectedConvId
+        ? internalNotes.filter(
+            (note) =>
+              note.entityType === "conversation" &&
+              note.entityId === selectedConvId
+          ).length
+        : 0,
+    [internalNotes, selectedConvId]
+  )
   const actionablePaymentCount = React.useMemo(
     () => countActionablePaymentRequests(paymentRequests),
     [paymentRequests]
   )
+  const khqrAvailable =
+    activeStore.paymentMode === "static_qr"
+      ? Boolean(activeStore.staticQrImageUrl?.trim())
+      : activeStore.bakongAccountId.trim().length > 0
 
   if (!canViewInbox) {
     return (
@@ -1102,8 +1289,8 @@ function InboxWorkspace() {
 
   return (
     <>
-      <div className="flex h-[calc(100dvh-7.5rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100dvh-3.5rem)]">
-        <div className="flex shrink-0 items-center justify-between border-b border-border-gray bg-bg-primary px-4">
+      <div className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100svh-4.25rem)]">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-4">
           <Tabs.Root
             value={activeTab}
             onValueChange={(next) => handleTabChange(next as InboxTab)}
@@ -1128,6 +1315,40 @@ function InboxWorkspace() {
               </Tabs.Trigger>
             </Tabs.List>
           </Tabs.Root>
+
+          <div className="flex items-center gap-2 py-1.5">
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              onClick={() => setFaqRulesOpen(true)}
+            >
+              FAQ rules
+            </Button>
+            {activeTab === "conversations" && selectedConversation ? (
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                onClick={() => setGovernanceSheetOpen(true)}
+                className="gap-1.5"
+              >
+                <span>Assign & notes</span>
+                {activeAssignee ? (
+                  <Badge
+                    title={activeAssignee}
+                    type="blue"
+                    size="micro"
+                  />
+                ) : null}
+                {activeNotesCount > 0 ? (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-bg-tertiary px-1 text-body-micro-medium text-text-secondary tabular-nums">
+                    {activeNotesCount}
+                  </span>
+                ) : null}
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         {activeTab === "payments" ? (
@@ -1211,13 +1432,14 @@ function InboxWorkspace() {
                 activeDrafts={activeDrafts}
                 paymentRequests={paymentRequests}
                 storeProducts={products}
+                customerOrders={activeCustomerContext?.orders ?? []}
                 unreadAfterSeq={
                   selectedConvId ? (unreadDividerByConv[selectedConvId] ?? null) : null
                 }
                 messagesLoading={messagesLoading}
                 loadingOlder={loadingOlder}
                 hasMoreOlder={Boolean(activeThreadMeta?.hasMoreOlder)}
-                sending={sending}
+                sending={false}
                 togglingHandover={togglingHandover}
                 updatingStatus={updatingStatus}
                 uploadingAttachment={uploadingAttachment}
@@ -1226,33 +1448,105 @@ function InboxWorkspace() {
                 checkingPaymentRequestId={checkingPaymentRequestId}
                 canReply={canReply}
                 canCheckPayment={canViewInbox}
+                khqrAvailable={khqrAvailable}
                 locale={locale}
                 quickReplies={quickReplies}
                 draftText={draftText}
                 pendingAttachment={pendingAttachment}
                 onDraftTextChange={setDraftText}
                 onBackMobile={() => setMobileView("list")}
-                onOpenCustomerSheet={() => setCustomerSheetOpen(true)}
+                customerSheetOpen={rightPaneOpen && rightPaneTab === "customer"}
+                onOpenCustomerSheet={() => {
+                  if (rightPaneOpen && rightPaneTab === "customer") {
+                    setRightPaneOverride(false)
+                  } else {
+                    setRightPaneTab("customer")
+                    setRightPaneOverride(true)
+                  }
+                }}
                 onOpenQuickRepliesDialog={() => setQuickRepliesOpen(true)}
                 onOpenProductPicker={
-                  canReply ? () => setProductPickerOpen(true) : undefined
+                  canReply
+                    ? (initialSearch) => {
+                        setProductPickerInitialSearch(initialSearch)
+                        setProductPickerOpen(true)
+                      }
+                    : undefined
                 }
                 onOpenOrderDraft={
                   canReply
                     ? () => {
-                        setActiveDraftToConfirm(null)
-                        setOrderDraftOpen(true)
+                        if (rightPaneOpen && rightPaneTab === "order") {
+                          setRightPaneOverride(false)
+                        } else {
+                          setRightPaneTab("order")
+                          setRightPaneOverride(true)
+                        }
+                      }
+                    : undefined
+                }
+                onAddProductToOrder={
+                  canReply
+                    ? (productId) => {
+                        if (!selectedConvId) return
+                        const storeProd = products.find((p) => p.id === productId)
+                        if (storeProd) {
+                          const inboxProd = productRecordToInboxProduct(
+                            storeProd,
+                            activeStore.currency
+                          )
+                          const firstVar =
+                            inboxProd.variants.find((v) => v.availableQty > 0) ??
+                            inboxProd.variants[0]
+                          if (firstVar) {
+                            setDraftLinesByConv((prev) => {
+                              const current = prev[selectedConvId] ?? []
+                              const res = addVariantToDraftLines(
+                                current,
+                                inboxProd,
+                                firstVar,
+                                activeStore.currency
+                              )
+                              if (res.error) {
+                                toast.warning({ heading: res.error })
+                              }
+                              return { ...prev, [selectedConvId]: res.lines }
+                            })
+                          }
+                        }
+                        setRightPaneTab("order")
+                        setRightPaneOverride(true)
                       }
                     : undefined
                 }
                 onOpenPaymentRequest={
-                  canReply ? () => setPaymentRequestOpen(true) : undefined
+                  canReply
+                    ? (prefill) => {
+                        setPaymentRequestPrefill(prefill ?? null)
+                        setPaymentRequestOpen(true)
+                      }
+                    : undefined
                 }
                 onConfirmDraft={
                   canReply
                     ? (draft) => {
-                        setActiveDraftToConfirm(draft)
-                        setOrderDraftOpen(true)
+                        if (!selectedConvId) return
+                        const catalog = products.map((p) =>
+                          productRecordToInboxProduct(p, activeStore.currency)
+                        )
+                        setSelectedDraftByConv((prev) => ({
+                          ...prev,
+                          [selectedConvId]: draft.id,
+                        }))
+                        setDraftLinesByConv((prev) => ({
+                          ...prev,
+                          [selectedConvId]: hydrateDraftLinesFromOrderDraft(
+                            draft,
+                            catalog
+                          ),
+                        }))
+                        setRightPaneTab("order")
+                        setRightPaneOverride(true)
                       }
                     : undefined
                 }
@@ -1277,37 +1571,109 @@ function InboxWorkspace() {
                 }
                 onClearPendingAttachment={() => setPendingAttachment(null)}
                 onUploadError={(message) => toast.warning({ heading: message })}
-                onSend={() => void handleSend()}
+                onSend={(bodyOverride) => handleSend(bodyOverride)}
                 onRetryMessage={(messageId) =>
                   void handleRetryMessage(messageId)
                 }
               />
             </div>
 
-            <div className="hidden h-full min-h-0 w-72 shrink-0 xl:block">
-              <CustomerContextPanel
-                conversation={selectedConversation}
-                orders={activeCustomerContext?.orders ?? []}
-                stats={activeCustomerContext?.stats ?? null}
-                loading={customerContextLoading}
-                currency={currency}
-                locale={locale}
-              />
-            </div>
+            <InboxRightWorkspace
+              open={rightPaneOpen}
+              activeTab={rightPaneTab}
+              onOpenChange={(nextOpen) => setRightPaneOverride(nextOpen)}
+              onTabChange={setRightPaneTab}
+              storeId={storeId}
+              storeName={activeStore.name}
+              storeCurrency={activeStore.currency}
+              displayCurrency={currency}
+              locale={locale}
+              impersonationSessionId={impersonationSessionId}
+              canReply={canReply}
+              khqrAvailable={khqrAvailable}
+              conversation={selectedConversation}
+              activeDrafts={activeDrafts}
+              selectedDraftId={
+                selectedConvId ? (selectedDraftByConv[selectedConvId] ?? null) : null
+              }
+              lines={selectedConvId ? (draftLinesByConv[selectedConvId] ?? []) : []}
+              onLinesChange={(updater) => {
+                if (!selectedConvId) return
+                setDraftLinesByConv((prev) => {
+                  const cur = prev[selectedConvId] ?? []
+                  const next =
+                    typeof updater === "function" ? updater(cur) : updater
+                  return { ...prev, [selectedConvId]: next }
+                })
+              }}
+              onSelectDraft={(draft) => {
+                if (!selectedConvId) return
+                setSelectedDraftByConv((prev) => ({
+                  ...prev,
+                  [selectedConvId]: draft?.id ?? null,
+                }))
+                if (draft) {
+                  const catalog = products.map((p) =>
+                    productRecordToInboxProduct(p, activeStore.currency)
+                  )
+                  setDraftLinesByConv((prev) => ({
+                    ...prev,
+                    [selectedConvId]: hydrateDraftLinesFromOrderDraft(
+                      draft,
+                      catalog
+                    ),
+                  }))
+                }
+              }}
+              customerOrders={activeCustomerContext?.orders ?? []}
+              customerStats={activeCustomerContext?.stats ?? null}
+              customerContextLoading={customerContextLoading}
+              deliveryZones={deliveryZones}
+              storeProducts={products}
+              onSendSummaryMessage={(text) => handleSend(text)}
+              onDraftSaved={(draft) => {
+                setDraftsByConv((prev) => ({
+                  ...prev,
+                  [draft.conversationId]: [
+                    draft,
+                    ...(prev[draft.conversationId] ?? []).filter(
+                      (item) => item.id !== draft.id
+                    ),
+                  ],
+                }))
+              }}
+              onDraftCancelled={(draft) => {
+                setDraftsByConv((prev) => ({
+                  ...prev,
+                  [draft.conversationId]: (prev[draft.conversationId] ?? []).map(
+                    (item) => (item.id === draft.id ? draft : item)
+                  ),
+                }))
+              }}
+              onDraftConfirmed={(result) => {
+                setDraftsByConv((prev) => ({
+                  ...prev,
+                  [result.draft.conversationId]: (
+                    prev[result.draft.conversationId] ?? []
+                  ).map((item) =>
+                    item.id === result.draft.id ? result.draft : item
+                  ),
+                }))
+                if (result.paymentRequestResult) {
+                  const prRes = result.paymentRequestResult
+                  setPaymentRequests((prev) => {
+                    const next = upsertPaymentRequest(prev, prRes.paymentRequest)
+                    setPaymentTotals(recomputeCurrencyTotals(next))
+                    return next
+                  })
+                  syncConversationMessageResult(prRes)
+                }
+                void refreshSelectedCustomerContext(result.draft.conversationId)
+              }}
+            />
           </div>
         )}
       </div>
-
-      <CustomerContextSheet
-        open={customerSheetOpen}
-        onOpenChange={setCustomerSheetOpen}
-        conversation={selectedConversation}
-        orders={activeCustomerContext?.orders ?? []}
-        stats={activeCustomerContext?.stats ?? null}
-        loading={customerContextLoading}
-        currency={currency}
-        locale={locale}
-      />
 
       <EntryKitDialog
         open={entryKitOpen}
@@ -1329,71 +1695,49 @@ function InboxWorkspace() {
         impersonationSessionId={impersonationSessionId}
       />
 
-      <ProductPickerDialog
-        open={productPickerOpen}
-        onOpenChange={setProductPickerOpen}
-        storeId={storeId}
-        conversationId={selectedConvId}
+      <FaqRulesDialog
+        open={faqRulesOpen}
+        onOpenChange={setFaqRulesOpen}
         locale={locale}
-        impersonationSessionId={impersonationSessionId}
-        onProductCardSent={(result) => syncConversationMessageResult(result)}
+        canManage={canReply}
       />
 
-      <OrderDraftDialog
-        open={orderDraftOpen}
+      <InboxGovernanceSheet
+        open={governanceSheetOpen}
+        onOpenChange={setGovernanceSheetOpen}
+        conversation={selectedConversation}
+        locale={locale}
+      />
+
+      <ProductPickerDialog
+        open={productPickerOpen}
         onOpenChange={(nextOpen) => {
-          setOrderDraftOpen(nextOpen)
-          if (!nextOpen) setActiveDraftToConfirm(null)
+          setProductPickerOpen(nextOpen)
+          if (!nextOpen) setProductPickerInitialSearch(undefined)
         }}
         storeId={storeId}
         conversationId={selectedConvId}
-        storeCurrency={activeStore.currency}
         locale={locale}
         impersonationSessionId={impersonationSessionId}
-        initialDraft={activeDraftToConfirm}
-        customerPhone={selectedConversation?.customer.phone}
-        onDraftCreated={(draft) => {
-          setDraftsByConv((prev) => ({
-            ...prev,
-            [draft.conversationId]: [
-              draft,
-              ...(prev[draft.conversationId] ?? []).filter(
-                (item) => item.id !== draft.id
-              ),
-            ],
-          }))
-        }}
-        onDraftConfirmed={(result) => {
-          setDraftsByConv((prev) => ({
-            ...prev,
-            [result.draft.conversationId]: (
-              prev[result.draft.conversationId] ?? []
-            ).map((item) =>
-              item.id === result.draft.id ? result.draft : item
-            ),
-          }))
-          if (result.paymentRequestResult) {
-            const prRes = result.paymentRequestResult
-            setPaymentRequests((prev) => {
-              const next = upsertPaymentRequest(prev, prRes.paymentRequest)
-              setPaymentTotals(recomputeCurrencyTotals(next))
-              return next
-            })
-            syncConversationMessageResult(prRes)
-          }
-          void refreshSelectedCustomerContext(result.draft.conversationId)
-        }}
+        initialSearch={productPickerInitialSearch}
+        onProductCardSent={(result) => syncConversationMessageResult(result)}
       />
 
       <PaymentRequestDialog
         open={paymentRequestOpen}
-        onOpenChange={setPaymentRequestOpen}
+        onOpenChange={(nextOpen) => {
+          setPaymentRequestOpen(nextOpen)
+          if (!nextOpen) setPaymentRequestPrefill(null)
+        }}
         storeId={storeId}
         conversationId={selectedConvId}
         storeCurrency={activeStore.currency}
         orders={activeCustomerContext?.orders ?? []}
         locale={locale}
         impersonationSessionId={impersonationSessionId}
+        initialAmount={paymentRequestPrefill?.amount}
+        initialNote={paymentRequestPrefill?.note}
+        initialCurrency={paymentRequestPrefill?.currency}
         onCreated={(result) => {
           setPaymentRequests((prev) => {
             const next = upsertPaymentRequest(prev, result.paymentRequest)

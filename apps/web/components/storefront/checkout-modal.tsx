@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  Badge,
   Banner,
   Button,
   Caption,
@@ -9,6 +10,7 @@ import {
   IconButton,
   Input,
   Modal,
+  Progress,
   Section,
   SegmentedControl,
   Skeleton,
@@ -17,7 +19,13 @@ import {
   Title,
 } from "@telegram-apps/telegram-ui"
 import { Icon24Close } from "@telegram-apps/telegram-ui/dist/icons/24/close"
-import { AlertTriangleIcon, CheckIcon, ExternalLinkIcon } from "lucide-react"
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  ExternalLinkIcon,
+  TagIcon,
+  TruckIcon,
+} from "lucide-react"
 
 import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
@@ -25,22 +33,59 @@ import {
   useTelegramBackButton,
 } from "@/components/storefront/telegram-webapp"
 import type { ProductRecord } from "@/lib/api/schemas"
-import type { PublicStorefrontData, WalletSummary } from "@/lib/api/storefront"
+import type {
+  PublicStorefrontData,
+  StorefrontPaymentMethod,
+  StorefrontPaywayConfig,
+  WalletSummary,
+} from "@/lib/api/storefront"
 import { formatMoney } from "@/lib/hangbong-types"
 import type { CartSummary, TelegramPlatform } from "@/lib/storefront-helpers"
+
+export type AbaPaywaySubOption = "abapay_khqr" | "abapay_deeplink" | "cards"
+
+export interface StorefrontDeliveryZoneOption {
+  id: string
+  name: string
+  nameKm: string
+  feeMinor: number
+  freeShippingThresholdMinor: number | null
+  isPersistedUuid: boolean
+}
 
 interface CheckoutModalProps {
   open: boolean
   onOpenChange: (next: boolean) => void
   store: PublicStorefrontData["store"]
+  payway: StorefrontPaywayConfig
   products: readonly ProductRecord[]
   platform: TelegramPlatform
   inTelegram: boolean
   initData: string
   startBotUrl: string | null
   cartSummary: CartSummary
-  paymentMethod: "khqr_direct" | "wallet"
-  onPaymentMethodChange: (method: "khqr_direct" | "wallet") => void
+  deliveryZones: readonly StorefrontDeliveryZoneOption[]
+  selectedZoneId: string
+  onSelectZoneId: (zoneId: string) => void
+  freeShippingRemainingMinor: number | null
+  promoInput: string
+  onPromoInputChange: (next: string) => void
+  appliedPromoCode: string | null
+  onApplyPromo: () => void
+  onClearPromo: () => void
+  promoError: string | null
+  appliedPromotionLabel: string | null
+  discountMinor: number
+  khrEquivalentMinor: number
+  paymentMethod: StorefrontPaymentMethod
+  onPaymentMethodChange: (method: StorefrontPaymentMethod) => void
+  abaSubOption: AbaPaywaySubOption
+  onAbaSubOptionChange: (option: AbaPaywaySubOption) => void
+  useDeposit: boolean
+  onUseDepositChange: (next: boolean) => void
+  depositPercent: number
+  depositDueMinor: number
+  remainingBalanceMinor: number
   wallet: WalletSummary | null
   walletLoading: boolean
   walletError: string | null
@@ -63,14 +108,35 @@ export function CheckoutModal({
   open,
   onOpenChange,
   store,
+  payway,
   products,
   platform,
   inTelegram,
   initData,
   startBotUrl,
   cartSummary,
+  deliveryZones,
+  selectedZoneId,
+  onSelectZoneId,
+  freeShippingRemainingMinor,
+  promoInput,
+  onPromoInputChange,
+  appliedPromoCode,
+  onApplyPromo,
+  onClearPromo,
+  promoError,
+  appliedPromotionLabel,
+  discountMinor,
+  khrEquivalentMinor,
   paymentMethod,
   onPaymentMethodChange,
+  abaSubOption,
+  onAbaSubOptionChange,
+  useDeposit,
+  onUseDepositChange,
+  depositPercent,
+  depositDueMinor,
+  remainingBalanceMinor,
   wallet,
   walletLoading,
   walletError,
@@ -97,32 +163,123 @@ export function CheckoutModal({
     inTelegram
   )
 
-  const paymentChildren: React.ReactElement[] = [
-    <div key="method" className="px-4 py-3">
-      <SegmentedControl>
-        <SegmentedControl.Item
+  const enabledMethodSet = new Set(payway.enabledMethods)
+  const abaSubOptions: Array<{ id: AbaPaywaySubOption; label: string }> = []
+  if (enabledMethodSet.has("khqr")) {
+    abaSubOptions.push({ id: "abapay_khqr", label: "ABA KHQR" })
+  }
+  if (enabledMethodSet.has("abapay")) {
+    abaSubOptions.push({ id: "abapay_deeplink", label: "ABA PAY app" })
+  }
+  if (enabledMethodSet.has("cards")) {
+    abaSubOptions.push({ id: "cards", label: "Card" })
+  }
+
+  const availableMethods: Array<{
+    id: StorefrontPaymentMethod
+    title: string
+    subtitle: string
+  }> = []
+
+  if (abaSubOptions.length > 0) {
+    availableMethods.push({
+      id: "aba_payway",
+      title: "ABA PayWay",
+      subtitle: abaSubOptions.map((opt) => opt.label).join(" · "),
+    })
+  }
+  if (enabledMethodSet.has("cod")) {
+    availableMethods.push({
+      id: "cod",
+      title: "Cash on Delivery (COD)",
+      subtitle: "Pay cash to the courier upon delivery",
+    })
+  }
+  if (enabledMethodSet.has("khqr") || availableMethods.length === 0) {
+    availableMethods.push({
+      id: "khqr_direct",
+      title: "KHQR",
+      subtitle: "Direct Bakong KHQR scan with any local bank",
+    })
+  }
+  if (store.walletEnabled && enabledMethodSet.has("wallet")) {
+    availableMethods.push({
+      id: "wallet",
+      title: "Wallet",
+      subtitle: "Pay instantly using your store wallet balance",
+    })
+  }
+
+  const selectedZone =
+    deliveryZones.find((zone) => zone.id === selectedZoneId) ??
+    deliveryZones[0] ??
+    null
+  const discountedSubtotalMinor = Math.max(
+    0,
+    cartSummary.subtotalMinor - discountMinor
+  )
+  const freeShippingThreshold = selectedZone?.freeShippingThresholdMinor ?? null
+  const freeShippingProgress =
+    freeShippingThreshold !== null && freeShippingThreshold > 0
+      ? Math.min(
+          100,
+          Math.round((discountedSubtotalMinor / freeShippingThreshold) * 100)
+        )
+      : 0
+
+  const dueTodayMinor =
+    payway.allowDeposits && useDeposit ? depositDueMinor : cartSummary.totalMinor
+
+  const paymentChildren: React.ReactElement[] = availableMethods.map(
+    (method) => {
+      const selected = paymentMethod === method.id
+      return (
+        <Cell
+          key={method.id}
+          Component="button"
           type="button"
-          selected={paymentMethod === "wallet"}
+          subtitle={method.subtitle}
+          after={
+            <span className="flex size-4 shrink-0 items-center justify-center">
+              {selected ? (
+                <CheckIcon aria-hidden="true" className="size-4" />
+              ) : null}
+            </span>
+          }
+          className="w-full text-left"
           onClick={() => {
             triggerHaptic("selection")
-            onPaymentMethodChange("wallet")
+            onPaymentMethodChange(method.id)
           }}
         >
-          Wallet
-        </SegmentedControl.Item>
-        <SegmentedControl.Item
-          type="button"
-          selected={paymentMethod === "khqr_direct"}
-          onClick={() => {
-            triggerHaptic("selection")
-            onPaymentMethodChange("khqr_direct")
-          }}
-        >
-          KHQR
-        </SegmentedControl.Item>
-      </SegmentedControl>
-    </div>,
-  ]
+          {method.title}
+        </Cell>
+      )
+    }
+  )
+
+  if (paymentMethod === "aba_payway" && abaSubOptions.length > 0) {
+    paymentChildren.push(
+      <div key="aba-sub-options" className="flex flex-col gap-2 px-4 py-3">
+        <Caption level="1">ABA PayWay checkout option</Caption>
+        <SegmentedControl>
+          {abaSubOptions.map((option) => (
+            <SegmentedControl.Item
+              key={option.id}
+              type="button"
+              selected={abaSubOption === option.id}
+              onClick={() => {
+                triggerHaptic("selection")
+                onAbaSubOptionChange(option.id)
+              }}
+            >
+              {option.label}
+            </SegmentedControl.Item>
+          ))}
+        </SegmentedControl>
+      </div>
+    )
+  }
 
   if (paymentMethod === "wallet" && initData) {
     paymentChildren.push(
@@ -146,9 +303,7 @@ export function CheckoutModal({
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
-            <Caption level="1">
-              Wallet balance
-            </Caption>
+            <Caption level="1">Wallet balance</Caption>
             <Skeleton visible={walletLoading}>
               <Text weight="2" className="tabular-nums">
                 {wallet?.balanceLabel ?? formatMoney(0, store.currency)}
@@ -179,6 +334,47 @@ export function CheckoutModal({
             </Button>
           ))}
         </div>
+      </div>
+    )
+  }
+
+  if (payway.allowDeposits && cartSummary.totalMinor > 0) {
+    paymentChildren.push(
+      <div key="deposit-toggle" className="flex flex-col gap-2 px-4 py-3">
+        <Caption level="1">Payment schedule</Caption>
+        <SegmentedControl>
+          <SegmentedControl.Item
+            type="button"
+            selected={!useDeposit}
+            onClick={() => {
+              triggerHaptic("selection")
+              onUseDepositChange(false)
+            }}
+          >
+            Pay full amount
+          </SegmentedControl.Item>
+          <SegmentedControl.Item
+            type="button"
+            selected={useDeposit}
+            onClick={() => {
+              triggerHaptic("selection")
+              onUseDepositChange(true)
+            }}
+          >
+            {`Pay ${depositPercent}% deposit now`}
+          </SegmentedControl.Item>
+        </SegmentedControl>
+        {useDeposit ? (
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <Caption level="1" className="tabular-nums">
+              Due today: {formatMoney(depositDueMinor, store.currency)}
+            </Caption>
+            <Caption level="1" className="tabular-nums">
+              Balance on delivery:{" "}
+              {formatMoney(remainingBalanceMinor, store.currency)}
+            </Caption>
+          </div>
+        ) : null}
       </div>
     )
   }
@@ -242,27 +438,57 @@ export function CheckoutModal({
       Subtotal
     </Cell>,
   ]
-  if (cartSummary.deliveryFeeMinor > 0) {
+
+  if (discountMinor > 0) {
     summaryChildren.push(
       <Cell
-        key="delivery"
+        key="discount"
         Component="div"
         readOnly
+        subtitle={appliedPromotionLabel ?? undefined}
         after={
-          <Text className="tabular-nums">
-            {formatMoney(cartSummary.deliveryFeeMinor, store.currency)}
+          <Text className="hangbong-tma-tone-success tabular-nums">
+            -{formatMoney(discountMinor, store.currency)}
           </Text>
         }
       >
-        Delivery fee
+        Discount
       </Cell>
     )
   }
+
+  summaryChildren.push(
+    <Cell
+      key="delivery"
+      Component="div"
+      readOnly
+      subtitle={selectedZone?.name}
+      after={
+        cartSummary.deliveryFeeMinor === 0 && selectedZone ? (
+          <Badge type="number" mode="secondary" className="m-0 shrink-0">
+            Free
+          </Badge>
+        ) : (
+          <Text className="tabular-nums">
+            {formatMoney(cartSummary.deliveryFeeMinor, store.currency)}
+          </Text>
+        )
+      }
+    >
+      Delivery fee
+    </Cell>
+  )
+
   summaryChildren.push(
     <Cell
       key="total"
       Component="div"
       readOnly
+      subtitle={
+        store.currency === "USD" && khrEquivalentMinor > 0
+          ? `Approx. ${khrEquivalentMinor.toLocaleString("en-US")}៛ (1 USD = ${payway.usdToKhrRate.toLocaleString("en-US")}៛)`
+          : undefined
+      }
       after={
         <Text weight="2" className="tabular-nums">
           {formatMoney(cartSummary.totalMinor, store.currency)}
@@ -272,6 +498,24 @@ export function CheckoutModal({
       Total
     </Cell>
   )
+
+  if (payway.allowDeposits && useDeposit && cartSummary.totalMinor > 0) {
+    summaryChildren.push(
+      <Cell
+        key="deposit-due"
+        Component="div"
+        readOnly
+        subtitle={`Remaining balance ${formatMoney(remainingBalanceMinor, store.currency)}`}
+        after={
+          <Text weight="2" className="tabular-nums">
+            {formatMoney(depositDueMinor, store.currency)}
+          </Text>
+        }
+      >
+        {`Deposit due now (${depositPercent}%)`}
+      </Cell>
+    )
+  }
 
   return (
     <Modal
@@ -359,9 +603,162 @@ export function CheckoutModal({
             />
           ) : null}
 
-          {store.walletEnabled ? (
-            <Section header="Payment method">{paymentChildren}</Section>
+          {deliveryZones.length > 0 ? (
+            <Section header="Delivery zone">
+              {deliveryZones.map((zone) => {
+                const selected = zone.id === selectedZone?.id
+                const isFreeForSubtotal =
+                  zone.freeShippingThresholdMinor !== null &&
+                  discountedSubtotalMinor >= zone.freeShippingThresholdMinor
+                const thresholdHint =
+                  zone.freeShippingThresholdMinor !== null
+                    ? `Free over ${formatMoney(zone.freeShippingThresholdMinor, store.currency)}`
+                    : "Flat rate"
+                return (
+                  <Cell
+                    key={zone.id}
+                    Component="button"
+                    type="button"
+                    subtitle={
+                      zone.nameKm
+                        ? `${zone.nameKm} · ${thresholdHint}`
+                        : thresholdHint
+                    }
+                    after={
+                      <div className="flex items-center gap-2">
+                        {isFreeForSubtotal ? (
+                          <Badge
+                            type="number"
+                            mode="secondary"
+                            className="m-0 shrink-0"
+                          >
+                            Free
+                          </Badge>
+                        ) : (
+                          <Text className="tabular-nums">
+                            {formatMoney(zone.feeMinor, store.currency)}
+                          </Text>
+                        )}
+                        <span className="flex size-4 shrink-0 items-center justify-center">
+                          {selected ? (
+                            <CheckIcon aria-hidden="true" className="size-4" />
+                          ) : null}
+                        </span>
+                      </div>
+                    }
+                    className="w-full text-left"
+                    onClick={() => {
+                      triggerHaptic("selection")
+                      onSelectZoneId(zone.id)
+                    }}
+                  >
+                    {zone.name}
+                  </Cell>
+                )
+              })}
+
+              {selectedZone && freeShippingThreshold !== null ? (
+                <div className="flex flex-col gap-1.5 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <TruckIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                      <Caption
+                        level="1"
+                        className={
+                          freeShippingRemainingMinor === 0
+                            ? "hangbong-tma-tone-success tabular-nums"
+                            : "tabular-nums"
+                        }
+                      >
+                        {freeShippingRemainingMinor === 0
+                          ? "Free shipping unlocked"
+                          : `Add ${formatMoney(freeShippingRemainingMinor ?? 0, store.currency)} more for free shipping`}
+                      </Caption>
+                    </div>
+                    <Caption level="1" className="tabular-nums">
+                      {freeShippingProgress}%
+                    </Caption>
+                  </div>
+                  <Progress value={freeShippingProgress} />
+                </div>
+              ) : null}
+            </Section>
           ) : null}
+
+          <Section header="Promo code">
+            <div className="flex items-center gap-2 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <Input
+                  aria-label="Promo code"
+                  placeholder="Enter code (e.g. WELCOME10)"
+                  value={promoInput}
+                  disabled={submitting}
+                  onChange={(event) => onPromoInputChange(event.target.value)}
+                />
+              </div>
+              {appliedPromoCode ? (
+                <Button
+                  type="button"
+                  mode="gray"
+                  size="s"
+                  disabled={submitting}
+                  onClick={() => {
+                    triggerHaptic("selection")
+                    onClearPromo()
+                  }}
+                >
+                  Remove
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  mode="bezeled"
+                  size="s"
+                  disabled={submitting || !promoInput.trim()}
+                  onClick={() => {
+                    triggerHaptic("light")
+                    onApplyPromo()
+                  }}
+                >
+                  Apply
+                </Button>
+              )}
+            </div>
+
+            {promoError ? (
+              <div className="px-4 pb-3">
+                <Caption level="1" className="hangbong-tma-tone-warning">
+                  {promoError}
+                </Caption>
+              </div>
+            ) : discountMinor > 0 && appliedPromotionLabel ? (
+              <div className="flex items-center justify-between gap-2 px-4 pb-3">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <TagIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                  <Caption
+                    level="1"
+                    className="hangbong-tma-tone-success truncate"
+                  >
+                    {appliedPromotionLabel}
+                  </Caption>
+                </div>
+                <Caption
+                  level="1"
+                  className="hangbong-tma-tone-success shrink-0 tabular-nums"
+                >
+                  -{formatMoney(discountMinor, store.currency)}
+                </Caption>
+              </div>
+            ) : (
+              <div className="px-4 pb-3">
+                <Caption level="1">
+                  Codes: WELCOME10, PP2OFF. Bundle discounts apply automatically.
+                </Caption>
+              </div>
+            )}
+          </Section>
+
+          <Section header="Payment method">{paymentChildren}</Section>
 
           {deliveryChildren.length > 0 ? (
             <Section header="Delivery details">{deliveryChildren}</Section>
@@ -394,7 +791,9 @@ export function CheckoutModal({
             before={<CheckIcon aria-hidden="true" className="size-4" />}
             className="tabular-nums"
           >
-            Place order · {formatMoney(cartSummary.totalMinor, store.currency)}
+            {payway.allowDeposits && useDeposit
+              ? `Pay deposit · ${formatMoney(dueTodayMinor, store.currency)}`
+              : `Place order · ${formatMoney(dueTodayMinor, store.currency)}`}
           </Button>
         </div>
       </form>

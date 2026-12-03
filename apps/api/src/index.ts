@@ -4,6 +4,7 @@ import { buildApp } from "./app.js"
 import { env } from "./env.js"
 import { isEmailConfigured } from "./lib/email.js"
 import { redis } from "./lib/redis.js"
+import { realtimeHub } from "./lib/realtime.js"
 import { telegramOutboundQueue } from "./queues.js"
 
 const app = await buildApp()
@@ -20,7 +21,10 @@ async function shutdown(signal: string): Promise<void> {
   forceTimer.unref()
 
   try {
-    app.log.info({ signal }, "shutting down")
+    app.log.info(
+      { signal, realtimeStats: realtimeHub.getStats() },
+      "shutting down"
+    )
     await app.close()
     await telegramOutboundQueue.close()
     await redis.quit()

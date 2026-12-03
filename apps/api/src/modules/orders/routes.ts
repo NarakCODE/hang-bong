@@ -100,6 +100,7 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
         customer,
         items: request.body.items,
         paymentMethod: request.body.paymentMethod,
+        deliveryZoneId: request.body.deliveryZoneId,
         channel: "dashboard",
         phone: request.body.phone,
         address: request.body.address,

@@ -198,6 +198,15 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({
+    type: z.literal("inbox.unread_count"),
+    storeId: z.string().uuid(),
+    unreadTotal: z.number().int().nonnegative(),
+    userId: z.string().uuid().optional(),
+    conversationId: z.string().uuid().optional(),
+    conversationUnreadCount: z.number().int().nonnegative().optional(),
+    lastReadSeq: z.number().int().nonnegative().optional(),
+  }),
+  z.object({
     type: z.literal("payment.verified"),
     storeId: z.string().uuid(),
     paymentRequest: paymentRequestSchema,
@@ -219,3 +228,222 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
   }),
 ])
 export type WsServerFrame = z.infer<typeof wsServerFrameSchema>
+
+export const sseInboxConnectedSchema = z.object({
+  type: z.literal("inbox.connected"),
+  storeId: z.string().uuid(),
+  unreadTotal: z.number().int().nonnegative(),
+  latestSeq: z.number().int().nonnegative(),
+  serverTime: z.string(),
+})
+export type SseInboxConnectedEvent = z.infer<typeof sseInboxConnectedSchema>
+
+export const sseInboxResyncSchema = z.object({
+  type: z.literal("inbox.resync_required"),
+  storeId: z.string().uuid(),
+  reason: z.string(),
+})
+export type SseInboxResyncEvent = z.infer<typeof sseInboxResyncSchema>
+
+export const sseInboxAccessRevokedSchema = z.object({
+  type: z.literal("inbox.access_revoked"),
+  storeId: z.string().uuid(),
+  reason: z.string(),
+})
+export type SseInboxAccessRevokedEvent = z.infer<
+  typeof sseInboxAccessRevokedSchema
+>
+
+export const sseSessionRevokedSchema = z.object({
+  type: z.literal("session.revoked"),
+  minSessionVersion: z.number().int().nonnegative(),
+})
+export type SseSessionRevokedEvent = z.infer<typeof sseSessionRevokedSchema>
+
+export const sseHeartbeatSchema = z.object({
+  type: z.literal("heartbeat"),
+  serverTime: z.string(),
+})
+export type SseHeartbeatEvent = z.infer<typeof sseHeartbeatSchema>
+
+export const inboxSseEventSchema = z.discriminatedUnion("type", [
+  sseInboxConnectedSchema,
+  z.object({
+    type: z.literal("inbox.message.created"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    message: inboxMessageSchema,
+  }),
+  z.object({
+    type: z.literal("inbox.message.status_changed"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    messageId: z.string().uuid(),
+    deliveryStatus: messageDeliveryStatusSchema,
+    providerMessageId: z.string().nullable(),
+    deliveryError: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.conversation.updated"),
+    storeId: z.string().uuid(),
+    conversation: inboxConversationSchema.extend({
+      unreadCount: z.number().int().nonnegative().optional(),
+    }),
+  }),
+  z.object({
+    type: z.literal("inbox.unread_count"),
+    storeId: z.string().uuid(),
+    unreadTotal: z.number().int().nonnegative(),
+    userId: z.string().uuid().optional(),
+    conversationId: z.string().uuid().optional(),
+    conversationUnreadCount: z.number().int().nonnegative().optional(),
+    lastReadSeq: z.number().int().nonnegative().optional(),
+  }),
+  z.object({
+    type: z.literal("payment.verified"),
+    storeId: z.string().uuid(),
+    paymentRequest: paymentRequestSchema,
+    conversationId: z.string().uuid().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.payment_request.updated"),
+    storeId: z.string().uuid(),
+    paymentRequest: paymentRequestSchema,
+  }),
+  sseInboxResyncSchema,
+  sseInboxAccessRevokedSchema,
+  sseSessionRevokedSchema,
+  sseHeartbeatSchema,
+])
+export type InboxSseEvent = z.infer<typeof inboxSseEventSchema>
+
+export const realtimeSseEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("auth.ok"),
+    latestSeq: z.number().int().nonnegative(),
+    unreadCount: z.number().int().nonnegative(),
+    serverTime: z.string(),
+  }),
+  z.object({
+    type: z.literal("notification.created"),
+    notification: notificationItemSchema,
+  }),
+  z.object({
+    type: z.literal("notification.read"),
+    id: z.string().uuid(),
+    seq: z.number().int().positive(),
+    readAt: z.string(),
+  }),
+  z.object({
+    type: z.literal("notification.read_all"),
+    upToSeq: z.number().int().nonnegative(),
+    storeId: z.string().uuid().nullable(),
+    readAt: z.string(),
+  }),
+  z.object({
+    type: z.literal("order.changed"),
+    storeId: z.string().uuid(),
+    event: z.object({
+      type: z.enum(["created", "updated"]),
+      orderId: z.string(),
+      orderNumber: z.string(),
+      status: z.string(),
+    }),
+  }),
+  z.object({
+    type: z.literal("store.subscribed"),
+    storeId: z.string().uuid(),
+  }),
+  z.object({
+    type: z.literal("store.unsubscribed"),
+    storeId: z.string().uuid(),
+    reason: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("inbox.subscribed"),
+    storeId: z.string().uuid(),
+  }),
+  z.object({
+    type: z.literal("inbox.unsubscribed"),
+    storeId: z.string().uuid(),
+    reason: z.string().optional(),
+  }),
+  sseInboxConnectedSchema,
+  z.object({
+    type: z.literal("inbox.message.created"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    message: inboxMessageSchema,
+  }),
+  z.object({
+    type: z.literal("inbox.message.status_changed"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    messageId: z.string().uuid(),
+    deliveryStatus: messageDeliveryStatusSchema,
+    providerMessageId: z.string().nullable(),
+    deliveryError: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.conversation.updated"),
+    storeId: z.string().uuid(),
+    conversation: inboxConversationSchema.extend({
+      unreadCount: z.number().int().nonnegative().optional(),
+    }),
+  }),
+  z.object({
+    type: z.literal("inbox.unread_count"),
+    storeId: z.string().uuid(),
+    unreadTotal: z.number().int().nonnegative(),
+    userId: z.string().uuid().optional(),
+    conversationId: z.string().uuid().optional(),
+    conversationUnreadCount: z.number().int().nonnegative().optional(),
+    lastReadSeq: z.number().int().nonnegative().optional(),
+  }),
+  z.object({
+    type: z.literal("payment.verified"),
+    storeId: z.string().uuid(),
+    paymentRequest: paymentRequestSchema,
+    conversationId: z.string().uuid().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.payment_request.updated"),
+    storeId: z.string().uuid(),
+    paymentRequest: paymentRequestSchema,
+  }),
+  sseInboxResyncSchema,
+  sseInboxAccessRevokedSchema,
+  sseSessionRevokedSchema,
+  sseHeartbeatSchema,
+  z.object({
+    type: z.literal("error"),
+    code: z.string(),
+    message: z.string(),
+  }),
+])
+export type RealtimeSseEvent = z.infer<typeof realtimeSseEventSchema>
+
+export const publicPaymentStatusSseEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("payment.connected"),
+    publicToken: z.string(),
+    status: paymentRequestSchema.shape.status,
+    verifiedAt: z.string().nullable(),
+    verificationSource: paymentRequestSchema.shape.verificationSource,
+    providerTxRef: z.string().nullable(),
+    serverTime: z.string(),
+  }),
+  z.object({
+    type: z.literal("payment.status_changed"),
+    publicToken: z.string(),
+    status: paymentRequestSchema.shape.status,
+    verifiedAt: z.string().nullable(),
+    verificationSource: paymentRequestSchema.shape.verificationSource,
+    providerTxRef: z.string().nullable(),
+    updatedAt: z.string(),
+  }),
+  sseHeartbeatSchema,
+])
+export type PublicPaymentStatusSseEvent = z.infer<
+  typeof publicPaymentStatusSseEventSchema
+>

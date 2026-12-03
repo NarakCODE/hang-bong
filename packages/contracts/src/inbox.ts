@@ -1,5 +1,25 @@
 import { z } from "zod"
 
+export const RESERVED_INBOX_SLASH_COMMANDS = [
+  "khqr",
+  "item",
+  "order",
+  "km",
+  "en",
+] as const
+export type ReservedInboxSlashCommand =
+  (typeof RESERVED_INBOX_SLASH_COMMANDS)[number]
+
+export const INBOX_HANDOVER_TTL_MS = 45 * 60 * 1000
+
+export const PLAN_INBOX_RETENTION_DAYS = {
+  free: 14,
+  starter: 30,
+  growth: 90,
+  pro: 365,
+} as const
+export type InboxRetentionPlan = keyof typeof PLAN_INBOX_RETENTION_DAYS
+
 export const CONVERSATION_CHANNELS = ["telegram"] as const
 export const conversationChannelSchema = z.enum(CONVERSATION_CHANNELS)
 export type ConversationChannel = z.infer<typeof conversationChannelSchema>
@@ -82,6 +102,7 @@ export const inboxConversationSchema = z.object({
   externalChatId: z.number().int(),
   status: conversationStatusSchema,
   automationPausedAt: z.string().nullable(),
+  automationPauseExpiresAt: z.iso.datetime().nullable().optional(),
   automationPausedBy: z.string().uuid().nullable(),
   lastMessageSeq: z.number().int().nonnegative(),
   lastMessagePreview: z.string().nullable(),
@@ -163,6 +184,7 @@ export const sendInboxMessageBodySchema = z
     type: z.enum(["text", "image"]).default("text"),
     body: z.string().trim().max(4000).optional(),
     attachmentIds: z.array(z.string().uuid()).max(5).optional(),
+    clientMessageId: z.string().uuid().optional(),
   })
   .refine(
     (data) => {
@@ -202,15 +224,27 @@ export type MarkConversationReadBody = z.infer<
   typeof markConversationReadBodySchema
 >
 
+const RESERVED_INBOX_SLASH_COMMAND_SET = new Set<string>(
+  RESERVED_INBOX_SLASH_COMMANDS
+)
+
 const quickReplyShortcutSchema = z
   .string()
   .trim()
-  .toLowerCase()
-  .min(1)
-  .max(32)
-  .regex(
-    /^[a-z0-9][a-z0-9_-]*$/,
-    "Shortcut must start with a letter or digit and contain only lowercase letters, numbers, '-' or '_'"
+  .transform((value) => value.replace(/^\/+/, "").toLowerCase())
+  .pipe(
+    z
+      .string()
+      .min(1)
+      .max(32)
+      .regex(
+        /^[a-z0-9][a-z0-9_-]*$/,
+        "Shortcut must start with a letter or digit and contain only lowercase letters, numbers, '-' or '_'"
+      )
+      .refine((value) => !RESERVED_INBOX_SLASH_COMMAND_SET.has(value), {
+        message:
+          "Shortcut cannot use reserved slash commands (khqr, item, order, km, en)",
+      })
   )
 
 export const quickReplyBodySchema = z

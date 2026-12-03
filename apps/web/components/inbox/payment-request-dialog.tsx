@@ -49,6 +49,10 @@ interface PaymentRequestDialogProps {
   orders: readonly InboxCustomerOrderSummary[]
   locale: Locale
   impersonationSessionId?: string
+  initialAmount?: string
+  initialNote?: string
+  initialCurrency?: Currency
+  initialTitle?: string
   onCreated: (result: {
     paymentRequest: PaymentRequest
     message: InboxMessage | null
@@ -98,6 +102,10 @@ function PaymentRequestDialogBody({
   orders,
   locale,
   impersonationSessionId,
+  initialAmount,
+  initialNote,
+  initialCurrency,
+  initialTitle,
   onCreated,
   submitting,
   setSubmitting,
@@ -121,11 +129,24 @@ function PaymentRequestDialogBody({
   const [selectedOrderId, setSelectedOrderId] = React.useState<string>(
     () => payableOrders[0]?.id ?? ""
   )
-  const [title, setTitle] = React.useState("")
-  const [currency, setCurrency] = React.useState<Currency>(storeCurrency)
-  const [amountInput, setAmountInput] = React.useState("")
+  const [title, setTitle] = React.useState(() => {
+    const explicitTitle = initialTitle?.trim()
+    if (explicitTitle) return explicitTitle
+    const noteText = initialNote?.trim()
+    if (noteText) return noteText
+    if (initialAmount?.trim()) {
+      return locale === "km" ? "ការទូទាត់ KHQR" : "KHQR payment"
+    }
+    return ""
+  })
+  const [currency, setCurrency] = React.useState<Currency>(
+    () => initialCurrency ?? storeCurrency
+  )
+  const [amountInput, setAmountInput] = React.useState(
+    () => initialAmount?.trim() ?? ""
+  )
   const [expiryMinutes, setExpiryMinutes] = React.useState<string>("15")
-  const [note, setNote] = React.useState("")
+  const [note, setNote] = React.useState(() => initialNote?.trim() ?? "")
   const [formError, setFormError] = React.useState<string | null>(null)
   const submittingRef = React.useRef(false)
   const [createdResult, setCreatedResult] = React.useState<PaymentRequest | null>(

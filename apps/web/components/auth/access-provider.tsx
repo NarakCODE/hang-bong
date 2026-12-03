@@ -15,6 +15,7 @@ type AccessValue = {
   memberships: StoreMembership[]
   dismissed: Record<string, boolean>
   dismiss: (storeId: string) => void
+  removeStore: (storeId: string) => void
   activeStoreId: string
   setActiveStoreId: (id: string) => void
   isSwitchingStore: boolean
@@ -35,8 +36,16 @@ export function AccessProvider({
 }) {
   const [activeStoreId, setActiveStoreIdState] = React.useState(initialStoreId)
   const [dismissed, setDismissed] = React.useState<Record<string, boolean>>({})
+  const [removedStoreIds, setRemovedStoreIds] = React.useState<
+    Record<string, boolean>
+  >({})
   const [isSwitchingStore, startTransition] = React.useTransition()
   const lastUserIdRef = React.useRef(user.id)
+
+  const visibleMemberships = React.useMemo(
+    () => memberships.filter((store) => !removedStoreIds[store.id]),
+    [memberships, removedStoreIds]
+  )
 
   React.useEffect(() => {
     if (lastUserIdRef.current !== user.id) {
@@ -48,7 +57,7 @@ export function AccessProvider({
   const setActiveStoreId = React.useCallback(
     (id: string) => {
       if (id === activeStoreId) return
-      const next = memberships.find((store) => store.id === id)
+      const next = visibleMemberships.find((store) => store.id === id)
       if (!next) return
       document.cookie = `hb_active_store=${encodeURIComponent(id)}; Path=/; Max-Age=31536000; SameSite=Lax`
       startTransition(() => {
@@ -56,28 +65,42 @@ export function AccessProvider({
       })
       toast.success({ heading: `Switched to ${next.name}` })
     },
-    [activeStoreId, memberships]
+    [activeStoreId, visibleMemberships]
   )
 
   const dismiss = React.useCallback((storeId: string) => {
     setDismissed((prev) => ({ ...prev, [storeId]: true }))
   }, [])
 
+  const removeStore = React.useCallback(
+    (storeId: string) => {
+      setRemovedStoreIds((prev) => ({ ...prev, [storeId]: true }))
+      setActiveStoreIdState((current) => {
+        if (current !== storeId) return current
+        const next = visibleMemberships.find((store) => store.id !== storeId)
+        return next?.id ?? ""
+      })
+    },
+    [visibleMemberships]
+  )
+
   const value = React.useMemo<AccessValue>(
     () => ({
       user,
-      memberships,
+      memberships: visibleMemberships,
       dismissed,
       dismiss,
+      removeStore,
       activeStoreId,
       setActiveStoreId,
       isSwitchingStore,
     }),
     [
       user,
-      memberships,
+      visibleMemberships,
       dismissed,
       dismiss,
+      removeStore,
       activeStoreId,
       setActiveStoreId,
       isSwitchingStore,

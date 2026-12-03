@@ -1,4 +1,4 @@
-import { and, eq, isNotNull } from "drizzle-orm"
+import { and, eq, isNotNull, isNull } from "drizzle-orm"
 
 import { getDb } from "./client.js"
 import {
@@ -81,7 +81,7 @@ export async function storeBotTokenCiphertext(
   const [row] = await getDb()
     .select({ botTokenEncrypted: stores.botTokenEncrypted })
     .from(stores)
-    .where(eq(stores.id, storeId))
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .limit(1)
   return row?.botTokenEncrypted ?? null
 }
@@ -124,7 +124,13 @@ export async function productChannelSyncSnapshot(
       })
       .from(products)
       .innerJoin(stores, eq(stores.id, products.storeId))
-      .where(and(eq(products.id, productId), eq(products.storeId, storeId)))
+      .where(
+        and(
+          eq(products.id, productId),
+          eq(products.storeId, storeId),
+          isNull(stores.deletedAt)
+        )
+      )
       .limit(1),
     db
       .select({
