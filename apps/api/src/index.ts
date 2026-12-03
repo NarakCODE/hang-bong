@@ -2,6 +2,7 @@ import { closeDb } from "@hangbong/db"
 
 import { buildApp } from "./app.js"
 import { env } from "./env.js"
+import { isEmailConfigured } from "./lib/email.js"
 import { redis } from "./lib/redis.js"
 import { telegramOutboundQueue } from "./queues.js"
 
@@ -41,3 +42,25 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 }
 
 await app.listen({ port: env.PORT, host: "0.0.0.0" })
+
+app.log.info(
+  {
+    nodeEnv: env.NODE_ENV,
+    port: env.PORT,
+    apiPublicUrl: env.API_PUBLIC_URL,
+    miniAppBaseUrl: env.MINI_APP_BASE_URL,
+    corsOrigins: env.CORS_ORIGIN.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    emailMode: env.EMAIL_MODE,
+    emailConfigured: isEmailConfigured(),
+    emailDevOverrideActive: Boolean(env.EMAIL_DEV_OVERRIDE),
+    googleOAuthConfigured: Boolean(
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ),
+    telegramOAuthConfigured: Boolean(
+      env.TELEGRAM_CLIENT_ID && env.TELEGRAM_CLIENT_SECRET
+    ),
+  },
+  "api startup config"
+)

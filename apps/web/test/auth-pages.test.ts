@@ -10,6 +10,7 @@ import ResetPasswordPage from "@/app/reset-password/page"
 import SignupPage from "@/app/signup/page"
 import {
   MFA_CHALLENGE_COOKIE,
+  RESET_PASSWORD_OTP_COOKIE,
   SESSION_COOKIE,
   SIGNUP_OTP_COOKIE,
 } from "@/lib/auth/dal"
@@ -57,13 +58,80 @@ test("LoginPage renders forgot-password link and ?reset=1 banner, and hides both
   }
 })
 
-test("ForgotPasswordPage renders the email reset request form inside AuthShell", () => {
-  const html = renderToStaticMarkup(ForgotPasswordPage())
-  assert.match(html, /aria-label="Forgot password"/)
-  assert.match(html, /Reset your password/)
-  assert.match(html, /name="email"/)
-  assert.match(html, /Send reset link/)
-  assert.match(html, /href="\/login"/)
+test("ForgotPasswordPage renders request step by default and hydrates verify/password steps from RESET_PASSWORD_OTP_COOKIE without exposing token", async () => {
+  try {
+    __resetCookies()
+
+    const requestHtml = renderToStaticMarkup(await ForgotPasswordPage())
+    assert.match(requestHtml, /aria-label="Forgot password"/)
+    assert.match(requestHtml, /Reset your password/)
+    assert.match(requestHtml, /name="step" value="request"/)
+    assert.match(requestHtml, /name="email"/)
+    assert.match(requestHtml, /Send verification code/)
+    assert.match(requestHtml, /href="\/login"/)
+
+    const verifyToken = "reset_verify_token_1234567890abcdef"
+    __seedCookie(
+      RESET_PASSWORD_OTP_COOKIE,
+      Buffer.from(
+        JSON.stringify({
+          token: verifyToken,
+          email: "owner@hangbong.test",
+          stage: "verify",
+        }),
+        "utf8"
+      ).toString("base64url"),
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/forgot-password",
+        maxAge: 600,
+      }
+    )
+
+    const verifyHtml = renderToStaticMarkup(await ForgotPasswordPage())
+    assert.match(verifyHtml, /aria-label="Verify reset code"/)
+    assert.match(verifyHtml, /Check your email/)
+    assert.match(verifyHtml, /owner@hangbong\.test/)
+    assert.match(verifyHtml, /name="step" value="verify"/)
+    assert.match(verifyHtml, /name="code"/)
+    assert.match(verifyHtml, /Verify code/)
+    assert.match(verifyHtml, /Resend code/)
+    assert.match(verifyHtml, /Use a different email/)
+    assert.equal(verifyHtml.includes(verifyToken), false)
+
+    const resetToken = "reset_complete_token_1234567890abcdef"
+    __seedCookie(
+      RESET_PASSWORD_OTP_COOKIE,
+      Buffer.from(
+        JSON.stringify({
+          token: resetToken,
+          email: "owner@hangbong.test",
+          stage: "password",
+        }),
+        "utf8"
+      ).toString("base64url"),
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/forgot-password",
+        maxAge: 900,
+      }
+    )
+
+    const passwordHtml = renderToStaticMarkup(await ForgotPasswordPage())
+    assert.match(passwordHtml, /aria-label="Create new password"/)
+    assert.match(passwordHtml, /Create a new password/)
+    assert.match(passwordHtml, /owner@hangbong\.test/)
+    assert.match(passwordHtml, /name="step" value="password"/)
+    assert.match(passwordHtml, /name="password"/)
+    assert.match(passwordHtml, /name="confirmPassword"/)
+    assert.match(passwordHtml, /Update password/)
+    assert.match(passwordHtml, /Start over/)
+    assert.equal(passwordHtml.includes(resetToken), false)
+  } finally {
+    __resetCookies()
+  }
 })
 
 test("ResetPasswordPage handles missing, whitespace, array, and valid token parameters", async () => {
@@ -73,7 +141,7 @@ test("ResetPasswordPage handles missing, whitespace, array, and valid token para
     })
   )
   assert.match(missingHtml, /role="alert"/)
-  assert.match(missingHtml, /Request a new reset link/)
+  assert.match(missingHtml, /Request a new reset code/)
   assert.match(missingHtml, /href="\/forgot-password"/)
   assert.doesNotMatch(missingHtml, /name="password"/)
 

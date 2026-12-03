@@ -53,7 +53,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   - Respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
 - **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`). When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
 - **Keep KHQR payment cards scannable in both themes:** Render the QR matrix dark-on-light (`bg-text-white text-text-black`) even when `.dark` is active, and verify high contrast on the KHQR header bar.
-- **Design for `375px` mobile intentionally:** Every table or toolbar must remain legible and actionable at `375px` without horizontal clipping; keep mobile bottom navigation labels concise (1 word per tab), and auto-scale interactive primitives (`Button`, `Input`, `SuggestionInput`, `SearchField`, `Switch`) from `default`/`regular`/`small` to `large`/`lg` below `768px` via pure CSS `max-md:` classes while keeping `micro`/`mini`/`icon-xs` compact.
+- **Design for `375px` mobile intentionally:** Every table or toolbar must remain legible and actionable at `375px` without horizontal clipping; keep mobile bottom navigation labels concise (1 word per tab), and keep interactive primitives (`Button`, `Input`, `SuggestionInput`, `SearchField`, `Switch`) at their declared or default `size` across breakpoints.
 
 ---
 
@@ -151,9 +151,9 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: prevents content jumps when fonts, images, validation feedback, or data arrive, and stops buttons from moving right before a click.
   <!-- 2026-12-02: "Reserve space, set dimensions, use tabular numbers, and keep skeletons the same size as the content they stand in for." / "check for shifts after interaction too, not just on load. Fix the cause of each one, not the symptom." -->
 
-- **Interactive primitives in `packages/ui` (`Button` + wrappers `ComboboxTrigger`/`DropdownTrigger`/`DialogCloseButton`/`PaginationLink`/`Lightbox*`, `Input`/`SuggestionInput`, `SearchField`, `Switch`) must auto-scale `default`/`regular`/`small` (`sm`, `icon`, `icon-sm`) to `large`/`lg` (`icon-lg`) below `768px` via pure CSS `max-md:` utilities (never JS viewport hooks), while keeping `micro`/`mini`/`icon-xs` compact for dense mobile rows.**
-  Why: provides comfortable mobile touch targets and legibility with zero SSR hydration mismatch or layout shift, without bloating dense mobile rows.
-  <!-- 2026-12-02: "Make the component dynamic when in mobile screen turn it to size lg for mobile." + confirmed interactive controls only & keeping micro/mini/icon-xs compact -->
+- **Interactive primitives in `packages/ui` (`Button` + wrappers `ComboboxTrigger`/`DropdownTrigger`/`DialogCloseButton`/`PaginationLink`/`Lightbox*`, `Input`/`SuggestionInput`, `SearchField`, `Switch`) keep their declared or default `size` across breakpoints (never auto-scale `default`/`regular`/`small` controls to `large`/`lg` on mobile with `max-md:` overrides).**
+  Why: keeps compact toolbars, forms, and dense rows visually proportional on mobile instead of inflating every standard control to `lg`.
+  <!-- 2026-12-02: "Update the component from size lg in mobile view by keep it default." + confirmed removing all max-md mobile upscaling -->
 
 ## Motion
 

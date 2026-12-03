@@ -1,5 +1,7 @@
 import { loadRootEnv } from "@hangbong/db"
 
+import { assertHttpUrl, resolveEmailMode } from "./lib/email-pure.js"
+
 loadRootEnv()
 
 function required(name: string): string {
@@ -13,18 +15,22 @@ function optional(name: string): string | undefined {
   return value ? value : undefined
 }
 
+const nodeEnv = process.env.NODE_ENV ?? "development"
+
 export const env = {
-  NODE_ENV: process.env.NODE_ENV ?? "development",
+  NODE_ENV: nodeEnv,
   LOG_LEVEL: process.env.LOG_LEVEL ?? "info",
   PORT: Number(process.env.PORT ?? 4000),
   REDIS_URL: required("REDIS_URL"),
   JWT_SECRET: required("JWT_SECRET"),
-  API_PUBLIC_URL: (
+  API_PUBLIC_URL: assertHttpUrl(
+    "API_PUBLIC_URL",
     process.env.API_PUBLIC_URL ?? "http://localhost:4000"
-  ).replace(/\/$/, ""),
-  MINI_APP_BASE_URL: (
+  ),
+  MINI_APP_BASE_URL: assertHttpUrl(
+    "MINI_APP_BASE_URL",
     process.env.MINI_APP_BASE_URL ?? "http://localhost:3000"
-  ).replace(/\/$/, ""),
+  ),
   CORS_ORIGIN: process.env.CORS_ORIGIN ?? "http://localhost:3000",
   S3_ENDPOINT: optional("S3_ENDPOINT")?.replace(/\/$/, ""),
   S3_REGION: process.env.S3_REGION?.trim() || "auto",
@@ -42,10 +48,15 @@ export const env = {
   TELEGRAM_CLIENT_SECRET: optional("TELEGRAM_CLIENT_SECRET"),
   TELEGRAM_REDIRECT_URI: optional("TELEGRAM_REDIRECT_URI"),
   TELEGRAM_OAUTH_SCOPES: optional("TELEGRAM_OAUTH_SCOPES") ?? "openid profile",
+  EMAIL_MODE: resolveEmailMode(nodeEnv, optional("EMAIL_MODE")),
+  EMAIL_DEV_OVERRIDE:
+    nodeEnv === "production" ? undefined : optional("EMAIL_DEV_OVERRIDE"),
   RESEND_API_KEY: optional("RESEND_API_KEY"),
   EMAIL_FROM: optional("EMAIL_FROM") ?? "HangBong <onboarding@resend.dev>",
   EMAIL_REPLY_TO: optional("EMAIL_REPLY_TO"),
   ALLOW_TEST_WALLET_TOPUP: process.env.ALLOW_TEST_WALLET_TOPUP === "true",
+  ALLOW_TELEGRAM_DIGITAL_KHQR:
+    process.env.ALLOW_TELEGRAM_DIGITAL_KHQR === "true",
 }
 
 export function isTestWalletTopupEnabled(): boolean {

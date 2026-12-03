@@ -1,0 +1,350 @@
+"use client"
+
+import * as React from "react"
+import type {
+  ConversationStatus,
+  InboxConversationItem,
+} from "@hangbong/contracts"
+import { QrCodeIcon } from "lucide-react"
+
+import { Avatar } from "@workspace/ui/components/ui/avatar"
+import { Button } from "@workspace/ui/components/ui/button"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { SearchField } from "@workspace/ui/components/ui/search-field"
+import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
+import {
+  containsKhmer,
+  formatCustomerName,
+  formatInboxRelativeTime,
+  safeCustomerAvatar,
+} from "@/components/inbox/inbox-utils"
+import type { Locale } from "@/lib/hangbong-types"
+import { cn } from "@/lib/utils"
+
+export type ConversationStatusFilter = "all" | ConversationStatus
+
+interface ConversationListProps {
+  conversations: readonly InboxConversationItem[]
+  selectedId: string | null
+  statusFilter: ConversationStatusFilter
+  search: string
+  unreadTotal: number
+  loading: boolean
+  loadingMore: boolean
+  hasMore: boolean
+  error: string | null
+  locale: Locale
+  onStatusFilterChange: (next: ConversationStatusFilter) => void
+  onSearchChange: (next: string) => void
+  onSelectConversation: (conversationId: string) => void
+  onLoadMore: () => void
+  onRetry: () => void
+  onOpenEntryKit: () => void
+}
+
+const STATUS_TABS: readonly {
+  id: ConversationStatusFilter
+  label: string
+  labelKm: string
+}[] = [
+  { id: "all", label: "All", labelKm: "ទាំងអស់" },
+  { id: "open", label: "Open", labelKm: "បើក" },
+  { id: "pending", label: "Pending", labelKm: "រង់ចាំ" },
+  { id: "resolved", label: "Resolved", labelKm: "ដោះស្រាយ" },
+]
+
+export function ConversationList({
+  conversations,
+  selectedId,
+  statusFilter,
+  search,
+  unreadTotal,
+  loading,
+  loadingMore,
+  hasMore,
+  error,
+  locale,
+  onStatusFilterChange,
+  onSearchChange,
+  onSelectConversation,
+  onLoadMore,
+  onRetry,
+  onOpenEntryKit,
+}: ConversationListProps) {
+  const [nowMs, setNowMs] = React.useState<number | null>(null)
+
+  React.useEffect(() => {
+    const initial = window.setTimeout(() => setNowMs(Date.now()), 0)
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => {
+      window.clearTimeout(initial)
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  return (
+    <section
+      aria-label="Conversations"
+      className="flex h-full min-h-0 flex-col bg-bg-primary"
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1
+            className={cn(
+              "truncate text-body-regular-medium text-text-primary",
+              locale === "km" && "leading-relaxed"
+            )}
+          >
+            {locale === "km" ? "ប្រអប់សារ" : "Inbox"}
+          </h1>
+          {unreadTotal > 0 ? (
+            <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+              {unreadTotal > 99 ? "99+" : unreadTotal}
+            </span>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          mode="secondary"
+          size="small"
+          iconStart={<QrCodeIcon aria-hidden="true" />}
+          onClick={onOpenEntryKit}
+          className={cn(locale === "km" && "leading-relaxed")}
+        >
+          {locale === "km" ? "តំណហាង" : "Entry kit"}
+        </Button>
+      </div>
+
+      <div className="shrink-0 px-3 pb-2">
+        <SearchField
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+          size="small"
+          placeholder={
+            locale === "km"
+              ? "ស្វែងរកអតិថិជន ឬសារ..."
+              : "Search customer or message"
+          }
+          clearLabel="Clear inbox search"
+        />
+      </div>
+
+      <Tabs.Root
+        value={statusFilter}
+        onValueChange={(next) =>
+          onStatusFilterChange(next as ConversationStatusFilter)
+        }
+        className="shrink-0"
+      >
+        <Tabs.List
+          aria-label="Conversation status filters"
+          className="w-full flex-wrap justify-between gap-x-2 gap-y-0 border-b border-border-gray px-4 pb-px"
+        >
+          {STATUS_TABS.map((tab) => (
+            <Tabs.Trigger
+              key={tab.id}
+              value={tab.id}
+              className={cn(
+                "h-10 shrink-0 text-body-mini-medium",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km" ? tab.labelKm : tab.label}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+      </Tabs.Root>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {loading && conversations.length === 0 ? (
+          <div className="flex flex-col divide-y divide-border-gray px-4 py-2">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="flex items-center gap-3 py-3">
+                <Skeleton className="size-9 shrink-0 rounded-full" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <SkeletonText variant="text-body-small-medium" width="55%" />
+                  <SkeletonText variant="text-body-mini-regular" width="80%" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : error && conversations.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              size="section"
+              icon="warning"
+              title="Could not load conversations"
+              description={error}
+              action={
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  iconStart="refresh"
+                  onClick={onRetry}
+                >
+                  Retry
+                </Button>
+              }
+            />
+          </div>
+        ) : conversations.length === 0 ? (
+          <div className="p-4">
+              <EmptyState
+                size="section"
+                icon="inbox"
+                title={
+                  search.trim()
+                    ? locale === "km"
+                      ? "មិនមានការសន្ទនាត្រូវគ្នា"
+                      : "No matching chats"
+                    : statusFilter === "all"
+                      ? locale === "km"
+                        ? "មិនទាន់មានការសន្ទនា"
+                        : "No conversations yet"
+                      : locale === "km"
+                        ? "មិនមានការសន្ទនាក្នុងផ្នែកនេះ"
+                        : `No ${statusFilter} chats`
+                }
+                description={
+                  search.trim()
+                    ? locale === "km"
+                      ? "សាកល្បងស្វែងរកតាមឈ្មោះ @username ឬលេខទូរស័ព្ទផ្សេង។"
+                      : "Try another customer name, @username, or phone number."
+                    : locale === "km"
+                      ? "ចែករំលែកតំណហាង Telegram របស់អ្នក ដើម្បីឱ្យអតិថិជនអាចផ្ញើសារមកទីនេះ។"
+                      : "Share your bot entry kit so customers can message your store on Telegram."
+                }
+                action={
+                  !search.trim() && statusFilter === "all" ? (
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      iconStart={<QrCodeIcon aria-hidden="true" />}
+                      onClick={onOpenEntryKit}
+                    >
+                      {locale === "km" ? "បើកតំណហាង" : "Open entry kit"}
+                    </Button>
+                  ) : undefined
+                }
+              />
+          </div>
+        ) : (
+          <div className="flex flex-col divide-y divide-border-gray">
+            {conversations.map((conv) => {
+              const isSelected = conv.id === selectedId
+              const name = formatCustomerName(conv.customer)
+              const relTime = formatInboxRelativeTime(
+                conv.lastMessageAt ?? conv.createdAt,
+                nowMs
+              )
+              const preview = conv.lastMessagePreview?.trim() || "Started chat"
+              const isPaused = conv.automationPausedAt !== null
+              const hasUnread = conv.unreadCount > 0
+
+              return (
+                <button
+                  key={conv.id}
+                  type="button"
+                  onClick={() => onSelectConversation(conv.id)}
+                  aria-current={isSelected ? "true" : undefined}
+                  className={cn(
+                    "flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    isSelected
+                      ? "bg-control-selected"
+                      : "hover:bg-control-hover/60"
+                  )}
+                >
+                  <Avatar
+                    src={safeCustomerAvatar(conv.customer.avatarUrl)}
+                    fallbackText={name}
+                    size={36}
+                    textSize="small"
+                    className="mt-0.5 rounded-full"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span
+                        className={cn(
+                          "truncate text-body-small-medium text-text-primary",
+                          containsKhmer(name) && "leading-relaxed"
+                        )}
+                      >
+                        {name}
+                      </span>
+                      <span className="shrink-0 text-body-micro-regular text-text-tertiary tabular-nums">
+                        {relTime}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 truncate text-body-mini-regular",
+                          hasUnread
+                            ? "font-medium text-text-primary"
+                            : "text-text-secondary",
+                          containsKhmer(preview) && "leading-relaxed"
+                        )}
+                      >
+                        {preview}
+                      </span>
+                      {hasUnread ? (
+                        <span className="inline-flex min-w-6 shrink-0 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                          {conv.unreadCount > 99 ? "99+" : conv.unreadCount}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {isPaused || conv.status !== "open" ? (
+                      <div
+                        className={cn(
+                          "flex items-center gap-2 text-body-micro-medium",
+                          locale === "km" && "leading-relaxed"
+                        )}
+                      >
+                        {isPaused ? (
+                          <span className="text-amber-emphasis">
+                            {locale === "km" ? "ផ្អាកបូត" : "Bot paused"}
+                          </span>
+                        ) : null}
+                        {conv.status !== "open" ? (
+                          <span className="text-text-tertiary">
+                            {conv.status === "pending"
+                              ? locale === "km"
+                                ? "រង់ចាំ"
+                                : "Pending"
+                              : locale === "km"
+                                ? "ដោះស្រាយ"
+                                : "Resolved"}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </button>
+              )
+            })}
+
+            {hasMore ? (
+              <div className="flex justify-center p-3">
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="small"
+                  iconStart="refresh"
+                  loading={{ isLoading: loadingMore }}
+                  onClick={onLoadMore}
+                >
+                  {locale === "km" ? "ផ្ទុកបន្ថែម" : "Load more chats"}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}

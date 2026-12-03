@@ -209,35 +209,60 @@ export async function assertStoreMember(
   return member
 }
 
+async function hasValidImpersonationSession(
+  userId: string,
+  storeId: string,
+  impersonationSessionId: string
+): Promise<boolean> {
+  const user = await loadUserAuth(userId)
+  if (
+    !user ||
+    (!hasPlatformPermission(user.platformRole, "impersonate:create") &&
+      !hasPlatformPermission(user.platformRole, "stores:read"))
+  ) {
+    return false
+  }
+  const [session] = await db
+    .select({ expiresAt: adminImpersonationSessions.expiresAt })
+    .from(adminImpersonationSessions)
+    .where(
+      and(
+        eq(adminImpersonationSessions.id, impersonationSessionId),
+        eq(adminImpersonationSessions.adminUserId, userId),
+        eq(adminImpersonationSessions.storeId, storeId),
+        isNull(adminImpersonationSessions.revokedAt)
+      )
+    )
+    .limit(1)
+  return Boolean(session && session.expiresAt.getTime() > Date.now())
+}
+
 export async function canSubscribeStoreOrders(
   userId: string,
   storeId: string,
   impersonationSessionId?: string
 ): Promise<boolean> {
   if (impersonationSessionId) {
-    const user = await loadUserAuth(userId)
-    if (
-      !user ||
-      (!hasPlatformPermission(user.platformRole, "impersonate:create") &&
-        !hasPlatformPermission(user.platformRole, "stores:read"))
-    ) {
-      return false
-    }
-    const [session] = await db
-      .select({ expiresAt: adminImpersonationSessions.expiresAt })
-      .from(adminImpersonationSessions)
-      .where(
-        and(
-          eq(adminImpersonationSessions.id, impersonationSessionId),
-          eq(adminImpersonationSessions.adminUserId, userId),
-          eq(adminImpersonationSessions.storeId, storeId),
-          isNull(adminImpersonationSessions.revokedAt)
-        )
-      )
-      .limit(1)
-    return Boolean(session && session.expiresAt.getTime() > Date.now())
+    return hasValidImpersonationSession(userId, storeId, impersonationSessionId)
   }
 
   const member = await loadMember(storeId, userId)
   return Boolean(member && hasStorePermission(member.role, "orders:view"))
+}
+
+export async function canSubscribeStoreInbox(
+  userId: string,
+  storeId: string,
+  impersonationSessionId?: string
+): Promise<boolean> {
+  if (impersonationSessionId) {
+    return hasValidImpersonationSession(userId, storeId, impersonationSessionId)
+  }
+
+  const member = await loadMember(storeId, userId)
+  return Boolean(
+    member &&
+      (member.storeStatus === "active" || member.storeStatus === "draft") &&
+      hasStorePermission(member.role, "inbox:view")
+  )
 }

@@ -251,6 +251,16 @@ export async function registerNotificationRoutes(app: ZodApp): Promise<void> {
         case "unsubscribe_store":
           await wsHub.unsubscribeStore(conn, frame.storeId)
           break
+        case "subscribe_inbox":
+          await wsHub.subscribeInbox(
+            conn,
+            frame.storeId,
+            frame.impersonationSessionId
+          )
+          break
+        case "unsubscribe_inbox":
+          await wsHub.unsubscribeInbox(conn, frame.storeId)
+          break
         case "ping":
           wsHub.sendFrame(socket, {
             type: "pong",

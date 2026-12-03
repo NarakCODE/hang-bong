@@ -15,6 +15,7 @@ type MerchantRule = {
 
 /** Longer prefixes are listed before `/dashboard` so overview stays exact. */
 export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
+  { prefix: "/dashboard/inbox", anyOf: ["inbox:view"] },
   { prefix: "/dashboard/orders", anyOf: ["orders:view"] },
   { prefix: "/dashboard/products", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
@@ -28,6 +29,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
 ]
 
 const MERCHANT_FALLBACKS = [
+  "/dashboard/inbox",
   "/dashboard/orders",
   "/dashboard/products",
   "/dashboard/categories",

@@ -47,6 +47,7 @@ import {
   fulfillOrder as fulfillOrderAction,
   verifyOrderPayment as verifyOrderPaymentAction,
 } from "@/lib/api/orders"
+import { listConversations as listInboxConversationsAction } from "@/lib/api/inbox"
 import {
   connectStoreBot as connectStoreBotAction,
   createOwnerTelegramLink as createOwnerTelegramLinkAction,
@@ -103,6 +104,9 @@ interface HangBongContextValue {
   ordersStatus: CursorQueryStatus
   ordersRevision: number
   awaitingVerificationCount: number
+  inboxUnreadCount: number
+  setInboxUnreadCount: (count: number) => void
+  refreshInboxUnreadCount: () => Promise<void>
   approveOrderPayment: (orderId: string) => Promise<boolean>
   rejectOrderPayment: (orderId: string, reason: string) => Promise<boolean>
   advanceOrderStatus: (
@@ -248,6 +252,8 @@ export function MerchantHangBongProvider({
 
   const canViewOrders =
     Boolean(impersonation) || hasStorePermission(role, "orders:view")
+  const canViewInbox =
+    Boolean(impersonation) || hasStorePermission(role, "inbox:view")
   const canViewCatalog =
     Boolean(impersonation) || hasStorePermission(role, "catalog:view")
   const canViewTeam =
@@ -388,7 +394,85 @@ export function MerchantHangBongProvider({
     staleItems: null,
   })
 
-  const { subscribeStore } = useNotifications()
+  const { subscribeStore, subscribeInbox } = useNotifications()
+  const [inboxUnreadState, setInboxUnreadState] = React.useState<{
+    storeId: string
+    count: number
+  }>({ storeId: "", count: 0 })
+
+  const inboxUnreadCount =
+    inboxUnreadState.storeId === storeId ? inboxUnreadState.count : 0
+
+  const setInboxUnreadCount = React.useCallback(
+    (count: number) => {
+      const safeCount = Math.max(0, Math.floor(count))
+      setInboxUnreadState({ storeId, count: safeCount })
+    },
+    [storeId]
+  )
+
+  const refreshInboxUnreadCount = React.useCallback(async () => {
+    if (!storeId || !canViewInbox) return
+    const res = await runServerAction(() =>
+      listInboxConversationsAction(storeId, { limit: 1 }, impersonationSessionId)
+    )
+    if (res.ok) {
+      setInboxUnreadState({
+        storeId,
+        count: Math.max(0, res.data.meta.unreadTotal),
+      })
+    }
+  }, [canViewInbox, impersonationSessionId, storeId])
+
+  React.useEffect(() => {
+    if (!storeId || !canViewInbox) return
+    let active = true
+    void (async () => {
+      const res = await runServerAction(() =>
+        listInboxConversationsAction(
+          storeId,
+          { limit: 1 },
+          impersonationSessionId
+        )
+      )
+      if (active && res.ok) {
+        setInboxUnreadState({
+          storeId,
+          count: Math.max(0, res.data.meta.unreadTotal),
+        })
+      }
+    })()
+    const unsubscribe = subscribeInbox(storeId, impersonationSessionId, (frame) => {
+      if (
+        frame.type === "inbox.message.created" &&
+        frame.message.direction === "inbound"
+      ) {
+        if (!pathname.startsWith("/dashboard/inbox")) {
+          setInboxUnreadState((prev) => ({
+            storeId,
+            count: (prev.storeId === storeId ? prev.count : 0) + 1,
+          }))
+        }
+      } else if (frame.type === "inbox.conversation.updated") {
+        if (frame.conversation.unreadCount !== undefined) {
+          void refreshInboxUnreadCount()
+        }
+      } else if (frame.type === "inbox.subscribed") {
+        void refreshInboxUnreadCount()
+      }
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [
+    canViewInbox,
+    impersonationSessionId,
+    pathname,
+    refreshInboxUnreadCount,
+    storeId,
+    subscribeInbox,
+  ])
 
   React.useEffect(() => {
     if (!storeId || !canViewOrders) return
@@ -1241,6 +1325,9 @@ export function MerchantHangBongProvider({
       ordersStatus,
       ordersRevision,
       awaitingVerificationCount,
+      inboxUnreadCount,
+      setInboxUnreadCount,
+      refreshInboxUnreadCount,
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,
@@ -1288,6 +1375,9 @@ export function MerchantHangBongProvider({
       ordersStatus,
       ordersRevision,
       awaitingVerificationCount,
+      inboxUnreadCount,
+      setInboxUnreadCount,
+      refreshInboxUnreadCount,
       approveOrderPayment,
       rejectOrderPayment,
       advanceOrderStatus,

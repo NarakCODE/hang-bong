@@ -40,12 +40,33 @@ export type OrderChangedEvent = Extract<
   { type: "order.changed" }
 >["event"]
 
+export type InboxWsFrame = Extract<
+  WsServerFrame,
+  {
+    type:
+      | "inbox.subscribed"
+      | "inbox.unsubscribed"
+      | "inbox.message.created"
+      | "inbox.message.status_changed"
+      | "inbox.conversation.updated"
+      | "payment.verified"
+      | "inbox.payment_request.updated"
+  }
+>
+
 type StoreOrderListener = (event?: OrderChangedEvent) => void
+type InboxFrameListener = (frame: InboxWsFrame) => void
 
 type StoreSubscriptionEntry = {
   storeId: string
   impersonationSessionId?: string
   onOrderEvent: StoreOrderListener
+}
+
+type InboxSubscriptionEntry = {
+  storeId: string
+  impersonationSessionId?: string
+  onInboxFrame: InboxFrameListener
 }
 
 type NotificationsContextValue = {
@@ -64,6 +85,11 @@ type NotificationsContextValue = {
     storeId: string,
     impersonationSessionId: string | undefined,
     onOrderEvent: StoreOrderListener
+  ) => () => void
+  subscribeInbox: (
+    storeId: string,
+    impersonationSessionId: string | undefined,
+    onInboxFrame: InboxFrameListener
   ) => () => void
 }
 
@@ -151,6 +177,9 @@ export function NotificationsProvider({
   const storeListenersRef = React.useRef<
     Map<string, Set<StoreSubscriptionEntry>>
   >(new Map())
+  const inboxListenersRef = React.useRef<
+    Map<string, Set<InboxSubscriptionEntry>>
+  >(new Map())
 
   const commitState = React.useCallback(
     (updater: (prev: NotificationsState) => NotificationsState) => {
@@ -208,6 +237,14 @@ export function NotificationsProvider({
     },
     []
   )
+
+  const notifyInboxListeners = React.useCallback((frame: InboxWsFrame) => {
+    const entries = inboxListenersRef.current.get(frame.storeId)
+    if (!entries) return
+    for (const entry of entries) {
+      entry.onInboxFrame(frame)
+    }
+  }, [])
 
   const runBackfill = React.useCallback(
     async (afterSeq: number) => {
@@ -465,6 +502,21 @@ export function NotificationsProvider({
             })
           }
 
+          for (const [sid, entries] of inboxListenersRef.current.entries()) {
+            let impersonationSessionId: string | undefined
+            for (const entry of entries) {
+              if (entry.impersonationSessionId) {
+                impersonationSessionId = entry.impersonationSessionId
+                break
+              }
+            }
+            sendFrame({
+              type: "subscribe_inbox",
+              storeId: sid,
+              ...(impersonationSessionId ? { impersonationSessionId } : {}),
+            })
+          }
+
           if (frame.latestSeq > lastSeenSeqRef.current) {
             void runBackfill(lastSeenSeqRef.current)
           } else {
@@ -510,6 +562,16 @@ export function NotificationsProvider({
           notifyStoreListeners(frame.storeId, frame.event)
           break
         }
+        case "inbox.subscribed":
+        case "inbox.unsubscribed":
+        case "inbox.message.created":
+        case "inbox.message.status_changed":
+        case "inbox.conversation.updated":
+        case "payment.verified":
+        case "inbox.payment_request.updated": {
+          notifyInboxListeners(frame)
+          break
+        }
         case "store.subscribed":
         case "store.unsubscribed":
         case "pong":
@@ -545,6 +607,7 @@ export function NotificationsProvider({
     commitState,
     handleDisconnect,
     markRead,
+    notifyInboxListeners,
     notifyStoreListeners,
     router,
     runBackfill,
@@ -731,6 +794,48 @@ export function NotificationsProvider({
     [sendFrame]
   )
 
+  const subscribeInbox = React.useCallback(
+    (
+      storeId: string,
+      impersonationSessionId: string | undefined,
+      onInboxFrame: InboxFrameListener
+    ) => {
+      const entry: InboxSubscriptionEntry = {
+        storeId,
+        impersonationSessionId,
+        onInboxFrame,
+      }
+      let set = inboxListenersRef.current.get(storeId)
+      const isFirstForStore = !set || set.size === 0
+      if (!set) {
+        set = new Set()
+        inboxListenersRef.current.set(storeId, set)
+      }
+      set.add(entry)
+
+      if (isFirstForStore && authOkRef.current) {
+        sendFrame({
+          type: "subscribe_inbox",
+          storeId,
+          ...(impersonationSessionId ? { impersonationSessionId } : {}),
+        })
+      }
+
+      return () => {
+        const currentSet = inboxListenersRef.current.get(storeId)
+        if (!currentSet) return
+        currentSet.delete(entry)
+        if (currentSet.size === 0) {
+          inboxListenersRef.current.delete(storeId)
+          if (authOkRef.current) {
+            sendFrame({ type: "unsubscribe_inbox", storeId })
+          }
+        }
+      }
+    },
+    [sendFrame]
+  )
+
   const value = React.useMemo<NotificationsContextValue>(
     () => ({
       items: state.items,
@@ -745,6 +850,7 @@ export function NotificationsProvider({
       loadMore,
       refresh,
       subscribeStore,
+      subscribeInbox,
     }),
     [
       connectionState,
@@ -758,6 +864,7 @@ export function NotificationsProvider({
       state.items,
       state.lastSeenSeq,
       state.unreadCount,
+      subscribeInbox,
       subscribeStore,
     ]
   )

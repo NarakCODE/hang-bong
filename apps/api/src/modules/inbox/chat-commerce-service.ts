@@ -1,0 +1,1173 @@
+import { randomBytes, randomInt } from "node:crypto"
+import { and, asc, eq, exists, ilike, inArray, or, sql } from "drizzle-orm"
+
+import {
+  ERROR_CODES,
+  buildChannelProductCard,
+  buildProductDeepLink,
+  formatMinor,
+  type ConfirmOrderDraftBody,
+  type ConfirmPaymentRequestStaffBody,
+  type CreateOrderDraftBody,
+  type CreatePaymentRequestBody,
+  type InboxConversation,
+  type InboxMessage,
+  type InboxProductItem,
+  type InboxProductSearchQuery,
+  type OrderDraft,
+  type PaymentRequest,
+  type PaymentRequestListMeta,
+  type PaymentRequestListQuery,
+  type PublicPaymentRequest,
+  type SendProductCardBody,
+  type TelegramOutboundJob,
+} from "@hangbong/contracts"
+import {
+  ChatCommerceError,
+  cancelOrderDraft,
+  checkTransactionByMd5,
+  confirmOrderDraftWithOrder,
+  createOrderDraft,
+  createOutboundMessage,
+  createPaymentRequest,
+  customerChatId,
+  customers,
+  getDb,
+  getPublicPaymentRequestByToken,
+  getStoreConversation,
+  getStoreOrderDraft,
+  getStorePaymentRequest,
+  listConversationOrderDrafts,
+  listStorePaymentRequests,
+  markOutboxEventProcessed,
+  markPaymentRequestReviewRequired,
+  orderHasDigitalFulfillment,
+  orderItems,
+  orders,
+  paymentRequests,
+  productVariants,
+  products,
+  recordOutboxEventFailure,
+  storeBotTokenCiphertext,
+  updateMessageDeliveryStatus,
+  verifyPaymentRequestAtomically,
+  type OutboxEventDto,
+  type ProductVariant,
+} from "@hangbong/db"
+
+import { enqueueOrderChannelSync } from "../../bot/channel.js"
+import { getCachedTelegramPhotoId } from "../../bot/telegram-ui.js"
+import { env } from "../../env.js"
+import { likeContains } from "../../lib/cursor.js"
+import { AppError } from "../../lib/errors.js"
+import { generateKhqr } from "../../lib/khqr.js"
+import { renderKhqrCard } from "../../lib/khqr-card.js"
+import {
+  resolveLocalMediaBuffer,
+  resolveMediaUrlSync,
+  uploadMedia,
+} from "../../lib/media.js"
+import { publishStoreOrderEvent } from "../../lib/order-events.js"
+import { publishInboxEvent } from "../../lib/ws-hub.js"
+import { enqueueTelegram } from "../../queues.js"
+import { invalidatePublicCatalog } from "../catalog/service.js"
+import { emitStoreNotifications } from "../notifications/service.js"
+import { isDigitalKeyKhqrBlocked, DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE } from "../orders/checkout-policy-pure.js"
+import {
+  createOrderFromDraftInTx,
+  finalizeCreatedOrder,
+} from "../orders/service.js"
+import { loadStore } from "../stores/service.js"
+
+import {
+  buildProductCardPriceLabel,
+  buildPublicPayUrl,
+  canCheckTier2PaymentRequest,
+  formatPaymentRequestTelegramHtml,
+  resolveOrderDraftConfirmAction,
+  resolveOrderDraftItems,
+  resolvePaymentRequestAmounts,
+  validateDraftCheckoutPolicy,
+  type CatalogVariantLookupRow,
+} from "./chat-commerce-pure.js"
+import { normalizeEntryKitBotUsername } from "./handover-pure.js"
+
+const db = getDb()
+const MAX_INLINE_PHOTO_BASE64_LENGTH = 8_000_000
+
+function mapChatCommerceError(error: unknown): never {
+  if (error instanceof ChatCommerceError) {
+    if (error.code === "NOT_FOUND") {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, error.message, error.details)
+    }
+    if (error.code === "CONFLICT") {
+      throw new AppError(ERROR_CODES.CONFLICT, 409, error.message, error.details)
+    }
+    if (error.code === "VALIDATION_ERROR" || error.code === "BAD_REQUEST") {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        error.message,
+        error.details
+      )
+    }
+    throw new AppError(ERROR_CODES.INTERNAL, 500, error.message, error.details)
+  }
+  throw error
+}
+
+function presentPaymentRequest(pr: PaymentRequest): PaymentRequest {
+  return {
+    ...pr,
+    khqrImageUrl: resolveMediaUrlSync(pr.khqrImageUrl),
+  }
+}
+
+function presentPublicPaymentRequest(
+  pr: PublicPaymentRequest
+): PublicPaymentRequest {
+  return {
+    ...pr,
+    khqrImageUrl: resolveMediaUrlSync(pr.khqrImageUrl),
+    store: {
+      ...pr.store,
+      logoUrl: resolveMediaUrlSync(pr.store.logoUrl),
+    },
+  }
+}
+
+async function resolveOutboundPhotoPayload(
+  storeId: string,
+  rawUrl: string | null,
+  resolvedUrl: string | null
+): Promise<
+  | {
+      kind: "photo"
+      photoFileId?: string
+      photoUrl?: string
+      photoBase64?: string
+      photoCacheUrl?: string
+    }
+  | { kind: "text" }
+> {
+  if (!rawUrl && !resolvedUrl) return { kind: "text" }
+  const cacheUrl = resolvedUrl ?? rawUrl
+  if (cacheUrl) {
+    const cachedFileId = await getCachedTelegramPhotoId(storeId, cacheUrl)
+    if (cachedFileId) {
+      return {
+        kind: "photo",
+        photoFileId: cachedFileId,
+        photoCacheUrl: cacheUrl,
+      }
+    }
+  }
+  const local = await resolveLocalMediaBuffer(rawUrl ?? resolvedUrl)
+  if (local) {
+    const base64 = local.buffer.toString("base64")
+    if (base64.length <= MAX_INLINE_PHOTO_BASE64_LENGTH) {
+      return {
+        kind: "photo",
+        photoBase64: base64,
+        ...(cacheUrl ? { photoCacheUrl: cacheUrl } : {}),
+      }
+    }
+  }
+  if (resolvedUrl && resolvedUrl.startsWith("https://")) {
+    return {
+      kind: "photo",
+      photoUrl: resolvedUrl,
+      photoCacheUrl: resolvedUrl,
+    }
+  }
+  return { kind: "text" }
+}
+
+export async function searchInboxProducts(
+  storeId: string,
+  query: InboxProductSearchQuery
+): Promise<InboxProductItem[]> {
+  const { store } = await loadStore(storeId)
+  const botUsername = normalizeEntryKitBotUsername(store.botUsername)
+  const trimmedSearch = query.search?.trim()
+  const pattern = trimmedSearch ? likeContains(trimmedSearch) : null
+
+  const searchFilter = pattern
+    ? or(
+        ilike(products.name, pattern),
+        ilike(products.nameKm, pattern),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(productVariants)
+            .where(
+              and(
+                eq(productVariants.storeId, storeId),
+                eq(productVariants.productId, products.id),
+                ilike(productVariants.sku, pattern)
+              )
+            )
+        )
+      )
+    : undefined
+
+  const productRows = await db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.storeId, storeId),
+        eq(products.active, true),
+        searchFilter
+      )
+    )
+    .orderBy(asc(products.name), asc(products.id))
+    .limit(query.limit)
+
+  if (productRows.length === 0) return []
+
+  const variantRows = await db
+    .select()
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.storeId, storeId),
+        inArray(
+          productVariants.productId,
+          productRows.map((product) => product.id)
+        )
+      )
+    )
+    .orderBy(asc(productVariants.createdAt), asc(productVariants.id))
+
+  const variantsByProduct = new Map<string, ProductVariant[]>()
+  for (const variant of variantRows) {
+    const list = variantsByProduct.get(variant.productId) ?? []
+    list.push(variant)
+    variantsByProduct.set(variant.productId, list)
+  }
+
+  return productRows.map((product) => {
+    const pVariants = variantsByProduct.get(product.id) ?? []
+    const mappedVariants = pVariants.map((variant) => ({
+      id: variant.id,
+      title: variant.title,
+      sku: variant.sku,
+      priceMinor: variant.priceMinor,
+      currency: variant.currency,
+      stockQty: variant.stockQty,
+      reservedQty: variant.reservedQty,
+      availableQty: Math.max(0, variant.stockQty - variant.reservedQty),
+    }))
+    const prices = mappedVariants.map((variant) => variant.priceMinor)
+    const minPriceMinor = prices.length > 0 ? Math.min(...prices) : 0
+    const maxPriceMinor = prices.length > 0 ? Math.max(...prices) : 0
+    const totalAvailableQty = mappedVariants.reduce(
+      (sum, variant) => sum + variant.availableQty,
+      0
+    )
+    const rawImage = product.imageUrl ?? product.galleryUrlsJson?.[0] ?? null
+
+    return {
+      id: product.id,
+      name: product.name,
+      nameKm: product.nameKm,
+      description: product.description,
+      fulfillmentType: product.fulfillmentType,
+      active: product.active,
+      imageUrl: resolveMediaUrlSync(rawImage),
+      currency: mappedVariants[0]?.currency ?? store.currency,
+      minPriceMinor,
+      maxPriceMinor,
+      totalAvailableQty,
+      deepLink: botUsername
+        ? buildProductDeepLink(botUsername, product.id)
+        : null,
+      variants: mappedVariants,
+    }
+  })
+}
+
+export async function sendInboxProductCard(
+  storeId: string,
+  conversationId: string,
+  senderUserId: string,
+  body: SendProductCardBody
+): Promise<{ conversation: InboxConversation; message: InboxMessage }> {
+  const { store } = await loadStore(storeId)
+  const botUsername = normalizeEntryKitBotUsername(store.botUsername)
+  if (!store.botTokenEncrypted || !botUsername) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Connect a Telegram bot before sending product cards"
+    )
+  }
+
+  const [[product], variants] = await Promise.all([
+    db
+      .select()
+      .from(products)
+      .where(and(eq(products.id, body.productId), eq(products.storeId, storeId)))
+      .limit(1),
+    db
+      .select()
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.productId, body.productId),
+          eq(productVariants.storeId, storeId)
+        )
+      )
+      .orderBy(asc(productVariants.createdAt), asc(productVariants.id)),
+  ])
+
+  if (!product) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
+  }
+
+  const card = buildChannelProductCard({
+    botUsername,
+    productId: product.id,
+    name: product.name,
+    nameKm: product.nameKm,
+    description: product.description,
+    active: product.active,
+    variants: variants.map((variant) => ({
+      title: variant.title,
+      priceMinor: variant.priceMinor,
+      currency: variant.currency,
+      availableQty: Math.max(0, variant.stockQty - variant.reservedQty),
+    })),
+  })
+
+  const deepLink = buildProductDeepLink(botUsername, product.id)
+  const rawPhotoUrl = product.imageUrl ?? product.galleryUrlsJson?.[0] ?? null
+  const imageUrl = resolveMediaUrlSync(rawPhotoUrl)
+  const priceLabel = buildProductCardPriceLabel(
+    variants.map((variant) => ({
+      priceMinor: variant.priceMinor,
+      currency: variant.currency,
+      availableQty: Math.max(0, variant.stockQty - variant.reservedQty),
+    })),
+    store.currency
+  )
+  const displayName =
+    body.locale === "km" && product.nameKm.trim()
+      ? product.nameKm.trim()
+      : product.name.trim()
+
+  const created = await createOutboundMessage({
+    storeId,
+    conversationId,
+    senderUserId,
+    type: "product_card",
+    body: `${displayName} · ${priceLabel}`,
+    metadata: {
+      productId: product.id,
+      name: displayName,
+      nameKm: product.nameKm,
+      priceLabel,
+      deepLink,
+      imageUrl,
+    },
+  }).catch((error) => {
+    if (error instanceof Error && error.name === "InboxError") {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, error.message)
+    }
+    throw error
+  })
+
+  const photoPayload = await resolveOutboundPhotoPayload(
+    storeId,
+    rawPhotoUrl,
+    imageUrl
+  )
+
+  const job: TelegramOutboundJob = {
+    groupKey: storeId,
+    storeId,
+    chatId: created.conversation.externalChatId,
+    ...photoPayload,
+    text: card.captionHtml,
+    productId: product.id,
+    inboxMessageId: created.message.id,
+    conversationId: created.conversation.id,
+    replyUrlButtons: [{ text: "View item", url: deepLink }],
+  }
+
+  try {
+    await enqueueTelegram(job)
+  } catch (error) {
+    await updateMessageDeliveryStatus({
+      storeId,
+      messageId: created.message.id,
+      deliveryStatus: "failed",
+      deliveryError: "Failed to queue product card for delivery",
+    }).catch(() => undefined)
+    throw error
+  }
+
+  publishInboxEvent(storeId, {
+    type: "inbox.message.created",
+    storeId,
+    conversationId: created.conversation.id,
+    message: created.message,
+  })
+  publishInboxEvent(storeId, {
+    type: "inbox.conversation.updated",
+    storeId,
+    conversation: created.conversation,
+  })
+
+  return created
+}
+
+export async function listConversationOrderDraftsForInbox(
+  storeId: string,
+  conversationId: string
+): Promise<OrderDraft[]> {
+  const conv = await getStoreConversation({ storeId, conversationId })
+  if (!conv) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+  return listConversationOrderDrafts({ storeId, conversationId })
+}
+
+export async function createInboxOrderDraft(
+  storeId: string,
+  conversationId: string,
+  createdByUserId: string,
+  body: CreateOrderDraftBody
+): Promise<OrderDraft> {
+  const [{ store }, conv] = await Promise.all([
+    loadStore(storeId),
+    getStoreConversation({ storeId, conversationId }),
+  ])
+  if (!conv) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+
+  const catalogVariantIds = Array.from(
+    new Set(
+      body.items
+        .filter((item) => item.kind === "catalog")
+        .map((item) => item.variantId)
+    )
+  )
+
+  const catalogLookup = new Map<string, CatalogVariantLookupRow>()
+  if (catalogVariantIds.length > 0) {
+    const rows = await db
+      .select({
+        variantId: productVariants.id,
+        variantTitle: productVariants.title,
+        priceMinor: productVariants.priceMinor,
+        currency: productVariants.currency,
+        productId: products.id,
+        productName: products.name,
+        productActive: products.active,
+      })
+      .from(productVariants)
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .where(
+        and(
+          eq(productVariants.storeId, storeId),
+          eq(products.storeId, storeId),
+          inArray(productVariants.id, catalogVariantIds)
+        )
+      )
+
+    for (const row of rows) {
+      catalogLookup.set(row.variantId, row)
+    }
+  }
+
+  const { currency, items } = resolveOrderDraftItems({
+    storeCurrency: store.currency,
+    requestedCurrency: body.currency,
+    items: body.items,
+    catalogLookup,
+  })
+
+  try {
+    return await createOrderDraft({
+      storeId,
+      conversationId,
+      customerId: conv.customerId,
+      createdByUserId,
+      currency,
+      items,
+      deliveryFeeMinor: body.deliveryFeeMinor,
+      note: body.note ?? null,
+    })
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+}
+
+export async function cancelInboxOrderDraft(
+  storeId: string,
+  draftId: string
+): Promise<OrderDraft> {
+  try {
+    const cancelled = await cancelOrderDraft({ storeId, draftId })
+    if (!cancelled) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order draft not found")
+    }
+    return cancelled
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+}
+
+export async function confirmInboxOrderDraft(
+  storeId: string,
+  draftId: string,
+  confirmedByUserId: string,
+  body: ConfirmOrderDraftBody
+): Promise<{
+  draft: OrderDraft
+  orderId: string
+  alreadyConfirmed: boolean
+}> {
+  const existing = await getStoreOrderDraft({ storeId, draftId })
+  if (!existing) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order draft not found")
+  }
+
+  const action = resolveOrderDraftConfirmAction(existing)
+  if (action.action === "return_existing") {
+    return {
+      draft: existing,
+      orderId: action.orderId,
+      alreadyConfirmed: true,
+    }
+  }
+
+  const { store, entitlement } = await loadStore(storeId)
+
+  const catalogVariantIds = existing.items
+    .filter(
+      (item): item is OrderDraft["items"][number] & { variantId: string } =>
+        item.kind === "catalog" && Boolean(item.variantId)
+    )
+    .map((item) => item.variantId)
+
+  const fulfillmentTypes: Array<"physical" | "digital_key" | "service"> =
+    existing.items.some((item) => item.kind === "custom") ? ["service"] : []
+
+  if (catalogVariantIds.length > 0) {
+    const rows = await db
+      .select({ fulfillmentType: products.fulfillmentType })
+      .from(productVariants)
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .where(
+        and(
+          eq(productVariants.storeId, storeId),
+          inArray(productVariants.id, catalogVariantIds)
+        )
+      )
+    fulfillmentTypes.push(...rows.map((row) => row.fulfillmentType))
+  }
+
+  validateDraftCheckoutPolicy({
+    storeStatus: store.status,
+    paymentMethod: body.paymentMethod,
+    walletEnabled: entitlement.walletEnabled,
+    paymentConfig: store.paymentConfigJson,
+    fulfillmentTypes,
+    allowTelegramDigitalKhqr: env.ALLOW_TELEGRAM_DIGITAL_KHQR,
+  })
+
+  let result: { draft: OrderDraft; orderId: string; alreadyConfirmed: boolean }
+  try {
+    result = await confirmOrderDraftWithOrder({
+      storeId,
+      draftId,
+      confirmedByUserId,
+      createOrderFn: async (tx, lockedDraft) =>
+        createOrderFromDraftInTx(tx, {
+          store,
+          entitlement,
+          draft: lockedDraft,
+          paymentMethod: body.paymentMethod,
+          phone: body.phone,
+          address: body.address,
+          note: body.note,
+        }),
+    })
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+
+  if (!result.alreadyConfirmed) {
+    const [[order], [customer]] = await Promise.all([
+      db
+        .select()
+        .from(orders)
+        .where(and(eq(orders.id, result.orderId), eq(orders.storeId, storeId)))
+        .limit(1),
+      db
+        .select()
+        .from(customers)
+        .where(
+          and(
+            eq(customers.id, result.draft.customerId),
+            eq(customers.storeId, storeId)
+          )
+        )
+        .limit(1),
+    ])
+    if (order && customer) {
+      await finalizeCreatedOrder(store, order, customer)
+    }
+  }
+
+  return result
+}
+
+export async function listInboxPaymentRequests(
+  storeId: string,
+  query: PaymentRequestListQuery
+): Promise<{ data: PaymentRequest[]; meta: PaymentRequestListMeta }> {
+  try {
+    const res = await listStorePaymentRequests({ storeId, query })
+    return {
+      data: res.data.map(presentPaymentRequest),
+      meta: res.meta,
+    }
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+}
+
+export async function createInboxPaymentRequest(
+  storeId: string,
+  createdByUserId: string,
+  body: CreatePaymentRequestBody
+): Promise<{
+  paymentRequest: PaymentRequest
+  message: InboxMessage | null
+  conversation: InboxConversation | null
+}> {
+  const { store } = await loadStore(storeId)
+  if (store.status !== "active") {
+    throw new AppError(
+      ERROR_CODES.STORE_NOT_SHOPPABLE,
+      403,
+      "This store is not accepting payments"
+    )
+  }
+
+  const paymentConfig = store.paymentConfigJson
+  const staticQrImageUrl =
+    paymentConfig.mode === "static_qr"
+      ? paymentConfig.staticQrImageUrl?.trim() || null
+      : null
+
+  if (!staticQrImageUrl && paymentConfig.bakongAccountId.trim().length === 0) {
+    throw new AppError(
+      ERROR_CODES.PAYMENT_NOT_CONFIGURED,
+      409,
+      "Upload a static QR image or add a Bakong account before creating payment requests"
+    )
+  }
+
+  const conv = body.conversationId
+    ? await getStoreConversation({ storeId, conversationId: body.conversationId })
+    : null
+  if (body.conversationId && !conv) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+  if (body.conversationId && !store.botTokenEncrypted) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Connect a Telegram bot before sending payment requests to chat"
+    )
+  }
+
+  let orderRow:
+    | {
+        id: string
+        customerId: string
+        status: string
+        totalMinor: number
+        currency: "USD" | "KHR"
+      }
+    | null = null
+
+  if (body.orderId) {
+    const [foundOrder] = await db
+      .select({
+        id: orders.id,
+        customerId: orders.customerId,
+        status: orders.status,
+        totalMinor: orders.totalMinor,
+        currency: orders.currency,
+      })
+      .from(orders)
+      .where(and(eq(orders.id, body.orderId), eq(orders.storeId, storeId)))
+      .limit(1)
+    if (!foundOrder) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
+    }
+    orderRow = foundOrder
+
+    if (body.conversationId) {
+      const items = await db
+        .select({ fulfillmentType: orderItems.fulfillmentType })
+        .from(orderItems)
+        .where(eq(orderItems.orderId, foundOrder.id))
+      if (
+        isDigitalKeyKhqrBlocked({
+          paymentMethod: "khqr_direct",
+          fulfillmentTypes: items.map((item) => item.fulfillmentType),
+          channel: "telegram_bot",
+          allowTelegramDigitalKhqr: env.ALLOW_TELEGRAM_DIGITAL_KHQR,
+        })
+      ) {
+        throw new AppError(
+          ERROR_CODES.FORBIDDEN,
+          403,
+          DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE
+        )
+      }
+    }
+  }
+
+  const { amountMinor, currency, customerId } = resolvePaymentRequestAmounts({
+    storeCurrency: store.currency,
+    requestedAmountMinor: body.amountMinor,
+    requestedCurrency: body.currency,
+    order: orderRow,
+    conversationCustomerId: conv?.customerId ?? null,
+  })
+
+  const publicToken = randomBytes(18).toString("base64url")
+  const expiresAt = new Date(Date.now() + body.expiresInMinutes * 60 * 1000)
+
+  let khqrString: string | null = null
+  let khqrMd5: string | null = null
+  let rawKhqrImageUrl: string | null = staticQrImageUrl
+
+  if (!staticQrImageUrl) {
+    const billNumber = `PR-${randomInt(0, 36 ** 6)
+      .toString(36)
+      .toUpperCase()
+      .padStart(6, "0")}`
+    try {
+      const khqr = generateKhqr({
+        config: paymentConfig,
+        amountMinor,
+        currency,
+        billNumber,
+        storeLabel: store.slug,
+      })
+      khqrString = khqr.qr
+      khqrMd5 = khqr.md5
+    } catch (error) {
+      throw new AppError(
+        ERROR_CODES.PAYMENT_QR_FAILED,
+        502,
+        error instanceof Error ? error.message : "KHQR generation failed"
+      )
+    }
+
+    const cardPng = await renderKhqrCard({
+      payload: khqrString,
+      merchantName: paymentConfig.merchantName || store.name,
+      amountLabel: formatMinor(amountMinor, currency),
+    })
+    rawKhqrImageUrl = await uploadMedia(
+      `stores/${storeId}/payment-requests/${publicToken}.png`,
+      cardPng,
+      "image/png"
+    )
+  }
+
+  let createdPr: PaymentRequest
+  try {
+    createdPr = await createPaymentRequest({
+      storeId,
+      conversationId: body.conversationId ?? null,
+      customerId,
+      orderId: body.orderId ?? null,
+      createdByUserId,
+      publicToken,
+      amountMinor,
+      currency,
+      title: body.title.trim(),
+      note: body.note ?? null,
+      khqrTier: staticQrImageUrl ? "tier1" : paymentConfig.tier,
+      recipientBakongAccountId:
+        paymentConfig.bakongAccountId.trim() || "static_qr",
+      recipientMerchantName: paymentConfig.merchantName.trim() || store.name,
+      recipientMerchantCity: paymentConfig.merchantCity.trim() || "Phnom Penh",
+      khqrString,
+      khqrMd5,
+      khqrImageUrl: rawKhqrImageUrl,
+      expiresAt,
+    })
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+
+  const paymentRequest = presentPaymentRequest(createdPr)
+  const payUrl = buildPublicPayUrl(env.MINI_APP_BASE_URL, paymentRequest.publicToken)
+
+  let sentMessage: InboxMessage | null = null
+  let updatedConversation: InboxConversation | null = null
+
+  if (conv) {
+    const createdMsg = await createOutboundMessage({
+      storeId,
+      conversationId: conv.id,
+      senderUserId: createdByUserId,
+      type: "payment_request",
+      body: `${paymentRequest.title} · ${formatMinor(paymentRequest.amountMinor, paymentRequest.currency)}`,
+      metadata: {
+        paymentRequestId: paymentRequest.id,
+        publicToken: paymentRequest.publicToken,
+        orderId: paymentRequest.orderId,
+        amountMinor: paymentRequest.amountMinor,
+        currency: paymentRequest.currency,
+        title: paymentRequest.title,
+        status: paymentRequest.status,
+        khqrTier: paymentRequest.khqrTier,
+        khqrImageUrl: paymentRequest.khqrImageUrl,
+        khqrString: paymentRequest.khqrString,
+        expiresAt: paymentRequest.expiresAt,
+        payUrl,
+      },
+    })
+
+    sentMessage = createdMsg.message
+    updatedConversation = createdMsg.conversation
+
+    const photoPayload = await resolveOutboundPhotoPayload(
+      storeId,
+      rawKhqrImageUrl,
+      paymentRequest.khqrImageUrl
+    )
+
+    const job: TelegramOutboundJob = {
+      groupKey: storeId,
+      storeId,
+      chatId: conv.externalChatId,
+      ...photoPayload,
+      text: formatPaymentRequestTelegramHtml({
+        title: paymentRequest.title,
+        amountMinor: paymentRequest.amountMinor,
+        currency: paymentRequest.currency,
+        note: paymentRequest.note,
+      }),
+      inboxMessageId: sentMessage.id,
+      conversationId: conv.id,
+      replyUrlButtons: [{ text: "View payment status", url: payUrl }],
+    }
+
+    try {
+      await enqueueTelegram(job)
+    } catch (error) {
+      await updateMessageDeliveryStatus({
+        storeId,
+        messageId: sentMessage.id,
+        deliveryStatus: "failed",
+        deliveryError: "Failed to queue payment request for delivery",
+      }).catch(() => undefined)
+      throw error
+    }
+
+    publishInboxEvent(storeId, {
+      type: "inbox.message.created",
+      storeId,
+      conversationId: conv.id,
+      message: sentMessage,
+    })
+    publishInboxEvent(storeId, {
+      type: "inbox.conversation.updated",
+      storeId,
+      conversation: updatedConversation,
+    })
+  }
+
+  publishInboxEvent(storeId, {
+    type: "inbox.payment_request.updated",
+    storeId,
+    paymentRequest,
+  })
+
+  return {
+    paymentRequest,
+    message: sentMessage,
+    conversation: updatedConversation,
+  }
+}
+
+export async function dispatchOutboxEventsForPayment(
+  events: ReadonlyArray<OutboxEventDto>
+): Promise<void> {
+  for (const event of events) {
+    try {
+      const payload = event.payload as {
+        paymentRequest?: PaymentRequest
+        conversation?: InboxConversation | null
+        receiptMessage?: InboxMessage | null
+      }
+      const rawPr = payload.paymentRequest
+      if (!rawPr) {
+        await markOutboxEventProcessed(event.id)
+        continue
+      }
+
+      const paymentRequest = presentPaymentRequest(rawPr)
+      const storeId = paymentRequest.storeId
+
+      publishInboxEvent(storeId, {
+        type: "payment.verified",
+        storeId,
+        paymentRequest,
+        conversationId: paymentRequest.conversationId,
+      })
+      publishInboxEvent(storeId, {
+        type: "inbox.payment_request.updated",
+        storeId,
+        paymentRequest,
+      })
+
+      if (payload.receiptMessage && payload.conversation) {
+        publishInboxEvent(storeId, {
+          type: "inbox.message.created",
+          storeId,
+          conversationId: payload.conversation.id,
+          message: payload.receiptMessage,
+        })
+        publishInboxEvent(storeId, {
+          type: "inbox.conversation.updated",
+          storeId,
+          conversation: payload.conversation,
+        })
+      }
+
+      if (paymentRequest.orderId) {
+        const [order] = await db
+          .select()
+          .from(orders)
+          .where(
+            and(
+              eq(orders.id, paymentRequest.orderId),
+              eq(orders.storeId, storeId)
+            )
+          )
+          .limit(1)
+        if (order) {
+          publishStoreOrderEvent(storeId, {
+            type: "updated",
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            status: order.status,
+          })
+          await invalidatePublicCatalog(storeId)
+          await enqueueOrderChannelSync(storeId, order.id)
+          await emitStoreNotifications({
+            storeId,
+            permission: "orders:view",
+            type: "order.paid",
+            severity: "success",
+            title: `Payment received · ${order.orderNumber}`,
+            body: `${formatMinor(order.totalMinor, order.currency)} verified.`,
+            href: "/dashboard/orders",
+            entityType: "order",
+            entityId: order.id,
+            metadata: {
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              totalMinor: order.totalMinor,
+              currency: order.currency,
+            },
+            dedupeKey: `order:paid:${order.id}`,
+          }).catch(() => undefined)
+        }
+      }
+
+      const chatId =
+        payload.conversation?.externalChatId ??
+        (paymentRequest.customerId
+          ? await customerChatId(paymentRequest.customerId)
+          : null)
+      if (chatId !== null) {
+        const botCiphertext = await storeBotTokenCiphertext(storeId)
+        if (botCiphertext) {
+          await enqueueTelegram({
+            groupKey: storeId,
+            storeId,
+            chatId,
+            kind: "text",
+            text: `Payment verified: ${paymentRequest.title} (${formatMinor(paymentRequest.amountMinor, paymentRequest.currency)}).`,
+          })
+          if (
+            paymentRequest.orderId &&
+            (await orderHasDigitalFulfillment(paymentRequest.orderId))
+          ) {
+            await enqueueTelegram({
+              groupKey: storeId,
+              storeId,
+              chatId,
+              kind: "digital_keys",
+              orderId: paymentRequest.orderId,
+            })
+          }
+        }
+      }
+
+      await markOutboxEventProcessed(event.id)
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : "Failed to dispatch payment outbox event"
+      await recordOutboxEventFailure(event.id, msg).catch(() => undefined)
+    }
+  }
+}
+
+export async function confirmPaymentRequestStaff(
+  storeId: string,
+  paymentRequestId: string,
+  actorUserId: string,
+  body: ConfirmPaymentRequestStaffBody
+): Promise<{
+  applied: boolean
+  alreadyVerified: boolean
+  paymentRequest: PaymentRequest
+}> {
+  let result: Awaited<ReturnType<typeof verifyPaymentRequestAtomically>>
+  try {
+    result = await verifyPaymentRequestAtomically({
+      storeId,
+      paymentRequestId,
+      source: "staff_confirmed",
+      actorUserId,
+      auditNote: body.auditNote,
+      slipAttachmentId: body.slipAttachmentId,
+    })
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+
+  if (result.applied && result.outboxEvents.length > 0) {
+    await dispatchOutboxEventsForPayment(result.outboxEvents)
+  }
+
+  return {
+    applied: result.applied,
+    alreadyVerified: result.alreadyVerified,
+    paymentRequest: presentPaymentRequest(result.paymentRequest),
+  }
+}
+
+async function runTier2CheckAndVerify(
+  pr: PaymentRequest
+): Promise<PaymentRequest> {
+  if (!canCheckTier2PaymentRequest(pr) || !pr.khqrMd5) {
+    return presentPaymentRequest(pr)
+  }
+
+  const check = await checkTransactionByMd5({
+    md5: pr.khqrMd5,
+    expectedAmountMinor: pr.amountMinor,
+    expectedCurrency: pr.currency,
+    token: env.BAKONG_API_TOKEN,
+    baseUrl: env.BAKONG_API_BASE_URL,
+  })
+
+  if (check.state === "mismatch") {
+    const updated = await markPaymentRequestReviewRequired({
+      paymentRequestId: pr.id,
+      storeId: pr.storeId,
+      providerRaw: check.raw,
+    })
+    if (updated) {
+      const presented = presentPaymentRequest(updated)
+      publishInboxEvent(pr.storeId, {
+        type: "inbox.payment_request.updated",
+        storeId: pr.storeId,
+        paymentRequest: presented,
+      })
+      return presented
+    }
+    return presentPaymentRequest(pr)
+  }
+
+  if (check.state === "settled") {
+    const verified = await verifyPaymentRequestAtomically({
+      storeId: pr.storeId,
+      paymentRequestId: pr.id,
+      source: "provider_verified",
+      providerTxRef: check.hash,
+      providerRaw: check.raw,
+    })
+    if (verified.applied && verified.outboxEvents.length > 0) {
+      await dispatchOutboxEventsForPayment(verified.outboxEvents)
+    }
+    return presentPaymentRequest(verified.paymentRequest)
+  }
+
+  return presentPaymentRequest(pr)
+}
+
+export async function checkInboxPaymentRequest(
+  storeId: string,
+  paymentRequestId: string
+): Promise<PaymentRequest> {
+  const pr = await getStorePaymentRequest({ storeId, paymentRequestId })
+  if (!pr) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Payment request not found")
+  }
+  try {
+    return await runTier2CheckAndVerify(pr)
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+}
+
+export async function getPublicPaymentRequest(
+  token: string
+): Promise<PublicPaymentRequest> {
+  const pr = await getPublicPaymentRequestByToken(token)
+  if (!pr) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Payment request not found")
+  }
+  return presentPublicPaymentRequest(pr)
+}
+
+export async function checkPublicPaymentRequest(
+  token: string
+): Promise<PublicPaymentRequest> {
+  const [row] = await db
+    .select({
+      id: paymentRequests.id,
+      storeId: paymentRequests.storeId,
+    })
+    .from(paymentRequests)
+    .where(eq(paymentRequests.publicToken, token))
+    .limit(1)
+
+  if (!row) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Payment request not found")
+  }
+
+  const pr = await getStorePaymentRequest({
+    storeId: row.storeId,
+    paymentRequestId: row.id,
+  })
+  if (pr) {
+    try {
+      await runTier2CheckAndVerify(pr)
+    } catch (error) {
+      mapChatCommerceError(error)
+    }
+  }
+
+  return getPublicPaymentRequest(token)
+}

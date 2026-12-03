@@ -5,6 +5,7 @@ import {
   ERROR_CODES,
   formatMinor,
   type Currency,
+  type OrderDraft as OrderDraftDto,
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
@@ -32,6 +33,7 @@ import {
   type OrderItem,
   type Store,
   type StoreEntitlement,
+  type Transaction,
 } from "@hangbong/db"
 
 import { enqueueOrderChannelSync } from "../../bot/channel.js"
@@ -46,6 +48,12 @@ import { enqueueTelegram, enqueueTelegramBulk } from "../../queues.js"
 import { invalidatePublicCatalog } from "../catalog/service.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import { alertRecipients } from "../stores/service.js"
+
+import {
+  DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE,
+  isDigitalKeyKhqrBlocked,
+  type CheckoutChannel,
+} from "./checkout-policy-pure.js"
 
 const db = getDb()
 
@@ -100,6 +108,7 @@ type CheckoutInput = {
   customer: Customer
   items: Array<{ variantId: string; qty: number }>
   paymentMethod: "khqr_direct" | "wallet"
+  channel?: CheckoutChannel
   phone?: string
   address?: string
   note?: string
@@ -143,6 +152,20 @@ export async function createCheckout(input: CheckoutInput) {
           storeId: input.store.id,
           lines: input.items,
         })
+        if (
+          isDigitalKeyKhqrBlocked({
+            paymentMethod: input.paymentMethod,
+            fulfillmentTypes: lines.map((line) => line.fulfillmentType),
+            channel: input.channel,
+            allowTelegramDigitalKhqr: env.ALLOW_TELEGRAM_DIGITAL_KHQR,
+          })
+        ) {
+          throw new AppError(
+            ERROR_CODES.FORBIDDEN,
+            403,
+            DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE
+          )
+        }
         if (lines.some((line) => line.currency !== input.store.currency)) {
           throw new AppError(
             ERROR_CODES.VALIDATION_ERROR,
@@ -247,42 +270,7 @@ export async function createCheckout(input: CheckoutInput) {
         }
         return order
       })
-      const withImage =
-        created.paymentMethod === "khqr_direct" && created.khqrString
-          ? await attachKhqrCard(created)
-          : created
-      if (withImage.status === "paid") {
-        await notifyPaid(withImage)
-      } else {
-        await notifyNewOrder(withImage, input.customer)
-      }
-      await emitStoreNotifications({
-        storeId: input.store.id,
-        permission: "orders:view",
-        type: "order.created",
-        severity: "info",
-        title: `New order ${withImage.orderNumber}`,
-        body: `${formatMinor(withImage.totalMinor, withImage.currency)} · ${formatCustomerLabel(input.customer)}`,
-        href: "/dashboard/orders",
-        entityType: "order",
-        entityId: withImage.id,
-        metadata: {
-          orderId: withImage.id,
-          orderNumber: withImage.orderNumber,
-          totalMinor: withImage.totalMinor,
-          currency: withImage.currency,
-          status: withImage.status,
-        },
-        dedupeKey: `order:created:${withImage.id}`,
-      })
-      publishStoreOrderEvent(input.store.id, {
-        type: "created",
-        orderId: withImage.id,
-        orderNumber: withImage.orderNumber,
-        status: withImage.status,
-      })
-      await invalidatePublicCatalog(input.store.id)
-      await enqueueOrderChannelSync(input.store.id, withImage.id)
+      const withImage = await finalizeCreatedOrder(input.store, created, input.customer)
       const items = await itemsOf(withImage.id)
       return presentOrder(withImage, items, input.customer)
     } catch (error) {
@@ -296,6 +284,299 @@ export async function createCheckout(input: CheckoutInput) {
     409,
     "Could not allocate an order number"
   )
+}
+
+export async function finalizeCreatedOrder(
+  store: Store,
+  created: Order,
+  customer: Customer
+): Promise<Order> {
+  const withImage =
+    created.paymentMethod === "khqr_direct" && created.khqrString
+      ? await attachKhqrCard(created)
+      : created
+  if (withImage.status === "paid") {
+    await notifyPaid(withImage)
+  } else {
+    await notifyNewOrder(withImage, customer)
+  }
+  await emitStoreNotifications({
+    storeId: store.id,
+    permission: "orders:view",
+    type: "order.created",
+    severity: "info",
+    title: `New order ${withImage.orderNumber}`,
+    body: `${formatMinor(withImage.totalMinor, withImage.currency)} · ${formatCustomerLabel(customer)}`,
+    href: "/dashboard/orders",
+    entityType: "order",
+    entityId: withImage.id,
+    metadata: {
+      orderId: withImage.id,
+      orderNumber: withImage.orderNumber,
+      totalMinor: withImage.totalMinor,
+      currency: withImage.currency,
+      status: withImage.status,
+    },
+    dedupeKey: `order:created:${withImage.id}`,
+  })
+  publishStoreOrderEvent(store.id, {
+    type: "created",
+    orderId: withImage.id,
+    orderNumber: withImage.orderNumber,
+    status: withImage.status,
+  })
+  await invalidatePublicCatalog(store.id)
+  await enqueueOrderChannelSync(store.id, withImage.id)
+  return withImage
+}
+
+export async function createOrderFromDraftInTx(
+  tx: Transaction,
+  input: {
+    store: Store
+    entitlement: StoreEntitlement
+    draft: OrderDraftDto
+    paymentMethod: "khqr_direct" | "wallet"
+    phone?: string
+    address?: string
+    note?: string
+  }
+): Promise<string> {
+  if (input.store.status !== "active") {
+    throw new AppError(
+      ERROR_CODES.STORE_NOT_SHOPPABLE,
+      403,
+      "This store is not accepting orders"
+    )
+  }
+  if (input.paymentMethod === "wallet" && !input.entitlement.walletEnabled) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Wallet checkout is not enabled"
+    )
+  }
+  const paymentConfig = input.store.paymentConfigJson
+  const staticQrImageUrl =
+    paymentConfig.mode === "static_qr"
+      ? paymentConfig.staticQrImageUrl?.trim() || null
+      : null
+  if (
+    input.paymentMethod === "khqr_direct" &&
+    !staticQrImageUrl &&
+    paymentConfig.bakongAccountId.trim().length === 0
+  ) {
+    throw new AppError(
+      ERROR_CODES.PAYMENT_NOT_CONFIGURED,
+      409,
+      "Upload a static QR image or add a Bakong account before taking QR payments"
+    )
+  }
+
+  const catalogDraftItems = input.draft.items.filter(
+    (item): item is OrderDraftDto["items"][number] & { variantId: string } =>
+      item.kind === "catalog" && Boolean(item.variantId)
+  )
+  const customDraftItems = input.draft.items.filter(
+    (item) => item.kind === "custom"
+  )
+
+  const lines =
+    catalogDraftItems.length > 0
+      ? await reserveLines(tx, {
+          storeId: input.store.id,
+          lines: catalogDraftItems.map((item) => ({
+            variantId: item.variantId,
+            qty: item.qty,
+          })),
+        })
+      : []
+
+  if (
+    isDigitalKeyKhqrBlocked({
+      paymentMethod: input.paymentMethod,
+      fulfillmentTypes: lines.map((line) => line.fulfillmentType),
+      channel: "telegram_bot",
+      allowTelegramDigitalKhqr: env.ALLOW_TELEGRAM_DIGITAL_KHQR,
+    })
+  ) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE
+    )
+  }
+  if (lines.some((line) => line.currency !== input.draft.currency)) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Variant currency does not match the order draft"
+    )
+  }
+
+  const catalogSubtotal = lines.reduce(
+    (sum, line) => sum + line.unitPriceMinor * line.qty,
+    0
+  )
+  const customSubtotal = customDraftItems.reduce(
+    (sum, item) => sum + item.unitPriceMinor * item.qty,
+    0
+  )
+  const subtotalMinor = catalogSubtotal + customSubtotal
+  const deliveryFeeMinor = input.draft.deliveryFeeMinor
+  const totalMinor = subtotalMinor + deliveryFeeMinor
+  const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
+
+  let order: Order | undefined
+  let khqr: { qr: string; md5: string } | null = null
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const orderId = randomUUID()
+    const orderNumber = newOrderNumber()
+    khqr = null
+    if (
+      input.paymentMethod === "khqr_direct" &&
+      !staticQrImageUrl &&
+      totalMinor > 0
+    ) {
+      try {
+        khqr = generateKhqr({
+          config: paymentConfig,
+          amountMinor: totalMinor,
+          currency: input.draft.currency,
+          billNumber: orderNumber,
+          storeLabel: input.store.slug,
+        })
+      } catch (error) {
+        throw new AppError(
+          ERROR_CODES.PAYMENT_QR_FAILED,
+          502,
+          error instanceof Error ? error.message : "KHQR generation failed"
+        )
+      }
+    }
+
+    await tx.execute(sql`SAVEPOINT draft_order_insert`)
+    try {
+      const [inserted] = await tx
+        .insert(orders)
+        .values({
+          id: orderId,
+          storeId: input.store.id,
+          customerId: input.draft.customerId,
+          orderNumber,
+          status: "pending_payment",
+          paymentMethod: input.paymentMethod,
+          khqrTier:
+            input.paymentMethod === "khqr_direct"
+              ? staticQrImageUrl
+                ? "tier1"
+                : paymentConfig.tier
+              : null,
+          currency: input.draft.currency,
+          subtotalMinor,
+          deliveryFeeMinor,
+          totalMinor,
+          khqrString: khqr?.qr ?? null,
+          khqrMd5: khqr?.md5 ?? null,
+          khqrImageUrl:
+            input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
+          checkoutPhone: input.phone,
+          checkoutAddress: input.address,
+          checkoutNote: input.note ?? input.draft.note ?? undefined,
+          expiresAt,
+        })
+        .returning()
+      await tx.execute(sql`RELEASE SAVEPOINT draft_order_insert`)
+      order = inserted
+      break
+    } catch (error) {
+      await tx.execute(sql`ROLLBACK TO SAVEPOINT draft_order_insert`)
+      if (pgErrorCode(error) === "23505") continue
+      throw error
+    }
+  }
+
+  if (!order) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Could not allocate an order number"
+    )
+  }
+
+  if (lines.length > 0) {
+    await insertOrderItems(tx, {
+      storeId: input.store.id,
+      orderId: order.id,
+      lines,
+    })
+    await insertReservations(tx, {
+      storeId: input.store.id,
+      orderId: order.id,
+      expiresAt,
+      lines,
+    })
+  }
+
+  if (customDraftItems.length > 0) {
+    await tx.insert(orderItems).values(
+      customDraftItems.map((item) => ({
+        storeId: input.store.id,
+        orderId: order.id,
+        productId: null,
+        variantId: null,
+        name: item.title,
+        variantTitle: "Custom item",
+        fulfillmentType: "service" as const,
+        quantity: item.qty,
+        unitPriceMinor: item.unitPriceMinor,
+        lineTotalMinor: item.unitPriceMinor * item.qty,
+      }))
+    )
+  }
+
+  await tx.insert(paymentTransactions).values({
+    storeId: input.store.id,
+    orderId: order.id,
+    customerId: input.draft.customerId,
+    purpose: "order",
+    method: input.paymentMethod,
+    tier:
+      input.paymentMethod === "khqr_direct"
+        ? staticQrImageUrl
+          ? "tier1"
+          : paymentConfig.tier
+        : null,
+    amountMinor: totalMinor,
+    currency: input.draft.currency,
+    status: "pending",
+    khqrMd5: khqr?.md5 ?? null,
+    khqrString: khqr?.qr ?? null,
+    khqrImageUrl:
+      input.paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
+    expiresAt,
+  })
+
+  if (input.paymentMethod === "wallet") {
+    await ensureWallet(tx, {
+      storeId: input.store.id,
+      customerId: input.draft.customerId,
+      currency: input.draft.currency,
+    })
+    if (totalMinor > 0) {
+      await debitWallet(tx, {
+        storeId: input.store.id,
+        customerId: input.draft.customerId,
+        currency: input.draft.currency,
+        amountMinor: totalMinor,
+        orderId: order.id,
+      })
+    }
+    await commitOrderPayment(tx, order.id, { externalRef: "wallet" })
+  }
+
+  return order.id
 }
 
 export async function listStoreOrders(

@@ -9,6 +9,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
+import { getPasswordStrength } from "@/components/auth/password-strength"
 import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
 import {
   cancelSignupOtpAction,
@@ -17,27 +18,6 @@ import {
   type SignupFormState,
 } from "@/lib/auth/actions"
 import { cn } from "@/lib/utils"
-
-function getPasswordStrength(password: string): {
-  level: "weak" | "fair" | "strong"
-  label: string
-  scale: number
-} {
-  if (password.length < 10) {
-    return {
-      level: "weak",
-      label: "Too short",
-      scale: password.length === 0 ? 0.08 : 0.33,
-    }
-  }
-  const hasMix =
-    /[a-zA-Z]/.test(password) &&
-    (/[0-9]/.test(password) || /[^a-zA-Z0-9]/.test(password))
-  if (password.length >= 12 && hasMix) {
-    return { level: "strong", label: "Strong", scale: 1 }
-  }
-  return { level: "fair", label: "Fair", scale: 0.66 }
-}
 
 type SignupStep = "details" | "verify" | "password"
 

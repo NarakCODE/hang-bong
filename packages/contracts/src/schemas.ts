@@ -49,6 +49,15 @@ export const forgotPasswordBodySchema = z.object({
   email: z.email().max(254),
 })
 
+export const forgotPasswordVerifyBodySchema = z.object({
+  verificationToken: z.string().trim().min(16).max(512),
+  code: z.string().trim().regex(/^\d{6}$/),
+})
+
+export const forgotPasswordResendBodySchema = z.object({
+  verificationToken: z.string().trim().min(16).max(512),
+})
+
 export const resetPasswordBodySchema = z.object({
   token: z.string().trim().min(20).max(512),
   password: z.string().min(10).max(200),

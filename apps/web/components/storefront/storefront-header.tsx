@@ -5,6 +5,7 @@ import {
   Banner,
   Button,
   Cell,
+  Chip,
   IconButton,
   Input,
   Section,
@@ -18,7 +19,6 @@ import {
 } from "lucide-react"
 
 import { triggerHaptic } from "@/components/storefront/telegram-webapp"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import type { CategoryRecord } from "@/lib/api/schemas"
 import type { PublicStorefrontData } from "@/lib/api/storefront"
 import { cn } from "@/lib/utils"
@@ -114,6 +114,9 @@ export function StorefrontHeader({
 
       <Input
         type="search"
+        enterKeyHint="search"
+        autoCapitalize="none"
+        autoCorrect="off"
         value={search}
         onChange={(event) => onSearchChange(event.target.value)}
         placeholder="Search products"
@@ -138,37 +141,50 @@ export function StorefrontHeader({
       />
 
       {categories.length > 0 ? (
-        <Tabs.Root
-          value={activeCategory}
-          onValueChange={(next) => {
-            triggerHaptic("selection")
-            onCategoryChange(next)
-          }}
+        <div
+          role="tablist"
+          aria-label="Categories"
+          className="hangbong-tma-chips hangbong-tma-scroll-rail"
         >
-          <Tabs.List
-            aria-label="Categories"
-            className="hangbong-tma-scroll-rail w-full overflow-x-auto border-b border-fill-quaternary pb-px"
+          <Chip
+            Component="button"
+            type="button"
+            role="tab"
+            aria-selected={activeCategory === "all"}
+            mode={activeCategory === "all" ? "mono" : "outline"}
+            className="max-w-48"
+            onClick={() => {
+              triggerHaptic("selection")
+              onCategoryChange("all")
+            }}
           >
-            <Tabs.Trigger value="all" className="h-10 shrink-0">
-              All
-            </Tabs.Trigger>
-            {categories.map((category) => (
-              <Tabs.Trigger
-                key={category.id}
-                value={category.id}
-                className="h-10 shrink-0"
+            All
+          </Chip>
+          {categories.map((category) => (
+            <Chip
+              key={category.id}
+              Component="button"
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === category.id}
+              mode={activeCategory === category.id ? "mono" : "outline"}
+              className="max-w-48"
+              onClick={() => {
+                triggerHaptic("selection")
+                onCategoryChange(category.id)
+              }}
+            >
+              <span
+                className={cn(
+                  "truncate",
+                  KHMER_SCRIPT_RE.test(category.name) && "leading-relaxed"
+                )}
               >
-                <span
-                  className={cn(
-                    KHMER_SCRIPT_RE.test(category.name) && "leading-relaxed"
-                  )}
-                >
-                  {category.name}
-                </span>
-              </Tabs.Trigger>
-            ))}
-          </Tabs.List>
-        </Tabs.Root>
+                {category.name}
+              </span>
+            </Chip>
+          ))}
+        </div>
       ) : null}
     </header>
   )

@@ -331,7 +331,9 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
         </h2>
         <div className="divide-y divide-border-gray">
           {order.items.map((item) => {
-            const thumb = productImageById.get(item.productId)
+            const thumb = item.productId
+              ? productImageById.get(item.productId)
+              : undefined
             return (
               <div
                 key={item.id}

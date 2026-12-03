@@ -70,6 +70,7 @@ export type WsConnection = {
   sessionVersion: number
   includePlatform: boolean
   storeSubscriptions: Map<string, string | undefined>
+  inboxSubscriptions: Map<string, string | undefined>
   missedPongs: number
   heartbeatTimer: ReturnType<typeof setInterval> | null
   closed: boolean
@@ -78,6 +79,11 @@ export type WsConnection = {
 export type WsHubDeps = {
   createSubscriber: () => RedisSubscriberLike
   canSubscribeStoreOrders: (
+    userId: string,
+    storeId: string,
+    impersonationSessionId?: string
+  ) => Promise<boolean>
+  canSubscribeStoreInbox?: (
     userId: string,
     storeId: string,
     impersonationSessionId?: string
@@ -96,12 +102,28 @@ export type WsTicketPayload = {
   mfaVerified: boolean
 }
 
+export type InboxWsFrame = Extract<
+  WsServerFrame,
+  {
+    type:
+      | "inbox.message.created"
+      | "inbox.message.status_changed"
+      | "inbox.conversation.updated"
+      | "payment.verified"
+      | "inbox.payment_request.updated"
+  }
+>
+
 export function userWsChannel(userId: string): string {
   return `ws:user:${userId}`
 }
 
 export function pureOrderEventsChannel(storeId: string): string {
   return `orders:events:${storeId}`
+}
+
+export function pureStoreInboxChannel(storeId: string): string {
+  return `ws:store:${storeId}:inbox`
 }
 
 export function pureStoreRbacChannel(storeId: string): string {
@@ -225,11 +247,24 @@ export function publishSessionRevokedWith(
   )
 }
 
+export function publishInboxEventWith(
+  storeId: string,
+  frame: InboxWsFrame,
+  publishFn: (channel: string, payload: string) => unknown
+): void {
+  publishFn(pureStoreInboxChannel(storeId), JSON.stringify(frame))
+}
+
 let connectionSeq = 0
 
 export class WsHub {
   private readonly createSubscriber: () => RedisSubscriberLike
   private readonly canSubscribe: (
+    userId: string,
+    storeId: string,
+    impersonationSessionId?: string
+  ) => Promise<boolean>
+  private readonly canSubscribeInbox: (
     userId: string,
     storeId: string,
     impersonationSessionId?: string
@@ -247,6 +282,7 @@ export class WsHub {
   private readonly channelOps = new Map<string, Promise<void>>()
   private readonly socketsByUser = new Map<string, Set<WsConnection>>()
   private readonly socketsByStore = new Map<string, Set<WsConnection>>()
+  private readonly inboxSocketsByStore = new Map<string, Set<WsConnection>>()
 
   private readonly handleMessage = (channel: unknown, message: unknown) => {
     if (typeof channel !== "string" || typeof message !== "string") return
@@ -276,6 +312,8 @@ export class WsHub {
   constructor(deps: WsHubDeps) {
     this.createSubscriber = deps.createSubscriber
     this.canSubscribe = deps.canSubscribeStoreOrders
+    this.canSubscribeInbox =
+      deps.canSubscribeStoreInbox ?? deps.canSubscribeStoreOrders
     this.onStoreRbacInvalidated = deps.onStoreRbacInvalidated
     this.onSessionRevoked = deps.onSessionRevoked
     this.heartbeatIntervalMs =
@@ -294,6 +332,10 @@ export class WsHub {
 
   getStoreSocketCount(storeId: string): number {
     return this.socketsByStore.get(storeId)?.size ?? 0
+  }
+
+  getInboxSocketCount(storeId: string): number {
+    return this.inboxSocketsByStore.get(storeId)?.size ?? 0
   }
 
   private getOrCreateSubscriber(): RedisSubscriberLike {
@@ -393,6 +435,7 @@ export class WsHub {
       sessionVersion: input.sessionVersion,
       includePlatform: input.includePlatform ?? false,
       storeSubscriptions: new Map(),
+      inboxSubscriptions: new Map(),
       missedPongs: 0,
       heartbeatTimer: null,
       closed: false,
@@ -462,16 +505,26 @@ export class WsHub {
     conn.missedPongs = 0
   }
 
-  async subscribeStore(
-    conn: WsConnection,
-    storeId: string,
+  private async subscribeScopedStore(input: {
+    conn: WsConnection
+    storeId: string
     impersonationSessionId?: string
-  ): Promise<boolean> {
+    authorize: (
+      userId: string,
+      storeId: string,
+      impersonationSessionId?: string
+    ) => Promise<boolean>
+    connMap: Map<string, string | undefined>
+    socketsByStore: Map<string, Set<WsConnection>>
+    eventChannel: string
+    subscribedType: "store.subscribed" | "inbox.subscribed"
+  }): Promise<boolean> {
+    const { conn, storeId, impersonationSessionId } = input
     if (conn.closed) return false
 
     let allowed = false
     try {
-      allowed = await this.canSubscribe(
+      allowed = await input.authorize(
         conn.userId,
         storeId,
         impersonationSessionId
@@ -490,28 +543,80 @@ export class WsHub {
       return false
     }
 
-    if (conn.storeSubscriptions.has(storeId)) {
-      conn.storeSubscriptions.set(storeId, impersonationSessionId)
-      this.sendFrame(conn.socket, { type: "store.subscribed", storeId })
+    if (input.connMap.has(storeId)) {
+      input.connMap.set(storeId, impersonationSessionId)
+      this.sendFrame(conn.socket, { type: input.subscribedType, storeId })
       return true
     }
 
-    conn.storeSubscriptions.set(storeId, impersonationSessionId)
-    let storeSet = this.socketsByStore.get(storeId)
+    input.connMap.set(storeId, impersonationSessionId)
+    let storeSet = input.socketsByStore.get(storeId)
     if (!storeSet) {
       storeSet = new Set()
-      this.socketsByStore.set(storeId, storeSet)
+      input.socketsByStore.set(storeId, storeSet)
     }
     storeSet.add(conn)
 
     await Promise.all([
-      this.retainChannel(pureOrderEventsChannel(storeId)),
+      this.retainChannel(input.eventChannel),
       this.retainChannel(pureStoreRbacChannel(storeId)),
     ])
 
     if (conn.closed) return false
-    this.sendFrame(conn.socket, { type: "store.subscribed", storeId })
+    this.sendFrame(conn.socket, { type: input.subscribedType, storeId })
     return true
+  }
+
+  private async unsubscribeScopedStore(input: {
+    conn: WsConnection
+    storeId: string
+    reason?: string
+    connMap: Map<string, string | undefined>
+    socketsByStore: Map<string, Set<WsConnection>>
+    eventChannel: string
+    unsubscribedType: "store.unsubscribed" | "inbox.unsubscribed"
+  }): Promise<void> {
+    const { conn, storeId, reason } = input
+    const hadSubscription = input.connMap.delete(storeId)
+    const storeSet = input.socketsByStore.get(storeId)
+    if (storeSet) {
+      storeSet.delete(conn)
+      if (storeSet.size === 0) {
+        input.socketsByStore.delete(storeId)
+      }
+    }
+
+    if (hadSubscription) {
+      await Promise.all([
+        this.releaseChannel(input.eventChannel),
+        this.releaseChannel(pureStoreRbacChannel(storeId)),
+      ])
+    }
+
+    if (!conn.closed) {
+      this.sendFrame(conn.socket, {
+        type: input.unsubscribedType,
+        storeId,
+        ...(reason ? { reason } : {}),
+      })
+    }
+  }
+
+  async subscribeStore(
+    conn: WsConnection,
+    storeId: string,
+    impersonationSessionId?: string
+  ): Promise<boolean> {
+    return this.subscribeScopedStore({
+      conn,
+      storeId,
+      impersonationSessionId,
+      authorize: this.canSubscribe,
+      connMap: conn.storeSubscriptions,
+      socketsByStore: this.socketsByStore,
+      eventChannel: pureOrderEventsChannel(storeId),
+      subscribedType: "store.subscribed",
+    })
   }
 
   async unsubscribeStore(
@@ -519,29 +624,48 @@ export class WsHub {
     storeId: string,
     reason?: string
   ): Promise<void> {
-    const hadSubscription = conn.storeSubscriptions.delete(storeId)
-    const storeSet = this.socketsByStore.get(storeId)
-    if (storeSet) {
-      storeSet.delete(conn)
-      if (storeSet.size === 0) {
-        this.socketsByStore.delete(storeId)
-      }
-    }
+    return this.unsubscribeScopedStore({
+      conn,
+      storeId,
+      reason,
+      connMap: conn.storeSubscriptions,
+      socketsByStore: this.socketsByStore,
+      eventChannel: pureOrderEventsChannel(storeId),
+      unsubscribedType: "store.unsubscribed",
+    })
+  }
 
-    if (hadSubscription) {
-      await Promise.all([
-        this.releaseChannel(pureOrderEventsChannel(storeId)),
-        this.releaseChannel(pureStoreRbacChannel(storeId)),
-      ])
-    }
+  async subscribeInbox(
+    conn: WsConnection,
+    storeId: string,
+    impersonationSessionId?: string
+  ): Promise<boolean> {
+    return this.subscribeScopedStore({
+      conn,
+      storeId,
+      impersonationSessionId,
+      authorize: this.canSubscribeInbox,
+      connMap: conn.inboxSubscriptions,
+      socketsByStore: this.inboxSocketsByStore,
+      eventChannel: pureStoreInboxChannel(storeId),
+      subscribedType: "inbox.subscribed",
+    })
+  }
 
-    if (!conn.closed) {
-      this.sendFrame(conn.socket, {
-        type: "store.unsubscribed",
-        storeId,
-        ...(reason ? { reason } : {}),
-      })
-    }
+  async unsubscribeInbox(
+    conn: WsConnection,
+    storeId: string,
+    reason?: string
+  ): Promise<void> {
+    return this.unsubscribeScopedStore({
+      conn,
+      storeId,
+      reason,
+      connMap: conn.inboxSubscriptions,
+      socketsByStore: this.inboxSocketsByStore,
+      eventChannel: pureStoreInboxChannel(storeId),
+      unsubscribedType: "inbox.unsubscribed",
+    })
   }
 
   async unregisterConnection(conn: WsConnection): Promise<void> {
@@ -573,10 +697,26 @@ export class WsHub {
       }
     }
 
+    const inboxStoreIds = [...conn.inboxSubscriptions.keys()]
+    conn.inboxSubscriptions.clear()
+    for (const storeId of inboxStoreIds) {
+      const inboxSet = this.inboxSocketsByStore.get(storeId)
+      if (inboxSet) {
+        inboxSet.delete(conn)
+        if (inboxSet.size === 0) {
+          this.inboxSocketsByStore.delete(storeId)
+        }
+      }
+    }
+
     await Promise.all([
       this.releaseChannel(userWsChannel(conn.userId)),
       ...storeIds.flatMap((storeId) => [
         this.releaseChannel(pureOrderEventsChannel(storeId)),
+        this.releaseChannel(pureStoreRbacChannel(storeId)),
+      ]),
+      ...inboxStoreIds.flatMap((storeId) => [
+        this.releaseChannel(pureStoreInboxChannel(storeId)),
         this.releaseChannel(pureStoreRbacChannel(storeId)),
       ]),
     ])
@@ -659,25 +799,87 @@ export class WsHub {
       return
     }
 
+    if (channel.startsWith("ws:store:") && channel.endsWith(":inbox")) {
+      const storeId = channel.slice("ws:store:".length, -":inbox".length)
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(rawMessage)
+      } catch {
+        return
+      }
+      if (!parsed || typeof parsed !== "object") return
+      const frame = parsed as { type?: unknown; storeId?: unknown }
+      if (
+        frame.type !== "inbox.message.created" &&
+        frame.type !== "inbox.message.status_changed" &&
+        frame.type !== "inbox.conversation.updated" &&
+        frame.type !== "payment.verified" &&
+        frame.type !== "inbox.payment_request.updated"
+      ) {
+        return
+      }
+      if (typeof frame.storeId === "string" && frame.storeId !== storeId) {
+        return
+      }
+      const conns = this.inboxSocketsByStore.get(storeId)
+      if (!conns || conns.size === 0) return
+      for (const conn of conns) {
+        this.sendRaw(conn.socket, rawMessage)
+      }
+      return
+    }
+
     if (channel.startsWith("ws:store:") && channel.endsWith(":rbac")) {
       const storeId = channel.slice("ws:store:".length, -":rbac".length)
       this.onStoreRbacInvalidated?.(storeId)
-      const conns = [...(this.socketsByStore.get(storeId) ?? [])]
-      for (const conn of conns) {
-        if (conn.closed || !conn.storeSubscriptions.has(storeId)) continue
-        const impersonationSessionId = conn.storeSubscriptions.get(storeId)
-        try {
-          const allowed = await this.canSubscribe(
-            conn.userId,
-            storeId,
-            impersonationSessionId
-          )
-          if (!allowed && !conn.closed && conn.storeSubscriptions.has(storeId)) {
-            await this.unsubscribeStore(conn, storeId, "access_changed")
-          }
-        } catch {
-          // Skip transient errors during RBAC re-check.
+      await Promise.all([
+        this.revalidateStoreScope({
+          storeId,
+          socketsByStore: this.socketsByStore,
+          authorize: this.canSubscribe,
+          getMap: (conn) => conn.storeSubscriptions,
+          unsubscribe: (conn) =>
+            this.unsubscribeStore(conn, storeId, "access_changed"),
+        }),
+        this.revalidateStoreScope({
+          storeId,
+          socketsByStore: this.inboxSocketsByStore,
+          authorize: this.canSubscribeInbox,
+          getMap: (conn) => conn.inboxSubscriptions,
+          unsubscribe: (conn) =>
+            this.unsubscribeInbox(conn, storeId, "access_changed"),
+        }),
+      ])
+    }
+  }
+
+  private async revalidateStoreScope(input: {
+    storeId: string
+    socketsByStore: Map<string, Set<WsConnection>>
+    authorize: (
+      userId: string,
+      storeId: string,
+      impersonationSessionId?: string
+    ) => Promise<boolean>
+    getMap: (conn: WsConnection) => Map<string, string | undefined>
+    unsubscribe: (conn: WsConnection) => Promise<void>
+  }): Promise<void> {
+    const conns = [...(input.socketsByStore.get(input.storeId) ?? [])]
+    for (const conn of conns) {
+      const map = input.getMap(conn)
+      if (conn.closed || !map.has(input.storeId)) continue
+      const impersonationSessionId = map.get(input.storeId)
+      try {
+        const allowed = await input.authorize(
+          conn.userId,
+          input.storeId,
+          impersonationSessionId
+        )
+        if (!allowed && !conn.closed && map.has(input.storeId)) {
+          await input.unsubscribe(conn)
         }
+      } catch {
+        // Skip transient errors during RBAC re-check.
       }
     }
   }
@@ -705,6 +907,7 @@ export class WsHub {
     this.subscribedChannels.clear()
     this.socketsByUser.clear()
     this.socketsByStore.clear()
+    this.inboxSocketsByStore.clear()
 
     if (this.subscriber) {
       const sub = this.subscriber

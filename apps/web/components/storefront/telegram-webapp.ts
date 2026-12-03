@@ -16,6 +16,7 @@ export interface TelegramWebAppInstance {
   expand?: () => void
   setHeaderColor?: (color: string) => void
   setBackgroundColor?: (color: string) => void
+  setBottomBarColor?: (color: string) => void
   onEvent?: (eventType: string, callback: () => void) => void
   offEvent?: (eventType: string, callback: () => void) => void
   BackButton?: {
@@ -44,6 +45,7 @@ export interface TelegramWebAppSnapshot {
   colorScheme: TelegramColorScheme
   platform: TelegramPlatform
   inTelegram: boolean
+  nativeTheme: boolean
 }
 
 const SERVER_TELEGRAM_SNAPSHOT: TelegramWebAppSnapshot = {
@@ -51,6 +53,7 @@ const SERVER_TELEGRAM_SNAPSHOT: TelegramWebAppSnapshot = {
   colorScheme: "light",
   platform: "base",
   inTelegram: false,
+  nativeTheme: false,
 }
 
 let cachedSnapshot: TelegramWebAppSnapshot = SERVER_TELEGRAM_SNAPSHOT
@@ -76,12 +79,18 @@ function readTelegramSnapshot(): TelegramWebAppSnapshot {
       ? "dark"
       : "light"
   const platform = resolveTelegramPlatform(tg?.platform)
+  const nativeTheme =
+    inTelegram &&
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--tg-theme-bg-color")
+      .trim().length > 0
 
   if (
     cachedSnapshot.initData === initData &&
     cachedSnapshot.colorScheme === colorScheme &&
     cachedSnapshot.platform === platform &&
-    cachedSnapshot.inTelegram === inTelegram
+    cachedSnapshot.inTelegram === inTelegram &&
+    cachedSnapshot.nativeTheme === nativeTheme
   ) {
     return cachedSnapshot
   }
@@ -91,6 +100,7 @@ function readTelegramSnapshot(): TelegramWebAppSnapshot {
     colorScheme,
     platform,
     inTelegram,
+    nativeTheme,
   }
   return cachedSnapshot
 }
@@ -154,6 +164,7 @@ export function useTelegramWebApp(): TelegramWebAppSnapshot {
     try {
       tg.setHeaderColor?.("secondary_bg_color")
       tg.setBackgroundColor?.("secondary_bg_color")
+      tg.setBottomBarColor?.("bottom_bar_bg_color")
     } catch {
       // Older Telegram WebApp clients reject theme key names.
     }

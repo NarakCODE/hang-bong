@@ -10,9 +10,22 @@ import {
 } from "@telegram-apps/telegram-ui"
 import { ReceiptTextIcon, ShoppingBagIcon, ShoppingCartIcon } from "lucide-react"
 
+import { useTelegramWebApp } from "@/components/storefront/telegram-webapp"
+import { cn } from "@/lib/utils"
+
 export default function StorefrontLoading() {
+  const tg = useTelegramWebApp()
+
   return (
-    <AppRoot platform="ios" className="hangbong-tma">
+    <AppRoot
+      appearance={tg.colorScheme}
+      platform={tg.platform}
+      className={cn(
+        "hangbong-tma",
+        tg.nativeTheme && "hangbong-tma-native",
+        tg.colorScheme === "dark" && "dark"
+      )}
+    >
       <div className="hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col">
         <List>
           <Section>
@@ -31,6 +44,12 @@ export default function StorefrontLoading() {
           </Section>
 
           <Skeleton visible className="h-11 w-full rounded-xl" />
+
+          <div className="hangbong-tma-chips">
+            <Skeleton visible className="h-9 w-16 rounded-lg" />
+            <Skeleton visible className="h-9 w-24 rounded-lg" />
+            <Skeleton visible className="h-9 w-20 rounded-lg" />
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             {Array.from({ length: 4 }).map((_, index) => (
@@ -54,13 +73,13 @@ export default function StorefrontLoading() {
           className="hangbong-tma-tabbar"
         >
           <Tabbar.Item text="Shop" selected disabled>
-            <ShoppingBagIcon aria-hidden="true" className="size-6" />
+            <ShoppingBagIcon aria-hidden="true" className="size-7" />
           </Tabbar.Item>
           <Tabbar.Item text="Cart" disabled>
-            <ShoppingCartIcon aria-hidden="true" className="size-6" />
+            <ShoppingCartIcon aria-hidden="true" className="size-7" />
           </Tabbar.Item>
           <Tabbar.Item text="Order" disabled>
-            <ReceiptTextIcon aria-hidden="true" className="size-6" />
+            <ReceiptTextIcon aria-hidden="true" className="size-7" />
           </Tabbar.Item>
         </Tabbar>
       </div>

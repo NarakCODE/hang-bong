@@ -1,6 +1,15 @@
-import { createHash, randomInt, timingSafeEqual } from "node:crypto"
-
 import { escapeHtml } from "./html.js"
+import {
+  evaluateOtpAttempt,
+  evaluateOtpResend,
+  formatSixDigitOtp,
+  generateSixDigitOtp,
+  hashOtpValue,
+  resolveRemainingTtlSeconds as resolveOtpRemainingTtlSeconds,
+  verifyOtpHash,
+  type OtpAttemptDecision,
+  type OtpResendDecision,
+} from "./otp-pure.js"
 
 export const SIGNUP_OTP_TTL_SECONDS = 10 * 60
 export const SIGNUP_COMPLETE_TTL_SECONDS = 15 * 60
@@ -25,52 +34,23 @@ export interface VerifiedSignupRecord {
   displayName: string
 }
 
-export type SignupOtpResendDecision =
-  | { allowed: true }
-  | { allowed: false; reason: "cooldown"; retryAfterSeconds: number }
-  | { allowed: false; reason: "max_resends" }
+export type SignupOtpResendDecision = OtpResendDecision
 
-export interface SignupOtpAttemptDecision {
-  exhausted: boolean
-  nextAttempts: number
-  remainingAttempts: number
-}
+export type SignupOtpAttemptDecision = OtpAttemptDecision
 
-export function formatSixDigitOtp(value: number): string {
-  if (!Number.isInteger(value) || value < 0 || value >= 1_000_000) {
-    throw new RangeError(
-      `OTP value must be an integer between 0 and 999999, received ${value}`
-    )
-  }
-  return String(value).padStart(6, "0")
-}
-
-export function generateSixDigitOtp(): string {
-  return formatSixDigitOtp(randomInt(0, 1_000_000))
-}
-
-export function hashSignupOtpValue(value: string): string {
-  return createHash("sha256").update(value, "utf8").digest("hex")
+export {
+  formatSixDigitOtp,
+  generateSixDigitOtp,
+  hashOtpValue as hashSignupOtpValue,
+  verifyOtpHash as verifySignupOtpHash,
 }
 
 export function buildSignupOtpRedisKey(verificationToken: string): string {
-  return `${SIGNUP_OTP_REDIS_PREFIX}${hashSignupOtpValue(verificationToken)}`
+  return `${SIGNUP_OTP_REDIS_PREFIX}${hashOtpValue(verificationToken)}`
 }
 
 export function buildSignupCompleteRedisKey(completionToken: string): string {
-  return `${SIGNUP_COMPLETE_REDIS_PREFIX}${hashSignupOtpValue(completionToken)}`
-}
-
-export function verifySignupOtpHash(
-  code: string,
-  expectedOtpHash: string
-): boolean {
-  const actual = Buffer.from(hashSignupOtpValue(code.trim()), "utf8")
-  const expected = Buffer.from(expectedOtpHash, "utf8")
-  if (actual.length !== expected.length) {
-    return false
-  }
-  return timingSafeEqual(actual, expected)
+  return `${SIGNUP_COMPLETE_REDIS_PREFIX}${hashOtpValue(completionToken)}`
 }
 
 export function parsePendingSignupRecord(
@@ -142,40 +122,20 @@ export function evaluateSignupOtpResend(
   record: Pick<PendingSignupRecord, "resendCount" | "lastSentAt">,
   nowMs: number
 ): SignupOtpResendDecision {
-  if (record.resendCount >= SIGNUP_OTP_MAX_RESENDS) {
-    return { allowed: false, reason: "max_resends" }
-  }
-  const cooldownMs = SIGNUP_OTP_RESEND_COOLDOWN_SECONDS * 1000
-  const elapsedMs = Math.max(0, nowMs - record.lastSentAt)
-  if (elapsedMs < cooldownMs) {
-    return {
-      allowed: false,
-      reason: "cooldown",
-      retryAfterSeconds: Math.ceil((cooldownMs - elapsedMs) / 1000),
-    }
-  }
-  return { allowed: true }
+  return evaluateOtpResend(record, nowMs, {
+    cooldownSeconds: SIGNUP_OTP_RESEND_COOLDOWN_SECONDS,
+    maxResends: SIGNUP_OTP_MAX_RESENDS,
+  })
 }
 
 export function evaluateSignupOtpAttempt(
   currentAttempts: number
 ): SignupOtpAttemptDecision {
-  const safeAttempts =
-    Number.isInteger(currentAttempts) && currentAttempts >= 0
-      ? currentAttempts
-      : 0
-  const nextAttempts = safeAttempts + 1
-  return {
-    exhausted: nextAttempts >= SIGNUP_OTP_MAX_ATTEMPTS,
-    nextAttempts,
-    remainingAttempts: Math.max(0, SIGNUP_OTP_MAX_ATTEMPTS - nextAttempts),
-  }
+  return evaluateOtpAttempt(currentAttempts, SIGNUP_OTP_MAX_ATTEMPTS)
 }
 
 export function resolveRemainingTtlSeconds(ttlSeconds: number): number {
-  return Number.isFinite(ttlSeconds) && ttlSeconds > 0
-    ? Math.ceil(ttlSeconds)
-    : SIGNUP_OTP_TTL_SECONDS
+  return resolveOtpRemainingTtlSeconds(ttlSeconds, SIGNUP_OTP_TTL_SECONDS)
 }
 
 export function buildSignupOtpEmailHtml(

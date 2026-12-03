@@ -1,5 +1,11 @@
 import { khqrAmountToMinor, type Currency } from "@hangbong/contracts"
 
+export type BakongErrorCode =
+  | "missing_token"
+  | "unauthorized"
+  | "rate_limited"
+  | "http_error"
+
 export type BakongCheck =
   | {
       state: "settled"
@@ -10,7 +16,15 @@ export type BakongCheck =
     }
   | { state: "pending"; raw: Record<string, unknown> }
   | { state: "mismatch"; raw: Record<string, unknown> }
-  | { state: "skipped"; reason: string }
+  | { state: "skipped"; code: "missing_token"; reason: string }
+  | {
+      state: "error"
+      code: Exclude<BakongErrorCode, "missing_token">
+      status: number
+      retryAfterSeconds?: number
+      message: string
+      raw: Record<string, unknown>
+    }
 
 type BakongPayload = {
   responseCode?: number
@@ -27,22 +41,50 @@ type BakongPayload = {
 
 const BAKONG_TIMEOUT_MS = 10_000
 
+export function parseRetryAfterSeconds(header: string | null): number | undefined {
+  if (!header) return undefined
+  const trimmed = header.trim()
+  if (!trimmed) return undefined
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed)
+  }
+  const timestamp = Date.parse(trimmed)
+  if (!Number.isFinite(timestamp)) return undefined
+  return Math.max(0, Math.ceil((timestamp - Date.now()) / 1000))
+}
+
 export async function checkTransactionByMd5(input: {
   md5: string
   expectedAmountMinor: number
   expectedCurrency: Currency
   token: string | undefined
   baseUrl: string
+  log?: boolean
 }): Promise<BakongCheck> {
-  if (!input.token) {
-    return { state: "skipped", reason: "BAKONG_API_TOKEN is not set" }
+  const shouldLog = input.log ?? true
+  const token = input.token?.trim()
+  if (!token) {
+    if (shouldLog) {
+      console.warn(
+        JSON.stringify({
+          scope: "bakong-client",
+          alert: "bakong_token_missing",
+          message: "BAKONG_API_TOKEN is missing; KHQR verification skipped",
+        })
+      )
+    }
+    return {
+      state: "skipped",
+      code: "missing_token",
+      reason: "BAKONG_API_TOKEN is not set",
+    }
   }
   const response = await fetch(
     `${input.baseUrl.replace(/\/$/, "")}/v1/check_transaction_by_md5`,
     {
       method: "POST",
       headers: {
-        authorization: `Bearer ${input.token}`,
+        authorization: `Bearer ${token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({ md5: input.md5 }),
@@ -50,21 +92,88 @@ export async function checkTransactionByMd5(input: {
     }
   )
   const text = await response.text()
-  let raw: BakongPayload
+  let parsedJson: BakongPayload | null = null
   try {
-    raw = JSON.parse(text) as BakongPayload
+    parsedJson = JSON.parse(text) as BakongPayload
   } catch {
-    return {
-      state: "pending",
-      raw: {
+    parsedJson = null
+  }
+  const rawRecord: Record<string, unknown> = parsedJson
+    ? (parsedJson as Record<string, unknown>)
+    : {
         status: response.status,
         nonJson: true,
         body: text.slice(0, 500),
-      },
+      }
+  if (!response.ok) {
+    const detail = parsedJson?.responseMessage?.trim() || `HTTP ${response.status}`
+    if (response.status === 401) {
+      const message = `Bakong API returned 401 Unauthorized (${detail}); BAKONG_API_TOKEN may be expired or invalid`
+      if (shouldLog) {
+        console.error(
+          JSON.stringify({
+            scope: "bakong-client",
+            alert: "bakong_token_expired",
+            status: 401,
+            message,
+          })
+        )
+      }
+      return {
+        state: "error",
+        code: "unauthorized",
+        status: 401,
+        message,
+        raw: rawRecord,
+      }
+    }
+    if (response.status === 429) {
+      const retryAfterSeconds = parseRetryAfterSeconds(
+        response.headers.get("retry-after")
+      )
+      const message = `Bakong API returned 429 Rate Limited (${detail})${retryAfterSeconds !== undefined ? `; retry after ${retryAfterSeconds}s` : ""}`
+      if (shouldLog) {
+        console.warn(
+          JSON.stringify({
+            scope: "bakong-client",
+            alert: "bakong_rate_limited",
+            status: 429,
+            ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+            message,
+          })
+        )
+      }
+      return {
+        state: "error",
+        code: "rate_limited",
+        status: 429,
+        ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+        message,
+        raw: rawRecord,
+      }
+    }
+    const message = `Bakong API returned HTTP ${response.status} (${detail})`
+    if (shouldLog) {
+      console.error(
+        JSON.stringify({
+          scope: "bakong-client",
+          alert: "bakong_http_error",
+          status: response.status,
+          message,
+        })
+      )
+    }
+    return {
+      state: "error",
+      code: "http_error",
+      status: response.status,
+      message,
+      raw: rawRecord,
     }
   }
-  if (!response.ok || !raw || raw.responseCode !== 0 || !raw.data) {
-    return { state: "pending", raw: (raw ?? {}) as Record<string, unknown> }
+  const raw = parsedJson
+  if (!raw || raw.responseCode !== 0 || !raw.data) {
+    return { state: "pending", raw: rawRecord }
   }
   const currency =
     raw.data.currency === "KHR"

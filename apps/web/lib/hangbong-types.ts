@@ -52,8 +52,8 @@ export type OrderStatus =
 
 interface OrderItem {
   id: string
-  productId: string
-  variantId: string
+  productId: string | null
+  variantId: string | null
   name: string
   variantTitle: string
   quantity: number
@@ -259,6 +259,7 @@ export function formatMoney(
 export const NAV_LABELS: Record<
   Locale,
   {
+    inbox: string
     overview: string
     orders: string
     products: string
@@ -270,6 +271,7 @@ export const NAV_LABELS: Record<
   }
 > = {
   en: {
+    inbox: "Inbox",
     overview: "Overview",
     orders: "Orders",
     products: "Products",
@@ -280,6 +282,7 @@ export const NAV_LABELS: Record<
     more: "More",
   },
   km: {
+    inbox: "ប្រអប់សារ",
     overview: "ទិដ្ឋភាពទូទៅ",
     orders: "ការបញ្ជាទិញ",
     products: "ផលិតផល",
