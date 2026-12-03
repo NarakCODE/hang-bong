@@ -2,8 +2,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  cancelPasswordResetOtpAction,
   cancelSignupOtpAction,
   forgotPasswordAction,
+  resendPasswordResetOtpAction,
   resendSignupOtpAction,
   resetPasswordAction,
   signInAction,
@@ -12,8 +14,10 @@ import {
 import {
   MFA_CHALLENGE_COOKIE,
   PROFILE_COOKIE,
+  RESET_PASSWORD_OTP_COOKIE,
   SESSION_COOKIE,
   SIGNUP_OTP_COOKIE,
+  readResetPasswordOtpCookie,
   readSignupOtpCookie,
 } from "@/lib/auth/dal"
 import {
@@ -24,49 +28,24 @@ import {
 } from "./stubs/next-headers"
 import { RedirectSignal } from "./stubs/next-navigation"
 
-test("forgotPasswordAction trims email, validates input, and surfaces API success or errors", async () => {
+test("forgotPasswordAction drives request -> verify OTP -> create password -> success and clears session cookies", async () => {
   const originalFetch = globalThis.fetch
+  const verificationToken = "reset_verify_token_1234567890abcdef"
+  const resetToken = "reset_complete_token_1234567890abcdef"
 
   try {
-    let sentEmail = ""
-    globalThis.fetch = (async (
-      _input: string | URL | Request,
-      init?: RequestInit
-    ) => {
-      const parsedBody = JSON.parse(String(init?.body ?? "{}")) as {
-        email?: string
-      }
-      sentEmail = parsedBody.email ?? ""
-      return new Response(
-        JSON.stringify({
-          data: {
-            ok: true,
-            message:
-              "If an account with that email exists, we sent a password reset link.",
-          },
-        }),
-        { status: 200, headers: { "content-type": "application/json" } }
-      )
-    }) as typeof fetch
+    __resetCookies()
+    __seedCookie(SESSION_COOKIE, "old-session-jwt")
+    __seedCookie(PROFILE_COOKIE, "old-profile")
+    __seedCookie(MFA_CHALLENGE_COOKIE, "old-mfa-challenge", { path: "/login" })
 
     const invalidForm = new FormData()
     invalidForm.set("email", "not-an-email")
     const invalidResult = await forgotPasswordAction({}, invalidForm)
-    assert.equal(
-      invalidResult.fieldErrors?.email,
-      "Enter a valid work email address."
-    )
-    assert.equal(invalidResult.error, "Enter a valid work email address.")
-
-    const trimmedForm = new FormData()
-    trimmedForm.set("email", "  merchant@hangbong.test  ")
-    const validResult = await forgotPasswordAction({}, trimmedForm)
-    assert.equal(sentEmail, "merchant@hangbong.test")
-    assert.deepEqual(validResult, {
-      submitted: true,
-      email: "merchant@hangbong.test",
-      message:
-        "If an account with that email exists, we sent a password reset link.",
+    assert.deepEqual(invalidResult, {
+      step: "request",
+      error: "Enter a valid work email address.",
+      fieldErrors: { email: "Enter a valid work email address." },
     })
 
     globalThis.fetch = (async () =>
@@ -80,11 +59,352 @@ test("forgotPasswordAction trims email, validates input, and surfaces API succes
         { status: 429, headers: { "content-type": "application/json" } }
       )) as typeof fetch
 
-    const rateLimitResult = await forgotPasswordAction({}, trimmedForm)
+    const rateLimitForm = new FormData()
+    rateLimitForm.set("email", "merchant@hangbong.test")
+    const rateLimitResult = await forgotPasswordAction({}, rateLimitForm)
     assert.deepEqual(rateLimitResult, {
+      step: "request",
       error: "Rate limit reached. Try again in a few minutes.",
     })
+
+    let sentEmail = ""
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      assert.ok(String(input).endsWith("/api/v1/auth/forgot-password"))
+      const parsedBody = JSON.parse(String(init?.body ?? "{}")) as {
+        email?: string
+      }
+      sentEmail = parsedBody.email ?? ""
+      return new Response(
+        JSON.stringify({
+          data: {
+            ok: true,
+            verificationToken,
+            email: "merchant@hangbong.test",
+            expiresInSeconds: 600,
+            resendCooldownSeconds: 60,
+            message:
+              "If an account with that email exists, we sent a verification code.",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }) as typeof fetch
+
+    const trimmedForm = new FormData()
+    trimmedForm.set("email", "  merchant@hangbong.test  ")
+    const startResult = await forgotPasswordAction({}, trimmedForm)
+    assert.equal(sentEmail, "merchant@hangbong.test")
+    assert.deepEqual(startResult, {
+      step: "verify",
+      pendingEmail: "merchant@hangbong.test",
+      resendCooldownSeconds: 60,
+      notice:
+        "If an account with that email exists, we sent a verification code.",
+    })
+    const otpCookie = __getCookie(RESET_PASSWORD_OTP_COOKIE)
+    assert.ok(otpCookie)
+    assert.equal(otpCookie.options?.httpOnly, true)
+    assert.equal(otpCookie.options?.path, "/forgot-password")
+    assert.equal(otpCookie.options?.maxAge, 600)
+    assert.deepEqual(await readResetPasswordOtpCookie(), {
+      token: verificationToken,
+      email: "merchant@hangbong.test",
+      stage: "verify",
+    })
+
+    const badCodeForm = new FormData()
+    badCodeForm.set("step", "verify")
+    badCodeForm.set("code", "12a")
+    const badCodeResult = await forgotPasswordAction({}, badCodeForm)
+    assert.deepEqual(badCodeResult, {
+      step: "verify",
+      pendingEmail: "merchant@hangbong.test",
+      fieldErrors: { code: "Enter the 6-digit verification code." },
+    })
+    assert.ok(__getCookie(RESET_PASSWORD_OTP_COOKIE))
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Verification code is incorrect",
+          },
+        }),
+        { status: 400, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+
+    const wrongCodeForm = new FormData()
+    wrongCodeForm.set("step", "verify")
+    wrongCodeForm.set("code", "000000")
+    const wrongCodeResult = await forgotPasswordAction({}, wrongCodeForm)
+    assert.deepEqual(wrongCodeResult, {
+      step: "verify",
+      pendingEmail: "merchant@hangbong.test",
+      error: "Verification code is incorrect",
+    })
+    assert.ok(__getCookie(RESET_PASSWORD_OTP_COOKIE))
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "RATE_LIMITED",
+            message: "Too many failed attempts. Start password reset again.",
+          },
+        }),
+        { status: 429, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+
+    const lockedResult = await forgotPasswordAction({}, wrongCodeForm)
+    assert.deepEqual(lockedResult, {
+      step: "request",
+      error: "Too many failed attempts. Start password reset again.",
+    })
+    assert.equal(__getCookie(RESET_PASSWORD_OTP_COOKIE), undefined)
+
+    // Re-seed verify cookie and verify successfully -> stage: "password"
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: {
+            ok: true,
+            verificationToken,
+            email: "merchant@hangbong.test",
+            expiresInSeconds: 600,
+            resendCooldownSeconds: 60,
+            message:
+              "If an account with that email exists, we sent a verification code.",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+    await forgotPasswordAction({}, trimmedForm)
+
+    let verifyBody: Record<string, unknown> | null = null
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      assert.ok(String(input).endsWith("/api/v1/auth/forgot-password/verify"))
+      verifyBody = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >
+      return new Response(
+        JSON.stringify({
+          data: {
+            resetToken,
+            email: "merchant@hangbong.test",
+            expiresInSeconds: 900,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }) as typeof fetch
+
+    const verifyForm = new FormData()
+    verifyForm.set("step", "verify")
+    verifyForm.set("code", "654321")
+    const verifyResult = await forgotPasswordAction({}, verifyForm)
+    assert.deepEqual(verifyBody, {
+      verificationToken,
+      code: "654321",
+    })
+    assert.deepEqual(verifyResult, {
+      step: "password",
+      pendingEmail: "merchant@hangbong.test",
+      notice: "Code verified. Create a new password for your account.",
+    })
+    assert.deepEqual(await readResetPasswordOtpCookie(), {
+      token: resetToken,
+      email: "merchant@hangbong.test",
+      stage: "password",
+    })
+    assert.equal(__getCookie(RESET_PASSWORD_OTP_COOKIE)?.options?.maxAge, 900)
+
+    const shortPasswordForm = new FormData()
+    shortPasswordForm.set("step", "password")
+    shortPasswordForm.set("password", "short")
+    shortPasswordForm.set("confirmPassword", "different")
+    const shortPasswordResult = await forgotPasswordAction({}, shortPasswordForm)
+    assert.deepEqual(shortPasswordResult, {
+      step: "password",
+      pendingEmail: "merchant@hangbong.test",
+      fieldErrors: {
+        password: "Password must be at least 10 characters.",
+        confirmPassword: "Passwords do not match.",
+      },
+    })
+
+    const mismatchForm = new FormData()
+    mismatchForm.set("step", "password")
+    mismatchForm.set("password", "valid-password-123")
+    mismatchForm.set("confirmPassword", "valid-password-456")
+    const mismatchResult = await forgotPasswordAction({}, mismatchForm)
+    assert.deepEqual(mismatchResult, {
+      step: "password",
+      pendingEmail: "merchant@hangbong.test",
+      fieldErrors: {
+        confirmPassword: "Passwords do not match.",
+      },
+    })
+    assert.ok(__getCookie(SESSION_COOKIE))
+
+    let resetBody: Record<string, unknown> | null = null
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      assert.ok(String(input).endsWith("/api/v1/auth/reset-password"))
+      resetBody = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >
+      return new Response(JSON.stringify({ data: { ok: true } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch
+
+    const passwordForm = new FormData()
+    passwordForm.set("step", "password")
+    passwordForm.set("password", "new-strong-password-123")
+    passwordForm.set("confirmPassword", "new-strong-password-123")
+    const successResult = await forgotPasswordAction({}, passwordForm)
+    assert.deepEqual(resetBody, {
+      token: resetToken,
+      password: "new-strong-password-123",
+    })
+    assert.deepEqual(successResult, {
+      step: "success",
+      pendingEmail: "merchant@hangbong.test",
+    })
+    assert.equal(__getCookie(RESET_PASSWORD_OTP_COOKIE), undefined)
+    assert.equal(__getCookie(SESSION_COOKIE), undefined)
+    assert.equal(__getCookie(PROFILE_COOKIE), undefined)
+    assert.equal(__getCookie(MFA_CHALLENGE_COOKIE), undefined)
+    assert.ok(
+      __getDeletedCookies().some(
+        (entry) =>
+          entry.name === RESET_PASSWORD_OTP_COOKIE &&
+          entry.path === "/forgot-password"
+      )
+    )
+    assert.ok(
+      __getDeletedCookies().some(
+        (entry) =>
+          entry.name === MFA_CHALLENGE_COOKIE && entry.path === "/login"
+      )
+    )
+
+    // Expired/missing cookie on password step resets to request step
+    const missingCookieResult = await forgotPasswordAction({}, passwordForm)
+    assert.equal(missingCookieResult.step, "request")
+    assert.ok(missingCookieResult.error)
   } finally {
+    __resetCookies()
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("resendPasswordResetOtpAction handles cooldown/success/expiry and cancelPasswordResetOtpAction clears cookie", async () => {
+  const originalFetch = globalThis.fetch
+  const verificationToken = "reset_verify_token_9876543210abcdef"
+  const cookieValue = Buffer.from(
+    JSON.stringify({
+      token: verificationToken,
+      email: "merchant@hangbong.test",
+      stage: "verify",
+    }),
+    "utf8"
+  ).toString("base64url")
+
+  try {
+    __resetCookies()
+
+    const missingResult = await resendPasswordResetOtpAction()
+    assert.equal(missingResult.ok, false)
+    if (!missingResult.ok) {
+      assert.equal(missingResult.expired, true)
+    }
+
+    __seedCookie(RESET_PASSWORD_OTP_COOKIE, cookieValue, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/forgot-password",
+      maxAge: 600,
+    })
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "RATE_LIMITED",
+            message: "Please wait before requesting another code.",
+          },
+        }),
+        { status: 429, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+
+    const cooldownResult = await resendPasswordResetOtpAction()
+    assert.deepEqual(cooldownResult, {
+      ok: false,
+      message: "Please wait before requesting another code.",
+    })
+    assert.ok(__getCookie(RESET_PASSWORD_OTP_COOKIE))
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      assert.ok(String(input).endsWith("/api/v1/auth/forgot-password/resend"))
+      return new Response(
+        JSON.stringify({
+          data: { expiresInSeconds: 600, resendCooldownSeconds: 60 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    }) as typeof fetch
+
+    const okResult = await resendPasswordResetOtpAction()
+    assert.deepEqual(okResult, {
+      ok: true,
+      resendCooldownSeconds: 60,
+      message: "A new 6-digit code was sent to merchant@hangbong.test.",
+    })
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Verification code expired. Start password reset again.",
+          },
+        }),
+        { status: 400, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+
+    const expiredResult = await resendPasswordResetOtpAction()
+    assert.deepEqual(expiredResult, {
+      ok: false,
+      message: "Verification code expired. Start password reset again.",
+      expired: true,
+    })
+    assert.equal(__getCookie(RESET_PASSWORD_OTP_COOKIE), undefined)
+
+    __seedCookie(RESET_PASSWORD_OTP_COOKIE, cookieValue, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/forgot-password",
+      maxAge: 600,
+    })
+
+    const cancelResult = await cancelPasswordResetOtpAction()
+    assert.deepEqual(cancelResult, { ok: true })
+    assert.equal(__getCookie(RESET_PASSWORD_OTP_COOKIE), undefined)
+  } finally {
+    __resetCookies()
     globalThis.fetch = originalFetch
   }
 })

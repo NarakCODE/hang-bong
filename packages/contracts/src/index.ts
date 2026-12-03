@@ -1,4 +1,6 @@
 export { ERROR_CODES, type ErrorCode } from "./errors.js"
+export * from "./chat-commerce.js"
+export * from "./inbox.js"
 export {
   formatMinor,
   khqrAmountToMinor,
@@ -86,6 +88,8 @@ export {
   digitalKeysBulkBodySchema,
   entitlementPatchSchema,
   forgotPasswordBodySchema,
+  forgotPasswordResendBodySchema,
+  forgotPasswordVerifyBodySchema,
   fulfillBodySchema,
   fulfillmentTypeSchema,
   googleOAuthCallbackBodySchema,

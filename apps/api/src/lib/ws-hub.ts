@@ -2,6 +2,7 @@ import type { NotificationItem, WsServerFrame } from "@hangbong/contracts"
 
 import { invalidateUserAuthCache } from "../middleware/auth-merchant.js"
 import {
+  canSubscribeStoreInbox,
   canSubscribeStoreOrders,
   clearLocalStoreAccessCache,
 } from "../middleware/rbac.js"
@@ -14,10 +15,13 @@ import {
   WS_READY_STATE_OPEN,
   WsHub,
   isAllowedWsOrigin,
+  publishInboxEventWith,
   publishSessionRevokedWith,
   publishUserEventWith,
   publishUserNotificationsWith,
+  pureStoreInboxChannel,
   userWsChannel,
+  type InboxWsFrame,
   type RedisSubscriberLike,
   type WsConnection,
   type WsHubDeps,
@@ -32,7 +36,10 @@ export {
   WS_READY_STATE_OPEN,
   WsHub,
   isAllowedWsOrigin,
+  publishInboxEventWith,
+  pureStoreInboxChannel,
   userWsChannel,
+  type InboxWsFrame,
   type RedisSubscriberLike,
   type WsConnection,
   type WsHubDeps,
@@ -58,9 +65,14 @@ export function publishSessionRevoked(
   publishSessionRevokedWith(userId, minSessionVersion, defaultPublish)
 }
 
+export function publishInboxEvent(storeId: string, frame: InboxWsFrame): void {
+  publishInboxEventWith(storeId, frame, defaultPublish)
+}
+
 export const wsHub = new WsHub({
   createSubscriber: () => redis.duplicate(),
   canSubscribeStoreOrders,
+  canSubscribeStoreInbox,
   onStoreRbacInvalidated: clearLocalStoreAccessCache,
   onSessionRevoked: invalidateUserAuthCache,
 })

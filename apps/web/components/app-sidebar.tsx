@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  InboxIcon,
   LayoutDashboardIcon,
   MessageSquareIcon,
   PackageIcon,
@@ -64,6 +65,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     role,
     locale,
     awaitingVerificationCount,
+    inboxUnreadCount,
     staff,
   } = useHangBong()
 
@@ -89,8 +91,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const navItems: NavItemConfig[] = [
     {
+      key: "inbox",
+      href: "/dashboard/inbox",
+      icon: <InboxIcon aria-hidden="true" />,
+      permission: "inbox:view",
+      badgeCount: inboxUnreadCount,
+    },
+    {
       key: "overview",
-      href: "/dashboard",
+      href: "/dashboard?view=overview",
       icon: <LayoutDashboardIcon aria-hidden="true" />,
       permission: "analytics:view",
     },
@@ -143,11 +152,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const canInvite = hasStorePermission(role, "team:invite_below_manager")
 
   const matchedRouteHref =
-    visibleItems.find((item) =>
-      item.href === "/dashboard"
+    visibleItems.find((item) => {
+      const itemPath = item.href.split("?")[0] ?? item.href
+      return itemPath === "/dashboard"
         ? pathname === "/dashboard"
-        : pathname.startsWith(item.href)
-    )?.href ?? null
+        : pathname.startsWith(itemPath)
+    })?.href ?? null
   const activeHref =
     pendingNav && pendingNav.from === pathname ? pendingNav.to : matchedRouteHref
   const activeIndex = visibleItems.findIndex((item) => item.href === activeHref)
@@ -233,7 +243,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     </Link>
                   </SidebarMenuButton>
                   {item.badgeCount && item.badgeCount > 0 ? (
-                    <SidebarMenuBadge className="z-10 bg-amber-muted-fill text-amber-emphasis tabular-nums">
+                    <SidebarMenuBadge
+                      className={cn(
+                        "z-10 min-w-6 justify-center tabular-nums",
+                        item.key === "inbox"
+                          ? "bg-blue-muted-fill text-blue-emphasis"
+                          : "bg-amber-muted-fill text-amber-emphasis"
+                      )}
+                    >
                       {item.badgeCount}
                     </SidebarMenuBadge>
                   ) : null}

@@ -248,16 +248,13 @@ export function ProductCatalog({
                 {product.name}
               </Text>
               {variantGroupLabel ? (
-                <Caption
-                  level="1"
-                  className="line-clamp-1 text-text-secondary"
-                >
+                <Caption level="1" className="line-clamp-1">
                   {variantGroupLabel}
                 </Caption>
               ) : product.nameKm && product.nameKm !== product.name ? (
                 <Caption
                   level="1"
-                  className="line-clamp-1 leading-relaxed text-text-secondary"
+                  className="line-clamp-1 leading-relaxed"
                 >
                   {product.nameKm}
                 </Caption>
@@ -296,8 +293,7 @@ export function ProductCatalog({
           <Card
             key={product.id}
             type="plain"
-            className="flex w-full flex-col justify-between shadow-none"
-            style={{ backgroundColor: "var(--tgui--card_bg_color)" }}
+            className="flex w-full flex-col justify-between overflow-hidden shadow-none"
           >
             <button
               type="button"
@@ -341,7 +337,7 @@ export function ProductCatalog({
                       {variantGroupLabel ? (
                         <Caption
                           level="1"
-                          className="line-clamp-1 text-text-secondary"
+                          className="line-clamp-1"
                         >
                           {variantGroupLabel}
                         </Caption>
@@ -349,7 +345,7 @@ export function ProductCatalog({
                       <Subheadline
                         level="2"
                         weight="2"
-                        className="tabular-nums text-text-primary"
+                        className="tabular-nums"
                       >
                         {priceLabel}
                       </Subheadline>

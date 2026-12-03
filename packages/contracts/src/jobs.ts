@@ -12,6 +12,11 @@ const replyButtonSchema = z.object({
   callbackData: z.string().min(1).max(64),
 })
 
+const replyUrlButtonSchema = z.object({
+  text: z.string().min(1).max(64),
+  url: z.string().url().max(2000),
+})
+
 export const telegramOutboundJobSchema = z.object({
   groupKey: z.uuid(),
   storeId: z.uuid(),
@@ -22,8 +27,13 @@ export const telegramOutboundJobSchema = z.object({
   productId: z.uuid().optional(),
   photoFileId: z.string().max(256).optional(),
   photoUrl: z.string().url().max(2000).optional(),
+  photoCacheUrl: z.string().min(1).max(2000).optional(),
   photoBase64: z.string().max(8_000_000).optional(),
+  inboxMessageId: z.uuid().optional(),
+  conversationId: z.uuid().optional(),
+  attachmentObjectKey: z.string().max(512).optional(),
   replyRows: z.array(z.array(replyButtonSchema).max(8)).max(8).optional(),
+  replyUrlButtons: z.array(replyUrlButtonSchema).max(8).optional(),
 })
 
 export type TelegramOutboundJob = z.infer<typeof telegramOutboundJobSchema>

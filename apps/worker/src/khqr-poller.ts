@@ -5,30 +5,54 @@ import {
   formatMinor,
   hasStorePermission,
   khqrPollJobSchema,
+  type PaymentRequest,
   type StoreRole,
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
-  checkTransactionByMd5,
+  claimPendingOutboxEvents,
   createNotificationsForStore,
   customerChatId,
+  listPendingTier2PaymentRequests,
   listPendingTier2Payments,
-  markPaymentRaw,
+  markOutboxEventProcessed,
+  markPaymentRequestReviewRequired,
   orderHasDigitalFulfillment,
   orderProductIdsForChannelSync,
+  recordOutboxEventFailure,
   settleTier2Payment,
   staffAlertChats,
+  storeBotTokenCiphertext,
+  verifyPaymentRequestAtomically,
 } from "@hangbong/db"
 
 import { env } from "./env.js"
+import {
+  dispatchPaymentOutboxEvents,
+  runKhqrPollBatch,
+  type OutboxDispatchDeps,
+} from "./khqr-poller-batch.js"
 import { enqueueOutboundBulk, khqrQueue } from "./queues.js"
 import { bullConnection, redis } from "./redis.js"
-
-const POLL_CONCURRENCY = 5
+import { storeInboxChannel } from "./telegram-outbound-pure.js"
 
 export async function scheduleKhqrPoller(): Promise<void> {
   if (!env.BAKONG_API_TOKEN) {
     await khqrQueue.removeJobScheduler("khqr-poller").catch(() => undefined)
+    const pending = await listPendingTier2Payments(1).catch(() => [])
+    const hasPendingTier2Payments = pending.length > 0
+    const logFn = hasPendingTier2Payments ? console.error : console.warn
+    logFn(
+      JSON.stringify({
+        scope: "khqr-poller",
+        alert: "bakong_token_missing",
+        event: "poller_disabled",
+        hasPendingTier2Payments,
+        message: hasPendingTier2Payments
+          ? "BAKONG_API_TOKEN is missing while pending Tier-2 KHQR payments exist; automated verification is disabled"
+          : "BAKONG_API_TOKEN is missing; KHQR poller scheduler disabled",
+      })
+    )
     return
   }
   await khqrQueue.upsertJobScheduler(
@@ -38,61 +62,63 @@ export async function scheduleKhqrPoller(): Promise<void> {
   )
 }
 
+const workerOutboxDeps: OutboxDispatchDeps = {
+  publishInboxFrame: async (storeId, frame) => {
+    await redis
+      .publish(storeInboxChannel(storeId), JSON.stringify(frame))
+      .catch(() => {})
+  },
+  enqueueTelegram: enqueueOutboundBulk,
+  getCustomerChatId: customerChatId,
+  hasBotToken: async (storeId) =>
+    Boolean(await storeBotTokenCiphertext(storeId)),
+  hasDigitalFulfillment: orderHasDigitalFulfillment,
+  getOrderSyncProductIds: orderProductIdsForChannelSync,
+  markProcessed: markOutboxEventProcessed,
+  recordFailure: recordOutboxEventFailure,
+  onOrderPaid: async (storeId, orderId) => {
+    await redis.del(`catalog:public:${storeId}`).catch(() => {})
+    await redis
+      .publish(
+        `orders:events:${storeId}`,
+        JSON.stringify({
+          type: "updated",
+          orderId,
+          orderNumber: "",
+          status: "paid",
+        })
+      )
+      .catch(() => {})
+  },
+}
+
+async function publishPaymentRequestUpdated(pr: PaymentRequest): Promise<void> {
+  await workerOutboxDeps.publishInboxFrame(pr.storeId, {
+    type: "inbox.payment_request.updated",
+    storeId: pr.storeId,
+    paymentRequest: pr,
+  })
+}
+
 export function startKhqrWorker(): Worker {
   return new Worker(
     QUEUE_NAMES.khqrPoller,
     async (job) => {
-      const token = env.BAKONG_API_TOKEN
-      if (!token) return { skipped: true }
       const data = khqrPollJobSchema.parse(job.data ?? {})
-      const payments = await listPendingTier2Payments(data.limit)
-      const candidates = payments.filter(
-        (payment): payment is typeof payment & { khqrMd5: string } =>
-          Boolean(payment.khqrMd5)
-      )
-      let settled = 0
-      let skipped = false
-      let cursor = 0
-
-      async function workerLoop(): Promise<void> {
-        while (!skipped) {
-          const index = cursor
-          cursor += 1
-          const payment = candidates[index]
-          if (!payment) return
-
-          const check = await checkTransactionByMd5({
-            md5: payment.khqrMd5,
-            expectedAmountMinor: payment.amountMinor,
-            expectedCurrency: payment.currency,
-            token,
-            baseUrl: env.BAKONG_API_BASE_URL,
-          })
-          if (check.state === "skipped") {
-            skipped = true
-            return
-          }
-          if (check.state === "mismatch") {
-            await markPaymentRaw(payment.id, check.raw)
-            continue
-          }
-          if (check.state !== "settled") continue
-          const result = await settleTier2Payment(payment.id, {
-            externalRef: check.hash,
-            raw: check.raw,
-          })
-          if (!result.applied) continue
-          settled += 1
-          await notifySettlement(payment.amountMinor, payment.currency, result)
-        }
-      }
-
-      const workers = Array.from(
-        { length: Math.min(POLL_CONCURRENCY, candidates.length) },
-        () => workerLoop()
-      )
-      await Promise.all(workers)
-      return skipped ? { skipped: true, settled } : { settled }
+      return runKhqrPollBatch({
+        token: env.BAKONG_API_TOKEN,
+        baseUrl: env.BAKONG_API_BASE_URL,
+        limit: data.limit,
+        listPending: listPendingTier2Payments,
+        onSettled: notifySettlement,
+        listPendingPaymentRequests: listPendingTier2PaymentRequests,
+        verifyPaymentRequest: verifyPaymentRequestAtomically,
+        markPaymentRequestReview: markPaymentRequestReviewRequired,
+        onPaymentRequestReviewRequired: publishPaymentRequestUpdated,
+        claimOutboxEvents: claimPendingOutboxEvents,
+        dispatchOutboxEvents: (events) =>
+          dispatchPaymentOutboxEvents(events, workerOutboxDeps),
+      })
     },
     { connection: bullConnection(), concurrency: 1 }
   )

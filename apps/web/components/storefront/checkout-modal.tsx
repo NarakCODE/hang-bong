@@ -16,12 +16,8 @@ import {
   Textarea,
   Title,
 } from "@telegram-apps/telegram-ui"
-import {
-  AlertTriangleIcon,
-  CheckIcon,
-  ExternalLinkIcon,
-  XIcon,
-} from "lucide-react"
+import { Icon24Close } from "@telegram-apps/telegram-ui/dist/icons/24/close"
+import { AlertTriangleIcon, CheckIcon, ExternalLinkIcon } from "lucide-react"
 
 import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
@@ -136,7 +132,7 @@ export function CheckoutModal({
       >
         {walletError ? (
           <div className="flex items-center gap-2">
-            <Caption level="1" className="text-red-emphasis">
+            <Caption level="1" className="hangbong-tma-tone-warning">
               {walletError}
             </Caption>
             <Button
@@ -150,7 +146,7 @@ export function CheckoutModal({
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
-            <Caption level="1" className="text-text-secondary">
+            <Caption level="1">
               Wallet balance
             </Caption>
             <Skeleton visible={walletLoading}>
@@ -193,6 +189,9 @@ export function CheckoutModal({
       <Input
         key="phone"
         type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        enterKeyHint="next"
         header="Phone number"
         aria-label="Phone number"
         placeholder="Phone number (e.g. 012 345 678)"
@@ -207,6 +206,8 @@ export function CheckoutModal({
         key="address"
         header="Delivery address"
         aria-label="Delivery address"
+        autoComplete="street-address"
+        enterKeyHint="next"
         placeholder="Delivery address (Street, Sangkat, Phnom Penh)"
         value={address}
         onChange={(event) => onAddressChange(event.target.value)}
@@ -290,7 +291,7 @@ export function CheckoutModal({
                 disabled={submitting}
                 aria-label="Close checkout"
               >
-                <XIcon aria-hidden="true" className="size-5" />
+                <Icon24Close />
               </IconButton>
             </Modal.Close>
           }
@@ -310,7 +311,7 @@ export function CheckoutModal({
                 Confirm order
               </Title>
             ) : null}
-            <Caption level="1" className="text-text-secondary tabular-nums">
+            <Caption level="1" className="tabular-nums">
               {cartSummary.count}{" "}
               {cartSummary.count === 1 ? "item" : "items"} ·{" "}
               {formatMoney(cartSummary.totalMinor, store.currency)}
@@ -323,7 +324,7 @@ export function CheckoutModal({
               before={
                 <AlertTriangleIcon
                   aria-hidden="true"
-                  className="size-5 shrink-0 text-amber-emphasis"
+                  className="hangbong-tma-tone-warning size-5 shrink-0"
                 />
               }
               header="Open inside Telegram to place an order"

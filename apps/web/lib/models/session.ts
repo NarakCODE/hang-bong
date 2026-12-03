@@ -64,6 +64,38 @@ export const registerVerifyResultSchema = z.object({
 
 export type RegisterVerifyResult = z.infer<typeof registerVerifyResultSchema>
 
+export const forgotPasswordStartResultSchema = z.object({
+  ok: z.literal(true),
+  verificationToken: z.string().min(16),
+  email: z.email(),
+  expiresInSeconds: z.number().int().positive(),
+  resendCooldownSeconds: z.number().int().nonnegative(),
+  message: z.string().min(1),
+})
+
+export type ForgotPasswordStartResult = z.infer<
+  typeof forgotPasswordStartResultSchema
+>
+
+export const forgotPasswordResendResultSchema = z.object({
+  expiresInSeconds: z.number().int().positive(),
+  resendCooldownSeconds: z.number().int().nonnegative(),
+})
+
+export type ForgotPasswordResendResult = z.infer<
+  typeof forgotPasswordResendResultSchema
+>
+
+export const forgotPasswordVerifyResultSchema = z.object({
+  resetToken: z.string().min(20),
+  email: z.email(),
+  expiresInSeconds: z.number().int().positive(),
+})
+
+export type ForgotPasswordVerifyResult = z.infer<
+  typeof forgotPasswordVerifyResultSchema
+>
+
 export const authProvidersSchema = z.object({
   google: z.boolean(),
   telegram: z.boolean().default(false),

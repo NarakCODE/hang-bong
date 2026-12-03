@@ -2,6 +2,8 @@ import type { ZodApp } from "../../types.js"
 
 import {
   forgotPasswordBodySchema,
+  forgotPasswordResendBodySchema,
+  forgotPasswordVerifyBodySchema,
   googleOAuthCallbackBodySchema,
   googleOAuthStartBodySchema,
   loginBodySchema,
@@ -34,12 +36,14 @@ import {
   registerUser,
   requestPasswordReset,
   resendEmailRegistrationOtp,
+  resendPasswordResetOtp,
   resetPassword,
   startEmailRegistration,
   startGoogleOAuth,
   startTelegramOAuth,
   verifyEmailRegistrationOtp,
   verifyMfa,
+  verifyPasswordResetOtp,
 } from "./service.js"
 
 const cookie = {
@@ -246,13 +250,43 @@ export async function registerAuthRoutes(
   )
 
   app.post(
+    "/api/v1/auth/forgot-password/resend",
+    {
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: forgotPasswordResendBodySchema },
+    },
+    async (request, reply) => {
+      const data = await resendPasswordResetOtp(request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      })
+      return reply.code(200).send({ data })
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/forgot-password/verify",
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { body: forgotPasswordVerifyBodySchema },
+    },
+    async (request, reply) => {
+      const data = await verifyPasswordResetOtp(request.body)
+      return reply.code(200).send({ data })
+    }
+  )
+
+  app.post(
     "/api/v1/auth/reset-password",
     {
       config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
       schema: { body: resetPasswordBodySchema },
     },
     async (request, reply) => {
-      const data = await resetPassword(request.body)
+      const data = await resetPassword(request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      })
       reply.clearCookie("hb_session", { path: "/" })
       return { data }
     }

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 
 import {
   forgotPasswordBodySchema,
+  forgotPasswordVerifyBodySchema,
   loginBodySchema,
   mfaVerifyBodySchema,
   registerCompleteBodySchema,
@@ -16,18 +17,23 @@ import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
 import {
   apiBaseUrl,
   clearMfaChallengeToken,
+  clearResetPasswordOtpCookie,
   clearSession,
   clearSignupOtpCookie,
   completeEmailSignup,
   confirmPasswordReset,
   loginWithPassword,
+  readResetPasswordOtpCookie,
   readSessionToken,
   readSignupOtpCookie,
   requestPasswordReset,
   resendEmailSignupOtp,
+  resendPasswordResetOtp,
   startEmailSignup,
   verifyEmailSignupOtp,
   verifyMfaCode,
+  verifyPasswordResetOtp,
+  writeResetPasswordOtpCookie,
   writeSession,
   writeSignupOtpCookie,
 } from "@/lib/auth/dal"
@@ -400,38 +406,271 @@ export async function logoutAction() {
 }
 
 export type ForgotPasswordFormState = {
-  submitted?: boolean
-  email?: string
-  message?: string
+  step?: "request" | "verify" | "password" | "success"
   error?: string
+  notice?: string
+  pendingEmail?: string
+  resendCooldownSeconds?: number
   fieldErrors?: {
     email?: string
+    code?: string
+    password?: string
+    confirmPassword?: string
   }
 }
+
+export type ResendPasswordResetOtpResult =
+  | { ok: true; resendCooldownSeconds: number; message: string }
+  | { ok: false; message: string; expired?: boolean }
+
+const RESET_SESSION_EXPIRED_MESSAGE =
+  "Password reset session expired. Request a new reset code."
 
 export async function forgotPasswordAction(
   _state: ForgotPasswordFormState,
   formData: FormData
 ): Promise<ForgotPasswordFormState> {
+  const rawStep = formData.get("step")
+
+  if (rawStep === "password") {
+    const pending = await readResetPasswordOtpCookie()
+    if (!pending || pending.stage !== "password") {
+      await clearResetPasswordOtpCookie()
+      return {
+        step: "request",
+        error: RESET_SESSION_EXPIRED_MESSAGE,
+      }
+    }
+
+    const rawPassword = formData.get("password")
+    const password = typeof rawPassword === "string" ? rawPassword : ""
+    const rawConfirm = formData.get("confirmPassword")
+    const confirmPassword = typeof rawConfirm === "string" ? rawConfirm : ""
+
+    const parsed = resetPasswordBodySchema.safeParse({
+      token: pending.token,
+      password,
+    })
+
+    if (!parsed.success) {
+      const tokenIssue = parsed.error.issues.some(
+        (issue) => issue.path[0] === "token"
+      )
+      if (tokenIssue) {
+        await clearResetPasswordOtpCookie()
+        return {
+          step: "request",
+          error: RESET_SESSION_EXPIRED_MESSAGE,
+        }
+      }
+      const passwordMessage =
+        password.length < 10
+          ? "Password must be at least 10 characters."
+          : "Password must be 200 characters or fewer."
+      const fieldErrors: NonNullable<ForgotPasswordFormState["fieldErrors"]> = {
+        password: passwordMessage,
+      }
+      if (password !== confirmPassword) {
+        fieldErrors.confirmPassword = "Passwords do not match."
+      }
+      return {
+        step: "password",
+        pendingEmail: pending.email,
+        fieldErrors,
+      }
+    }
+
+    if (password !== confirmPassword) {
+      return {
+        step: "password",
+        pendingEmail: pending.email,
+        fieldErrors: {
+          confirmPassword: "Passwords do not match.",
+        },
+      }
+    }
+
+    const result = await confirmPasswordReset({
+      token: parsed.data.token,
+      password: parsed.data.password,
+    })
+    if (!result.ok) {
+      const shouldRestart =
+        result.status === 400 ||
+        /expired|invalid|start password reset again/i.test(result.message)
+      if (shouldRestart) {
+        await clearResetPasswordOtpCookie()
+        return {
+          step: "request",
+          error: result.message,
+        }
+      }
+      return {
+        step: "password",
+        pendingEmail: pending.email,
+        error: result.message,
+      }
+    }
+
+    await clearResetPasswordOtpCookie()
+    await clearSession()
+    await clearMfaChallengeToken()
+    return {
+      step: "success",
+      pendingEmail: pending.email,
+    }
+  }
+
+  if (rawStep === "verify") {
+    const pending = await readResetPasswordOtpCookie()
+    if (!pending || pending.stage !== "verify") {
+      await clearResetPasswordOtpCookie()
+      return {
+        step: "request",
+        error: RESET_SESSION_EXPIRED_MESSAGE,
+      }
+    }
+
+    const rawCode = formData.get("code")
+    const code = typeof rawCode === "string" ? rawCode.trim() : ""
+    const parsed = forgotPasswordVerifyBodySchema.safeParse({
+      verificationToken: pending.token,
+      code,
+    })
+
+    if (!parsed.success) {
+      const tokenIssue = parsed.error.issues.some(
+        (issue) => issue.path[0] === "verificationToken"
+      )
+      if (tokenIssue) {
+        await clearResetPasswordOtpCookie()
+        return {
+          step: "request",
+          error: RESET_SESSION_EXPIRED_MESSAGE,
+        }
+      }
+      return {
+        step: "verify",
+        pendingEmail: pending.email,
+        fieldErrors: {
+          code: "Enter the 6-digit verification code.",
+        },
+      }
+    }
+
+    const result = await verifyPasswordResetOtp(parsed.data)
+    if (!result.ok) {
+      const shouldRestart =
+        result.status === 409 ||
+        /expired|too many|start password reset again/i.test(result.message)
+      if (shouldRestart) {
+        await clearResetPasswordOtpCookie()
+        return {
+          step: "request",
+          error: result.message,
+        }
+      }
+      return {
+        step: "verify",
+        pendingEmail: pending.email,
+        error: result.message,
+      }
+    }
+
+    await writeResetPasswordOtpCookie(
+      result.result.resetToken,
+      result.result.email,
+      {
+        stage: "password",
+        maxAge: result.result.expiresInSeconds,
+      }
+    )
+
+    return {
+      step: "password",
+      pendingEmail: result.result.email,
+      notice: "Code verified. Create a new password for your account.",
+    }
+  }
+
   const rawEmail = formData.get("email")
   const email = typeof rawEmail === "string" ? rawEmail.trim() : ""
   const parsed = forgotPasswordBodySchema.safeParse({ email })
   if (!parsed.success) {
     const message = "Enter a valid work email address."
     return {
+      step: "request",
       error: message,
       fieldErrors: { email: message },
     }
   }
   const result = await requestPasswordReset(parsed.data.email)
   if (!result.ok) {
-    return { error: result.message }
+    return {
+      step: "request",
+      error: result.message,
+    }
   }
+
+  await writeResetPasswordOtpCookie(
+    result.result.verificationToken,
+    result.result.email,
+    {
+      stage: "verify",
+      maxAge: result.result.expiresInSeconds,
+    }
+  )
+
   return {
-    submitted: true,
-    email: parsed.data.email,
-    message: result.message,
+    step: "verify",
+    pendingEmail: result.result.email,
+    resendCooldownSeconds: result.result.resendCooldownSeconds,
+    notice: result.result.message,
   }
+}
+
+export async function resendPasswordResetOtpAction(): Promise<ResendPasswordResetOtpResult> {
+  const pending = await readResetPasswordOtpCookie()
+  if (!pending || pending.stage !== "verify") {
+    return {
+      ok: false,
+      message: RESET_SESSION_EXPIRED_MESSAGE,
+      expired: true,
+    }
+  }
+
+  const result = await resendPasswordResetOtp({
+    verificationToken: pending.token,
+  })
+  if (!result.ok) {
+    const expired =
+      result.status === 400 ||
+      result.status === 409 ||
+      /expired|start password reset again/i.test(result.message)
+    if (expired) {
+      await clearResetPasswordOtpCookie()
+    }
+    return {
+      ok: false,
+      message: result.message,
+      ...(expired ? { expired: true } : {}),
+    }
+  }
+
+  await writeResetPasswordOtpCookie(pending.token, pending.email, {
+    stage: "verify",
+    maxAge: result.result.expiresInSeconds,
+  })
+  return {
+    ok: true,
+    resendCooldownSeconds: result.result.resendCooldownSeconds,
+    message: `A new 6-digit code was sent to ${pending.email}.`,
+  }
+}
+
+export async function cancelPasswordResetOtpAction(): Promise<{ ok: true }> {
+  await clearResetPasswordOtpCookie()
+  return { ok: true }
 }
 
 export type ResetPasswordFormState = {

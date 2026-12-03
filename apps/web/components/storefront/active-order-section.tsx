@@ -76,7 +76,7 @@ export function ActiveOrderSection({
             className="size-full object-contain"
           />
         </div>
-        <Caption level="1" className="text-center text-text-secondary">
+        <Caption level="1" className="text-center">
           Scan with Bakong or your banking app to pay
         </Caption>
       </div>

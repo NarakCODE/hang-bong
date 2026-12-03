@@ -9,6 +9,9 @@ import { parseMembershipList } from "@/lib/models/membership"
 import { ensureSystemCaCertificates } from "@/lib/system-ca"
 import {
   authProvidersSchema,
+  forgotPasswordResendResultSchema,
+  forgotPasswordStartResultSchema,
+  forgotPasswordVerifyResultSchema,
   googleOAuthCallbackSchema,
   googleOAuthStartSchema,
   loginResultSchema,
@@ -30,18 +33,21 @@ export const OAUTH_STATE_COOKIE = "hb_oauth_state"
 export const TELEGRAM_OAUTH_STATE_COOKIE = "hb_telegram_oauth_state"
 export const MFA_CHALLENGE_COOKIE = "hb_mfa_challenge"
 export const SIGNUP_OTP_COOKIE = "hb_signup_otp"
+export const RESET_PASSWORD_OTP_COOKIE = "hb_reset_otp"
 
 const SESSION_MAX_AGE = 12 * 60 * 60
 const SIGNUP_OTP_MAX_AGE = 10 * 60
+export const RESET_PASSWORD_OTP_MAX_AGE = 10 * 60
 const API_TIMEOUT_MS = 15_000
 
-const signupOtpCookiePayloadSchema = z.object({
+const otpCookiePayloadSchema = z.object({
   token: z.string().trim().min(16).max(512),
   email: z.email(),
   stage: z.enum(["verify", "password"]).default("verify"),
 })
 
-export type PendingSignupOtp = z.infer<typeof signupOtpCookiePayloadSchema>
+export type PendingSignupOtp = z.infer<typeof otpCookiePayloadSchema>
+export type PendingPasswordResetOtp = z.infer<typeof otpCookiePayloadSchema>
 
 export function apiBaseUrl(): string {
   if (process.env.NODE_ENV !== "test") {
@@ -50,8 +56,20 @@ export function apiBaseUrl(): string {
       loadRootEnv()
     }
   }
-  const raw = process.env.API_PUBLIC_URL?.trim() || "http://127.0.0.1:4000"
-  return raw.replace(/\/$/, "")
+  const configured = process.env.API_PUBLIC_URL?.trim()
+  if (!configured) {
+    return "http://127.0.0.1:4000"
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(configured)
+  } catch {
+    throw new Error("API_PUBLIC_URL must be a valid http:// or https:// URL")
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("API_PUBLIC_URL must be a valid http:// or https:// URL")
+  }
+  return configured.replace(/\/+$/, "")
 }
 
 function logApiUnavailable(path: string, error: unknown): void {
@@ -146,14 +164,17 @@ export async function clearMfaChallengeToken() {
   jar.delete({ name: MFA_CHALLENGE_COOKIE, path: "/login" })
 }
 
-export async function writeSignupOtpCookie(
+async function writeOtpCookie(
+  cookieName: string,
+  path: string,
+  defaultMaxAge: number,
   token: string,
   email: string,
   options?: { stage?: "verify" | "password"; secure?: boolean; maxAge?: number }
 ) {
   const jar = await cookies()
   jar.set(
-    SIGNUP_OTP_COOKIE,
+    cookieName,
     Buffer.from(
       JSON.stringify({ token, email, stage: options?.stage ?? "verify" }),
       "utf8"
@@ -162,21 +183,23 @@ export async function writeSignupOtpCookie(
       httpOnly: true,
       sameSite: "lax" as const,
       secure: options?.secure ?? process.env.NODE_ENV === "production",
-      path: "/signup",
-      maxAge: options?.maxAge ?? SIGNUP_OTP_MAX_AGE,
+      path,
+      maxAge: options?.maxAge ?? defaultMaxAge,
     }
   )
 }
 
-export async function readSignupOtpCookie(): Promise<PendingSignupOtp | null> {
+async function readOtpCookie(
+  cookieName: string
+): Promise<PendingSignupOtp | null> {
   const jar = await cookies()
-  const raw = jar.get(SIGNUP_OTP_COOKIE)?.value
+  const raw = jar.get(cookieName)?.value
   if (!raw) return null
   try {
     const json = JSON.parse(
       Buffer.from(raw, "base64url").toString("utf8")
     ) as unknown
-    const parsed = signupOtpCookiePayloadSchema.safeParse(json)
+    const parsed = otpCookiePayloadSchema.safeParse(json)
     if (!parsed.success) return null
     return parsed.data
   } catch {
@@ -184,9 +207,55 @@ export async function readSignupOtpCookie(): Promise<PendingSignupOtp | null> {
   }
 }
 
-export async function clearSignupOtpCookie() {
+async function clearOtpCookie(cookieName: string, path: string) {
   const jar = await cookies()
-  jar.delete({ name: SIGNUP_OTP_COOKIE, path: "/signup" })
+  jar.delete({ name: cookieName, path })
+}
+
+export async function writeSignupOtpCookie(
+  token: string,
+  email: string,
+  options?: { stage?: "verify" | "password"; secure?: boolean; maxAge?: number }
+) {
+  return writeOtpCookie(
+    SIGNUP_OTP_COOKIE,
+    "/signup",
+    SIGNUP_OTP_MAX_AGE,
+    token,
+    email,
+    options
+  )
+}
+
+export async function readSignupOtpCookie(): Promise<PendingSignupOtp | null> {
+  return readOtpCookie(SIGNUP_OTP_COOKIE)
+}
+
+export async function clearSignupOtpCookie() {
+  return clearOtpCookie(SIGNUP_OTP_COOKIE, "/signup")
+}
+
+export async function writeResetPasswordOtpCookie(
+  token: string,
+  email: string,
+  options?: { stage?: "verify" | "password"; secure?: boolean; maxAge?: number }
+) {
+  return writeOtpCookie(
+    RESET_PASSWORD_OTP_COOKIE,
+    "/forgot-password",
+    RESET_PASSWORD_OTP_MAX_AGE,
+    token,
+    email,
+    options
+  )
+}
+
+export async function readResetPasswordOtpCookie(): Promise<PendingPasswordResetOtp | null> {
+  return readOtpCookie(RESET_PASSWORD_OTP_COOKIE)
+}
+
+export async function clearResetPasswordOtpCookie() {
+  return clearOtpCookie(RESET_PASSWORD_OTP_COOKIE, "/forgot-password")
 }
 
 async function apiFetch(
@@ -652,21 +721,11 @@ export async function verifyMfaCode(challengeToken: string, code: string) {
   return { ok: true as const, result: parsed.data }
 }
 
-const forgotPasswordResponseSchema = z.object({
-  ok: z.literal(true),
-  message: z.string().min(1),
-})
-
 const resetPasswordResponseSchema = z.object({
   ok: z.literal(true),
 })
 
-export async function requestPasswordReset(
-  email: string
-): Promise<
-  | { ok: true; message: string }
-  | { ok: false; message: string; status?: number }
-> {
+export async function requestPasswordReset(email: string) {
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/forgot-password", {
@@ -691,18 +750,97 @@ export async function requestPasswordReset(
       message: errorMessage(payload, fallback),
     }
   }
-  const data =
+  const parsed = forgotPasswordStartResultSchema.safeParse(
     payload && typeof payload === "object" && "data" in payload
       ? (payload as { data: unknown }).data
       : null
-  const parsed = forgotPasswordResponseSchema.safeParse(data)
+  )
   if (!parsed.success) {
     return {
       ok: false as const,
       message: "Password reset response was not recognized",
     }
   }
-  return { ok: true as const, message: parsed.data.message }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function verifyPasswordResetOtp(input: {
+  verificationToken: string
+  code: string
+}) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/forgot-password/verify", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Verification code was not accepted"),
+    }
+  }
+  const parsed = forgotPasswordVerifyResultSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Password reset verification response was not recognized",
+    }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function resendPasswordResetOtp(input: {
+  verificationToken: string
+}) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/forgot-password/resend", {
+      method: "POST",
+      body: JSON.stringify(input),
+    })
+  } catch {
+    return {
+      ok: false as const,
+      message: "HangBong API is unavailable",
+    }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    const fallback =
+      response.status === 429
+        ? "Too many reset attempts. Try again shortly."
+        : "Could not resend verification code"
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, fallback),
+    }
+  }
+  const parsed = forgotPasswordResendResultSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: "Verification response was not recognized",
+    }
+  }
+  return { ok: true as const, result: parsed.data }
 }
 
 export async function confirmPasswordReset(input: {

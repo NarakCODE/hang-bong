@@ -61,7 +61,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
             href="/forgot-password"
             className="w-full"
           >
-            Request a new reset link
+            Request a new reset code
           </Button>
           <p className="text-body-small-regular text-text-secondary">
             <Link
@@ -254,7 +254,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
                 href="/forgot-password"
                 className="w-fit text-body-mini-medium text-red-emphasis underline underline-offset-4 transition-opacity duration-150 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
               >
-                Request a new reset link
+                Request a new reset code
               </Link>
             ) : null}
           </div>

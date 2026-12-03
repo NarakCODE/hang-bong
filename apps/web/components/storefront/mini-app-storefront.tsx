@@ -316,13 +316,22 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
   return (
     <AppRoot
       appearance={tg.colorScheme}
-      platform="ios"
+      platform={tg.platform}
       data-accent={ui.accentPreset}
-      className={cn("hangbong-tma", tg.colorScheme === "dark" && "dark")}
+      className={cn(
+        "hangbong-tma",
+        tg.nativeTheme && "hangbong-tma-native",
+        tg.colorScheme === "dark" && "dark"
+      )}
     >
       <div
         data-appearance={tg.colorScheme}
-        className="hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col"
+        className={cn(
+          "hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col",
+          activeTab === "cart" &&
+            cartSummary.items.length > 0 &&
+            "hangbong-tma-shell-action"
+        )}
       >
         <List>
           {activeTab === "shop" ? (
@@ -438,19 +447,6 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
                       Total
                     </Cell>
                   </Section>
-
-                  <Button
-                    type="button"
-                    mode="filled"
-                    size="l"
-                    stretched
-                    onClick={() => {
-                      triggerHaptic("light")
-                      setCheckoutOpen(true)
-                    }}
-                  >
-                    Checkout · {formatMoney(cartSummary.totalMinor, store.currency)}
-                  </Button>
                 </>
               )}
             </main>
@@ -492,6 +488,24 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
           ) : null}
         </List>
 
+        {activeTab === "cart" && cartSummary.items.length > 0 ? (
+          <div className="hangbong-tma-actionbar">
+            <Button
+              type="button"
+              mode="filled"
+              size="l"
+              stretched
+              className="tabular-nums"
+              onClick={() => {
+                triggerHaptic("light")
+                setCheckoutOpen(true)
+              }}
+            >
+              Checkout · {formatMoney(cartSummary.totalMinor, store.currency)}
+            </Button>
+          </div>
+        ) : null}
+
         <Tabbar
           role="navigation"
           aria-label="Storefront navigation"
@@ -506,7 +520,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
               setActiveTab("shop")
             }}
           >
-            <ShoppingBagIcon aria-hidden="true" className="size-6" />
+            <ShoppingBagIcon aria-hidden="true" className="size-7" />
           </Tabbar.Item>
           <Tabbar.Item
             text="Cart"
@@ -518,7 +532,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
             }}
           >
             <div className="relative inline-flex items-center justify-center">
-              <ShoppingCartIcon aria-hidden="true" className="size-6" />
+              <ShoppingCartIcon aria-hidden="true" className="size-7" />
               {cartSummary.count > 0 ? (
                 <Badge
                   type="number"
@@ -540,7 +554,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
             }}
           >
             <div className="relative inline-flex items-center justify-center">
-              <ReceiptTextIcon aria-hidden="true" className="size-6" />
+              <ReceiptTextIcon aria-hidden="true" className="size-7" />
               {activeOrder ? (
                 <Badge
                   type="dot"
@@ -558,7 +572,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         variantId={detailVariantId}
         imageIdx={detailImageIdx}
         currency={store.currency}
-        platform="ios"
+        platform={tg.platform}
         inTelegram={tg.inTelegram}
         cart={cart}
         cartCount={cartSummary.count}
@@ -584,7 +598,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         onOpenChange={setCheckoutOpen}
         store={store}
         products={products}
-        platform="ios"
+        platform={tg.platform}
         inTelegram={tg.inTelegram}
         initData={tg.initData}
         startBotUrl={startBotUrl}
@@ -613,15 +627,23 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         <Snackbar
           key={snackbar.id}
           duration={3200}
-          className="hangbong-tma-snackbar"
+          className={cn(
+            "hangbong-tma-snackbar",
+            activeTab === "cart" &&
+              cartSummary.items.length > 0 &&
+              "hangbong-tma-snackbar-action"
+          )}
           before={
             snackbar.tone === "warning" ? (
               <AlertTriangleIcon
                 aria-hidden="true"
-                className="size-5 text-amber-base"
+                className="hangbong-tma-tone-warning size-5"
               />
             ) : (
-              <CheckIcon aria-hidden="true" className="size-5 text-green-base" />
+              <CheckIcon
+                aria-hidden="true"
+                className="hangbong-tma-tone-success size-5"
+              />
             )
           }
           onClose={() => {

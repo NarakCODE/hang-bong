@@ -1,4 +1,8 @@
-export { checkTransactionByMd5 } from "./bakong.js"
+export {
+  checkTransactionByMd5,
+  type BakongCheck,
+  type BakongErrorCode,
+} from "./bakong.js"
 export {
   closeDb,
   getDb,
@@ -6,6 +10,32 @@ export {
   type Database,
   type Transaction,
 } from "./client.js"
+export {
+  ChatCommerceError,
+  calculateOrderDraftTotals,
+  cancelOrderDraft,
+  claimPendingOutboxEvents,
+  confirmOrderDraftWithOrder,
+  createOrderDraft,
+  createPaymentRequest,
+  expireDuePaymentRequests,
+  getPublicPaymentRequestByToken,
+  getStoreOrderDraft,
+  getStorePaymentRequest,
+  listConversationOrderDrafts,
+  listPendingTier2PaymentRequests,
+  listStorePaymentRequests,
+  markOutboxEventProcessed,
+  markPaymentRequestReviewRequired,
+  recordOutboxEventFailure,
+  summarizePaymentTotalsByCurrency,
+  toOrderDraft,
+  toOutboxEvent,
+  toPaymentRequest,
+  toPublicPaymentRequest,
+  verifyPaymentRequestAtomically,
+  type OutboxEventDto,
+} from "./chat-commerce.js"
 export {
   RESERVATION_TTL_MS,
   CommerceError,
@@ -43,7 +73,37 @@ export {
   sha256Hex,
   timingSafeEqualHex,
 } from "./crypto.js"
-export { loadRootEnv } from "./load-env.js"
+export { findMonorepoRoot, loadRootEnv } from "./load-env.js"
+export {
+  InboxError,
+  buildMessagePreview,
+  createMessageAttachment,
+  createOutboundMessage,
+  createQuickReply,
+  decodeConversationCursor,
+  deleteQuickReply,
+  encodeConversationCursor,
+  findOrCreateConversation,
+  getStoreAttachment,
+  getStoreConversation,
+  getStoreInboxUnreadCount,
+  listConversationMessages,
+  listQuickReplies,
+  listStoreConversations,
+  markConversationRead,
+  patchStoreConversation,
+  recordInboundMessage,
+  resetMessageForRetry,
+  toInboxAttachment,
+  toInboxConversation,
+  toInboxConversationCustomer,
+  toInboxConversationItem,
+  toInboxMessage,
+  toInboxQuickReply,
+  updateMessageDeliveryStatus,
+  type CreateOutboundMessageInput,
+  type RecordInboundMessageInput,
+} from "./inbox.js"
 export {
   PLATFORM_NOTIFICATION_TYPES,
   buildVisibleNotificationCondition,

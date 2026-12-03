@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -34,17 +35,31 @@ import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import {
   DashboardInlineListSkeleton,
   DashboardQueryError,
+  DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useStoreAnalytics } from "@/hooks"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { shouldRedirectDashboardToInbox } from "@/lib/inbox-state"
 import { cn } from "@/lib/utils"
 
 type Timeframe = "today" | "7d" | "30d"
 
 export default function DashboardOverviewPage() {
+  return (
+    <React.Suspense
+      fallback={<DashboardRouteSkeleton label="Loading dashboard" />}
+    >
+      <DashboardOverviewContent />
+    </React.Suspense>
+  )
+}
+
+function DashboardOverviewContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const impersonation = useImpersonationSession()
   const {
     activeStore,
@@ -59,13 +74,28 @@ export default function DashboardOverviewPage() {
     dismissOnboarding,
   } = useHangBong()
 
+  const viewParam = searchParams.get("view")
+  const hasInboxView =
+    Boolean(impersonation) || hasStorePermission(role, "inbox:view")
+  const redirectToInbox = shouldRedirectDashboardToInbox({
+    botConnected: activeStore.botConnected,
+    hasInboxView,
+    viewParam,
+  })
+
+  React.useEffect(() => {
+    if (redirectToInbox) {
+      router.replace("/dashboard/inbox")
+    }
+  }, [redirectToInbox, router])
+
   const [timeframe, setTimeframe] = React.useState<Timeframe>("today")
   const [khqrPreviewOpen, setKhqrPreviewOpen] = React.useState(false)
 
   const canViewAnalytics = hasStorePermission(role, "analytics:view")
 
   const analyticsQuery = useStoreAnalytics(activeStore.id, timeframe, {
-    enabled: Boolean(activeStore.id) && canViewAnalytics,
+    enabled: Boolean(activeStore.id) && canViewAnalytics && !redirectToInbox,
     impersonationSessionId: impersonation?.id,
   })
   const refreshAnalytics = analyticsQuery.refresh
@@ -160,6 +190,10 @@ export default function DashboardOverviewPage() {
   const completedStepCount = onboardingSteps.filter((s) => s.done).length
   const showOnboarding =
     !activeStore.onboarding.dismissed && completedStepCount < 3
+
+  if (redirectToInbox) {
+    return <DashboardRouteSkeleton label="Opening inbox" showToolbar={false} />
+  }
 
   if (!canViewAnalytics) {
     const fallbackHref = hasStorePermission(role, "orders:view")

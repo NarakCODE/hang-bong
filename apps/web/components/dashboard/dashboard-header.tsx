@@ -27,6 +27,7 @@ function resolveRouteTitle(
   pathname: string,
   labels: (typeof NAV_LABELS)["en"]
 ): string {
+  if (pathname.startsWith("/dashboard/inbox")) return labels.inbox
   if (pathname.startsWith("/dashboard/orders")) return labels.orders
   if (pathname.startsWith("/dashboard/products")) return labels.products
   if (pathname.startsWith("/dashboard/categories")) return labels.categories
@@ -128,8 +129,8 @@ export function DashboardHeader() {
         <Breadcrumb className="[&_ol>li:first-child]:hidden [&_ol>li:nth-child(2)>svg]:hidden md:[&_ol>li:first-child]:flex md:[&_ol>li:nth-child(2)>svg]:block">
           <BreadcrumbItem
             label={activeStore.name}
-            href="/dashboard"
-            onLinkClick={handleCrumbClick("/dashboard")}
+            href="/dashboard?view=overview"
+            onLinkClick={handleCrumbClick("/dashboard?view=overview")}
           />
           {crumbs.map((crumb, idx) => (
             <BreadcrumbItem
