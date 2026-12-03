@@ -4,6 +4,7 @@ import {
   bigserial,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -14,6 +15,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core"
 
 import type {
@@ -78,6 +80,7 @@ export const walletTxTypeEnum = pgEnum("wallet_tx_type", [
 export const orderStatusEnum = pgEnum("order_status", [
   "pending_payment",
   "awaiting_verification",
+  "partially_paid",
   "paid",
   "preparing",
   "shipped",
@@ -85,10 +88,14 @@ export const orderStatusEnum = pgEnum("order_status", [
   "rejected",
   "expired",
   "cancelled",
+  "refunded",
+  "partially_refunded",
 ])
 
 export const paymentMethodEnum = pgEnum("payment_method", [
   "khqr_direct",
+  "aba_payway",
+  "cod",
   "wallet",
 ])
 
@@ -185,6 +192,42 @@ export const paymentVerificationSourceEnum = pgEnum(
   ["provider_verified", "staff_confirmed"]
 )
 
+export const organizationRoleEnum = pgEnum("organization_role", [
+  "org_owner",
+  "org_admin",
+  "org_member",
+])
+
+export const organizationPlanEnum = pgEnum("organization_plan", [
+  "starter",
+  "pro",
+  "multi_branch",
+])
+
+export const paywayEnvironmentEnum = pgEnum("payway_environment", [
+  "sandbox",
+  "production",
+])
+
+export const paymentProviderEnum = pgEnum("payment_provider", [
+  "aba_payway",
+  "cod",
+  "wallet",
+])
+
+export const paymentTxTypeEnum = pgEnum("payment_tx_type", [
+  "full",
+  "deposit",
+  "balance",
+  "refund",
+])
+
+export const codStatusEnum = pgEnum("cod_status", [
+  "unpaid",
+  "collected",
+  "failed",
+])
+
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 
@@ -258,10 +301,59 @@ export const passwordResetTokens = pgTable(
   ]
 )
 
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id),
+    billingEmail: text("billing_email"),
+    plan: organizationPlanEnum("plan").notNull().default("starter"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("organizations_slug_active_uidx")
+      .on(table.slug)
+      .where(sql`${table.deletedAt} IS NULL`),
+    index("organizations_owner_idx").on(table.ownerUserId),
+  ]
+)
+
+export const organizationMembers = pgTable(
+  "organization_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: organizationRoleEnum("role").notNull().default("org_member"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("organization_members_org_user_uidx").on(
+      table.organizationId,
+      table.userId
+    ),
+    index("organization_members_user_idx").on(table.userId),
+  ]
+)
+
 export const stores = pgTable(
   "stores",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").references(() => organizations.id, {
+      onDelete: "set null",
+    }),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     location: text("location"),
@@ -281,10 +373,19 @@ export const stores = pgTable(
       .notNull(),
     suspendedReason: text("suspended_reason"),
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByUserId: uuid("deleted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [uniqueIndex("stores_slug_uidx").on(table.slug)]
+  (table) => [
+    uniqueIndex("stores_slug_active_uidx")
+      .on(table.slug)
+      .where(sql`${table.deletedAt} IS NULL`),
+    index("stores_org_idx").on(table.organizationId),
+  ]
 )
 
 export const storeMembers = pgTable(
@@ -357,6 +458,43 @@ export const storeEntitlements = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [uniqueIndex("store_entitlements_store_uidx").on(table.storeId)]
+)
+
+export const storePaymentConfigs = pgTable(
+  "store_payment_configs",
+  {
+    storeId: uuid("store_id")
+      .primaryKey()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    provider: paymentProviderEnum("provider").notNull().default("aba_payway"),
+    environment: paywayEnvironmentEnum("environment")
+      .notNull()
+      .default("sandbox"),
+    merchantIdEncrypted: text("merchant_id_encrypted"),
+    apiKeyEncrypted: text("api_key_encrypted"),
+    rsaPublicKeyEncrypted: text("rsa_public_key_encrypted"),
+    enabledMethods: text("enabled_methods")
+      .array()
+      .notNull()
+      .default(sql`ARRAY['khqr','abapay','cod']::text[]`),
+    usdToKhrRate: integer("usd_to_khr_rate").notNull().default(4100),
+    allowDeposits: boolean("allow_deposits").notNull().default(false),
+    defaultDepositPercent: integer("default_deposit_percent")
+      .notNull()
+      .default(30),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    check(
+      "store_payment_configs_fx_rate_check",
+      sql`${table.usdToKhrRate} > 0`
+    ),
+    check(
+      "store_payment_configs_deposit_pct_check",
+      sql`${table.defaultDepositPercent} BETWEEN 1 AND 99`
+    ),
+  ]
 )
 
 export const adminImpersonationSessions = pgTable(
@@ -623,6 +761,38 @@ export const walletTransactions = pgTable(
   ]
 )
 
+export const deliveryZones = pgTable(
+  "delivery_zones",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    nameKm: text("name_km").notNull().default(""),
+    feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
+    freeShippingThresholdMinor: bigint("free_shipping_threshold_minor", {
+      mode: "number",
+    }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("delivery_zones_store_active_sort_idx").on(
+      table.storeId,
+      table.active,
+      table.sortOrder
+    ),
+    check("delivery_zones_fee_check", sql`${table.feeMinor} >= 0`),
+    check(
+      "delivery_zones_threshold_check",
+      sql`${table.freeShippingThresholdMinor} IS NULL OR ${table.freeShippingThresholdMinor} >= 0`
+    ),
+  ]
+)
+
 export const orders = pgTable(
   "orders",
   {
@@ -643,6 +813,20 @@ export const orders = pgTable(
       .notNull()
       .default(0),
     totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    deliveryZoneId: uuid("delivery_zone_id").references(() => deliveryZones.id, {
+      onDelete: "set null",
+    }),
+    exchangeRateKhr: integer("exchange_rate_khr").notNull().default(4100),
+    paidMinor: bigint("paid_minor", { mode: "number" }).notNull().default(0),
+    refundedMinor: bigint("refunded_minor", { mode: "number" })
+      .notNull()
+      .default(0),
+    codStatus: codStatusEnum("cod_status"),
+    codCollectedByUserId: uuid("cod_collected_by_user_id").references(
+      () => users.id,
+      { onDelete: "set null" }
+    ),
+    codCollectedAt: timestamp("cod_collected_at", { withTimezone: true }),
     khqrString: text("khqr_string"),
     khqrMd5: text("khqr_md5"),
     khqrImageUrl: text("khqr_image_url"),
@@ -680,6 +864,11 @@ export const orders = pgTable(
     check(
       "orders_totals_check",
       sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.totalMinor} >= 0`
+    ),
+    check("orders_exchange_rate_check", sql`${table.exchangeRateKhr} > 0`),
+    check(
+      "orders_paid_refunded_check",
+      sql`${table.paidMinor} >= 0 AND ${table.refundedMinor} >= 0`
     ),
   ]
 )
@@ -763,6 +952,21 @@ export const paymentTransactions = pgTable(
     walletId: uuid("wallet_id").references(() => customerWallets.id),
     purpose: paymentPurposeEnum("purpose").notNull(),
     method: paymentMethodEnum("method").notNull(),
+    provider: paymentProviderEnum("provider").notNull().default("aba_payway"),
+    tranId: text("tran_id"),
+    txType: paymentTxTypeEnum("tx_type").notNull().default("full"),
+    parentTransactionId: uuid("parent_transaction_id").references(
+      (): AnyPgColumn => paymentTransactions.id,
+      { onDelete: "set null" }
+    ),
+    paymentOption: text("payment_option"),
+    exchangeRateKhr: integer("exchange_rate_khr"),
+    callbackPayloadJson: jsonb("callback_payload_json").$type<
+      Record<string, unknown>
+    >(),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    checkoutUrl: text("checkout_url"),
+    abapayDeeplink: text("abapay_deeplink"),
     tier: khqrTierEnum("tier"),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     currency: currencyEnum("currency").notNull(),
@@ -789,7 +993,42 @@ export const paymentTransactions = pgTable(
     index("payment_transactions_tier2_pending_idx")
       .on(table.createdAt)
       .where(sql`${table.status} = 'pending' AND ${table.tier} = 'tier2'`),
+    uniqueIndex("payment_transactions_provider_tran_uidx")
+      .on(table.provider, table.tranId)
+      .where(sql`${table.tranId} IS NOT NULL`),
+    index("payment_transactions_store_settled_idx").on(
+      table.storeId,
+      table.settledAt.desc()
+    ),
     check("payment_transactions_amount_check", sql`${table.amountMinor} >= 0`),
+  ]
+)
+
+export const settlementLogs = pgTable(
+  "settlement_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    settlementDate: date("settlement_date", { mode: "string" }).notNull(),
+    currency: currencyEnum("currency").notNull(),
+    paymentMethod: text("payment_method").notNull(),
+    grossMinor: bigint("gross_minor", { mode: "number" }).notNull().default(0),
+    refundMinor: bigint("refund_minor", { mode: "number" }).notNull().default(0),
+    netMinor: bigint("net_minor", { mode: "number" }).notNull().default(0),
+    txCount: integer("tx_count").notNull().default(0),
+    generatedAt: timestamp("generated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("settlement_logs_store_date_cur_method_uidx").on(
+      table.storeId,
+      table.settlementDate,
+      table.currency,
+      table.paymentMethod
+    ),
   ]
 )
 
@@ -926,6 +1165,9 @@ export const conversations = pgTable(
     automationPausedAt: timestamp("automation_paused_at", {
       withTimezone: true,
     }),
+    automationPauseExpiresAt: timestamp("automation_pause_expires_at", {
+      withTimezone: true,
+    }),
     automationPausedBy: uuid("automation_paused_by").references(
       () => users.id,
       { onDelete: "set null" }
@@ -992,6 +1234,7 @@ export const messages = pgTable(
       table.seq.desc()
     ),
     index("messages_store_seq_idx").on(table.storeId, table.seq.desc()),
+    index("messages_store_created_at_idx").on(table.storeId, table.createdAt),
     uniqueIndex("messages_conv_dir_provider_uidx")
       .on(table.conversationId, table.direction, table.providerMessageId)
       .where(sql`${table.providerMessageId} IS NOT NULL`),
@@ -1225,9 +1468,14 @@ export const outboxEvents = pgTable(
 export type User = typeof users.$inferSelect
 export type OAuthAccount = typeof oauthAccounts.$inferSelect
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect
+export type Organization = typeof organizations.$inferSelect
+export type OrganizationMember = typeof organizationMembers.$inferSelect
 export type Store = typeof stores.$inferSelect
 export type StoreMember = typeof storeMembers.$inferSelect
 export type StoreEntitlement = typeof storeEntitlements.$inferSelect
+export type StorePaymentConfig = typeof storePaymentConfigs.$inferSelect
+export type DeliveryZone = typeof deliveryZones.$inferSelect
+export type SettlementLog = typeof settlementLogs.$inferSelect
 export type Category = typeof categories.$inferSelect
 export type Product = typeof products.$inferSelect
 export type ProductVariant = typeof productVariants.$inferSelect

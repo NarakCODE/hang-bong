@@ -221,7 +221,7 @@ export function Banner({
                   aria-label="Dismiss banner"
                   onClick={onDismiss}
                   data-slot="banner-dismiss"
-                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-text-secondary transition-[transform,background-color,color] duration-150 ease-out hover:bg-black/5 hover:text-text-primary active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none dark:hover:bg-white/10"
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-text-secondary transition-[background-color,color] duration-150 ease-out hover:bg-black/5 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none dark:hover:bg-white/10"
                 >
                   <X className="size-3.5" aria-hidden="true" />
                 </button>

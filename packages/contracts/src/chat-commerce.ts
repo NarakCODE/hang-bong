@@ -98,8 +98,14 @@ export const createOrderDraftBodySchema = z.object({
 })
 export type CreateOrderDraftBody = z.infer<typeof createOrderDraftBodySchema>
 
+export const updateOrderDraftBodySchema = createOrderDraftBodySchema
+export type UpdateOrderDraftBody = z.infer<typeof updateOrderDraftBodySchema>
+
 export const confirmOrderDraftBodySchema = z.object({
-  paymentMethod: z.enum(["khqr_direct", "wallet"]).default("khqr_direct"),
+  paymentMethod: z
+    .enum(["khqr_direct", "aba_payway", "cod", "wallet"])
+    .default("khqr_direct"),
+  deliveryZoneId: z.string().uuid().optional(),
   phone: z.string().trim().max(32).optional(),
   address: z.string().trim().max(300).optional(),
   note: z.string().trim().max(500).optional(),

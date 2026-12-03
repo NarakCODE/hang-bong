@@ -1,7 +1,12 @@
 "use server"
 
 import {
+  PAYWAY_METHODS,
+  PAYWAY_OPTIONS,
+  paywayCheckoutResponseSchema,
   publicPaymentRequestSchema,
+  type PaywayCheckoutResponse,
+  type PaywayOption,
   type PublicPaymentRequest,
 } from "@hangbong/contracts"
 import { z } from "zod"
@@ -10,17 +15,37 @@ import { apiBaseUrl, applyNgrokBypassHeader } from "@/lib/auth/dal"
 
 const API_TIMEOUT_MS = 15_000
 
+const publicPaywayFieldsSchema = publicPaymentRequestSchema.extend({
+  usdToKhrRate: z.number().int().positive().optional(),
+  enabledMethods: z.array(z.enum(PAYWAY_METHODS)).optional(),
+  abapayDeeplink: z.string().nullable().optional(),
+  checkoutUrl: z.string().nullable().optional(),
+  paidMinor: z.number().int().nonnegative().optional(),
+  refundedMinor: z.number().int().nonnegative().optional(),
+})
+
+export type PublicPaymentStatusRecord = PublicPaymentRequest &
+  Pick<
+    z.infer<typeof publicPaywayFieldsSchema>,
+    | "usdToKhrRate"
+    | "enabledMethods"
+    | "abapayDeeplink"
+    | "checkoutUrl"
+    | "paidMinor"
+    | "refundedMinor"
+  >
+
 export type PublicPayResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; message: string }
 
 const publicCheckResponseSchema = z.union([
   z.object({
-    paymentRequest: publicPaymentRequestSchema,
+    paymentRequest: publicPaywayFieldsSchema,
     status: z.string().optional(),
     applied: z.boolean().optional(),
   }),
-  publicPaymentRequestSchema.transform((paymentRequest) => ({
+  publicPaywayFieldsSchema.transform((paymentRequest) => ({
     paymentRequest,
     status: paymentRequest.status,
     applied: paymentRequest.status === "verified",
@@ -46,17 +71,22 @@ async function publicRequest<T>(
   path: string,
   schema: z.ZodType<T>,
   method: "GET" | "POST",
-  fallbackError: string
+  fallbackError: string,
+  body?: unknown
 ): Promise<PublicPayResult<T>> {
   const baseUrl = apiBaseUrl()
   const headers = new Headers({ accept: "application/json" })
   applyNgrokBypassHeader(baseUrl, headers)
+  if (body !== undefined) {
+    headers.set("content-type", "application/json")
+  }
 
   let response: Response
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
       headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     })
@@ -91,14 +121,14 @@ async function publicRequest<T>(
 
 export async function fetchPublicPaymentRequest(
   token: string
-): Promise<PublicPayResult<PublicPaymentRequest>> {
+): Promise<PublicPayResult<PublicPaymentStatusRecord>> {
   const trimmed = token.trim()
   if (!trimmed) {
     return { ok: false, status: 404, message: "Payment link is invalid." }
   }
   return publicRequest(
     `/api/v1/pay/${encodeURIComponent(trimmed)}`,
-    publicPaymentRequestSchema,
+    publicPaywayFieldsSchema,
     "GET",
     "This payment link could not be found."
   )
@@ -106,7 +136,7 @@ export async function fetchPublicPaymentRequest(
 
 export async function checkPublicPaymentRequest(token: string): Promise<
   PublicPayResult<{
-    paymentRequest: PublicPaymentRequest
+    paymentRequest: PublicPaymentStatusRecord
     status?: string
     applied?: boolean
   }>
@@ -120,5 +150,30 @@ export async function checkPublicPaymentRequest(token: string): Promise<
     publicCheckResponseSchema,
     "POST",
     "Could not verify payment right now."
+  )
+}
+
+const publicCheckoutBodySchema = z.object({
+  paymentOption: z.enum(PAYWAY_OPTIONS),
+})
+
+export async function initiatePublicPaywayCheckout(
+  token: string,
+  paymentOption: PaywayOption
+): Promise<PublicPayResult<PaywayCheckoutResponse>> {
+  const trimmed = token.trim()
+  if (!trimmed) {
+    return { ok: false, status: 404, message: "Payment link is invalid." }
+  }
+  const parsed = publicCheckoutBodySchema.safeParse({ paymentOption })
+  if (!parsed.success) {
+    return { ok: false, status: 400, message: "Unsupported payment option." }
+  }
+  return publicRequest(
+    `/api/v1/pay/${encodeURIComponent(trimmed)}/payway/checkout`,
+    paywayCheckoutResponseSchema,
+    "POST",
+    "Could not start ABA PayWay checkout.",
+    parsed.data
   )
 }

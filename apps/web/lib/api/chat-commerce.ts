@@ -14,6 +14,7 @@ import {
   paymentRequestListQuerySchema,
   paymentRequestSchema,
   sendProductCardBodySchema,
+  updateOrderDraftBodySchema,
   type ConfirmOrderDraftBody,
   type ConfirmPaymentRequestStaffBody,
   type CreateOrderDraftBody,
@@ -21,10 +22,12 @@ import {
   type InboxProductSearchQuery,
   type PaymentRequestListQuery,
   type SendProductCardBody,
+  type UpdateOrderDraftBody,
 } from "@hangbong/contracts"
 import { z } from "zod"
 
 import { apiData, apiPage } from "@/lib/api/http"
+import { beginInboxMock, inboxMock } from "@/lib/api/inbox-mock"
 import {
   invalidInput,
   requireUuid,
@@ -89,12 +92,20 @@ export async function searchInboxProducts(
   query?: string | Partial<InboxProductSearchQuery>,
   impersonationSessionId?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
     const rawQuery = typeof query === "string" ? { search: query } : (query ?? {})
     const parsed = inboxProductSearchQuerySchema.safeParse(rawQuery)
     if (!parsed.success) invalidInput(parsed.error)
+    const validStoreId = requireUuid(storeId, "Store id")
+    if (await beginInboxMock()) {
+      return inboxMock.searchProducts(
+        validStoreId,
+        parsed.data.search,
+        parsed.data.limit
+      )
+    }
     return apiData(
-      inboxPath(storeId, "/products"),
+      inboxPath(validStoreId, "/products"),
       z.array(inboxProductItemSchema),
       {
         impersonationSessionId,
@@ -114,16 +125,27 @@ export async function sendInboxProductCard(
   impersonationSessionId?: string,
   idempotencyKey?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
     const parsed = sendProductCardBodySchema.safeParse(body)
     if (!parsed.success) invalidInput(parsed.error)
+    const validStoreId = requireUuid(storeId, "Store id")
+    const validConversationId = requireUuid(conversationId, "Conversation id")
+    const key = keyFor({ idempotencyKey })
+    if (await beginInboxMock()) {
+      return inboxMock.sendProductCard(
+        validStoreId,
+        validConversationId,
+        parsed.data,
+        key
+      )
+    }
     return apiData(
-      conversationPath(storeId, conversationId, "/product-card"),
+      conversationPath(validStoreId, validConversationId, "/product-card"),
       sendProductCardResponseSchema,
       {
         method: "POST",
         body: parsed.data,
-        idempotencyKey: keyFor({ idempotencyKey }),
+        idempotencyKey: key,
         impersonationSessionId,
       }
     )
@@ -135,13 +157,18 @@ export async function listConversationOrderDrafts(
   conversationId: string,
   impersonationSessionId?: string
 ) {
-  return settle(() =>
-    apiData(
-      conversationPath(storeId, conversationId, "/order-drafts"),
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
+    const validConversationId = requireUuid(conversationId, "Conversation id")
+    if (await beginInboxMock()) {
+      return inboxMock.listDrafts(validStoreId, validConversationId)
+    }
+    return apiData(
+      conversationPath(validStoreId, validConversationId, "/order-drafts"),
       z.array(orderDraftSchema),
       { impersonationSessionId }
     )
-  )
+  })
 }
 
 export async function createConversationOrderDraft(
@@ -151,16 +178,48 @@ export async function createConversationOrderDraft(
   impersonationSessionId?: string,
   idempotencyKey?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
     const parsed = createOrderDraftBodySchema.safeParse(body)
     if (!parsed.success) invalidInput(parsed.error)
+    const validStoreId = requireUuid(storeId, "Store id")
+    const validConversationId = requireUuid(conversationId, "Conversation id")
+    const key = keyFor({ idempotencyKey })
+    if (await beginInboxMock()) {
+      return inboxMock.createDraft(validStoreId, validConversationId, parsed.data, key)
+    }
     return apiData(
-      conversationPath(storeId, conversationId, "/order-drafts"),
+      conversationPath(validStoreId, validConversationId, "/order-drafts"),
       orderDraftSchema,
       {
         method: "POST",
         body: parsed.data,
-        idempotencyKey: keyFor({ idempotencyKey }),
+        idempotencyKey: key,
+        impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function updateConversationOrderDraft(
+  storeId: string,
+  draftId: string,
+  body: z.input<typeof updateOrderDraftBodySchema>,
+  impersonationSessionId?: string
+) {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
+    const validDraftId = requireUuid(draftId, "Order draft id")
+    const parsed = updateOrderDraftBodySchema.safeParse(body)
+    if (!parsed.success) invalidInput(parsed.error)
+    if (await beginInboxMock()) {
+      return inboxMock.updateDraft(validStoreId, validDraftId, parsed.data)
+    }
+    return apiData(
+      inboxPath(validStoreId, `/order-drafts/${encodeURIComponent(validDraftId)}`),
+      orderDraftSchema,
+      {
+        method: "PATCH",
+        body: parsed.data,
         impersonationSessionId,
       }
     )
@@ -174,12 +233,16 @@ export async function confirmOrderDraft(
   impersonationSessionId?: string,
   idempotencyKey?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
     const validDraftId = requireUuid(draftId, "Order draft id")
     const parsed = confirmOrderDraftBodySchema.safeParse(body)
     if (!parsed.success) invalidInput(parsed.error)
+    if (await beginInboxMock()) {
+      return inboxMock.confirmDraft(validStoreId, validDraftId)
+    }
     return apiData(
-      inboxPath(storeId, `/order-drafts/${encodeURIComponent(validDraftId)}/confirm`),
+      inboxPath(validStoreId, `/order-drafts/${encodeURIComponent(validDraftId)}/confirm`),
       confirmOrderDraftResponseSchema,
       {
         method: "POST",
@@ -196,10 +259,14 @@ export async function cancelOrderDraft(
   draftId: string,
   impersonationSessionId?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
     const validDraftId = requireUuid(draftId, "Order draft id")
+    if (await beginInboxMock()) {
+      return inboxMock.cancelDraft(validStoreId, validDraftId)
+    }
     return apiData(
-      inboxPath(storeId, `/order-drafts/${encodeURIComponent(validDraftId)}/cancel`),
+      inboxPath(validStoreId, `/order-drafts/${encodeURIComponent(validDraftId)}/cancel`),
       orderDraftSchema,
       {
         method: "POST",
@@ -214,10 +281,14 @@ export async function listStorePaymentRequests(
   query?: Partial<PaymentRequestListQuery>,
   impersonationSessionId?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
     const parsed = paymentRequestListQuerySchema.safeParse(query ?? {})
     if (!parsed.success) invalidInput(parsed.error)
-    return apiPage(inboxPath(storeId, "/payment-requests"), paymentRequestSchema, {
+    const validStoreId = requireUuid(storeId, "Store id")
+    if (await beginInboxMock()) {
+      return inboxMock.listPayments(validStoreId, parsed.data)
+    }
+    return apiPage(inboxPath(validStoreId, "/payment-requests"), paymentRequestSchema, {
       impersonationSessionId,
       metaSchema: paymentRequestListMetaSchema,
       query: {
@@ -237,16 +308,21 @@ export async function createStorePaymentRequest(
   impersonationSessionId?: string,
   idempotencyKey?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
     const parsed = createPaymentRequestBodySchema.safeParse(body)
     if (!parsed.success) invalidInput(parsed.error)
+    const validStoreId = requireUuid(storeId, "Store id")
+    const key = keyFor({ idempotencyKey })
+    if (await beginInboxMock()) {
+      return inboxMock.createPayment(validStoreId, parsed.data, key)
+    }
     return apiData(
-      inboxPath(storeId, "/payment-requests"),
+      inboxPath(validStoreId, "/payment-requests"),
       createPaymentRequestResponseSchema,
       {
         method: "POST",
         body: parsed.data,
-        idempotencyKey: keyFor({ idempotencyKey }),
+        idempotencyKey: key,
         impersonationSessionId,
       }
     )
@@ -260,13 +336,22 @@ export async function confirmPaymentRequestStaff(
   impersonationSessionId?: string,
   idempotencyKey?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
     const validId = requireUuid(paymentRequestId, "Payment request id")
     const parsed = confirmPaymentRequestStaffBodySchema.safeParse(body)
     if (!parsed.success) invalidInput(parsed.error)
+    if (await beginInboxMock()) {
+      return inboxMock.confirmPayment(
+        validStoreId,
+        validId,
+        parsed.data.auditNote,
+        parsed.data.slipAttachmentId
+      )
+    }
     return apiData(
       inboxPath(
-        storeId,
+        validStoreId,
         `/payment-requests/${encodeURIComponent(validId)}/confirm-staff`
       ),
       confirmPaymentRequestStaffResponseSchema,
@@ -285,10 +370,14 @@ export async function checkStorePaymentRequest(
   paymentRequestId: string,
   impersonationSessionId?: string
 ) {
-  return settle(() => {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
     const validId = requireUuid(paymentRequestId, "Payment request id")
+    if (await beginInboxMock()) {
+      return inboxMock.checkPayment(validStoreId, validId)
+    }
     return apiData(
-      inboxPath(storeId, `/payment-requests/${encodeURIComponent(validId)}/check`),
+      inboxPath(validStoreId, `/payment-requests/${encodeURIComponent(validId)}/check`),
       checkPaymentRequestResponseSchema,
       {
         method: "POST",

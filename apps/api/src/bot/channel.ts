@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import { Api, GrammyError } from "grammy"
 
 import { ERROR_CODES, buildChannelProductCard } from "@hangbong/contracts"
@@ -27,7 +27,11 @@ export async function postProductToChannel(
   channelPostedAt: string
 }> {
   const [[store], [product], variants] = await Promise.all([
-    db.select().from(stores).where(eq(stores.id, storeId)).limit(1),
+    db
+      .select()
+      .from(stores)
+      .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
+      .limit(1),
     db
       .select()
       .from(products)

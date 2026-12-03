@@ -73,6 +73,7 @@ export function ConversationList({
   onOpenEntryKit,
 }: ConversationListProps) {
   const [nowMs, setNowMs] = React.useState<number | null>(null)
+  const itemRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
 
   React.useEffect(() => {
     const initial = window.setTimeout(() => setNowMs(Date.now()), 0)
@@ -82,6 +83,45 @@ export function ConversationList({
       window.clearInterval(timer)
     }
   }, [])
+
+  const stepConversation = (
+    direction: 1 | -1,
+    focusRow: boolean
+  ) => {
+    if (conversations.length === 0) return
+    const currentIdx = selectedId
+      ? conversations.findIndex((c) => c.id === selectedId)
+      : -1
+    const nextIdx =
+      currentIdx === -1
+        ? direction === 1
+          ? 0
+          : conversations.length - 1
+        : (currentIdx + direction + conversations.length) % conversations.length
+    const nextConv = conversations[nextIdx]
+    if (!nextConv) return
+    onSelectConversation(nextConv.id)
+    if (focusRow) {
+      window.requestAnimationFrame(() => {
+        itemRefs.current.get(nextConv.id)?.focus()
+      })
+    }
+  }
+
+  const handleListKeyDown = (
+    event: React.KeyboardEvent<HTMLElement>,
+    focusRow: boolean
+  ) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault()
+      stepConversation(1, focusRow)
+      return
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault()
+      stepConversation(-1, focusRow)
+    }
+  }
 
   return (
     <section
@@ -116,7 +156,10 @@ export function ConversationList({
         </Button>
       </div>
 
-      <div className="shrink-0 px-3 pb-2">
+      <div
+        className="shrink-0 px-3 pb-2"
+        onKeyDown={(event) => handleListKeyDown(event, false)}
+      >
         <SearchField
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
@@ -135,33 +178,38 @@ export function ConversationList({
         onValueChange={(next) =>
           onStatusFilterChange(next as ConversationStatusFilter)
         }
-        className="shrink-0"
+        className="w-full shrink-0"
       >
         <Tabs.List
           aria-label="Conversation status filters"
-          className="w-full flex-wrap justify-between gap-x-2 gap-y-0 border-b border-border-gray px-4 pb-px"
+          className="w-full gap-0 border-b border-border-gray pb-px"
         >
           {STATUS_TABS.map((tab) => (
             <Tabs.Trigger
               key={tab.id}
               value={tab.id}
               className={cn(
-                "h-10 shrink-0 text-body-mini-medium",
+                "h-10 min-w-0 flex-1 px-1 text-body-mini-medium",
                 locale === "km" && "leading-relaxed"
               )}
             >
-              {locale === "km" ? tab.labelKm : tab.label}
+              <span className="truncate">
+                {locale === "km" ? tab.labelKm : tab.label}
+              </span>
             </Tabs.Trigger>
           ))}
         </Tabs.List>
       </Tabs.Root>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        onKeyDown={(event) => handleListKeyDown(event, true)}
+      >
         {loading && conversations.length === 0 ? (
-          <div className="flex flex-col divide-y divide-border-gray px-4 py-2">
+          <div className="flex flex-col gap-0.5 px-2 py-1.5">
             {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="flex items-center gap-3 py-3">
-                <Skeleton className="size-9 shrink-0 rounded-full" />
+              <div key={idx} className="flex items-center gap-3 rounded-lg px-2.5 py-2.5">
+                <Skeleton className="size-10 shrink-0 rounded-full" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <SkeletonText variant="text-body-small-medium" width="55%" />
                   <SkeletonText variant="text-body-mini-regular" width="80%" />
@@ -191,48 +239,48 @@ export function ConversationList({
           </div>
         ) : conversations.length === 0 ? (
           <div className="p-4">
-              <EmptyState
-                size="section"
-                icon="inbox"
-                title={
-                  search.trim()
+            <EmptyState
+              size="section"
+              icon="inbox"
+              title={
+                search.trim()
+                  ? locale === "km"
+                    ? "មិនមានការសន្ទនាត្រូវគ្នា"
+                    : "No matching chats"
+                  : statusFilter === "all"
                     ? locale === "km"
-                      ? "មិនមានការសន្ទនាត្រូវគ្នា"
-                      : "No matching chats"
-                    : statusFilter === "all"
-                      ? locale === "km"
-                        ? "មិនទាន់មានការសន្ទនា"
-                        : "No conversations yet"
-                      : locale === "km"
-                        ? "មិនមានការសន្ទនាក្នុងផ្នែកនេះ"
-                        : `No ${statusFilter} chats`
-                }
-                description={
-                  search.trim()
-                    ? locale === "km"
-                      ? "សាកល្បងស្វែងរកតាមឈ្មោះ @username ឬលេខទូរស័ព្ទផ្សេង។"
-                      : "Try another customer name, @username, or phone number."
+                      ? "មិនទាន់មានការសន្ទនា"
+                      : "No conversations yet"
                     : locale === "km"
-                      ? "ចែករំលែកតំណហាង Telegram របស់អ្នក ដើម្បីឱ្យអតិថិជនអាចផ្ញើសារមកទីនេះ។"
-                      : "Share your bot entry kit so customers can message your store on Telegram."
-                }
-                action={
-                  !search.trim() && statusFilter === "all" ? (
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="small"
-                      iconStart={<QrCodeIcon aria-hidden="true" />}
-                      onClick={onOpenEntryKit}
-                    >
-                      {locale === "km" ? "បើកតំណហាង" : "Open entry kit"}
-                    </Button>
-                  ) : undefined
-                }
-              />
+                      ? "មិនមានការសន្ទនាក្នុងផ្នែកនេះ"
+                      : `No ${statusFilter} chats`
+              }
+              description={
+                search.trim()
+                  ? locale === "km"
+                    ? "សាកល្បងស្វែងរកតាមឈ្មោះ @username ឬលេខទូរស័ព្ទផ្សេង។"
+                    : "Try another customer name, @username, or phone number."
+                  : locale === "km"
+                    ? "ចែករំលែកតំណហាង Telegram របស់អ្នក ដើម្បីឱ្យអតិថិជនអាចផ្ញើសារមកទីនេះ។"
+                    : "Share your bot entry kit so customers can message your store on Telegram."
+              }
+              action={
+                !search.trim() && statusFilter === "all" ? (
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    iconStart={<QrCodeIcon aria-hidden="true" />}
+                    onClick={onOpenEntryKit}
+                  >
+                    {locale === "km" ? "បើកតំណហាង" : "Open entry kit"}
+                  </Button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
-          <div className="flex flex-col divide-y divide-border-gray">
+          <div className="flex flex-col gap-0.5 px-2 py-1.5">
             {conversations.map((conv) => {
               const isSelected = conv.id === selectedId
               const name = formatCustomerName(conv.customer)
@@ -247,11 +295,15 @@ export function ConversationList({
               return (
                 <button
                   key={conv.id}
+                  ref={(node) => {
+                    if (node) itemRefs.current.set(conv.id, node)
+                    else itemRefs.current.delete(conv.id)
+                  }}
                   type="button"
                   onClick={() => onSelectConversation(conv.id)}
                   aria-current={isSelected ? "true" : undefined}
                   className={cn(
-                    "flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     isSelected
                       ? "bg-control-selected"
                       : "hover:bg-control-hover/60"
@@ -260,11 +312,11 @@ export function ConversationList({
                   <Avatar
                     src={safeCustomerAvatar(conv.customer.avatarUrl)}
                     fallbackText={name}
-                    size={36}
+                    size={42}
                     textSize="small"
-                    className="mt-0.5 rounded-full"
+                    className="shrink-0 rounded-full"
                   />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span
                         className={cn(
@@ -291,27 +343,14 @@ export function ConversationList({
                       >
                         {preview}
                       </span>
-                      {hasUnread ? (
-                        <span className="inline-flex min-w-6 shrink-0 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
-                          {conv.unreadCount > 99 ? "99+" : conv.unreadCount}
-                        </span>
-                      ) : null}
-                    </div>
 
-                    {isPaused || conv.status !== "open" ? (
-                      <div
-                        className={cn(
-                          "flex items-center gap-2 text-body-micro-medium",
-                          locale === "km" && "leading-relaxed"
-                        )}
-                      >
+                      <div className="flex shrink-0 items-center gap-1.5">
                         {isPaused ? (
-                          <span className="text-amber-emphasis">
-                            {locale === "km" ? "ផ្អាកបូត" : "Bot paused"}
+                          <span className="text-body-micro-medium text-amber-emphasis">
+                            {locale === "km" ? "ផ្អាក" : "Paused"}
                           </span>
-                        ) : null}
-                        {conv.status !== "open" ? (
-                          <span className="text-text-tertiary">
+                        ) : conv.status !== "open" ? (
+                          <span className="text-body-micro-medium text-text-tertiary">
                             {conv.status === "pending"
                               ? locale === "km"
                                 ? "រង់ចាំ"
@@ -321,15 +360,21 @@ export function ConversationList({
                                 : "Resolved"}
                           </span>
                         ) : null}
+
+                        {hasUnread ? (
+                          <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                            {conv.unreadCount > 99 ? "99+" : conv.unreadCount}
+                          </span>
+                        ) : null}
                       </div>
-                    ) : null}
+                    </div>
                   </div>
                 </button>
               )
             })}
 
             {hasMore ? (
-              <div className="flex justify-center p-3">
+              <div className="flex justify-center p-2">
                 <Button
                   type="button"
                   mode="ghost"

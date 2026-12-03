@@ -10,6 +10,7 @@ import {
 } from "@hangbong/contracts"
 import {
   CommerceError,
+  findStoreConversationByChat,
   recordInboundMessage,
   type Customer,
   type Store,
@@ -23,7 +24,10 @@ import { redactTelegramSecrets, uploadPrivateMedia } from "../lib/media.js"
 import { redis } from "../lib/redis.js"
 import { publishInboxEvent } from "../lib/ws-hub.js"
 import { publicCatalog } from "../modules/catalog/service.js"
-import { shouldRunBotAutomation } from "../modules/inbox/handover-pure.js"
+import {
+  classifyInboundPrivateMessage,
+  shouldRunBotAutomation,
+} from "../modules/inbox/handover-pure.js"
 import { latestKhqrOrder } from "../modules/orders/service.js"
 import { bindStaffLink } from "../modules/stores/service.js"
 
@@ -93,18 +97,68 @@ const inboundCaptureMap = new WeakMap<Context, InboundCapture>()
 
 async function capturePrivateInboundMessage(
   ctx: Context,
-  storeId: string
+  store: Store
 ): Promise<InboundCapture | null> {
   if (!isPrivate(ctx) || !ctx.chat?.id || !ctx.message) return null
-  const hasText = "text" in ctx.message && typeof ctx.message.text === "string"
+  const storeId = store.id
+  const text =
+    "text" in ctx.message && typeof ctx.message.text === "string"
+      ? ctx.message.text
+      : null
   const hasPhoto =
     "photo" in ctx.message &&
     Array.isArray(ctx.message.photo) &&
     ctx.message.photo.length > 0
-  if (!hasText && !hasPhoto) return null
+  if (text === null && !hasPhoto) return null
 
   const customer = await ensureCustomer(ctx, storeId)
   if (!customer) return null
+
+  let conversation: InboxConversation | null = null
+
+  if (!hasPhoto && text !== null) {
+    const isSlashCommand = text.trim().startsWith("/")
+    const isPersistentKeyboardTap =
+      !isSlashCommand &&
+      resolvePersistentActionFromText(store.botUiConfigJson, text) !== null
+    const [existingConversation, screen] = await Promise.all([
+      findStoreConversationByChat(storeId, ctx.chat.id).catch((error) => {
+        console.error(
+          JSON.stringify({
+            scope: "bot-inbox",
+            event: "lookup_conversation_failed",
+            storeId,
+            message: redactTelegramSecrets(
+              error instanceof Error ? error.message : "Unknown error"
+            ),
+          })
+        )
+        return null
+      }),
+      isSlashCommand || isPersistentKeyboardTap
+        ? Promise.resolve(null)
+        : readScreen(storeId, ctx.chat.id).catch(() => null),
+    ])
+    conversation = existingConversation
+
+    const classification = classifyInboundPrivateMessage({
+      hasPhoto: false,
+      text,
+      isPersistentKeyboardTap,
+      awaitingSearch: Boolean(screen?.awaitingSearch),
+      awaitingTopupAmount: Boolean(screen?.awaitingTopupAmount),
+      conversation: existingConversation,
+    })
+
+    if (!classification.shouldRecord) {
+      const capture: InboundCapture = {
+        customer,
+        conversation: existingConversation,
+      }
+      inboundCaptureMap.set(ctx, capture)
+      return capture
+    }
+  }
 
   let photoBuffer: Buffer | undefined
   let attachment:
@@ -154,13 +208,13 @@ async function capturePrivateInboundMessage(
     }
   }
 
-  let conversation: InboxConversation | null = null
   try {
-    const body = hasText
-      ? ctx.message.text
-      : "caption" in ctx.message && typeof ctx.message.caption === "string"
-        ? ctx.message.caption.trim() || null
-        : null
+    const body =
+      text !== null
+        ? text
+        : "caption" in ctx.message && typeof ctx.message.caption === "string"
+          ? ctx.message.caption.trim() || null
+          : null
     const recorded = await recordInboundMessage({
       storeId,
       customerId: customer.id,
@@ -214,7 +268,7 @@ export function registerBotHandlers(
   const botCtx: BotStoreContext = { store, entitlement }
 
   bot.use(async (ctx, next) => {
-    await capturePrivateInboundMessage(ctx, store.id)
+    await capturePrivateInboundMessage(ctx, store)
     await next()
   })
 
@@ -291,10 +345,9 @@ export function registerBotHandlers(
       inbound?.conversation ?? null,
       { isCommand: false }
     )
-    const screen = automationAllowed
-      ? await requireStarted(ctx, store.id)
-      : await readScreen(store.id, ctx.chat.id)
-    if (!screen || !screen.started) return
+    if (!automationAllowed) return
+    const screen = await requireStarted(ctx, store.id)
+    if (!screen) return
     const customer = inbound?.customer ?? (await ensureCustomer(ctx, store.id))
     if (!customer) return
     const action = resolvePersistentActionFromText(store.botUiConfigJson, text)
@@ -306,7 +359,6 @@ export function registerBotHandlers(
       await handleTopupAmountText(ctx, botCtx, customer, text, screen)
       return
     }
-    if (!automationAllowed) return
     const nextScreen = await patchScreen(
       store.id,
       ctx.chat.id,

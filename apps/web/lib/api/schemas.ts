@@ -152,6 +152,11 @@ export const ownerLinkSchema = z.object({
   expiresInSeconds: z.number().int(),
 })
 
+export const deletedStoreSchema = z.object({
+  id: z.uuid(),
+  deleted: z.literal(true),
+})
+
 export const memberSchema = z.object({
   id: z.uuid(),
   userId: z.uuid(),
@@ -270,10 +275,13 @@ export const orderStatusSchema = z.enum([
   "pending_payment",
   "pending_qr",
   "awaiting_verification",
+  "partially_paid",
   "paid",
   "preparing",
   "shipped",
   "completed",
+  "partially_refunded",
+  "refunded",
   "rejected",
   "expired",
   "cancelled",
@@ -296,12 +304,17 @@ export const orderSchema = z.object({
   id: z.uuid(),
   orderNumber: z.string(),
   status: orderStatusSchema,
-  paymentMethod: z.enum(["khqr_direct", "wallet"]),
+  paymentMethod: z.enum(["khqr_direct", "aba_payway", "cod", "wallet"]),
   khqrTier: z.enum(["tier1", "tier2"]).nullable(),
   currency: z.enum(["USD", "KHR"]),
   subtotalMinor: z.number().int(),
   deliveryFeeMinor: z.number().int(),
   totalMinor: z.number().int(),
+  paidMinor: z.number().int().nonnegative().optional(),
+  refundedMinor: z.number().int().nonnegative().optional(),
+  exchangeRateKhr: z.number().int().positive().optional(),
+  codStatus: z.enum(["unpaid", "collected", "failed"]).nullable().optional(),
+  deliveryZoneId: z.uuid().nullable().optional(),
   totalLabel: z.string(),
   khqrString: z.string().nullable(),
   khqrImageUrl: z.string().nullable(),
@@ -330,6 +343,30 @@ export const orderSchema = z.object({
 })
 
 export type OrderRecord = z.infer<typeof orderSchema>
+
+export const orderTransactionSchema = z.object({
+  id: z.uuid(),
+  provider: z.enum(["aba_payway", "cod", "wallet"]).optional(),
+  tranId: z.string().nullable().optional(),
+  txType: z.enum(["full", "deposit", "balance", "refund"]).optional(),
+  paymentOption: z.string().nullable().optional(),
+  amountMinor: z.number().int(),
+  currency: z.enum(["USD", "KHR"]),
+  exchangeRateKhr: z.number().int().nullable().optional(),
+  status: z.string(),
+  settledAt: z.string().nullable().optional(),
+  createdAt: z.string(),
+})
+
+export type OrderTransactionRecord = z.infer<typeof orderTransactionSchema>
+
+export const orderFinanceMutationSchema = z.object({
+  order: z.union([orderSchema, z.object({ id: z.uuid() }).passthrough()]),
+  transaction: z
+    .union([orderTransactionSchema, z.object({ id: z.uuid() }).passthrough()])
+    .nullable()
+    .optional(),
+})
 
 export const resendDeliverySchema = z.object({
   id: z.uuid(),

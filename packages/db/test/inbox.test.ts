@@ -7,9 +7,12 @@ import { fileURLToPath } from "node:url"
 import {
   CONVERSATION_CHANNELS,
   CONVERSATION_STATUSES,
+  INBOX_HANDOVER_TTL_MS,
   MESSAGE_DELIVERY_STATUSES,
   MESSAGE_DIRECTIONS,
   MESSAGE_TYPES,
+  PLAN_INBOX_RETENTION_DAYS,
+  RESERVED_INBOX_SLASH_COMMANDS,
   WRITE_STORE_PERMISSIONS,
   conversationListQuerySchema,
   hasStorePermission,
@@ -30,9 +33,14 @@ import {
 } from "@hangbong/contracts"
 
 import {
+  DEFAULT_INBOX_RETENTION_DAYS,
+  PRESERVED_INBOX_MESSAGE_TYPES,
   buildMessagePreview,
+  computeHandoverPauseExpiry,
   decodeConversationCursor,
   encodeConversationCursor,
+  getInboxRetentionCutoff,
+  getInboxRetentionDaysForPlan,
   toInboxAttachment,
   toInboxConversation,
   toInboxConversationItem,
@@ -170,6 +178,44 @@ describe("inbox contracts", () => {
       true
     )
 
+    assert.deepEqual(RESERVED_INBOX_SLASH_COMMANDS, [
+      "khqr",
+      "item",
+      "order",
+      "km",
+      "en",
+    ])
+    for (const cmd of RESERVED_INBOX_SLASH_COMMANDS) {
+      for (const variant of [cmd, `/${cmd}`, ` /${cmd.toUpperCase()} `]) {
+        assert.equal(
+          quickReplyBodySchema.safeParse({
+            shortcut: variant,
+            title: "Reserved",
+            bodyEn: "Text",
+          }).success,
+          false
+        )
+        assert.equal(
+          quickReplyPatchSchema.safeParse({ shortcut: variant }).success,
+          false
+        )
+      }
+    }
+    const strippedShortcut = quickReplyBodySchema.parse({
+      shortcut: " /Promo_1 ",
+      title: "Promo",
+      bodyEn: "Promo text",
+    })
+    assert.equal(strippedShortcut.shortcut, "promo_1")
+
+    assert.equal(INBOX_HANDOVER_TTL_MS, 45 * 60 * 1000)
+    assert.deepEqual(PLAN_INBOX_RETENTION_DAYS, {
+      free: 14,
+      starter: 30,
+      growth: 90,
+      pro: 365,
+    })
+
     assert.equal(
       inboxEntryKitSchema.safeParse({
         storeId: TEST_UUID_1,
@@ -231,6 +277,7 @@ describe("inbox contracts", () => {
       externalChatId: 123456789,
       status: "open",
       automationPausedAt: "2026-12-02T00:00:00.000Z",
+      automationPauseExpiresAt: "2026-12-02T00:45:00.000Z",
       automationPausedBy: TEST_UUID_4,
       lastMessageSeq: 5,
       lastMessagePreview: "On the way!",
@@ -373,6 +420,7 @@ describe("inbox db serializers & migration", () => {
       externalChatId: 987654321,
       status: "open" as const,
       automationPausedAt: null,
+      automationPauseExpiresAt: null,
       automationPausedBy: null,
       lastMessageSeq: 11,
       lastMessagePreview: "Receipt",
@@ -382,6 +430,29 @@ describe("inbox db serializers & migration", () => {
     }
     const conv = toInboxConversation(convRow, customerRow)
     assert.equal(conv.customer.telegramUsername, "sokha")
+    assert.equal(conv.automationPauseExpiresAt, null)
+
+    const expiresAt = computeHandoverPauseExpiry(now)
+    assert.equal(
+      expiresAt.toISOString(),
+      new Date(now.getTime() + 45 * 60_000).toISOString()
+    )
+    const pausedConv = toInboxConversation(
+      {
+        ...convRow,
+        automationPausedAt: now,
+        automationPauseExpiresAt: expiresAt,
+      },
+      customerRow
+    )
+    assert.equal(pausedConv.automationPauseExpiresAt, expiresAt.toISOString())
+    assert.equal(
+      inboxConversationItemSchema.safeParse({
+        ...pausedConv,
+        unreadCount: 0,
+      }).success,
+      true
+    )
 
     const convItem = toInboxConversationItem(convRow, customerRow, 3, 8)
     assert.equal(convItem.unreadCount, 3)
@@ -427,5 +498,63 @@ describe("inbox db serializers & migration", () => {
     assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "conversations_store_channel_chat_uidx"/)
     assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "messages_conv_dir_provider_uidx"/)
     assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "quick_replies_store_shortcut_uidx"/)
+  })
+
+  it("computes handover expiry and tier-based retention cutoffs", () => {
+    const now = new Date("2026-12-03T12:00:00.000Z")
+    assert.equal(
+      computeHandoverPauseExpiry(now).toISOString(),
+      "2026-12-03T12:45:00.000Z"
+    )
+
+    assert.equal(getInboxRetentionDaysForPlan("free"), 14)
+    assert.equal(getInboxRetentionDaysForPlan("starter"), 30)
+    assert.equal(getInboxRetentionDaysForPlan("growth"), 90)
+    assert.equal(getInboxRetentionDaysForPlan("pro"), 365)
+    assert.equal(
+      getInboxRetentionDaysForPlan(null),
+      DEFAULT_INBOX_RETENTION_DAYS
+    )
+    assert.equal(
+      getInboxRetentionDaysForPlan("unknown"),
+      DEFAULT_INBOX_RETENTION_DAYS
+    )
+
+    assert.equal(
+      getInboxRetentionCutoff("free", now).toISOString(),
+      "2026-11-19T12:00:00.000Z"
+    )
+    assert.equal(
+      getInboxRetentionCutoff("pro", now).toISOString(),
+      "2025-12-03T12:00:00.000Z"
+    )
+    assert.deepEqual(PRESERVED_INBOX_MESSAGE_TYPES, [
+      "payment_request",
+      "receipt",
+    ])
+  })
+
+  it("registers 0010_inbox_handover_expiry idempotent migration in journal", () => {
+    const testDir = dirname(fileURLToPath(import.meta.url))
+    const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
+    const sqlPath = resolve(testDir, "../drizzle/0010_inbox_handover_expiry.sql")
+
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
+      entries: Array<{ idx: number; tag: string; when: number }>
+    }
+    const entry = journal.entries.find((e) => e.idx === 10)
+    assert.ok(entry)
+    assert.equal(entry.tag, "0010_inbox_handover_expiry")
+    assert.equal(entry.when, 1795950000000)
+
+    const migrationSql = readFileSync(sqlPath, "utf8")
+    assert.match(
+      migrationSql,
+      /ALTER TABLE "conversations" ADD COLUMN IF NOT EXISTS "automation_pause_expires_at" timestamp with time zone/
+    )
+    assert.match(
+      migrationSql,
+      /CREATE INDEX IF NOT EXISTS "messages_store_created_at_idx" ON "messages" USING btree \("store_id", "created_at"\)/
+    )
   })
 })

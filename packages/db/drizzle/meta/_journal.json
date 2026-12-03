@@ -71,6 +71,34 @@
       "when": 1795940000000,
       "tag": "0009_chat_commerce",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795950000000,
+      "tag": "0010_inbox_handover_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795960000000,
+      "tag": "0011_store_soft_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795970000000,
+      "tag": "0012_organizations_and_payway_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795980000000,
+      "tag": "0013_delivery_zones_and_settlements",
+      "breakpoints": true
     }
   ]
 }

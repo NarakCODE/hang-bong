@@ -8,6 +8,7 @@ import {
   slipBodySchema,
   topupBodySchema,
 } from "@hangbong/contracts"
+import { getStorePaywayConfigDto, listDeliveryZones } from "@hangbong/db"
 
 import { isTestWalletTopupEnabled } from "../../env.js"
 import { AppError } from "../../lib/errors.js"
@@ -37,39 +38,73 @@ const slugParams = z.object({ storeSlug: z.string().min(2).max(48) })
 const orderParams = slugParams.extend({ orderId: z.uuid() })
 const topupParams = slugParams.extend({ paymentId: z.uuid() })
 
+async function loadPublicStorefrontContext(storeSlug: string) {
+  const { store, entitlement } = await loadStoreBySlugCached(storeSlug)
+  if (store.status !== "active") {
+    throw new AppError(
+      ERROR_CODES.STORE_NOT_SHOPPABLE,
+      403,
+      "This store is not accepting orders"
+    )
+  }
+  const [logoUrl, deliveryZones, paywayConfig] = await Promise.all([
+    resolveMediaUrl(store.logoUrl),
+    listDeliveryZones(store.id, { activeOnly: true }),
+    getStorePaywayConfigDto(store.id),
+  ])
+  const payway = {
+    enabledMethods: paywayConfig.enabledMethods,
+    usdToKhrRate: paywayConfig.usdToKhrRate,
+    allowDeposits: paywayConfig.allowDeposits,
+    defaultDepositPercent: paywayConfig.defaultDepositPercent,
+  }
+  return {
+    storeId: store.id,
+    store: {
+      id: store.id,
+      name: store.name,
+      slug: store.slug,
+      currency: store.currency,
+      logoUrl,
+      botUsername: store.botUsername,
+      supportHandle: store.supportHandle,
+      uiConfig: store.uiConfigJson,
+      walletEnabled: entitlement.walletEnabled,
+      deliveryFeeMinor: store.paymentConfigJson.deliveryFeeMinor,
+      payway,
+    },
+    deliveryZones,
+    payway,
+  }
+}
+
 export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
+  app.get(
+    "/api/v1/storefront/:storeSlug",
+    { schema: { params: slugParams } },
+    async (request) => {
+      const ctx = await loadPublicStorefrontContext(request.params.storeSlug)
+      return {
+        data: {
+          store: ctx.store,
+          deliveryZones: ctx.deliveryZones,
+          payway: ctx.payway,
+        },
+      }
+    }
+  )
+
   app.get(
     "/api/v1/storefront/:storeSlug/catalog",
     { schema: { params: slugParams } },
     async (request) => {
-      const { store, entitlement } = await loadStoreBySlugCached(
-        request.params.storeSlug
-      )
-      if (store.status !== "active") {
-        throw new AppError(
-          ERROR_CODES.STORE_NOT_SHOPPABLE,
-          403,
-          "This store is not accepting orders"
-        )
-      }
-      const [catalog, logoUrl] = await Promise.all([
-        publicCatalog(store.id),
-        resolveMediaUrl(store.logoUrl),
-      ])
+      const ctx = await loadPublicStorefrontContext(request.params.storeSlug)
+      const catalog = await publicCatalog(ctx.storeId)
       return {
         data: {
-          store: {
-            id: store.id,
-            name: store.name,
-            slug: store.slug,
-            currency: store.currency,
-            logoUrl,
-            botUsername: store.botUsername,
-            supportHandle: store.supportHandle,
-            uiConfig: store.uiConfigJson,
-            walletEnabled: entitlement.walletEnabled,
-            deliveryFeeMinor: store.paymentConfigJson.deliveryFeeMinor,
-          },
+          store: ctx.store,
+          deliveryZones: ctx.deliveryZones,
+          payway: ctx.payway,
           ...catalog,
         },
       }
@@ -90,6 +125,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         customer: loaded.customer,
         items: request.body.items,
         paymentMethod: request.body.paymentMethod,
+        deliveryZoneId: request.body.deliveryZoneId,
         channel: "telegram_mini_app",
         phone: request.body.phone,
         address: request.body.address,

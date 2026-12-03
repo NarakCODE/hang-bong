@@ -1,0 +1,1555 @@
+"use client"
+
+import * as React from "react"
+import {
+  CheckIcon,
+  MinusIcon,
+  PlusIcon,
+  TagIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from "lucide-react"
+
+import { DEFAULT_USD_TO_KHR_RATE, type Currency } from "@hangbong/contracts"
+import { Badge } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import { Checkbox } from "@workspace/ui/components/ui/checkbox"
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { Input } from "@workspace/ui/components/ui/input"
+import { SearchField } from "@workspace/ui/components/ui/search-field"
+import { Separator } from "@workspace/ui/components/ui/separator"
+import { toast } from "@workspace/ui/components/ui/toast"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import {
+  OrderPrintDialog,
+  type PrintableOrderData,
+} from "@/components/pos/order-print-dialog"
+import {
+  formatMoney,
+  type CategoryRecord,
+  type ProductRecord,
+} from "@/lib/hangbong-types"
+import { generateQrMatrix } from "@/lib/qr-svg"
+import {
+  calculateOrderPricing,
+  type ModifierGroup,
+  type PosOrderRecord,
+  type PriceTier,
+} from "@/lib/static-mvp-helpers"
+import { useStaticMvp } from "@/lib/static-mvp-store"
+import { cn } from "@/lib/utils"
+
+const DEMO_CATEGORIES: CategoryRecord[] = [
+  { id: "demo_cat_coffee", name: "Coffee & drinks", nameKm: "កាហ្វេ និងភេសជ្ជៈ", active: true, order: 1 },
+  { id: "demo_cat_beans", name: "Roast beans", nameKm: "គ្រាប់កាហ្វេលីង", active: true, order: 2 },
+  { id: "demo_cat_gear", name: "Brew gear", nameKm: "ឧបករណ៍ឆុងកាហ្វេ", active: true, order: 3 },
+]
+
+const DEMO_PRODUCTS: ProductRecord[] = [
+  {
+    id: "demo_p2",
+    name: "Iced Matcha Oat Latte",
+    nameKm: "ម៉ាត់ឆាទឹកដោះគោអូតទឹកកក",
+    categoryId: "demo_cat_coffee",
+    description: "Ceremonial Uji matcha poured over chilled oat milk.",
+    active: true,
+    imageLabel: "Matcha",
+    variants: [
+      { id: "demo_v2_r", title: "Regular 16oz", sku: "MTC-OAT-R", priceMinor: 340, onHand: 24, reserved: 0, lowStockThreshold: 5 },
+      { id: "demo_v2", title: "Large 22oz", sku: "MTC-OAT-L", priceMinor: 390, onHand: 18, reserved: 0, lowStockThreshold: 5 },
+    ],
+  },
+  {
+    id: "demo_p4",
+    name: "Iced Pandan Latte",
+    nameKm: "កាហ្វេតើយទឹកកក",
+    categoryId: "demo_cat_coffee",
+    description: "House-infused pandan cream with double espresso.",
+    active: true,
+    imageLabel: "Pandan",
+    variants: [
+      { id: "demo_v4", title: "Standard 16oz", sku: "PDN-LAT-16", priceMinor: 325, onHand: 30, reserved: 0, lowStockThreshold: 6 },
+    ],
+  },
+  {
+    id: "demo_p1",
+    name: "Mondulkiri Arabica Roast",
+    nameKm: "កាហ្វេមណ្ឌលគិរីលីង",
+    categoryId: "demo_cat_beans",
+    description: "Medium roast single-origin Cambodian Arabica.",
+    active: true,
+    imageLabel: "Arabica",
+    variants: [
+      { id: "demo_v1", title: "500g Whole Bean", sku: "MK-ARB-500", priceMinor: 1200, onHand: 52, reserved: 2, lowStockThreshold: 8 },
+      { id: "demo_v1_250", title: "250g Ground", sku: "MK-ARB-250", priceMinor: 680, onHand: 16, reserved: 0, lowStockThreshold: 6 },
+    ],
+  },
+  {
+    id: "demo_p3",
+    name: "Ceramic Pour-Over Dripper",
+    nameKm: "ពែងច្រោះកាហ្វេសេរ៉ាមិច",
+    categoryId: "demo_cat_gear",
+    description: "Ribbed V60 ceramic cone for clean extraction.",
+    active: true,
+    imageLabel: "Dripper",
+    variants: [
+      { id: "demo_v3", title: "Matte White", sku: "DRP-WHT-01", priceMinor: 1850, onHand: 4, reserved: 0, lowStockThreshold: 5 },
+    ],
+  },
+]
+
+const DEMO_MODIFIERS_BY_PRODUCT: Record<string, ModifierGroup[]> = {
+  demo_p2: [
+    {
+      id: "mod_ice",
+      name: "Ice level",
+      nameKm: "កម្រិតទឹកកក",
+      required: true,
+      minSelect: 1,
+      maxSelect: 1,
+      options: [
+        { id: "ice_normal", name: "Normal ice", nameKm: "ទឹកកកធម្មតា", priceDeltaMinor: 0, active: true },
+        { id: "ice_less", name: "Less ice", nameKm: "ទឹកកកតិច", priceDeltaMinor: 0, active: true },
+        { id: "ice_none", name: "No ice", nameKm: "គ្មានទឹកកក", priceDeltaMinor: 0, active: true },
+      ],
+    },
+    {
+      id: "mod_addons",
+      name: "Add-ons",
+      nameKm: "បន្ថែម",
+      required: false,
+      minSelect: 0,
+      maxSelect: 3,
+      options: [
+        { id: "add_shot", name: "Extra matcha shot", nameKm: "បន្ថែមម៉ាត់ឆា", priceDeltaMinor: 75, active: true },
+        { id: "add_oat", name: "Barista oat milk", nameKm: "ទឹកដោះគោអូត", priceDeltaMinor: 50, active: true },
+        { id: "add_jelly", name: "Coffee jelly", nameKm: "ជេលីកាហ្វេ", priceDeltaMinor: 60, active: true },
+      ],
+    },
+  ],
+}
+
+const DEMO_TIERS_BY_VARIANT: Record<string, PriceTier[]> = {
+  demo_v1: [
+    { id: "tier_mk_3", minQty: 3, unitPriceMinor: 1100 },
+    { id: "tier_mk_6", minQty: 6, unitPriceMinor: 1000 },
+  ],
+}
+
+interface CatalogTile {
+  product: ProductRecord
+  variantId: string
+  variantTitle: string
+  sku: string
+  basePriceMinor: number
+  availableStock: number
+  lowStockThreshold: number
+  modifierGroups: ModifierGroup[]
+  priceTiers: PriceTier[]
+}
+
+interface PosCartLine {
+  key: string
+  productId: string
+  variantId: string
+  name: string
+  variantTitle: string
+  sku: string
+  quantity: number
+  baseUnitPriceMinor: number
+  priceTiers: PriceTier[]
+  modifierDeltaMinor: number
+  modifierSummary: string
+}
+
+const DISPLAY_USD_TO_KHR_RATE = 4000
+
+function formatInputAmount(minorUsd: number, currency: Currency): string {
+  if (currency === "KHR") {
+    return String(Math.round((minorUsd / 100) * DISPLAY_USD_TO_KHR_RATE))
+  }
+  return (minorUsd / 100).toFixed(2)
+}
+
+function parseInputAmount(raw: string, currency: Currency): number {
+  const cleaned = raw.replace(/,/g, "").trim()
+  const val = Number.parseFloat(cleaned)
+  if (!Number.isFinite(val) || val < 0) return 0
+  if (currency === "KHR") {
+    return Math.round((val / DISPLAY_USD_TO_KHR_RATE) * 100)
+  }
+  return Math.round(val * 100)
+}
+
+function toPrintablePosOrder(
+  order: PosOrderRecord,
+  storeName: string,
+  storeLocation: string,
+  storeHandle: string,
+  currency: Currency
+): PrintableOrderData {
+  return {
+    orderNumber: order.orderNumber,
+    createdAt: order.createdAt,
+    storeName,
+    storeLocation,
+    storePhoneOrHandle: storeHandle,
+    currency,
+    exchangeRateKhr: DEFAULT_USD_TO_KHR_RATE,
+    source: "pos",
+    statusLabel: order.status === "paid" ? "Paid" : "Pending QR",
+    paymentMethodLabel:
+      order.paymentMethod === "cash" ? "Cash" : "ABA PayWay KHQR",
+    customerName: order.customerName,
+    cashierName: order.cashierName,
+    promoCode: order.promoCode,
+    subtotalMinor: order.subtotalMinor,
+    discountMinor: order.discountMinor,
+    deliveryFeeMinor: order.deliveryFeeMinor,
+    totalMinor: order.totalMinor,
+    tenderedMinor: order.tenderedMinor,
+    changeMinor: order.changeMinor,
+    paidMinor: order.status === "paid" ? order.totalMinor : 0,
+    items: order.items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      variantTitle: item.variantTitle,
+      sku: item.sku,
+      quantity: item.quantity,
+      unitPriceMinor: item.unitPriceMinor,
+      modifierSummary: item.modifierSummary,
+    })),
+  }
+}
+
+function ScannableKhqrSvg({ payload, label }: { payload: string; label: string }) {
+  const matrix = React.useMemo(() => generateQrMatrix(payload), [payload])
+  const quiet = 2
+  const viewSize = matrix.size + quiet * 2
+
+  return (
+    <div className="inline-flex flex-col items-center gap-2 rounded-xl border border-border-gray bg-text-white p-3.5 text-text-black">
+      <svg
+        role="img"
+        aria-label={label}
+        viewBox={`0 0 ${viewSize} ${viewSize}`}
+        className="size-40 shrink-0"
+        shapeRendering="crispEdges"
+      >
+        <rect x={0} y={0} width={viewSize} height={viewSize} className="fill-text-white" />
+        {matrix.modules.map((dark, index) => {
+          if (!dark) return null
+          const x = index % matrix.size
+          const y = Math.floor(index / matrix.size)
+          return (
+            <rect
+              key={index}
+              x={x + quiet}
+              y={y + quiet}
+              width={1}
+              height={1}
+              className="fill-text-black"
+            />
+          )
+        })}
+      </svg>
+      <span className="font-mono text-body-micro-medium text-text-black">
+        ABA PayWay KHQR
+      </span>
+    </div>
+  )
+}
+
+export default function PosPage() {
+  const {
+    activeStore,
+    ownerProfile,
+    products: storeProducts,
+    categories: storeCategories,
+    currency,
+    locale,
+  } = useHangBong()
+  const {
+    promotions,
+    customers,
+    productExtras,
+    posOrders,
+    shifts,
+    recordPosOrder,
+    getVariantCostMinor,
+  } = useStaticMvp()
+
+  const usingDemoCatalog = storeProducts.length === 0
+  const effectiveProducts = usingDemoCatalog ? DEMO_PRODUCTS : storeProducts
+  const effectiveCategories = usingDemoCatalog
+    ? DEMO_CATEGORIES
+    : storeCategories
+
+  const [search, setSearch] = React.useState("")
+  const [selectedCategoryId, setSelectedCategoryId] = React.useState("all")
+  const [cart, setCart] = React.useState<PosCartLine[]>([])
+  const [selectedCustomerId, setSelectedCustomerId] =
+    React.useState<string>("walk_in")
+  const [promoInput, setPromoInput] = React.useState("")
+  const [appliedPromoCode, setAppliedPromoCode] = React.useState<string | null>(
+    null
+  )
+  const [paymentMode, setPaymentMode] = React.useState<"cash" | "aba_payway">(
+    "cash"
+  )
+  const [tenderedInput, setTenderedInput] = React.useState("")
+  const [localSoldByVariant, setLocalSoldByVariant] = React.useState<
+    Record<string, number>
+  >({})
+
+  const [modifierTile, setModifierTile] = React.useState<CatalogTile | null>(
+    null
+  )
+  const [retainedModifierTile, setRetainedModifierTile] =
+    React.useState<CatalogTile | null>(null)
+  if (modifierTile && retainedModifierTile !== modifierTile) {
+    setRetainedModifierTile(modifierTile)
+  }
+  const activeModifierTile = modifierTile ?? retainedModifierTile
+  const [selectedModOptions, setSelectedModOptions] = React.useState<
+    Record<string, string[]>
+  >({})
+
+  const [printOrder, setPrintOrder] = React.useState<PrintableOrderData | null>(
+    null
+  )
+  const [printOpen, setPrintOpen] = React.useState(false)
+
+  const searchWrapperRef = React.useRef<HTMLDivElement | null>(null)
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
+        return
+      }
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return
+      }
+      event.preventDefault()
+      const input = searchWrapperRef.current?.querySelector("input")
+      input?.focus()
+      input?.select()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  const catalogTiles = React.useMemo<CatalogTile[]>(() => {
+    return effectiveProducts
+      .filter((product) => product.active)
+      .flatMap((product) => {
+        const extras = productExtras[product.id]
+        const modifierGroups =
+          extras?.modifierGroups && extras.modifierGroups.length > 0
+            ? extras.modifierGroups
+            : (DEMO_MODIFIERS_BY_PRODUCT[product.id] ?? [])
+
+        return product.variants.map((variant) => {
+          const soldLocally = localSoldByVariant[variant.id] ?? 0
+          const availableStock = Math.max(
+            0,
+            variant.onHand - variant.reserved - soldLocally
+          )
+          const priceTiers =
+            extras?.priceTiersByVariantId?.[variant.id] ??
+            DEMO_TIERS_BY_VARIANT[variant.id] ??
+            []
+          return {
+            product,
+            variantId: variant.id,
+            variantTitle: variant.title,
+            sku: variant.sku,
+            basePriceMinor: variant.priceMinor,
+            availableStock,
+            lowStockThreshold: variant.lowStockThreshold,
+            modifierGroups,
+            priceTiers,
+          }
+        })
+      })
+  }, [effectiveProducts, localSoldByVariant, productExtras])
+
+  const filteredTiles = React.useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return catalogTiles.filter((tile) => {
+      if (
+        selectedCategoryId !== "all" &&
+        tile.product.categoryId !== selectedCategoryId
+      ) {
+        return false
+      }
+      if (!query) return true
+      return (
+        tile.sku.toLowerCase().includes(query) ||
+        tile.product.name.toLowerCase().includes(query) ||
+        tile.product.nameKm.toLowerCase().includes(query) ||
+        tile.variantTitle.toLowerCase().includes(query)
+      )
+    })
+  }, [catalogTiles, search, selectedCategoryId])
+
+  const openModifierPicker = React.useCallback((tile: CatalogTile) => {
+    const defaults: Record<string, string[]> = {}
+    for (const group of tile.modifierGroups) {
+      const activeOptions = group.options.filter((opt) => opt.active)
+      if (group.required && activeOptions[0]) {
+        defaults[group.id] = [activeOptions[0].id]
+      } else {
+        defaults[group.id] = []
+      }
+    }
+    setSelectedModOptions(defaults)
+    setModifierTile(tile)
+  }, [])
+
+  const addTileToCart = React.useCallback(
+    (
+      tile: CatalogTile,
+      modifierDeltaMinor = 0,
+      modifierSummary = ""
+    ) => {
+      if (tile.availableStock <= 0) {
+        toast.warning({ heading: `${tile.product.name} is out of stock` })
+        return
+      }
+      const lineKey = `${tile.variantId}::${modifierSummary}`
+      setCart((prev) => {
+        const existing = prev.find((line) => line.key === lineKey)
+        const currentQtyForVariant = prev
+          .filter((line) => line.variantId === tile.variantId)
+          .reduce((sum, line) => sum + line.quantity, 0)
+        if (currentQtyForVariant + 1 > tile.availableStock) {
+          toast.warning({
+            heading: `Only ${tile.availableStock} available for ${tile.sku}`,
+          })
+          return prev
+        }
+        if (existing) {
+          return prev.map((line) =>
+            line.key === lineKey
+              ? { ...line, quantity: line.quantity + 1 }
+              : line
+          )
+        }
+        return [
+          ...prev,
+          {
+            key: lineKey,
+            productId: tile.product.id,
+            variantId: tile.variantId,
+            name: tile.product.name,
+            variantTitle: tile.variantTitle,
+            sku: tile.sku,
+            quantity: 1,
+            baseUnitPriceMinor: tile.basePriceMinor,
+            priceTiers: tile.priceTiers,
+            modifierDeltaMinor,
+            modifierSummary,
+          },
+        ]
+      })
+    },
+    []
+  )
+
+  const handleTileSelect = React.useCallback(
+    (tile: CatalogTile) => {
+      if (tile.availableStock <= 0) {
+        toast.warning({ heading: `${tile.product.name} is out of stock` })
+        return
+      }
+      if (tile.modifierGroups.length > 0) {
+        openModifierPicker(tile)
+        return
+      }
+      addTileToCart(tile)
+    },
+    [addTileToCart, openModifierPicker]
+  )
+
+  const handleSearchKeyDown = (
+    event: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (event.key !== "Enter") return
+    const query = search.trim().toLowerCase()
+    if (!query || filteredTiles.length === 0) return
+    event.preventDefault()
+    const exactSku = filteredTiles.find(
+      (tile) => tile.sku.toLowerCase() === query && tile.availableStock > 0
+    )
+    const target =
+      exactSku ?? filteredTiles.find((tile) => tile.availableStock > 0)
+    if (target) {
+      handleTileSelect(target)
+      if (exactSku) setSearch("")
+    }
+  }
+
+  const updateCartQty = (lineKey: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((line) => {
+          if (line.key !== lineKey) return line
+          const nextQty = line.quantity + delta
+          if (delta > 0) {
+            const tile = catalogTiles.find((t) => t.variantId === line.variantId)
+            const otherQty = prev
+              .filter(
+                (item) =>
+                  item.variantId === line.variantId && item.key !== lineKey
+              )
+              .reduce((sum, item) => sum + item.quantity, 0)
+            if (tile && otherQty + nextQty > tile.availableStock) {
+              toast.warning({
+                heading: `Max stock reached (${tile.availableStock})`,
+              })
+              return line
+            }
+          }
+          return { ...line, quantity: nextQty }
+        })
+        .filter((line) => line.quantity > 0)
+    )
+  }
+
+  const pricing = React.useMemo(
+    () =>
+      calculateOrderPricing({
+        lines: cart.map((line) => ({
+          variantId: line.variantId,
+          productId: line.productId,
+          quantity: line.quantity,
+          baseUnitPriceMinor: line.baseUnitPriceMinor,
+          priceTiers: line.priceTiers,
+          selectedModifierDeltaMinor: line.modifierDeltaMinor,
+        })),
+        promotions,
+        promoCode: appliedPromoCode,
+        fallbackDeliveryFeeMinor: 0,
+        usdToKhrRate: DEFAULT_USD_TO_KHR_RATE,
+      }),
+    [appliedPromoCode, cart, promotions]
+  )
+
+  const selectedCustomer = React.useMemo(
+    () =>
+      selectedCustomerId === "walk_in"
+        ? null
+        : (customers.find((c) => c.id === selectedCustomerId) ?? null),
+    [customers, selectedCustomerId]
+  )
+  const isBlacklistedCustomer = Boolean(selectedCustomer?.isBlacklisted)
+
+  const tenderedMinor = parseInputAmount(tenderedInput, currency)
+  const effectiveTenderedMinor =
+    tenderedInput.trim() === "" ? pricing.totalMinor : tenderedMinor
+  const changeMinor = Math.max(0, effectiveTenderedMinor - pricing.totalMinor)
+  const cashShortfall =
+    paymentMode === "cash" &&
+    cart.length > 0 &&
+    effectiveTenderedMinor < pricing.totalMinor
+
+  const openShift = shifts.find((shift) => shift.status === "open") ?? null
+
+  const quickBills = React.useMemo(() => {
+    if (currency === "KHR") {
+      return [
+        { label: "Exact", minor: pricing.totalMinor },
+        { label: "20,000៛", minor: 500 },
+        { label: "50,000៛", minor: 1250 },
+        { label: "100,000៛", minor: 2500 },
+      ]
+    }
+    return [
+      { label: "Exact", minor: pricing.totalMinor },
+      { label: "$5", minor: 500 },
+      { label: "$10", minor: 1000 },
+      { label: "$20", minor: 2000 },
+      { label: "$50", minor: 5000 },
+    ]
+  }, [currency, pricing.totalMinor])
+
+  const khqrPayload = React.useMemo(() => {
+    const merchant = (activeStore.slug || "hangbong").slice(0, 20)
+    const amt =
+      currency === "KHR"
+        ? String(pricing.khrEquivalentMinor)
+        : (pricing.totalMinor / 100).toFixed(2)
+    return `00020101021229340016abaakhpp@abaa0110${merchant}520459995303${currency === "KHR" ? "116" : "840"}54${String(amt.length).padStart(2, "0")}${amt}5802KH59${String(merchant.length).padStart(2, "0")}${merchant}6304AB12`
+  }, [
+    activeStore.slug,
+    currency,
+    pricing.khrEquivalentMinor,
+    pricing.totalMinor,
+  ])
+
+  const handleConfirmModifiers = () => {
+    if (!modifierTile) return
+    for (const group of modifierTile.modifierGroups) {
+      const picked = selectedModOptions[group.id] ?? []
+      if (group.required && picked.length < Math.max(1, group.minSelect)) {
+        toast.warning({ heading: `Select ${group.name}` })
+        return
+      }
+    }
+    let deltaMinor = 0
+    const labels: string[] = []
+    for (const group of modifierTile.modifierGroups) {
+      const pickedIds = selectedModOptions[group.id] ?? []
+      for (const opt of group.options) {
+        if (pickedIds.includes(opt.id)) {
+          deltaMinor += opt.priceDeltaMinor
+          labels.push(opt.name)
+        }
+      }
+    }
+    addTileToCart(modifierTile, deltaMinor, labels.join(", "))
+    setModifierTile(null)
+  }
+
+  const toggleModifierOption = (group: ModifierGroup, optionId: string) => {
+    setSelectedModOptions((prev) => {
+      const current = prev[group.id] ?? []
+      if (group.maxSelect <= 1) {
+        if (current.includes(optionId) && !group.required) {
+          return { ...prev, [group.id]: [] }
+        }
+        return { ...prev, [group.id]: [optionId] }
+      }
+      if (current.includes(optionId)) {
+        return { ...prev, [group.id]: current.filter((id) => id !== optionId) }
+      }
+      if (current.length >= group.maxSelect) {
+        toast.warning({
+          heading: `Maximum ${group.maxSelect} options for ${group.name}`,
+        })
+        return prev
+      }
+      return { ...prev, [group.id]: [...current, optionId] }
+    })
+  }
+
+  const completeSale = () => {
+    if (cart.length === 0) return
+    if (isBlacklistedCustomer) {
+      toast.warning({
+        heading: "Checkout blocked",
+        description: "This customer is blacklisted.",
+      })
+      return
+    }
+    if (cashShortfall) {
+      toast.warning({ heading: "Cash tendered is less than order total" })
+      return
+    }
+
+    const created = recordPosOrder({
+      status: "paid",
+      customerId: selectedCustomer?.id ?? null,
+      customerName: selectedCustomer
+        ? `${selectedCustomer.firstName} ${selectedCustomer.lastName}`.trim()
+        : "Walk-in customer",
+      paymentMethod: paymentMode,
+      subtotalMinor: pricing.subtotalMinor,
+      discountMinor: pricing.discountMinor,
+      deliveryFeeMinor: 0,
+      totalMinor: pricing.totalMinor,
+      tenderedMinor:
+        paymentMode === "cash" ? effectiveTenderedMinor : pricing.totalMinor,
+      changeMinor: paymentMode === "cash" ? changeMinor : 0,
+      promoCode: pricing.appliedPromotion?.code ?? null,
+      cashierName: ownerProfile.name || "Counter staff",
+      items: cart.map((line, index) => {
+        const priced = pricing.lines[index]
+        return {
+          id: `pos_item_${Date.now()}_${index}`,
+          productId: line.productId,
+          variantId: line.variantId,
+          name: line.name,
+          variantTitle: line.variantTitle,
+          sku: line.sku,
+          quantity: line.quantity,
+          unitPriceMinor:
+            priced?.effectiveUnitPriceMinor ??
+            line.baseUnitPriceMinor + line.modifierDeltaMinor,
+          unitCostMinor: getVariantCostMinor(
+            line.productId,
+            line.variantId,
+            line.baseUnitPriceMinor
+          ),
+          modifierSummary: line.modifierSummary || undefined,
+        }
+      }),
+    })
+
+    setLocalSoldByVariant((prev) => {
+      const next = { ...prev }
+      for (const line of cart) {
+        next[line.variantId] = (next[line.variantId] ?? 0) + line.quantity
+      }
+      return next
+    })
+
+    setCart([])
+    setPromoInput("")
+    setAppliedPromoCode(null)
+    setTenderedInput("")
+
+    toast.success({
+      heading: `Completed sale #${created.orderNumber}`,
+      description: `${formatMoney(created.totalMinor, currency)} via ${
+        paymentMode === "cash" ? "Cash" : "ABA PayWay KHQR"
+      }`,
+    })
+
+    setPrintOrder(
+      toPrintablePosOrder(
+        created,
+        activeStore.name || "HangBong Store",
+        activeStore.location,
+        activeStore.supportHandle,
+        currency
+      )
+    )
+    setPrintOpen(true)
+  }
+
+  const activeCategoryLabel =
+    selectedCategoryId === "all"
+      ? "All categories"
+      : (effectiveCategories.find((c) => c.id === selectedCategoryId)?.name ??
+        "Category")
+
+  const selectedCustomerLabel = selectedCustomer
+    ? `${selectedCustomer.firstName} ${selectedCustomer.lastName}`.trim()
+    : "Walk-in customer"
+
+  return (
+    <>
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
+        {/* Page header */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-0.5">
+            <h1
+              className={cn(
+                "text-title-mini-medium text-text-primary",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km" ? "បញ្ជរលក់ POS" : "Counter POS"}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2 text-body-mini-regular text-text-secondary">
+              <span>Press / to search SKU and Enter to add</span>
+              {usingDemoCatalog ? (
+                <Badge title="Demo catalog" type="gray" size="micro" />
+              ) : null}
+              {openShift ? (
+                <Badge
+                  title={`Shift open · ${openShift.cashierName}`}
+                  type="green"
+                  size="micro"
+                />
+              ) : (
+                <Badge title="No open shift" type="amber" size="micro" />
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {cart.length > 0 ? (
+              <Button
+                type="button"
+                mode="ghost"
+                size="small"
+                onClick={() => {
+                  setCart([])
+                  setAppliedPromoCode(null)
+                  setPromoInput("")
+                }}
+              >
+                Clear cart
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Main POS workspace */}
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left catalog panel */}
+          <section className="flex flex-col gap-4 lg:col-span-7">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div ref={searchWrapperRef} className="min-w-0 flex-1">
+                <SearchField
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Scan barcode, SKU, or product name (/)"
+                  clearLabel="Clear POS search"
+                />
+              </div>
+
+              <Dropdown.Root>
+                <Dropdown.Trigger
+                  buttonWithChevron
+                  size="small"
+                  aria-label="Filter category"
+                  className="min-w-44 justify-between"
+                >
+                  {activeCategoryLabel}
+                </Dropdown.Trigger>
+                <Dropdown.Content align="end" size={200}>
+                  <Dropdown.RadioGroup
+                    value={selectedCategoryId}
+                    onValueChange={setSelectedCategoryId}
+                  >
+                    <Dropdown.RadioItem value="all">
+                      All categories
+                    </Dropdown.RadioItem>
+                    {effectiveCategories.map((cat) => (
+                      <Dropdown.RadioItem key={cat.id} value={cat.id}>
+                        {locale === "km" ? cat.nameKm : cat.name}
+                      </Dropdown.RadioItem>
+                    ))}
+                  </Dropdown.RadioGroup>
+                </Dropdown.Content>
+              </Dropdown.Root>
+            </div>
+
+            {filteredTiles.length === 0 ? (
+              <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
+                <EmptyState
+                  size="section"
+                  icon="search"
+                  title="No matching items"
+                  description="Try a different SKU, product name, or category."
+                  action={
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      onClick={() => {
+                        setSearch("")
+                        setSelectedCategoryId("all")
+                      }}
+                    >
+                      Reset filters
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {filteredTiles.map((tile) => {
+                  const isOut = tile.availableStock === 0
+                  const isLow =
+                    !isOut && tile.availableStock <= tile.lowStockThreshold
+                  const inCartQty = cart
+                    .filter((line) => line.variantId === tile.variantId)
+                    .reduce((sum, line) => sum + line.quantity, 0)
+                  return (
+                    <button
+                      key={tile.variantId}
+                      type="button"
+                      disabled={isOut}
+                      onClick={() => handleTileSelect(tile)}
+                      className={cn(
+                        "flex flex-col gap-2.5 rounded-xl border border-border-gray bg-bg-primary p-4 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                        isOut
+                          ? "cursor-not-allowed opacity-55"
+                          : "cursor-pointer hover:bg-control-hover"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={cn(
+                              "truncate text-body-small-medium text-text-primary",
+                              locale === "km" && "leading-relaxed"
+                            )}
+                          >
+                            {locale === "km"
+                              ? tile.product.nameKm
+                              : tile.product.name}
+                          </p>
+                          <p className="truncate text-body-mini-regular text-text-secondary">
+                            {tile.variantTitle}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-body-regular-medium text-text-primary tabular-nums">
+                          {formatMoney(tile.basePriceMinor, currency)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-body-micro-regular text-text-tertiary">
+                          {tile.sku}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {tile.modifierGroups.length > 0 ? (
+                            <Badge title="Options" type="purple" size="micro" />
+                          ) : null}
+                          {tile.priceTiers.length > 0 ? (
+                            <Badge title="Bulk tier" type="blue" size="micro" />
+                          ) : null}
+                          {inCartQty > 0 ? (
+                            <Badge
+                              title={`${inCartQty} in cart`}
+                              type="blue"
+                              size="micro"
+                            />
+                          ) : null}
+                          <Badge
+                            title={
+                              isOut
+                                ? "Out of stock"
+                                : isLow
+                                  ? `${tile.availableStock} left`
+                                  : `${tile.availableStock} in stock`
+                            }
+                            type={isOut ? "red" : isLow ? "amber" : "green"}
+                            size="micro"
+                          />
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Right checkout & cart column */}
+          <aside className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5 lg:sticky lg:top-20 lg:col-span-5">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-body-regular-medium text-text-primary">
+                Current sale
+              </h2>
+              <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                {cart.reduce((sum, item) => sum + item.quantity, 0)} items
+              </span>
+            </div>
+
+            {/* Customer selector */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-body-mini-medium text-text-secondary">
+                Customer
+              </span>
+              <Dropdown.Root>
+                <Dropdown.Trigger
+                  fullSizeAndButtonWithChevronToTheRight
+                  size="small"
+                  aria-label="Select customer"
+                  className="w-full"
+                >
+                  {selectedCustomerLabel}
+                </Dropdown.Trigger>
+                <Dropdown.Content align="start" fullWidth>
+                  <Dropdown.RadioGroup
+                    value={selectedCustomerId}
+                    onValueChange={setSelectedCustomerId}
+                  >
+                    <Dropdown.RadioItem value="walk_in">
+                      Walk-in customer
+                    </Dropdown.RadioItem>
+                    {customers.map((customer) => (
+                      <Dropdown.RadioItem key={customer.id} value={customer.id}>
+                        {`${customer.firstName} ${customer.lastName}`.trim()}
+                        {customer.isBlacklisted
+                          ? " (Blacklisted)"
+                          : customer.isVip
+                            ? " (VIP)"
+                            : ""}
+                      </Dropdown.RadioItem>
+                    ))}
+                  </Dropdown.RadioGroup>
+                </Dropdown.Content>
+              </Dropdown.Root>
+
+              {selectedCustomer && !selectedCustomer.isBlacklisted ? (
+                <div className="flex flex-wrap items-center gap-2 text-body-micro-regular text-text-secondary">
+                  {selectedCustomer.isVip ? (
+                    <Badge title="VIP" type="purple" size="micro" />
+                  ) : null}
+                  <span className="tabular-nums">
+                    {selectedCustomer.loyaltyPoints} pts
+                  </span>
+                  <span className="tabular-nums">
+                    · Wallet{" "}
+                    {formatMoney(selectedCustomer.walletBalanceMinor, currency)}
+                  </span>
+                </div>
+              ) : null}
+
+              {isBlacklistedCustomer && selectedCustomer ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-red-border bg-red-muted-fill px-3 py-2 text-body-mini-regular text-red-emphasis"
+                >
+                  <TriangleAlertIcon
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0"
+                  />
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-medium">
+                      Customer blacklisted — checkout blocked
+                    </span>
+                    <span>
+                      {selectedCustomer.blacklistReason ||
+                        "Remove blacklist status in Customers CRM to continue."}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <Separator />
+
+            {/* Cart lines */}
+            {cart.length === 0 ? (
+              <div className="py-6 text-center text-body-small-regular text-text-tertiary">
+                Select products on the left or scan a SKU to start a sale.
+              </div>
+            ) : (
+              <div className="flex flex-col divide-y divide-border-gray">
+                {cart.map((line, index) => {
+                  const priced = pricing.lines[index]
+                  const lineTotalMinor =
+                    priced?.lineTotalMinor ??
+                    (line.baseUnitPriceMinor + line.modifierDeltaMinor) *
+                      line.quantity
+                  const unitPriceMinor =
+                    priced?.effectiveUnitPriceMinor ??
+                    line.baseUnitPriceMinor + line.modifierDeltaMinor
+                  return (
+                    <div
+                      key={line.key}
+                      className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-body-small-medium text-text-primary">
+                              {line.name}
+                            </span>
+                            {priced?.appliedTierMinQty ? (
+                              <Badge
+                                title={`Wholesale ${priced.appliedTierMinQty}+`}
+                                type="blue"
+                                size="micro"
+                              />
+                            ) : null}
+                          </div>
+                          <p className="truncate text-body-micro-regular text-text-tertiary">
+                            {line.variantTitle}
+                            {line.modifierSummary
+                              ? ` · ${line.modifierSummary}`
+                              : ""}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
+                          {formatMoney(lineTotalMinor, currency)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-body-micro-regular text-text-secondary tabular-nums">
+                          {formatMoney(unitPriceMinor, currency)} each
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            mode="secondary"
+                            size="micro"
+                            aria-label={`Decrease quantity of ${line.name}`}
+                            onClick={() => updateCartQty(line.key, -1)}
+                          >
+                            <MinusIcon aria-hidden="true" className="size-3" />
+                          </Button>
+                          <span className="min-w-6 text-center text-body-small-medium text-text-primary tabular-nums">
+                            {line.quantity}
+                          </span>
+                          <Button
+                            type="button"
+                            mode="secondary"
+                            size="micro"
+                            aria-label={`Increase quantity of ${line.name}`}
+                            onClick={() => updateCartQty(line.key, 1)}
+                          >
+                            <PlusIcon aria-hidden="true" className="size-3" />
+                          </Button>
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="micro"
+                            aria-label={`Remove ${line.name}`}
+                            onClick={() =>
+                              setCart((prev) =>
+                                prev.filter((item) => item.key !== line.key)
+                              )
+                            }
+                          >
+                            <Trash2Icon aria-hidden="true" className="size-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            <Separator />
+
+            {/* Promo code */}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-end gap-2">
+                <Input
+                  size="small"
+                  label="Promo code"
+                  placeholder="WELCOME10 or PP2OFF"
+                  value={promoInput}
+                  onChange={(event) => setPromoInput(event.target.value)}
+                  className="flex-1"
+                />
+                {appliedPromoCode ? (
+                  <Button
+                    type="button"
+                    mode="ghost"
+                    size="small"
+                    onClick={() => {
+                      setAppliedPromoCode(null)
+                      setPromoInput("")
+                    }}
+                  >
+                    Remove
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    iconStart={<TagIcon aria-hidden="true" />}
+                    disabled={!promoInput.trim() || cart.length === 0}
+                    onClick={() => setAppliedPromoCode(promoInput.trim())}
+                  >
+                    Apply
+                  </Button>
+                )}
+              </div>
+              {pricing.promoError ? (
+                <p className="text-body-micro-regular text-red-emphasis">
+                  {pricing.promoError}
+                </p>
+              ) : pricing.appliedPromotion ? (
+                <p className="text-body-micro-medium text-green-emphasis">
+                  Applied: {pricing.appliedPromotion.name} (-
+                  {formatMoney(pricing.discountMinor, currency)})
+                </p>
+              ) : null}
+            </div>
+
+            {/* Totals summary */}
+            <div className="flex flex-col gap-1.5 rounded-lg bg-bg-secondary p-3">
+              <div className="flex items-baseline justify-between text-body-mini-regular text-text-secondary">
+                <span>Subtotal</span>
+                <span className="tabular-nums">
+                  {formatMoney(pricing.subtotalMinor, currency)}
+                </span>
+              </div>
+              {pricing.discountMinor > 0 ? (
+                <div className="flex items-baseline justify-between text-body-mini-regular text-green-emphasis">
+                  <span>Discount</span>
+                  <span className="tabular-nums">
+                    -{formatMoney(pricing.discountMinor, currency)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex items-baseline justify-between text-body-regular-medium text-text-primary">
+                <span>Total</span>
+                <span className="text-title-mini-medium tabular-nums">
+                  {formatMoney(pricing.totalMinor, currency)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between text-body-micro-regular text-text-tertiary">
+                <span>KHR equivalent</span>
+                <span className="tabular-nums">
+                  {pricing.khrEquivalentMinor.toLocaleString("en-US")}៛
+                </span>
+              </div>
+            </div>
+
+            {/* Payment mode */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-body-mini-medium text-text-secondary">
+                  Payment method
+                </span>
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    fullSizeAndButtonWithChevronToTheRight
+                    size="small"
+                    aria-label="Payment method"
+                    className="w-full"
+                  >
+                    {paymentMode === "cash" ? "Cash" : "ABA PayWay KHQR"}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content align="start" fullWidth>
+                    <Dropdown.RadioGroup
+                      value={paymentMode}
+                      onValueChange={(next) => {
+                        if (next === "cash" || next === "aba_payway") {
+                          setPaymentMode(next)
+                        }
+                      }}
+                    >
+                      <Dropdown.RadioItem value="cash">Cash</Dropdown.RadioItem>
+                      <Dropdown.RadioItem value="aba_payway">
+                        ABA PayWay KHQR
+                      </Dropdown.RadioItem>
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Content>
+                </Dropdown.Root>
+              </div>
+
+              {paymentMode === "cash" ? (
+                <div className="flex flex-col gap-2.5">
+                  <Input
+                    size="small"
+                    label={`Cash tendered (${currency})`}
+                    type="number"
+                    min="0"
+                    step={currency === "KHR" ? "100" : "0.01"}
+                    placeholder={formatInputAmount(
+                      pricing.totalMinor,
+                      currency
+                    )}
+                    value={tenderedInput}
+                    onChange={(event) => setTenderedInput(event.target.value)}
+                    inputClassName="font-mono tabular-nums"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {quickBills.map((bill) => (
+                      <Button
+                        key={bill.label}
+                        type="button"
+                        mode="secondary"
+                        size="micro"
+                        disabled={cart.length === 0}
+                        onClick={() =>
+                          setTenderedInput(
+                            formatInputAmount(bill.minor, currency)
+                          )
+                        }
+                      >
+                        {bill.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <div className="flex items-baseline justify-between rounded-lg bg-bg-secondary px-3 py-2 text-body-small-medium">
+                    <span className="text-text-secondary">Change due</span>
+                    <span
+                      className={cn(
+                        "tabular-nums",
+                        cashShortfall
+                          ? "text-red-emphasis"
+                          : "text-green-emphasis"
+                      )}
+                    >
+                      {cashShortfall
+                        ? `Short ${formatMoney(
+                            pricing.totalMinor - effectiveTenderedMinor,
+                            currency
+                          )}`
+                        : formatMoney(changeMinor, currency)}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    mode="primary"
+                    className="w-full"
+                    disabled={
+                      cart.length === 0 || isBlacklistedCustomer || cashShortfall
+                    }
+                    onClick={completeSale}
+                  >
+                    Complete cash sale ·{" "}
+                    {formatMoney(pricing.totalMinor, currency)}
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3 rounded-lg bg-bg-secondary p-4 text-center">
+                  {cart.length > 0 ? (
+                    <>
+                      <ScannableKhqrSvg
+                        payload={khqrPayload}
+                        label={`ABA PayWay KHQR for ${formatMoney(pricing.totalMinor, currency)}`}
+                      />
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-body-small-medium text-text-primary tabular-nums">
+                          Scan to pay {formatMoney(pricing.totalMinor, currency)}
+                        </span>
+                        <span className="text-body-micro-regular text-text-secondary tabular-nums">
+                          {pricing.khrEquivalentMinor.toLocaleString("en-US")}៛ ·{" "}
+                          {activeStore.name || "HangBong Store"}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="py-4 text-body-mini-regular text-text-tertiary">
+                      Add items to generate an exact-amount ABA PayWay KHQR.
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    mode="primary"
+                    iconStart={<CheckIcon aria-hidden="true" />}
+                    className="w-full"
+                    disabled={cart.length === 0 || isBlacklistedCustomer}
+                    onClick={completeSale}
+                  >
+                    Simulate instant PayWay confirmation
+                  </Button>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+
+        {/* Recent POS sales */}
+        <section className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-body-regular-medium text-text-primary">
+              Recent POS sales
+            </h2>
+            <span className="text-body-mini-regular text-text-secondary tabular-nums">
+              {posOrders.length} recorded
+            </span>
+          </div>
+
+          {posOrders.length === 0 ? (
+            <p className="py-4 text-body-small-regular text-text-tertiary">
+              Completed counter sales appear here for quick receipt reprints.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full table-fixed border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
+                    <th className="w-[18%] py-2 pr-3 font-medium">Order</th>
+                    <th className="w-[22%] py-2 pr-3 font-medium">Customer</th>
+                    <th className="w-[22%] py-2 pr-3 font-medium">Items</th>
+                    <th className="w-[16%] py-2 pr-3 font-medium">Payment</th>
+                    <th className="w-[12%] py-2 pr-3 text-right font-medium">
+                      Total
+                    </th>
+                    <th className="w-[10%] py-2 text-right font-medium">
+                      Receipt
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-gray text-body-small-regular">
+                  {posOrders.slice(0, 12).map((sale) => {
+                    const unitCount = sale.items.reduce(
+                      (sum, item) => sum + item.quantity,
+                      0
+                    )
+                    return (
+                      <tr
+                        key={sale.id}
+                        className="transition-none hover:bg-control-hover/40"
+                      >
+                        <td className="truncate py-2.5 pr-3 font-mono text-body-mini-medium text-text-primary tabular-nums">
+                          {sale.orderNumber}
+                        </td>
+                        <td className="truncate py-2.5 pr-3 text-text-primary">
+                          {sale.customerName}
+                        </td>
+                        <td className="truncate py-2.5 pr-3 text-body-mini-regular text-text-secondary">
+                          {unitCount} {unitCount === 1 ? "unit" : "units"} ·{" "}
+                          {sale.items[0]?.name ?? "Items"}
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <Badge
+                            title={
+                              sale.paymentMethod === "cash"
+                                ? "Cash"
+                                : "ABA PayWay"
+                            }
+                            type={
+                              sale.paymentMethod === "cash" ? "gray" : "blue"
+                            }
+                            size="micro"
+                          />
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-medium text-text-primary tabular-nums">
+                          {formatMoney(sale.totalMinor, currency)}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="micro"
+                            onClick={() => {
+                              setPrintOrder(
+                                toPrintablePosOrder(
+                                  sale,
+                                  activeStore.name || "HangBong Store",
+                                  activeStore.location,
+                                  activeStore.supportHandle,
+                                  currency
+                                )
+                              )
+                              setPrintOpen(true)
+                            }}
+                          >
+                            Print
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Modifier picker dialog */}
+      <Dialog
+        open={Boolean(modifierTile)}
+        onOpenChange={(open) => {
+          if (!open) setModifierTile(null)
+        }}
+      >
+        <DialogContent
+          variant="structured"
+          size="md"
+          contentPadding="regions"
+          hasAccessibleTitle
+          hasAccessibleDescription
+        >
+          <DialogHeader divider>
+            <DialogTitle className="text-title-mini-medium text-text-primary">
+              {activeModifierTile?.product.name ?? "Select options"}
+            </DialogTitle>
+            <DialogDescription className="text-body-mini-regular text-text-secondary">
+              {activeModifierTile?.variantTitle} · Base{" "}
+              {activeModifierTile
+                ? formatMoney(activeModifierTile.basePriceMinor, currency)
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogBody>
+            {activeModifierTile ? (
+              <div className="flex flex-col gap-5">
+                {activeModifierTile.modifierGroups.map((group) => {
+                  const picked = selectedModOptions[group.id] ?? []
+                  return (
+                    <div key={group.id} className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-body-small-medium text-text-primary">
+                          {locale === "km" && group.nameKm
+                            ? group.nameKm
+                            : group.name}
+                        </span>
+                        <Badge
+                          title={
+                            group.required
+                              ? `Required · max ${group.maxSelect}`
+                              : `Optional · max ${group.maxSelect}`
+                          }
+                          type={group.required ? "amber" : "gray"}
+                          size="micro"
+                        />
+                      </div>
+                      <div className="flex flex-col divide-y divide-border-gray rounded-lg bg-bg-secondary px-3">
+                        {group.options
+                          .filter((opt) => opt.active)
+                          .map((opt) => {
+                            const checked = picked.includes(opt.id)
+                            return (
+                              <div
+                                key={opt.id}
+                                className="flex items-center justify-between gap-2 py-2"
+                              >
+                                <Checkbox
+                                  disablePadding
+                                  checked={checked}
+                                  onCheckedChange={() =>
+                                    toggleModifierOption(group, opt.id)
+                                  }
+                                >
+                                  {locale === "km" && opt.nameKm
+                                    ? opt.nameKm
+                                    : opt.name}
+                                </Checkbox>
+                                <span className="text-body-mini-medium text-text-secondary tabular-nums">
+                                  {opt.priceDeltaMinor > 0
+                                    ? `+${formatMoney(opt.priceDeltaMinor, currency)}`
+                                    : "Included"}
+                                </span>
+                              </div>
+                            )
+                          })}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : null}
+          </DialogBody>
+
+          <DialogFooter divider>
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              onClick={() => setModifierTile(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              mode="primary"
+              size="small"
+              onClick={handleConfirmModifiers}
+            >
+              Add to sale
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <OrderPrintDialog
+        open={printOpen}
+        onOpenChange={setPrintOpen}
+        order={printOrder}
+        defaultTemplate="receipt_80mm"
+      />
+    </>
+  )
+}

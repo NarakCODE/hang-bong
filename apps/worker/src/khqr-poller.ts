@@ -33,8 +33,8 @@ import {
   type OutboxDispatchDeps,
 } from "./khqr-poller-batch.js"
 import { enqueueOutboundBulk, khqrQueue } from "./queues.js"
+import { publishWorkerInboxFrame, type WorkerInboxFrame } from "./realtime-publish.js"
 import { bullConnection, redis } from "./redis.js"
-import { storeInboxChannel } from "./telegram-outbound-pure.js"
 
 export async function scheduleKhqrPoller(): Promise<void> {
   if (!env.BAKONG_API_TOKEN) {
@@ -64,9 +64,7 @@ export async function scheduleKhqrPoller(): Promise<void> {
 
 const workerOutboxDeps: OutboxDispatchDeps = {
   publishInboxFrame: async (storeId, frame) => {
-    await redis
-      .publish(storeInboxChannel(storeId), JSON.stringify(frame))
-      .catch(() => {})
+    await publishWorkerInboxFrame(storeId, frame as WorkerInboxFrame)
   },
   enqueueTelegram: enqueueOutboundBulk,
   getCustomerChatId: customerChatId,
@@ -93,11 +91,13 @@ const workerOutboxDeps: OutboxDispatchDeps = {
 }
 
 async function publishPaymentRequestUpdated(pr: PaymentRequest): Promise<void> {
-  await workerOutboxDeps.publishInboxFrame(pr.storeId, {
-    type: "inbox.payment_request.updated",
-    storeId: pr.storeId,
-    paymentRequest: pr,
-  })
+  await workerOutboxDeps
+    .publishInboxFrame(pr.storeId, {
+      type: "inbox.payment_request.updated",
+      storeId: pr.storeId,
+      paymentRequest: pr,
+    })
+    .catch(() => {})
 }
 
 export function startKhqrWorker(): Worker {

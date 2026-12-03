@@ -11,7 +11,7 @@ import { Tabs as TabsPrimitive } from 'radix-ui';
 import { cn } from '@workspace/ui/lib/utils';
 
 const SEGMENTED_PILL_CLASSES =
-  'inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2 text-body-small-medium text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color,transform] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary active:not-disabled:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
+  'inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2 text-body-small-medium text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
 
 export type SegmentedTabsRootProps = ComponentProps<typeof TabsPrimitive.Root>;
 

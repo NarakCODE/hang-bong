@@ -9,7 +9,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/unit/*.test.ts",
-    "test:integration": "node --import tsx --test test/*.test.ts"
+    "test:integration": "node --import tsx --test test/*.test.ts",
+    "bench:sse": "node --import tsx scripts/sse-load-test.ts",
+    "verify:sse:staging": "node --import tsx scripts/sse-staging-acceptance.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.940.0",
@@ -17,6 +19,7 @@
     "@fastify/cookie": "^11.0.2",
     "@fastify/cors": "^11.1.0",
     "@fastify/rate-limit": "^10.3.0",
+    "@fastify/sse": "^0.6.2",
     "@fastify/websocket": "^11.3.7",
     "@hangbong/contracts": "workspace:*",
     "@hangbong/db": "workspace:*",

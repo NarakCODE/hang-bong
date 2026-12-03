@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { Api } from "grammy"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 import sharp from "sharp"
 
 import {
@@ -18,6 +18,7 @@ import {
 import {
   decryptSecret,
   encryptSecret,
+  ensureDefaultOrganizationForStore,
   getDb,
   hashWebhookSecret,
   sha256Hex,
@@ -38,11 +39,18 @@ import {
   resolveMediaUrl,
   uploadMedia,
 } from "../../lib/media.js"
-import { redis } from "../../lib/redis.js"
+import { createRedisSubscriber, redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
 import { emitStoreNotifications } from "../notifications/service.js"
+import {
+  STORE_CACHE_INVALIDATE_CHANNEL,
+  buildSoftDeletedStorePatch,
+  parseStoreCacheInvalidationMessage,
+  publicCatalogCacheKey,
+  shouldSyncTelegramOnSlugChange,
+} from "./service-pure.js"
 
 const db = getDb()
 type LoadedStore = { store: Store; entitlement: StoreEntitlement }
@@ -62,11 +70,60 @@ function cacheLoadedStore(row: LoadedStore): LoadedStore {
   return row
 }
 
-export function invalidateStoreCache(storeId: string, slug?: string): void {
+export function evictLocalStoreCache(storeId: string, slug?: string): void {
   const existing = storeByIdCache.get(storeId)
   storeByIdCache.delete(storeId)
   if (existing) storeBySlugCache.delete(existing.store.slug)
   if (slug) storeBySlugCache.delete(slug)
+}
+
+export function publishStoreCacheInvalidation(
+  storeId: string,
+  slug?: string
+): void {
+  void redis
+    .publish(
+      STORE_CACHE_INVALIDATE_CHANNEL,
+      JSON.stringify({ storeId, ...(slug ? { slug } : {}) })
+    )
+    .catch(() => {})
+}
+
+export function invalidateStoreCache(storeId: string, slug?: string): void {
+  evictLocalStoreCache(storeId, slug)
+  publishStoreCacheInvalidation(storeId, slug)
+}
+
+export async function startStoreCacheSubscriber(): Promise<{
+  close: () => Promise<void>
+}> {
+  const subscriber = createRedisSubscriber()
+  subscriber.on("error", () => {})
+  subscriber.on("message", (channel, message) => {
+    if (channel !== STORE_CACHE_INVALIDATE_CHANNEL) return
+    const parsed = parseStoreCacheInvalidationMessage(message)
+    if (!parsed) return
+    evictLocalStoreCache(parsed.storeId, parsed.slug)
+  })
+  try {
+    await subscriber.subscribe(STORE_CACHE_INVALIDATE_CHANNEL)
+  } catch {
+    // Non-fatal in test/startup if Redis pub/sub is temporarily unavailable.
+  }
+  return {
+    close: async () => {
+      try {
+        await subscriber.unsubscribe(STORE_CACHE_INVALIDATE_CHANNEL)
+      } catch {
+        // Ignore cleanup errors.
+      }
+      try {
+        await subscriber.quit()
+      } catch {
+        subscriber.disconnect()
+      }
+    },
+  }
 }
 const RESERVED_SLUGS = new Set([
   "admin",
@@ -95,9 +152,15 @@ export async function createStore(
   })
   try {
     return await db.transaction(async (tx) => {
+      const { organizationId } = await ensureDefaultOrganizationForStore(tx, {
+        userId,
+        storeName: input.name,
+        storeSlug: input.slug,
+      })
       const [store] = await tx
         .insert(stores)
         .values({
+          organizationId,
           name: input.name,
           slug: input.slug,
           location: input.location,
@@ -150,7 +213,7 @@ export async function listMyStores(userId: string) {
     .from(storeMembers)
     .innerJoin(stores, eq(stores.id, storeMembers.storeId))
     .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
-    .where(eq(storeMembers.userId, userId))
+    .where(and(eq(storeMembers.userId, userId), isNull(stores.deletedAt)))
     .orderBy(desc(stores.createdAt))
   return Promise.all(
     rows.map(async (row) => ({
@@ -203,7 +266,7 @@ export async function updateStoreBasics(
         paymentConfigJson: nextPayment,
         updatedAt: new Date(),
       })
-      .where(eq(stores.id, storeId))
+      .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
       .returning()
     if (!updated) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
@@ -211,6 +274,9 @@ export async function updateStoreBasics(
     invalidateStoreCache(storeId, store.slug)
     invalidateStoreCache(storeId, updated.slug)
     await invalidateStoreAccess(storeId)
+    if (shouldSyncTelegramOnSlugChange(store.slug, input.slug)) {
+      await syncTelegram(updated)
+    }
     return toStoreDto(updated, entitlement)
   } catch (error) {
     if (pgErrorCode(error) === "23505") {
@@ -241,7 +307,7 @@ export async function disconnectBot(storeId: string) {
       webhookSecretHash: null,
       updatedAt: new Date(),
     })
-    .where(eq(stores.id, storeId))
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .returning()
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
@@ -250,6 +316,34 @@ export async function disconnectBot(storeId: string) {
   await invalidateStoreAccess(storeId)
   await clearStoreTelegramFileCache(storeId)
   return toStoreDto(updated, entitlement)
+}
+
+export async function deleteStore(
+  storeId: string,
+  actorUserId?: string
+): Promise<{ id: string; deleted: true }> {
+  const { store } = await loadStore(storeId)
+  if (store.botTokenEncrypted) {
+    try {
+      const api = new Api(decryptSecret(store.botTokenEncrypted))
+      await api.deleteWebhook()
+    } catch {
+      // Best-effort Telegram webhook removal
+    }
+  }
+  const [deleted] = await db
+    .update(stores)
+    .set(buildSoftDeletedStorePatch(new Date(), actorUserId))
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
+    .returning({ id: stores.id })
+  if (!deleted) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  invalidateStoreCache(storeId, store.slug)
+  await invalidateStoreAccess(storeId)
+  await clearStoreTelegramFileCache(storeId)
+  await redis.del(publicCatalogCacheKey(storeId)).catch(() => {})
+  return { id: storeId, deleted: true as const }
 }
 
 export async function syncBotLogoFromTelegram(
@@ -370,8 +464,11 @@ async function configureBotWebhookAndStore(
       status: store.status === "draft" ? "active" : store.status,
       updatedAt: new Date(),
     })
-    .where(eq(stores.id, store.id))
+    .where(and(eq(stores.id, store.id), isNull(stores.deletedAt)))
     .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
   invalidateStoreCache(store.id, store.slug)
   await invalidateStoreAccess(store.id)
   await clearStoreTelegramFileCache(store.id)
@@ -489,12 +586,15 @@ export async function updateBotUi(storeId: string, config: BotUiConfig) {
   const [updated] = await db
     .update(stores)
     .set({ botUiConfigJson: config, updatedAt: new Date() })
-    .where(eq(stores.id, storeId))
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
   invalidateStoreCache(storeId, store.slug)
-  const telegramSynced = await syncTelegram(updated ?? store)
+  const telegramSynced = await syncTelegram(updated)
   return {
-    ...(await toStoreDto(updated ?? store, entitlement)),
+    ...(await toStoreDto(updated, entitlement)),
     telegramSynced,
   }
 }
@@ -504,7 +604,7 @@ export async function updateUi(storeId: string, config: UiConfig) {
   const [updated] = await db
     .update(stores)
     .set({ uiConfigJson: config, updatedAt: new Date() })
-    .where(eq(stores.id, storeId))
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .returning()
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
@@ -525,7 +625,7 @@ export async function updatePayment(storeId: string, config: PaymentConfig) {
   const [updated] = await db
     .update(stores)
     .set({ paymentConfigJson: next, updatedAt: new Date() })
-    .where(eq(stores.id, storeId))
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .returning()
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
@@ -650,11 +750,18 @@ export async function listInvitations(storeId: string) {
 }
 
 export async function acceptInvitation(token: string, userId: string) {
-  const [invitation] = await db
-    .select()
+  const [row] = await db
+    .select({ invitation: storeInvitations })
     .from(storeInvitations)
-    .where(eq(storeInvitations.tokenHash, sha256Hex(token)))
+    .innerJoin(stores, eq(stores.id, storeInvitations.storeId))
+    .where(
+      and(
+        eq(storeInvitations.tokenHash, sha256Hex(token)),
+        isNull(stores.deletedAt)
+      )
+    )
     .limit(1)
+  const invitation = row?.invitation
   if (
     !invitation ||
     invitation.acceptedAt ||
@@ -761,7 +868,7 @@ export async function loadStore(storeId: string): Promise<LoadedStore> {
     .select({ store: stores, entitlement: storeEntitlements })
     .from(stores)
     .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
-    .where(eq(stores.id, storeId))
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .limit(1)
   if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   return cacheLoadedStore(row)
@@ -778,7 +885,7 @@ export async function loadStoreBySlug(slug: string): Promise<LoadedStore> {
     .select({ store: stores, entitlement: storeEntitlements })
     .from(stores)
     .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
-    .where(eq(stores.slug, slug))
+    .where(and(eq(stores.slug, slug), isNull(stores.deletedAt)))
     .limit(1)
   if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   return cacheLoadedStore(row)

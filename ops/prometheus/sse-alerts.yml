@@ -1,0 +1,56 @@
+groups:
+  - name: hangbong-sse-realtime
+    rules:
+      - alert: SseSubscriberUnhealthy
+        expr: hangbong_sse_alerts_active{alert="sse_subscriber_unhealthy"} == 1
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "HangBong API Redis SSE subscriber unhealthy with active clients"
+          runbook: "docs/sse-realtime-operations.md#8-incident-recovery-playbook"
+
+      - alert: SseSubscriberErrors
+        expr: hangbong_sse_alerts_active{alert="sse_subscriber_errors"} == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HangBong API Redis SSE subscriber errors detected"
+          runbook: "docs/sse-realtime-operations.md#8-incident-recovery-playbook"
+
+      - alert: SseSlowConsumerShedSpike
+        expr: increase(hangbong_sse_slow_consumers_shed_total[1m]) >= 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HangBong SSE slow-consumer shedding spike (>= 10/min)"
+          runbook: "docs/sse-realtime-operations.md#6-monitoring--alert-rules"
+
+      - alert: SseReplayOverflow
+        expr: hangbong_sse_alerts_active{alert="sse_replay_overflow"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HangBong SSE reconnect replay buffer overflowed"
+          runbook: "docs/sse-realtime-operations.md#8-incident-recovery-playbook"
+
+      - alert: SseEventLoopSaturated
+        expr: hangbong_nodejs_eventloop_utilization >= 0.85
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HangBong API Node.js event loop utilization >= 85%"
+          runbook: "docs/sse-realtime-operations.md#8-incident-recovery-playbook"
+
+      - alert: SseMemoryHigh
+        expr: hangbong_sse_alerts_active{alert="sse_memory_high"} == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HangBong API RSS memory reached SSE_MEMORY_WARN_MB threshold"
+          runbook: "docs/sse-realtime-operations.md#6-monitoring--alert-rules"

@@ -1,6 +1,10 @@
 "use server"
 
-import { uiConfigSchema } from "@hangbong/contracts"
+import {
+  PAYWAY_METHODS,
+  deliveryZoneSchema,
+  uiConfigSchema,
+} from "@hangbong/contracts"
 import { z } from "zod"
 
 import {
@@ -26,10 +30,26 @@ const storefrontStoreSchema = z.object({
   deliveryFeeMinor: z.number().int(),
 })
 
+const storefrontPaywaySchema = z.object({
+  enabledMethods: z.array(z.enum(PAYWAY_METHODS)),
+  usdToKhrRate: z.number().int().positive(),
+  allowDeposits: z.boolean(),
+  defaultDepositPercent: z.number().int().min(1).max(99),
+})
+
+export type StorefrontPaywayConfig = z.infer<typeof storefrontPaywaySchema>
+export type StorefrontPaymentMethod =
+  | "khqr_direct"
+  | "aba_payway"
+  | "cod"
+  | "wallet"
+
 const publicStorefrontSchema = z.object({
   store: storefrontStoreSchema,
   categories: z.array(categorySchema),
   products: z.array(productSchema),
+  deliveryZones: z.array(deliveryZoneSchema).optional().default([]),
+  payway: storefrontPaywaySchema.optional(),
 })
 
 export type PublicStorefrontData = z.infer<typeof publicStorefrontSchema>
@@ -134,7 +154,8 @@ export async function createStorefrontOrder(
   initData: string,
   input: {
     items: Array<{ variantId: string; qty: number }>
-    paymentMethod: "khqr_direct" | "wallet"
+    paymentMethod: StorefrontPaymentMethod
+    deliveryZoneId?: string
     phone?: string
     address?: string
     note?: string

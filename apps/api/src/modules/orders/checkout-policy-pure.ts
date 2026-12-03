@@ -10,7 +10,7 @@ export function isTelegramChannel(channel?: CheckoutChannel): boolean {
 }
 
 export function isDigitalKeyKhqrBlocked(input: {
-  paymentMethod: "khqr_direct" | "wallet"
+  paymentMethod: "khqr_direct" | "aba_payway" | "cod" | "wallet"
   fulfillmentTypes: ReadonlyArray<FulfillmentType>
   channel?: CheckoutChannel
   allowTelegramDigitalKhqr: boolean

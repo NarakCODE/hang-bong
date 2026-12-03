@@ -10,7 +10,9 @@ import { getDb, users } from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
 import { verifyJwt } from "../lib/jwt.js"
+import { redis } from "../lib/redis.js"
 import { TtlCache } from "../lib/ttl-cache.js"
+import { redeemWsTicketWithRedis } from "../lib/ws-hub-pure.js"
 import type { AuthContext } from "../types.js"
 
 const db = getDb()
@@ -110,6 +112,37 @@ export async function requireUser(
     platformRole: user.platformRole,
     mfaEnabled: user.mfaEnabled,
     amr: claims.amr,
+    sessionVersion: user.sessionVersion,
+  }
+}
+
+export async function requireUserOrTicket(
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<void> {
+  if (readToken(request)) {
+    await requireUser(request, reply)
+    return
+  }
+  const ticket = (request.query as { ticket?: unknown } | undefined)?.ticket
+  if (typeof ticket !== "string" || ticket.length === 0) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+  }
+  const ticketData = await redeemWsTicketWithRedis(ticket, redis)
+  if (!ticketData) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+  }
+  const user = await loadUserAuth(ticketData.userId)
+  if (!user || user.sessionVersion !== ticketData.sessionVersion) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+  }
+  request.auth = {
+    userId: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    platformRole: user.platformRole,
+    mfaEnabled: user.mfaEnabled,
+    amr: ticketData.mfaVerified ? ["otp"] : ["pwd"],
     sessionVersion: user.sessionVersion,
   }
 }

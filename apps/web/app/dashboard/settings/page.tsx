@@ -1,21 +1,20 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { LightboxImage } from "@/components/ui/image-lightbox"
-import {
-  QrCodeIcon,
-  Trash2Icon,
-  UploadIcon,
-} from "lucide-react"
+import { Trash2Icon, UploadIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { useAccess } from "@/components/auth/access-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
 import {
   DashboardCardsSkeleton,
@@ -24,7 +23,16 @@ import {
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
-import { useUploadProductImage } from "@/hooks"
+import { SettingsDeliveryZonesSection } from "@/components/dashboard/settings-delivery-zones-section"
+import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import { SettingsPaywaySection } from "@/components/dashboard/settings-payway-section"
+import {
+  clearQueryCache,
+  runServerAction,
+  useUploadProductImage,
+} from "@/hooks"
+import { deleteStore } from "@/lib/api/stores"
+import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
   hasStorePermission,
   PAYMENT_MODE_LABELS,
@@ -43,36 +51,6 @@ const PAYMENT_MODES: PaymentMode[] = [
   "dynamic_khqr_pro",
 ]
 
-function SettingsGroup({
-  title,
-  footer,
-  children,
-  className,
-}: {
-  title?: string
-  footer?: string
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <section className={cn("flex flex-col gap-2", className)}>
-      {title ? (
-        <h2 className="px-3 text-body-mini-medium text-text-secondary">
-          {title}
-        </h2>
-      ) : null}
-      <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
-        {children}
-      </div>
-      {footer ? (
-        <p className="max-w-prose px-3 text-body-mini-regular text-text-tertiary">
-          {footer}
-        </p>
-      ) : null}
-    </section>
-  )
-}
-
 export default function SettingsPage() {
   const { activeStore, storeStatus } = useHangBong()
   if (storeStatus.loading) {
@@ -80,7 +58,7 @@ export default function SettingsPage() {
   }
   if (storeStatus.error && !activeStore.id) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col p-4 md:p-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col p-4 md:p-6">
         <DashboardQueryError
           title="Could not load store settings"
           message={storeStatus.error}
@@ -94,7 +72,11 @@ export default function SettingsPage() {
 }
 
 function SettingsPageInner() {
+  const router = useRouter()
+  const access = useAccess()
+  const impersonation = useImpersonationSession()
   const {
+    stores,
     activeStore,
     storeStatus,
     role,
@@ -106,6 +88,7 @@ function SettingsPageInner() {
 
   const [name, setName] = React.useState(activeStore.name)
   const [slug, setSlug] = React.useState(activeStore.slug)
+  const [location, setLocation] = React.useState(activeStore.location ?? "")
   const [storeCurrency, setStoreCurrency] = React.useState<Currency>(
     activeStore.currency
   )
@@ -139,6 +122,9 @@ function SettingsPageInner() {
   const [botConnecting, setBotConnecting] = React.useState(false)
   const botConnectingRef = React.useRef(false)
   const [botError, setBotError] = React.useState<string | null>(null)
+  const [deleteOpen, setDeleteOpen] = React.useState(false)
+  const [deleting, setDeleting] = React.useState(false)
+  const deletingRef = React.useRef(false)
   const [pendingAction, setPendingAction] = React.useState<
     "save" | "reconnect" | "disconnect" | null
   >(null)
@@ -153,6 +139,7 @@ function SettingsPageInner() {
   const isDirty =
     name !== activeStore.name ||
     slug !== activeStore.slug ||
+    location !== (activeStore.location ?? "") ||
     storeCurrency !== activeStore.currency ||
     supportHandle !== activeStore.supportHandle ||
     telegramChannelId !== (activeStore.telegramChannelId ?? "") ||
@@ -165,6 +152,7 @@ function SettingsPageInner() {
   const handleDiscard = () => {
     setName(activeStore.name)
     setSlug(activeStore.slug)
+    setLocation(activeStore.location ?? "")
     setStoreCurrency(activeStore.currency)
     setSupportHandle(activeStore.supportHandle)
     setTelegramChannelId(activeStore.telegramChannelId ?? "")
@@ -231,6 +219,7 @@ function SettingsPageInner() {
     void runSettingsAction("save", {
       name: name.trim() || activeStore.name,
       slug: slug.trim() || activeStore.slug,
+      location: location.trim(),
       currency: storeCurrency,
       supportHandle: supportHandle.trim().replace(/^@/, ""),
       telegramChannelId: telegramChannelId.trim(),
@@ -240,6 +229,35 @@ function SettingsPageInner() {
       acquiringBank: acquiringBank.trim(),
       staticQrImageUrl: staticQrImageUrl.trim(),
     })
+  }
+
+  const handleConfirmDeleteStore = async () => {
+    if (deletingRef.current || !activeStore.id) return
+    deletingRef.current = true
+    setDeleting(true)
+    try {
+      const result = await runServerAction(() => deleteStore(activeStore.id))
+      if (!result.ok) {
+        toast.error({
+          heading: "Could not delete store",
+          description: result.message,
+        })
+        return
+      }
+      const remainingStores = stores.filter(
+        (store) => store.id !== activeStore.id
+      )
+      document.cookie = "hb_active_store=; Path=/; Max-Age=0; SameSite=Lax"
+      access?.removeStore(activeStore.id)
+      clearQueryCache()
+      setDeleteOpen(false)
+      toast.success({ heading: `Deleted ${activeStore.name}` })
+      router.push(remainingStores.length > 0 ? "/dashboard" : "/onboarding")
+      router.refresh()
+    } finally {
+      deletingRef.current = false
+      setDeleting(false)
+    }
   }
 
   const handleStaticQrUpload = async (
@@ -291,8 +309,10 @@ function SettingsPageInner() {
 
   const botHealthy = activeStore.botConnected && activeStore.webhookHealthy
 
+  const fieldClass = "w-full sm:w-72"
+
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-6">
       {storeStatus.error ? (
         <DashboardInlineError
           message={storeStatus.error}
@@ -302,15 +322,27 @@ function SettingsPageInner() {
       ) : null}
 
       <form onSubmit={handleSave} className="flex flex-col gap-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1
-            className={cn(
-              "text-title-small-medium text-text-primary",
-              locale === "km" && "leading-relaxed"
-            )}
-          >
-            {locale === "km" ? "ការកំណត់ហាង" : "Settings"}
-          </h1>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <h1
+              className={cn(
+                "text-title-small-medium text-text-primary",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km" ? "ការកំណត់ហាង" : "Settings"}
+            </h1>
+            <p
+              className={cn(
+                "text-body-small-regular text-text-secondary",
+                locale === "km" && "leading-relaxed"
+              )}
+            >
+              {locale === "km"
+                ? "ហាង បូត Telegram និងការទូទាត់។"
+                : "Store, Telegram bot, and checkout."}
+            </p>
+          </div>
           <div className="flex items-center gap-2">
             {isDirty ? (
               <Button
@@ -336,218 +368,292 @@ function SettingsPageInner() {
           </div>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
-          <div className="flex flex-col gap-6 lg:col-span-7">
+        <Tabs defaultValue="store">
+          <TabsList variant="default">
+            {(
+              [
+                ["store", "Store"],
+                ["telegram", "Telegram"],
+                ["payments", "Payments"],
+                ["delivery", "Delivery"],
+              ] as const
+            ).map(([value, label]) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          <TabsContent value="store" className="pt-2">
             <SettingsGroup>
-              <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <StoreLogo
-                    src={activeStore.logoUrl}
-                    name={name || activeStore.name}
-                    size="lg"
-                  />
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-body-regular-medium text-text-primary">
-                      {name || activeStore.name}
-                    </span>
-                    <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
-                      {`shop.hangbong.app/${slug || "your-store"}`}
-                    </span>
-                  </div>
-                </div>
-                <Badge
-                  title={botHealthy ? "Webhook healthy" : "Disconnected"}
-                  type={botHealthy ? "green" : "red"}
-                  size="small"
+              <div className="flex items-center gap-3 py-4">
+                <StoreLogo
+                  src={activeStore.logoUrl}
+                  name={name || activeStore.name}
+                  size="lg"
                 />
-              </div>
-            </SettingsGroup>
-
-            <SettingsGroup
-              title="Store"
-              footer="Your storefront link and support handle appear in your Telegram Mini App and order messages."
-            >
-              <div className="flex flex-col gap-4 px-4 py-4">
-                <Input
-                  id="settings-store-name"
-                  label="Store name"
-                  placeholder="Roast & Co. Coffee"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                />
-                <Input
-                  id="settings-store-slug"
-                  label="Storefront slug"
-                  placeholder="your-store"
-                  value={slug}
-                  onChange={(event) => setSlug(event.target.value)}
-                  inputClassName="font-mono"
-                  required
-                />
-                <Input
-                  id="settings-support-handle"
-                  label="Support handle"
-                  placeholder="@yourstore"
-                  value={supportHandle}
-                  onChange={(event) => setSupportHandle(event.target.value)}
-                  inputClassName="font-mono"
-                />
-              </div>
-              <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2">
-                <span className="text-body-small-medium text-text-primary">
-                  Primary currency
-                </span>
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    buttonWithChevron
-                    size="small"
-                    aria-label="Primary currency"
-                    className="min-w-28 justify-between"
-                  >
-                    {storeCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="end" size={160}>
-                    <Dropdown.RadioGroup
-                      value={storeCurrency}
-                      onValueChange={(next) =>
-                        setStoreCurrency(next as Currency)
-                      }
-                    >
-                      <Dropdown.RadioItem value="USD">
-                        USD ($)
-                      </Dropdown.RadioItem>
-                      <Dropdown.RadioItem value="KHR">
-                        KHR (៛)
-                      </Dropdown.RadioItem>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
-              </div>
-            </SettingsGroup>
-
-            <SettingsGroup
-              title="Telegram bot"
-              footer={
-                activeStore.botUsername
-                  ? `Bot token is encrypted at rest. Add ${activeStore.botUsername} as a channel admin with Post Messages permission to publish product cards and sync sold-out status.`
-                  : "Bot token is encrypted at rest. Connect your Telegram bot, add it as a channel admin, then enter @channelusername or -100... channel ID."
-              }
-            >
-              <div className="flex min-h-11 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="text-body-small-medium text-text-primary">
-                    Bot connection
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-body-small-medium text-text-primary">
+                    {name || activeStore.name}
                   </span>
                   <span className="truncate font-mono text-body-mini-regular text-text-secondary">
-                    {activeStore.botUsername || "Not connected"}
+                    {`shop.hangbong.app/${slug || "your-store"}`}
                   </span>
-                  <Badge
-                    title={botHealthy ? "Webhook healthy" : "Disconnected"}
-                    type={botHealthy ? "green" : "red"}
-                    size="small"
-                  />
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="small"
-                    iconStart="refresh"
-                    disabled={
-                      (settingsBusy && pendingAction !== "reconnect") ||
-                      botConnecting
-                    }
-                    loading={{ isLoading: pendingAction === "reconnect" }}
-                    onClick={() => {
-                      if (activeStore.botConnected) {
-                        void runSettingsAction("reconnect", {
-                          botConnected: true,
-                          webhookHealthy: true,
-                        })
-                      } else {
-                        setBotError(null)
-                        setConnectOpen(true)
-                      }
-                    }}
-                  >
-                    {activeStore.botConnected ? "Reconnect" : "Connect bot"}
-                  </Button>
-                  {activeStore.botConnected ? (
+              </div>
+              <SettingsRow
+                title="Store name"
+                htmlFor="settings-store-name"
+                description="Shown on receipts and in the Mini App."
+                action={
+                  <Input
+                    id="settings-store-name"
+                    aria-label="Store name"
+                    placeholder="Roast & Co. Coffee"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    required
+                    className={fieldClass}
+                  />
+                }
+              />
+              <SettingsRow
+                title="Storefront slug"
+                htmlFor="settings-store-slug"
+                description="The public link under shop.hangbong.app."
+                action={
+                  <Input
+                    id="settings-store-slug"
+                    aria-label="Storefront slug"
+                    placeholder="your-store"
+                    value={slug}
+                    onChange={(event) => setSlug(event.target.value)}
+                    inputClassName="font-mono"
+                    required
+                    className={fieldClass}
+                  />
+                }
+              />
+              <SettingsRow
+                title="Location"
+                htmlFor="settings-store-location"
+                description="City shoppers see on the storefront."
+                action={
+                  <Input
+                    id="settings-store-location"
+                    aria-label="Location"
+                    placeholder="Phnom Penh, Cambodia"
+                    value={location}
+                    onChange={(event) => setLocation(event.target.value)}
+                    className={fieldClass}
+                  />
+                }
+              />
+              <SettingsRow
+                title="Support handle"
+                htmlFor="settings-support-handle"
+                description="Appears in order messages when a shopper needs help."
+                action={
+                  <Input
+                    id="settings-support-handle"
+                    aria-label="Support handle"
+                    placeholder="@yourstore"
+                    value={supportHandle}
+                    onChange={(event) => setSupportHandle(event.target.value)}
+                    inputClassName="font-mono"
+                    className={fieldClass}
+                  />
+                }
+              />
+              <SettingsRow
+                title="Primary currency"
+                description="Prices and receipts use this currency."
+                action={
+                  <Dropdown.Root>
+                    <Dropdown.Trigger
+                      buttonWithChevron
+                      size="small"
+                      aria-label="Primary currency"
+                      className="w-full min-w-28 justify-between sm:w-40"
+                    >
+                      {storeCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
+                    </Dropdown.Trigger>
+                    <Dropdown.Content align="end" size={160}>
+                      <Dropdown.RadioGroup
+                        value={storeCurrency}
+                        onValueChange={(next) =>
+                          setStoreCurrency(next as Currency)
+                        }
+                      >
+                        <Dropdown.RadioItem value="USD">
+                          USD ($)
+                        </Dropdown.RadioItem>
+                        <Dropdown.RadioItem value="KHR">
+                          KHR (៛)
+                        </Dropdown.RadioItem>
+                      </Dropdown.RadioGroup>
+                    </Dropdown.Content>
+                  </Dropdown.Root>
+                }
+              />
+              {canManageSettings && !impersonation ? (
+                <SettingsRow
+                  title="Delete store"
+                  destructive
+                  description="Disconnects the Telegram bot, removes storefront access, and frees the storefront slug."
+                  action={
                     <Button
                       type="button"
-                      mode="ghost"
+                      mode="secondary"
                       size="small"
-                      iconStart="x"
-                      disabled={settingsBusy && pendingAction !== "disconnect"}
-                      loading={{ isLoading: pendingAction === "disconnect" }}
-                      onClick={() =>
-                        void runSettingsAction("disconnect", {
-                          botConnected: false,
-                          webhookHealthy: false,
-                        })
-                      }
+                      iconStart={<Trash2Icon aria-hidden="true" />}
+                      onClick={() => setDeleteOpen(true)}
+                      className="text-red-emphasis"
                     >
-                      Disconnect
+                      Delete store
                     </Button>
-                  ) : null}
-                </div>
-              </div>
-              <div className="px-4 py-4">
-                <Input
-                  id="settings-telegram-channel"
-                  label="Telegram channel"
-                  placeholder="@yourshopchannel or -100..."
-                  value={telegramChannelId}
-                  onChange={(event) => setTelegramChannelId(event.target.value)}
-                  inputClassName="font-mono"
+                  }
                 />
-              </div>
+              ) : null}
             </SettingsGroup>
+          </TabsContent>
 
-            <SettingsGroup title="KHQR & payment mode">
-              <div className="px-4 py-3">
-                <RadioGroup
-                  aria-label="KHQR payment mode"
-                  value={paymentMode}
-                  onValueChange={(next) => setPaymentMode(next as PaymentMode)}
-                  className="gap-2.5"
-                >
-                  {PAYMENT_MODES.map((mode) => {
-                    const info = PAYMENT_MODE_LABELS[mode]
-                    return (
-                      <RadioGroupItem
-                        key={mode}
-                        value={mode}
-                        className="h-auto w-full items-start py-1.5"
-                        childrenWrapperClassName="flex-col items-start gap-0.5"
+          <TabsContent value="telegram" className="pt-2">
+            <SettingsGroup>
+              <SettingsRow
+                title="Bot connection"
+                description={
+                  activeStore.botUsername
+                    ? `Token stays encrypted. Add ${activeStore.botUsername} as a channel admin to publish product cards.`
+                    : "Token stays encrypted. Connect the bot from @BotFather, then add it as a channel admin."
+                }
+                action={
+                  <>
+                    <Badge
+                      title={botHealthy ? "Webhook healthy" : "Disconnected"}
+                      type={botHealthy ? "green" : "red"}
+                      size="small"
+                    />
+                    <span className="truncate font-mono text-body-mini-regular text-text-secondary">
+                      {activeStore.botUsername || "Not connected"}
+                    </span>
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      iconStart="refresh"
+                      disabled={
+                        (settingsBusy && pendingAction !== "reconnect") ||
+                        botConnecting
+                      }
+                      loading={{ isLoading: pendingAction === "reconnect" }}
+                      onClick={() => {
+                        if (activeStore.botConnected) {
+                          void runSettingsAction("reconnect", {
+                            botConnected: true,
+                            webhookHealthy: true,
+                          })
+                        } else {
+                          setBotError(null)
+                          setConnectOpen(true)
+                        }
+                      }}
+                    >
+                      {activeStore.botConnected ? "Reconnect" : "Connect bot"}
+                    </Button>
+                    {activeStore.botConnected ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="small"
+                        iconStart="x"
+                        disabled={settingsBusy && pendingAction !== "disconnect"}
+                        loading={{ isLoading: pendingAction === "disconnect" }}
+                        onClick={() =>
+                          void runSettingsAction("disconnect", {
+                            botConnected: false,
+                            webhookHealthy: false,
+                          })
+                        }
                       >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span>{info.title}</span>
-                          {mode === "dynamic_khqr_pro" ? (
-                            <Badge
-                              title={
-                                activeStore.kycStatus === "verified"
-                                  ? "KYC verified"
-                                  : "KYC pending"
-                              }
-                              type={
-                                activeStore.kycStatus === "verified"
-                                  ? "green"
-                                  : "amber"
-                              }
-                              size="micro"
-                            />
-                          ) : null}
-                        </div>
-                        <span className="text-body-mini-regular text-text-secondary leading-relaxed">
-                          {info.description}
-                        </span>
-                      </RadioGroupItem>
-                    )
-                  })}
-                </RadioGroup>
-              </div>
+                        Disconnect
+                      </Button>
+                    ) : null}
+                  </>
+                }
+              />
+              <SettingsRow
+                title="Telegram channel"
+                htmlFor="settings-telegram-channel"
+                description="@channelusername or a -100… channel ID."
+                action={
+                  <Input
+                    id="settings-telegram-channel"
+                    aria-label="Telegram channel"
+                    placeholder="@yourshopchannel or -100..."
+                    value={telegramChannelId}
+                    onChange={(event) =>
+                      setTelegramChannelId(event.target.value)
+                    }
+                    inputClassName="font-mono"
+                    className={fieldClass}
+                  />
+                }
+              />
+            </SettingsGroup>
+          </TabsContent>
+
+          <TabsContent value="payments" className="flex flex-col gap-2 pt-2">
+            <SettingsGroup>
+              <SettingsRow
+                title="KHQR payment mode"
+                description={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    {PAYMENT_MODE_LABELS[paymentMode].description}
+                    {paymentMode === "dynamic_khqr_pro" ? (
+                      <Badge
+                        title={
+                          activeStore.kycStatus === "verified"
+                            ? "KYC verified"
+                            : "KYC pending"
+                        }
+                        type={
+                          activeStore.kycStatus === "verified"
+                            ? "green"
+                            : "amber"
+                        }
+                        size="micro"
+                      />
+                    ) : null}
+                  </span>
+                }
+                action={
+                  <Dropdown.Root>
+                    <Dropdown.Trigger
+                      buttonWithChevron
+                      size="small"
+                      aria-label="KHQR payment mode"
+                      className="w-full justify-between sm:w-64"
+                    >
+                      {PAYMENT_MODE_LABELS[paymentMode].title}
+                    </Dropdown.Trigger>
+                    <Dropdown.Content align="end" size={280}>
+                      <Dropdown.RadioGroup
+                        value={paymentMode}
+                        onValueChange={(next) =>
+                          setPaymentMode(next as PaymentMode)
+                        }
+                      >
+                        {PAYMENT_MODES.map((mode) => (
+                          <Dropdown.RadioItem key={mode} value={mode}>
+                            {PAYMENT_MODE_LABELS[mode].title}
+                          </Dropdown.RadioItem>
+                        ))}
+                      </Dropdown.RadioGroup>
+                    </Dropdown.Content>
+                  </Dropdown.Root>
+                }
+              />
             </SettingsGroup>
 
             <div
@@ -555,10 +661,7 @@ function SettingsPageInner() {
               className="starting:translate-y-1 starting:opacity-0 starting:blur-xs transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none motion-reduce:starting:translate-y-0"
             >
               {paymentMode === "static_qr" ? (
-                <SettingsGroup
-                  title="Bank QR image"
-                  footer="Sent directly to customers on checkout without modifying the QR or pre-filling an amount."
-                >
+                <SettingsGroup>
                   <input
                     ref={qrFileInputRef}
                     type="file"
@@ -566,130 +669,144 @@ function SettingsPageInner() {
                     className="hidden"
                     onChange={(event) => void handleStaticQrUpload(event)}
                   />
-                  <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <span className="text-body-small-medium text-text-primary">
-                      {staticQrImageUrl
-                        ? "Bank QR ready"
-                        : "No QR image uploaded"}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        mode="secondary"
-                        size="small"
-                        disabled={settingsBusy}
-                        iconStart={<UploadIcon aria-hidden="true" />}
-                        loading={{ isLoading: uploadingQr }}
-                        onClick={() => qrFileInputRef.current?.click()}
-                      >
-                        {staticQrImageUrl
-                          ? "Replace QR image"
-                          : "Upload QR image"}
-                      </Button>
-                      {staticQrImageUrl ? (
+                  <SettingsRow
+                    title="Bank QR image"
+                    description="Sent as-is at checkout, without an amount filled in."
+                    action={
+                      <>
                         <Button
                           type="button"
-                          mode="ghost"
+                          mode="secondary"
                           size="small"
-                          disabled={uploadingQr || settingsBusy}
-                          iconStart={<Trash2Icon aria-hidden="true" />}
-                          onClick={() => setStaticQrImageUrl("")}
+                          disabled={settingsBusy}
+                          iconStart={<UploadIcon aria-hidden="true" />}
+                          loading={{ isLoading: uploadingQr }}
+                          onClick={() => qrFileInputRef.current?.click()}
                         >
-                          Remove
+                          {staticQrImageUrl ? "Replace QR image" : "Upload QR image"}
                         </Button>
-                      ) : null}
-                    </div>
+                        {staticQrImageUrl ? (
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="small"
+                            disabled={uploadingQr || settingsBusy}
+                            iconStart={<Trash2Icon aria-hidden="true" />}
+                            onClick={() => setStaticQrImageUrl("")}
+                          >
+                            Remove
+                          </Button>
+                        ) : null}
+                      </>
+                    }
+                  />
+                  <div className="flex justify-center py-4">
+                    {toSafeMediaUrl(staticQrImageUrl) ? (
+                      <div className="w-full max-w-xs overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
+                        <LightboxImage
+                          src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
+                          alt="Uploaded store payment QR"
+                          fill
+                          surface="light"
+                          buttonClassName="aspect-[3/4] w-full rounded-md"
+                          className="object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <EmptyState
+                        size="inline"
+                        title="No static QR uploaded yet"
+                        description="Upload a bank QR image to preview what shoppers see at checkout."
+                      />
+                    )}
                   </div>
                 </SettingsGroup>
               ) : (
-                <SettingsGroup
-                  title="Bakong account"
-                  footer="Generates exact-amount EMVCo KHQR codes for each order. Account info is required by banks like ACLEDA that share a single ID (khqr@aclb)."
-                >
-                  <div className="flex flex-col gap-4 px-4 py-4">
-                    <Input
-                      id="settings-bakong-id"
-                      label="Bakong account ID"
-                      placeholder="yourshop@aclb"
-                      value={bakongAccountId}
-                      onChange={(event) =>
-                        setBakongAccountId(event.target.value)
+                <SettingsGroup footer="Account info is required by banks like ACLEDA that share one Bakong ID.">
+                  <SettingsRow
+                    title="Bakong account ID"
+                    htmlFor="settings-bakong-id"
+                    description="Each order gets an exact-amount KHQR from this account."
+                    action={
+                      <Input
+                        id="settings-bakong-id"
+                        aria-label="Bakong account ID"
+                        placeholder="yourshop@aclb"
+                        value={bakongAccountId}
+                        onChange={(event) =>
+                          setBakongAccountId(event.target.value)
+                        }
+                        inputClassName="font-mono"
+                        className={fieldClass}
+                      />
+                    }
+                  />
+                  <SettingsRow
+                    title="Account info"
+                    htmlFor="settings-account-info"
+                    description="Optional. Phone or account number the bank expects."
+                    action={
+                      <Input
+                        id="settings-account-info"
+                        aria-label="Account info"
+                        placeholder="0964104230"
+                        value={accountInformation}
+                        onChange={(event) =>
+                          setAccountInformation(event.target.value)
+                        }
+                        inputClassName="font-mono"
+                        className={fieldClass}
+                      />
+                    }
+                  />
+                  <SettingsRow
+                    title="Acquiring bank"
+                    htmlFor="settings-acquiring-bank"
+                    description="Optional. The bank name printed with the KHQR."
+                    action={
+                      <Input
+                        id="settings-acquiring-bank"
+                        aria-label="Acquiring bank"
+                        placeholder="ACLEDA"
+                        value={acquiringBank}
+                        onChange={(event) =>
+                          setAcquiringBank(event.target.value)
+                        }
+                        className={fieldClass}
+                      />
+                    }
+                  />
+                  <div className="flex justify-center py-4">
+                    <KhqrCard
+                      merchantName={name || activeStore.name}
+                      bakongAccountId={
+                        bakongAccountId || activeStore.bakongAccountId
                       }
-                      inputClassName="font-mono"
-                    />
-                    <Input
-                      id="settings-account-info"
-                      label="Account info"
-                      endLabel="Optional"
-                      placeholder="0964104230"
-                      value={accountInformation}
-                      onChange={(event) =>
-                        setAccountInformation(event.target.value)
-                      }
-                      inputClassName="font-mono"
-                    />
-                    <Input
-                      id="settings-acquiring-bank"
-                      label="Acquiring bank"
-                      endLabel="Optional"
-                      placeholder="ACLEDA"
-                      value={acquiringBank}
-                      onChange={(event) => setAcquiringBank(event.target.value)}
+                      amountMinorUsd={650}
+                      currency={storeCurrency}
+                      orderNumber="HB-1042"
                     />
                   </div>
                 </SettingsGroup>
               )}
             </div>
-          </div>
 
-          <div className="lg:sticky lg:top-6 lg:col-span-5">
-            <SettingsGroup
-              title="Checkout preview"
-              footer="Updates live as you edit your store name, currency, or Bakong account."
-            >
-              <div className="flex flex-col items-center justify-center p-5">
-                {paymentMode === "static_qr" ? (
-                  toSafeMediaUrl(staticQrImageUrl) ? (
-                    <div className="w-full max-w-xs overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
-                      <LightboxImage
-                        src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
-                        alt="Uploaded store payment QR"
-                        fill
-                        surface="light"
-                        buttonClassName="aspect-[3/4] w-full rounded-md"
-                        className="object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex w-full max-w-xs flex-col items-center justify-center gap-2 rounded-lg bg-bg-secondary px-6 py-10 text-center">
-                      <QrCodeIcon
-                        aria-hidden="true"
-                        className="size-6 text-text-tertiary"
-                      />
-                      <span className="text-body-small-medium text-text-primary">
-                        No static QR uploaded yet
-                      </span>
-                      <span className="text-body-mini-regular text-text-secondary">
-                        Upload your bank QR image on the left to preview how
-                        shoppers see it at checkout.
-                      </span>
-                    </div>
-                  )
-                ) : (
-                  <KhqrCard
-                    merchantName={name || activeStore.name}
-                    bakongAccountId={
-                      bakongAccountId || activeStore.bakongAccountId
-                    }
-                    amountMinorUsd={650}
-                    currency={storeCurrency}
-                    orderNumber="HB-1042"
-                  />
-                )}
-              </div>
-            </SettingsGroup>
-          </div>
-        </div>
+            <SettingsPaywaySection
+              storeId={activeStore.id}
+              impersonationSessionId={impersonation?.id}
+              readOnly={!canManageSettings || Boolean(impersonation)}
+            />
+          </TabsContent>
+
+          <TabsContent value="delivery" className="pt-2">
+            <SettingsDeliveryZonesSection
+              storeId={activeStore.id}
+              currency={storeCurrency}
+              impersonationSessionId={impersonation?.id}
+              readOnly={!canManageSettings || Boolean(impersonation)}
+            />
+          </TabsContent>
+        </Tabs>
       </form>
 
       <Dialog
@@ -772,6 +889,20 @@ function SettingsPageInner() {
           </Dialog.Footer>
         </Dialog.Content>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={(nextOpen) => {
+          if (!deletingRef.current) setDeleteOpen(nextOpen)
+        }}
+        variant="destructive"
+        isLoading={deleting}
+        title={`Delete ${activeStore.name}?`}
+        description="This disconnects the Telegram bot, removes storefront access, and frees your storefront slug for reuse."
+        confirmText="Delete store"
+        cancelText="Cancel"
+        onConfirm={() => void handleConfirmDeleteStore()}
+      />
     </div>
   )
 }

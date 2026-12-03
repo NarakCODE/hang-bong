@@ -7,27 +7,31 @@ import {
   inArray,
   isNull,
   lt,
+  notInArray,
   or,
   sql,
   type SQL,
 } from "drizzle-orm"
 
-import type {
-  ConversationChannel,
-  ConversationListQuery,
-  ConversationStatus,
-  InboxAttachment,
-  InboxConversation,
-  InboxConversationCustomer,
-  InboxConversationItem,
-  InboxConversationListMeta,
-  InboxMessage,
-  InboxMessageListMeta,
-  InboxQuickReply,
-  MessageDeliveryStatus,
-  MessageDirection,
-  MessageListQuery,
-  MessageType,
+import {
+  INBOX_HANDOVER_TTL_MS,
+  PLAN_INBOX_RETENTION_DAYS,
+  type ConversationChannel,
+  type ConversationListQuery,
+  type ConversationStatus,
+  type InboxAttachment,
+  type InboxConversation,
+  type InboxConversationCustomer,
+  type InboxConversationItem,
+  type InboxConversationListMeta,
+  type InboxMessage,
+  type InboxMessageListMeta,
+  type InboxQuickReply,
+  type InboxRetentionPlan,
+  type MessageDeliveryStatus,
+  type MessageDirection,
+  type MessageListQuery,
+  type MessageType,
 } from "@hangbong/contracts"
 
 import { getDb, type Database, type Transaction } from "./client.js"
@@ -38,6 +42,8 @@ import {
   messageAttachments,
   messages,
   quickReplies,
+  storeEntitlements,
+  stores,
   type Conversation,
   type Customer,
   type Message,
@@ -153,6 +159,36 @@ export function toInboxConversationCustomer(
   }
 }
 
+export const DEFAULT_INBOX_RETENTION_DAYS = 30
+export const PRESERVED_INBOX_MESSAGE_TYPES = [
+  "payment_request",
+  "receipt",
+] as const
+
+export function computeHandoverPauseExpiry(now: Date = new Date()): Date {
+  return new Date(now.getTime() + INBOX_HANDOVER_TTL_MS)
+}
+
+export function getInboxRetentionDaysForPlan(
+  plan: string | null | undefined
+): number {
+  if (
+    plan &&
+    Object.prototype.hasOwnProperty.call(PLAN_INBOX_RETENTION_DAYS, plan)
+  ) {
+    return PLAN_INBOX_RETENTION_DAYS[plan as InboxRetentionPlan]
+  }
+  return DEFAULT_INBOX_RETENTION_DAYS
+}
+
+export function getInboxRetentionCutoff(
+  plan: string | null | undefined,
+  now: Date = new Date()
+): Date {
+  const days = getInboxRetentionDaysForPlan(plan)
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+}
+
 export function toInboxConversation(
   row: Conversation,
   customer: Customer
@@ -166,6 +202,9 @@ export function toInboxConversation(
     status: row.status as ConversationStatus,
     automationPausedAt: row.automationPausedAt
       ? row.automationPausedAt.toISOString()
+      : null,
+    automationPauseExpiresAt: row.automationPauseExpiresAt
+      ? row.automationPauseExpiresAt.toISOString()
       : null,
     automationPausedBy: row.automationPausedBy,
     lastMessageSeq: row.lastMessageSeq,
@@ -325,6 +364,36 @@ export async function findOrCreateConversation(
     requireStoreCustomer(executor, input.storeId, input.customerId),
   ])
   return toInboxConversation(conv, customer)
+}
+
+export async function findStoreConversationByChat(
+  storeId: string,
+  externalChatId: number,
+  channel: ConversationChannel = "telegram"
+): Promise<InboxConversation | null> {
+  const [row] = await getDb()
+    .select({
+      conversation: conversations,
+      customer: customers,
+    })
+    .from(conversations)
+    .innerJoin(
+      customers,
+      and(
+        eq(customers.id, conversations.customerId),
+        eq(customers.storeId, storeId)
+      )
+    )
+    .where(
+      and(
+        eq(conversations.storeId, storeId),
+        eq(conversations.channel, channel),
+        eq(conversations.externalChatId, externalChatId)
+      )
+    )
+    .limit(1)
+
+  return row ? toInboxConversation(row.conversation, row.customer) : null
 }
 
 export interface RecordInboundMessageInput {
@@ -559,18 +628,23 @@ export async function createOutboundMessage(
     }
 
     const now = new Date()
+    const pauseExpiresAt = computeHandoverPauseExpiry(now)
     const preview = buildMessagePreview(type, body)
-    const shouldPause = conv.automationPausedAt === null
+    const pauseExpired =
+      conv.automationPauseExpiresAt !== null &&
+      conv.automationPauseExpiresAt.getTime() <= now.getTime()
+    const shouldStartPause = conv.automationPausedAt === null || pauseExpired
 
     const [updatedConv] = await tx
       .update(conversations)
       .set({
-        ...(shouldPause
+        ...(shouldStartPause
           ? {
               automationPausedAt: now,
               automationPausedBy: input.senderUserId,
             }
           : {}),
+        automationPauseExpiresAt: pauseExpiresAt,
         lastMessageSeq: insertedMsg.seq,
         lastMessagePreview: preview,
         lastMessageAt: insertedMsg.createdAt,
@@ -685,6 +759,116 @@ export async function getStoreInboxUnreadCount(
     )
 
   return Number(row?.unreadCount ?? 0)
+}
+
+export async function getStoreInboxLatestSeq(storeId: string): Promise<number> {
+  const [row] = await getDb()
+    .select({
+      latestSeq: sql<string>`COALESCE(MAX(${messages.seq}), 0)`,
+    })
+    .from(messages)
+    .where(eq(messages.storeId, storeId))
+
+  return Number(row?.latestSeq ?? 0)
+}
+
+export async function listStoreInboxRecoveryEvents(input: {
+  storeId: string
+  userId: string
+  afterSeq: number
+  limit?: number
+}): Promise<{
+  messages: InboxMessage[]
+  conversations: InboxConversationItem[]
+  unreadTotal: number
+  latestSeq: number
+  truncated: boolean
+}> {
+  const db = getDb()
+  const limit = Math.min(200, Math.max(1, Math.trunc(input.limit ?? 100)))
+
+  const [rows, unreadTotal, latestSeq] = await Promise.all([
+    db
+      .select()
+      .from(messages)
+      .where(
+        and(eq(messages.storeId, input.storeId), gt(messages.seq, input.afterSeq))
+      )
+      .orderBy(asc(messages.seq))
+      .limit(limit + 1),
+    getStoreInboxUnreadCount(input.storeId, input.userId),
+    getStoreInboxLatestSeq(input.storeId),
+  ])
+
+  const truncated = rows.length > limit
+  const sliced = truncated ? rows.slice(0, limit) : rows
+  const attachmentsMap = await fetchAttachmentsByMessageIds(
+    db,
+    input.storeId,
+    sliced.map((row) => row.id)
+  )
+  const recoveredMessages = sliced.map((row) =>
+    toInboxMessage(row, attachmentsMap.get(row.id) ?? [])
+  )
+
+  const convIds = Array.from(
+    new Set(recoveredMessages.map((msg) => msg.conversationId))
+  )
+  let recoveredConversations: InboxConversationItem[] = []
+  if (convIds.length > 0) {
+    const unreadCountExpr = sql<number>`(
+      SELECT COUNT(*)::int
+      FROM ${messages} m
+      WHERE m.conversation_id = ${conversations.id}
+        AND m.store_id = ${input.storeId}
+        AND m.direction = 'inbound'
+        AND m.seq > COALESCE(${conversationReads.lastReadSeq}, 0)
+    )`
+    const convRows = await db
+      .select({
+        conversation: conversations,
+        customer: customers,
+        unreadCount: unreadCountExpr,
+        lastReadSeq: sql<number>`COALESCE(${conversationReads.lastReadSeq}, 0)`,
+      })
+      .from(conversations)
+      .innerJoin(
+        customers,
+        and(
+          eq(customers.id, conversations.customerId),
+          eq(customers.storeId, input.storeId)
+        )
+      )
+      .leftJoin(
+        conversationReads,
+        and(
+          eq(conversationReads.conversationId, conversations.id),
+          eq(conversationReads.userId, input.userId)
+        )
+      )
+      .where(
+        and(
+          eq(conversations.storeId, input.storeId),
+          inArray(conversations.id, convIds)
+        )
+      )
+    recoveredConversations = convRows.map((row) =>
+      toInboxConversationItem(
+        row.conversation,
+        row.customer,
+        Number(row.unreadCount ?? 0),
+        Number(row.lastReadSeq ?? 0)
+      )
+    )
+  }
+
+  return {
+    messages: recoveredMessages,
+    conversations: recoveredConversations,
+    unreadTotal,
+    latestSeq,
+    truncated,
+  }
 }
 
 export async function listStoreConversations(input: {
@@ -987,9 +1171,11 @@ export async function patchStoreConversation(input: {
   }
   if (input.automationPaused === true) {
     patch.automationPausedAt = now
+    patch.automationPauseExpiresAt = computeHandoverPauseExpiry(now)
     patch.automationPausedBy = input.userId
   } else if (input.automationPaused === false) {
     patch.automationPausedAt = null
+    patch.automationPauseExpiresAt = null
     patch.automationPausedBy = null
   }
 
@@ -1196,4 +1382,73 @@ export async function deleteQuickReply(
     .returning({ id: quickReplies.id })
 
   return Boolean(deleted)
+}
+
+export async function pruneExpiredInboxMessages(options?: {
+  batchSize?: number
+  now?: Date
+}): Promise<{
+  deletedMessages: number
+  deletedAttachmentKeys: string[]
+}> {
+  const batchSize = Math.min(
+    5_000,
+    Math.max(1, Math.trunc(options?.batchSize ?? 500))
+  )
+  const now = options?.now ?? new Date()
+
+  return getDb().transaction(async (tx) => {
+    const storePlans = await tx
+      .select({
+        storeId: stores.id,
+        plan: storeEntitlements.plan,
+      })
+      .from(stores)
+      .leftJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
+
+    const candidateIds: string[] = []
+    for (const store of storePlans) {
+      if (candidateIds.length >= batchSize) break
+      const remaining = batchSize - candidateIds.length
+      const cutoff = getInboxRetentionCutoff(store.plan, now)
+      const rows = await tx
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.storeId, store.storeId),
+            lt(messages.createdAt, cutoff),
+            notInArray(messages.type, [...PRESERVED_INBOX_MESSAGE_TYPES])
+          )
+        )
+        .orderBy(asc(messages.createdAt), asc(messages.id))
+        .limit(remaining)
+        .for("update", { skipLocked: true })
+
+      for (const row of rows) {
+        candidateIds.push(row.id)
+      }
+    }
+
+    if (candidateIds.length === 0) {
+      return { deletedMessages: 0, deletedAttachmentKeys: [] }
+    }
+
+    const attachmentRows = await tx
+      .select({ objectKey: messageAttachments.objectKey })
+      .from(messageAttachments)
+      .where(inArray(messageAttachments.messageId, candidateIds))
+
+    const deletedRows = await tx
+      .delete(messages)
+      .where(inArray(messages.id, candidateIds))
+      .returning({ id: messages.id })
+
+    return {
+      deletedMessages: deletedRows.length,
+      deletedAttachmentKeys: Array.from(
+        new Set(attachmentRows.map((row) => row.objectKey))
+      ),
+    }
+  })
 }

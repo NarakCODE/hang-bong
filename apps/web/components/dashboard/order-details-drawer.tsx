@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CheckIcon,
@@ -9,7 +10,14 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   MapPinIcon,
+  MinusIcon,
+  PencilIcon,
   PhoneIcon,
+  PlusIcon,
+  PrinterIcon,
+  QrCodeIcon,
+  RotateCcwIcon,
+  Trash2Icon,
   WalletIcon,
   ZoomInIcon,
   ZoomOutIcon,
@@ -17,6 +25,18 @@ import {
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import {
   Sheet,
@@ -25,15 +45,35 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/ui/sheet"
+import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
+  OrderPrintDialog,
+  PRINT_TEMPLATE_OPTIONS,
+  type PrintableOrderData,
+  type PrintTemplateId,
+} from "@/components/pos/order-print-dialog"
+import { useServerQuery } from "@/hooks"
+import { impersonationCall } from "@/hooks/use-server-call"
+import { listOrderTransactions } from "@/lib/api/finance"
+import {
+  computeOrderPaymentProgress,
+  formatFinanceMethodLabel,
+} from "@/lib/finance-helpers"
+import {
   formatMoney,
   hasStorePermission,
+  type Currency,
   type OrderRecord,
   type OrderStatus,
+  type StoreWorkspace,
 } from "@/lib/hangbong-types"
+import { useImpersonationSession } from "@/lib/impersonation-session"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { generateQrMatrix } from "@/lib/qr-svg"
+import type { OrderEditOverride } from "@/lib/static-mvp-helpers"
+import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 
 export const ORDER_STATUS_BADGE: Record<
@@ -42,10 +82,13 @@ export const ORDER_STATUS_BADGE: Record<
 > = {
   awaiting_verification: { label: "Awaiting verification", type: "amber" },
   pending_qr: { label: "Pending QR", type: "gray" },
+  partially_paid: { label: "Partially paid", type: "amber" },
   paid: { label: "Paid", type: "green" },
   preparing: { label: "Preparing", type: "blue" },
   shipped: { label: "Out for delivery", type: "cyan" },
   completed: { label: "Completed", type: "green" },
+  partially_refunded: { label: "Partially refunded", type: "amber" },
+  refunded: { label: "Refunded", type: "gray" },
   rejected: { label: "Rejected", type: "red" },
   expired: { label: "Cancelled", type: "gray" },
 }
@@ -78,8 +121,134 @@ function nextFulfillmentStep(
 
 function paymentMethodLabel(method: OrderRecord["paymentMethod"]): string {
   if (method === "wallet") return "Customer wallet"
+  if (method === "aba_payway") return "ABA PayWay"
+  if (method === "cod") return "Cash on delivery"
   if (method === "khqr_dynamic") return "Automated Bakong KHQR"
   return "KHQR transfer slip"
+}
+
+const NON_EDITABLE_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  "shipped",
+  "completed",
+  "rejected",
+  "expired",
+  "refunded",
+])
+
+function formatEditableCurrencyInput(minor: number, currency: Currency): string {
+  return currency === "KHR" ? String(minor) : (minor / 100).toFixed(2)
+}
+
+function parseEditableCurrencyInput(raw: string, currency: Currency): number {
+  const cleaned = raw.replace(/,/g, "").trim()
+  const val = Number.parseFloat(cleaned)
+  if (!Number.isFinite(val) || val < 0) return 0
+  return currency === "KHR" ? Math.round(val) : Math.round(val * 100)
+}
+
+function formatShortTimestamp(iso: string): string {
+  const parsed = Date.parse(iso)
+  if (Number.isNaN(parsed)) return iso
+  return new Date(parsed).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+function buildPrintableOrderData(
+  order: OrderRecord,
+  activeStore: StoreWorkspace,
+  currency: Currency,
+  orderEdit: OrderEditOverride | undefined,
+  assigneeName: string | undefined
+): PrintableOrderData {
+  const items = orderEdit
+    ? orderEdit.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        variantTitle: item.variantTitle,
+        quantity: item.quantity,
+        unitPriceMinor: item.unitPriceMinor,
+        modifierSummary: item.modifierSummary,
+      }))
+    : order.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        variantTitle: item.variantTitle,
+        quantity: item.quantity,
+        unitPriceMinor: item.unitPriceMinor,
+      }))
+
+  return {
+    orderNumber: order.orderNumber,
+    createdAt: order.createdAt,
+    storeName: activeStore.name || "HangBong Store",
+    storeLocation: activeStore.location,
+    storePhoneOrHandle: activeStore.supportHandle,
+    currency,
+    exchangeRateKhr: order.exchangeRateKhr ?? DEFAULT_USD_TO_KHR_RATE,
+    source: "telegram",
+    statusLabel: ORDER_STATUS_BADGE[order.status].label,
+    paymentMethodLabel: paymentMethodLabel(order.paymentMethod),
+    customerName: order.customerName,
+    customerPhone: order.phone,
+    customerAddress: order.address,
+    customerHandle: order.telegramHandle,
+    orderNote: order.note,
+    cashierName: assigneeName || undefined,
+    subtotalMinor: orderEdit?.subtotalMinor ?? order.subtotalMinor,
+    discountMinor: orderEdit?.discountMinor ?? 0,
+    deliveryFeeMinor: orderEdit?.deliveryFeeMinor ?? order.deliveryFeeMinor,
+    totalMinor: orderEdit?.totalMinor ?? order.totalMinor,
+    paidMinor: order.paidMinor,
+    items,
+  }
+}
+
+function PayWayQrGraphic({ payload, label }: { payload: string; label: string }) {
+  const matrix = React.useMemo(() => generateQrMatrix(payload), [payload])
+  const quiet = 2
+  const viewSize = matrix.size + quiet * 2
+
+  return (
+    <div className="inline-flex flex-col items-center gap-2 rounded-xl border border-border-gray bg-text-white p-3.5 text-text-black">
+      <svg
+        role="img"
+        aria-label={label}
+        viewBox={`0 0 ${viewSize} ${viewSize}`}
+        className="size-40 shrink-0"
+        shapeRendering="crispEdges"
+      >
+        <rect
+          x={0}
+          y={0}
+          width={viewSize}
+          height={viewSize}
+          className="fill-text-white"
+        />
+        {matrix.modules.map((dark, index) => {
+          if (!dark) return null
+          const x = index % matrix.size
+          const y = Math.floor(index / matrix.size)
+          return (
+            <rect
+              key={index}
+              x={x + quiet}
+              y={y + quiet}
+              width={1}
+              height={1}
+              className="fill-text-black"
+            />
+          )
+        })}
+      </svg>
+      <span className="font-mono text-body-micro-medium text-text-black">
+        ABA PayWay KHQR
+      </span>
+    </div>
+  )
 }
 
 export function OrderDetailsDrawer({
@@ -95,83 +264,135 @@ export function OrderDetailsDrawer({
   onClose: () => void
   onRequestReject: (id: string) => void
 }) {
-  const { orders } = useHangBong()
+  const { activeStore, orders, currency } = useHangBong()
+  const { orderEdits, assignments } = useStaticMvp()
+  const [printOpen, setPrintOpen] = React.useState(false)
+  const [printTemplate, setPrintTemplate] =
+    React.useState<PrintTemplateId>("receipt_80mm")
+
   const order = orderId ? (orders.find((o) => o.id === orderId) ?? null) : null
   const currentIndex = orderId ? orderIds.indexOf(orderId) : -1
   const hasPrev = currentIndex > 0
   const hasNext = currentIndex >= 0 && currentIndex < orderIds.length - 1
 
+  const printableOrder = React.useMemo(() => {
+    if (!order) return null
+    return buildPrintableOrderData(
+      order,
+      activeStore,
+      currency,
+      orderEdits[order.id],
+      assignments[`order:${order.id}`]
+    )
+  }, [activeStore, assignments, currency, order, orderEdits])
+
   return (
-    <Sheet open={Boolean(order)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
-      >
-        {order ? (
-          <>
-            <SheetHeader className="shrink-0 border-b border-border-gray px-6 py-4">
-              <div className="flex items-center justify-between gap-2 pr-8">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <SheetTitle className="truncate font-mono text-title-mini-medium text-text-primary tabular-nums">
-                    Order #{order.orderNumber}
-                  </SheetTitle>
-                  <OrderDrawerStatusBadge orderId={order.id} />
-                </div>
-                {orderIds.length > 1 && currentIndex >= 0 ? (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                      {currentIndex + 1} / {orderIds.length}
-                    </span>
-                    <Button
-                      type="button"
-                      mode="ghost"
-                      size="micro"
-                      disabled={!hasPrev}
-                      aria-label="Previous order"
-                      onClick={() => {
-                        const prevId = orderIds[currentIndex - 1]
-                        if (prevId) onSelectOrder(prevId)
-                      }}
-                    >
-                      <ChevronLeftIcon aria-hidden="true" className="size-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      mode="ghost"
-                      size="micro"
-                      disabled={!hasNext}
-                      aria-label="Next order"
-                      onClick={() => {
-                        const nextId = orderIds[currentIndex + 1]
-                        if (nextId) onSelectOrder(nextId)
-                      }}
-                    >
-                      <ChevronRightIcon aria-hidden="true" className="size-4" />
-                    </Button>
+    <>
+      <Sheet open={Boolean(order)} onOpenChange={(open) => !open && onClose()}>
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
+        >
+          {order ? (
+            <>
+              <SheetHeader className="shrink-0 border-b border-border-gray px-6 py-4">
+                <div className="flex items-center justify-between gap-2 pr-8">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <SheetTitle className="truncate font-mono text-title-mini-medium text-text-primary tabular-nums">
+                      Order #{order.orderNumber}
+                    </SheetTitle>
+                    <OrderDrawerStatusBadge orderId={order.id} />
                   </div>
-                ) : null}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Dropdown.Root>
+                      <Dropdown.Trigger
+                        buttonWithChevron
+                        size="micro"
+                        iconStart={<PrinterIcon aria-hidden="true" />}
+                        aria-label="Print order"
+                      >
+                        Print
+                      </Dropdown.Trigger>
+                      <Dropdown.Content align="end" size={220}>
+                        {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
+                          <Dropdown.Item
+                            key={tpl.id}
+                            onSelect={() => {
+                              setPrintTemplate(tpl.id)
+                              setPrintOpen(true)
+                            }}
+                          >
+                            {tpl.label}
+                          </Dropdown.Item>
+                        ))}
+                      </Dropdown.Content>
+                    </Dropdown.Root>
+
+                    {orderIds.length > 1 && currentIndex >= 0 ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                          {currentIndex + 1} / {orderIds.length}
+                        </span>
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="micro"
+                          disabled={!hasPrev}
+                          aria-label="Previous order"
+                          onClick={() => {
+                            const prevId = orderIds[currentIndex - 1]
+                            if (prevId) onSelectOrder(prevId)
+                          }}
+                        >
+                          <ChevronLeftIcon aria-hidden="true" className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="micro"
+                          disabled={!hasNext}
+                          aria-label="Next order"
+                          onClick={() => {
+                            const nextId = orderIds[currentIndex + 1]
+                            if (nextId) onSelectOrder(nextId)
+                          }}
+                        >
+                          <ChevronRightIcon aria-hidden="true" className="size-4" />
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+                <SheetDescription className="sr-only">
+                  Order details, line items, customer info, and payment status for{" "}
+                  {order.orderNumber}.
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <OrderDrawerBody key={order.id} orderId={order.id} />
               </div>
-              <SheetDescription className="sr-only">
-                Order details, line items, customer info, and payment status for{" "}
-                {order.orderNumber}.
-              </SheetDescription>
-            </SheetHeader>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-              <OrderDrawerBody key={order.id} orderId={order.id} />
-            </div>
+              <div className="shrink-0 border-t border-border-gray bg-bg-primary px-6 py-4">
+                <OrderDrawerFooter
+                  key={order.id}
+                  orderId={order.id}
+                  onRequestReject={onRequestReject}
+                />
+              </div>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
 
-            <div className="shrink-0 border-t border-border-gray bg-bg-primary px-6 py-4">
-              <OrderDrawerFooter
-                key={order.id}
-                orderId={order.id}
-                onRequestReject={onRequestReject}
-              />
-            </div>
-          </>
-        ) : null}
-      </SheetContent>
-    </Sheet>
+      <OrderPrintDialog
+        open={printOpen}
+        onOpenChange={setPrintOpen}
+        order={printableOrder}
+        defaultTemplate={printTemplate}
+        overlayZIndex="drawer"
+      />
+    </>
   )
 }
 
@@ -184,10 +405,49 @@ export function OrderDrawerStatusBadge({ orderId }: { orderId: string }) {
 }
 
 export function OrderDrawerBody({ orderId }: { orderId: string }) {
-  const { orders, products, currency } = useHangBong()
+  const { activeStore, ownerProfile, staff, orders, products, currency } =
+    useHangBong()
+  const {
+    orderEdits,
+    saveOrderEdit,
+    getVariantCostMinor,
+    internalNotes,
+    addInternalNote,
+    assignments,
+    assignEntity,
+  } = useStaticMvp()
+  const impersonation = useImpersonationSession()
   const [copiedRef, setCopiedRef] = React.useState(false)
   const [slipExpanded, setSlipExpanded] = React.useState(false)
   const copyTimerRef = React.useRef<number | null>(null)
+
+  const [editingOrder, setEditingOrder] = React.useState(false)
+  const [editItems, setEditItems] = React.useState<OrderEditOverride["items"]>(
+    []
+  )
+  const [editDiscountInput, setEditDiscountInput] = React.useState("0")
+  const [editDeliveryInput, setEditDeliveryInput] = React.useState("0")
+  const [editReason, setEditReason] = React.useState("")
+
+  const [collectDialogOpen, setCollectDialogOpen] = React.useState(false)
+  const [collectMode, setCollectMode] = React.useState<
+    "deposit_pct" | "deposit_custom" | "remaining_balance"
+  >("deposit_pct")
+  const [depositPercent, setDepositPercent] = React.useState("50")
+  const [customCollectInput, setCustomCollectInput] = React.useState("")
+
+  const [noteInput, setNoteInput] = React.useState("")
+
+  const txQuery = useServerQuery({
+    key: `order-transactions:${activeStore.id}:${orderId}:${impersonation?.id ?? ""}`,
+    enabled: Boolean(activeStore.id && orderId),
+    query: () =>
+      listOrderTransactions(
+        activeStore.id,
+        orderId,
+        impersonationCall(impersonation?.id)
+      ),
+  })
 
   React.useEffect(() => {
     return () => {
@@ -222,12 +482,177 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
     return Array.from(raw).slice(0, 2).join("").toUpperCase()
   }, [order?.customerName])
 
+  const catalogVariantOptions = React.useMemo(
+    () =>
+      products.flatMap((product) =>
+        product.variants.map((variant) => ({ product, variant }))
+      ),
+    [products]
+  )
+
+  const staffOptions = React.useMemo(() => {
+    const names = new Set<string>()
+    if (ownerProfile.name) names.add(ownerProfile.name)
+    for (const member of staff) {
+      if (member.name) names.add(member.name)
+    }
+    if (names.size < 2) {
+      names.add("Sopheak Chann")
+      names.add("Dara Sok")
+    }
+    return [...names]
+  }, [ownerProfile.name, staff])
+
   if (!order) return null
 
-  const totalUnits = order.items.reduce((sum, item) => sum + item.quantity, 0)
+  const orderEdit = orderEdits[order.id]
+  const effectiveItems: OrderEditOverride["items"] = orderEdit
+    ? orderEdit.items
+    : order.items.map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        variantId: item.variantId,
+        name: item.name,
+        variantTitle: item.variantTitle,
+        quantity: item.quantity,
+        unitPriceMinor: item.unitPriceMinor,
+        unitCostMinor:
+          item.productId && item.variantId
+            ? getVariantCostMinor(
+                item.productId,
+                item.variantId,
+                item.unitPriceMinor
+              )
+            : Math.round(item.unitPriceMinor * 0.48),
+      }))
+  const effectiveSubtotalMinor = orderEdit?.subtotalMinor ?? order.subtotalMinor
+  const effectiveDiscountMinor = orderEdit?.discountMinor ?? 0
+  const effectiveDeliveryFeeMinor =
+    orderEdit?.deliveryFeeMinor ?? order.deliveryFeeMinor
+  const effectiveTotalMinor = orderEdit?.totalMinor ?? order.totalMinor
+
+  const inferredPaidMinor =
+    order.paidMinor ??
+    (["paid", "preparing", "shipped", "completed"].includes(order.status)
+      ? effectiveTotalMinor
+      : 0)
+  const remainingBalanceMinor = Math.max(
+    0,
+    effectiveTotalMinor - inferredPaidMinor
+  )
+
+  const canEditOrder = !NON_EDITABLE_STATUSES.has(order.status)
+  const canCollectPayWay =
+    !["rejected", "expired", "refunded"].includes(order.status) &&
+    (order.status === "partially_paid" ||
+      order.status === "pending_qr" ||
+      order.status === "awaiting_verification" ||
+      remainingBalanceMinor > 0)
+
+  const totalUnits = effectiveItems.reduce((sum, item) => sum + item.quantity, 0)
   const activeStage = stageIndex(order.status)
   const hasCustomerContact = Boolean(
     order.telegramHandle || order.phone || order.address || order.note
+  )
+
+  const storeCurrency = activeStore.currency
+
+  const startEditingOrder = () => {
+    setEditItems(effectiveItems.map((item) => ({ ...item })))
+    setEditDiscountInput(
+      formatEditableCurrencyInput(effectiveDiscountMinor, storeCurrency)
+    )
+    setEditDeliveryInput(
+      formatEditableCurrencyInput(effectiveDeliveryFeeMinor, storeCurrency)
+    )
+    setEditReason("")
+    setEditingOrder(true)
+  }
+
+  const draftSubtotalMinor = editItems.reduce(
+    (sum, item) => sum + item.unitPriceMinor * item.quantity,
+    0
+  )
+  const draftDiscountMinor = parseEditableCurrencyInput(
+    editDiscountInput,
+    storeCurrency
+  )
+  const draftDeliveryMinor = parseEditableCurrencyInput(
+    editDeliveryInput,
+    storeCurrency
+  )
+  const draftTotalMinor = Math.max(
+    0,
+    draftSubtotalMinor - draftDiscountMinor + draftDeliveryMinor
+  )
+  const draftTotalDeltaMinor = draftTotalMinor - effectiveTotalMinor
+  const draftBalanceAfterEditMinor = Math.max(
+    0,
+    draftTotalMinor - inferredPaidMinor
+  )
+
+  const handleSaveOrderEdit = () => {
+    if (editItems.length === 0) {
+      toast.warning({ heading: "Order must keep at least one item" })
+      return
+    }
+    saveOrderEdit({
+      orderId: order.id,
+      items: editItems,
+      discountMinor: draftDiscountMinor,
+      deliveryFeeMinor: draftDeliveryMinor,
+      previousTotalMinor: effectiveTotalMinor,
+      reason: editReason.trim() || "Order adjusted before fulfillment",
+    })
+    setEditingOrder(false)
+    toast.success({
+      heading: `Saved revision for #${order.orderNumber}`,
+    })
+  }
+
+  const openCollectDialog = () => {
+    const baseRemaining =
+      remainingBalanceMinor > 0 ? remainingBalanceMinor : effectiveTotalMinor
+    setCollectMode(
+      order.status === "partially_paid" ? "remaining_balance" : "deposit_pct"
+    )
+    setDepositPercent("50")
+    setCustomCollectInput(
+      formatEditableCurrencyInput(baseRemaining, storeCurrency)
+    )
+    setCollectDialogOpen(true)
+  }
+
+  const collectBaseMinor =
+    remainingBalanceMinor > 0 ? remainingBalanceMinor : effectiveTotalMinor
+  const parsedPct = Math.min(
+    100,
+    Math.max(1, Number.parseFloat(depositPercent) || 50)
+  )
+  const collectAmountMinor =
+    collectMode === "remaining_balance"
+      ? collectBaseMinor
+      : collectMode === "deposit_pct"
+        ? Math.max(1, Math.round((collectBaseMinor * parsedPct) / 100))
+        : Math.min(
+            collectBaseMinor,
+            Math.max(
+              0,
+              parseEditableCurrencyInput(customCollectInput, storeCurrency)
+            )
+          )
+
+  const collectRate = order.exchangeRateKhr ?? DEFAULT_USD_TO_KHR_RATE
+  const collectKhrEquivalent =
+    storeCurrency === "KHR"
+      ? collectAmountMinor
+      : Math.round((collectAmountMinor / 100) * collectRate)
+  const payWayLink = `https://payway.hangbong.app/pay/${encodeURIComponent(order.orderNumber)}?type=${collectMode === "remaining_balance" ? "balance" : "deposit"}&amount=${collectAmountMinor}`
+  const collectQrPayload = `00020101021229340016abaakhpp@abaa0110${(activeStore.slug || "hangbong").slice(0, 18)}520459995303${storeCurrency === "KHR" ? "116" : "840"}54${String(collectAmountMinor).length.toString().padStart(2, "0")}${collectAmountMinor}5802KH62${order.orderNumber}6304CD18`
+
+  const assignedStaff = assignments[`order:${order.id}`] ?? ""
+  const orderNotes = internalNotes.filter(
+    (note) => note.entityType === "order" && note.entityId === order.id
   )
 
   const handleCopyOrderNumber = () => {
@@ -251,12 +676,21 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
       <section className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-4">
         <div className="flex items-baseline justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <span className="text-body-mini-regular text-text-secondary">
-              {totalUnits} {totalUnits === 1 ? "item" : "items"} ·{" "}
-              {paymentMethodLabel(order.paymentMethod)}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-body-mini-regular text-text-secondary">
+                {totalUnits} {totalUnits === 1 ? "item" : "items"} ·{" "}
+                {paymentMethodLabel(order.paymentMethod)}
+              </span>
+              {orderEdit ? (
+                <Badge
+                  title={`Edited v${orderEdit.revisions.length}`}
+                  type="blue"
+                  size="micro"
+                />
+              ) : null}
+            </div>
             <span className="text-title-small-medium text-text-primary tabular-nums">
-              {formatMoney(order.totalMinor, currency)}
+              {formatMoney(effectiveTotalMinor, currency)}
             </span>
           </div>
 
@@ -285,7 +719,28 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-mini-regular text-text-tertiary">
           <span>Placed {order.createdAt}</span>
           {order.paidAt ? <span>Paid {order.paidAt}</span> : null}
+          {order.exchangeRateKhr ? (
+            <span className="tabular-nums">
+              FX {order.exchangeRateKhr.toLocaleString("en-US")}៛
+            </span>
+          ) : null}
         </div>
+
+        {(order.paidMinor !== undefined && order.paidMinor > 0) ||
+        (order.refundedMinor !== undefined && order.refundedMinor > 0) ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-mini-medium tabular-nums">
+            {order.paidMinor !== undefined ? (
+              <span className="text-green-emphasis">
+                Paid {formatMoney(order.paidMinor, currency)}
+              </span>
+            ) : null}
+            {order.refundedMinor !== undefined && order.refundedMinor > 0 ? (
+              <span className="text-red-emphasis">
+                Refunded {formatMoney(order.refundedMinor, currency)}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Fulfillment progress track (shown for active paid lifecycle) */}
         {activeStage >= 0 ? (
@@ -324,71 +779,352 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
         ) : null}
       </section>
 
-      {/* Order line items */}
+      {/* Order line items & pre-fulfillment editing */}
       <section className="flex flex-col gap-3">
-        <h2 className="text-body-mini-medium text-text-secondary">
-          Items
-        </h2>
-        <div className="divide-y divide-border-gray">
-          {order.items.map((item) => {
-            const thumb = item.productId
-              ? productImageById.get(item.productId)
-              : undefined
-            return (
-              <div
-                key={item.id}
-                className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
-              >
-                {thumb ? (
-                  <LightboxImage
-                    src={thumb}
-                    alt={item.name}
-                    width={40}
-                    height={40}
-                    overDrawer
-                    buttonClassName="size-10 shrink-0 rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
-                    className="size-full object-cover"
-                  />
-                ) : null}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-body-small-medium text-text-primary">
-                    {item.name}
-                  </p>
-                  <p className="text-body-mini-regular text-text-tertiary tabular-nums">
-                    {item.variantTitle} · {item.quantity} ×{" "}
-                    {formatMoney(item.unitPriceMinor, currency)}
-                  </p>
-                </div>
-                <span className="shrink-0 text-right text-body-small-medium text-text-primary tabular-nums">
-                  {formatMoney(item.unitPriceMinor * item.quantity, currency)}
-                </span>
-              </div>
-            )
-          })}
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-body-mini-medium text-text-secondary">Items</h2>
+          {canEditOrder && !editingOrder ? (
+            <Button
+              type="button"
+              mode="secondary"
+              size="micro"
+              iconStart={<PencilIcon aria-hidden="true" />}
+              onClick={startEditingOrder}
+            >
+              Edit order
+            </Button>
+          ) : null}
         </div>
 
-        <div className="flex flex-col gap-1.5 border-t border-border-gray pt-3">
-          <div className="flex items-baseline justify-between text-body-mini-regular text-text-secondary">
-            <span>Subtotal</span>
-            <span className="tabular-nums">
-              {formatMoney(order.subtotalMinor, currency)}
-            </span>
+        {editingOrder ? (
+          <div className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-4">
+            <div className="divide-y divide-border-gray">
+              {editItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body-small-medium text-text-primary">
+                      {item.name}
+                    </p>
+                    <p className="text-body-micro-regular text-text-tertiary tabular-nums">
+                      {item.variantTitle} ·{" "}
+                      {formatMoney(item.unitPriceMinor, currency)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="micro"
+                      aria-label={`Decrease quantity for ${item.name}`}
+                      onClick={() =>
+                        setEditItems((prev) =>
+                          prev
+                            .map((entry) =>
+                              entry.id === item.id
+                                ? { ...entry, quantity: entry.quantity - 1 }
+                                : entry
+                            )
+                            .filter((entry) => entry.quantity > 0)
+                        )
+                      }
+                    >
+                      <MinusIcon aria-hidden="true" className="size-3" />
+                    </Button>
+                    <span className="min-w-6 text-center text-body-small-medium text-text-primary tabular-nums">
+                      {item.quantity}
+                    </span>
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="micro"
+                      aria-label={`Increase quantity for ${item.name}`}
+                      onClick={() =>
+                        setEditItems((prev) =>
+                          prev.map((entry) =>
+                            entry.id === item.id
+                              ? { ...entry, quantity: entry.quantity + 1 }
+                              : entry
+                          )
+                        )
+                      }
+                    >
+                      <PlusIcon aria-hidden="true" className="size-3" />
+                    </Button>
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="micro"
+                      aria-label={`Remove ${item.name}`}
+                      onClick={() =>
+                        setEditItems((prev) =>
+                          prev.filter((entry) => entry.id !== item.id)
+                        )
+                      }
+                    >
+                      <Trash2Icon aria-hidden="true" className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {catalogVariantOptions.length > 0 ? (
+              <Dropdown.Root>
+                <Dropdown.Trigger
+                  buttonWithChevron
+                  size="micro"
+                  iconStart={<PlusIcon aria-hidden="true" />}
+                  className="w-fit"
+                >
+                  Add catalog item
+                </Dropdown.Trigger>
+                <Dropdown.Content align="start" size={260}>
+                  {catalogVariantOptions.map(({ product, variant }) => (
+                    <Dropdown.Item
+                      key={variant.id}
+                      onSelect={() => {
+                        setEditItems((prev) => {
+                          const existing = prev.find(
+                            (entry) => entry.variantId === variant.id
+                          )
+                          if (existing) {
+                            return prev.map((entry) =>
+                              entry.variantId === variant.id
+                                ? { ...entry, quantity: entry.quantity + 1 }
+                                : entry
+                            )
+                          }
+                          return [
+                            ...prev,
+                            {
+                              id: `edit_${Date.now()}_${variant.id}`,
+                              productId: product.id,
+                              variantId: variant.id,
+                              name: product.name,
+                              variantTitle: variant.title,
+                              quantity: 1,
+                              unitPriceMinor: variant.priceMinor,
+                              unitCostMinor: getVariantCostMinor(
+                                product.id,
+                                variant.id,
+                                variant.priceMinor
+                              ),
+                            },
+                          ]
+                        })
+                      }}
+                    >
+                      {product.name} ({variant.title}) ·{" "}
+                      {formatMoney(variant.priceMinor, currency)}
+                    </Dropdown.Item>
+                  ))}
+                </Dropdown.Content>
+              </Dropdown.Root>
+            ) : null}
+
+            <div className="grid items-start gap-2.5 sm:grid-cols-2">
+              <Input
+                size="small"
+                label={`Discount (${storeCurrency})`}
+                type="number"
+                min="0"
+                step={storeCurrency === "KHR" ? "100" : "0.01"}
+                value={editDiscountInput}
+                onChange={(event) => setEditDiscountInput(event.target.value)}
+                inputClassName="font-mono tabular-nums"
+              />
+              <Input
+                size="small"
+                label={`Delivery fee (${storeCurrency})`}
+                type="number"
+                min="0"
+                step={storeCurrency === "KHR" ? "100" : "0.01"}
+                value={editDeliveryInput}
+                onChange={(event) => setEditDeliveryInput(event.target.value)}
+                inputClassName="font-mono tabular-nums"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1 border-t border-border-gray pt-2.5 text-body-mini-regular">
+              <div className="flex items-baseline justify-between text-text-secondary">
+                <span>Previous total</span>
+                <span className="tabular-nums">
+                  {formatMoney(effectiveTotalMinor, currency)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between font-medium text-text-primary">
+                <span>Updated total</span>
+                <span className="tabular-nums">
+                  {formatMoney(draftTotalMinor, currency)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-text-secondary">Total delta</span>
+                <span
+                  className={cn(
+                    "font-medium tabular-nums",
+                    draftTotalDeltaMinor > 0
+                      ? "text-amber-emphasis"
+                      : draftTotalDeltaMinor < 0
+                        ? "text-green-emphasis"
+                        : "text-text-tertiary"
+                  )}
+                >
+                  {draftTotalDeltaMinor >= 0 ? "+" : "-"}
+                  {formatMoney(Math.abs(draftTotalDeltaMinor), currency)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between text-text-secondary">
+                <span>Balance due after edit</span>
+                <span className="font-medium text-text-primary tabular-nums">
+                  {formatMoney(draftBalanceAfterEditMinor, currency)}
+                </span>
+              </div>
+            </div>
+
+            <Input
+              size="small"
+              label="Revision reason"
+              placeholder="Customer swapped item before packing"
+              value={editReason}
+              onChange={(event) => setEditReason(event.target.value)}
+            />
+
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                mode="ghost"
+                size="small"
+                onClick={() => setEditingOrder(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                disabled={editItems.length === 0}
+                onClick={handleSaveOrderEdit}
+              >
+                Save revision
+              </Button>
+            </div>
           </div>
-          <div className="flex items-baseline justify-between text-body-mini-regular text-text-secondary">
-            <span>Delivery</span>
-            <span className="tabular-nums">
-              {order.deliveryFeeMinor === 0
-                ? "Free"
-                : formatMoney(order.deliveryFeeMinor, currency)}
-            </span>
-          </div>
-          <div className="mt-1 flex items-baseline justify-between text-body-regular-medium text-text-primary">
-            <span>Total</span>
-            <span className="tabular-nums">
-              {formatMoney(order.totalMinor, currency)}
-            </span>
-          </div>
-        </div>
+        ) : (
+          <>
+            <div className="divide-y divide-border-gray">
+              {effectiveItems.map((item) => {
+                const thumb = item.productId
+                  ? productImageById.get(item.productId)
+                  : undefined
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
+                  >
+                    {thumb ? (
+                      <LightboxImage
+                        src={thumb}
+                        alt={item.name}
+                        width={40}
+                        height={40}
+                        overDrawer
+                        buttonClassName="size-10 shrink-0 rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
+                        className="size-full object-cover"
+                      />
+                    ) : null}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-body-small-medium text-text-primary">
+                        {item.name}
+                      </p>
+                      <p className="text-body-mini-regular text-text-tertiary tabular-nums">
+                        {item.variantTitle} · {item.quantity} ×{" "}
+                        {formatMoney(item.unitPriceMinor, currency)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-right text-body-small-medium text-text-primary tabular-nums">
+                      {formatMoney(item.unitPriceMinor * item.quantity, currency)}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="flex flex-col gap-1.5 border-t border-border-gray pt-3">
+              <div className="flex items-baseline justify-between text-body-mini-regular text-text-secondary">
+                <span>Subtotal</span>
+                <span className="tabular-nums">
+                  {formatMoney(effectiveSubtotalMinor, currency)}
+                </span>
+              </div>
+              {effectiveDiscountMinor > 0 ? (
+                <div className="flex items-baseline justify-between text-body-mini-regular text-green-emphasis">
+                  <span>Discount</span>
+                  <span className="tabular-nums">
+                    -{formatMoney(effectiveDiscountMinor, currency)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex items-baseline justify-between text-body-mini-regular text-text-secondary">
+                <span>Delivery</span>
+                <span className="tabular-nums">
+                  {effectiveDeliveryFeeMinor === 0
+                    ? "Free"
+                    : formatMoney(effectiveDeliveryFeeMinor, currency)}
+                </span>
+              </div>
+              <div className="mt-1 flex items-baseline justify-between text-body-regular-medium text-text-primary">
+                <span>Total</span>
+                <span className="tabular-nums">
+                  {formatMoney(effectiveTotalMinor, currency)}
+                </span>
+              </div>
+            </div>
+
+            {orderEdit && orderEdit.revisions.length > 0 ? (
+              <div className="mt-1 flex flex-col gap-2 rounded-xl bg-bg-secondary p-3">
+                <span className="text-body-mini-medium text-text-secondary">
+                  Revision history ({orderEdit.revisions.length})
+                </span>
+                <div className="divide-y divide-border-gray">
+                  {orderEdit.revisions.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="flex items-start justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-body-mini-medium text-text-primary">
+                          v{rev.revisionNo} · {rev.reason}
+                        </p>
+                        <p className="text-body-micro-regular text-text-tertiary">
+                          {rev.actorName} · {formatShortTimestamp(rev.createdAt)} ·{" "}
+                          {rev.summary}
+                        </p>
+                      </div>
+                      <Badge
+                        title={`${rev.totalDeltaMinor >= 0 ? "+" : "-"}${formatMoney(
+                          Math.abs(rev.totalDeltaMinor),
+                          currency
+                        )}`}
+                        type={
+                          rev.totalDeltaMinor > 0
+                            ? "amber"
+                            : rev.totalDeltaMinor < 0
+                              ? "green"
+                              : "gray"
+                        }
+                        size="micro"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </>
+        )}
       </section>
 
       <Separator />
@@ -500,24 +1236,37 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-body-mini-medium text-text-secondary">Payment</h2>
-          {safeSlipImageUrl ? (
-            <Button
-              type="button"
-              mode="ghost"
-              size="micro"
-              iconStart={
-                slipExpanded ? (
-                  <ZoomOutIcon aria-hidden="true" />
-                ) : (
-                  <ZoomInIcon aria-hidden="true" />
-                )
-              }
-              className="w-32 justify-center"
-              onClick={() => setSlipExpanded((prev) => !prev)}
-            >
-              {slipExpanded ? "Compact view" : "Expand slip"}
-            </Button>
-          ) : null}
+          <div className="flex items-center gap-1.5">
+            {canCollectPayWay ? (
+              <Button
+                type="button"
+                mode="secondary"
+                size="micro"
+                iconStart={<QrCodeIcon aria-hidden="true" />}
+                onClick={openCollectDialog}
+              >
+                Collect PayWay
+              </Button>
+            ) : null}
+            {safeSlipImageUrl ? (
+              <Button
+                type="button"
+                mode="ghost"
+                size="micro"
+                iconStart={
+                  slipExpanded ? (
+                    <ZoomOutIcon aria-hidden="true" />
+                  ) : (
+                    <ZoomInIcon aria-hidden="true" />
+                  )
+                }
+                className="w-32 justify-center"
+                onClick={() => setSlipExpanded((prev) => !prev)}
+              >
+                {slipExpanded ? "Compact view" : "Expand slip"}
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         {order.paymentMethod === "wallet" ? (
@@ -593,12 +1342,360 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           <div className="rounded-xl bg-bg-secondary px-4 py-3 text-body-small-regular text-text-secondary">
             Order was cancelled before payment completed.
           </div>
+        ) : order.paymentMethod === "cod" ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-bg-secondary px-4 py-3">
+            <span className="text-body-small-regular text-text-secondary">
+              Cash on delivery
+            </span>
+            <Badge
+              title={
+                order.codStatus === "collected"
+                  ? "Collected"
+                  : order.codStatus === "failed"
+                    ? "Failed"
+                    : "Unpaid"
+              }
+              type={
+                order.codStatus === "collected"
+                  ? "green"
+                  : order.codStatus === "failed"
+                    ? "red"
+                    : "amber"
+              }
+              size="small"
+            />
+          </div>
+        ) : order.paymentMethod === "aba_payway" ? (
+          <div className="rounded-xl bg-bg-secondary px-4 py-3 text-body-small-regular text-text-secondary">
+            {order.status === "paid" ||
+            order.status === "preparing" ||
+            order.status === "shipped" ||
+            order.status === "completed"
+              ? "Paid via ABA PayWay."
+              : order.status === "partially_paid"
+                ? "Partial deposit settled via ABA PayWay."
+                : order.status === "refunded" ||
+                    order.status === "partially_refunded"
+                  ? "Refund recorded against ABA PayWay payment."
+                  : "Waiting for customer to complete ABA PayWay checkout."}
+          </div>
         ) : (
           <div className="rounded-xl bg-bg-secondary px-4 py-3 text-body-small-regular text-text-secondary">
             Waiting for customer to scan KHQR and upload a transfer slip.
           </div>
         )}
+
+        {(txQuery.data?.length ?? 0) > 0 ? (
+          <div className="mt-1 flex flex-col gap-2 rounded-xl border border-border-gray bg-bg-primary p-3">
+            <span className="text-body-mini-medium text-text-secondary">
+              Payment timeline
+            </span>
+            <div className="divide-y divide-border-gray">
+              {(txQuery.data ?? []).map((tx) => (
+                <div
+                  key={tx.id}
+                  className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                >
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-body-mini-medium text-text-primary">
+                      {formatFinanceMethodLabel(
+                        tx.paymentOption ?? tx.provider ?? "aba_payway"
+                      )}{" "}
+                      · {tx.txType ?? "full"}
+                    </span>
+                    <span className="truncate font-mono text-body-micro-regular text-text-tertiary">
+                      {tx.tranId || tx.status}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge
+                      title={tx.status}
+                      type={
+                        tx.status === "succeeded"
+                          ? "green"
+                          : tx.status === "failed" || tx.status === "rejected"
+                            ? "red"
+                            : "amber"
+                      }
+                      size="micro"
+                    />
+                    <span className="text-body-mini-medium text-text-primary tabular-nums">
+                      {formatMinor(tx.amountMinor, tx.currency)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
+
+      <Separator />
+
+      {/* Team assignment & internal staff notes */}
+      <section className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-body-mini-medium text-text-secondary">
+            Assigned staff
+          </h2>
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              fullSizeAndButtonWithChevronToTheRight
+              size="small"
+              aria-label="Assign staff member"
+              className="w-full"
+            >
+              {assignedStaff || "Unassigned"}
+            </Dropdown.Trigger>
+            <Dropdown.Content align="start" fullWidth>
+              <Dropdown.RadioGroup
+                value={assignedStaff}
+                onValueChange={(next) => {
+                  assignEntity(`order:${order.id}`, next)
+                  toast.success({
+                    heading: next
+                      ? `Assigned to ${next}`
+                      : "Order unassigned",
+                  })
+                }}
+              >
+                <Dropdown.RadioItem value="">Unassigned</Dropdown.RadioItem>
+                {staffOptions.map((memberName) => (
+                  <Dropdown.RadioItem key={memberName} value={memberName}>
+                    {memberName}
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-body-mini-medium text-text-secondary">
+              Internal staff notes
+            </h2>
+            <span className="text-body-micro-regular text-text-tertiary">
+              Staff-only · never sent to customer
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Textarea
+              rows={2}
+              value={noteInput}
+              onChange={(event) => setNoteInput(event.target.value)}
+              placeholder="Add packing note, VIP request, or courier handoff detail..."
+            />
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                mode="secondary"
+                size="micro"
+                disabled={!noteInput.trim()}
+                onClick={() => {
+                  addInternalNote("order", order.id, noteInput)
+                  setNoteInput("")
+                  toast.success({ heading: "Internal note added" })
+                }}
+              >
+                Add note
+              </Button>
+            </div>
+          </div>
+
+          {orderNotes.length > 0 ? (
+            <div className="divide-y divide-border-gray rounded-xl bg-bg-secondary px-3.5 py-2">
+              {orderNotes.map((note) => (
+                <div key={note.id} className="flex flex-col gap-1 py-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-body-mini-medium text-text-primary">
+                      {note.authorName}
+                    </span>
+                    <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                      {formatShortTimestamp(note.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-body-mini-regular text-text-secondary">
+                    {note.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Deposit / balance ABA PayWay collection dialog */}
+      <Dialog open={collectDialogOpen} onOpenChange={setCollectDialogOpen}>
+        <DialogContent
+          variant="structured"
+          size="md"
+          contentPadding="regions"
+          hasAccessibleTitle
+          hasAccessibleDescription
+          overlayZIndex="drawer"
+        >
+          <DialogHeader divider>
+            <DialogTitle className="text-title-mini-medium text-text-primary">
+              Collect via ABA PayWay
+            </DialogTitle>
+            <DialogDescription className="text-body-mini-regular text-text-secondary">
+              Generate a scannable KHQR and payment link for order #
+              {order.orderNumber}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogBody>
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-body-small-medium text-text-primary">
+                  Collection type
+                </span>
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    fullSizeAndButtonWithChevronToTheRight
+                    size="small"
+                    aria-label="Collection type"
+                    className="w-full"
+                  >
+                    {collectMode === "deposit_pct"
+                      ? "Deposit (%)"
+                      : collectMode === "deposit_custom"
+                        ? "Deposit (custom amount)"
+                        : "Remaining balance"}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content align="start" fullWidth>
+                    <Dropdown.RadioGroup
+                      value={collectMode}
+                      onValueChange={(next) => {
+                        if (
+                          next === "deposit_pct" ||
+                          next === "deposit_custom" ||
+                          next === "remaining_balance"
+                        ) {
+                          setCollectMode(next)
+                        }
+                      }}
+                    >
+                      <Dropdown.RadioItem value="deposit_pct">
+                        Deposit (%)
+                      </Dropdown.RadioItem>
+                      <Dropdown.RadioItem value="deposit_custom">
+                        Deposit (custom amount)
+                      </Dropdown.RadioItem>
+                      <Dropdown.RadioItem value="remaining_balance">
+                        Remaining balance
+                      </Dropdown.RadioItem>
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Content>
+                </Dropdown.Root>
+              </div>
+
+              {collectMode === "deposit_pct" ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {["30", "50", "70"].map((pct) => (
+                      <Button
+                        key={pct}
+                        type="button"
+                        mode="secondary"
+                        size="micro"
+                        className={cn(
+                          depositPercent === pct &&
+                            "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                        )}
+                        onClick={() => setDepositPercent(pct)}
+                      >
+                        {pct}%
+                      </Button>
+                    ))}
+                  </div>
+                  <Input
+                    size="small"
+                    label="Deposit percentage (%)"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={depositPercent}
+                    onChange={(event) => setDepositPercent(event.target.value)}
+                    inputClassName="font-mono tabular-nums"
+                  />
+                </div>
+              ) : collectMode === "deposit_custom" ? (
+                <Input
+                  size="small"
+                  label={`Deposit amount (${storeCurrency})`}
+                  type="number"
+                  min={storeCurrency === "KHR" ? "100" : "0.01"}
+                  step={storeCurrency === "KHR" ? "100" : "0.01"}
+                  value={customCollectInput}
+                  onChange={(event) => setCustomCollectInput(event.target.value)}
+                  hint={`Max remaining: ${formatMoney(collectBaseMinor, storeCurrency)}`}
+                  inputClassName="font-mono tabular-nums"
+                />
+              ) : null}
+
+              <div className="flex flex-col items-center gap-2.5 rounded-xl bg-bg-secondary p-4 text-center">
+                <PayWayQrGraphic
+                  payload={collectQrPayload}
+                  label={`ABA PayWay KHQR for ${formatMoney(collectAmountMinor, currency)}`}
+                />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-body-regular-medium text-text-primary tabular-nums">
+                    {formatMoney(collectAmountMinor, currency)}
+                  </span>
+                  <span className="text-body-micro-regular text-text-secondary tabular-nums">
+                    {collectKhrEquivalent.toLocaleString("en-US")}៛ · Balance{" "}
+                    {formatMoney(collectBaseMinor, currency)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-body-mini-medium text-text-secondary">
+                  Payment link
+                </span>
+                <div className="flex items-center gap-2">
+                  <Input
+                    readOnly
+                    size="small"
+                    value={payWayLink}
+                    aria-label="ABA PayWay payment link"
+                    inputClassName="font-mono text-body-mini-regular"
+                    className="flex-1"
+                  />
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    iconStart={<CopyIcon aria-hidden="true" />}
+                    onClick={() => {
+                      if (typeof navigator !== "undefined" && navigator.clipboard) {
+                        void navigator.clipboard.writeText(payWayLink)
+                      }
+                      toast.success({ heading: "PayWay link copied" })
+                    }}
+                  >
+                    Copy
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </DialogBody>
+
+          <DialogFooter divider>
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              onClick={() => setCollectDialogOpen(false)}
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -611,15 +1708,27 @@ export function OrderDrawerFooter({
   onRequestReject: (id: string) => void
 }) {
   const {
+    activeStore,
     role,
     orders,
     approveOrderPayment,
     advanceOrderStatus,
+    refundOrder,
+    updateOrderCodStatus,
     isActionPending,
   } = useHangBong()
   const [confirmingCancel, setConfirmingCancel] = React.useState(false)
+  const [refundOpen, setRefundOpen] = React.useState(false)
+  const [refundAmountInput, setRefundAmountInput] = React.useState("")
+  const [refundReason, setRefundReason] = React.useState("")
   const [pendingAction, setPendingAction] = React.useState<
-    "approve" | "fulfill" | "cancel" | null
+    | "approve"
+    | "fulfill"
+    | "cancel"
+    | "cod_collected"
+    | "cod_failed"
+    | "refund"
+    | null
   >(null)
   const actionRef = React.useRef(false)
 
@@ -629,14 +1738,40 @@ export function OrderDrawerFooter({
   const canVerifyPayment = hasStorePermission(role, "orders:verify_payment")
   const canFulfill = hasStorePermission(role, "orders:fulfill")
   const canCancel = hasStorePermission(role, "orders:cancel")
+  const canRefund = hasStorePermission(role, "finance:refund")
   const nextStep = nextFulfillmentStep(order.status)
   const cancellable =
-    canCancel && !["completed", "rejected", "expired"].includes(order.status)
+    canCancel &&
+    !["completed", "rejected", "expired", "refunded"].includes(order.status)
+
+  const inferredPaidMinor =
+    order.paidMinor ??
+    (["paid", "preparing", "shipped", "completed"].includes(order.status)
+      ? order.totalMinor
+      : 0)
+  const progress = computeOrderPaymentProgress(
+    order.totalMinor,
+    inferredPaidMinor,
+    order.refundedMinor ?? 0
+  )
+  const showCodControls =
+    order.paymentMethod === "cod" &&
+    (order.codStatus ?? "unpaid") === "unpaid" &&
+    canVerifyPayment &&
+    !["rejected", "expired", "refunded"].includes(order.status)
+  const showRefundTrigger = canRefund && progress.refundableMinor > 0
+
   const isOrderBusy =
     pendingAction !== null || isActionPending(`order:${order.id}`)
 
   const runFooterAction = async (
-    action: "approve" | "fulfill" | "cancel",
+    action:
+      | "approve"
+      | "fulfill"
+      | "cancel"
+      | "cod_collected"
+      | "cod_failed"
+      | "refund",
     work: () => Promise<boolean>
   ) => {
     if (actionRef.current || isActionPending(`order:${order.id}`)) return
@@ -647,14 +1782,88 @@ export function OrderDrawerFooter({
       if (ok && action === "cancel") {
         setConfirmingCancel(false)
       }
+      if (ok && action === "refund") {
+        setRefundOpen(false)
+      }
     } finally {
       actionRef.current = false
       setPendingAction(null)
     }
   }
 
+  const openRefundDialog = () => {
+    setRefundAmountInput(
+      activeStore.currency === "KHR"
+        ? String(progress.refundableMinor)
+        : (progress.refundableMinor / 100).toFixed(2)
+    )
+    setRefundReason("")
+    setRefundOpen(true)
+  }
+
+  const handleConfirmRefund = async () => {
+    const raw = refundAmountInput.trim()
+    const num = Number(raw)
+    if (!Number.isFinite(num) || num <= 0) {
+      toast.warning({ heading: "Enter a valid refund amount" })
+      return
+    }
+    const amountMinor =
+      activeStore.currency === "KHR" ? Math.round(num) : Math.round(num * 100)
+    if (amountMinor <= 0 || amountMinor > progress.refundableMinor) {
+      toast.warning({
+        heading: "Refund amount exceeds refundable balance",
+      })
+      return
+    }
+    await runFooterAction("refund", () =>
+      refundOrder(order.id, {
+        amountMinor:
+          amountMinor === progress.refundableMinor ? undefined : amountMinor,
+        reason: refundReason.trim() || undefined,
+      })
+    )
+  }
+
   return (
     <div className="flex w-full flex-col gap-2">
+      {showCodControls ? (
+        <div className="flex w-full items-center gap-2">
+          <Button
+            type="button"
+            mode="secondary"
+            size="small"
+            iconStart="x"
+            className="flex-1"
+            disabled={isOrderBusy && pendingAction !== "cod_failed"}
+            loading={{ isLoading: pendingAction === "cod_failed" }}
+            onClick={() =>
+              void runFooterAction("cod_failed", () =>
+                updateOrderCodStatus(order.id, { codStatus: "failed" })
+              )
+            }
+          >
+            Mark COD failed
+          </Button>
+          <Button
+            type="button"
+            mode="primary"
+            size="small"
+            iconStart="check"
+            className="flex-1"
+            disabled={isOrderBusy && pendingAction !== "cod_collected"}
+            loading={{ isLoading: pendingAction === "cod_collected" }}
+            onClick={() =>
+              void runFooterAction("cod_collected", () =>
+                updateOrderCodStatus(order.id, { codStatus: "collected" })
+              )
+            }
+          >
+            Mark cash collected
+          </Button>
+        </div>
+      ) : null}
+
       {order.status === "awaiting_verification" && canVerifyPayment ? (
         <div className="flex w-full items-center gap-2">
           <Button
@@ -702,6 +1911,20 @@ export function OrderDrawerFooter({
         </Button>
       ) : null}
 
+      {showRefundTrigger ? (
+        <Button
+          type="button"
+          mode="secondary"
+          size="small"
+          iconStart={<RotateCcwIcon aria-hidden="true" />}
+          className="w-full"
+          disabled={isOrderBusy}
+          onClick={openRefundDialog}
+        >
+          Refund
+        </Button>
+      ) : null}
+
       {cancellable ? (
         confirmingCancel ? (
           <div className="flex w-full items-center gap-2 starting:scale-[0.98] starting:opacity-0 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none">
@@ -745,6 +1968,42 @@ export function OrderDrawerFooter({
           </Button>
         )
       ) : null}
+
+      <ConfirmDialog
+        open={refundOpen}
+        onOpenChange={(nextOpen) => {
+          if (pendingAction !== "refund") setRefundOpen(nextOpen)
+        }}
+        variant="destructive"
+        overlayZIndex="drawer"
+        isLoading={pendingAction === "refund"}
+        title={`Refund order #${order.orderNumber}?`}
+        description={`Remaining refundable balance: ${formatMoney(progress.refundableMinor, activeStore.currency)}.`}
+        confirmText="Confirm refund"
+        cancelText="Cancel"
+        onConfirm={() => void handleConfirmRefund()}
+      >
+        <div className="flex flex-col gap-3">
+          <Input
+            id="refund-amount"
+            label={`Refund amount (${activeStore.currency})`}
+            type="number"
+            min={activeStore.currency === "KHR" ? 1 : 0.01}
+            step={activeStore.currency === "KHR" ? "100" : "0.01"}
+            value={refundAmountInput}
+            onChange={(event) => setRefundAmountInput(event.target.value)}
+            inputClassName="font-mono tabular-nums"
+          />
+          <Input
+            id="refund-reason"
+            label="Reason"
+            endLabel="Optional"
+            placeholder="Customer requested cancellation"
+            value={refundReason}
+            onChange={(event) => setRefundReason(event.target.value)}
+          />
+        </div>
+      </ConfirmDialog>
     </div>
   )
 }

@@ -11,12 +11,18 @@ import {
   expireDuePaymentRequests,
   expireDueReservations,
   orderProductIdsForChannelSync,
+  pruneExpiredInboxMessages,
   pruneOperationalRecords,
 } from "@hangbong/db"
 
 import { enqueueOutboundBulk, reservationQueue } from "./queues.js"
+import { publishWorkerInboxFrame } from "./realtime-publish.js"
 import { bullConnection, redis } from "./redis.js"
-import { storeInboxChannel } from "./telegram-outbound-pure.js"
+import {
+  INBOX_PRUNE_BATCH_SIZE,
+  INBOX_PRUNE_MAX_BATCHES,
+  pruneInboxMessagesInBatches,
+} from "./reservation-expiry-pure.js"
 
 const OPERATIONAL_PRUNE_JOB_NAME = "prune"
 const OPERATIONAL_PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -59,23 +65,42 @@ export function startReservationWorker(): Worker {
           rawRetention >= 1
             ? rawRetention
             : DEFAULT_RETENTION_DAYS
-        const pruned = await pruneOperationalRecords({ retentionDays })
+        const [pruned, inboxPruned] = await Promise.all([
+          pruneOperationalRecords({ retentionDays }),
+          pruneInboxMessagesInBatches(
+            (opts) => pruneExpiredInboxMessages(opts),
+            {
+              batchSize: INBOX_PRUNE_BATCH_SIZE,
+              maxBatches: INBOX_PRUNE_MAX_BATCHES,
+            }
+          ),
+        ])
         const total =
           pruned.stockReservations +
           pruned.passwordResetTokens +
           pruned.adminImpersonationSessions +
           pruned.storeInvitations +
           pruned.notifications
-        if (total > 0) {
+        if (total > 0 || inboxPruned.deletedMessages > 0) {
           console.log(
             JSON.stringify({
               scope: "operational-prune",
               retentionDays,
               ...pruned,
+              inboxMessages: inboxPruned.deletedMessages,
+              inboxBatches: inboxPruned.batches,
+              inboxAttachmentKeys: inboxPruned.deletedAttachmentKeys.length,
+              inboxCapped: inboxPruned.capped,
             })
           )
         }
-        return pruned
+        return {
+          ...pruned,
+          inboxMessages: inboxPruned.deletedMessages,
+          inboxBatches: inboxPruned.batches,
+          inboxAttachmentKeys: inboxPruned.deletedAttachmentKeys.length,
+          inboxCapped: inboxPruned.capped,
+        }
       }
       const data = reservationSweepJobSchema.parse(job.data ?? {})
       const [expired, expiredPaymentRequests] = await Promise.all([
@@ -175,16 +200,11 @@ export function startReservationWorker(): Worker {
       )
       await Promise.all(
         expiredPaymentRequests.map((pr) =>
-          redis
-            .publish(
-              storeInboxChannel(pr.storeId),
-              JSON.stringify({
-                type: "inbox.payment_request.updated",
-                storeId: pr.storeId,
-                paymentRequest: pr,
-              })
-            )
-            .catch(() => {})
+          publishWorkerInboxFrame(pr.storeId, {
+            type: "inbox.payment_request.updated",
+            storeId: pr.storeId,
+            paymentRequest: pr,
+          }).catch(() => {})
         )
       )
       return {

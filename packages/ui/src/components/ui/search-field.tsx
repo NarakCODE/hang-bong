@@ -170,7 +170,7 @@ function SearchFieldClear({
     size in CLEAR_BUTTON_SIZE_CLASSES ? size : 'regular';
 
   const clearClasses = cn(
-    'flex shrink-0 cursor-pointer select-none items-center justify-center text-text-secondary outline-none transition-[transform,background-color,color] duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] data-disabled:pointer-events-none data-disabled:opacity-50 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0',
+    'flex shrink-0 cursor-pointer select-none items-center justify-center text-text-secondary outline-none transition-[background-color,color] duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0',
     CLEAR_BUTTON_SIZE_CLASSES[resolvedSize],
   );
 

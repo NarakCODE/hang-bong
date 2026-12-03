@@ -1,6 +1,13 @@
 "use client"
 
-import type { ComponentProps } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react"
 import * as LightboxPrimitive from "@ramka/react/lightbox"
 import {
   ChevronLeftIcon,
@@ -10,8 +17,11 @@ import {
   ZoomOutIcon,
 } from "lucide-react"
 
-import { cn } from "@workspace/ui/lib/utils"
+import { isLightboxOutsideDismissTarget } from "@/lib/lightbox-sizing"
+import { cn } from "@/lib/utils"
 import { Button } from "@workspace/ui/components/ui/button"
+
+const LightboxDismissContext = createContext<(() => void) | null>(null)
 
 type ButtonStyleProps = Pick<ComponentProps<typeof Button>, "variant" | "size">
 
@@ -19,8 +29,48 @@ type LightboxHandle = LightboxPrimitive.LightboxHandle
 
 const createLightboxHandle = LightboxPrimitive.createHandle
 
-function Lightbox(props: ComponentProps<typeof LightboxPrimitive.Root>) {
-  return <LightboxPrimitive.Root {...props} />
+function Lightbox({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  ...props
+}: ComponentProps<typeof LightboxPrimitive.Root>) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
+  const isControlled = openProp !== undefined
+  const open = isControlled ? openProp : uncontrolledOpen
+
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (!isControlled) setUncontrolledOpen(next)
+      onOpenChange?.(next)
+    },
+    [isControlled, onOpenChange]
+  )
+
+  const dismiss = useCallback(() => {
+    handleOpenChange(false)
+  }, [handleOpenChange])
+
+  if (props.handle) {
+    return (
+      <LightboxPrimitive.Root
+        open={openProp}
+        defaultOpen={defaultOpen}
+        onOpenChange={onOpenChange}
+        {...props}
+      />
+    )
+  }
+
+  return (
+    <LightboxDismissContext.Provider value={dismiss}>
+      <LightboxPrimitive.Root
+        open={open}
+        onOpenChange={handleOpenChange}
+        {...props}
+      />
+    </LightboxDismissContext.Provider>
+  )
 }
 
 function LightboxTrigger({
@@ -67,8 +117,17 @@ function LightboxBackdrop({
 
 function LightboxContent({
   className,
+  onPointerDown,
+  onClick,
   ...props
 }: ComponentProps<typeof LightboxPrimitive.Content>) {
+  const dismiss = useContext(LightboxDismissContext)
+  const outsidePressRef = useRef<{
+    x: number
+    y: number
+    eligible: boolean
+  } | null>(null)
+
   return (
     <LightboxPortal>
       <LightboxBackdrop />
@@ -84,6 +143,46 @@ function LightboxContent({
           "has-data-[slot=lightbox-thumbnail-strip]:[--lb-inset-bottom:calc(8rem+env(safe-area-inset-bottom,0px))]",
           className
         )}
+        onPointerDown={(event) => {
+          onPointerDown?.(event)
+          if (event.button !== 0) {
+            outsidePressRef.current = null
+            return
+          }
+          outsidePressRef.current = {
+            x: event.clientX,
+            y: event.clientY,
+            eligible: isLightboxOutsideDismissTarget(event.target),
+          }
+        }}
+        onClick={(event) => {
+          onClick?.(event)
+          const press = outsidePressRef.current
+          outsidePressRef.current = null
+          if (!press?.eligible || event.defaultPrevented) return
+          if (!isLightboxOutsideDismissTarget(event.target)) return
+          if (
+            event.currentTarget.hasAttribute("data-pulling") ||
+            event.currentTarget.hasAttribute("data-pull-dismissing")
+          ) {
+            return
+          }
+          const moved = Math.hypot(
+            event.clientX - press.x,
+            event.clientY - press.y
+          )
+          if (moved <= 6) {
+            const closeButton =
+              event.currentTarget.querySelector<HTMLButtonElement>(
+                '[data-slot="lightbox-close"]'
+              )
+            if (closeButton) {
+              closeButton.click()
+            } else {
+              dismiss?.()
+            }
+          }
+        }}
         {...props}
       />
     </LightboxPortal>
@@ -150,12 +249,7 @@ function LightboxMedia({
   return (
     <LightboxPrimitive.Media
       data-slot="lightbox-media"
-      className={cn(
-        "overflow-hidden md:rounded-xl [&_img]:select-none",
-        // Keeps image edges from blending into the backdrop.
-        "after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] md:after:inset-ring md:after:inset-ring-foreground/10",
-        className
-      )}
+      className={cn("[&_img]:select-none", className)}
       {...props}
     />
   )

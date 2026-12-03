@@ -19,12 +19,12 @@ import {
 } from "@hangbong/db"
 
 import { readPrivateMedia } from "./media.js"
+import { publishWorkerInboxFrame } from "./realtime-publish.js"
 import { bullConnection, redis } from "./redis.js"
 import {
   buildInboxStatusChangedFrame,
   isFinalOutboundFailure,
   redactOutboundSecrets,
-  storeInboxChannel,
 } from "./telegram-outbound-pure.js"
 
 const PER_SECOND = 25
@@ -47,29 +47,35 @@ async function publishInboxStatusChanged(
   message: InboxMessage
 ): Promise<void> {
   const frame = buildInboxStatusChangedFrame(storeId, conversationId, message)
-  await redis.publish(storeInboxChannel(storeId), JSON.stringify(frame)).catch(() => {})
+  await publishWorkerInboxFrame(storeId, frame).catch(() => {})
 }
 
-async function getStoreApi(storeId: string): Promise<Api> {
+async function getStoreApi(storeId: string, apiRoot?: string): Promise<Api> {
+  const cacheKey = apiRoot ? `${storeId}:${apiRoot}` : storeId
   const now = Date.now()
-  const hit = storeApiCache.get(storeId)
+  const hit = storeApiCache.get(cacheKey)
   if (hit && hit.expiresAt > now) {
     return hit.api
   }
   const ciphertext = await storeBotTokenCiphertext(storeId)
   if (!ciphertext) throw new UnrecoverableError("store bot is not connected")
-  const api = new Api(decryptSecret(ciphertext))
-  if (storeApiCache.has(storeId)) {
-    storeApiCache.delete(storeId)
+  const api = new Api(
+    decryptSecret(ciphertext),
+    apiRoot ? { apiRoot } : undefined
+  )
+  if (storeApiCache.has(cacheKey)) {
+    storeApiCache.delete(cacheKey)
   } else if (storeApiCache.size >= API_CACHE_MAX_ENTRIES) {
     const oldest = storeApiCache.keys().next().value
     if (oldest !== undefined) storeApiCache.delete(oldest)
   }
-  storeApiCache.set(storeId, { api, expiresAt: now + API_CACHE_TTL_MS })
+  storeApiCache.set(cacheKey, { api, expiresAt: now + API_CACHE_TTL_MS })
   return api
 }
 
-export function startTelegramOutboundWorker(): Worker<TelegramOutboundJob> {
+export function startTelegramOutboundWorker(options?: {
+  apiRoot?: string
+}): Worker<TelegramOutboundJob> {
   return new Worker<TelegramOutboundJob>(
     QUEUE_NAMES.telegramOutbound,
     async (job) => {
@@ -79,7 +85,7 @@ export function startTelegramOutboundWorker(): Worker<TelegramOutboundJob> {
         throw new DelayedError()
       }
       try {
-        const result = await deliver(data)
+        const result = await deliver(data, options?.apiRoot)
         if (data.inboxMessageId) {
           const updated = await updateMessageDeliveryStatus({
             storeId: data.storeId,
@@ -108,7 +114,9 @@ export function startTelegramOutboundWorker(): Worker<TelegramOutboundJob> {
             error.error_code === 403)
             ? (() => {
                 if (error.error_code === 401) {
-                  storeApiCache.delete(data.storeId)
+                  storeApiCache.delete(
+                    options?.apiRoot ? `${data.storeId}:${options.apiRoot}` : data.storeId
+                  )
                 }
                 return new UnrecoverableError(`telegram ${error.error_code}`)
               })()
@@ -201,16 +209,17 @@ async function cachePhotoFileId(
 }
 
 async function deliver(
-  job: TelegramOutboundJob
+  job: TelegramOutboundJob,
+  apiRoot?: string
 ): Promise<{ providerMessageId: string | null }> {
   if (job.kind === "channel_product_sync") {
     if (!job.productId) {
       throw new UnrecoverableError("channel sync job has no productId")
     }
-    await syncChannelProduct(job.storeId, job.productId)
+    await syncChannelProduct(job.storeId, job.productId, apiRoot)
     return { providerMessageId: null }
   }
-  const api = await getStoreApi(job.storeId)
+  const api = await getStoreApi(job.storeId, apiRoot)
   const replyMarkup = buildReplyMarkup(job)
   const parseMode =
     job.replyUrlButtons && job.replyUrlButtons.length > 0
@@ -257,7 +266,8 @@ async function deliver(
 
 async function syncChannelProduct(
   storeId: string,
-  productId: string
+  productId: string,
+  apiRoot?: string
 ): Promise<void> {
   const snapshot = await productChannelSyncSnapshot(storeId, productId)
   if (!snapshot) return
@@ -275,7 +285,10 @@ async function syncChannelProduct(
     active: product.active,
     variants,
   })
-  const api = new Api(decryptSecret(botTokenEncrypted))
+  const api = new Api(
+    decryptSecret(botTokenEncrypted),
+    apiRoot ? { apiRoot } : undefined
+  )
   const replyMarkup = {
     inline_keyboard: [[{ text: card.buttonText, url: card.buttonUrl }]],
   }

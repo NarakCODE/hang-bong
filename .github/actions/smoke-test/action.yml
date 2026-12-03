@@ -16,6 +16,14 @@ inputs:
     description: Optional storefront slug to probe (/s/<slug>)
     required: false
     default: ""
+  verify_sse:
+    description: Verify SSE routes, CORS preflight, and restricted metrics endpoints
+    required: false
+    default: "false"
+  metrics_token:
+    description: Optional bearer token to verify authenticated GET /metrics
+    required: false
+    default: ""
   retries:
     description: Maximum polling attempts
     required: false
@@ -35,6 +43,8 @@ runs:
         WEB_PUBLIC_URL: ${{ inputs.web_public_url }}
         WORKER_HEALTH_URL: ${{ inputs.worker_health_url }}
         SMOKE_STOREFRONT_SLUG: ${{ inputs.storefront_slug }}
+        SMOKE_VERIFY_SSE: ${{ inputs.verify_sse }}
+        METRICS_TOKEN: ${{ inputs.metrics_token }}
         SMOKE_RETRIES: ${{ inputs.retries }}
         SMOKE_DELAY_MS: ${{ inputs.delay_ms }}
       run: node scripts/ci/smoke-check.mjs

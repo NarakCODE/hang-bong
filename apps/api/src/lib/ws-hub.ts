@@ -6,7 +6,11 @@ import {
   canSubscribeStoreOrders,
   clearLocalStoreAccessCache,
 } from "../middleware/rbac.js"
-import { redis } from "./redis.js"
+import {
+  publishInboxRealtimeWith,
+  type InboxRealtimeFrame,
+} from "./realtime-pure.js"
+import { createRedisSubscriber, redis } from "./redis.js"
 import {
   MAX_SOCKETS_PER_USER,
   WS_AUTH_TIMEOUT_MS,
@@ -65,12 +69,15 @@ export function publishSessionRevoked(
   publishSessionRevokedWith(userId, minSessionVersion, defaultPublish)
 }
 
-export function publishInboxEvent(storeId: string, frame: InboxWsFrame): void {
-  publishInboxEventWith(storeId, frame, defaultPublish)
+export function publishInboxEvent(
+  storeId: string,
+  frame: InboxRealtimeFrame
+): void {
+  void publishInboxRealtimeWith(storeId, frame, redis).catch(() => {})
 }
 
 export const wsHub = new WsHub({
-  createSubscriber: () => redis.duplicate(),
+  createSubscriber: createRedisSubscriber,
   canSubscribeStoreOrders,
   canSubscribeStoreInbox,
   onStoreRbacInvalidated: clearLocalStoreAccessCache,
