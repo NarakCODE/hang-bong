@@ -27,6 +27,7 @@ dist
 # misc
 .DS_Store
 *.pem
+*.dump
 
 # debug
 npm-debug.log*
@@ -37,6 +38,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
+!deploy/.env.prod.example
 
 # local KHQR / slip media when R2 is not configured
 var/
