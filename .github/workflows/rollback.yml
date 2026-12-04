@@ -55,7 +55,7 @@ jobs:
       url: ${{ vars.WEB_PUBLIC_URL }}
     permissions:
       contents: read
-      packages: read
+      packages: write
       deployments: write
     steps:
       - name: Checkout repository
@@ -85,8 +85,45 @@ jobs:
             echo "worker_image_ref=ghcr.io/${OWNER_LC}/hang-bong-worker@${WORKER_DIGEST}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Roll back API & Worker via Dokploy (re-tag GHCR + webhook)
+        id: dokploy_rollback
+        if: inputs.rollback_api == true || inputs.rollback_worker == true
+        env:
+          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+          API_IMAGE_REF: ${{ steps.resolve.outputs.api_image_ref }}
+          WORKER_IMAGE_REF: ${{ steps.resolve.outputs.worker_image_ref }}
+          ROLLBACK_API: ${{ inputs.rollback_api }}
+          ROLLBACK_WORKER: ${{ inputs.rollback_worker }}
+          ENV_TAG: ${{ inputs.environment }}
+          REASON: ${{ inputs.reason }}
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if [[ -z "${DOKPLOY_WEBHOOK_URL:-}" ]]; then
+            echo "used=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          if [[ "$ROLLBACK_API" == "true" ]]; then
+            docker buildx imagetools create -t "ghcr.io/${OWNER_LC}/hang-bong-api:${ENV_TAG}" "$API_IMAGE_REF"
+          fi
+          if [[ "$ROLLBACK_WORKER" == "true" ]]; then
+            docker buildx imagetools create -t "ghcr.io/${OWNER_LC}/hang-bong-worker:${ENV_TAG}" "$WORKER_IMAGE_REF"
+          fi
+          PAYLOAD=$(jq -n --arg msg "Rollback ${ENV_TAG} to ${TARGET_SHA}: ${REASON}" --arg sha "$TARGET_SHA" \
+            '{head_commit:{message:$msg,id:$sha}}')
+          HTTP_CODE=$(curl -sS -o /tmp/dokploy-rb.txt -w "%{http_code}" --max-time 30 \
+            -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$DOKPLOY_WEBHOOK_URL")
+          echo "Dokploy rollback webhook HTTP ${HTTP_CODE}"
+          if [[ "$HTTP_CODE" -lt 200 || "$HTTP_CODE" -ge 300 ]]; then
+            cat /tmp/dokploy-rb.txt
+            echo "::error::Dokploy rollback webhook failed with HTTP ${HTTP_CODE}"
+            exit 1
+          fi
+          sleep 15
+          echo "used=true" >> "$GITHUB_OUTPUT"
+
       - name: Roll back API on Northflank
-        if: inputs.rollback_api == true
+        if: inputs.rollback_api == true && steps.dokploy_rollback.outputs.used != 'true'
         env:
           NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
@@ -96,7 +133,7 @@ jobs:
         run: node scripts/ci/deploy-northflank.mjs deploy
 
       - name: Roll back Worker on Northflank
-        if: inputs.rollback_worker == true
+        if: inputs.rollback_worker == true && steps.dokploy_rollback.outputs.used != 'true'
         env:
           NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
@@ -121,6 +158,10 @@ jobs:
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
           TARGET_URL: ${{ inputs.vercel_deployment_url }}
         run: |
+          if [[ -z "${VERCEL_TOKEN:-}" ]]; then
+            echo "Skipped Vercel rollback: secrets.VERCEL_TOKEN is not set."
+            exit 0
+          fi
           if [[ -n "${TARGET_URL:-}" ]]; then
             pnpm dlx vercel@latest promote "$TARGET_URL" --yes
           elif [[ "${{ inputs.environment }}" == "production" ]]; then
