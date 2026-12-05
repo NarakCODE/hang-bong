@@ -1,6 +1,7 @@
 import * as React from "react"
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
+import { isNewOAuthPasswordSetupRequired } from "@hangbong/contracts"
 
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
@@ -57,11 +58,17 @@ export default async function OnboardingPage({
     redirect("/dashboard")
   }
 
-  const initialStores = session.user.onboardingComplete
-    ? memberships.map((membership) =>
-        membershipToWorkspace(membership, false)
-      )
-    : []
+  const requiresPasswordSetup = isNewOAuthPasswordSetupRequired({
+    hasPassword: Boolean(session.user.hasPassword),
+    storeCount: memberships.length,
+  })
+
+  const initialStores =
+    memberships.length > 0
+      ? memberships.map((membership) =>
+          membershipToWorkspace(membership, false)
+        )
+      : []
 
   return (
     <React.Suspense
@@ -87,7 +94,16 @@ export default async function OnboardingPage({
         </div>
       }
     >
-      <OnboardingWizard initialStores={initialStores} />
+      <OnboardingWizard
+        initialStores={initialStores}
+        initialUser={{
+          email: session.user.email,
+          displayName: session.user.displayName,
+          hasPassword: Boolean(session.user.hasPassword),
+          linkedProviders: session.user.linkedProviders ?? [],
+        }}
+        requiresPasswordSetup={requiresPasswordSetup}
+      />
     </React.Suspense>
   )
 }

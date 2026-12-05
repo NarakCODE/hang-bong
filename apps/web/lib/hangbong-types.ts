@@ -3,6 +3,8 @@ export type Currency = "USD" | "KHR"
 
 import {
   hasStorePermission,
+  type BusinessType,
+  type OnboardingMeta,
   type StorePermission,
   type StoreRole,
 } from "@hangbong/contracts"
@@ -212,7 +214,11 @@ export const PAYMENT_MODE_LABELS: Record<
   },
 }
 
-export type OnboardingStepId = "basics" | "bot" | "khqr"
+export type OnboardingStepId =
+  | "password"
+  | "business_type"
+  | "basics"
+  | "connect"
 
 export interface OwnerProfile {
   name: string
@@ -230,6 +236,8 @@ export interface StoreWorkspace {
   location: string
   logoUrl: string
   currency: Currency
+  businessType?: BusinessType
+  onboardingMeta?: OnboardingMeta
   plan: "Free" | "Starter" | "Growth" | "Pro"
   maxProducts: number
   botUsername: string

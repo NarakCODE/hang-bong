@@ -6,6 +6,7 @@ import {
   createStore,
   getStoreRecord,
   updatePaymentConfig,
+  updateStoreBasics,
 } from "@/lib/api/stores"
 import {
   impersonationCall,
@@ -83,6 +84,20 @@ export function useUpdatePaymentConfig() {
     ) => {
       const { body, call } = splitCall(input)
       return updatePaymentConfig(body.storeId, body.config, call)
+    }
+  )
+}
+
+export function useUpdateStoreBasics() {
+  return useApiMutation(
+    (
+      input: {
+        storeId: string
+        patch: Parameters<typeof updateStoreBasics>[1]
+      } & CallFields
+    ) => {
+      const { body, call } = splitCall(input)
+      return updateStoreBasics(body.storeId, body.patch, call)
     }
   )
 }

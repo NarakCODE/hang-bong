@@ -1,5 +1,9 @@
 import { z } from "zod"
 
+import {
+  businessTypeSchema,
+  onboardingMetaSchema,
+} from "./business-presets.js"
 import { botUiConfigSchema } from "./bot-ui.js"
 import { CURRENCIES } from "./money.js"
 import { cursorQuerySchema, pageMetaSchema } from "./pagination.js"
@@ -103,11 +107,31 @@ export const updateProfileBodySchema = z.object({
   avatarUrl: z.string().trim().max(500).nullable().optional(),
 })
 
+export const setupPasswordBodySchema = z.object({
+  password: z.string().min(10).max(200),
+})
+
+export const bindEmailStartBodySchema = z.object({
+  email: z.email().max(254),
+})
+
+export const bindEmailResendBodySchema = z.object({
+  verificationToken: z.string().trim().min(16).max(512),
+})
+
+export const bindEmailVerifyBodySchema = z.object({
+  verificationToken: z.string().trim().min(16).max(512),
+  code: z.string().trim().regex(/^\d{6}$/),
+})
+
 export const createStoreBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
-  slug: slugSchema,
+  slug: slugSchema.optional(),
   location: z.string().trim().max(120).optional(),
   currency: z.enum(CURRENCIES),
+  businessType: businessTypeSchema.default("general_retail"),
+  seedCategories: z.boolean().default(true),
+  starterCategories: z.array(z.string().trim().min(1).max(80)).max(12).optional(),
 })
 
 export const telegramChannelIdSchema = z
@@ -125,6 +149,8 @@ export const patchStoreBodySchema = z.object({
   currency: z.enum(CURRENCIES).optional(),
   supportHandle: z.string().trim().max(64).nullable().optional(),
   telegramChannelId: telegramChannelIdSchema.nullable().optional(),
+  businessType: businessTypeSchema.optional(),
+  onboardingMeta: onboardingMetaSchema.partial().optional(),
 })
 
 export const analyticsQuerySchema = z.object({

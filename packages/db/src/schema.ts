@@ -21,6 +21,7 @@ import {
 
 import type {
   BotUiConfig,
+  OnboardingMeta,
   OrderDraftItem,
   PaymentConfig,
   UiConfig,
@@ -42,6 +43,17 @@ export const storeStatusEnum = pgEnum("store_status", [
   "draft",
   "active",
   "suspended",
+])
+
+export const businessTypeEnum = pgEnum("business_type", [
+  "clothing_fashion",
+  "electronics_gadgets",
+  "accessories_jewelry",
+  "food_beverage",
+  "beauty_skincare",
+  "digital_goods",
+  "services_bookings",
+  "general_retail",
 ])
 
 export const storeRoleEnum = pgEnum("store_role", [
@@ -429,6 +441,13 @@ export const stores = pgTable(
     location: text("location"),
     currency: currencyEnum("currency").notNull(),
     status: storeStatusEnum("status").notNull().default("draft"),
+    businessType: businessTypeEnum("business_type")
+      .notNull()
+      .default("general_retail"),
+    onboardingMetaJson: jsonb("onboarding_meta_json")
+      .$type<OnboardingMeta>()
+      .notNull()
+      .default({ presetVersion: 1, completedSteps: [], skippedSteps: [] }),
     logoUrl: text("logo_url"),
     supportHandle: text("support_handle"),
     telegramChannelId: text("telegram_channel_id"),

@@ -3,7 +3,11 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 
-import { defaultBotUiConfig, type BotUiConfig } from "@hangbong/contracts"
+import {
+  defaultBotUiConfig,
+  getBusinessPreset,
+  type BotUiConfig,
+} from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useMerchantWorkspace } from "@/components/auth/access-provider"
 import { useNotifications } from "@/components/notifications/notifications-provider"
@@ -886,7 +890,8 @@ export function MerchantHangBongProvider({
               nameKm: product.nameKm,
               description: product.description,
               categoryId: product.categoryId || null,
-              fulfillmentType: "physical",
+              fulfillmentType: getBusinessPreset(activeStore.businessType)
+                .defaultFulfillmentType,
               active: product.active,
               imageLabel: product.imageLabel,
               imageUrl: product.imageUrl ?? null,
@@ -1323,8 +1328,16 @@ export function MerchantHangBongProvider({
   )
 
   const dismissOnboarding = React.useCallback(() => {
-    if (storeId) merchant?.dismiss(storeId)
-  }, [merchant, storeId])
+    if (!storeId) return
+    merchant?.dismiss(storeId)
+    void runServerAction(() =>
+      updateStoreBasicsAction(
+        storeId,
+        { onboardingMeta: { dismissedAt: new Date().toISOString() } },
+        callScope
+      )
+    )
+  }, [callScope, merchant, storeId])
 
   const toggleStaffAlerts = React.useCallback(
     async (staffId: string): Promise<boolean> => {
