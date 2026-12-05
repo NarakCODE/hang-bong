@@ -1,10 +1,22 @@
 "use client"
 
 import * as React from "react"
-import { LightboxImage } from "@/components/ui/image-lightbox"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
+  BUSINESS_TYPE_LIST,
+  getBusinessPreset,
+  type BusinessType,
+} from "@hangbong/contracts"
+import {
+  CalendarCheckIcon,
   CheckIcon,
+  CoffeeIcon,
+  GemIcon,
+  KeyRoundIcon,
+  LaptopIcon,
+  ShirtIcon,
+  SparklesIcon,
+  StoreIcon,
   UploadIcon,
 } from "lucide-react"
 
@@ -16,16 +28,25 @@ import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-gr
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { getPasswordStrength } from "@/components/auth/password-strength"
 import { ONBOARDING_COPY } from "@/components/onboarding/onboarding-copy"
 import { OnboardingShell } from "@/components/onboarding/onboarding-shell"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   useConnectStoreBot,
   useCreateOwnerTelegramLink,
   useCreateStore,
   useUpdatePaymentConfig,
+  useUpdateStoreBasics,
   useUploadStoreImage,
 } from "@/hooks"
 import { buildPaymentConfigPatch, normalizeHandle } from "@/lib/api/mappers"
+import {
+  resendBindEmailAction,
+  setupInitialPasswordAction,
+  startBindEmailAction,
+  verifyBindEmailAction,
+} from "@/lib/auth/actions"
 import {
   PAYMENT_MODE_LABELS,
   type Currency,
@@ -35,19 +56,35 @@ import {
   type StoreWorkspace,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { uploadValidatedImages, type AllowedImageType } from "@/lib/upload-image"
+import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
 
-const STORE_ONLY_STEPS: OnboardingStepId[] = ["basics", "bot", "khqr"]
+const STORE_STEPS: OnboardingStepId[] = ["business_type", "basics", "connect"]
 const PAYMENT_MODES: PaymentMode[] = ["static_qr", "emvco_khqr"]
 
+const BUSINESS_TYPE_ICONS: Record<
+  BusinessType,
+  React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
+> = {
+  clothing_fashion: ShirtIcon,
+  electronics_gadgets: LaptopIcon,
+  accessories_jewelry: GemIcon,
+  food_beverage: CoffeeIcon,
+  beauty_skincare: SparklesIcon,
+  digital_goods: KeyRoundIcon,
+  services_bookings: CalendarCheckIcon,
+  general_retail: StoreIcon,
+}
+
 function slugifyStoreName(value: string): string {
-  return value
+  const cleaned = value
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
+    .replace(/-+$/g, "")
+  return cleaned.length >= 2 ? cleaned : "store"
 }
 
 function isValidSlug(value: string): boolean {
@@ -58,18 +95,38 @@ function isValidBotToken(token: string): boolean {
   return /^\d{6,12}:[A-Za-z0-9_-]{18,}$/.test(token.trim())
 }
 
-/** Multi-step Telegram store onboarding wizard. */
+function resolveRequestedStep(raw: string | null): OnboardingStepId | null {
+  if (!raw) return null
+  if (raw === "bot" || raw === "khqr" || raw === "connect") return "connect"
+  if (raw === "business_type" || raw === "basics" || raw === "password") {
+    return raw
+  }
+  return null
+}
+
+export interface OnboardingInitialUser {
+  email: string | null
+  displayName: string
+  hasPassword: boolean
+  linkedProviders: string[]
+}
+
+/** Multi-step HangBong store onboarding wizard. */
 export function OnboardingWizard({
   initialStores = [],
+  initialUser,
+  requiresPasswordSetup = false,
 }: {
   initialStores?: StoreWorkspace[]
+  initialUser?: OnboardingInitialUser
+  requiresPasswordSetup?: boolean
 } = {}) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const locale = "en" as Locale
   const stores = initialStores
   const storeParam = searchParams.get("store")
-  const stepParam = searchParams.get("step") as OnboardingStepId | null
+  const stepParam = resolveRequestedStep(searchParams.get("step"))
 
   const existingStore = React.useMemo(
     () => (storeParam ? stores.find((s) => s.id === storeParam) : undefined),
@@ -80,25 +137,42 @@ export function OnboardingWizard({
     existingStore?.id ?? null
   )
 
-  const steps = STORE_ONLY_STEPS
+  // Track whether password setup was required on arrival so the sidebar step stays visible
+  const [includePasswordStep] = React.useState(
+    () => requiresPasswordSetup && !existingStore
+  )
+  const [passwordReady, setPasswordReady] = React.useState(
+    () => !requiresPasswordSetup || Boolean(existingStore)
+  )
+
+  const steps = React.useMemo<OnboardingStepId[]>(
+    () =>
+      includePasswordStep
+        ? ["password", ...STORE_STEPS]
+        : STORE_STEPS,
+    [includePasswordStep]
+  )
 
   const createStoreMutation = useCreateStore()
+  const updateStoreBasicsMutation = useUpdateStoreBasics()
   const connectBotMutation = useConnectStoreBot()
   const ownerLinkMutation = useCreateOwnerTelegramLink()
   const updatePaymentMutation = useUpdatePaymentConfig()
   const uploadQrMutation = useUploadStoreImage()
 
   const initialStepIndex = React.useMemo(() => {
+    if (includePasswordStep && !passwordReady) {
+      return 0
+    }
     if (stepParam) {
       const idx = steps.indexOf(stepParam)
       if (idx >= 0) return idx
     }
     if (existingStore) {
-      if (!existingStore.onboarding.botDone) return steps.indexOf("bot")
-      if (!existingStore.onboarding.khqrDone) return steps.indexOf("khqr")
+      return steps.indexOf("connect")
     }
     return 0
-  }, [existingStore, stepParam, steps])
+  }, [existingStore, includePasswordStep, passwordReady, stepParam, steps])
 
   const [stepIndex, setStepIndex] = React.useState<number>(initialStepIndex)
   const [direction, setDirection] = React.useState<1 | -1>(1)
@@ -106,24 +180,55 @@ export function OnboardingWizard({
     Set<OnboardingStepId>
   >(() => {
     const initial = new Set<OnboardingStepId>()
-    if (existingStore?.onboarding.basicsDone) initial.add("basics")
-    if (existingStore?.onboarding.botDone) initial.add("bot")
-    if (existingStore?.onboarding.khqrDone) initial.add("khqr")
+    if (existingStore) {
+      initial.add("business_type")
+      initial.add("basics")
+      if (existingStore.onboarding.botDone && existingStore.onboarding.khqrDone) {
+        initial.add("connect")
+      }
+    }
     return initial
   })
 
-  // Store basics fields
+  // Step 0: Password setup (OAuth-only new users)
+  const [accountEmail, setAccountEmail] = React.useState(
+    initialUser?.email ?? ""
+  )
+  const [emailBound, setEmailBound] = React.useState(
+    Boolean(initialUser?.email)
+  )
+  const [bindToken, setBindToken] = React.useState<string | null>(null)
+  const [bindCode, setBindCode] = React.useState("")
+  const [bindCooldown, setBindCooldown] = React.useState(0)
+  const [password, setPassword] = React.useState("")
+  const [confirmPassword, setConfirmPassword] = React.useState("")
+  const [showPassword, setShowPassword] = React.useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false)
+
+  // Step 1: Business Type
+  const [businessType, setBusinessType] = React.useState<BusinessType>(
+    existingStore?.businessType ?? "clothing_fashion"
+  )
+
+  // Step 2: Store basics + starter categories
   const [storeName, setStoreName] = React.useState(existingStore?.name ?? "")
   const [slug, setSlug] = React.useState(existingStore?.slug ?? "")
   const [slugEdited, setSlugEdited] = React.useState(Boolean(existingStore))
+  const [showSlugEditor, setShowSlugEditor] = React.useState(false)
   const [location, setLocation] = React.useState(
-    existingStore?.location ?? "Phnom Penh"
+    existingStore?.location || "Phnom Penh"
   )
   const [currency, setCurrency] = React.useState<Currency>(
     existingStore?.currency ?? "USD"
   )
+  const [selectedCategories, setSelectedCategories] = React.useState<string[]>(
+    () =>
+      getBusinessPreset(
+        existingStore?.businessType ?? "clothing_fashion"
+      ).starterCategories.map((c) => c.name)
+  )
 
-  // Telegram bot fields
+  // Step 3: Optional Go-Live (Telegram Bot + KHQR)
   const [botToken, setBotToken] = React.useState("")
   const [showToken, setShowToken] = React.useState(false)
   const [botVerifying, setBotVerifying] = React.useState(false)
@@ -133,8 +238,6 @@ export function OnboardingWizard({
   const [botUsername, setBotUsername] = React.useState(
     existingStore?.botUsername ?? ""
   )
-
-  // Owner Telegram alerts & KHQR fields
   const [linkingTelegram, setLinkingTelegram] = React.useState(false)
   const [ownerTelegramLinked, setOwnerTelegramLinked] = React.useState(false)
   const [ownerTelegramHandle, setOwnerTelegramHandle] = React.useState("")
@@ -166,6 +269,16 @@ export function OnboardingWizard({
   const activeStep = steps[stepIndex] ?? steps[0]!
   const copy = ONBOARDING_COPY[locale]
   const stageMeta = copy.stages[activeStep]
+  const activePreset = getBusinessPreset(businessType)
+  const passwordStrength = getPasswordStrength(password)
+
+  React.useEffect(() => {
+    if (bindCooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setBindCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [bindCooldown])
 
   React.useEffect(() => {
     if (!window.matchMedia("(pointer: fine)").matches) return
@@ -184,28 +297,6 @@ export function OnboardingWizard({
     })
   }
 
-  const validateCurrentStep = (allowSkipBot = false): boolean => {
-    const nextErrors: Record<string, string> = {}
-
-    if (activeStep === "basics") {
-      if (!storeName.trim()) {
-        nextErrors.storeName = copy.basics.errors.storeNameRequired
-      }
-      if (!isValidSlug(slug)) {
-        nextErrors.slug = copy.basics.errors.slugInvalid
-      }
-    }
-
-    if (activeStep === "bot" && !allowSkipBot && !botConnected) {
-      if (!isValidBotToken(botToken)) {
-        nextErrors.botToken = copy.bot.errors.tokenInvalid
-      }
-    }
-
-    setErrors(nextErrors)
-    return Object.keys(nextErrors).length === 0
-  }
-
   const goToIndex = (nextIdx: number) => {
     if (submittingRef.current || botVerifyingRef.current) return
     const clamped = Math.max(0, Math.min(steps.length - 1, nextIdx))
@@ -214,11 +305,28 @@ export function OnboardingWizard({
     setErrors({})
   }
 
+  const handleSelectBusinessType = (nextType: BusinessType) => {
+    setBusinessType(nextType)
+    if (!createdStoreId) {
+      setSelectedCategories(
+        getBusinessPreset(nextType).starterCategories.map((c) => c.name)
+      )
+    }
+  }
+
+  const toggleStarterCategory = (categoryName: string) => {
+    setSelectedCategories((prev) =>
+      prev.includes(categoryName)
+        ? prev.filter((item) => item !== categoryName)
+        : [...prev, categoryName]
+    )
+  }
+
   const handleStoreNameChange = (value: string) => {
     setStoreName(value)
     clearError("storeName")
     if (!slugEdited) {
-      const derived = slugifyStoreName(value)
+      const derived = value.trim() ? slugifyStoreName(value) : ""
       setSlug(derived)
       if (isValidSlug(derived)) clearError("slug")
       if (!bakongEdited) {
@@ -247,26 +355,138 @@ export function OnboardingWizard({
     }
   }
 
-  const handleVerifyBotToken = async (
-    tokenOverride?: string,
-    advanceAfter = false
-  ) => {
-    if (botVerifyingRef.current || submittingRef.current) return
-    const candidate = (tokenOverride ?? botToken).trim()
+  const handleSendBindEmailCode = async () => {
+    if (submittingRef.current) return
+    const trimmed = accountEmail.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setErrors((prev) => ({
+        ...prev,
+        email: copy.password.errors.emailInvalid,
+      }))
+      return
+    }
+    clearError("email")
+    submittingRef.current = true
+    setSubmitting(true)
+    try {
+      const res = await startBindEmailAction({ email: trimmed })
+      if (!res.ok) {
+        setErrors((prev) => ({ ...prev, email: res.message }))
+        return
+      }
+      setBindToken(res.verificationToken)
+      setAccountEmail(res.email)
+      setBindCode("")
+      setBindCooldown(res.resendCooldownSeconds)
+      toast.success({ heading: "Verification code sent" })
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  const handleResendBindCode = async () => {
+    if (!bindToken || bindCooldown > 0 || submittingRef.current) return
+    submittingRef.current = true
+    setSubmitting(true)
+    try {
+      const res = await resendBindEmailAction({ verificationToken: bindToken })
+      if (!res.ok) {
+        setErrors((prev) => ({ ...prev, bindCode: res.message }))
+        return
+      }
+      setBindCooldown(res.resendCooldownSeconds)
+      toast.success({ heading: "New code sent" })
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  const handleVerifyBindCode = async () => {
+    if (!bindToken || submittingRef.current) return
+    if (!/^\d{6}$/.test(bindCode.trim())) {
+      setErrors((prev) => ({
+        ...prev,
+        bindCode: copy.password.errors.codeInvalid,
+      }))
+      return
+    }
+    clearError("bindCode")
+    submittingRef.current = true
+    setSubmitting(true)
+    try {
+      const res = await verifyBindEmailAction({
+        verificationToken: bindToken,
+        code: bindCode.trim(),
+      })
+      if (!res.ok) {
+        setErrors((prev) => ({ ...prev, bindCode: res.message }))
+        return
+      }
+      setEmailBound(true)
+      setBindToken(null)
+      if (res.email) setAccountEmail(res.email)
+      toast.success({ heading: "Email verified" })
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  const handlePasswordSubmit = async () => {
+    if (submittingRef.current) return
+    if (!emailBound) {
+      if (bindToken) {
+        await handleVerifyBindCode()
+      } else {
+        await handleSendBindEmailCode()
+      }
+      return
+    }
+    const nextErrors: Record<string, string> = {}
+    if (password.length < 10) {
+      nextErrors.password = copy.password.errors.passwordShort
+    }
+    if (password !== confirmPassword) {
+      nextErrors.confirmPassword = copy.password.errors.passwordMismatch
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors)
+      return
+    }
+    clearError("password")
+    clearError("confirmPassword")
+    submittingRef.current = true
+    setSubmitting(true)
+    try {
+      const res = await setupInitialPasswordAction({ password })
+      if (!res.ok) {
+        setErrors((prev) => ({ ...prev, form: res.message }))
+        toast.warning({ heading: res.message })
+        return
+      }
+      setPasswordReady(true)
+      setCompletedSteps((prev) => new Set(prev).add("password"))
+      toast.success({ heading: "Password saved" })
+      goToIndex(stepIndex + 1)
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  const handleVerifyBotToken = async () => {
+    if (botVerifyingRef.current || submittingRef.current) return false
+    const candidate = botToken.trim()
     if (!isValidBotToken(candidate)) {
       setErrors((prev) => ({ ...prev, botToken: copy.bot.errors.tokenInvalid }))
-      toast.error({
-        heading: "Invalid bot token",
-        description: copy.bot.errors.tokenInvalid,
-      })
-      return
+      return false
     }
     const targetStoreId = createdStoreId ?? existingStore?.id
     if (!targetStoreId) {
-      const msg = "Complete Step 2 (Store basics) before connecting your bot."
-      setErrors((prev) => ({ ...prev, botToken: msg }))
-      toast.warning({ heading: msg })
-      return
+      toast.warning({ heading: "Create your store first" })
+      return false
     }
     clearError("botToken")
     botVerifyingRef.current = true
@@ -282,21 +502,16 @@ export function OnboardingWizard({
           heading: "Could not connect Telegram bot",
           description: result.message,
         })
-        return
+        return false
       }
       const resolvedBot = normalizeHandle(result.data.botUsername) || botUsername
       setBotUsername(resolvedBot)
       setBotConnected(true)
-      setCompletedSteps((prev) => new Set(prev).add("bot"))
       toast.success({
         heading: `Connected ${resolvedBot || "Telegram bot"}`,
-        description: "Webhook registered and Mini App menu button configured.",
+        description: "Webhook registered and Mini App menu configured.",
       })
-      if (advanceAfter && stepIndex < steps.length - 1) {
-        botVerifyingRef.current = false
-        setBotVerifying(false)
-        goToIndex(stepIndex + 1)
-      }
+      return true
     } finally {
       botVerifyingRef.current = false
       setBotVerifying(false)
@@ -306,10 +521,7 @@ export function OnboardingWizard({
   const handleLinkOwnerTelegram = async () => {
     if (linkingTelegramRef.current) return
     const targetStoreId = createdStoreId ?? existingStore?.id
-    if (!targetStoreId) {
-      toast.warning({ heading: "Create your store first" })
-      return
-    }
+    if (!targetStoreId) return
     linkingTelegramRef.current = true
     setLinkingTelegram(true)
     try {
@@ -338,10 +550,7 @@ export function OnboardingWizard({
     event.target.value = ""
     if (!file || uploadingQrRef.current || submittingRef.current) return
     const targetStoreId = createdStoreId ?? existingStore?.id
-    if (!targetStoreId) {
-      toast.warning({ heading: "Create your store first" })
-      return
-    }
+    if (!targetStoreId) return
     uploadingQrRef.current = true
     setUploadingQr(true)
     try {
@@ -364,46 +573,86 @@ export function OnboardingWizard({
     }
   }
 
-  const handleCompleteOnboarding = async () => {
+  const finishToDashboard = (skipNote = false) => {
+    const targetStoreId = createdStoreId ?? existingStore?.id
+    if (targetStoreId) {
+      document.cookie = `hb_active_store=${encodeURIComponent(targetStoreId)}; Path=/; Max-Age=31536000; SameSite=Lax`
+    }
+    toast.success({
+      heading: `${storeName.trim() || "Store"} is ready`,
+      description: skipNote
+        ? "Finish connecting your bot or KHQR anytime from the dashboard."
+        : botConnected
+          ? `Connected to ${botUsername || "your Telegram bot"}`
+          : "Payment settings saved.",
+    })
+    router.push("/dashboard")
+    router.refresh()
+  }
+
+  const handleSkipToDashboard = async () => {
+    if (isBusy) return
+    const targetStoreId = createdStoreId ?? existingStore?.id
+    if (targetStoreId) {
+      await updateStoreBasicsMutation.mutate({
+        storeId: targetStoreId,
+        patch: {
+          onboardingMeta: {
+            skippedSteps: ["connect"],
+          },
+        },
+      })
+    }
+    finishToDashboard(true)
+  }
+
+  const handleCompleteConnect = async () => {
     if (submittingRef.current || uploadingQrRef.current) return
     const targetStoreId = createdStoreId ?? existingStore?.id
-    if (!targetStoreId) {
-      toast.warning({ heading: "Store has not been created yet" })
+    if (!targetStoreId) return
+
+    if (botToken.trim() && !botConnected) {
+      const connected = await handleVerifyBotToken()
+      if (!connected) return
+    }
+
+    const hasPaymentValue =
+      paymentMode === "static_qr"
+        ? staticQrImageUrl.trim().length > 0
+        : bakongAccountId.trim().length > 0
+
+    if (!hasPaymentValue && !botConnected && !botToken.trim()) {
+      await handleSkipToDashboard()
       return
     }
+
     clearError("form")
     submittingRef.current = true
     setSubmitting(true)
     let succeeded = false
     try {
-      const paymentConfig = buildPaymentConfigPatch(undefined, {
-        merchantName: storeName.trim() || "HangBong Store",
-        currency,
-        paymentMode,
-        bakongAccountId:
-          paymentMode === "static_qr" ? "" : bakongAccountId.trim(),
-        staticQrImageUrl:
-          paymentMode === "static_qr" ? staticQrImageUrl.trim() : "",
-      })
-      const result = await updatePaymentMutation.mutate({
-        storeId: targetStoreId,
-        config: paymentConfig,
-      })
-      if (!result.ok) {
-        setErrors((prev) => ({ ...prev, form: result.message }))
-        toast.warning({ heading: result.message })
-        return
+      if (hasPaymentValue) {
+        const paymentConfig = buildPaymentConfigPatch(undefined, {
+          merchantName: storeName.trim() || "HangBong Store",
+          currency,
+          paymentMode,
+          bakongAccountId:
+            paymentMode === "static_qr" ? "" : bakongAccountId.trim(),
+          staticQrImageUrl:
+            paymentMode === "static_qr" ? staticQrImageUrl.trim() : "",
+        })
+        const result = await updatePaymentMutation.mutate({
+          storeId: targetStoreId,
+          config: paymentConfig,
+        })
+        if (!result.ok) {
+          setErrors((prev) => ({ ...prev, form: result.message }))
+          toast.warning({ heading: result.message })
+          return
+        }
       }
       succeeded = true
-      document.cookie = `hb_active_store=${encodeURIComponent(targetStoreId)}; Path=/; Max-Age=31536000; SameSite=Lax`
-      toast.success({
-        heading: `${storeName.trim() || "Store"} is ready`,
-        description: botConnected
-          ? `Connected to ${botUsername || "your Telegram bot"}`
-          : "Finish connecting your Telegram bot anytime from the dashboard.",
-      })
-      router.push("/dashboard")
-      router.refresh()
+      finishToDashboard(false)
     } finally {
       if (!succeeded) {
         submittingRef.current = false
@@ -412,57 +661,85 @@ export function OnboardingWizard({
     }
   }
 
-  const handleNext = async (allowSkipBot = false) => {
+  const handleNext = async () => {
     if (submittingRef.current || botVerifyingRef.current) return
-    if (!validateCurrentStep(allowSkipBot)) return
 
-    if (activeStep === "basics" && !createdStoreId) {
-      submittingRef.current = true
-      setSubmitting(true)
-      try {
-        const created = await createStoreMutation.mutate({
-          name: storeName.trim(),
-          slug: slug.trim(),
-          location: location.trim() || undefined,
-          currency,
+    if (activeStep === "password") {
+      await handlePasswordSubmit()
+      return
+    }
+
+    if (activeStep === "business_type") {
+      setCompletedSteps((prev) => new Set(prev).add("business_type"))
+      if (createdStoreId) {
+        await updateStoreBasicsMutation.mutate({
+          storeId: createdStoreId,
+          patch: { businessType },
         })
-        if (!created.ok) {
-          setErrors((prev) => ({ ...prev, slug: created.message }))
-          toast.warning({ heading: created.message })
-          return
-        }
-        setCreatedStoreId(created.data.id)
-        document.cookie = `hb_active_store=${encodeURIComponent(created.data.id)}; Path=/; Max-Age=31536000; SameSite=Lax`
-        setCompletedSteps((prev) => new Set(prev).add("basics"))
-        submittingRef.current = false
-        setSubmitting(false)
-        goToIndex(stepIndex + 1)
-      } finally {
-        submittingRef.current = false
-        setSubmitting(false)
       }
-      return
-    }
-
-    if (activeStep === "bot" && !botConnected && !allowSkipBot) {
-      await handleVerifyBotToken(undefined, true)
-      return
-    }
-
-    setCompletedSteps((prev) => new Set(prev).add(activeStep))
-
-    if (stepIndex < steps.length - 1) {
       goToIndex(stepIndex + 1)
       return
     }
 
-    await handleCompleteOnboarding()
+    if (activeStep === "basics") {
+      const nextErrors: Record<string, string> = {}
+      if (!storeName.trim()) {
+        nextErrors.storeName = copy.basics.errors.storeNameRequired
+      }
+      if (showSlugEditor && slug.trim() && !isValidSlug(slug)) {
+        nextErrors.slug = copy.basics.errors.slugInvalid
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors)
+        return
+      }
+
+      if (!createdStoreId) {
+        submittingRef.current = true
+        setSubmitting(true)
+        try {
+          const created = await createStoreMutation.mutate({
+            name: storeName.trim(),
+            slug: slugEdited && isValidSlug(slug) ? slug.trim() : undefined,
+            location: location.trim() || undefined,
+            currency,
+            businessType,
+            seedCategories: selectedCategories.length > 0,
+            starterCategories: selectedCategories,
+          })
+          if (!created.ok) {
+            setErrors((prev) => ({
+              ...prev,
+              [showSlugEditor ? "slug" : "form"]: created.message,
+            }))
+            toast.warning({ heading: created.message })
+            return
+          }
+          setCreatedStoreId(created.data.id)
+          setSlug(created.data.slug)
+          document.cookie = `hb_active_store=${encodeURIComponent(created.data.id)}; Path=/; Max-Age=31536000; SameSite=Lax`
+          setCompletedSteps((prev) => new Set(prev).add("basics"))
+        } finally {
+          submittingRef.current = false
+          setSubmitting(false)
+        }
+      } else {
+        setCompletedSteps((prev) => new Set(prev).add("basics"))
+      }
+
+      goToIndex(stepIndex + 1)
+      return
+    }
+
+    if (activeStep === "connect") {
+      await handleCompleteConnect()
+    }
   }
 
   const handleFormKeyDown = (event: React.KeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
-      handleNext(false)
+      void handleNext()
     }
   }
 
@@ -471,23 +748,24 @@ export function OnboardingWizard({
     : copy.khqr.bakongIdPlaceholder
 
   const getStepSummary = (stepId: OnboardingStepId): string | null => {
+    if (stepId === "password") {
+      return passwordReady ? "Password saved" : null
+    }
+    if (stepId === "business_type") {
+      return activePreset.label
+    }
     if (stepId === "basics") {
-      if (!storeName.trim() && !slug.trim()) return null
-      return storeName.trim()
-        ? `${storeName.trim()} · ${currency}`
-        : `shop.hangbong.app/${slug.trim()}`
+      if (!storeName.trim()) return null
+      return `${storeName.trim()} · ${currency}`
     }
-    if (stepId === "bot") {
+    if (stepId === "connect") {
       return botConnected && botUsername ? botUsername : null
-    }
-    if (stepId === "khqr") {
-      if (paymentMode === "static_qr") {
-        return staticQrImageUrl.trim() ? copy.khqr.qrUploadedSummary : null
-      }
-      return bakongAccountId.trim() || null
     }
     return null
   }
+
+  const displaySlug =
+    slug.trim() || (storeName.trim() ? slugifyStoreName(storeName) : "your-store")
 
   return (
     <OnboardingShell
@@ -509,7 +787,9 @@ export function OnboardingWizard({
             {steps.map((stepId, idx) => {
               const isCurrent = idx === stepIndex
               const isDone = completedSteps.has(stepId) && !isCurrent
-              const canJump = isDone || idx < stepIndex
+              const blockedByPassword =
+                includePasswordStep && !passwordReady && stepId !== "password"
+              const canJump = !blockedByPassword && (isDone || idx < stepIndex)
               const isLast = idx === steps.length - 1
               const summary = isDone ? getStepSummary(stepId) : null
 
@@ -556,7 +836,7 @@ export function OnboardingWizard({
                       "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-2 py-0.5 pb-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       isLast && "pb-0.5",
                       canJump && !isBusy
-                        ? "cursor-pointer transition-[background-color,color,transform] duration-150 ease-out hover:bg-control-hover/60 hover:text-blue-emphasis active:scale-[0.985] motion-reduce:transition-none motion-reduce:active:scale-100"
+                        ? "cursor-pointer transition-[background-color,color] duration-150 ease-out hover:bg-control-hover/60 hover:text-blue-emphasis active:bg-control-selected motion-reduce:transition-none"
                         : "cursor-default"
                     )}
                   >
@@ -589,18 +869,16 @@ export function OnboardingWizard({
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          handleNext()
+          void handleNext()
         }}
         onKeyDown={handleFormKeyDown}
-        className="flex min-w-0 flex-1 max-w-xl flex-col gap-8"
+        className="flex min-w-0 max-w-xl flex-1 flex-col gap-8"
       >
         <div
           key={activeStep}
           className={cn(
             "flex flex-col gap-6 starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-200 ease-out motion-reduce:transition-none",
-            direction >= 0
-              ? "starting:translate-x-2"
-              : "starting:-translate-x-2"
+            direction >= 0 ? "starting:translate-x-2" : "starting:-translate-x-2"
           )}
         >
           <div className="flex flex-col gap-1.5">
@@ -622,418 +900,678 @@ export function OnboardingWizard({
             </p>
           </div>
 
-                {activeStep === "basics" ? (
-                  <div className="flex flex-col gap-4">
-                    <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+          {activeStep === "password" ? (
+            <div className="flex flex-col gap-4">
+              {!emailBound ? (
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1">
+                      <Input
+                        ref={!bindToken ? primaryFieldRef : undefined}
+                        label={copy.password.emailInputLabel}
+                        type="email"
+                        placeholder={copy.password.emailInputPlaceholder}
+                        value={accountEmail}
+                        disabled={Boolean(bindToken)}
+                        reserveFeedbackSpace
+                        error={Boolean(errors.email)}
+                        errorMessage={errors.email}
+                        onChange={(event) => {
+                          setAccountEmail(event.target.value)
+                          clearError("email")
+                        }}
+                      />
+                    </div>
+                    {bindToken ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="regular"
+                        className="mt-6 shrink-0"
+                        onClick={() => {
+                          setBindToken(null)
+                          setBindCode("")
+                          setBindCooldown(0)
+                          clearError("bindCode")
+                        }}
+                      >
+                        {copy.password.changeEmailAction}
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  {!bindToken ? (
+                    <div className="flex items-center justify-end">
+                      <Button
+                        type="button"
+                        mode="secondary"
+                        size="regular"
+                        iconEnd="arrow-right"
+                        loading={{ isLoading: submitting }}
+                        onClick={() => void handleSendBindEmailCode()}
+                      >
+                        {copy.password.sendCodeAction}
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
                       <Input
                         ref={primaryFieldRef}
-                        label={copy.basics.storeNameLabel}
-                        placeholder={copy.basics.storeNamePlaceholder}
-                        value={storeName}
-                        error={Boolean(errors.storeName)}
-                        errorMessage={errors.storeName}
-                        onChange={(event) =>
-                          handleStoreNameChange(event.target.value)
-                        }
+                        label={copy.password.codeLabel}
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="000000"
+                        value={bindCode}
+                        reserveFeedbackSpace
+                        error={Boolean(errors.bindCode)}
+                        errorMessage={errors.bindCode}
+                        onChange={(event) => {
+                          setBindCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                          clearError("bindCode")
+                        }}
                       />
-
-                      <Input
-                        label={copy.basics.locationLabel}
-                        iconStart="map-pin"
-                        placeholder={copy.basics.locationPlaceholder}
-                        value={location}
-                        onChange={(event) => setLocation(event.target.value)}
-                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="small"
+                          disabled={bindCooldown > 0 || submitting}
+                          onClick={() => void handleResendBindCode()}
+                        >
+                          {bindCooldown > 0
+                            ? `${copy.password.resendCodeAction} (${bindCooldown}s)`
+                            : copy.password.resendCodeAction}
+                        </Button>
+                        <Button
+                          type="button"
+                          mode="primary"
+                          size="regular"
+                          iconStart={<CheckIcon aria-hidden="true" />}
+                          loading={{ isLoading: submitting }}
+                          onClick={() => void handleVerifyBindCode()}
+                        >
+                          {copy.password.verifyCodeAction}
+                        </Button>
+                      </div>
                     </div>
-
-                    <Input
-                      label={copy.basics.slugLabel}
-                      endLabel={
-                        isValidSlug(slug) ? (
-                          <Badge
-                            title={copy.basics.slugAvailable}
-                            type="green"
-                            size="micro"
-                          />
-                        ) : null
-                      }
-                      preInputNode={
-                        <span className="px-1.5 font-mono text-body-mini-regular text-text-tertiary select-none">
-                          shop.hangbong.app/
-                        </span>
-                      }
-                      placeholder="roastco"
-                      hint={copy.basics.slugHint}
-                      value={slug}
-                      error={Boolean(errors.slug)}
-                      errorMessage={errors.slug}
-                      onChange={(event) => handleSlugChange(event.target.value)}
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border-gray bg-bg-secondary px-3 py-2.5">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-body-mini-regular text-text-tertiary">
+                        {copy.password.accountEmailLabel}
+                      </span>
+                      <span className="truncate text-body-small-medium text-text-primary">
+                        {accountEmail}
+                      </span>
+                    </div>
+                    <Badge
+                      title={copy.password.emailVerifiedBadge}
+                      type="green"
+                      size="micro"
+                      iconStart={<CheckIcon aria-hidden="true" />}
                     />
-
-                    <div className="flex flex-col gap-2">
-                      <span
-                        className={cn(
-                          "text-body-small-medium text-text-primary",
-                          locale === "km" && "leading-relaxed"
-                        )}
-                      >
-                        {copy.basics.currencyLabel}
-                      </span>
-
-                      <RadioGroup
-                        aria-label={copy.basics.currencyLabel}
-                        value={currency}
-                        onValueChange={(next) => setCurrency(next as Currency)}
-                        className="gap-2.5"
-                      >
-                        <RadioGroupItem
-                          value="USD"
-                          className="h-auto w-full items-start py-1.5"
-                          childrenWrapperClassName="flex-col items-start gap-0.5"
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span>USD ($)</span>
-                            <span
-                              className={cn(
-                                "font-mono text-body-small-medium tabular-nums",
-                                currency === "USD"
-                                  ? "text-blue-emphasis"
-                                  : "text-text-primary"
-                              )}
-                            >
-                              $4.50
-                            </span>
-                          </div>
-                          <span
-                            className={cn(
-                              "text-body-mini-regular text-text-secondary leading-relaxed",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {copy.basics.usdDescription}
-                          </span>
-                        </RadioGroupItem>
-                        <RadioGroupItem
-                          value="KHR"
-                          className="h-auto w-full items-start py-1.5"
-                          childrenWrapperClassName="flex-col items-start gap-0.5"
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span>KHR (៛)</span>
-                            <span
-                              className={cn(
-                                "font-mono text-body-small-medium tabular-nums",
-                                currency === "KHR"
-                                  ? "text-blue-emphasis"
-                                  : "text-text-primary"
-                              )}
-                            >
-                              18,000៛
-                            </span>
-                          </div>
-                          <span
-                            className={cn(
-                              "text-body-mini-regular text-text-secondary leading-relaxed",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {copy.basics.khrDescription}
-                          </span>
-                        </RadioGroupItem>
-                      </RadioGroup>
-                    </div>
                   </div>
-                ) : null}
 
-                {activeStep === "bot" ? (
-                  <div className="flex flex-col gap-5">
-                    <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary px-4 py-3">
-                      <span
-                        className={cn(
-                          "text-body-small-medium text-text-primary",
-                          locale === "km" && "leading-relaxed"
-                        )}
-                      >
-                        {copy.bot.guideTitle}
-                      </span>
-                      <ul className="flex flex-col gap-1.5 text-body-mini-regular text-text-secondary">
-                        {copy.bot.guideItems.map((item) => (
-                          <li
-                            key={item}
-                            className={cn(
-                              "flex items-start gap-2",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="mt-1.5 size-1.5 shrink-0 rounded-full bg-text-tertiary"
-                            />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
+                  <div className="flex flex-col gap-2">
                     <Input
                       ref={primaryFieldRef}
-                      label={copy.bot.tokenLabel}
-                      type={showToken ? "text" : "password"}
-                      iconStart="key"
-                      placeholder={copy.bot.tokenPlaceholder}
-                      hint={copy.bot.tokenHint}
-                      value={botToken}
-                      iconEnd={showToken ? "eye-slash" : "eye"}
-                      endIconLabel={showToken ? "Hide token" : "Show token"}
-                      onEndIconClick={() => setShowToken((prev) => !prev)}
-                      error={Boolean(errors.botToken)}
-                      errorMessage={errors.botToken}
+                      label={copy.password.passwordLabel}
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      placeholder="At least 10 characters"
+                      hint={copy.password.passwordHint}
+                      value={password}
+                      reserveFeedbackSpace
+                      iconEnd={showPassword ? "eye-slash" : "eye"}
+                      endIconLabel={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                      onEndIconClick={() => setShowPassword((prev) => !prev)}
+                      error={Boolean(errors.password)}
+                      errorMessage={errors.password}
                       onChange={(event) => {
-                        setBotToken(event.target.value)
-                        clearError("botToken")
-                        if (botConnected) {
-                          setBotConnected(false)
-                        }
+                        setPassword(event.target.value)
+                        clearError("password")
                       }}
                     />
 
-                    {botConnected ? (
-                      <div className="flex items-center gap-2 starting:scale-[0.97] starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none">
-                        <span className="font-mono text-body-small-medium text-text-primary">
-                          {botUsername}
-                        </span>
-                        <Badge
-                          title={copy.bot.webhookStatus}
-                          type="green"
-                          size="small"
-                          iconStart={<CheckIcon aria-hidden="true" />}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {activeStep === "khqr" ? (
-                  <div className="flex flex-col gap-5">
-                    <div className="flex flex-col gap-3">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={cn(
-                                "text-body-small-medium text-text-primary",
-                                locale === "km" && "leading-relaxed"
-                              )}
-                            >
-                              {copy.khqr.telegramCardTitle}
-                            </span>
-                            {ownerTelegramLinked ? (
-                              <Badge
-                                title={copy.khqr.linkedBadge}
-                                type="green"
-                                size="micro"
-                                iconStart={<CheckIcon aria-hidden="true" />}
-                              />
-                            ) : null}
-                          </div>
-                          <p
+                    {password.length > 0 ? (
+                      <div className="flex items-center gap-2">
+                        <div className="h-1 flex-1 overflow-hidden rounded-full bg-bg-secondary">
+                          <div
                             className={cn(
-                              "text-body-mini-regular text-text-secondary",
-                              locale === "km" && "leading-relaxed"
+                              "h-full origin-left transition-transform duration-150 ease-out motion-reduce:transition-none",
+                              passwordStrength.level === "strong"
+                                ? "bg-green-base"
+                                : passwordStrength.level === "fair"
+                                  ? "bg-amber-base"
+                                  : "bg-red-base"
                             )}
-                          >
-                            {copy.khqr.telegramCardDescription}
-                          </p>
-                        </div>
-
-                        {!ownerTelegramLinked ? (
-                          <Button
-                            type="button"
-                            mode="secondary"
-                            size="small"
-                            iconStart="arrow-up-right"
-                            loading={{ isLoading: linkingTelegram }}
-                            onClick={handleLinkOwnerTelegram}
-                            className="shrink-0"
-                          >
-                            {copy.khqr.linkTelegramAction}
-                          </Button>
-                        ) : (
-                          <span className="shrink-0 font-mono text-body-mini-medium text-text-primary">
-                            {ownerTelegramHandle}
-                          </span>
-                        )}
-                      </div>
-
-                      {ownerTelegramLinked ? (
-                        <div className="flex items-center justify-between gap-3 pt-1 starting:opacity-0 starting:blur-[2px] transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none">
-                          <span
-                            className={cn(
-                              "text-body-small-regular text-text-primary",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {copy.khqr.alertsToggleLabel}
-                          </span>
-                          <Switch
-                            color="green"
-                            checked={receiveOrderAlerts}
-                            onCheckedChange={setReceiveOrderAlerts}
-                            aria-label={copy.khqr.alertsToggleLabel}
+                            style={{
+                              transform: `scaleX(${passwordStrength.scale})`,
+                            }}
                           />
                         </div>
-                      ) : null}
-                    </div>
-
-                    <Separator />
-
-                    <div className="flex flex-col gap-2">
-                      <span
-                        className={cn(
-                          "text-body-small-medium text-text-primary",
-                          locale === "km" && "leading-relaxed"
-                        )}
-                      >
-                        {copy.khqr.paymentModeLabel}
-                      </span>
-
-                      <RadioGroup
-                        aria-label={copy.khqr.paymentModeLabel}
-                        value={paymentMode}
-                        onValueChange={(next) =>
-                          setPaymentMode(next as PaymentMode)
-                        }
-                        className="gap-2.5"
-                      >
-                        {PAYMENT_MODES.map((mode) => {
-                          const info = PAYMENT_MODE_LABELS[mode]
-                          return (
-                            <RadioGroupItem
-                              key={mode}
-                              value={mode}
-                              className="h-auto w-full items-start py-1.5"
-                              childrenWrapperClassName="flex-col items-start gap-0.5"
-                            >
-                              <span
-                                className={cn(
-                                  locale === "km" && "leading-relaxed"
-                                )}
-                              >
-                                {info.title}
-                              </span>
-                              <span
-                                className={cn(
-                                  "text-body-mini-regular text-text-secondary leading-relaxed",
-                                  locale === "km" && "leading-relaxed"
-                                )}
-                              >
-                                {info.description}
-                              </span>
-                            </RadioGroupItem>
-                          )
-                        })}
-                      </RadioGroup>
-                    </div>
-
-                    {paymentMode === "static_qr" ? (
-                      <div className="flex flex-col gap-3">
-                        <div className="flex flex-col gap-1">
-                          <span
-                            className={cn(
-                              "text-body-small-medium text-text-primary",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {copy.khqr.staticQrTitle}
-                          </span>
-                          <span
-                            className={cn(
-                              "text-body-mini-regular text-text-secondary",
-                              locale === "km" && "leading-relaxed"
-                            )}
-                          >
-                            {copy.khqr.staticQrDescription}
-                          </span>
-                        </div>
-                        <input
-                          ref={qrFileInputRef}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                          className="hidden"
-                          onChange={(event) => void handleStaticQrUpload(event)}
-                        />
-                        {toSafeMediaUrl(staticQrImageUrl) ? (
-                          <div className="w-44 overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
-                            <LightboxImage
-                              src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
-                              alt="Uploaded store payment QR"
-                              fill
-                              surface="light"
-                              buttonClassName="aspect-[3/4] w-full rounded-md"
-                              className="object-contain"
-                            />
-                          </div>
-                        ) : null}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            type="button"
-                            mode="secondary"
-                            size="small"
-                            disabled={submitting}
-                            iconStart={<UploadIcon aria-hidden="true" />}
-                            loading={{ isLoading: uploadingQr }}
-                            onClick={() => qrFileInputRef.current?.click()}
-                          >
-                            {staticQrImageUrl
-                              ? copy.khqr.replaceQrAction
-                              : copy.khqr.uploadQrAction}
-                          </Button>
-                          {staticQrImageUrl ? (
-                            <Button
-                              type="button"
-                              mode="ghost"
-                              size="small"
-                              disabled={isBusy}
-                              iconStart="trash"
-                              onClick={() => setStaticQrImageUrl("")}
-                            >
-                              {copy.khqr.removeQrAction}
-                            </Button>
-                          ) : null}
-                        </div>
+                        <span className="text-body-mini-medium text-text-secondary tabular-nums">
+                          {passwordStrength.label}
+                        </span>
                       </div>
-                    ) : (
-                      <Input
-                        ref={primaryFieldRef}
-                        label={copy.khqr.bakongIdLabel}
-                        iconStart="at-sign"
-                        placeholder={derivedBakongPlaceholder}
-                        hint={copy.khqr.bakongIdHint}
-                        value={bakongAccountId}
-                        onChange={(event) => {
-                          const next = event.target.value
-                          setBakongAccountId(next)
-                          setBakongEdited(next.trim().length > 0)
-                          clearError("form")
-                        }}
-                      />
-                    )}
-
-                    {errors.form ? (
-                      <p
-                        role="alert"
-                        className="rounded-lg bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-                      >
-                        {errors.form}
-                      </p>
                     ) : null}
                   </div>
+
+                  <Input
+                    label={copy.password.confirmPasswordLabel}
+                    type={showConfirmPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    placeholder="Re-enter password"
+                    value={confirmPassword}
+                    reserveFeedbackSpace
+                    iconEnd={showConfirmPassword ? "eye-slash" : "eye"}
+                    endIconLabel={
+                      showConfirmPassword ? "Hide password" : "Show password"
+                    }
+                    onEndIconClick={() =>
+                      setShowConfirmPassword((prev) => !prev)
+                    }
+                    error={Boolean(errors.confirmPassword)}
+                    errorMessage={errors.confirmPassword}
+                    onChange={(event) => {
+                      setConfirmPassword(event.target.value)
+                      clearError("confirmPassword")
+                    }}
+                  />
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {activeStep === "business_type" ? (
+            <div
+              role="radiogroup"
+              aria-label="Business type"
+              className="grid gap-3 sm:grid-cols-2"
+            >
+              {BUSINESS_TYPE_LIST.map((preset) => {
+                const selected = businessType === preset.id
+                const Icon = BUSINESS_TYPE_ICONS[preset.id]
+                const catPreview = preset.starterCategories
+                  .slice(0, 3)
+                  .map((c) => c.name)
+                  .join(", ")
+
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => handleSelectBusinessType(preset.id)}
+                    className={cn(
+                      "flex flex-col items-start gap-2 rounded-lg border p-3.5 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                      selected
+                        ? "border-blue-border bg-blue-muted-fill"
+                        : "border-border-gray bg-bg-primary hover:bg-control-hover"
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-body-small-medium text-text-primary">
+                        <Icon
+                          aria-hidden={true}
+                          className={cn(
+                            "size-4 shrink-0",
+                            selected ? "text-blue-base" : "text-text-secondary"
+                          )}
+                        />
+                        <span>{preset.label}</span>
+                      </span>
+                      {selected ? (
+                        <CheckIcon
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-blue-emphasis"
+                        />
+                      ) : null}
+                    </div>
+                    <span className="text-body-mini-regular text-text-secondary">
+                      {preset.description}
+                    </span>
+                    <span className="text-body-micro-regular text-text-tertiary">
+                      {copy.businessType.previewCategoriesLabel} {catPreview}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+
+          {activeStep === "basics" ? (
+            <div className="flex flex-col gap-5">
+              <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+                <Input
+                  ref={primaryFieldRef}
+                  label={copy.basics.storeNameLabel}
+                  placeholder={copy.basics.storeNamePlaceholder}
+                  value={storeName}
+                  reserveFeedbackSpace
+                  error={Boolean(errors.storeName)}
+                  errorMessage={errors.storeName}
+                  onChange={(event) => handleStoreNameChange(event.target.value)}
+                />
+
+                <Input
+                  label={copy.basics.locationLabel}
+                  iconStart="map-pin"
+                  placeholder={copy.basics.locationPlaceholder}
+                  value={location}
+                  reserveFeedbackSpace
+                  onChange={(event) => setLocation(event.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border-gray bg-bg-secondary px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-1.5 font-mono text-body-mini-regular text-text-secondary">
+                    <span className="shrink-0 text-text-tertiary">
+                      {copy.basics.slugPrefix}
+                    </span>
+                    <span className="truncate font-medium text-text-primary">
+                      {displaySlug}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    mode="ghost"
+                    size="small"
+                    onClick={() => setShowSlugEditor((prev) => !prev)}
+                  >
+                    {showSlugEditor
+                      ? copy.basics.hideLinkAction
+                      : copy.basics.editLinkAction}
+                  </Button>
+                </div>
+
+                {showSlugEditor ? (
+                  <Input
+                    label={copy.basics.slugLabel}
+                    endLabel={
+                      isValidSlug(slug) ? (
+                        <Badge
+                          title={copy.basics.slugAvailable}
+                          type="green"
+                          size="micro"
+                        />
+                      ) : null
+                    }
+                    preInputNode={
+                      <span className="px-1.5 font-mono text-body-mini-regular text-text-tertiary select-none">
+                        {copy.basics.slugPrefix}
+                      </span>
+                    }
+                    placeholder="roastco"
+                    hint={copy.basics.slugHint}
+                    value={slug}
+                    reserveFeedbackSpace
+                    error={Boolean(errors.slug)}
+                    errorMessage={errors.slug}
+                    onChange={(event) => handleSlugChange(event.target.value)}
+                  />
                 ) : null}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  {copy.basics.currencyLabel}
+                </span>
+
+                <RadioGroup
+                  aria-label={copy.basics.currencyLabel}
+                  value={currency}
+                  onValueChange={(next) => setCurrency(next as Currency)}
+                  className="gap-2.5"
+                >
+                  <RadioGroupItem
+                    value="USD"
+                    className="h-auto w-full items-start py-1.5"
+                    childrenWrapperClassName="flex-col items-start gap-0.5"
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span>USD ($)</span>
+                      <span
+                        className={cn(
+                          "font-mono text-body-small-medium tabular-nums",
+                          currency === "USD"
+                            ? "text-blue-emphasis"
+                            : "text-text-primary"
+                        )}
+                      >
+                        $4.50
+                      </span>
+                    </div>
+                    <span className="text-body-mini-regular text-text-secondary leading-relaxed">
+                      {copy.basics.usdDescription}
+                    </span>
+                  </RadioGroupItem>
+                  <RadioGroupItem
+                    value="KHR"
+                    className="h-auto w-full items-start py-1.5"
+                    childrenWrapperClassName="flex-col items-start gap-0.5"
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span>KHR (៛)</span>
+                      <span
+                        className={cn(
+                          "font-mono text-body-small-medium tabular-nums",
+                          currency === "KHR"
+                            ? "text-blue-emphasis"
+                            : "text-text-primary"
+                        )}
+                      >
+                        18,000៛
+                      </span>
+                    </div>
+                    <span className="text-body-mini-regular text-text-secondary leading-relaxed">
+                      {copy.basics.khrDescription}
+                    </span>
+                  </RadioGroupItem>
+                </RadioGroup>
+              </div>
+
+              {!createdStoreId ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-body-small-medium text-text-primary">
+                      {copy.basics.starterCategoriesLabel}
+                    </span>
+                    <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                      {selectedCategories.length}/
+                      {activePreset.starterCategories.length}
+                    </span>
+                  </div>
+                  <p className="text-body-mini-regular text-text-secondary">
+                    {copy.basics.starterCategoriesHint}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {activePreset.starterCategories.map((cat) => {
+                      const active = selectedCategories.includes(cat.name)
+                      return (
+                        <button
+                          key={cat.name}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleStarterCategory(cat.name)}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-body-mini-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                            active
+                              ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                              : "border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover"
+                          )}
+                        >
+                          {active ? (
+                            <CheckIcon aria-hidden="true" className="size-3" />
+                          ) : null}
+                          <span>{cat.name}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {activeStep === "connect" ? (
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary px-4 py-3">
+                <span className="text-body-small-medium text-text-primary">
+                  {copy.bot.guideTitle}
+                </span>
+                <ul className="flex flex-col gap-1.5 text-body-mini-regular text-text-secondary">
+                  {copy.bot.guideItems.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="mt-1.5 size-1.5 shrink-0 rounded-full bg-text-tertiary"
+                      />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Input
+                  ref={primaryFieldRef}
+                  label={copy.bot.tokenLabel}
+                  type={showToken ? "text" : "password"}
+                  iconStart="key"
+                  placeholder={copy.bot.tokenPlaceholder}
+                  hint={copy.bot.tokenHint}
+                  value={botToken}
+                  reserveFeedbackSpace
+                  iconEnd={showToken ? "eye-slash" : "eye"}
+                  endIconLabel={showToken ? "Hide token" : "Show token"}
+                  onEndIconClick={() => setShowToken((prev) => !prev)}
+                  error={Boolean(errors.botToken)}
+                  errorMessage={errors.botToken}
+                  onChange={(event) => {
+                    setBotToken(event.target.value)
+                    clearError("botToken")
+                    if (botConnected) setBotConnected(false)
+                  }}
+                />
+                <div className="flex items-center justify-between gap-2">
+                  {botConnected ? (
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-body-small-medium text-text-primary">
+                        {botUsername}
+                      </span>
+                      <Badge
+                        title={copy.bot.webhookStatus}
+                        type="green"
+                        size="small"
+                        iconStart={<CheckIcon aria-hidden="true" />}
+                      />
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    disabled={!botToken.trim() || isBusy}
+                    iconStart={<KeyRoundIcon aria-hidden="true" />}
+                    loading={{ isLoading: botVerifying }}
+                    onClick={() => void handleVerifyBotToken()}
+                  >
+                    {botConnected
+                      ? copy.bot.reconnectAction
+                      : copy.bot.connectAction}
+                  </Button>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-body-small-medium text-text-primary">
+                        {copy.khqr.telegramCardTitle}
+                      </span>
+                      {ownerTelegramLinked ? (
+                        <Badge
+                          title={copy.khqr.linkedBadge}
+                          type="green"
+                          size="micro"
+                          iconStart={<CheckIcon aria-hidden="true" />}
+                        />
+                      ) : null}
+                    </div>
+                    <p className="text-body-mini-regular text-text-secondary">
+                      {copy.khqr.telegramCardDescription}
+                    </p>
+                  </div>
+
+                  {!ownerTelegramLinked ? (
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      iconStart="arrow-up-right"
+                      loading={{ isLoading: linkingTelegram }}
+                      onClick={() => void handleLinkOwnerTelegram()}
+                      className="shrink-0"
+                    >
+                      {copy.khqr.linkTelegramAction}
+                    </Button>
+                  ) : (
+                    <span className="shrink-0 font-mono text-body-mini-medium text-text-primary">
+                      {ownerTelegramHandle}
+                    </span>
+                  )}
+                </div>
+
+                {ownerTelegramLinked ? (
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-body-small-regular text-text-primary">
+                      {copy.khqr.alertsToggleLabel}
+                    </span>
+                    <Switch
+                      color="green"
+                      checked={receiveOrderAlerts}
+                      onCheckedChange={setReceiveOrderAlerts}
+                      aria-label={copy.khqr.alertsToggleLabel}
+                    />
+                  </div>
+                ) : null}
+              </div>
+
+              <Separator />
+
+              <div className="flex flex-col gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  {copy.khqr.paymentModeLabel}
+                </span>
+
+                <RadioGroup
+                  aria-label={copy.khqr.paymentModeLabel}
+                  value={paymentMode}
+                  onValueChange={(next) => setPaymentMode(next as PaymentMode)}
+                  className="gap-2.5"
+                >
+                  {PAYMENT_MODES.map((mode) => {
+                    const info = PAYMENT_MODE_LABELS[mode]
+                    return (
+                      <RadioGroupItem
+                        key={mode}
+                        value={mode}
+                        className="h-auto w-full items-start py-1.5"
+                        childrenWrapperClassName="flex-col items-start gap-0.5"
+                      >
+                        <span>{info.title}</span>
+                        <span className="text-body-mini-regular text-text-secondary leading-relaxed">
+                          {info.description}
+                        </span>
+                      </RadioGroupItem>
+                    )
+                  })}
+                </RadioGroup>
+              </div>
+
+              {paymentMode === "static_qr" ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-body-small-medium text-text-primary">
+                      {copy.khqr.staticQrTitle}
+                    </span>
+                    <span className="text-body-mini-regular text-text-secondary">
+                      {copy.khqr.staticQrDescription}
+                    </span>
+                  </div>
+                  <input
+                    ref={qrFileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                    className="hidden"
+                    onChange={(event) => void handleStaticQrUpload(event)}
+                  />
+                  {toSafeMediaUrl(staticQrImageUrl) ? (
+                    <div className="w-44 overflow-hidden rounded-lg bg-text-white p-2 ring-1 ring-inset ring-border">
+                      <LightboxImage
+                        src={toSafeMediaUrl(staticQrImageUrl) ?? ""}
+                        alt="Uploaded store payment QR"
+                        fill
+                        surface="light"
+                        buttonClassName="aspect-[3/4] w-full rounded-md"
+                        className="object-contain"
+                      />
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      disabled={submitting}
+                      iconStart={<UploadIcon aria-hidden="true" />}
+                      loading={{ isLoading: uploadingQr }}
+                      onClick={() => qrFileInputRef.current?.click()}
+                    >
+                      {staticQrImageUrl
+                        ? copy.khqr.replaceQrAction
+                        : copy.khqr.uploadQrAction}
+                    </Button>
+                    {staticQrImageUrl ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="small"
+                        disabled={isBusy}
+                        iconStart="trash"
+                        onClick={() => setStaticQrImageUrl("")}
+                      >
+                        {copy.khqr.removeQrAction}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : (
+                <Input
+                  label={copy.khqr.bakongIdLabel}
+                  iconStart="at-sign"
+                  placeholder={derivedBakongPlaceholder}
+                  hint={copy.khqr.bakongIdHint}
+                  value={bakongAccountId}
+                  reserveFeedbackSpace
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setBakongAccountId(next)
+                    setBakongEdited(next.trim().length > 0)
+                    clearError("form")
+                  }}
+                />
+              )}
+            </div>
+          ) : null}
+
+          {errors.form ? (
+            <p
+              role="alert"
+              className="rounded-lg bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
+            >
+              {errors.form}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            {stepIndex > 0 ? (
+            {stepIndex > 0 &&
+            !(includePasswordStep && stepIndex === 1 && passwordReady) ? (
               <Button
                 type="button"
                 mode="ghost"
@@ -1048,39 +1586,43 @@ export function OnboardingWizard({
           </div>
 
           <div className="flex items-center gap-2">
-            {activeStep === "bot" && !botConnected ? (
+            {activeStep === "connect" ? (
               <Button
                 type="button"
                 mode="ghost"
                 size="regular"
                 disabled={isBusy}
-                onClick={() => handleNext(true)}
+                onClick={() => void handleSkipToDashboard()}
               >
-                {copy.bot.skipStep}
+                {copy.actions.skipToDashboard}
               </Button>
             ) : null}
 
-            <Button
-              type="submit"
-              mode="primary"
-              size="regular"
-              loading={{ isLoading: isBusy }}
-              iconEnd={
-                stepIndex < steps.length - 1 ? (
-                  "arrow-right"
-                ) : (
-                  <Kbd keys={["mod", "Enter"]} variant="dark" />
-                )
-              }
-            >
-              {activeStep === "bot" && !botConnected
-                ? copy.bot.connectAction
-                : stepIndex < steps.length - 1
-                  ? copy.actions.next
-                  : existingStore
-                    ? copy.actions.saveAndReturn
-                    : copy.actions.launchStore}
-            </Button>
+            {!(activeStep === "password" && !emailBound) ? (
+              <Button
+                type="submit"
+                mode="primary"
+                size="regular"
+                loading={{ isLoading: isBusy }}
+                iconEnd={
+                  stepIndex < steps.length - 1 ? (
+                    "arrow-right"
+                  ) : (
+                    <Kbd keys={["mod", "Enter"]} variant="dark" />
+                  )
+                }
+              >
+                {activeStep === "password"
+                  ? copy.password.saveAction
+                  : activeStep === "basics" && !createdStoreId
+                    ? copy.actions.createStore
+                    : stepIndex < steps.length - 1
+                      ? copy.actions.next
+                      : existingStore
+                        ? copy.actions.saveAndReturn
+                        : copy.actions.launchStore}
+              </Button>
+            ) : null}
           </div>
         </div>
       </form>

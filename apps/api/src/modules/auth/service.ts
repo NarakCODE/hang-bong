@@ -581,6 +581,360 @@ export async function verifyEmailRegistrationOtp(input: {
   }
 }
 
+const EMAIL_BIND_OTP_PREFIX = "hb:email-bind:otp:"
+
+type PendingEmailBindRecord = PendingSignupRecord & { userId: string }
+
+function emailBindRedisKey(verificationToken: string): string {
+  return `${EMAIL_BIND_OTP_PREFIX}${sha256Hex(verificationToken.trim())}`
+}
+
+function parsePendingEmailBindRecord(
+  raw: string | null
+): PendingEmailBindRecord | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<PendingEmailBindRecord>
+    if (
+      typeof parsed.userId !== "string" ||
+      typeof parsed.email !== "string" ||
+      typeof parsed.displayName !== "string" ||
+      typeof parsed.otpHash !== "string" ||
+      typeof parsed.attempts !== "number" ||
+      typeof parsed.resendCount !== "number" ||
+      typeof parsed.lastSentAt !== "number"
+    ) {
+      return null
+    }
+    return parsed as PendingEmailBindRecord
+  } catch {
+    return null
+  }
+}
+
+export async function setupInitialPassword(
+  userId: string,
+  input: { password: string }
+) {
+  const [existing] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      passwordHash: users.passwordHash,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+
+  if (!existing) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Session is invalid")
+  }
+  if (existing.passwordHash !== null) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Password is already configured for this account"
+    )
+  }
+  if (!existing.email) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verify an email address before creating a password"
+    )
+  }
+
+  const passwordHash = await argon2.hash(input.password)
+  const [updated] = await db
+    .update(users)
+    .set({
+      passwordHash,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(users.id, userId), isNull(users.passwordHash)))
+    .returning()
+
+  if (!updated) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Password is already configured for this account"
+    )
+  }
+
+  await invalidateUserAuthCache(userId)
+  return issueAccessForUser(updated, ["oauth", "pwd"])
+}
+
+export async function startBindEmail(
+  userId: string,
+  input: { email: string },
+  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+) {
+  const email = input.email.trim().toLowerCase()
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  const logger = deps?.logger
+
+  const [[user], [emailOwner]] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        displayName: users.displayName,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1),
+    db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1),
+  ])
+
+  if (!user) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Session is invalid")
+  }
+  if (user.email !== null) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Email is already linked to this account"
+    )
+  }
+  if (emailOwner) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Email is already registered"
+    )
+  }
+
+  const code = generateSixDigitOtp()
+  const verificationToken = randomBytes(32).toString("base64url")
+  const redisKey = emailBindRedisKey(verificationToken)
+  const record: PendingEmailBindRecord = {
+    userId,
+    email,
+    displayName: user.displayName,
+    otpHash: sha256Hex(code),
+    attempts: 0,
+    resendCount: 0,
+    lastSentAt: Date.now(),
+  }
+
+  await redis.set(
+    redisKey,
+    JSON.stringify(record),
+    "EX",
+    SIGNUP_OTP_TTL_SECONDS
+  )
+
+  if (!emailTransport.isEmailConfigured()) {
+    if (env.NODE_ENV === "production") {
+      await redis.del(redisKey).catch(() => undefined)
+      throw new AppError(
+        ERROR_CODES.INTERNAL,
+        503,
+        "Email verification is temporarily unavailable"
+      )
+    }
+    logger?.info(
+      { userId, email, code },
+      "Email not configured; skipping email bind verification email in non-production"
+    )
+  } else {
+    try {
+      await emailTransport.sendEmail({
+        to: email,
+        subject: SIGNUP_OTP_EMAIL_SUBJECT,
+        html: buildSignupOtpEmailHtml(user.displayName, code),
+        text: buildSignupOtpEmailText(user.displayName, code),
+      })
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown error"
+      logger?.error(
+        { userId, email, error: detail },
+        "Failed to send email bind verification email"
+      )
+      await redis.del(redisKey).catch(() => undefined)
+      throw new AppError(
+        ERROR_CODES.INTERNAL,
+        502,
+        "Could not send verification email. Try again."
+      )
+    }
+  }
+
+  return {
+    verificationToken,
+    email,
+    expiresInSeconds: SIGNUP_OTP_TTL_SECONDS,
+    resendCooldownSeconds: SIGNUP_OTP_RESEND_COOLDOWN_SECONDS,
+  }
+}
+
+export async function resendBindEmailOtp(
+  userId: string,
+  input: { verificationToken: string },
+  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+) {
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  const logger = deps?.logger
+  const redisKey = emailBindRedisKey(input.verificationToken)
+  const record = parsePendingEmailBindRecord(await redis.get(redisKey))
+  if (!record || record.userId !== userId) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification session expired. Start again."
+    )
+  }
+
+  const decision = evaluateSignupOtpResend(record, Date.now())
+  if (!decision.allowed) {
+    throw new AppError(
+      ERROR_CODES.RATE_LIMITED,
+      429,
+      decision.reason === "max_resends"
+        ? "Too many code requests. Start again."
+        : "Please wait before requesting another code."
+    )
+  }
+
+  const code = generateSixDigitOtp()
+  if (!emailTransport.isEmailConfigured()) {
+    if (env.NODE_ENV === "production") {
+      throw new AppError(
+        ERROR_CODES.INTERNAL,
+        503,
+        "Email verification is temporarily unavailable"
+      )
+    }
+    logger?.info(
+      { userId, email: record.email, code },
+      "Email not configured; skipping email bind resend email in non-production"
+    )
+  } else {
+    try {
+      await emailTransport.sendEmail({
+        to: record.email,
+        subject: SIGNUP_OTP_EMAIL_SUBJECT,
+        html: buildSignupOtpEmailHtml(record.displayName, code),
+        text: buildSignupOtpEmailText(record.displayName, code),
+      })
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown error"
+      logger?.error(
+        { userId, email: record.email, error: detail },
+        "Failed to resend email bind verification email"
+      )
+      throw new AppError(
+        ERROR_CODES.INTERNAL,
+        502,
+        "Could not send verification email. Try again."
+      )
+    }
+  }
+
+  await redis.set(
+    redisKey,
+    JSON.stringify({
+      ...record,
+      otpHash: sha256Hex(code),
+      attempts: 0,
+      resendCount: record.resendCount + 1,
+      lastSentAt: Date.now(),
+    } satisfies PendingEmailBindRecord),
+    "EX",
+    SIGNUP_OTP_TTL_SECONDS
+  )
+
+  return {
+    expiresInSeconds: SIGNUP_OTP_TTL_SECONDS,
+    resendCooldownSeconds: SIGNUP_OTP_RESEND_COOLDOWN_SECONDS,
+  }
+}
+
+export async function verifyBindEmailOtp(
+  userId: string,
+  input: { verificationToken: string; code: string }
+) {
+  const redisKey = emailBindRedisKey(input.verificationToken)
+  const record = parsePendingEmailBindRecord(await redis.get(redisKey))
+  if (!record || record.userId !== userId) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification code expired. Start again."
+    )
+  }
+
+  if (!verifySignupOtpHash(input.code, record.otpHash)) {
+    const attempt = evaluateSignupOtpAttempt(record.attempts)
+    if (attempt.exhausted) {
+      await redis.del(redisKey)
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "Too many incorrect attempts. Start again."
+      )
+    }
+    const remainingTtl = resolveRemainingTtlSeconds(await redis.ttl(redisKey))
+    await redis.set(
+      redisKey,
+      JSON.stringify({ ...record, attempts: attempt.nextAttempts }),
+      "EX",
+      remainingTtl
+    )
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification code is incorrect"
+    )
+  }
+
+  const deleted = await redis.del(redisKey)
+  if (deleted === 0) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Verification code expired. Start again."
+    )
+  }
+
+  try {
+    const [updated] = await db
+      .update(users)
+      .set({
+        email: record.email,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(users.id, userId), isNull(users.email)))
+      .returning()
+
+    if (!updated) {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Email is already linked to this account"
+      )
+    }
+
+    await invalidateUserAuthCache(userId)
+    return issueAccessForUser(updated, ["oauth"])
+  } catch (error) {
+    if (pgErrorCode(error) === "23505") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Email is already registered"
+      )
+    }
+    throw error
+  }
+}
+
 export async function completeEmailRegistration(input: {
   completionToken: string
   password: string

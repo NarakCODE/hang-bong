@@ -1,0 +1,3 @@
+CREATE TYPE "public"."business_type" AS ENUM('clothing_fashion', 'electronics_gadgets', 'accessories_jewelry', 'food_beverage', 'beauty_skincare', 'digital_goods', 'services_bookings', 'general_retail');--> statement-breakpoint
+ALTER TABLE "stores" ADD COLUMN "business_type" "business_type" DEFAULT 'general_retail' NOT NULL;--> statement-breakpoint
+ALTER TABLE "stores" ADD COLUMN "onboarding_meta_json" jsonb DEFAULT '{"presetVersion":1,"completedSteps":[],"skippedSteps":[]}'::jsonb NOT NULL;

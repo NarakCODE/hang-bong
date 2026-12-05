@@ -1,6 +1,9 @@
 import type { ZodApp } from "../../types.js"
 
 import {
+  bindEmailResendBodySchema,
+  bindEmailStartBodySchema,
+  bindEmailVerifyBodySchema,
   forgotPasswordBodySchema,
   forgotPasswordResendBodySchema,
   forgotPasswordVerifyBodySchema,
@@ -16,6 +19,7 @@ import {
   registerStartBodySchema,
   registerVerifyBodySchema,
   resetPasswordBodySchema,
+  setupPasswordBodySchema,
   slipBodySchema,
   telegramOAuthCallbackBodySchema,
   telegramOAuthStartBodySchema,
@@ -37,14 +41,18 @@ import {
   loginUser,
   registerUser,
   requestPasswordReset,
+  resendBindEmailOtp,
   resendEmailRegistrationOtp,
   resendPasswordResetOtp,
   resetPassword,
+  setupInitialPassword,
+  startBindEmail,
   startEmailRegistration,
   startGoogleOAuth,
   startTelegramOAuth,
   updateUserProfile,
   uploadUserAvatar,
+  verifyBindEmailOtp,
   verifyEmailRegistrationOtp,
   verifyMfa,
   verifyPasswordResetOtp,
@@ -300,6 +308,70 @@ export async function registerAuthRoutes(
     reply.clearCookie("hb_session", { path: "/" })
     return { data: { ok: true } }
   })
+
+  app.post(
+    "/api/v1/auth/password/setup",
+    {
+      preHandler: [requireUser],
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: setupPasswordBodySchema },
+    },
+    async (request, reply) => {
+      const session = await setupInitialPassword(
+        request.auth!.userId,
+        request.body
+      )
+      reply.setCookie("hb_session", session.accessToken, cookie)
+      return { data: session }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/email/bind/start",
+    {
+      preHandler: [requireUser],
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: bindEmailStartBodySchema },
+    },
+    async (request) => ({
+      data: await startBindEmail(request.auth!.userId, request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      }),
+    })
+  )
+
+  app.post(
+    "/api/v1/auth/email/bind/resend",
+    {
+      preHandler: [requireUser],
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      schema: { body: bindEmailResendBodySchema },
+    },
+    async (request) => ({
+      data: await resendBindEmailOtp(request.auth!.userId, request.body, {
+        emailTransport: options?.emailTransport,
+        logger: request.log,
+      }),
+    })
+  )
+
+  app.post(
+    "/api/v1/auth/email/bind/verify",
+    {
+      preHandler: [requireUser],
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { body: bindEmailVerifyBodySchema },
+    },
+    async (request, reply) => {
+      const session = await verifyBindEmailOtp(
+        request.auth!.userId,
+        request.body
+      )
+      reply.setCookie("hb_session", session.accessToken, cookie)
+      return { data: session }
+    }
+  )
 
   app.get(
     "/api/v1/auth/me",

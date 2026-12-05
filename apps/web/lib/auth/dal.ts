@@ -1000,3 +1000,130 @@ export async function loadDashboardBootstrap(): Promise<{
     requestedStoreId,
   }
 }
+
+export async function setupInitialPassword(token: string, password: string) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/password/setup", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ password }),
+    })
+  } catch {
+    return { ok: false as const, message: "HangBong API is unavailable" }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Could not save password"),
+    }
+  }
+  const parsed = issuedAccessSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return { ok: false as const, message: "Password setup response was not recognized" }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function startBindEmail(token: string, email: string) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/email/bind/start", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ email }),
+    })
+  } catch {
+    return { ok: false as const, message: "HangBong API is unavailable" }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Could not send verification code"),
+    }
+  }
+  const parsed = registerStartResultSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return { ok: false as const, message: "Email verification response was not recognized" }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function resendBindEmailOtp(
+  token: string,
+  verificationToken: string
+) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/email/bind/resend", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ verificationToken }),
+    })
+  } catch {
+    return { ok: false as const, message: "HangBong API is unavailable" }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Could not resend verification code"),
+    }
+  }
+  const parsed = registerResendResultSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return { ok: false as const, message: "Resend response was not recognized" }
+  }
+  return { ok: true as const, result: parsed.data }
+}
+
+export async function verifyBindEmailOtp(
+  token: string,
+  verificationToken: string,
+  code: string
+) {
+  let response: Response
+  try {
+    response = await apiFetch("/api/v1/auth/email/bind/verify", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ verificationToken, code }),
+    })
+  } catch {
+    return { ok: false as const, message: "HangBong API is unavailable" }
+  }
+  const payload = (await response.json().catch(() => null)) as unknown
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message: errorMessage(payload, "Verification code was not accepted"),
+    }
+  }
+  const parsed = issuedAccessSchema.safeParse(
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null
+  )
+  if (!parsed.success) {
+    return { ok: false as const, message: "Email bind response was not recognized" }
+  }
+  return { ok: true as const, result: parsed.data }
+}

@@ -1,4 +1,6 @@
 import type {
+  BusinessType,
+  OnboardingMeta,
   PaymentMode as ApiPaymentMode,
   StoreRole,
   UiConfig,
@@ -18,6 +20,8 @@ export type StoreMembership = {
   location: string | null
   currency: "USD" | "KHR"
   status: "draft" | "active" | "suspended"
+  businessType?: BusinessType
+  onboardingMeta?: OnboardingMeta
   logoUrl: string | null
   supportHandle: string | null
   botUsername: string | null
@@ -26,6 +30,7 @@ export type StoreMembership = {
   uiConfig: UiConfig
   bakongAccountId: string
   paymentMode: ApiPaymentMode
+  staticQrImageUrl?: string | null
   plan: "free" | "starter" | "growth" | "pro"
   maxProducts: number
   role: StoreRole
@@ -54,6 +59,8 @@ export function membershipToWorkspace(
     location: membership.location ?? "",
     logoUrl: toSafeMediaUrl(membership.logoUrl) || getStoreLogoUrl(membership.slug),
     currency: membership.currency,
+    businessType: membership.businessType ?? "general_retail",
+    onboardingMeta: membership.onboardingMeta,
     plan: PLAN_LABEL[membership.plan],
     maxProducts: membership.maxProducts,
     botUsername: membership.botUsername ?? "",
@@ -62,12 +69,17 @@ export function membershipToWorkspace(
     supportHandle: membership.supportHandle ?? "",
     paymentMode: uiPaymentMode(membership.paymentMode),
     bakongAccountId: membership.bakongAccountId,
+    staticQrImageUrl: membership.staticQrImageUrl ?? "",
     kycStatus: membership.bakongAccountId.trim() ? "pending" : "unsubmitted",
     onboarding: {
-      basicsDone: membership.status !== "draft",
+      basicsDone: true,
       botDone: membership.botConnected,
-      khqrDone: membership.bakongAccountId.trim().length > 0,
-      dismissed,
+      khqrDone:
+        membership.paymentMode === "static_qr"
+          ? Boolean(membership.staticQrImageUrl?.trim())
+          : membership.bakongAccountId.trim().length > 0,
+      dismissed:
+        dismissed || Boolean(membership.onboardingMeta?.dismissedAt),
     },
     uiConfig: membership.uiConfig,
   }

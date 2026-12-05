@@ -3,6 +3,9 @@
 import { redirect } from "next/navigation"
 
 import {
+  bindEmailResendBodySchema,
+  bindEmailStartBodySchema,
+  bindEmailVerifyBodySchema,
   forgotPasswordBodySchema,
   forgotPasswordVerifyBodySchema,
   loginBodySchema,
@@ -11,6 +14,7 @@ import {
   registerStartBodySchema,
   registerVerifyBodySchema,
   resetPasswordBodySchema,
+  setupPasswordBodySchema,
 } from "@hangbong/contracts"
 
 import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
@@ -27,9 +31,13 @@ import {
   readSessionToken,
   readSignupOtpCookie,
   requestPasswordReset,
+  resendBindEmailOtp,
   resendEmailSignupOtp,
   resendPasswordResetOtp,
+  setupInitialPassword,
+  startBindEmail,
   startEmailSignup,
+  verifyBindEmailOtp,
   verifyEmailSignupOtp,
   verifyMfaCode,
   verifyPasswordResetOtp,
@@ -743,4 +751,102 @@ export async function resetPasswordAction(
   await clearSession()
   await clearMfaChallengeToken()
   return { succeeded: true }
+}
+
+export async function setupInitialPasswordAction(input: {
+  password: string
+}): Promise<
+  | { ok: true; hasPassword: boolean }
+  | { ok: false; message: string }
+> {
+  const token = await readSessionToken()
+  if (!token) {
+    return { ok: false, message: "Session expired. Sign in again." }
+  }
+  const parsed = setupPasswordBodySchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, message: "Password must be at least 10 characters." }
+  }
+  const res = await setupInitialPassword(token, parsed.data.password)
+  if (!res.ok) {
+    return { ok: false, message: res.message }
+  }
+  await writeSession(res.result.accessToken, res.result.user.displayName)
+  return { ok: true, hasPassword: true }
+}
+
+export async function startBindEmailAction(input: {
+  email: string
+}): Promise<
+  | {
+      ok: true
+      verificationToken: string
+      email: string
+      resendCooldownSeconds: number
+    }
+  | { ok: false; message: string }
+> {
+  const token = await readSessionToken()
+  if (!token) {
+    return { ok: false, message: "Session expired. Sign in again." }
+  }
+  const parsed = bindEmailStartBodySchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, message: "Enter a valid email address." }
+  }
+  const res = await startBindEmail(token, parsed.data.email)
+  if (!res.ok) {
+    return { ok: false, message: res.message }
+  }
+  return {
+    ok: true,
+    verificationToken: res.result.verificationToken,
+    email: res.result.email,
+    resendCooldownSeconds: res.result.resendCooldownSeconds,
+  }
+}
+
+export async function resendBindEmailAction(input: {
+  verificationToken: string
+}): Promise<
+  | { ok: true; resendCooldownSeconds: number }
+  | { ok: false; message: string }
+> {
+  const token = await readSessionToken()
+  if (!token) {
+    return { ok: false, message: "Session expired. Sign in again." }
+  }
+  const parsed = bindEmailResendBodySchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, message: "Verification session expired." }
+  }
+  const res = await resendBindEmailOtp(token, parsed.data.verificationToken)
+  if (!res.ok) {
+    return { ok: false, message: res.message }
+  }
+  return { ok: true, resendCooldownSeconds: res.result.resendCooldownSeconds }
+}
+
+export async function verifyBindEmailAction(input: {
+  verificationToken: string
+  code: string
+}): Promise<{ ok: true; email: string | null } | { ok: false; message: string }> {
+  const token = await readSessionToken()
+  if (!token) {
+    return { ok: false, message: "Session expired. Sign in again." }
+  }
+  const parsed = bindEmailVerifyBodySchema.safeParse(input)
+  if (!parsed.success) {
+    return { ok: false, message: "Enter the 6-digit verification code." }
+  }
+  const res = await verifyBindEmailOtp(
+    token,
+    parsed.data.verificationToken,
+    parsed.data.code
+  )
+  if (!res.ok) {
+    return { ok: false, message: res.message }
+  }
+  await writeSession(res.result.accessToken, res.result.user.displayName)
+  return { ok: true, email: res.result.user.email }
 }
