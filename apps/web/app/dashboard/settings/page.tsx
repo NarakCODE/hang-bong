@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { Trash2Icon, UploadIcon } from "lucide-react"
 
@@ -23,9 +23,11 @@ import {
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
+import { SettingsChannelsSection } from "@/components/dashboard/settings-channels-section"
 import { SettingsDeliveryZonesSection } from "@/components/dashboard/settings-delivery-zones-section"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
 import { SettingsPaywaySection } from "@/components/dashboard/settings-payway-section"
+import { SettingsProfileSection } from "@/components/dashboard/settings-profile-section"
 import {
   clearQueryCache,
   runServerAction,
@@ -51,12 +53,61 @@ const PAYMENT_MODES: PaymentMode[] = [
   "dynamic_khqr_pro",
 ]
 
-export default function SettingsPage() {
-  const { activeStore, storeStatus } = useHangBong()
-  if (storeStatus.loading) {
-    return <DashboardCardsSkeleton label="Loading store settings" />
+type SettingsTab = "store" | "channels" | "payments" | "delivery" | "profile"
+
+const OWNER_TABS: ReadonlyArray<readonly [SettingsTab, string]> = [
+  ["store", "Store"],
+  ["channels", "Channels"],
+  ["payments", "Payments"],
+  ["delivery", "Delivery"],
+  ["profile", "Profile"],
+]
+
+const STAFF_TABS: ReadonlyArray<readonly [SettingsTab, string]> = [
+  ["profile", "Profile"],
+]
+
+function resolveSettingsTab(
+  requested: string | null,
+  canManageSettings: boolean
+): SettingsTab {
+  if (requested === "profile" || !canManageSettings) return "profile"
+  if (requested === "telegram" || requested === "channels") {
+    return "channels"
   }
-  if (storeStatus.error && !activeStore.id) {
+  if (
+    requested === "store" ||
+    requested === "payments" ||
+    requested === "delivery"
+  ) {
+    return requested
+  }
+  return "store"
+}
+
+export default function SettingsPage() {
+  return (
+    <React.Suspense fallback={<DashboardCardsSkeleton label="Loading settings" />}>
+      <SettingsPageRoute />
+    </React.Suspense>
+  )
+}
+
+function SettingsPageRoute() {
+  const searchParams = useSearchParams()
+  const requestedTab = searchParams.get("tab")
+  const { activeStore, storeStatus, role } = useHangBong()
+  const canManageSettings = hasStorePermission(role, "settings:payment")
+
+  if (storeStatus.loading) {
+    return <DashboardCardsSkeleton label="Loading settings" />
+  }
+  if (
+    storeStatus.error &&
+    !activeStore.id &&
+    canManageSettings &&
+    requestedTab !== "profile"
+  ) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col p-4 md:p-6">
         <DashboardQueryError
@@ -68,10 +119,15 @@ export default function SettingsPage() {
       </div>
     )
   }
-  return <SettingsPageInner key={activeStore.id} />
+  return (
+    <SettingsPageInner
+      key={activeStore.id || "profile"}
+      requestedTab={requestedTab}
+    />
+  )
 }
 
-function SettingsPageInner() {
+function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
   const router = useRouter()
   const access = useAccess()
   const impersonation = useImpersonationSession()
@@ -134,7 +190,47 @@ function SettingsPageInner() {
   const settingsBusy =
     pendingAction !== null || isActionPending("store:settings")
 
-  const canManageSettings = hasStorePermission(role, "settings:payment")
+  const canManageSettings =
+    hasStorePermission(role, "settings:payment") ||
+    hasStorePermission(role, "settings:channels")
+  const [activeTab, setActiveTab] = React.useState<SettingsTab>(() =>
+    resolveSettingsTab(requestedTab, canManageSettings)
+  )
+
+  React.useEffect(() => {
+    if (requestedTab === "profile") {
+      setActiveTab("profile")
+      return
+    }
+    if (
+      canManageSettings &&
+      (requestedTab === "store" ||
+        requestedTab === "telegram" ||
+        requestedTab === "channels" ||
+        requestedTab === "payments" ||
+        requestedTab === "delivery")
+    ) {
+      setActiveTab(
+        requestedTab === "telegram" ? "channels" : requestedTab
+      )
+    }
+  }, [requestedTab, canManageSettings])
+
+  const currentTab: SettingsTab = canManageSettings ? activeTab : "profile"
+  const availableTabs = canManageSettings ? OWNER_TABS : STAFF_TABS
+
+  const handleTabChange = (nextValue: string) => {
+    const nextTab = resolveSettingsTab(nextValue, canManageSettings)
+    setActiveTab(nextTab)
+    if (requestedTab && nextTab !== requestedTab) {
+      router.replace(
+        nextTab === "store"
+          ? "/dashboard/settings"
+          : `/dashboard/settings?tab=${nextTab}`,
+        { scroll: false }
+      )
+    }
+  }
 
   const isDirty =
     name !== activeStore.name ||
@@ -289,31 +385,15 @@ function SettingsPageInner() {
     }
   }
 
-  if (!canManageSettings) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-6">
-        <EmptyState
-          size="page"
-          icon="lock"
-          title="Store settings are owner-only"
-          description="Bot token connections, KHQR Bakong account IDs, and billing settings can only be changed by the store owner."
-          action={
-            <Button mode="primary" href="/dashboard/orders">
-              Back to orders
-            </Button>
-          }
-        />
-      </div>
-    )
-  }
-
   const botHealthy = activeStore.botConnected && activeStore.webhookHealthy
 
   const fieldClass = "w-full sm:w-72"
+  const showStoreSaveActions =
+    canManageSettings && currentTab !== "profile"
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-6">
-      {storeStatus.error ? (
+      {storeStatus.error && canManageSettings && currentTab !== "profile" ? (
         <DashboardInlineError
           message={storeStatus.error}
           onRetry={() => void storeStatus.retry()}
@@ -321,7 +401,7 @@ function SettingsPageInner() {
         />
       ) : null}
 
-      <form onSubmit={handleSave} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex flex-col gap-1">
             <h1
@@ -330,7 +410,7 @@ function SettingsPageInner() {
                 locale === "km" && "leading-relaxed"
               )}
             >
-              {locale === "km" ? "ការកំណត់ហាង" : "Settings"}
+              {locale === "km" ? "ការកំណត់" : "Settings"}
             </h1>
             <p
               className={cn(
@@ -338,51 +418,52 @@ function SettingsPageInner() {
                 locale === "km" && "leading-relaxed"
               )}
             >
-              {locale === "km"
-                ? "ហាង បូត Telegram និងការទូទាត់។"
-                : "Store, Telegram bot, and checkout."}
+              {currentTab === "profile"
+                ? "Account profile, photo, and connected sign-in methods."
+                : locale === "km"
+                  ? "ហាង ប៉ុស្តិ៍ភ្ជាប់ និងការទូទាត់។"
+                  : "Store, messaging channels, and checkout."}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {isDirty ? (
+          {showStoreSaveActions ? (
+            <div className="flex items-center gap-2">
+              {isDirty ? (
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="small"
+                  disabled={settingsBusy}
+                  onClick={handleDiscard}
+                >
+                  Discard
+                </Button>
+              ) : null}
               <Button
-                type="button"
-                mode="ghost"
+                mode="primary"
                 size="small"
-                disabled={settingsBusy}
-                onClick={handleDiscard}
+                type="submit"
+                form="store-settings-form"
+                iconStart="check"
+                disabled={settingsBusy && pendingAction !== "save"}
+                loading={{ isLoading: pendingAction === "save" }}
               >
-                Discard
+                Save settings
               </Button>
-            ) : null}
-            <Button
-              mode="primary"
-              size="small"
-              type="submit"
-              iconStart="check"
-              disabled={settingsBusy && pendingAction !== "save"}
-              loading={{ isLoading: pendingAction === "save" }}
-            >
-              Save settings
-            </Button>
-          </div>
+            </div>
+          ) : null}
         </div>
 
-        <Tabs defaultValue="store">
+        <Tabs value={currentTab} onValueChange={handleTabChange}>
           <TabsList variant="default">
-            {(
-              [
-                ["store", "Store"],
-                ["telegram", "Telegram"],
-                ["payments", "Payments"],
-                ["delivery", "Delivery"],
-              ] as const
-            ).map(([value, label]) => (
+            {availableTabs.map(([value, label]) => (
               <TabsTrigger key={value} value={value}>
                 {label}
               </TabsTrigger>
             ))}
           </TabsList>
+
+          {canManageSettings ? (
+            <form id="store-settings-form" onSubmit={handleSave}>
 
           <TabsContent value="store" className="pt-2">
             <SettingsGroup>
@@ -518,89 +599,37 @@ function SettingsPageInner() {
             </SettingsGroup>
           </TabsContent>
 
-          <TabsContent value="telegram" className="pt-2">
-            <SettingsGroup>
-              <SettingsRow
-                title="Bot connection"
-                description={
-                  activeStore.botUsername
-                    ? `Token stays encrypted. Add ${activeStore.botUsername} as a channel admin to publish product cards.`
-                    : "Token stays encrypted. Connect the bot from @BotFather, then add it as a channel admin."
-                }
-                action={
-                  <>
-                    <Badge
-                      title={botHealthy ? "Webhook healthy" : "Disconnected"}
-                      type={botHealthy ? "green" : "red"}
-                      size="small"
-                    />
-                    <span className="truncate font-mono text-body-mini-regular text-text-secondary">
-                      {activeStore.botUsername || "Not connected"}
-                    </span>
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="small"
-                      iconStart="refresh"
-                      disabled={
-                        (settingsBusy && pendingAction !== "reconnect") ||
-                        botConnecting
-                      }
-                      loading={{ isLoading: pendingAction === "reconnect" }}
-                      onClick={() => {
-                        if (activeStore.botConnected) {
-                          void runSettingsAction("reconnect", {
-                            botConnected: true,
-                            webhookHealthy: true,
-                          })
-                        } else {
-                          setBotError(null)
-                          setConnectOpen(true)
-                        }
-                      }}
-                    >
-                      {activeStore.botConnected ? "Reconnect" : "Connect bot"}
-                    </Button>
-                    {activeStore.botConnected ? (
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        size="small"
-                        iconStart="x"
-                        disabled={settingsBusy && pendingAction !== "disconnect"}
-                        loading={{ isLoading: pendingAction === "disconnect" }}
-                        onClick={() =>
-                          void runSettingsAction("disconnect", {
-                            botConnected: false,
-                            webhookHealthy: false,
-                          })
-                        }
-                      >
-                        Disconnect
-                      </Button>
-                    ) : null}
-                  </>
-                }
-              />
-              <SettingsRow
-                title="Telegram channel"
-                htmlFor="settings-telegram-channel"
-                description="@channelusername or a -100… channel ID."
-                action={
-                  <Input
-                    id="settings-telegram-channel"
-                    aria-label="Telegram channel"
-                    placeholder="@yourshopchannel or -100..."
-                    value={telegramChannelId}
-                    onChange={(event) =>
-                      setTelegramChannelId(event.target.value)
-                    }
-                    inputClassName="font-mono"
-                    className={fieldClass}
-                  />
-                }
-              />
-            </SettingsGroup>
+          <TabsContent value="channels" className="pt-2">
+            <SettingsChannelsSection
+              storeId={activeStore.id}
+              activeStore={activeStore}
+              locale={locale}
+              impersonationSessionId={impersonation?.id}
+              readOnly={!canManageSettings || Boolean(impersonation)}
+              botHealthy={botHealthy}
+              telegramChannelId={telegramChannelId}
+              onTelegramChannelIdChange={setTelegramChannelId}
+              settingsBusy={settingsBusy}
+              pendingAction={pendingAction}
+              botConnecting={botConnecting}
+              onOpenBotConnect={() => {
+                setBotError(null)
+                setConnectOpen(true)
+              }}
+              onReconnectBot={() =>
+                void runSettingsAction("reconnect", {
+                  botConnected: true,
+                  webhookHealthy: true,
+                })
+              }
+              onDisconnectBot={() =>
+                void runSettingsAction("disconnect", {
+                  botConnected: false,
+                  webhookHealthy: false,
+                })
+              }
+              fieldClass={fieldClass}
+            />
           </TabsContent>
 
           <TabsContent value="payments" className="flex flex-col gap-2 pt-2">
@@ -797,17 +826,25 @@ function SettingsPageInner() {
               readOnly={!canManageSettings || Boolean(impersonation)}
             />
           </TabsContent>
+            </form>
+          ) : null}
 
-          <TabsContent value="delivery" className="pt-2">
-            <SettingsDeliveryZonesSection
-              storeId={activeStore.id}
-              currency={storeCurrency}
-              impersonationSessionId={impersonation?.id}
-              readOnly={!canManageSettings || Boolean(impersonation)}
-            />
+          {canManageSettings ? (
+            <TabsContent value="delivery" className="pt-2">
+              <SettingsDeliveryZonesSection
+                storeId={activeStore.id}
+                currency={storeCurrency}
+                impersonationSessionId={impersonation?.id}
+                readOnly={!canManageSettings || Boolean(impersonation)}
+              />
+            </TabsContent>
+          ) : null}
+
+          <TabsContent value="profile" className="pt-2">
+            <SettingsProfileSection readOnly={Boolean(impersonation)} />
           </TabsContent>
         </Tabs>
-      </form>
+      </div>
 
       <Dialog
         open={connectOpen}

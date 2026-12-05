@@ -37,7 +37,12 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   },
   {
     prefix: "/dashboard/settings",
-    anyOf: ["settings:bot", "settings:payment", "settings:billing"],
+    anyOf: [
+      "settings:bot",
+      "settings:channels",
+      "settings:payment",
+      "settings:billing",
+    ],
   },
   { prefix: "/dashboard", exact: true, anyOf: ["analytics:view"] },
 ]

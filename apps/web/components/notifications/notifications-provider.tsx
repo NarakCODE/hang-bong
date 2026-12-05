@@ -52,6 +52,7 @@ export type InboxWsFrame = Extract<
       | "inbox.unread_count"
       | "payment.verified"
       | "inbox.payment_request.updated"
+      | "channel.connection.updated"
       | "inbox.resync_required"
       | "inbox.access_revoked"
   }
@@ -114,6 +115,7 @@ const SSE_EVENT_NAMES = [
   "inbox.unread_count",
   "payment.verified",
   "inbox.payment_request.updated",
+  "channel.connection.updated",
   "inbox.resync_required",
   "inbox.access_revoked",
   "session.revoked",
@@ -543,6 +545,7 @@ export function NotificationsProvider({
           case "inbox.unread_count":
           case "payment.verified":
           case "inbox.payment_request.updated":
+          case "channel.connection.updated":
           case "inbox.resync_required": {
             notifyInboxListeners(frame)
             break

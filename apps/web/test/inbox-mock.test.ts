@@ -52,12 +52,24 @@ test("static inbox fixture covers conversations, threads, and payment states", (
   const list = inboxMock.listConversations(STORE_ID, {
     limit: 30,
   })
-  assert.equal(list.data.length, 4)
+  assert.equal(list.data.length, 6)
   assert.ok(list.meta.unreadTotal > 0)
   assert.deepEqual(
     list.data.map((item) => item.status).sort(),
-    ["open", "open", "pending", "resolved"]
+    ["open", "open", "open", "pending", "pending", "resolved"]
   )
+
+  const tgList = inboxMock.listConversations(STORE_ID, {
+    provider: "telegram",
+    limit: 30,
+  })
+  assert.equal(tgList.data.length, 4)
+
+  const fbList = inboxMock.listConversations(STORE_ID, {
+    provider: "messenger",
+    limit: 30,
+  })
+  assert.equal(fbList.data.length, 2)
 
   const srey = inboxMock.listConversations(STORE_ID, {
     search: "ស្រីមុំ",

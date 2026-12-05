@@ -2,13 +2,17 @@
 
 import * as React from "react"
 import type {
+  ChannelConnectionDto,
+  ChannelProvider,
   ConversationStatus,
   InboxConversationItem,
 } from "@hangbong/contracts"
 import { QrCodeIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
+import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
@@ -20,14 +24,21 @@ import {
   safeCustomerAvatar,
 } from "@/components/inbox/inbox-utils"
 import type { Locale } from "@/lib/hangbong-types"
+import { formatChannelProviderLabel } from "@/lib/inbox-state"
 import { cn } from "@/lib/utils"
 
 export type ConversationStatusFilter = "all" | ConversationStatus
+export type ConversationChannelFilter = {
+  provider: "all" | ChannelProvider
+  connectionId: "all" | string
+}
 
 interface ConversationListProps {
   conversations: readonly InboxConversationItem[]
+  connections?: readonly ChannelConnectionDto[]
   selectedId: string | null
   statusFilter: ConversationStatusFilter
+  channelFilter?: ConversationChannelFilter
   search: string
   unreadTotal: number
   loading: boolean
@@ -36,6 +47,7 @@ interface ConversationListProps {
   error: string | null
   locale: Locale
   onStatusFilterChange: (next: ConversationStatusFilter) => void
+  onChannelFilterChange?: (next: ConversationChannelFilter) => void
   onSearchChange: (next: string) => void
   onSelectConversation: (conversationId: string) => void
   onLoadMore: () => void
@@ -56,8 +68,10 @@ const STATUS_TABS: readonly {
 
 export function ConversationList({
   conversations,
+  connections = [],
   selectedId,
   statusFilter,
+  channelFilter = { provider: "all", connectionId: "all" },
   search,
   unreadTotal,
   loading,
@@ -66,6 +80,7 @@ export function ConversationList({
   error,
   locale,
   onStatusFilterChange,
+  onChannelFilterChange,
   onSearchChange,
   onSelectConversation,
   onLoadMore,
@@ -74,6 +89,60 @@ export function ConversationList({
 }: ConversationListProps) {
   const [nowMs, setNowMs] = React.useState<number | null>(null)
   const itemRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map())
+
+  const channelFilterValue =
+    channelFilter.connectionId !== "all"
+      ? `conn:${channelFilter.connectionId}`
+      : channelFilter.provider !== "all"
+        ? `prov:${channelFilter.provider}`
+        : "all"
+
+  const channelFilterLabel = React.useMemo(() => {
+    if (channelFilter.connectionId !== "all") {
+      const matched = connections.find(
+        (conn) => conn.id === channelFilter.connectionId
+      )
+      if (matched) {
+        return matched.displayName || matched.handle || formatChannelProviderLabel(matched.provider, locale)
+      }
+    }
+    if (channelFilter.provider !== "all") {
+      return formatChannelProviderLabel(channelFilter.provider, locale)
+    }
+    return locale === "km" ? "គ្រប់ប៉ុស្តិ៍" : "All channels"
+  }, [channelFilter.connectionId, channelFilter.provider, connections, locale])
+
+  const handleChannelRadioChange = (value: string) => {
+    if (!onChannelFilterChange) return
+    if (value === "all") {
+      onChannelFilterChange({ provider: "all", connectionId: "all" })
+      return
+    }
+    if (value.startsWith("prov:")) {
+      onChannelFilterChange({
+        provider: value.slice(5) as ChannelProvider,
+        connectionId: "all",
+      })
+      return
+    }
+    if (value.startsWith("conn:")) {
+      const connId = value.slice(5)
+      const conn = connections.find((item) => item.id === connId)
+      onChannelFilterChange({
+        provider: conn?.provider ?? "all",
+        connectionId: connId,
+      })
+    }
+  }
+
+  const activeProviders = React.useMemo(() => {
+    const set = new Set<ChannelProvider>()
+    for (const conn of connections) {
+      if (conn.status !== "disconnected") set.add(conn.provider)
+    }
+    for (const conv of conversations) set.add(conv.channel)
+    return Array.from(set)
+  }, [connections, conversations])
 
   React.useEffect(() => {
     const initial = window.setTimeout(() => setNowMs(Date.now()), 0)
@@ -157,13 +226,14 @@ export function ConversationList({
       </div>
 
       <div
-        className="shrink-0 px-3 pb-2"
+        className="flex shrink-0 items-center gap-2 px-3 pb-2"
         onKeyDown={(event) => handleListKeyDown(event, false)}
       >
         <SearchField
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
           size="small"
+          className="min-w-0 flex-1"
           placeholder={
             locale === "km"
               ? "ស្វែងរកអតិថិជន ឬសារ..."
@@ -171,6 +241,56 @@ export function ConversationList({
           }
           clearLabel="Clear inbox search"
         />
+        {onChannelFilterChange ? (
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              buttonWithChevron
+              size="small"
+              aria-label="Filter by channel"
+              className="w-28 shrink-0 justify-between"
+            >
+              <span className="truncate">{channelFilterLabel}</span>
+            </Dropdown.Trigger>
+            <Dropdown.Content align="end" size={220}>
+              <Dropdown.RadioGroup
+                value={channelFilterValue}
+                onValueChange={handleChannelRadioChange}
+              >
+                <Dropdown.RadioItem value="all" className="transition-none">
+                  {locale === "km" ? "គ្រប់ប៉ុស្តិ៍" : "All channels"}
+                </Dropdown.RadioItem>
+                {(activeProviders.length > 0
+                  ? activeProviders
+                  : (["telegram", "messenger"] as ChannelProvider[])
+                ).map((provider) => (
+                  <Dropdown.RadioItem
+                    key={provider}
+                    value={`prov:${provider}`}
+                    className="transition-none"
+                  >
+                    {formatChannelProviderLabel(provider, locale)}
+                  </Dropdown.RadioItem>
+                ))}
+                {connections.length > 1 ? (
+                  <>
+                    <Dropdown.Separator />
+                    {connections.map((conn) => (
+                      <Dropdown.RadioItem
+                        key={conn.id}
+                        value={`conn:${conn.id}`}
+                        className="transition-none"
+                      >
+                        <span className="truncate">
+                          {conn.displayName || conn.handle || formatChannelProviderLabel(conn.provider, locale)}
+                        </span>
+                      </Dropdown.RadioItem>
+                    ))}
+                  </>
+                ) : null}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+        ) : null}
       </div>
 
       <Tabs.Root
@@ -261,8 +381,8 @@ export function ConversationList({
                     ? "សាកល្បងស្វែងរកតាមឈ្មោះ @username ឬលេខទូរស័ព្ទផ្សេង។"
                     : "Try another customer name, @username, or phone number."
                   : locale === "km"
-                    ? "ចែករំលែកតំណហាង Telegram របស់អ្នក ដើម្បីឱ្យអតិថិជនអាចផ្ញើសារមកទីនេះ។"
-                    : "Share your bot entry kit so customers can message your store on Telegram."
+                    ? "ចែករំលែកតំណប៉ុស្តិ៍ភ្ជាប់របស់អ្នក ដើម្បីឱ្យអតិថិជនអាចផ្ញើសារមកទីនេះ។"
+                    : "Share your connected channel link so customers can message your store."
               }
               action={
                 !search.trim() && statusFilter === "all" ? (
@@ -310,8 +430,14 @@ export function ConversationList({
                   )}
                 >
                   <Avatar
-                    src={safeCustomerAvatar(conv.customer.avatarUrl)}
+                    src={safeCustomerAvatar(
+                      conv.customer.avatarUrl,
+                      conv.customer.externalUserId ??
+                        conv.customer.telegramUserId ??
+                        name
+                    )}
                     fallbackText={name}
+                    imageAlt={name}
                     size={42}
                     textSize="small"
                     className="shrink-0 rounded-full"
@@ -345,6 +471,17 @@ export function ConversationList({
                       </span>
 
                       <div className="flex shrink-0 items-center gap-1.5">
+                        <Badge
+                          title={
+                            conv.channel === "telegram"
+                              ? "TG"
+                              : conv.channel === "messenger"
+                                ? "FB"
+                                : formatChannelProviderLabel(conv.channel, locale)
+                          }
+                          type={conv.channel === "messenger" ? "cyan" : "blue"}
+                          size="micro"
+                        />
                         {isPaused ? (
                           <span className="text-body-micro-medium text-amber-emphasis">
                             {locale === "km" ? "ផ្អាក" : "Paused"}

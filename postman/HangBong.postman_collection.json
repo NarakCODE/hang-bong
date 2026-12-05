@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "HangBong API",
-    "description": "Local HangBong API collection. Import this file in Postman (Import → File).\n\n1. Start Postgres, Redis, then `pnpm dev`. API is {{baseUrl}} (default http://127.0.0.1:4000). Worker health is {{workerBaseUrl}}/health.\n2. Run **Auth / Login (owner)**. The test script saves `accessToken`. Merchant requests send `Authorization: Bearer {{accessToken}}`.\n3. Admin routes need an MFA session (`amr` includes `otp`). Run **Admin / Login (admin)**, then **Verify MFA**. The pre-request script builds a 6-digit TOTP from `adminTotpSecret` and the test script saves `adminAccessToken`.\n4. `Idempotency-Key` is a fresh `{{$guid}}` on POST orders, verify-payment, stock-adjustments, and wallet top-up. Send the same key again within 24 hours to replay the stored response. A key still in progress returns 409.\n5. Storefront orders and wallet need `Authorization: tma {{tmaInitData}}`. The seeded bot token is not a real Telegram token, so init data cannot be signed until a real bot is connected.\n6. Suspend, delete category, and delete product use `createdStoreId`, `createdCategoryId`, and `createdProductId` so the Roast & Co. seed stays intact.\n7. **Orders / Create order (KHQR)** reserves one Regular latte ($2.50) for 15 minutes on the seeded customer. **Cancel order** releases it. Switching `paymentMethod` to `wallet` debits the seeded $25.00 wallet immediately.\n\nSuccess: `{ \"data\": ... }` or `{ \"data\": ..., \"meta\": { \"nextCursor\", \"hasMore\" } }`.\nError: `{ \"error\": { \"code\", \"message\", \"details\", \"requestId\" } }`.\n\nSeeded store `roastco` (`11111111-1111-4111-8111-111111111111`), owner `owner@roastco.shop`, customer `55555555-5555-4555-8555-555555555555` (telegram 900000001, wallet 2500 USD cents), variant Regular latte `44444444-4444-4444-8444-444444444461`.",
+    "description": "Local HangBong API collection. Import this file in Postman (Import → File).\n\n1. Start Postgres, Redis, then `pnpm dev`. API is {{baseUrl}} (default http://localhost:4000). Worker health is {{workerBaseUrl}}/health.\n2. Run **Auth / Login (owner)**. The test script saves `accessToken`. Merchant requests send `Authorization: Bearer {{accessToken}}`.\n3. Admin routes need an MFA session (`amr` includes `otp`). Run **Admin / Login (admin)**, then **Verify MFA**. The pre-request script builds a 6-digit TOTP from `adminTotpSecret` and the test script saves `adminAccessToken`.\n4. `Idempotency-Key` is a fresh `{{$guid}}` on idempotent POST routes (orders, verify-payment, stock-adjustments, wallet top-up, PayWay checkout, refunds, inbox messages/retry, product cards, order-draft create/confirm, payment-requests create/confirm-staff). Send the same key again within 24 hours to replay the stored response; an in-flight key returns 409.\n5. Storefront orders and wallet need `Authorization: tma {{tmaInitData}}`. The seeded bot token is not a real Telegram token, so init data cannot be signed until a real bot is connected.\n6. Destructive store/catalog/zone/quick-reply actions target `createdStoreId`, `createdCategoryId`, `createdProductId`, `deliveryZoneId`, and `quickReplyId` so the Roast & Co. seed stays intact.\n7. **Orders / Create order (KHQR)** reserves one Regular latte ($2.50) for 15 minutes on the seeded customer. **Cancel order** releases it. Switching `paymentMethod` to `wallet` debits the seeded $25.00 wallet immediately (`khqr_direct`, `aba_payway`, `cod`, and `wallet` are supported).\n8. Realtime WebSocket endpoint `ws://localhost:4000/api/v1/ws` authenticates with a one-time ticket from **Notifications & Realtime / Issue WebSocket ticket** (`{ \"type\": \"auth\", \"ticket\": \"...\" }`). SSE endpoints accept `Authorization: Bearer {{accessToken}}` or `?ticket={{realtimeTicket}}`.\n\nSuccess: `{ \"data\": ... }` or `{ \"data\": ..., \"meta\": { \"nextCursor\", \"hasMore\" } }`.\nError: `{ \"error\": { \"code\", \"message\", \"details\", \"requestId\" } }`.\n\nSeeded store `roastco` (`11111111-1111-4111-8111-111111111111`), owner `owner@roastco.shop`, customer `55555555-5555-4555-8555-555555555555` (telegram 900000001, wallet 2500 USD cents), variant Regular latte `44444444-4444-4444-8444-444444444461`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -17,11 +17,11 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://127.0.0.1:4000"
+      "value": "http://localhost:4000"
     },
     {
       "key": "workerBaseUrl",
-      "value": "http://127.0.0.1:4001"
+      "value": "http://localhost:4001"
     },
     {
       "key": "accessToken",
@@ -33,6 +33,26 @@
     },
     {
       "key": "challengeToken",
+      "value": ""
+    },
+    {
+      "key": "verificationToken",
+      "value": ""
+    },
+    {
+      "key": "completionToken",
+      "value": ""
+    },
+    {
+      "key": "resetVerificationToken",
+      "value": ""
+    },
+    {
+      "key": "resetToken",
+      "value": ""
+    },
+    {
+      "key": "oauthState",
       "value": ""
     },
     {
@@ -108,11 +128,71 @@
       "value": ""
     },
     {
+      "key": "deliveryZoneId",
+      "value": ""
+    },
+    {
       "key": "orderId",
       "value": ""
     },
     {
       "key": "paymentId",
+      "value": ""
+    },
+    {
+      "key": "paywayTransactionId",
+      "value": ""
+    },
+    {
+      "key": "paywayTranId",
+      "value": ""
+    },
+    {
+      "key": "paywayApiKey",
+      "value": "mock-payway-key"
+    },
+    {
+      "key": "conversationId",
+      "value": ""
+    },
+    {
+      "key": "messageId",
+      "value": ""
+    },
+    {
+      "key": "attachmentId",
+      "value": ""
+    },
+    {
+      "key": "quickReplyId",
+      "value": ""
+    },
+    {
+      "key": "draftId",
+      "value": ""
+    },
+    {
+      "key": "paymentRequestId",
+      "value": ""
+    },
+    {
+      "key": "publicPayToken",
+      "value": ""
+    },
+    {
+      "key": "notificationId",
+      "value": ""
+    },
+    {
+      "key": "wsTicket",
+      "value": ""
+    },
+    {
+      "key": "realtimeTicket",
+      "value": ""
+    },
+    {
+      "key": "kycSubmissionId",
       "value": ""
     },
     {
@@ -163,6 +243,42 @@
           ]
         },
         {
+          "name": "API readiness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/ready",
+            "description": "Checks PostgreSQL, Redis, and realtime subscriber status. Returns 200 when ready, 503 otherwise.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "API metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/metrics",
+            "description": "Prometheus metrics (`text/plain`). Open in development; in production requires `Authorization: Bearer <METRICS_TOKEN>`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Proxy chain diagnostic",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health/proxy-chain",
+            "description": "Returns resolved `ip`, `ips`, `remote`, and `xff`. Restricted in production unless `METRICS_TOKEN` is supplied.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
           "name": "Worker health",
           "request": {
             "auth": {
@@ -172,6 +288,18 @@
             "header": [],
             "url": "{{workerBaseUrl}}/health",
             "description": "Worker process, not the API. Expect `{ \"data\": { \"ok\": true, \"service\": \"hangbong-worker\" } }`. KHQR polling stays idle until BAKONG_API_TOKEN is set."
+          }
+        },
+        {
+          "name": "Worker readiness",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{workerBaseUrl}}/ready",
+            "description": "Worker dependency readiness (DB, Redis, process memory/uptime)."
           }
         },
         {
@@ -203,7 +331,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/auth/register",
-            "description": "201. Sets the `hb_session` cookie and `accessToken`. Password minimum is 10 characters. Email must be unused.",
+            "description": "201. Direct registration. Sets `hb_session` cookie and saves `accessToken`. Password minimum is 10 characters.",
             "auth": {
               "type": "noauth"
             },
@@ -225,6 +353,342 @@
                 "exec": [
                   "const body = pm.response.json();",
                   "if (body.data && body.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register start (OTP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register/start",
+            "description": "Starts OTP email verification for signup. Saves `verificationToken`. Check API logs or email inbox for the 6-digit OTP.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"merchant{{$timestamp}}@example.com\",\n  \"displayName\": \"New Merchant\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.verificationToken) {",
+                  "  pm.collectionVariables.set('verificationToken', body.data.verificationToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register resend OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register/resend",
+            "description": "Resends the 6-digit signup OTP for `verificationToken` (subject to cooldown and max resend limit).",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Register verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register/verify",
+            "description": "Verifies the 6-digit signup OTP and saves `completionToken`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationToken\": \"{{verificationToken}}\",\n  \"code\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.completionToken) {",
+                  "  pm.collectionVariables.set('completionToken', body.data.completionToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register complete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register/complete",
+            "description": "201. Completes OTP signup with a password (min 10 chars), sets `hb_session`, and saves `accessToken`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"completionToken\": \"{{completionToken}}\",\n  \"password\": \"HangBong-Merchant-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Auth providers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/providers",
+            "description": "Returns whether Google and Telegram OAuth providers are configured.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Google OAuth start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/google/start",
+            "description": "Generates Google PKCE authorization URL and saves `oauthState`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"redirectUri\": \"http://localhost:3000/api/auth/google/callback\",\n  \"nextPath\": \"/dashboard\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.state) {",
+                  "  pm.collectionVariables.set('oauthState', body.data.state);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Google OAuth callback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/google/callback",
+            "description": "Exchanges Google OAuth `code` and `state` for a session (`accessToken`) or MFA challenge (`challengeToken`).",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"replace-with-google-auth-code\",\n  \"state\": \"{{oauthState}}\",\n  \"redirectUri\": \"http://localhost:3000/api/auth/google/callback\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (!body.data) return;",
+                  "if (body.data.mfaRequired && body.data.challengeToken) {",
+                  "  pm.collectionVariables.set('challengeToken', body.data.challengeToken);",
+                  "  return;",
+                  "}",
+                  "if (body.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Telegram OAuth start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/telegram/start",
+            "description": "Generates Telegram OIDC PKCE authorization URL and saves `oauthState`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nextPath\": \"/dashboard\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.state) {",
+                  "  pm.collectionVariables.set('oauthState', body.data.state);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Telegram OAuth callback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/telegram/callback",
+            "description": "Exchanges Telegram OIDC `code` and `state` for a session (`accessToken`) or MFA challenge (`challengeToken`).",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"replace-with-telegram-auth-code\",\n  \"state\": \"{{oauthState}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (!body.data) return;",
+                  "if (body.data.mfaRequired && body.data.challengeToken) {",
+                  "  pm.collectionVariables.set('challengeToken', body.data.challengeToken);",
+                  "  return;",
+                  "}",
+                  "if (body.data.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
                   "}"
                 ]
@@ -284,7 +748,7 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/auth/me",
-            "description": "Bearer session. Returns the JWT claims (`userId`, `platformRole`, `mfaEnabled`, `amr`)."
+            "description": "Bearer session. Returns the user profile and JWT claims (`userId`, `platformRole`, `mfaEnabled`, `amr`)."
           }
         },
         {
@@ -350,6 +814,142 @@
           ]
         },
         {
+          "name": "Forgot password (start OTP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/forgot-password",
+            "description": "Requests a 6-digit password reset OTP. Always returns generic success and saves `resetVerificationToken`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{ownerEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.verificationToken) {",
+                  "  pm.collectionVariables.set('resetVerificationToken', body.data.verificationToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forgot password resend OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/forgot-password/resend",
+            "description": "Resends the password reset OTP for `resetVerificationToken`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationToken\": \"{{resetVerificationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Forgot password verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/forgot-password/verify",
+            "description": "Verifies the password reset OTP and saves `resetToken`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationToken\": \"{{resetVerificationToken}}\",\n  \"code\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.resetToken) {",
+                  "  pm.collectionVariables.set('resetToken', body.data.resetToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/reset-password",
+            "description": "Consumes `resetToken`, sets the new password (min 10 chars), bumps `sessionVersion`, and clears `hb_session`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"password\": \"HangBong-NewPass-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Logout",
           "request": {
             "method": "POST",
@@ -375,7 +975,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/stores",
-            "description": "201. Creates a draft store, owner membership, and a free entitlement. Slug must match `^[a-z0-9]+(?:-[a-z0-9]+)*$` and must not be reserved (`admin`, `api`, `webhooks`, `health`, `media`, `s`). Saves `createdStoreId`.",
+            "description": "201. Creates a draft store, default organization, owner membership, and a free entitlement. Slug must match `^[a-z0-9]+(?:-[a-z0-9]+)*$` and must not be reserved (`admin`, `api`, `webhooks`, `health`, `media`, `s`). Saves `createdStoreId` and `createdStoreSlug`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Smoke Shop\",\n  \"slug\": \"smoke-{{$timestamp}}\",\n  \"location\": \"Phnom Penh\",\n  \"currency\": \"USD\"\n}",
@@ -419,6 +1019,39 @@
           }
         },
         {
+          "name": "Update store",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{createdStoreId}}",
+            "description": "Updates store `name`, `slug`, `location`, `currency`, `supportHandle`, or `telegramChannelId`. Uses `createdStoreId` to keep Roast & Co. unchanged.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Smoke Shop Updated\",\n  \"location\": \"BKK1, Phnom Penh\",\n  \"supportHandle\": \"smoke_support\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete store",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{createdStoreId}}",
+            "description": "Soft-deletes `createdStoreId`, removes webhook if connected, and clears caches."
+          }
+        },
+        {
           "name": "Connect bot",
           "request": {
             "method": "POST",
@@ -430,7 +1063,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/stores/{{createdStoreId}}/bot/connect",
-            "description": "Calls Telegram getMe and setWebhook. Replace the token with a real BotFather token. Uses `createdStoreId` so the seeded Roast & Co. bot is left alone. Response returns bot id, username, webhook URL, and status. The token and webhook secret are not returned.",
+            "description": "Calls Telegram getMe and setWebhook. Replace the token with a real BotFather token. Uses `createdStoreId` so the seeded Roast & Co. bot is left alone.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"botToken\": \"1000000001:AAReplaceWithBotFatherToken\"\n}",
@@ -440,6 +1073,24 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Reconnect bot",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{createdStoreId}}/bot/reconnect",
+            "description": "Re-registers the Telegram webhook and resyncs bot metadata/logo for `createdStoreId`."
+          }
+        },
+        {
+          "name": "Disconnect bot",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{createdStoreId}}/bot",
+            "description": "Calls deleteWebhook and clears the bot token from `createdStoreId`."
           }
         },
         {
@@ -463,10 +1114,10 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/bot-ui-config",
-            "description": "Replaces `botUiConfig`. Persistent menu is at most 6 buttons. If a bot is connected, commands and the menu button are synced to Telegram and `telegramSynced` is returned.",
+            "description": "Replaces `botUiConfig`. Persistent menu supports 1-8 buttons (`catalog`, `orders`, `wallet`, `profile`, `language`, `transactions`, `keys`, `support`, `miniapp`).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"language\": \"both\",\n  \"welcomeText\": \"Welcome to Roast & Co. Coffee. Browse the catalog, pay with KHQR, or open your wallet.\",\n  \"welcomeTextKm\": \"សូមស្វាគមន៍មកកាន់ Roast & Co. Coffee។ មើលទំនិញ ទូទាត់តាម KHQR ឬបើកកាបូប។\",\n  \"inputPlaceholder\": \"Message the store\",\n  \"persistentMenu\": [\n    { \"label\": \"🛍 Catalog\", \"action\": \"catalog\" },\n    { \"label\": \"📦 Orders\", \"action\": \"orders\" },\n    { \"label\": \"👛 Wallet\", \"action\": \"wallet\" },\n    { \"label\": \"📜 Transactions\", \"action\": \"transactions\" },\n    { \"label\": \"🔑 My Keys\", \"action\": \"keys\" },\n    { \"label\": \"💬 Support\", \"action\": \"support\" }\n  ],\n  \"catalogPageSize\": 4,\n  \"commands\": [\n    { \"command\": \"start\", \"description\": \"Open the store menu\" },\n    { \"command\": \"catalog\", \"description\": \"Browse products\" },\n    { \"command\": \"orders\", \"description\": \"Your orders\" },\n    { \"command\": \"wallet\", \"description\": \"Wallet balance and top-up\" },\n    { \"command\": \"keys\", \"description\": \"Delivered digital keys\" }\n  ],\n  \"menuButtonText\": \"Open shop\",\n  \"supportText\": \"Send a message here and the store will reply in this chat.\"\n}",
+              "raw": "{\n  \"language\": \"both\",\n  \"welcomeText\": \"Welcome to Roast & Co. Coffee. Browse products, check your orders, or pay with Wallet & KHQR.\",\n  \"welcomeTextKm\": \"សូមស្វាគមន៍មកកាន់ Roast & Co. Coffee។ មើលទំនិញ ពិនិត្យការបញ្ជាទិញ ឬទូទាត់តាមកាបូប និង KHQR។\",\n  \"inputPlaceholder\": \"Message the store\",\n  \"persistentMenu\": [\n    { \"label\": \"🛒 Products\", \"action\": \"catalog\" },\n    { \"label\": \"💼 Add Funds\", \"action\": \"wallet\" },\n    { \"label\": \"👤 Profile\", \"action\": \"profile\" },\n    { \"label\": \"📦 Order History\", \"action\": \"orders\" },\n    { \"label\": \"🌐 Language\", \"action\": \"language\" },\n    { \"label\": \"🔑 My Keys\", \"action\": \"keys\" },\n    { \"label\": \"💬 Support\", \"action\": \"support\" }\n  ],\n  \"catalogPageSize\": 10,\n  \"catalogView\": \"list\",\n  \"commands\": [\n    { \"command\": \"start\", \"description\": \"Open store menu\" },\n    { \"command\": \"products\", \"description\": \"Browse products\" },\n    { \"command\": \"orders\", \"description\": \"View my orders\" }\n  ],\n  \"menuButtonText\": \"Open shop\",\n  \"supportText\": \"Send a message here and the store will reply in this chat.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -511,7 +1162,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/payment-config",
-            "description": "Replaces payment config. `currency` must match the store. `tier` is derived from `mode` (`dynamic_qr_api` is tier2; `static_qr` and `emvco_khqr` are tier1). Merchant name max 25, city max 15. Body matches the Roast & Co. seed.",
+            "description": "Replaces payment config. `currency` must match the store. `tier` is derived from `mode` (`dynamic_qr_api` is tier2; `static_qr` and `emvco_khqr` are tier1). Merchant name max 25, city max 15.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"mode\": \"emvco_khqr\",\n  \"tier\": \"tier1\",\n  \"accountKind\": \"individual\",\n  \"bakongAccountId\": \"roastco@aclb\",\n  \"merchantName\": \"Roast & Co. Coffee\",\n  \"merchantCity\": \"Phnom Penh\",\n  \"currency\": \"USD\",\n  \"deliveryFeeMinor\": 150\n}",
@@ -698,8 +1349,8 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/products?limit=20",
-            "description": "Cursor page. Enable `cursor` with `meta.nextCursor` to read the next page. `q` matches product name."
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/products?limit=20&status=all&page=1",
+            "description": "Supports cursor or numbered `page` pagination, `status` (`all` | `published` | `draft`), and `q` product name search."
           }
         },
         {
@@ -781,6 +1432,48 @@
           }
         },
         {
+          "name": "Post product to channel",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/products/{{productId}}/post-to-channel",
+            "description": "Publishes an active product card to the store's configured `telegramChannelId` (requires connected bot and channel ID)."
+          }
+        },
+        {
+          "name": "Upload product media",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/media",
+            "description": "201. Uploads a base64 product image (max 5 MB decoded) and returns `{ data: { url } }`. Sample is a 1x1 PNG.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/png\",\n  \"imageBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List stock adjustments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/stock-adjustments?limit=50&page=1",
+            "description": "Lists inventory adjustment history with `cursor` or `page` pagination."
+          }
+        },
+        {
           "name": "Adjust stock",
           "request": {
             "method": "POST",
@@ -840,12 +1533,21 @@
       "description": "Merchant staff routes. Create and verify require Idempotency-Key.",
       "item": [
         {
+          "name": "Store analytics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/analytics?range=7d",
+            "description": "Requires `analytics:view`. `range` is `today`, `7d`, or `30d`."
+          }
+        },
+        {
           "name": "List orders",
           "request": {
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/orders?limit=20",
-            "description": "`pending_qr` is accepted as an alias of `pending_payment`."
+            "description": "`pending_qr` is accepted as an alias of `pending_payment`. Supports `partially_paid`, `refunded`, `partially_refunded`, etc."
           }
         },
         {
@@ -865,7 +1567,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/orders",
-            "description": "201. Staff-assisted checkout (`orders:fulfill`). Reserves stock for 15 minutes and returns a KHQR string. The PNG is generated after commit. Saves `orderId`. Change `paymentMethod` to `wallet` to debit the customer wallet and mark the order paid immediately. Each send uses a new Idempotency-Key.",
+            "description": "201. Staff-assisted checkout (`orders:fulfill`). Reserves stock for 15 minutes and returns a KHQR string. Saves `orderId`. `paymentMethod` may be `khqr_direct`, `aba_payway`, `cod`, or `wallet`. Optional `deliveryZoneId` overrides flat delivery fee.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"items\": [{ \"variantId\": \"{{variantId}}\", \"qty\": 1 }],\n  \"paymentMethod\": \"khqr_direct\",\n  \"phone\": \"012345678\",\n  \"address\": \"BKK1, Phnom Penh\",\n  \"note\": \"Staff-assisted\"\n}",
@@ -972,12 +1674,1081 @@
       ]
     },
     {
-      "name": "Storefront",
-      "description": "Mini App routes. Catalog is public for active stores. Every other request needs a Telegram init-data header.",
+      "name": "Finance & PayWay",
+      "description": "ABA PayWay configuration, delivery zones, refunds, COD tracking, reconciliation, and exports.",
+      "item": [
+        {
+          "name": "Get PayWay config",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/payment-config/payway",
+            "description": "Requires `finance:view`. Returns masked credentials status, `enabledMethods`, `usdToKhrRate`, and deposit settings."
+          }
+        },
+        {
+          "name": "Save PayWay config",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/payment-config/payway",
+            "description": "Requires `settings:payment`. Updates store ABA PayWay configuration and enabled methods (`khqr`, `abapay`, `cards`, `cod`, `wallet`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"environment\": \"sandbox\",\n  \"enabledMethods\": [\"khqr\", \"abapay\", \"cod\", \"wallet\"],\n  \"usdToKhrRate\": 4100,\n  \"allowDeposits\": false,\n  \"defaultDepositPercent\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List delivery zones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/delivery-zones",
+            "description": "Lists configured delivery zones for the store."
+          }
+        },
+        {
+          "name": "Create delivery zone",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/delivery-zones",
+            "description": "201. Creates a delivery zone and saves `deliveryZoneId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Phnom Penh Inner\",\n  \"nameKm\": \"ភ្នំពេញកណ្តាល\",\n  \"feeMinor\": 150,\n  \"freeShippingThresholdMinor\": 1500,\n  \"sortOrder\": 0,\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) pm.collectionVariables.set('deliveryZoneId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update delivery zone",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/delivery-zones/{{deliveryZoneId}}",
+            "description": "Partial update of `deliveryZoneId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"feeMinor\": 200,\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete delivery zone",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/delivery-zones/{{deliveryZoneId}}",
+            "description": "Deletes the delivery zone created in this collection."
+          }
+        },
+        {
+          "name": "Initiate PayWay checkout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/payments/payway/checkout",
+            "description": "201. Requires `Idempotency-Key`. Initiates an ABA PayWay checkout (`abapay_khqr`, `abapay_deeplink`, `cards`, `cod`, `wallet`) for `orderId` or standalone `amountMinor`. Saves `paywayTransactionId` and `paywayTranId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{orderId}}\",\n  \"paymentOption\": \"abapay_khqr\",\n  \"txType\": \"full\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data) {",
+                  "  if (body.data.transactionId) pm.collectionVariables.set('paywayTransactionId', body.data.transactionId);",
+                  "  if (body.data.tranId) pm.collectionVariables.set('paywayTranId', body.data.tranId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ABA PayWay callback webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/webhooks/aba-payway",
+            "description": "Public ABA PayWay callback webhook. Pre-request script computes HMAC-SHA512 `paywayCallbackHash` from `tran_id + apv + status` using `paywayApiKey` (defaults to `mock-payway-key` in non-prod sandbox).",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tran_id\": \"{{paywayTranId}}\",\n  \"status\": \"0\",\n  \"apv\": \"{{paywayApv}}\",\n  \"hash\": \"{{paywayCallbackHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const CryptoJS = require('crypto-js');",
+                  "const tranId = pm.collectionVariables.get('paywayTranId') || '';",
+                  "const apv = 'APV123456';",
+                  "const status = '0';",
+                  "const apiKey = pm.collectionVariables.get('paywayApiKey') || 'mock-payway-key';",
+                  "const hash = CryptoJS.enc.Base64.stringify(CryptoJS.HmacSHA512(`${tranId}${apv}${status}`, apiKey));",
+                  "pm.variables.set('paywayApv', apv);",
+                  "pm.variables.set('paywayCallbackHash', hash);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List order transactions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/orders/{{orderId}}/transactions",
+            "description": "Lists payment transactions recorded for `orderId`."
+          }
+        },
+        {
+          "name": "Update order COD status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/orders/{{orderId}}/cod-status",
+            "description": "Requires `orders:verify_payment`. Updates Cash-on-Delivery status (`unpaid`, `collected`, or `failed`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codStatus\": \"collected\",\n  \"note\": \"Collected by rider\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Refund order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/orders/{{orderId}}/refund",
+            "description": "Requires `finance:refund` and `Idempotency-Key`. Issues a full or partial refund on a paid order. Omit `amountMinor` for full remaining refund.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountMinor\": 250,\n  \"reason\": \"Customer requested refund\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Finance reconciliation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/finance/reconciliation",
+            "description": "Requires `finance:view`. Optional query params: `from` (YYYY-MM-DD), `to` (YYYY-MM-DD), `paymentMethod`."
+          }
+        },
+        {
+          "name": "Export finance report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/finance/export?format=csv",
+            "description": "Requires `finance:export`. `format` is `csv` or `xlsx`; optional `from` and `to` (YYYY-MM-DD)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inbox & Chat Commerce",
+      "description": "Shared Telegram inbox, quick replies, attachments, order drafts, and in-chat KHQR payment requests.",
+      "item": [
+        {
+          "name": "Get inbox entry kit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/entry-kit",
+            "description": "Returns bot deep link and QR payload for entering the Telegram shop."
+          }
+        },
+        {
+          "name": "Search inbox products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/products?limit=20",
+            "description": "Searches store products & variants for sharing in chat (`search`, `limit`)."
+          }
+        },
+        {
+          "name": "List conversations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations?limit=30",
+            "description": "Cursor-paginated conversations (`status`: `open`|`pending`|`resolved`, `search`, `cursor`, `limit`). Saves first `conversationId` if returned."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (Array.isArray(body.data) && body.data.length > 0 && body.data[0].id) {",
+                  "  pm.collectionVariables.set('conversationId', body.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get conversation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}",
+            "description": "Returns conversation details, customer profile, handover pause state, and unread count."
+          }
+        },
+        {
+          "name": "Update conversation",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}",
+            "description": "Updates `status` (`open`, `pending`, `resolved`) and/or `automationPaused`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"open\",\n  \"automationPaused\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Mark conversation read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}/read",
+            "description": "Marks messages read up to `lastReadSeq` (or latest message when omitted).",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}/messages?limit=50",
+            "description": "Returns messages in `conversationId`. Supports `beforeSeq` or `afterSeq` (mutually exclusive) and `limit`."
+          }
+        },
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}/messages",
+            "description": "201. Requires `Idempotency-Key`. Sends a `text` or `image` reply via Telegram and saves `messageId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"text\",\n  \"body\": \"Hello from HangBong Inbox!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.message && body.data.message.id) {",
+                  "  pm.collectionVariables.set('messageId', body.data.message.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}/messages/{{messageId}}/retry",
+            "description": "Requires `Idempotency-Key`. Re-queues a failed outbound message for Telegram delivery."
+          }
+        },
+        {
+          "name": "Send product card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}/product-card",
+            "description": "201. Requires `Idempotency-Key`. Sends an interactive product card into `conversationId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locale\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Upload inbox attachment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/attachments",
+            "description": "201. Uploads a private inbox image attachment (1x1 PNG sample) and saves `attachmentId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/png\",\n  \"imageBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) pm.collectionVariables.set('attachmentId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get inbox attachment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/attachments/{{attachmentId}}",
+            "description": "Downloads the private inbox attachment binary."
+          }
+        },
+        {
+          "name": "List quick replies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/quick-replies",
+            "description": "Lists saved quick-reply templates for the store."
+          }
+        },
+        {
+          "name": "Create quick reply",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/quick-replies",
+            "description": "201. `shortcut` cannot use reserved commands (`khqr`, `item`, `order`, `km`, `en`). Saves `quickReplyId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shortcut\": \"hours\",\n  \"title\": \"Opening hours\",\n  \"bodyEn\": \"We are open daily from 7:00 AM to 8:00 PM.\",\n  \"bodyKm\": \"ហាងបើកជារៀងរាល់ថ្ងៃពីម៉ោង ៧ ព្រឹក ដល់ ៨ យប់។\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) pm.collectionVariables.set('quickReplyId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update quick reply",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/quick-replies/{{quickReplyId}}",
+            "description": "Partial update of `quickReplyId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bodyEn\": \"We are open daily from 7:00 AM to 9:00 PM.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete quick reply",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/quick-replies/{{quickReplyId}}",
+            "description": "Deletes `quickReplyId`."
+          }
+        },
+        {
+          "name": "List conversation order drafts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}/order-drafts",
+            "description": "Lists order drafts associated with `conversationId`."
+          }
+        },
+        {
+          "name": "Create order draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/conversations/{{conversationId}}/order-drafts",
+            "description": "201. Requires `Idempotency-Key`. Creates an order draft from catalog or custom line items and saves `draftId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"kind\": \"catalog\", \"variantId\": \"{{variantId}}\", \"qty\": 1 }\n  ],\n  \"deliveryFeeMinor\": 150,\n  \"note\": \"Chat order draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) pm.collectionVariables.set('draftId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update order draft",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/order-drafts/{{draftId}}",
+            "description": "Updates items, delivery fee, or note on `draftId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"kind\": \"catalog\", \"variantId\": \"{{variantId}}\", \"qty\": 2 }\n  ],\n  \"deliveryFeeMinor\": 150,\n  \"note\": \"Updated quantity\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cancel order draft",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/order-drafts/{{draftId}}/cancel",
+            "description": "Cancels `draftId`."
+          }
+        },
+        {
+          "name": "Confirm order draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/order-drafts/{{draftId}}/confirm",
+            "description": "Requires `Idempotency-Key`. Converts `draftId` into a live order and saves `orderId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentMethod\": \"khqr_direct\",\n  \"phone\": \"012345678\",\n  \"address\": \"BKK1, Phnom Penh\",\n  \"note\": \"Confirmed from chat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.orderId) pm.collectionVariables.set('orderId', body.data.orderId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List payment requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/payment-requests?limit=30",
+            "description": "Lists store payment requests (`status`, `conversationId`, `currency`, `cursor`, `limit`) with currency totals."
+          }
+        },
+        {
+          "name": "Create payment request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/payment-requests",
+            "description": "201. Requires `Idempotency-Key`. Generates a KHQR payment request & public pay link. Optionally add `conversationId` (requires connected bot) or `orderId`. Saves `paymentRequestId` and `publicPayToken`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Custom coffee order\",\n  \"amountMinor\": 500,\n  \"currency\": \"USD\",\n  \"expiresInMinutes\": 15,\n  \"note\": \"Scan KHQR to pay\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.paymentRequest) {",
+                  "  if (body.data.paymentRequest.id) pm.collectionVariables.set('paymentRequestId', body.data.paymentRequest.id);",
+                  "  if (body.data.paymentRequest.publicToken) pm.collectionVariables.set('publicPayToken', body.data.paymentRequest.publicToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm payment request (staff)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/payment-requests/{{paymentRequestId}}/confirm-staff",
+            "description": "Requires `payment:verify` and `Idempotency-Key`. Marks `paymentRequestId` verified by staff and settles linked order if present.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"auditNote\": \"Verified bank slip in Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Check payment request (Tier-2)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/payment-requests/{{paymentRequestId}}/check",
+            "description": "Polls Bakong by MD5 for a Tier-2 payment request."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public Pay",
+      "description": "Unauthenticated public payment link routes (`/api/v1/pay/:token`).",
       "auth": {
         "type": "noauth"
       },
       "item": [
+        {
+          "name": "Get public payment request",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/pay/{{publicPayToken}}",
+            "description": "Public payment page details for `publicPayToken`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Check public payment status",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/pay/{{publicPayToken}}/check",
+            "description": "Triggers a Tier-2 Bakong status check for `publicPayToken`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Initiate PayWay on public pay link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/pay/{{publicPayToken}}/payway/checkout",
+            "description": "201. Starts an ABA PayWay checkout (`abapay_khqr`, `abapay_deeplink`, or `cards`) for `publicPayToken`. Saves `paywayTransactionId` and `paywayTranId`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentOption\": \"abapay_khqr\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data) {",
+                  "  if (body.data.transactionId) pm.collectionVariables.set('paywayTransactionId', body.data.transactionId);",
+                  "  if (body.data.tranId) pm.collectionVariables.set('paywayTranId', body.data.tranId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Public payment SSE stream",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/pay/{{publicPayToken}}/events",
+            "description": "Server-Sent Events stream for live `payment.connected` and `payment.status_changed` updates.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications & Realtime",
+      "description": "In-app notifications, short-lived WebSocket/SSE tickets, and SSE event streams. WebSocket upgrades at `ws://localhost:4000/api/v1/ws` (send `{ \"type\": \"auth\", \"ticket\": \"{{wsTicket}}\" }` as the first frame).",
+      "item": [
+        {
+          "name": "List notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications?limit=20&unreadOnly=false",
+            "description": "Lists notifications for the signed-in user (`beforeSeq`, `afterSeq`, `limit`, `unreadOnly`, `storeId`). Saves first `notificationId` if returned."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (Array.isArray(body.data) && body.data.length > 0 && body.data[0].id) {",
+                  "  pm.collectionVariables.set('notificationId', body.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark notification read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications/{{notificationId}}/read",
+            "description": "Marks a single notification as read."
+          }
+        },
+        {
+          "name": "Mark all notifications read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/notifications/read-all",
+            "description": "Marks notifications read up to `upToSeq` (optionally scoped to `storeId`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upToSeq\": 100,\n  \"storeId\": \"{{storeId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Issue WebSocket ticket",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/ws/ticket",
+            "description": "Issues a one-time ticket for `ws://.../api/v1/ws` and saves `wsTicket`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.ticket) pm.collectionVariables.set('wsTicket', body.data.ticket);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Issue SSE realtime ticket",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/realtime/ticket",
+            "description": "Issues a short-lived ticket for SSE endpoints and saves `realtimeTicket`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.ticket) pm.collectionVariables.set('realtimeTicket', body.data.ticket);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Realtime SSE events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/realtime/events?ticket={{realtimeTicket}}&storeId={{storeId}}&inboxStoreId={{storeId}}",
+            "description": "Unified SSE stream for notifications, store orders (`storeId`), and inbox updates (`inboxStoreId`). Accepts Bearer auth or `?ticket={{realtimeTicket}}`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Store inbox SSE events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/inbox/events?ticket={{realtimeTicket}}",
+            "description": "Store-scoped inbox SSE stream. Accepts Bearer auth or `?ticket={{realtimeTicket}}`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Storefront",
+      "description": "Mini App routes. Store context and catalog are public for active stores. Customer actions require a Telegram init-data header.",
+      "auth": {
+        "type": "noauth"
+      },
+      "item": [
+        {
+          "name": "Public store info",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/storefront/{{storeSlug}}",
+            "description": "No auth. Returns active store metadata, `deliveryZones`, and `payway` public flags.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
         {
           "name": "Public catalog",
           "request": {
@@ -1108,7 +2879,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/storefront/{{storeSlug}}/orders/{{orderId}}/slip",
-            "description": "Customer slip for a `pending_payment` KHQR order. `contentType` is `image/jpeg`, `image/png`, or `image/webp`. Body is base64, decoded size at least 32 bytes. Moves the order to `awaiting_verification` and alerts staff. The sample is a 1×1 PNG.",
+            "description": "Customer slip for a `pending_payment` KHQR order. `contentType` is `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, `image/heic`, or `image/heif`. Body is base64, decoded size at least 32 bytes. Moves the order to `awaiting_verification` and alerts staff.",
             "auth": {
               "type": "noauth"
             },
@@ -1176,6 +2947,38 @@
           }
         },
         {
+          "name": "Wallet static test top-up",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "tma {{tmaInitData}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/storefront/{{storeSlug}}/wallet/static-topup",
+            "description": "201. Immediately credits the customer wallet in non-production (or when `ALLOW_TEST_WALLET_TOPUP=true`). Disabled in production.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountMinor\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Wallet top-up QR",
           "request": {
             "method": "POST",
@@ -1197,7 +3000,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/storefront/{{storeSlug}}/wallet/topup-qr",
-            "description": "201. KHQR for a $5.00 wallet top-up. Requires Idempotency-Key. Saves `paymentId`. A tier-2 Bakong match credits the wallet. Top-ups are not approved through the order verify route.",
+            "description": "201. KHQR for a $5.00 wallet top-up. Requires Idempotency-Key. Saves `paymentId`. A tier-2 Bakong match credits the wallet.",
             "auth": {
               "type": "noauth"
             },
@@ -1389,7 +3192,7 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/stores?limit=20",
-            "description": "Search across every tenant."
+            "description": "Search across every tenant (`cursor`, `limit`, `q`, `status`)."
           }
         },
         {
@@ -1412,7 +3215,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/admin/stores/{{createdStoreId}}/suspend",
-            "description": "Sets status to `suspended`, invalidates the RBAC cache, and calls Telegram deleteWebhook when a bot is connected. Uses `createdStoreId`, not Roast & Co. Writes an audit log. The bot token is not written to the audit metadata.",
+            "description": "Sets status to `suspended`, invalidates the RBAC cache, and calls Telegram deleteWebhook when a bot is connected. Uses `createdStoreId`, not Roast & Co.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Postman suspend of the store created in this collection\"\n}",
@@ -1422,6 +3225,33 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Reactivate store",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/stores/{{createdStoreId}}/reactivate",
+            "description": "Sets `createdStoreId` status back to `active`, clears suspension fields, writes an audit log, and notifies store billing contacts."
+          }
+        },
+        {
+          "name": "Resync store webhook",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/stores/{{createdStoreId}}/webhook/resync",
+            "description": "Rotates webhook secret, re-registers Telegram setWebhook, and syncs bot logo for `createdStoreId`."
+          }
+        },
+        {
+          "name": "Sync store bot logo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/stores/{{createdStoreId}}/logo/sync",
+            "description": "Syncs the store's logo from its connected Telegram bot profile photo."
           }
         },
         {
@@ -1436,7 +3266,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/admin/stores/{{storeId}}/entitlement",
-            "description": "Body matches the Roast & Co. seed entitlement, so sending it leaves the demo store on the free plan. `khqrTier: tier2` also switches payment mode to `dynamic_qr_api`. A tier1 override downgrades `dynamic_qr_api` to `emvco_khqr`.",
+            "description": "Body matches the Roast & Co. seed entitlement, so sending it leaves the demo store on the free plan. `khqrTier: tier2` also switches payment mode to `dynamic_qr_api`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"plan\": \"free\",\n  \"maxProducts\": 50,\n  \"khqrTier\": \"tier1\",\n  \"walletEnabled\": true\n}",
@@ -1485,12 +3315,92 @@
           }
         },
         {
+          "name": "List KYC submissions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/kyc",
+            "description": "Lists merchant Tier-2 KYC submissions. Saves first `kycSubmissionId` if returned."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (Array.isArray(body.data) && body.data.length > 0 && body.data[0].id) {",
+                  "  pm.collectionVariables.set('kycSubmissionId', body.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review KYC submission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/kyc/{{kycSubmissionId}}/review",
+            "description": "Approves or rejects `kycSubmissionId` (`decision`: `approved` or `rejected`, optional `note`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"approved\",\n  \"note\": \"Documents verified\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Audit logs",
           "request": {
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/audit-logs?limit=20",
-            "description": "Immutable platform audit log. Rows cannot be updated or deleted."
+            "description": "Immutable platform audit log. Optional `storeId` filter. Rows cannot be updated or deleted."
+          }
+        },
+        {
+          "name": "List dead-letter outbox",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/outbox/dead-letter?limit=50",
+            "description": "Lists failed/dead-letter outbox events (`storeId`, `limit`, `minAttempts`)."
+          }
+        },
+        {
+          "name": "Requeue dead-letter outbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/outbox/requeue",
+            "description": "Requeues dead-letter outbox events (`ids`, `storeId`, or `includeAll: true`; optional `limit`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"includeAll\": true,\n  \"limit\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
       ]

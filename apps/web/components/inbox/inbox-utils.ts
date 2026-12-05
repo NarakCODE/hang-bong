@@ -4,6 +4,7 @@ import type {
 } from "@hangbong/contracts"
 
 import type { BadgeType } from "@workspace/ui/components/ui/badge"
+import { getUserAvatarUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
 export const CONVERSATION_STATUS_META: Record<
@@ -30,7 +31,10 @@ export function formatCustomerName(
     const clean = customer.telegramUsername.trim().replace(/^@+/, "")
     return `@${clean}`
   }
-  return `Customer ${customer.telegramUserId}`
+  if (customer.telegramUserId !== null) {
+    return `Customer ${customer.telegramUserId}`
+  }
+  return "Customer"
 }
 
 export function formatTelegramHandle(username?: string | null): string | null {
@@ -38,8 +42,15 @@ export function formatTelegramHandle(username?: string | null): string | null {
   return clean ? `@${clean}` : null
 }
 
-export function safeCustomerAvatar(url?: string | null): string | undefined {
-  return toSafeMediaUrl(url) ?? undefined
+export function safeCustomerAvatar(
+  url?: string | null,
+  seed?: string | number | null
+): string | undefined {
+  const safe = toSafeMediaUrl(url)
+  if (safe) return safe
+  if (seed === null || seed === undefined) return undefined
+  const normalized = String(seed).trim()
+  return normalized ? getUserAvatarUrl(normalized) : undefined
 }
 
 const KHMER_CHAR_RE = /[\u1780-\u17FF]/

@@ -11,6 +11,7 @@ import {
 import {
   CommerceError,
   findStoreConversationByChat,
+  recordInboundEvent,
   recordInboundMessage,
   type Customer,
   type Store,
@@ -23,7 +24,9 @@ import { escapeHtml } from "../lib/html.js"
 import { redactTelegramSecrets, uploadPrivateMedia } from "../lib/media.js"
 import { redis } from "../lib/redis.js"
 import { publishInboxEvent } from "../lib/ws-hub.js"
+import { enqueueChannelInbound } from "../queues.js"
 import { publicCatalog } from "../modules/catalog/service.js"
+import { ensureTelegramConnectionForStore } from "../modules/channels/service.js"
 import {
   classifyInboundPrivateMessage,
   shouldRunBotAutomation,
@@ -85,19 +88,22 @@ import {
   renderText,
   type BotStoreContext,
 } from "./telegram-ui.js"
+import { decideTelegramWebhookLane } from "./update-guard-pure.js"
 import { isExpiredCallbackError } from "./update-guard.js"
 
 type InboundCapture = {
   customer: Customer
   conversation: InboxConversation | null
   photoBuffer?: Buffer
+  duplicateInbound?: boolean
 }
 
 const inboundCaptureMap = new WeakMap<Context, InboundCapture>()
 
 async function capturePrivateInboundMessage(
   ctx: Context,
-  store: Store
+  store: Store,
+  passedConnectionId: string | null
 ): Promise<InboundCapture | null> {
   if (!isPrivate(ctx) || !ctx.chat?.id || !ctx.message) return null
   const storeId = store.id
@@ -157,6 +163,81 @@ async function capturePrivateInboundMessage(
       }
       inboundCaptureMap.set(ctx, capture)
       return capture
+    }
+  } else if (hasPhoto) {
+    conversation = await findStoreConversationByChat(storeId, ctx.chat.id).catch(
+      () => null
+    )
+  }
+
+  const lane = decideTelegramWebhookLane({
+    update: ctx.update,
+    durableInboundEnabled: env.OMNICHANNEL_DURABLE_INBOUND_ENABLED,
+  })
+  if (lane === "durable_inbox") {
+    const connectionId =
+      passedConnectionId ??
+      (await ensureTelegramConnectionForStore(store).catch(() => null))?.id ??
+      null
+    if (connectionId) {
+      try {
+        const { event: inboundEvent, inserted } = await recordInboundEvent({
+          storeId,
+          connectionId,
+          provider: "telegram",
+          eventType: hasPhoto ? "message:photo" : "message:text",
+          dedupeKey: `tg:upd:${ctx.update.update_id}`,
+          payload: ctx.update as unknown as Record<string, unknown>,
+          providerEventAt: new Date(ctx.message.date * 1000),
+        })
+        if (!inserted) {
+          const capture: InboundCapture = {
+            customer,
+            conversation,
+            duplicateInbound: true,
+          }
+          inboundCaptureMap.set(ctx, capture)
+          return capture
+        }
+        if (inboundEvent) {
+          await enqueueChannelInbound({
+            inboundEventId: inboundEvent.id,
+            storeId,
+            connectionId,
+            provider: "telegram",
+          }).catch((error) => {
+            console.error(
+              JSON.stringify({
+                scope: "bot-inbox",
+                event: "inbound_enqueue_failed",
+                storeId,
+                inboundEventId: inboundEvent.id,
+                message: redactTelegramSecrets(
+                  error instanceof Error ? error.message : "Enqueue failed"
+                ),
+              })
+            )
+          })
+        }
+        const capture: InboundCapture = {
+          customer,
+          conversation,
+        }
+        inboundCaptureMap.set(ctx, capture)
+        return capture
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            scope: "bot-inbox",
+            event: "record_durable_inbound_failed",
+            storeId,
+            message: redactTelegramSecrets(
+              error instanceof Error ? error.message : "Unknown error"
+            ),
+          })
+        )
+        // Fall through to legacy synchronous capture so no customer message is lost.
+      }
     }
   }
 
@@ -263,12 +344,20 @@ async function capturePrivateInboundMessage(
 export function registerBotHandlers(
   bot: Bot,
   store: Store,
-  entitlement: StoreEntitlement
+  entitlement: StoreEntitlement,
+  options?: { connectionId?: string | null }
 ): void {
   const botCtx: BotStoreContext = { store, entitlement }
 
   bot.use(async (ctx, next) => {
-    await capturePrivateInboundMessage(ctx, store)
+    const capture = await capturePrivateInboundMessage(
+      ctx,
+      store,
+      options?.connectionId ?? null
+    )
+    if (capture?.duplicateInbound) {
+      return
+    }
     await next()
   })
 

@@ -111,6 +111,7 @@ export type InboxWsFrame = Extract<
       | "inbox.conversation.updated"
       | "payment.verified"
       | "inbox.payment_request.updated"
+      | "channel.connection.updated"
   }
 >
 

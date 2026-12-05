@@ -184,6 +184,7 @@ async function syncCustomerAvatar(
   storeId: string,
   customer: Customer
 ): Promise<void> {
+  if (customer.telegramUserId === null) return
   const cacheKey = `custavatar:${storeId}:${customer.telegramUserId}`
   try {
     const acquired = await redis.set(cacheKey, "1", "EX", 86_400, "NX")

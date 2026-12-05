@@ -138,6 +138,8 @@ export async function listConversations(
         metaSchema: inboxConversationListMetaSchema,
         query: {
           status: parsed.data.status,
+          provider: parsed.data.provider,
+          connectionId: parsed.data.connectionId,
           search: parsed.data.search || undefined,
           cursor: parsed.data.cursor,
           limit: parsed.data.limit,
@@ -230,14 +232,20 @@ export async function retryInboxMessage(
   conversationId: string,
   messageId: string,
   impersonationSessionId?: string,
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  options?: { confirmDuplicate?: boolean }
 ) {
   return settle(async () => {
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
     const validMessageId = requireUuid(messageId, "Message id")
     if (await beginInboxMock()) {
-      return inboxMock.retryMessage(validStoreId, validConversationId, validMessageId)
+      return inboxMock.retryMessage(
+        validStoreId,
+        validConversationId,
+        validMessageId,
+        options
+      )
     }
     return apiData(
       conversationPath(
@@ -248,6 +256,7 @@ export async function retryInboxMessage(
       inboxMessageSchema,
       {
         method: "POST",
+        body: options?.confirmDuplicate ? { confirmDuplicate: true } : undefined,
         idempotencyKey: keyFor({ idempotencyKey }),
         impersonationSessionId,
       }

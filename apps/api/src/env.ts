@@ -15,6 +15,13 @@ function optional(name: string): string | undefined {
   return value ? value : undefined
 }
 
+function positiveInt(name: string, fallback: number): number {
+  const raw = optional(name)
+  if (!raw) return fallback
+  const n = Number(raw)
+  return Number.isInteger(n) && n > 0 ? n : fallback
+}
+
 const nodeEnv = process.env.NODE_ENV ?? "development"
 
 export const env = {
@@ -59,6 +66,22 @@ export const env = {
   ALLOW_TEST_WALLET_TOPUP: process.env.ALLOW_TEST_WALLET_TOPUP === "true",
   ALLOW_TELEGRAM_DIGITAL_KHQR:
     process.env.ALLOW_TELEGRAM_DIGITAL_KHQR === "true",
+  OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED:
+    process.env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED === "true",
+  OMNICHANNEL_DURABLE_INBOUND_ENABLED:
+    process.env.OMNICHANNEL_DURABLE_INBOUND_ENABLED === "true",
+  OMNICHANNEL_MESSENGER_ENABLED:
+    process.env.OMNICHANNEL_MESSENGER_ENABLED === "true",
+  META_APP_ID: optional("META_APP_ID"),
+  META_APP_SECRET: optional("META_APP_SECRET"),
+  META_WEBHOOK_VERIFY_TOKEN: optional("META_WEBHOOK_VERIFY_TOKEN"),
+  META_OAUTH_REDIRECT_URI: optional("META_OAUTH_REDIRECT_URI"),
+  META_GRAPH_API_VERSION: optional("META_GRAPH_API_VERSION") ?? "v21.0",
+  META_OAUTH_PKCE_ENABLED: process.env.META_OAUTH_PKCE_ENABLED !== "false",
+  MESSENGER_RATE_LIMIT_PER_SEC: positiveInt("MESSENGER_RATE_LIMIT_PER_SEC", 20),
+  OUTBOX_DISPATCH_CONCURRENCY: positiveInt("OUTBOX_DISPATCH_CONCURRENCY", 5),
+  INBOUND_DISPATCH_CONCURRENCY: positiveInt("INBOUND_DISPATCH_CONCURRENCY", 5),
+  CHANNEL_LEASE_MS: positiveInt("CHANNEL_LEASE_MS", 60_000),
   METRICS_TOKEN: optional("METRICS_TOKEN"),
   SSE_MEMORY_WARN_MB: (() => {
     const raw = optional("SSE_MEMORY_WARN_MB")

@@ -21,6 +21,7 @@ const OWNER_DEFAULT_PERMISSIONS: readonly StorePermission[] = [
   "team:invite_all",
   "team:invite_below_manager",
   "settings:bot",
+  "settings:channels",
   "settings:payment",
   "settings:billing",
   "finance:view",

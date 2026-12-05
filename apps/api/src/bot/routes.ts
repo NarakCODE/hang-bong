@@ -1,9 +1,14 @@
 import { z } from "zod"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import { hashWebhookSecret, timingSafeEqualHex } from "@hangbong/db"
+import {
+  hashWebhookSecret,
+  timingSafeEqualHex,
+  touchChannelConnectionWebhook,
+} from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
+import { resolveTelegramWebhookConnection } from "../modules/channels/service.js"
 import { loadStoreCached } from "../modules/stores/service.js"
 import type { ZodApp } from "../types.js"
 
@@ -36,13 +41,16 @@ export async function registerWebhookRoutes(app: ZodApp): Promise<void> {
         throw error
       }
       const { store, entitlement } = loaded
+      const connection = await resolveTelegramWebhookConnection(
+        store.id,
+        store.botId
+      ).catch(() => null)
+      const expectedSecretHash =
+        connection?.webhookSecretHash ?? store.webhookSecretHash
       const header = request.headers["x-telegram-bot-api-secret-token"]
       const presented = typeof header === "string" ? header : ""
-      const authorized = store.webhookSecretHash
-        ? timingSafeEqualHex(
-            hashWebhookSecret(presented),
-            store.webhookSecretHash
-          )
+      const authorized = expectedSecretHash
+        ? timingSafeEqualHex(hashWebhookSecret(presented), expectedSecretHash)
         : false
       if (!authorized) {
         return reply.code(401).send({
@@ -54,7 +62,14 @@ export async function registerWebhookRoutes(app: ZodApp): Promise<void> {
           },
         })
       }
-      const { webhookHandler } = botWebhookForStore(store, entitlement)
+      if (connection) {
+        void touchChannelConnectionWebhook(connection.id).catch(() => {})
+      }
+      const { webhookHandler } = botWebhookForStore(
+        store,
+        entitlement,
+        connection?.id ?? null
+      )
       await webhookHandler(request, reply)
       return reply
     }

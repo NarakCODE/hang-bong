@@ -1,4 +1,6 @@
 import {
+  channelConnectionDtoSchema,
+  getDefaultChannelCapabilities,
   inboxAttachmentSchema,
   inboxConversationItemSchema,
   inboxConversationSchema,
@@ -8,6 +10,8 @@ import {
   orderDraftSchema,
   paymentRequestSchema,
   INBOX_HANDOVER_TTL_MS,
+  type ChannelConnectionDto,
+  type ChannelProvider,
   type ConversationListQuery,
   type CreateOrderDraftBody,
   type CreatePaymentRequestBody,
@@ -50,6 +54,12 @@ const CUST_DARA = "00000000-0000-4000-8000-000000000202"
 const CUST_VIREAK = "00000000-0000-4000-8000-000000000203"
 const CONV_CHENDA = "00000000-0000-4000-8000-000000000104"
 const CUST_CHENDA = "00000000-0000-4000-8000-000000000204"
+const CONV_MES_OPEN = "00000000-0000-4000-8000-000000000105"
+const CUST_SOPHEA = "00000000-0000-4000-8000-000000000205"
+const CONV_MES_CLOSED = "00000000-0000-4000-8000-000000000106"
+const CUST_BORA = "00000000-0000-4000-8000-000000000206"
+const CONN_TG = "00000000-0000-4000-8000-000000000a01"
+const CONN_FB = "00000000-0000-4000-8000-000000000a02"
 const PROD_LATTE = "44444444-4444-4444-8444-444444444451"
 const VAR_LATTE = "44444444-4444-4444-8444-444444444461"
 const VAR_LATTE_LRG = "44444444-4444-4444-8444-444444444462"
@@ -84,6 +94,7 @@ type StoredAttachment = InboxAttachment & {
 }
 
 type StoreState = {
+  connections: ChannelConnectionDto[]
   conversations: InboxConversationItem[]
   messages: InboxMessage[]
   quickReplies: InboxQuickReply[]
@@ -188,16 +199,27 @@ function seededMessageId(conversationId: string, seq: number): string {
 
 function customer(
   id: string,
-  telegramUserId: number,
+  telegramUserId: number | null,
   firstName: string,
   lastName: string | null,
   username: string | null,
-  extra?: { phone?: string | null; languageCode?: "en" | "km" }
+  extra?: {
+    phone?: string | null
+    languageCode?: "en" | "km"
+    externalUserId?: string | null
+    handle?: string | null
+  }
 ) {
   return {
     id,
     telegramUserId,
     telegramUsername: username,
+    externalUserId:
+      extra?.externalUserId ??
+      (telegramUserId !== null ? String(telegramUserId) : null),
+    handle:
+      extra?.handle ??
+      (username ? `@${username.replace(/^@+/, "")}` : null),
     firstName,
     lastName,
     phone: extra?.phone ?? null,
@@ -390,6 +412,65 @@ function seed(storeId: string): StoreState {
         currency: "USD",
       },
     }),
+    message(storeId, CONV_MES_OPEN, 1, "inbound", "text", "សួស្តី! មាន iced latte ទំហំធំទេ?", at(-35 * minute)),
+    message(storeId, CONV_MES_OPEN, 2, "outbound", "text", "Yes, Large Iced Khmer Latte is $3.25.", at(-32 * minute), {
+      deliveryStatus: "read",
+      providerMessageId: "mid.read.001",
+      providerReadAt: at(-30 * minute),
+    }),
+    message(storeId, CONV_MES_OPEN, 3, "outbound", "text", "Would you like pickup or Phnom Penh delivery?", at(-18 * minute), {
+      deliveryStatus: "delivered",
+      providerMessageId: "mid.deliv.002",
+      providerDeliveredAt: at(-17 * minute),
+    }),
+    message(storeId, CONV_MES_OPEN, 4, "outbound", "text", "We can send it within 30 minutes.", at(-4 * minute), {
+      deliveryStatus: "unknown",
+      deliveryError: "Messenger request timed out after dispatch. Message may already have been delivered.",
+      normalizedErrorCode: "AMBIGUOUS_OUTCOME",
+    }),
+    message(storeId, CONV_MES_CLOSED, 1, "inbound", "text", "I want 2 croissants tomorrow morning.", at(-30 * 60 * minute)),
+    message(storeId, CONV_MES_CLOSED, 2, "outbound", "text", "Your order is packed and ready.", at(-10 * minute), {
+      deliveryStatus: "blocked",
+      deliveryError: "Messenger 24-hour messaging window has expired. Wait for customer reply or share a payment link.",
+      normalizedErrorCode: "CHANNEL_WINDOW_CLOSED",
+    }),
+  ]
+
+  const connections: ChannelConnectionDto[] = [
+    channelConnectionDtoSchema.parse({
+      id: CONN_TG,
+      storeId,
+      provider: "telegram",
+      externalAccountId: "700100200",
+      displayName: "Roast & Co. Bot",
+      handle: `@${BOT_USERNAME}`,
+      status: "active",
+      capabilitiesVersion: 1,
+      capabilities: getDefaultChannelCapabilities("telegram"),
+      metadata: {},
+      lastWebhookAt: at(-8 * minute),
+      lastSyncAt: at(-8 * minute),
+      lastErrorCode: null,
+      createdAt: at(-14 * 24 * 60 * minute),
+      updatedAt: at(-8 * minute),
+    }),
+    channelConnectionDtoSchema.parse({
+      id: CONN_FB,
+      storeId,
+      provider: "messenger",
+      externalAccountId: "109876543210",
+      displayName: "Roast & Co. Phnom Penh",
+      handle: "fb.com/roastco.pp",
+      status: "active",
+      capabilitiesVersion: 1,
+      capabilities: getDefaultChannelCapabilities("messenger"),
+      metadata: {},
+      lastWebhookAt: at(-15 * minute),
+      lastSyncAt: at(-15 * minute),
+      lastErrorCode: null,
+      createdAt: at(-5 * 24 * 60 * minute),
+      updatedAt: at(-15 * minute),
+    }),
   ]
 
   const conversations = [
@@ -445,6 +526,63 @@ function seed(storeId: string): StoreState {
       "resolved",
       messages,
       0
+    ),
+    conversation(
+      storeId,
+      CONV_MES_OPEN,
+      CUST_SOPHEA,
+      customer(CUST_SOPHEA, null, "Sophea", "Chan", null, {
+        phone: "+85512888999",
+        languageCode: "km",
+        externalUserId: "psid_8841029",
+        handle: "Sophea Chan",
+      }),
+      "open",
+      messages,
+      1,
+      {
+        channel: "messenger",
+        connectionId: CONN_FB,
+        connectionStatus: "active",
+        externalThreadId: "psid_8841029",
+        lastInboundAt: at(-35 * minute),
+        policyWindowExpiresAt: at(23 * 60 * minute),
+        messagingWindow: {
+          status: "open",
+          expiresAt: at(23 * 60 * minute),
+          canSend: true,
+          blockCode: null,
+          blockReason: null,
+        },
+      }
+    ),
+    conversation(
+      storeId,
+      CONV_MES_CLOSED,
+      CUST_BORA,
+      customer(CUST_BORA, null, "Bora", "Keo", null, {
+        languageCode: "en",
+        externalUserId: "psid_5509311",
+        handle: "Bora Keo",
+      }),
+      "pending",
+      messages,
+      0,
+      {
+        channel: "messenger",
+        connectionId: CONN_FB,
+        connectionStatus: "active",
+        externalThreadId: "psid_5509311",
+        lastInboundAt: at(-30 * 60 * minute),
+        policyWindowExpiresAt: at(-6 * 60 * minute),
+        messagingWindow: {
+          status: "closed",
+          expiresAt: at(-6 * 60 * minute),
+          canSend: false,
+          blockCode: "CHANNEL_WINDOW_CLOSED",
+          blockReason: "24-hour Messenger reply window expired. Wait for customer reply or share a payment link.",
+        },
+      }
     ),
   ]
 
@@ -567,6 +705,7 @@ function seed(storeId: string): StoreState {
   ]
 
   return {
+    connections,
     conversations,
     messages,
     quickReplies,
@@ -597,9 +736,12 @@ function message(
     body,
     metadata: extra?.metadata ?? {},
     senderUserId: direction === "outbound" ? STAFF_USER_ID : null,
-    providerMessageId: null,
+    providerMessageId: extra?.providerMessageId ?? null,
     deliveryStatus: extra?.deliveryStatus ?? (direction === "outbound" ? "sent" : "sent"),
     deliveryError: extra?.deliveryError ?? null,
+    normalizedErrorCode: extra?.normalizedErrorCode ?? null,
+    providerDeliveredAt: extra?.providerDeliveredAt ?? null,
+    providerReadAt: extra?.providerReadAt ?? null,
     attachments: extra?.attachments ?? [],
     createdAt,
   })
@@ -617,6 +759,13 @@ function conversation(
     lastReadSeq?: number
     automationPausedAt?: string | null
     automationPauseExpiresAt?: string | null
+    channel?: ChannelProvider
+    connectionId?: string
+    connectionStatus?: ChannelConnectionDto["status"]
+    externalThreadId?: string
+    lastInboundAt?: string | null
+    policyWindowExpiresAt?: string | null
+    messagingWindow?: InboxConversation["messagingWindow"]
   }
 ): InboxConversationItem {
   const own = messages
@@ -624,12 +773,28 @@ function conversation(
     .sort((a, b) => a.seq - b.seq)
   const last = own[own.length - 1]
   const pausedAt = options?.automationPausedAt ?? null
+  const channel = options?.channel ?? "telegram"
   return inboxConversationItemSchema.parse({
     id,
     storeId,
     customerId,
-    channel: "telegram",
+    channel,
     externalChatId: person.telegramUserId,
+    connectionId: options?.connectionId ?? CONN_TG,
+    externalThreadId:
+      options?.externalThreadId ??
+      (person.telegramUserId !== null ? String(person.telegramUserId) : person.externalUserId ?? id),
+    connectionStatus: options?.connectionStatus ?? "active",
+    capabilities: getDefaultChannelCapabilities(channel),
+    lastInboundAt: options?.lastInboundAt ?? null,
+    policyWindowExpiresAt: options?.policyWindowExpiresAt ?? null,
+    messagingWindow: options?.messagingWindow ?? {
+      status: "open",
+      expiresAt: null,
+      canSend: true,
+      blockCode: null,
+      blockReason: null,
+    },
     status,
     automationPausedAt: pausedAt,
     automationPauseExpiresAt: options?.automationPauseExpiresAt ?? null,
@@ -879,17 +1044,63 @@ export function resolveMockDraftItems(
 }
 
 export const inboxMock = {
+  listChannels(storeId: string) {
+    const state = storeFor(storeId)
+    const activeCountsByProvider: Record<ChannelProvider, number> = {
+      telegram: 0,
+      messenger: 0,
+      instagram: 0,
+      whatsapp: 0,
+    }
+    for (const conn of state.connections) {
+      if (conn.status !== "disconnected") {
+        activeCountsByProvider[conn.provider] += 1
+      }
+    }
+    return {
+      connections: state.connections,
+      supportedProviders: ["telegram", "messenger"] as ChannelProvider[],
+      entitlements: {
+        plan: "growth" as const,
+        maxConnectionsPerProvider: 5,
+        activeCountsByProvider,
+      },
+      flags: {
+        telegramAdapterEnabled: true,
+        durableInboundEnabled: true,
+        messengerEnabled: true,
+      },
+    }
+  },
+
+  disconnectChannel(storeId: string, connectionId: string) {
+    const state = storeFor(storeId)
+    const index = state.connections.findIndex((item) => item.id === connectionId)
+    if (index < 0) fail(404, "NOT_FOUND", "Channel connection not found.")
+    const updated = channelConnectionDtoSchema.parse({
+      ...state.connections[index]!,
+      status: "disconnected",
+      updatedAt: new Date().toISOString(),
+    })
+    state.connections[index] = updated
+    return updated
+  },
+
   listConversations(storeId: string, query: ConversationListQuery) {
     const state = storeFor(storeId)
     const search = query.search?.trim().toLowerCase()
     const filtered = state.conversations.filter((item) => {
       if (query.status && item.status !== query.status) return false
+      if (query.provider && item.channel !== query.provider) return false
+      if (query.connectionId && item.connectionId !== query.connectionId) return false
       if (!search) return true
       const person = item.customer
       const haystack = [
         person.firstName,
         person.lastName,
         person.telegramUsername,
+        person.handle,
+        person.externalUserId,
         person.phone,
         item.lastMessagePreview,
       ]
@@ -988,15 +1199,27 @@ export const inboxMock = {
     })
   },
 
-  retryMessage(storeId: string, conversationId: string, messageId: string) {
+  retryMessage(
+    storeId: string,
+    conversationId: string,
+    messageId: string,
+    options?: { confirmDuplicate?: boolean }
+  ) {
     const state = storeFor(storeId)
     requireConversation(state, conversationId)
     const message = state.messages.find(
       (item) => item.id === messageId && item.conversationId === conversationId
     )
     if (!message) fail(404, "NOT_FOUND", "Message not found.")
+    if (message.deliveryStatus === "blocked") {
+      fail(409, "CHANNEL_WINDOW_CLOSED", message.deliveryError ?? "Sending is blocked by channel policy.")
+    }
+    if (message.deliveryStatus === "unknown" && !options?.confirmDuplicate) {
+      fail(409, "CONFLICT", "Confirm duplicate risk before retrying an unknown-status message.")
+    }
     message.deliveryStatus = "sent"
     message.deliveryError = null
+    message.normalizedErrorCode = null
     return message
   },
 
@@ -1360,7 +1583,9 @@ export const inboxMock = {
       if (body.note) created.note = body.note
       state.payments.unshift(created)
       let message: InboxMessage | null = null
-      if (conversation) {
+      const canSendChat =
+        conversation !== null && (conversation.messagingWindow?.canSend ?? true)
+      if (conversation && canSendChat) {
         message = appendMessage(state, conversation.id, {
           type: "payment_request",
           body: body.title,

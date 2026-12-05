@@ -43,7 +43,7 @@ import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
-import { formatMoney } from "@/lib/hangbong-types"
+import { formatMoney, getUserAvatarUrl } from "@/lib/hangbong-types"
 import type { CrmCustomerRecord } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
@@ -569,7 +569,13 @@ export default function CustomersPage() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Avatar
+                          src={getUserAvatarUrl(
+                            customer.telegramUserId
+                              ? String(customer.telegramUserId)
+                              : customer.telegramUsername || name
+                          )}
                           fallbackText={name}
+                          imageAlt={name}
                           size={36}
                           textSize="small"
                           className="rounded-full"
@@ -686,7 +692,13 @@ export default function CustomersPage() {
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             <Avatar
+                              src={getUserAvatarUrl(
+                                customer.telegramUserId
+                                  ? String(customer.telegramUserId)
+                                  : customer.telegramUsername || name
+                              )}
                               fallbackText={name}
+                              imageAlt={name}
                               size={36}
                               textSize="small"
                               className="rounded-full"
@@ -812,7 +824,14 @@ export default function CustomersPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar
+                        src={getUserAvatarUrl(
+                          activeCustomer.telegramUserId
+                            ? String(activeCustomer.telegramUserId)
+                            : activeCustomer.telegramUsername ||
+                                fullCustomerName(activeCustomer)
+                        )}
                         fallbackText={fullCustomerName(activeCustomer)}
+                        imageAlt={fullCustomerName(activeCustomer)}
                         size={44}
                         className="rounded-full"
                       />

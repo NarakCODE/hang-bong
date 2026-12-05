@@ -1,5 +1,14 @@
 import { z } from "zod"
 
+import {
+  CHANNEL_PROVIDERS,
+  OUTBOUND_STATUSES,
+  channelCapabilitiesSchema,
+  channelProviderSchema,
+  connectionStatusSchema,
+  messagingWindowStateSchema,
+} from "./channels.js"
+
 export const RESERVED_INBOX_SLASH_COMMANDS = [
   "khqr",
   "item",
@@ -20,7 +29,7 @@ export const PLAN_INBOX_RETENTION_DAYS = {
 } as const
 export type InboxRetentionPlan = keyof typeof PLAN_INBOX_RETENTION_DAYS
 
-export const CONVERSATION_CHANNELS = ["telegram"] as const
+export const CONVERSATION_CHANNELS = CHANNEL_PROVIDERS
 export const conversationChannelSchema = z.enum(CONVERSATION_CHANNELS)
 export type ConversationChannel = z.infer<typeof conversationChannelSchema>
 
@@ -42,13 +51,21 @@ export const MESSAGE_TYPES = [
 export const messageTypeSchema = z.enum(MESSAGE_TYPES)
 export type MessageType = z.infer<typeof messageTypeSchema>
 
-export const MESSAGE_DELIVERY_STATUSES = [
-  "pending",
-  "sent",
-  "failed",
-] as const
+export const MESSAGE_DELIVERY_STATUSES = OUTBOUND_STATUSES
 export const messageDeliveryStatusSchema = z.enum(MESSAGE_DELIVERY_STATUSES)
 export type MessageDeliveryStatus = z.infer<typeof messageDeliveryStatusSchema>
+
+export const ATTACHMENT_PROCESSING_STATES = [
+  "pending",
+  "ready",
+  "failed",
+] as const
+export const attachmentProcessingStateSchema = z.enum(
+  ATTACHMENT_PROCESSING_STATES
+)
+export type AttachmentProcessingState = z.infer<
+  typeof attachmentProcessingStateSchema
+>
 
 export const inboxAttachmentSchema = z.object({
   id: z.string().uuid(),
@@ -58,6 +75,8 @@ export const inboxAttachmentSchema = z.object({
   mimeType: z.string(),
   byteSize: z.number().int().nonnegative(),
   telegramFileId: z.string().nullable(),
+  providerMediaId: z.string().nullable().optional(),
+  processingState: attachmentProcessingStateSchema.optional(),
   createdAt: z.string(),
 })
 export type InboxAttachment = z.infer<typeof inboxAttachmentSchema>
@@ -67,6 +86,7 @@ export const inboxMessageSchema = z.object({
   seq: z.number().int().min(1),
   storeId: z.string().uuid(),
   conversationId: z.string().uuid(),
+  connectionId: z.string().uuid().nullable().optional(),
   direction: messageDirectionSchema,
   type: messageTypeSchema,
   body: z.string().nullable(),
@@ -75,6 +95,10 @@ export const inboxMessageSchema = z.object({
   providerMessageId: z.string().nullable(),
   deliveryStatus: messageDeliveryStatusSchema,
   deliveryError: z.string().nullable(),
+  normalizedErrorCode: z.string().nullable().optional(),
+  providerSentAt: z.string().nullable().optional(),
+  providerDeliveredAt: z.string().nullable().optional(),
+  providerReadAt: z.string().nullable().optional(),
   attachments: z.array(inboxAttachmentSchema).default([]),
   createdAt: z.string(),
 })
@@ -82,8 +106,10 @@ export type InboxMessage = z.infer<typeof inboxMessageSchema>
 
 export const inboxConversationCustomerSchema = z.object({
   id: z.string().uuid(),
-  telegramUserId: z.number().int(),
+  telegramUserId: z.number().int().nullable(),
   telegramUsername: z.string().nullable(),
+  externalUserId: z.string().nullable().optional(),
+  handle: z.string().nullable().optional(),
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
   phone: z.string().nullable(),
@@ -99,7 +125,15 @@ export const inboxConversationSchema = z.object({
   storeId: z.string().uuid(),
   customerId: z.string().uuid(),
   channel: conversationChannelSchema,
-  externalChatId: z.number().int(),
+  externalChatId: z.number().int().nullable(),
+  connectionId: z.string().uuid().nullable().optional(),
+  contactId: z.string().uuid().nullable().optional(),
+  externalThreadId: z.string().nullable().optional(),
+  lastInboundAt: z.string().nullable().optional(),
+  policyWindowExpiresAt: z.string().nullable().optional(),
+  connectionStatus: connectionStatusSchema.nullable().optional(),
+  capabilities: channelCapabilitiesSchema.optional(),
+  messagingWindow: messagingWindowStateSchema.optional(),
   status: conversationStatusSchema,
   automationPausedAt: z.string().nullable(),
   automationPauseExpiresAt: z.iso.datetime().nullable().optional(),
@@ -159,6 +193,8 @@ export type InboxEntryKit = z.infer<typeof inboxEntryKitSchema>
 
 export const conversationListQuerySchema = z.object({
   status: conversationStatusSchema.optional(),
+  provider: channelProviderSchema.optional(),
+  connectionId: z.string().uuid().optional(),
   search: z.string().trim().max(120).optional(),
   cursor: z.string().min(1).max(256).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),

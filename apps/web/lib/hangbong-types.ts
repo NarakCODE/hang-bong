@@ -6,6 +6,7 @@ import {
   type StorePermission,
   type StoreRole,
 } from "@hangbong/contracts"
+import { toSafeMediaUrl } from "@/lib/media-url"
 
 export { hasStorePermission, type StorePermission, type StoreRole }
 
@@ -212,6 +213,7 @@ export type OnboardingStepId = "basics" | "bot" | "khqr"
 export interface OwnerProfile {
   name: string
   contact: string
+  avatarUrl?: string | null
   telegramLinked: boolean
   telegramHandle?: string
   receiveOrderAlerts: boolean
@@ -248,6 +250,18 @@ export interface StoreWorkspace {
 
 export function getStoreLogoUrl(seed: string): string {
   return `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(seed)}`
+}
+
+export function getUserAvatarUrl(seed: string | number): string {
+  const normalized = String(seed).trim() || "user"
+  return `https://api.dicebear.com/11.x/jonna/svg?seed=${encodeURIComponent(normalized)}`
+}
+
+export function resolveUserAvatarUrl(
+  url: string | null | undefined,
+  seed: string | number
+): string {
+  return toSafeMediaUrl(url) ?? getUserAvatarUrl(seed)
 }
 
 /** KHR conversion rate used for client preview formatting (4,000 KHR = $1.00). */

@@ -17,8 +17,10 @@ import {
 } from "@hangbong/contracts"
 import {
   decryptSecret,
+  disconnectTelegramBotChannelConnection,
   encryptSecret,
   ensureDefaultOrganizationForStore,
+  findActiveChannelConnectionByExternalAccount,
   getDb,
   hashWebhookSecret,
   sha256Hex,
@@ -26,6 +28,7 @@ import {
   storeInvitations,
   storeMembers,
   stores,
+  syncTelegramBotChannelConnection,
   users,
   type Store,
   type StoreEntitlement,
@@ -43,6 +46,7 @@ import { createRedisSubscriber, redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
+import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import {
   STORE_CACHE_INVALIDATE_CHANNEL,
@@ -312,6 +316,7 @@ export async function disconnectBot(storeId: string) {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  await disconnectTelegramBotChannelConnection(storeId, store.botId)
   invalidateStoreCache(storeId, store.slug)
   await invalidateStoreAccess(storeId)
   await clearStoreTelegramFileCache(storeId)
@@ -339,6 +344,7 @@ export async function deleteStore(
   if (!deleted) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  await disconnectTelegramBotChannelConnection(storeId, store.botId)
   invalidateStoreCache(storeId, store.slug)
   await invalidateStoreAccess(storeId)
   await clearStoreTelegramFileCache(storeId)
@@ -406,6 +412,17 @@ async function configureBotWebhookAndStore(
       "Telegram rejected the bot token"
     )
   }
+  const existingConn = await findActiveChannelConnectionByExternalAccount(
+    "telegram",
+    String(me.id)
+  )
+  if (existingConn && existingConn.storeId !== store.id) {
+    throw new AppError(
+      ERROR_CODES.CHANNEL_CONFLICT,
+      409,
+      "This Telegram bot is already connected to another store"
+    )
+  }
   const webhookSecret = randomBytes(32).toString("hex")
   const webhookUrl = `${env.API_PUBLIC_URL}/webhooks/telegram/${store.id}`
   const isHttpsApi = env.API_PUBLIC_URL.startsWith("https://")
@@ -469,6 +486,20 @@ async function configureBotWebhookAndStore(
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  const syncedConn = await syncTelegramBotChannelConnection({
+    storeId: updated.id,
+    botId: String(me.id),
+    botUsername: me.username ?? null,
+    displayName: updated.name,
+    botToken,
+    webhookSecretHash: updated.webhookSecretHash,
+    telegramChannelId: updated.telegramChannelId,
+  })
+  publishInboxEvent(updated.id, {
+    type: "channel.connection.updated",
+    storeId: updated.id,
+    connection: syncedConn,
+  })
   invalidateStoreCache(store.id, store.slug)
   await invalidateStoreAccess(store.id)
   await clearStoreTelegramFileCache(store.id)
@@ -591,6 +622,7 @@ export async function updateBotUi(storeId: string, config: BotUiConfig) {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  await disconnectTelegramBotChannelConnection(storeId, store.botId)
   invalidateStoreCache(storeId, store.slug)
   const telegramSynced = await syncTelegram(updated)
   return {

@@ -12,6 +12,7 @@ import { HangBongLogo } from "@/components/brand/hangbong-logo"
 import { CambodiaDotMap } from "@/components/brand/cambodia-dot-map"
 import type { CambodiaCityId } from "@/components/brand/cambodia-dot-map-data"
 
+import { getUserAvatarUrl } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 
 export interface AuthStory {
@@ -160,8 +161,10 @@ export function AuthAside() {
               className="flex min-w-0 items-center gap-3 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none"
             >
               <Avatar
+                src={getUserAvatarUrl(story.author)}
                 size={40}
                 fallbackText={story.author}
+                imageAlt={story.author}
                 className="rounded-full ring-1 ring-border-gray"
                 fallback={
                   <span className="flex size-full items-center justify-center bg-bg-tertiary text-body-small-medium text-text-primary">

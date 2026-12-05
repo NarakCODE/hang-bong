@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation"
 import {
   ArrowUpRightIcon,
   BarChart3Icon,
-  ChevronDownIcon,
   CreditCardIcon,
   InboxIcon,
   LandmarkIcon,
@@ -25,7 +24,6 @@ import {
   WalletCardsIcon,
 } from "lucide-react"
 
-import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
@@ -43,7 +41,6 @@ import {
   SidebarRail,
   useSidebar,
 } from "@workspace/ui/components/ui/sidebar"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useRouter } from "next/navigation"
@@ -59,9 +56,6 @@ import {
   type StorePermission,
 } from "@/lib/hangbong-types"
 
-const SIDEBAR_ITEM_HEIGHT = 32
-
-type SidebarTab = "workspace" | "reports"
 type SidebarSectionId = "desk" | "catalog" | "telegram" | "insights" | "store"
 
 interface NavItemConfig {
@@ -70,18 +64,22 @@ interface NavItemConfig {
   icon: React.ReactNode
   permission?: StorePermission
   badgeCount?: number
-  tab: SidebarTab
   section: SidebarSectionId
   keywords?: string
 }
 
-const SECTION_TITLES: Record<
-  SidebarSectionId,
-  { en: string; km: string; collapsible?: boolean }
-> = {
+const SECTION_ORDER: readonly SidebarSectionId[] = [
+  "desk",
+  "catalog",
+  "telegram",
+  "insights",
+  "store",
+]
+
+const SECTION_TITLES: Record<SidebarSectionId, { en: string; km: string }> = {
   desk: { en: "Daily desk", km: "ការងារប្រចាំថ្ងៃ" },
-  catalog: { en: "Catalog", km: "កាតាឡុក", collapsible: true },
-  telegram: { en: "Telegram", km: "តេឡេក្រាម", collapsible: true },
+  catalog: { en: "Catalog", km: "កាតាឡុក" },
+  telegram: { en: "Telegram", km: "តេឡេក្រាម" },
   insights: { en: "Insights", km: "របាយការណ៍" },
   store: { en: "Store & team", km: "ហាង និងក្រុម" },
 }
@@ -113,15 +111,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { isMobile, open, setOpen, setOpenMobile } = useSidebar()
   const searchInputRef = React.useRef<HTMLInputElement | null>(null)
 
-  const [animateBar, setAnimateBar] = React.useState(true)
   const [navQuery, setNavQuery] = React.useState("")
-  const [manualTab, setManualTab] = React.useState<{
-    routeKey: string
-    tab: SidebarTab
-  } | null>(null)
-  const [collapsedSections, setCollapsedSections] = React.useState<
-    Record<string, boolean>
-  >({})
   const [pendingNav, setPendingNav] = React.useState<{
     from: string
     to: string
@@ -165,7 +155,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       icon: <InboxIcon aria-hidden="true" />,
       permission: "inbox:view",
       badgeCount: inboxUnreadCount,
-      tab: "workspace",
       section: "desk",
       keywords: "chat dm telegram messages khqr",
     },
@@ -174,7 +163,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard?view=overview",
       icon: <LayoutDashboardIcon aria-hidden="true" />,
       permission: "analytics:view",
-      tab: "workspace",
       section: "desk",
       keywords: "home dashboard summary",
     },
@@ -186,7 +174,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       badgeCount: hasStorePermission(role, "orders:verify_payment")
         ? awaitingVerificationCount
         : 0,
-      tab: "workspace",
       section: "desk",
       keywords: "sales slips receipts fulfillment",
     },
@@ -195,7 +182,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/pos",
       icon: <WalletCardsIcon aria-hidden="true" />,
       permission: "orders:view",
-      tab: "workspace",
       section: "desk",
       keywords: "register walkin counter cashier",
     },
@@ -204,7 +190,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/customers",
       icon: <UserRoundIcon aria-hidden="true" />,
       permission: "orders:view",
-      tab: "workspace",
       section: "desk",
       keywords: "buyers crm contacts",
     },
@@ -213,7 +198,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/products",
       icon: <PackageIcon aria-hidden="true" />,
       permission: "catalog:view",
-      tab: "workspace",
       section: "catalog",
       keywords: "inventory stock sku variants",
     },
@@ -222,7 +206,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/categories",
       icon: <TagsIcon aria-hidden="true" />,
       permission: "catalog:view",
-      tab: "workspace",
       section: "catalog",
       keywords: "collections menu groups",
     },
@@ -231,7 +214,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/promotions",
       icon: <PercentIcon aria-hidden="true" />,
       permission: "catalog:view",
-      tab: "workspace",
       section: "catalog",
       keywords: "discounts coupons codes",
     },
@@ -240,7 +222,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/builder",
       icon: <MessageSquareIcon aria-hidden="true" />,
       permission: "builder:edit",
-      tab: "workspace",
       section: "telegram",
       keywords: "bot auto reply mini app flow",
     },
@@ -249,7 +230,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/marketing/broadcasts",
       icon: <MegaphoneIcon aria-hidden="true" />,
       permission: "inbox:reply",
-      tab: "workspace",
       section: "telegram",
       keywords: "campaigns announcements",
     },
@@ -258,7 +238,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/finance",
       icon: <LandmarkIcon aria-hidden="true" />,
       permission: "finance:view",
-      tab: "reports",
       section: "insights",
       keywords: "payway settlements payouts delivery zones",
     },
@@ -267,7 +246,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/analytics",
       icon: <BarChart3Icon aria-hidden="true" />,
       permission: "analytics:view",
-      tab: "reports",
       section: "insights",
       keywords: "revenue conversion metrics",
     },
@@ -276,7 +254,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/stores",
       icon: <StoreIcon aria-hidden="true" />,
       permission: "analytics:view",
-      tab: "reports",
       section: "store",
       keywords: "branches outlets",
     },
@@ -285,7 +262,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/team",
       icon: <UsersIcon aria-hidden="true" />,
       permission: "team:view",
-      tab: "reports",
       section: "store",
       keywords: "staff roles invites permissions",
     },
@@ -294,7 +270,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/billing",
       icon: <CreditCardIcon aria-hidden="true" />,
       permission: "settings:payment",
-      tab: "reports",
       section: "store",
       keywords: "plan subscription usage",
     },
@@ -303,7 +278,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       href: "/dashboard/settings",
       icon: <SettingsIcon aria-hidden="true" />,
       permission: "settings:payment",
-      tab: "reports",
       section: "store",
       keywords: "bakong khqr telegram bot payment",
     },
@@ -319,11 +293,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const matchedRouteHref = matchRouteHref(pathname, visibleItems)
   const activeHref =
     pendingNav && pendingNav.from === pathname ? pendingNav.to : matchedRouteHref
-  const activeRouteItem = visibleItems.find((item) => item.href === activeHref)
-  const activeTab: SidebarTab =
-    manualTab && manualTab.routeKey === pathname
-      ? manualTab.tab
-      : (activeRouteItem?.tab ?? "workspace")
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -341,15 +310,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [isMobile, open])
 
-  const workspaceHasItems = visibleItems.some((item) => item.tab === "workspace")
-  const reportsHasItems = visibleItems.some((item) => item.tab === "reports")
-  const showTabs = workspaceHasItems && reportsHasItems && !navQuery.trim()
-  const effectiveTab: SidebarTab = !reportsHasItems
-    ? "workspace"
-    : !workspaceHasItems
-      ? "reports"
-      : activeTab
-
   const normalizedQuery = navQuery.trim().toLowerCase()
   const filteredItems = React.useMemo(() => {
     if (!normalizedQuery) return []
@@ -365,11 +325,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       )
     })
   }, [normalizedQuery, visibleItems])
-
-  const tabSections: SidebarSectionId[] =
-    effectiveTab === "workspace"
-      ? ["desk", "catalog", "telegram"]
-      : ["insights", "store"]
 
   const handleCollapse = () => {
     if (isMobile) {
@@ -388,22 +343,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const renderNavLink = (item: NavItemConfig) => {
     const isActive = item.href === activeHref
     return (
-      <SidebarMenuItem key={item.href} className="z-10">
+      <SidebarMenuItem key={item.href}>
         <SidebarMenuButton
           asChild
           isActive={isActive}
           tooltip={labels[item.key]}
-          className="h-(--item-height) min-h-0 bg-transparent py-0 text-body-small-regular text-text-secondary transition-colors duration-150 ease-out hover:bg-transparent hover:text-text-primary active:bg-transparent data-active:bg-transparent data-active:text-text-primary data-[active=true]:bg-transparent data-[active=true]:font-medium data-[active=true]:text-text-primary motion-reduce:transition-none"
+          className="transition-none"
         >
           <Link
             href={item.href}
             aria-current={isActive ? "page" : undefined}
-            onPointerDown={() => setAnimateBar(true)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                setAnimateBar(false)
-              }
-            }}
             onClick={(event) => {
               if (
                 !isActive &&
@@ -429,7 +378,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         {item.badgeCount && item.badgeCount > 0 ? (
           <SidebarMenuBadge
             className={cn(
-              "z-10 min-w-6 justify-center tabular-nums",
+              "min-w-6 justify-center tabular-nums",
               item.key === "inbox"
                 ? "bg-blue-muted-fill text-blue-emphasis"
                 : "bg-amber-muted-fill text-amber-emphasis"
@@ -443,7 +392,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   }
 
   return (
-    <Sidebar variant="inset" {...props}>
+    <Sidebar variant="sidebar" {...props}>
       <SidebarHeader className="gap-2">
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
@@ -531,45 +480,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             />
           ) : null}
         </div>
-
-        {showTabs ? (
-          <div className="px-0.5">
-            <Tabs.Root
-              value={effectiveTab}
-              onValueChange={(next) => {
-                setAnimateBar(false)
-                setManualTab({ routeKey: pathname, tab: next as SidebarTab })
-              }}
-            >
-              <Tabs.List
-                variant="default"
-                aria-label={
-                  locale === "km" ? "ផ្នែកនាំផ្លូវ" : "Sidebar workspace views"
-                }
-                className="grid w-full grid-cols-2"
-              >
-                <Tabs.Trigger
-                  value="workspace"
-                  className={cn(
-                    "justify-center transition-none",
-                    locale === "km" && "leading-relaxed"
-                  )}
-                >
-                  {locale === "km" ? "ការងារ" : "Workspace"}
-                </Tabs.Trigger>
-                <Tabs.Trigger
-                  value="reports"
-                  className={cn(
-                    "justify-center transition-none",
-                    locale === "km" && "leading-relaxed"
-                  )}
-                >
-                  {locale === "km" ? "របាយការណ៍" : "Reports"}
-                </Tabs.Trigger>
-              </Tabs.List>
-            </Tabs.Root>
-          </div>
-        ) : null}
       </SidebarHeader>
 
       <SidebarContent>
@@ -579,24 +489,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               {locale === "km" ? "លទ្ធផលស្វែងរក" : "Matches"}
             </SidebarGroupLabel>
             {filteredItems.length > 0 ? (
-              <SidebarMenu className="relative gap-0 [--item-height:32px]">
+              <SidebarMenu>
                 {filteredItems.map(renderNavLink)}
-                {(() => {
-                  const idx = filteredItems.findIndex(
-                    (item) => item.href === activeHref
-                  )
-                  return idx >= 0 ? (
-                    <li
-                      aria-hidden="true"
-                      className="pointer-events-none static m-0 h-0 list-none p-0"
-                    >
-                      <ActiveBar
-                        top={idx * SIDEBAR_ITEM_HEIGHT}
-                        className="transition-none"
-                      />
-                    </li>
-                  ) : null
-                })()}
               </SidebarMenu>
             ) : (
               <div className="flex flex-col items-start gap-1.5 px-2.5 py-3 text-body-mini-regular text-text-tertiary">
@@ -617,76 +511,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             )}
           </SidebarGroup>
         ) : (
-          tabSections.map((sectionId) => {
+          SECTION_ORDER.map((sectionId) => {
             const sectionItems = visibleItems.filter(
               (item) => item.section === sectionId
             )
             if (sectionItems.length === 0) return null
             const meta = SECTION_TITLES[sectionId]
-            const isCollapsible = Boolean(meta.collapsible)
-            const isCollapsed =
-              isCollapsible && activeRouteItem?.section !== sectionId
-                ? Boolean(collapsedSections[sectionId])
-                : false
-            const activeIndex = sectionItems.findIndex(
-              (item) => item.href === activeHref
-            )
 
             return (
-              <SidebarGroup key={sectionId} className="py-1.5">
-                {isCollapsible ? (
-                  <button
-                    type="button"
-                    aria-expanded={!isCollapsed}
-                    onClick={() =>
-                      setCollapsedSections((prev) => ({
-                        ...prev,
-                        [sectionId]: !isCollapsed,
-                      }))
-                    }
-                    className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 text-left text-body-mini-medium text-text-tertiary transition-none hover:bg-control-hover hover:text-text-secondary"
-                  >
-                    <span
-                      className={locale === "km" ? "leading-relaxed" : undefined}
-                    >
-                      {locale === "km" ? meta.km : meta.en}
-                    </span>
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className={cn(
-                        "size-3.5 shrink-0 transition-transform duration-150 ease-out",
-                        isCollapsed && "-rotate-90"
-                      )}
-                    />
-                  </button>
-                ) : (
-                  <SidebarGroupLabel>
-                    {locale === "km" ? meta.km : meta.en}
-                  </SidebarGroupLabel>
-                )}
-
-                {!isCollapsed ? (
-                  <SidebarMenu
-                    className={cn(
-                      "relative gap-0 [--item-height:32px]",
-                      isCollapsible &&
-                        "ml-2.5 border-l border-border-gray pl-2"
-                    )}
-                  >
-                    {sectionItems.map(renderNavLink)}
-                    {activeIndex >= 0 ? (
-                      <li
-                        aria-hidden="true"
-                        className="pointer-events-none static m-0 h-0 list-none p-0"
-                      >
-                        <ActiveBar
-                          top={activeIndex * SIDEBAR_ITEM_HEIGHT}
-                          className={cn(!animateBar && "transition-none")}
-                        />
-                      </li>
-                    ) : null}
-                  </SidebarMenu>
-                ) : null}
+              <SidebarGroup key={sectionId}>
+                <SidebarGroupLabel
+                  className={locale === "km" ? "leading-relaxed" : undefined}
+                >
+                  {locale === "km" ? meta.km : meta.en}
+                </SidebarGroupLabel>
+                <SidebarMenu>
+                  {sectionItems.map(renderNavLink)}
+                </SidebarMenu>
               </SidebarGroup>
             )
           })
@@ -717,6 +558,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           user={{
             name: ownerProfile.name,
             email: ownerProfile.contact,
+            avatar: ownerProfile.avatarUrl ?? undefined,
           }}
         />
       </SidebarFooter>

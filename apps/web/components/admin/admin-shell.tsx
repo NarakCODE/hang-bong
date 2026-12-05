@@ -22,6 +22,11 @@ import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { logoutAction } from "@/lib/auth/actions"
 import {
+  formatBrowserTabTitle,
+  isLocalRuntime,
+  resolveAdminRouteTitle,
+} from "@/lib/browser-tab"
+import {
   hasPlatformPermission,
   PLATFORM_ROLE_META,
   type PlatformPermission,
@@ -33,6 +38,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { adminRole, adminEmail, pendingKycCount } = useAdmin()
   const [loggingOut, setLoggingOut] = React.useState(false)
   const loggingOutRef = React.useRef(false)
+
+  React.useEffect(() => {
+    const isLocal = isLocalRuntime({ hostname: window.location.hostname })
+    document.title = formatBrowserTabTitle(resolveAdminRouteTitle(pathname), {
+      isLocal,
+    })
+  }, [pathname])
 
   const handleLogout = async () => {
     if (loggingOutRef.current) return

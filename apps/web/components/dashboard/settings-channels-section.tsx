@@ -1,0 +1,791 @@
+"use client"
+
+import * as React from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import type {
+  ChannelConnectionDto,
+  ConnectionStatus,
+  MessengerPageOption,
+} from "@hangbong/contracts"
+import { ExternalLinkIcon, RefreshCwIcon, XIcon } from "lucide-react"
+
+import { Avatar } from "@workspace/ui/components/ui/avatar"
+import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/ui/dialog"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { Input } from "@workspace/ui/components/ui/input"
+import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
+import { toast } from "@workspace/ui/components/ui/toast"
+import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import { runServerAction } from "@/hooks"
+import {
+  disconnectChannelConnection,
+  listMessengerSelectablePages,
+  listStoreChannels,
+  selectMessengerPage,
+  startMessengerConnect,
+  type StoreChannelsOverview,
+} from "@/lib/api/channels"
+import type { Locale, StoreWorkspace } from "@/lib/hangbong-types"
+import { toSafeMediaUrl } from "@/lib/media-url"
+import { cn } from "@/lib/utils"
+
+interface SettingsChannelsSectionProps {
+  storeId: string
+  activeStore: StoreWorkspace
+  locale: Locale
+  impersonationSessionId?: string
+  readOnly?: boolean
+  botHealthy: boolean
+  telegramChannelId: string
+  onTelegramChannelIdChange: (next: string) => void
+  settingsBusy: boolean
+  pendingAction: "save" | "reconnect" | "disconnect" | null
+  botConnecting: boolean
+  onOpenBotConnect: () => void
+  onReconnectBot: () => void
+  onDisconnectBot: () => void
+  fieldClass: string
+}
+
+const CONNECTION_STATUS_BADGE: Record<
+  ConnectionStatus,
+  { label: string; labelKm: string; type: BadgeType }
+> = {
+  active: { label: "Active", labelKm: "ដំណើរការ", type: "green" },
+  pending: { label: "Pending", labelKm: "រង់ចាំ", type: "amber" },
+  degraded: { label: "Degraded", labelKm: "មានបញ្ហាតិចតួច", type: "amber" },
+  reauth_required: {
+    label: "Reconnect required",
+    labelKm: "ត្រូវភ្ជាប់ឡើងវិញ",
+    type: "red",
+  },
+  disconnected: {
+    label: "Disconnected",
+    labelKm: "បានផ្តាច់",
+    type: "gray",
+  },
+}
+
+function formatWebhookTimestamp(iso: string | null): string | null {
+  if (!iso) return null
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+function formatMessengerOAuthError(
+  reason: string | null,
+  locale: Locale
+): string {
+  switch (reason) {
+    case "denied":
+      return locale === "km"
+        ? "ការអនុញ្ញាត Facebook ត្រូវបានបដិសេធ។ សូមសាកល្បងភ្ជាប់ម្តងទៀត ហើយអនុញ្ញាតសិទ្ធិ Page។"
+        : "Facebook authorization was cancelled or denied. Try connecting again and grant Page permissions."
+    case "no_pages":
+      return locale === "km"
+        ? "រកមិនឃើញ Facebook Page ដែលមានសិទ្ធិគ្រប់គ្រងទេ។"
+        : "No eligible Facebook Pages were returned for this account."
+    case "state_expired":
+    case "state_invalid":
+      return locale === "km"
+        ? "សម័យភ្ជាប់ Facebook បានផុតកំណត់។ សូមសាកល្បងម្តងទៀត។"
+        : "Facebook connection session expired. Start the connection flow again."
+    case "unsupported":
+      return locale === "km"
+        ? "ការភ្ជាប់ Facebook Messenger មិនទាន់បានបើកដំណើរការទេ។"
+        : "Facebook Messenger onboarding is not enabled in this environment."
+    case "exchange_failed":
+    default:
+      return locale === "km"
+        ? "មិនអាចភ្ជាប់ Facebook Page បានទេ។ សូមសាកល្បងម្តងទៀត។"
+        : "Could not complete Facebook Page authorization. Please try again."
+  }
+}
+
+export function SettingsChannelsSection({
+  storeId,
+  activeStore,
+  locale,
+  impersonationSessionId,
+  readOnly = false,
+  botHealthy,
+  telegramChannelId,
+  onTelegramChannelIdChange,
+  settingsBusy,
+  pendingAction,
+  botConnecting,
+  onOpenBotConnect,
+  onReconnectBot,
+  onDisconnectBot,
+  fieldClass,
+}: SettingsChannelsSectionProps) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const isKm = locale === "km"
+
+  const messengerParam = searchParams.get("messenger")
+  const selectionTokenParam = searchParams.get("selectionToken")
+  const errorReasonParam = searchParams.get("reason")
+
+  const [overview, setOverview] = React.useState<StoreChannelsOverview | null>(
+    null
+  )
+  const [loading, setLoading] = React.useState(true)
+  const [loadError, setLoadError] = React.useState<string | null>(null)
+  const [connectingMessenger, setConnectingMessenger] = React.useState(false)
+  const connectingRef = React.useRef(false)
+
+  const [disconnectTarget, setDisconnectTarget] =
+    React.useState<ChannelConnectionDto | null>(null)
+  const [disconnecting, setDisconnecting] = React.useState(false)
+  const disconnectingRef = React.useRef(false)
+
+  const [pagesOpen, setPagesOpen] = React.useState(false)
+  const [pagesLoading, setPagesLoading] = React.useState(false)
+  const [pagesError, setPagesError] = React.useState<string | null>(null)
+  const [pageOptions, setPageOptions] = React.useState<MessengerPageOption[]>([])
+  const [selectingPageId, setSelectingPageId] = React.useState<string | null>(
+    null
+  )
+  const selectingRef = React.useRef(false)
+  const [dismissedOAuthError, setDismissedOAuthError] = React.useState(false)
+
+  const loadChannels = React.useCallback(async () => {
+    if (!storeId) return
+    setLoading(true)
+    setLoadError(null)
+    const res = await runServerAction(() =>
+      listStoreChannels(storeId, impersonationSessionId)
+    )
+    if (!res.ok) {
+      setLoadError(res.message)
+      setLoading(false)
+      return
+    }
+    setOverview(res.data)
+    setLoading(false)
+  }, [impersonationSessionId, storeId])
+
+  React.useEffect(() => {
+    let active = true
+    void (async () => {
+      await Promise.resolve()
+      if (!active) return
+      await loadChannels()
+    })()
+    return () => {
+      active = false
+    }
+  }, [loadChannels])
+
+  React.useEffect(() => {
+    if (
+      messengerParam !== "select" ||
+      !selectionTokenParam ||
+      !storeId ||
+      readOnly
+    ) {
+      return
+    }
+    let active = true
+    void (async () => {
+      await Promise.resolve()
+      if (!active) return
+      setPagesOpen(true)
+      setPagesLoading(true)
+      setPagesError(null)
+      const res = await runServerAction(() =>
+        listMessengerSelectablePages(
+          storeId,
+          selectionTokenParam,
+          impersonationSessionId
+        )
+      )
+      if (!active) return
+      if (!res.ok) {
+        setPagesError(res.message)
+        setPagesLoading(false)
+        return
+      }
+      setPageOptions(res.data)
+      setPagesLoading(false)
+    })()
+    return () => {
+      active = false
+    }
+  }, [impersonationSessionId, messengerParam, readOnly, selectionTokenParam, storeId])
+
+  const clearMessengerQueryParams = React.useCallback(() => {
+    router.replace("/dashboard/settings?tab=channels", { scroll: false })
+  }, [router])
+
+  const handleStartMessengerOAuth = async () => {
+    if (readOnly || connectingRef.current || !storeId) return
+    connectingRef.current = true
+    setConnectingMessenger(true)
+    try {
+      const res = await runServerAction(() =>
+        startMessengerConnect(storeId, impersonationSessionId)
+      )
+      if (!res.ok) {
+        toast.error({
+          heading: isKm
+            ? "មិនអាចចាប់ផ្តើមភ្ជាប់ Messenger បានទេ"
+            : "Could not start Messenger connection",
+          description: res.message,
+        })
+        return
+      }
+      window.location.assign(res.data.authorizationUrl)
+    } finally {
+      connectingRef.current = false
+      setConnectingMessenger(false)
+    }
+  }
+
+  const handleSelectPage = async (page: MessengerPageOption) => {
+    if (!selectionTokenParam || selectingRef.current || readOnly) return
+    selectingRef.current = true
+    setSelectingPageId(page.pageId)
+    try {
+      const res = await runServerAction(() =>
+        selectMessengerPage(
+          storeId,
+          { selectionToken: selectionTokenParam, pageId: page.pageId },
+          impersonationSessionId ? { impersonationSessionId } : undefined
+        )
+      )
+      if (!res.ok) {
+        setPagesError(res.message)
+        return
+      }
+      setPagesOpen(false)
+      setPageOptions([])
+      clearMessengerQueryParams()
+      toast.success({
+        heading: isKm
+          ? `បានភ្ជាប់ Page ${page.name}`
+          : `Connected ${page.name}`,
+      })
+      await loadChannels()
+    } finally {
+      selectingRef.current = false
+      setSelectingPageId(null)
+    }
+  }
+
+  const handleConfirmDisconnect = async () => {
+    if (!disconnectTarget || disconnectingRef.current || readOnly) return
+    disconnectingRef.current = true
+    setDisconnecting(true)
+    try {
+      const res = await runServerAction(() =>
+        disconnectChannelConnection(
+          storeId,
+          disconnectTarget.id,
+          impersonationSessionId ? { impersonationSessionId } : undefined
+        )
+      )
+      if (!res.ok) {
+        toast.error({
+          heading: "Could not disconnect channel",
+          description: res.message,
+        })
+        return
+      }
+      setDisconnectTarget(null)
+      toast.warning({
+        heading: isKm ? "បានផ្តាច់ប៉ុស្តិ៍" : "Channel disconnected",
+      })
+      await loadChannels()
+    } finally {
+      disconnectingRef.current = false
+      setDisconnecting(false)
+    }
+  }
+
+  const messengerConnections = (overview?.connections ?? []).filter(
+    (conn) => conn.provider === "messenger"
+  )
+  const extraTelegramConnections = (overview?.connections ?? []).filter(
+    (conn) => conn.provider === "telegram"
+  )
+  const messengerEnabled = Boolean(overview?.flags.messengerEnabled)
+  const maxPerProvider = overview?.entitlements.maxConnectionsPerProvider ?? 1
+  const messengerActiveCount =
+    overview?.entitlements.activeCountsByProvider?.messenger ??
+    messengerConnections.filter((conn) => conn.status !== "disconnected").length
+  const messengerQuotaReached = messengerActiveCount >= maxPerProvider
+
+  const showOAuthErrorBanner =
+    messengerParam === "error" && !dismissedOAuthError
+
+  return (
+    <div className="flex flex-col gap-6 pt-2">
+      {showOAuthErrorBanner ? (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-lg border border-red-border bg-red-muted-fill px-3.5 py-2.5 text-red-emphasis"
+        >
+          <p
+            className={cn(
+              "max-w-prose text-body-small-regular",
+              isKm && "leading-relaxed"
+            )}
+          >
+            {formatMessengerOAuthError(errorReasonParam, locale)}
+          </p>
+          <Button
+            type="button"
+            mode="ghost"
+            size="icon-xs"
+            aria-label="Dismiss Facebook error"
+            onClick={() => {
+              setDismissedOAuthError(true)
+              clearMessengerQueryParams()
+            }}
+          >
+            <XIcon aria-hidden="true" />
+          </Button>
+        </div>
+      ) : null}
+
+      {loadError ? (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-amber-emphasis">
+          <span className="text-body-mini-regular">{loadError}</span>
+          <Button
+            type="button"
+            mode="ghost"
+            size="micro"
+            iconStart={<RefreshCwIcon aria-hidden="true" />}
+            onClick={() => void loadChannels()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
+      <SettingsGroup title={isKm ? "Telegram" : "Telegram"}>
+        <SettingsRow
+          title={isKm ? "ការតភ្ជាប់បូត" : "Bot connection"}
+          description={
+            activeStore.botUsername
+              ? `Token stays encrypted. Add ${activeStore.botUsername} as a channel admin to publish product cards.`
+              : "Token stays encrypted. Connect the bot from @BotFather, then add it as a channel admin."
+          }
+          action={
+            <>
+              <Badge
+                title={botHealthy ? "Webhook healthy" : "Disconnected"}
+                type={botHealthy ? "green" : "red"}
+                size="small"
+              />
+              <span className="truncate font-mono text-body-mini-regular text-text-secondary">
+                {activeStore.botUsername || "Not connected"}
+              </span>
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                iconStart="refresh"
+                disabled={
+                  readOnly ||
+                  (settingsBusy && pendingAction !== "reconnect") ||
+                  botConnecting
+                }
+                loading={{ isLoading: pendingAction === "reconnect" }}
+                onClick={() => {
+                  if (activeStore.botConnected) {
+                    onReconnectBot()
+                  } else {
+                    onOpenBotConnect()
+                  }
+                }}
+              >
+                {activeStore.botConnected ? "Reconnect" : "Connect bot"}
+              </Button>
+              {activeStore.botConnected ? (
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="small"
+                  iconStart="x"
+                  disabled={
+                    readOnly || (settingsBusy && pendingAction !== "disconnect")
+                  }
+                  loading={{ isLoading: pendingAction === "disconnect" }}
+                  onClick={onDisconnectBot}
+                >
+                  Disconnect
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+
+        <SettingsRow
+          title={isKm ? "ប៉ុស្តិ៍ Telegram" : "Telegram channel"}
+          htmlFor="settings-telegram-channel"
+          description="@channelusername or a -100… channel ID."
+          action={
+            <Input
+              id="settings-telegram-channel"
+              aria-label="Telegram channel"
+              placeholder="@yourshopchannel or -100..."
+              value={telegramChannelId}
+              onChange={(event) => onTelegramChannelIdChange(event.target.value)}
+              disabled={readOnly}
+              inputClassName="font-mono"
+              className={fieldClass}
+            />
+          }
+        />
+
+        {extraTelegramConnections.length > 1
+          ? extraTelegramConnections.map((conn) => {
+              const badge = CONNECTION_STATUS_BADGE[conn.status]
+              const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
+              return (
+                <SettingsRow
+                  key={conn.id}
+                  title={conn.displayName || conn.handle || "Telegram bot"}
+                  description={
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono tabular-nums">
+                      <span>{conn.handle || conn.externalAccountId}</span>
+                      {webhookLabel ? <span>· Last webhook {webhookLabel}</span> : null}
+                    </span>
+                  }
+                  action={
+                    <Badge
+                      title={isKm ? badge.labelKm : badge.label}
+                      type={badge.type}
+                      size="small"
+                    />
+                  }
+                />
+              )
+            })
+          : null}
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Facebook Messenger"
+        footer={
+          messengerEnabled
+            ? `${messengerActiveCount} / ${maxPerProvider} Messenger ${maxPerProvider === 1 ? "connection" : "connections"} used on ${activeStore.plan} plan.`
+            : undefined
+        }
+      >
+        {loading && !overview ? (
+          <div className="flex flex-col gap-2 py-4">
+            <SkeletonText variant="text-body-small-medium" width="45%" />
+            <SkeletonText variant="text-body-mini-regular" width="70%" />
+          </div>
+        ) : !messengerEnabled ? (
+          <SettingsRow
+            title="Facebook Page"
+            description={
+              isKm
+                ? "មិនទាន់បើកដំណើរការនៅក្នុងបរិស្ថាននេះទេ។"
+                : "Facebook Messenger is not enabled for this environment."
+            }
+            action={
+              <Badge
+                title={isKm ? "មិនទាន់មាន" : "Unavailable"}
+                type="gray"
+                size="small"
+              />
+            }
+          />
+        ) : (
+          <>
+            <SettingsRow
+              title={isKm ? "ភ្ជាប់ Facebook Page" : "Connect Facebook Page"}
+              description={
+                isKm
+                  ? "អនុញ្ញាត Page របស់អ្នកដើម្បីទទួល និងឆ្លើយតបសារ Messenger នៅក្នុងប្រអប់សាររួម។"
+                  : "Authorize an eligible Facebook Page to receive and reply to Messenger chats in your shared inbox."
+              }
+              action={
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  iconStart={<ExternalLinkIcon aria-hidden="true" />}
+                  loading={{ isLoading: connectingMessenger }}
+                  disabled={
+                    readOnly || connectingMessenger || messengerQuotaReached
+                  }
+                  onClick={() => void handleStartMessengerOAuth()}
+                >
+                  {isKm ? "ភ្ជាប់ Page" : "Connect Facebook Page"}
+                </Button>
+              }
+            />
+
+            {messengerConnections.map((conn) => {
+              const badge = CONNECTION_STATUS_BADGE[conn.status]
+              const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
+              const needsReauth =
+                conn.status === "reauth_required" ||
+                conn.status === "disconnected"
+              return (
+                <SettingsRow
+                  key={conn.id}
+                  title={conn.displayName || "Facebook Page"}
+                  description={
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                      <span className="font-mono">
+                        Page {conn.externalAccountId}
+                      </span>
+                      {webhookLabel ? (
+                        <span>· Last webhook {webhookLabel}</span>
+                      ) : null}
+                      {conn.status === "reauth_required" ? (
+                        <span className="text-red-emphasis">
+                          · Authorization expired
+                        </span>
+                      ) : null}
+                    </span>
+                  }
+                  action={
+                    <>
+                      <Badge
+                        title={isKm ? badge.labelKm : badge.label}
+                        type={badge.type}
+                        size="small"
+                      />
+                      {needsReauth ? (
+                        <Button
+                          type="button"
+                          mode="secondary"
+                          size="small"
+                          iconStart={<RefreshCwIcon aria-hidden="true" />}
+                          loading={{ isLoading: connectingMessenger }}
+                          disabled={readOnly || connectingMessenger}
+                          onClick={() => void handleStartMessengerOAuth()}
+                        >
+                          Reconnect
+                        </Button>
+                      ) : null}
+                      {conn.status !== "disconnected" ? (
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="small"
+                          iconStart={<XIcon aria-hidden="true" />}
+                          disabled={readOnly || disconnecting}
+                          onClick={() => setDisconnectTarget(conn)}
+                        >
+                          Disconnect
+                        </Button>
+                      ) : null}
+                    </>
+                  }
+                />
+              )
+            })}
+          </>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title={isKm ? "ប៉ុស្តិ៍ផ្សេងទៀត" : "Future channels"}>
+        <SettingsRow
+          title="Instagram"
+          description={
+            isKm
+              ? "មិនទាន់អាចភ្ជាប់បានទេក្នុងកំណែនេះ។"
+              : "Not available in this release."
+          }
+          action={
+            <Badge
+              title={isKm ? "មិនទាន់មាន" : "Unavailable"}
+              type="gray"
+              size="small"
+            />
+          }
+        />
+        <SettingsRow
+          title="WhatsApp"
+          description={
+            isKm
+              ? "មិនទាន់អាចភ្ជាប់បានទេក្នុងកំណែនេះ។"
+              : "Not available in this release."
+          }
+          action={
+            <Badge
+              title={isKm ? "មិនទាន់មាន" : "Unavailable"}
+              type="gray"
+              size="small"
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <Dialog
+        open={pagesOpen}
+        onOpenChange={(nextOpen) => {
+          if (selectingRef.current && !nextOpen) return
+          setPagesOpen(nextOpen)
+          if (!nextOpen) {
+            clearMessengerQueryParams()
+          }
+        }}
+      >
+        <DialogContent
+          variant="structured"
+          size="md"
+          contentPadding="regions"
+          hasAccessibleTitle
+          hasAccessibleDescription
+        >
+          <DialogHeader divider>
+            <div className="flex items-start justify-between gap-3">
+              <DialogTitle className={isKm ? "leading-relaxed" : undefined}>
+                {isKm ? "ជ្រើសរើស Facebook Page" : "Select a Facebook Page"}
+              </DialogTitle>
+              <DialogCloseButton disabled={selectingPageId !== null} />
+            </div>
+            <DialogDescription className={isKm ? "leading-relaxed" : undefined}>
+              {isKm
+                ? "ជ្រើសរើស Page ដែលអ្នកចង់ភ្ជាប់ជាមួយប្រអប់សារហាងនេះ។"
+                : "Choose the authorized Page to connect to this store's inbox."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogBody className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+            {pagesLoading ? (
+              <div className="flex flex-col divide-y divide-border-gray">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="flex items-center gap-3 py-3">
+                    <Skeleton className="size-10 shrink-0 rounded-full" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <SkeletonText variant="text-body-small-medium" width="50%" />
+                      <SkeletonText variant="text-body-mini-regular" width="35%" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : pagesError ? (
+              <EmptyState
+                size="section"
+                icon="warning"
+                title="Could not load Facebook Pages"
+                description={pagesError}
+              />
+            ) : pageOptions.length === 0 ? (
+              <EmptyState
+                size="section"
+                icon="inbox"
+                title="No Pages available"
+                description="Grant access to at least one Facebook Page and try again."
+              />
+            ) : (
+              <div className="flex flex-col divide-y divide-border-gray">
+                {pageOptions.map((page) => {
+                  const isAlready = page.alreadyConnectedToStoreId === storeId
+                  const isConnectingThis = selectingPageId === page.pageId
+                  return (
+                    <div
+                      key={page.pageId}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <Avatar
+                          src={toSafeMediaUrl(page.pictureUrl) ?? undefined}
+                          fallbackText={page.name}
+                          imageAlt={page.name}
+                          size={40}
+                          className="shrink-0 rounded-full"
+                        />
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-body-small-medium text-text-primary">
+                              {page.name}
+                            </span>
+                            {isAlready ? (
+                              <Badge
+                                title="Connected"
+                                type="green"
+                                size="micro"
+                              />
+                            ) : null}
+                          </div>
+                          <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                            {page.category
+                              ? `${page.category} · ${page.pageId}`
+                              : page.pageId}
+                          </span>
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        mode={isAlready ? "secondary" : "primary"}
+                        size="small"
+                        iconStart="check"
+                        loading={{ isLoading: isConnectingThis }}
+                        disabled={selectingPageId !== null}
+                        onClick={() => void handleSelectPage(page)}
+                      >
+                        {isAlready ? "Reconnect" : "Connect"}
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </DialogBody>
+
+          <DialogFooter divider>
+            <Button
+              type="button"
+              mode="ghost"
+              disabled={selectingPageId !== null}
+              onClick={() => {
+                setPagesOpen(false)
+                clearMessengerQueryParams()
+              }}
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={disconnectTarget !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !disconnectingRef.current) {
+            setDisconnectTarget(null)
+          }
+        }}
+        variant="destructive"
+        isLoading={disconnecting}
+        title={`Disconnect ${disconnectTarget?.displayName || "channel"}?`}
+        description="Outbound replies for this Page will pause until you reconnect. Existing conversations, orders, and payment links remain preserved."
+        confirmText="Disconnect"
+        cancelText="Cancel"
+        onConfirm={() => void handleConfirmDisconnect()}
+      />
+    </div>
+  )
+}

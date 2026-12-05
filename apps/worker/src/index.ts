@@ -5,6 +5,16 @@ import { closeDb, countStuckOutboxEvents, pingDb } from "@hangbong/db"
 
 import { env } from "./env.js"
 import {
+  logChannelInboundFailure,
+  scheduleChannelInboundRecovery,
+  startChannelInboundWorker,
+} from "./channel-inbound.js"
+import {
+  logChannelOutboundFailure,
+  scheduleChannelOutboxRecovery,
+  startChannelOutboundWorker,
+} from "./channel-outbound.js"
+import {
   scheduleDailyOpsSummary,
   startDailyOpsWorker,
 } from "./daily-ops-summary.js"
@@ -17,6 +27,8 @@ import {
   startPaywayReconcileWorker,
 } from "./payway-reconcile.js"
 import {
+  channelInboundQueue,
+  channelOutboundQueue,
   dailyOpsQueue,
   khqrQueue,
   paywayReconcileQueue,
@@ -48,12 +60,16 @@ function attachWorkerErrorLog(worker: Worker, scope: string): void {
 }
 
 const telegramWorker = startTelegramOutboundWorker()
+const channelOutboundWorker = startChannelOutboundWorker()
+const channelInboundWorker = startChannelInboundWorker()
 const reservationWorker = startReservationWorker()
 const khqrWorker = startKhqrWorker()
 const paywayReconcileWorker = startPaywayReconcileWorker()
 const dailyOpsWorker = startDailyOpsWorker()
 
 attachWorkerErrorLog(telegramWorker, "telegram-outbound")
+attachWorkerErrorLog(channelOutboundWorker, "channel-outbound")
+attachWorkerErrorLog(channelInboundWorker, "channel-inbound")
 attachWorkerErrorLog(reservationWorker, "reservation-expiry")
 attachWorkerErrorLog(khqrWorker, "khqr-poller")
 attachWorkerErrorLog(paywayReconcileWorker, "payway-reconcile")
@@ -82,6 +98,12 @@ paywayReconcileWorker.on("failed", (job, error) => {
 telegramWorker.on("failed", (job, error) => {
   logJobFailure(job, error)
 })
+channelOutboundWorker.on("failed", (job, error) => {
+  logChannelOutboundFailure(job, error)
+})
+channelInboundWorker.on("failed", (job, error) => {
+  logChannelInboundFailure(job, error)
+})
 reservationWorker.on("failed", (job, error) => {
   console.error(
     JSON.stringify({
@@ -108,6 +130,8 @@ await scheduleOperationalPrune()
 await scheduleKhqrPoller()
 await schedulePaywayReconcile()
 await scheduleDailyOpsSummary()
+await scheduleChannelOutboxRecovery()
+await scheduleChannelInboundRecovery()
 
 const outboxMonitorTimer = setInterval(() => {
   if (shuttingDown) return
@@ -237,11 +261,15 @@ async function shutdown(signal: string): Promise<void> {
     console.log(JSON.stringify({ scope: "worker", event: "shutdown", signal }))
     clearInterval(outboxMonitorTimer)
     await telegramWorker.close()
+    await channelOutboundWorker.close()
+    await channelInboundWorker.close()
     await reservationWorker.close()
     await khqrWorker.close()
     await paywayReconcileWorker.close()
     await dailyOpsWorker.close()
     await telegramOutboundQueue.close()
+    await channelOutboundQueue.close()
+    await channelInboundQueue.close()
     await reservationQueue.close()
     await khqrQueue.close()
     await paywayReconcileQueue.close()

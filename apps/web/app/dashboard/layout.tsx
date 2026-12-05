@@ -52,7 +52,7 @@ export default async function DashboardLayout({
           <StaticMvpProvider>
             <SidebarProvider>
               <AppSidebar />
-              <SidebarInset className="min-h-svh pb-16 md:min-h-[calc(100svh-1rem)] md:pb-0">
+              <SidebarInset className="min-h-svh pb-16 md:pb-0">
                 <ImpersonationBanner />
                 <DashboardHeader />
                 <div className="flex min-h-0 flex-1 flex-col">

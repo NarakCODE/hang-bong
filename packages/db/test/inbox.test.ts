@@ -68,7 +68,12 @@ describe("inbox RBAC permissions", () => {
 
 describe("inbox contracts", () => {
   it("exposes expected inbox enum arrays", () => {
-    assert.deepEqual(CONVERSATION_CHANNELS, ["telegram"])
+    assert.deepEqual(CONVERSATION_CHANNELS, [
+      "telegram",
+      "messenger",
+      "instagram",
+      "whatsapp",
+    ])
     assert.deepEqual(CONVERSATION_STATUSES, ["open", "pending", "resolved"])
     assert.deepEqual(MESSAGE_DIRECTIONS, ["inbound", "outbound", "system"])
     assert.deepEqual(MESSAGE_TYPES, [
@@ -78,7 +83,16 @@ describe("inbox contracts", () => {
       "payment_request",
       "receipt",
     ])
-    assert.deepEqual(MESSAGE_DELIVERY_STATUSES, ["pending", "sent", "failed"])
+    assert.deepEqual(MESSAGE_DELIVERY_STATUSES, [
+      "pending",
+      "sending",
+      "sent",
+      "delivered",
+      "read",
+      "failed",
+      "unknown",
+      "blocked",
+    ])
   })
 
   it("validates conversationListQuerySchema and messageListQuerySchema", () => {

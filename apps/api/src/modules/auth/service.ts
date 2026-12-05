@@ -1,7 +1,8 @@
-import { randomBytes } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm"
 import argon2 from "argon2"
+import sharp from "sharp"
 
 import { ERROR_CODES } from "@hangbong/contracts"
 import {
@@ -82,6 +83,15 @@ import {
 import { signJwt, verifyJwt, type AuthMethod } from "../../lib/jwt.js"
 import { redis } from "../../lib/redis.js"
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "../../lib/totp.js"
+import {
+  resolveMediaUrl,
+  resolveMediaUrlSync,
+  uploadMedia,
+} from "../../lib/media.js"
+import {
+  normalizeProfileAvatarPatch,
+  resolveUserProfileMedia,
+} from "../../lib/profile-pure.js"
 import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
 
 const db = getDb()
@@ -96,10 +106,187 @@ async function hasCompletedOnboarding(userId: string): Promise<boolean> {
   return Boolean(membership)
 }
 
+async function loadOAuthRows(userId: string) {
+  return db
+    .select({
+      provider: oauthAccounts.provider,
+      avatarUrl: oauthAccounts.avatarUrl,
+      email: oauthAccounts.email,
+      username: oauthAccounts.username,
+    })
+    .from(oauthAccounts)
+    .where(eq(oauthAccounts.userId, userId))
+}
+
 export async function getSessionUser(auth: AuthContext) {
+  const [[user], oauthRows, onboardingComplete] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        displayName: users.displayName,
+        avatarUrl: users.avatarUrl,
+        passwordHash: users.passwordHash,
+        platformRole: users.platformRole,
+        mfaEnabled: users.mfaEnabled,
+      })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1),
+    loadOAuthRows(auth.userId),
+    hasCompletedOnboarding(auth.userId),
+  ])
+
+  const resolved = resolveUserProfileMedia(
+    user?.avatarUrl ?? auth.avatarUrl,
+    oauthRows,
+    resolveMediaUrlSync
+  )
+
   return {
+    userId: auth.userId,
+    email: user?.email ?? auth.email,
+    displayName: user?.displayName ?? auth.displayName,
+    avatarUrl: resolved.avatarUrl,
+    googleAvatarUrl: resolved.googleAvatarUrl,
+    avatarSource: resolved.avatarSource,
+    linkedProviders: resolved.linkedProviders,
+    hasPassword: Boolean(user?.passwordHash),
+    platformRole: user?.platformRole ?? auth.platformRole,
+    mfaEnabled: user?.mfaEnabled ?? auth.mfaEnabled,
+    amr: auth.amr,
+    sessionVersion: auth.sessionVersion,
+    onboardingComplete,
+  }
+}
+
+export async function updateUserProfile(
+  auth: AuthContext,
+  input: { displayName?: string; avatarUrl?: string | null }
+) {
+  const oauthRows = await loadOAuthRows(auth.userId)
+  const avatarPatch = normalizeProfileAvatarPatch(
+    input.avatarUrl,
+    auth.userId,
+    oauthRows,
+    {
+      apiPublicUrl: env.API_PUBLIC_URL,
+      s3PublicBaseUrl: env.S3_PUBLIC_BASE_URL,
+    }
+  )
+  if (!avatarPatch.ok) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Invalid avatar URL"
+    )
+  }
+
+  const updateValues: {
+    displayName?: string
+    avatarUrl?: string | null
+    updatedAt?: Date
+  } = {}
+
+  if (input.displayName !== undefined) {
+    updateValues.displayName = input.displayName.trim()
+  }
+  if (avatarPatch.value !== undefined) {
+    updateValues.avatarUrl = avatarPatch.value
+  }
+
+  if (Object.keys(updateValues).length > 0) {
+    updateValues.updatedAt = new Date()
+    await db
+      .update(users)
+      .set(updateValues)
+      .where(eq(users.id, auth.userId))
+    invalidateUserAuthCache(auth.userId)
+  }
+
+  return getSessionUser({
     ...auth,
-    onboardingComplete: await hasCompletedOnboarding(auth.userId),
+    displayName: updateValues.displayName ?? auth.displayName,
+    avatarUrl:
+      updateValues.avatarUrl !== undefined
+        ? updateValues.avatarUrl
+        : auth.avatarUrl,
+  })
+}
+
+export async function uploadUserAvatar(
+  auth: AuthContext,
+  input: {
+    imageBase64: string
+    contentType:
+      | "image/jpeg"
+      | "image/png"
+      | "image/webp"
+      | "image/gif"
+      | "image/avif"
+      | "image/heic"
+      | "image/heif"
+  }
+) {
+  const buffer = Buffer.from(input.imageBase64, "base64")
+  if (buffer.length < 32) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Image file is empty"
+    )
+  }
+  if (buffer.length > 5_000_000) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Image must be 5 MB or smaller"
+    )
+  }
+
+  let keepPng = input.contentType === "image/png"
+  try {
+    const metadata = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata()
+    if (!metadata.width || !metadata.height) {
+      throw new Error("Missing dimensions")
+    }
+    if (metadata.hasAlpha) {
+      keepPng = true
+    }
+  } catch {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Unsupported or corrupted image file"
+    )
+  }
+
+  const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 })
+    .rotate()
+    .resize(512, 512, {
+      fit: "cover",
+      position: "attention",
+      withoutEnlargement: true,
+    })
+  const normalized = keepPng
+    ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
+    : await pipeline.jpeg({ quality: 86, mozjpeg: true }).toBuffer()
+  const ext = keepPng ? "png" : "jpg"
+  const outContentType = keepPng ? "image/png" : "image/jpeg"
+  const key = `users/${auth.userId}/${randomUUID()}.${ext}`
+  const stored = await uploadMedia(key, normalized, outContentType)
+  const url = (await resolveMediaUrl(stored)) ?? stored
+
+  await db
+    .update(users)
+    .set({ avatarUrl: stored, updatedAt: new Date() })
+    .where(eq(users.id, auth.userId))
+  invalidateUserAuthCache(auth.userId)
+
+  const profile = await getSessionUser({ ...auth, avatarUrl: stored })
+  return {
+    url: profile.avatarUrl ?? url,
+    profile,
   }
 }
 
@@ -571,6 +758,8 @@ async function finishOAuthSignIn(
     id: string
     email: string | null
     displayName: string
+    avatarUrl?: string | null
+    passwordHash?: string | null
     platformRole: "user" | "platform_support" | "platform_admin" | "super_admin"
     mfaEnabled: boolean
     sessionVersion: number
@@ -1421,14 +1610,24 @@ async function issueAccessForUser(
     id: string
     email: string | null
     displayName: string
+    avatarUrl?: string | null
+    passwordHash?: string | null
     platformRole: "user" | "platform_support" | "platform_admin" | "super_admin"
     mfaEnabled: boolean
     sessionVersion: number
   },
   amr: AuthMethod[] = ["pwd"]
 ) {
-  const onboardingComplete = await hasCompletedOnboarding(user.id)
-  return issueAccess(user, amr, onboardingComplete)
+  const [onboardingComplete, oauthRows] = await Promise.all([
+    hasCompletedOnboarding(user.id),
+    loadOAuthRows(user.id),
+  ])
+  const resolved = resolveUserProfileMedia(
+    user.avatarUrl ?? null,
+    oauthRows,
+    resolveMediaUrlSync
+  )
+  return issueAccess(user, amr, onboardingComplete, resolved)
 }
 
 function issueAccess(
@@ -1436,13 +1635,19 @@ function issueAccess(
     id: string
     email: string | null
     displayName: string
+    avatarUrl?: string | null
+    passwordHash?: string | null
     platformRole: "user" | "platform_support" | "platform_admin" | "super_admin"
     mfaEnabled: boolean
     sessionVersion: number
   },
   amr: AuthMethod[] = ["pwd"],
-  onboardingComplete = false
+  onboardingComplete = false,
+  profileMedia?: ReturnType<typeof resolveUserProfileMedia>
 ) {
+  const resolved =
+    profileMedia ??
+    resolveUserProfileMedia(user.avatarUrl ?? null, [], resolveMediaUrlSync)
   const accessToken = signJwt(
     {
       sub: user.id,
@@ -1461,6 +1666,11 @@ function issueAccess(
       id: user.id,
       email: user.email,
       displayName: user.displayName,
+      avatarUrl: resolved.avatarUrl,
+      googleAvatarUrl: resolved.googleAvatarUrl,
+      avatarSource: resolved.avatarSource,
+      linkedProviders: resolved.linkedProviders,
+      hasPassword: Boolean(user.passwordHash),
       platformRole: user.platformRole,
       mfaEnabled: user.mfaEnabled,
       onboardingComplete,
