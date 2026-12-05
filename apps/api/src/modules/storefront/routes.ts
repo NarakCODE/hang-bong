@@ -8,7 +8,11 @@ import {
   slipBodySchema,
   topupBodySchema,
 } from "@hangbong/contracts"
-import { getStorePaywayConfigDto, listDeliveryZones } from "@hangbong/db"
+import {
+  getActiveTelegramConnection,
+  getStorePaywayConfigDto,
+  listDeliveryZones,
+} from "@hangbong/db"
 
 import { isTestWalletTopupEnabled } from "../../env.js"
 import { AppError } from "../../lib/errors.js"
@@ -47,10 +51,11 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       "This store is not accepting orders"
     )
   }
-  const [logoUrl, deliveryZones, paywayConfig] = await Promise.all([
+  const [logoUrl, deliveryZones, paywayConfig, activeTelegram] = await Promise.all([
     resolveMediaUrl(store.logoUrl),
     listDeliveryZones(store.id, { activeOnly: true }),
     getStorePaywayConfigDto(store.id),
+    getActiveTelegramConnection(store.id),
   ])
   const payway = {
     enabledMethods: paywayConfig.enabledMethods,
@@ -66,7 +71,7 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       slug: store.slug,
       currency: store.currency,
       logoUrl,
-      botUsername: store.botUsername,
+      botUsername: activeTelegram?.connection.handle ?? null,
       supportHandle: store.supportHandle,
       uiConfig: store.uiConfigJson,
       walletEnabled: entitlement.walletEnabled,

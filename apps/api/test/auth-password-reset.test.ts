@@ -30,7 +30,11 @@ import {
 import { redis } from "../src/lib/redis.js"
 import { totpCode } from "../src/lib/totp.js"
 import { WS_READY_STATE_OPEN, WsHub, type WsSocketLike } from "../src/lib/ws-hub.js"
-import { telegramOutboundQueue } from "../src/queues.js"
+import {
+  channelInboundQueue,
+  channelOutboundQueue,
+  telegramOutboundQueue,
+} from "../src/queues.js"
 
 const EXPECTED_FORGOT_MESSAGE =
   "If an account with that email exists, we sent a 6-digit verification code."
@@ -160,7 +164,11 @@ describe("Auth forgot-password OTP & reset-password API + session revocation", (
 
   after(async () => {
     await app.close().catch(() => undefined)
-    await telegramOutboundQueue.close().catch(() => undefined)
+    await Promise.allSettled([
+      telegramOutboundQueue.close(),
+      channelInboundQueue.close(),
+      channelOutboundQueue.close(),
+    ])
     await redis.quit().catch(() => undefined)
     await closeDb().catch(() => undefined)
   })

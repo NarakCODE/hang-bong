@@ -779,7 +779,7 @@ function conversation(
     storeId,
     customerId,
     channel,
-    externalChatId: person.telegramUserId,
+    contactId: customerId,
     connectionId: options?.connectionId ?? CONN_TG,
     externalThreadId:
       options?.externalThreadId ??

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
 import pg from "pg"
 
@@ -108,6 +109,30 @@ export async function closeDb(): Promise<void> {
   await pool?.end()
   pool = undefined
   database = undefined
+}
+
+export async function withTenantTx<T>(
+  storeId: string,
+  fn: (tx: Transaction) => Promise<T>
+): Promise<T> {
+  const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (!UUID_RE.test(storeId)) {
+    throw new Error("Valid storeId UUID is required for withTenantTx")
+  }
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config('app.store_id', ${storeId}, true)`)
+    return fn(tx)
+  })
+}
+
+export async function getCurrentTenantStoreId(
+  tx: Transaction
+): Promise<string | null> {
+  const res = await tx.execute<{ store_id: string | null }>(
+    sql`SELECT NULLIF(current_setting('app.store_id', true), '') AS store_id`
+  )
+  return res.rows[0]?.store_id ?? null
 }
 
 export type Database = ReturnType<typeof getDb>

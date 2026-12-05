@@ -23,7 +23,12 @@ export type PaywayOption = (typeof PAYWAY_OPTIONS)[number]
 export const PAYWAY_ENVIRONMENTS = ["sandbox", "production"] as const
 export type PaywayEnvironment = (typeof PAYWAY_ENVIRONMENTS)[number]
 
-export const PAYMENT_PROVIDERS = ["aba_payway", "cod", "wallet"] as const
+export const PAYMENT_PROVIDERS = [
+  "khqr_direct",
+  "aba_payway",
+  "cod",
+  "wallet",
+] as const
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number]
 
 export const PAYMENT_TX_TYPES = [
@@ -89,6 +94,8 @@ export const paywayCheckoutResponseSchema = z.object({
   txType: z.enum(PAYMENT_TX_TYPES),
   amountMinor: z.number().int().positive(),
   currency: z.enum(CURRENCIES),
+  settlementAmountMinor: z.number().int().positive().nullable().optional(),
+  settlementCurrency: z.enum(CURRENCIES).nullable().optional(),
   exchangeRateKhr: z.number().int().positive(),
   khqrString: z.string().nullable(),
   abapayDeeplink: z.string().nullable(),

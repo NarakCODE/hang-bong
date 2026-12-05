@@ -43,7 +43,7 @@ export const STORE_ROLE_META: Record<
 
 export type OrderStatus =
   | "awaiting_verification"
-  | "pending_qr"
+  | "pending_payment"
   | "partially_paid"
   | "paid"
   | "preparing"
@@ -82,9 +82,12 @@ export interface OrderRecord {
   orderNumber: string
   createdAt: string
   status: OrderStatus
+  paymentStatus?: string
+  fulfillmentStatus?: string
+  origin?: string
   customerName: string
   telegramHandle: string
-  telegramUserId?: number
+  telegramUserId?: number | null
   customerAvatarUrl?: string | null
   customerLanguage?: string
   phone: string
@@ -92,6 +95,7 @@ export interface OrderRecord {
   note?: string
   items: OrderItem[]
   subtotalMinor: number
+  discountMinor?: number
   deliveryFeeMinor: number
   totalMinor: number
   paidMinor?: number

@@ -9,7 +9,6 @@ import {
   claimPendingOutboxEvents,
   closeDb,
   customers,
-  encryptSecret,
   findOrCreateConversation,
   getDb,
   hashWebhookSecret,
@@ -21,9 +20,11 @@ import {
   recordOutboxEventFailure,
   storeEntitlements,
   stores,
+  syncTelegramBotChannelConnection,
   users,
   verifyPaymentRequestAtomically,
 } from "@hangbong/db"
+import { cleanupTestStores } from "./helpers/cleanup.js"
 
 let db: ReturnType<typeof getDb>
 const runId = randomUUID().slice(0, 8)
@@ -181,6 +182,8 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
   let apiRedis: typeof import("../src/lib/redis.js").redis
   let sseStoreInboxStreamKey: typeof import("../src/lib/realtime-pure.js").sseStoreInboxStreamKey
   let apiOutboundQueue: typeof import("../src/queues.js").telegramOutboundQueue
+  let apiChannelInboundQueue: typeof import("../src/queues.js").channelInboundQueue
+  let apiChannelOutboundQueue: typeof import("../src/queues.js").channelOutboundQueue
   let dispatchPaymentOutboxEvents: typeof import("../../worker/src/khqr-poller-batch.js").dispatchPaymentOutboxEvents
   let runKhqrPollBatch: typeof import("../../worker/src/khqr-poller-batch.js").runKhqrPollBatch
   let workerQueues: typeof import("../../worker/src/queues.js")
@@ -219,7 +222,11 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
     ;({ buildApp } = await import("../src/app.js"))
     ;({ redis: apiRedis } = await import("../src/lib/redis.js"))
     ;({ sseStoreInboxStreamKey } = await import("../src/lib/realtime-pure.js"))
-    ;({ telegramOutboundQueue: apiOutboundQueue } = await import("../src/queues.js"))
+    ;({
+      telegramOutboundQueue: apiOutboundQueue,
+      channelInboundQueue: apiChannelInboundQueue,
+      channelOutboundQueue: apiChannelOutboundQueue,
+    } = await import("../src/queues.js"))
     ;({ dispatchPaymentOutboxEvents, runKhqrPollBatch } = await import(
       "../../worker/src/khqr-poller-batch.js"
     ))
@@ -355,10 +362,6 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
       .update(stores)
       .set({
         status: "active",
-        botId: "99887766",
-        botUsername: `e2e_bot_${runId}`,
-        botTokenEncrypted: encryptSecret(botToken),
-        webhookSecretHash: hashWebhookSecret(webhookSecret),
         paymentConfigJson: {
           ...defaultPaymentConfig({ merchantName: "HangBong E2E", currency: "USD" }),
           mode: "emvco_khqr",
@@ -371,6 +374,15 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
       })
       .where(eq(stores.id, storeId))
 
+    await syncTelegramBotChannelConnection({
+      storeId,
+      botId: "99887766",
+      botUsername: `e2e_bot_${runId}`,
+      displayName: `E2E Store ${runId}`,
+      botToken,
+      webhookSecretHash: hashWebhookSecret(webhookSecret),
+    })
+
     await db
       .update(storeEntitlements)
       .set({ khqrTier: "tier2" })
@@ -380,8 +392,6 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
       .insert(customers)
       .values({
         storeId,
-        telegramUserId: tgChatId,
-        telegramUsername: `dara_${runId}`,
         firstName: "Dara",
         lastName: "Sok",
         languageCode: "en",
@@ -405,7 +415,11 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
     await telegramWorker?.close().catch(() => {})
     await Promise.allSettled([
       apiOutboundQueue?.close(),
+      apiChannelInboundQueue?.close(),
+      apiChannelOutboundQueue?.close(),
       workerQueues?.telegramOutboundQueue.close(),
+      workerQueues?.channelInboundQueue.close(),
+      workerQueues?.channelOutboundQueue.close(),
       workerQueues?.reservationQueue.close(),
       workerQueues?.khqrQueue.close(),
       workerQueues?.paywayReconcileQueue.close(),
@@ -416,7 +430,7 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
     }
     await apiRedis?.flushdb().catch(() => {})
     if (createdStoreIds.length > 0) {
-      await db.delete(stores).where(inArray(stores.id, createdStoreIds)).catch(() => {})
+      await cleanupTestStores(db, createdStoreIds)
     }
     if (createdUserIds.length > 0) {
       await db.delete(users).where(inArray(users.id, createdUserIds)).catch(() => {})

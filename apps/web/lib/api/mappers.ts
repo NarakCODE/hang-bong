@@ -168,7 +168,6 @@ export function mapStoreRecordToWorkspace(
 }
 
 function mapOrderStatus(status: ApiOrderStatus): OrderStatus {
-  if (status === "pending_payment") return "pending_qr"
   if (status === "cancelled") return "expired"
   return status
 }
@@ -209,9 +208,12 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     orderNumber: order.orderNumber,
     createdAt: formatShortTimestamp(order.createdAt),
     status,
+    paymentStatus: order.paymentStatus,
+    fulfillmentStatus: order.fulfillmentStatus,
+    origin: order.origin,
     customerName,
     telegramHandle,
-    telegramUserId: order.customer?.telegramUserId,
+    telegramUserId: order.customer?.telegramUserId ?? undefined,
     customerAvatarUrl: toSafeMediaUrl(order.customer?.avatarUrl),
     customerLanguage: order.customer?.languageCode ?? undefined,
     phone,
@@ -227,6 +229,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
       unitPriceMinor: item.unitPriceMinor,
     })),
     subtotalMinor: order.subtotalMinor,
+    discountMinor: order.discountMinor,
     deliveryFeeMinor: order.deliveryFeeMinor,
     totalMinor: order.totalMinor,
     paidMinor: order.paidMinor,

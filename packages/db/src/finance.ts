@@ -20,7 +20,11 @@ import {
 } from "@hangbong/contracts"
 
 import { getDb, type Database, type Transaction } from "./client.js"
-import { CommerceError, commitOrderReservations } from "./commerce.js"
+import {
+  CommerceError,
+  commitOrderReservations,
+  recordOrderStatusEvent,
+} from "./commerce.js"
 import { decryptSecret, encryptSecret } from "./crypto.js"
 import {
   deliveryZones,
@@ -381,15 +385,21 @@ export async function deleteDeliveryZone(
 export async function createPaywayTransaction(input: {
   storeId: string
   orderId?: string | null
+  paymentRequestId?: string | null
   customerId?: string | null
+  walletId?: string | null
   purpose?: "order" | "wallet_topup"
-  method?: "aba_payway" | "cod" | "wallet"
+  method?: "khqr_direct" | "aba_payway" | "cod" | "wallet"
   provider?: PaymentProvider
+  environment?: PaywayEnvironment
+  merchantAccountRef?: string | null
   tranId: string
   txType?: PaymentTxType
   paymentOption: PaywayOption
   amountMinor: number
   currency: Currency
+  settlementAmountMinor?: number | null
+  settlementCurrency?: Currency | null
   exchangeRateKhr: number
   khqrString?: string | null
   abapayDeeplink?: string | null
@@ -402,16 +412,22 @@ export async function createPaywayTransaction(input: {
     .values({
       storeId: input.storeId,
       orderId: input.orderId ?? null,
+      paymentRequestId: input.paymentRequestId ?? null,
       customerId: input.customerId ?? null,
+      walletId: input.walletId ?? null,
       purpose: input.purpose ?? "order",
       method: input.method ?? "aba_payway",
       provider: input.provider ?? "aba_payway",
+      environment: input.environment ?? "production",
+      merchantAccountRef: input.merchantAccountRef ?? null,
       tranId: input.tranId,
       txType: input.txType ?? "full",
       paymentOption: input.paymentOption,
       exchangeRateKhr: input.exchangeRateKhr,
       amountMinor: input.amountMinor,
       currency: input.currency,
+      settlementAmountMinor: input.settlementAmountMinor ?? null,
+      settlementCurrency: input.settlementCurrency ?? null,
       status: "pending",
       khqrString: input.khqrString ?? null,
       abapayDeeplink: input.abapayDeeplink ?? null,
@@ -429,7 +445,11 @@ export async function createPaywayTransaction(input: {
 
 export async function settlePaywayTransactionByTranId(input: {
   tranId: string
+  storeId?: string
   provider?: PaymentProvider
+  environment?: PaywayEnvironment
+  expectedAmountMinor?: number
+  expectedCurrency?: Currency
   externalRef?: string | null
   callbackPayload?: Record<string, unknown> | null
   settledAt?: Date
@@ -442,13 +462,50 @@ export async function settlePaywayTransactionByTranId(input: {
   const now = input.settledAt ?? new Date()
 
   return getDb().transaction(async (tx) => {
+    const findConditions: SQL[] = [
+      eq(paymentTransactions.provider, provider),
+      eq(paymentTransactions.tranId, input.tranId),
+    ]
+    if (input.storeId !== undefined) {
+      findConditions.push(eq(paymentTransactions.storeId, input.storeId))
+    }
+    if (input.environment !== undefined) {
+      findConditions.push(eq(paymentTransactions.environment, input.environment))
+    }
+    const [peek] = await tx
+      .select({
+        id: paymentTransactions.id,
+        storeId: paymentTransactions.storeId,
+        orderId: paymentTransactions.orderId,
+      })
+      .from(paymentTransactions)
+      .where(and(...findConditions))
+      .limit(1)
+
+    if (!peek) {
+      throw new CommerceError("NOT_FOUND", "Payment transaction not found")
+    }
+
+    // Global lock order: orders -> payment_transactions
+    let lockedOrder: Order | null = null
+    if (peek.orderId) {
+      const [ord] = await tx
+        .select()
+        .from(orders)
+        .where(
+          and(eq(orders.id, peek.orderId), eq(orders.storeId, peek.storeId))
+        )
+        .for("update")
+      lockedOrder = ord ?? null
+    }
+
     const [txRow] = await tx
       .select()
       .from(paymentTransactions)
       .where(
         and(
-          eq(paymentTransactions.provider, provider),
-          eq(paymentTransactions.tranId, input.tranId)
+          eq(paymentTransactions.id, peek.id),
+          eq(paymentTransactions.storeId, peek.storeId)
         )
       )
       .for("update")
@@ -457,20 +514,30 @@ export async function settlePaywayTransactionByTranId(input: {
       throw new CommerceError("NOT_FOUND", "Payment transaction not found")
     }
 
+    if (
+      input.expectedCurrency !== undefined &&
+      input.expectedCurrency !== txRow.currency
+    ) {
+      throw new CommerceError("PAYMENT_CURRENCY_MISMATCH", "Currency mismatch", {
+        expected: txRow.currency,
+        actual: input.expectedCurrency,
+      })
+    }
+    if (
+      input.expectedAmountMinor !== undefined &&
+      input.expectedAmountMinor < txRow.amountMinor
+    ) {
+      throw new CommerceError("PAYMENT_AMOUNT_MISMATCH", "Amount mismatch", {
+        expectedMinor: txRow.amountMinor,
+        actualMinor: input.expectedAmountMinor,
+      })
+    }
+
     if (txRow.status === "succeeded") {
-      let existingOrder: Order | null = null
-      if (txRow.orderId) {
-        const [found] = await tx
-          .select()
-          .from(orders)
-          .where(eq(orders.id, txRow.orderId))
-          .limit(1)
-        existingOrder = found ?? null
-      }
       return {
         alreadySettled: true,
         transaction: txRow,
-        order: existingOrder,
+        order: lockedOrder,
       }
     }
 
@@ -492,7 +559,9 @@ export async function settlePaywayTransactionByTranId(input: {
       const [order] = await tx
         .select()
         .from(orders)
-        .where(eq(orders.id, txRow.orderId))
+        .where(
+          and(eq(orders.id, txRow.orderId), eq(orders.storeId, txRow.storeId))
+        )
         .for("update")
 
       if (!order) {
@@ -504,9 +573,9 @@ export async function settlePaywayTransactionByTranId(input: {
 
       if (isFullyPaid) {
         if (
-          order.status === "pending_payment" ||
-          order.status === "awaiting_verification" ||
-          order.status === "partially_paid"
+          order.paymentStatus === "unpaid" ||
+          order.paymentStatus === "awaiting_verification" ||
+          order.paymentStatus === "partially_paid"
         ) {
           await commitOrderReservations(tx, order, now)
         }
@@ -514,34 +583,51 @@ export async function settlePaywayTransactionByTranId(input: {
           .update(orders)
           .set({
             paidMinor: nextPaidMinor,
-            status:
-              order.status === "preparing" ||
-              order.status === "shipped" ||
-              order.status === "completed"
-                ? order.status
-                : "paid",
+            paymentStatus: "paid",
             paidAt: order.paidAt ?? now,
             updatedAt: now,
           })
           .where(eq(orders.id, order.id))
           .returning()
+        if (order.paymentStatus !== "paid") {
+          await recordOrderStatusEvent(tx, {
+            storeId: order.storeId,
+            orderId: order.id,
+            fromPaymentStatus: order.paymentStatus,
+            toPaymentStatus: "paid",
+            fromFulfillmentStatus: order.fulfillmentStatus,
+            toFulfillmentStatus: order.fulfillmentStatus,
+            reason: "payway_settled",
+          })
+        }
         updatedOrder = savedOrder ?? order
       } else {
-        const nextStatus =
-          order.status === "pending_payment" ||
-          order.status === "awaiting_verification" ||
-          order.status === "partially_paid"
+        const nextPaymentStatus =
+          order.paymentStatus === "unpaid" ||
+          order.paymentStatus === "awaiting_verification" ||
+          order.paymentStatus === "partially_paid"
             ? "partially_paid"
-            : order.status
+            : order.paymentStatus
         const [savedOrder] = await tx
           .update(orders)
           .set({
             paidMinor: nextPaidMinor,
-            status: nextStatus,
+            paymentStatus: nextPaymentStatus,
             updatedAt: now,
           })
           .where(eq(orders.id, order.id))
           .returning()
+        if (order.paymentStatus !== nextPaymentStatus) {
+          await recordOrderStatusEvent(tx, {
+            storeId: order.storeId,
+            orderId: order.id,
+            fromPaymentStatus: order.paymentStatus,
+            toPaymentStatus: nextPaymentStatus,
+            fromFulfillmentStatus: order.fulfillmentStatus,
+            toFulfillmentStatus: order.fulfillmentStatus,
+            reason: "payway_partial_payment",
+          })
+        }
         updatedOrder = savedOrder ?? order
       }
     }
@@ -627,7 +713,7 @@ export async function recordPaywayRefund(input: {
     }
 
     const nextRefundedMinor = order.refundedMinor + refundAmount
-    const nextStatus =
+    const nextPaymentStatus =
       nextRefundedMinor >= effectivePaid ? "refunded" : "partially_refunded"
 
     const [updatedOrder] = await tx
@@ -635,11 +721,22 @@ export async function recordPaywayRefund(input: {
       .set({
         paidMinor: effectivePaid,
         refundedMinor: nextRefundedMinor,
-        status: nextStatus,
+        paymentStatus: nextPaymentStatus,
         updatedAt: now,
       })
       .where(eq(orders.id, order.id))
       .returning()
+
+    await recordOrderStatusEvent(tx, {
+      storeId: order.storeId,
+      orderId: order.id,
+      fromPaymentStatus: order.paymentStatus,
+      toPaymentStatus: nextPaymentStatus,
+      fromFulfillmentStatus: order.fulfillmentStatus,
+      toFulfillmentStatus: order.fulfillmentStatus,
+      actorUserId: input.actorUserId ?? null,
+      reason: input.reason ?? "refund_recorded",
+    })
 
     return {
       transaction: refundTx,
@@ -699,9 +796,9 @@ export async function updateOrderCodStatus(input: {
       }
 
       if (
-        order.status === "pending_payment" ||
-        order.status === "awaiting_verification" ||
-        order.status === "partially_paid"
+        order.paymentStatus === "unpaid" ||
+        order.paymentStatus === "awaiting_verification" ||
+        order.paymentStatus === "partially_paid"
       ) {
         await commitOrderReservations(tx, order, now)
       }
@@ -713,17 +810,25 @@ export async function updateOrderCodStatus(input: {
           codCollectedByUserId: input.actorUserId ?? null,
           codCollectedAt: now,
           paidMinor: Math.max(order.paidMinor, order.totalMinor),
-          status:
-            order.status === "preparing" ||
-            order.status === "shipped" ||
-            order.status === "completed"
-              ? order.status
-              : "paid",
+          paymentStatus: "paid",
           paidAt: order.paidAt ?? now,
           updatedAt: now,
         })
         .where(eq(orders.id, order.id))
         .returning()
+
+      if (order.paymentStatus !== "paid") {
+        await recordOrderStatusEvent(tx, {
+          storeId: order.storeId,
+          orderId: order.id,
+          fromPaymentStatus: order.paymentStatus,
+          toPaymentStatus: "paid",
+          fromFulfillmentStatus: order.fulfillmentStatus,
+          toFulfillmentStatus: order.fulfillmentStatus,
+          actorUserId: input.actorUserId ?? null,
+          reason: "cod_collected",
+        })
+      }
 
       return { order: updatedOrder ?? order, transaction: codTx }
     }
@@ -780,7 +885,7 @@ export async function rollupSettlementLogsForDate(
     .select({
       storeId: paymentTransactions.storeId,
       currency: paymentTransactions.currency,
-      paymentMethod: sql<string>`COALESCE(${paymentTransactions.paymentOption}, ${paymentTransactions.method}::text)`,
+      paymentMethod: paymentTransactions.method,
       grossMinor: sql<number>`COALESCE(SUM(CASE WHEN ${paymentTransactions.txType} <> 'refund' THEN ${paymentTransactions.amountMinor} ELSE 0 END), 0)::bigint`,
       refundMinor: sql<number>`COALESCE(SUM(CASE WHEN ${paymentTransactions.txType} = 'refund' THEN ${paymentTransactions.amountMinor} ELSE 0 END), 0)::bigint`,
       txCount: sql<number>`COUNT(*)::int`,
@@ -796,7 +901,7 @@ export async function rollupSettlementLogsForDate(
     .groupBy(
       paymentTransactions.storeId,
       paymentTransactions.currency,
-      sql`COALESCE(${paymentTransactions.paymentOption}, ${paymentTransactions.method}::text)`
+      paymentTransactions.method
     )
 
   if (rows.length === 0) {
@@ -845,14 +950,20 @@ export async function getStoreReconciliation(
   storeId: string,
   range: { from: string; to: string; paymentMethod?: string }
 ): Promise<ReconciliationResponse> {
+  const VALID_METHODS = new Set(["khqr_direct", "aba_payway", "cod", "wallet"])
   const db = getDb()
   const logConditions: SQL[] = [
     eq(settlementLogs.storeId, storeId),
     gte(settlementLogs.settlementDate, range.from),
     lte(settlementLogs.settlementDate, range.to),
   ]
-  if (range.paymentMethod) {
-    logConditions.push(eq(settlementLogs.paymentMethod, range.paymentMethod))
+  if (range.paymentMethod && VALID_METHODS.has(range.paymentMethod)) {
+    logConditions.push(
+      eq(
+        settlementLogs.paymentMethod,
+        range.paymentMethod as "khqr_direct" | "aba_payway" | "cod" | "wallet"
+      )
+    )
   }
 
   const logged = await db

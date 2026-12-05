@@ -4,6 +4,7 @@ import { Api, GrammyError } from "grammy"
 import { ERROR_CODES, buildChannelProductCard } from "@hangbong/contracts"
 import {
   decryptSecret,
+  getActiveTelegramConnection,
   getDb,
   orderProductIdsForChannelSync,
   productVariants,
@@ -26,7 +27,7 @@ export async function postProductToChannel(
   channelMessageId: number
   channelPostedAt: string
 }> {
-  const [[store], [product], variants] = await Promise.all([
+  const [[store], [product], variants, activeTelegram] = await Promise.all([
     db
       .select()
       .from(stores)
@@ -46,11 +47,13 @@ export async function postProductToChannel(
           eq(productVariants.storeId, storeId)
         )
       ),
+    getActiveTelegramConnection(storeId),
   ])
   if (!store) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
-  if (!store.botTokenEncrypted || !store.botUsername) {
+  const botUsername = activeTelegram?.connection.handle ?? null
+  if (!activeTelegram || !botUsername) {
     throw new AppError(
       ERROR_CODES.BOT_TOKEN_INVALID,
       409,
@@ -70,7 +73,7 @@ export async function postProductToChannel(
   }
 
   const card = buildChannelProductCard({
-    botUsername: store.botUsername,
+    botUsername,
     productId: product.id,
     name: product.name,
     nameKm: product.nameKm,
@@ -84,7 +87,7 @@ export async function postProductToChannel(
     })),
   })
 
-  const api = new Api(decryptSecret(store.botTokenEncrypted))
+  const api = new Api(decryptSecret(activeTelegram.encryptedToken))
   const replyMarkup = {
     inline_keyboard: [[{ text: card.buttonText, url: card.buttonUrl }]],
   }
@@ -118,7 +121,7 @@ export async function postProductToChannel(
         throw new AppError(
           ERROR_CODES.TELEGRAM_API_ERROR,
           502,
-          `Telegram could not post to ${channelId}. Make sure @${store.botUsername} is an Admin with Post Messages permission.`
+          `Telegram could not post to ${channelId}. Make sure @${botUsername} is an Admin with Post Messages permission.`
         )
       }
     }

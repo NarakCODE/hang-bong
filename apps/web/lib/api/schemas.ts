@@ -273,7 +273,6 @@ export const digitalKeyImportSchema = z.object({
 
 export const orderStatusSchema = z.enum([
   "pending_payment",
-  "pending_qr",
   "awaiting_verification",
   "partially_paid",
   "paid",
@@ -291,7 +290,7 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>
 
 export const orderCustomerSchema = z.object({
   id: z.uuid(),
-  telegramUserId: z.number().int(),
+  telegramUserId: z.number().int().nullable().optional(),
   telegramUsername: z.string().nullable(),
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
@@ -304,10 +303,14 @@ export const orderSchema = z.object({
   id: z.uuid(),
   orderNumber: z.string(),
   status: orderStatusSchema,
+  paymentStatus: z.string().optional(),
+  fulfillmentStatus: z.string().optional(),
+  origin: z.string().optional(),
   paymentMethod: z.enum(["khqr_direct", "aba_payway", "cod", "wallet"]),
   khqrTier: z.enum(["tier1", "tier2"]).nullable(),
   currency: z.enum(["USD", "KHR"]),
   subtotalMinor: z.number().int(),
+  discountMinor: z.number().int().nonnegative().optional(),
   deliveryFeeMinor: z.number().int(),
   totalMinor: z.number().int(),
   paidMinor: z.number().int().nonnegative().optional(),

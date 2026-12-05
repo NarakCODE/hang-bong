@@ -8,6 +8,7 @@ import {
 import {
   createNotificationsForStore,
   customerChatId,
+  deriveUnifiedOrderStatus,
   expireDuePaymentRequests,
   expireDueReservations,
   orderProductIdsForChannelSync,
@@ -160,7 +161,10 @@ export function startReservationWorker(): Worker {
               metadata: {
                 orderId: order.id,
                 orderNumber: order.orderNumber,
-                status: order.status,
+                status: deriveUnifiedOrderStatus(
+                  order.paymentStatus,
+                  order.fulfillmentStatus
+                ),
               },
               dedupeKey: `order:expired:${order.id}`,
             })
@@ -192,7 +196,10 @@ export function startReservationWorker(): Worker {
                 type: "updated",
                 orderId: order.id,
                 orderNumber: order.orderNumber,
-                status: order.status,
+                status: deriveUnifiedOrderStatus(
+                  order.paymentStatus,
+                  order.fulfillmentStatus
+                ),
               })
             )
             .catch(() => {}),

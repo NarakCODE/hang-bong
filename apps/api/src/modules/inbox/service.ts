@@ -29,6 +29,8 @@ import {
   createOutboundMessageWithOutbox,
   createQuickReply,
   deleteQuickReply,
+  deriveUnifiedOrderStatus,
+  getActiveTelegramConnection,
   getDb,
   getStoreAttachment,
   getStoreConversation,
@@ -182,7 +184,8 @@ export async function getInboxConversationDetail(
       .select({
         id: orders.id,
         orderNumber: orders.orderNumber,
-        status: orders.status,
+        paymentStatus: orders.paymentStatus,
+        fulfillmentStatus: orders.fulfillmentStatus,
         paymentMethod: orders.paymentMethod,
         totalMinor: orders.totalMinor,
         currency: orders.currency,
@@ -200,8 +203,8 @@ export async function getInboxConversationDetail(
     db
       .select({
         totalOrders: sql<number>`count(*)::int`,
-        paidOrders: sql<number>`count(*) filter (where ${orders.status} in ('paid', 'preparing', 'shipped', 'completed'))::int`,
-        totalSpentMinor: sql<string>`coalesce(sum(${orders.totalMinor}) filter (where ${orders.status} in ('paid', 'preparing', 'shipped', 'completed')), 0)::bigint`,
+        paidOrders: sql<number>`count(*) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded'))::int`,
+        totalSpentMinor: sql<string>`coalesce(sum(${orders.totalMinor}) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded')), 0)::bigint`,
       })
       .from(orders)
       .where(
@@ -217,7 +220,10 @@ export async function getInboxConversationDetail(
     customerOrders: orderRows.map((row) => ({
       id: row.id,
       orderNumber: row.orderNumber,
-      status: row.status,
+      status: deriveUnifiedOrderStatus(
+        row.paymentStatus,
+        row.fulfillmentStatus
+      ),
       paymentMethod: row.paymentMethod,
       totalMinor: row.totalMinor,
       currency: row.currency,
@@ -332,7 +338,8 @@ export async function sendInboxMessage(
     }
   }
 
-  if (!store.botTokenEncrypted) {
+  const activeTelegram = await getActiveTelegramConnection(storeId)
+  if (!activeTelegram) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -357,7 +364,8 @@ export async function sendInboxMessage(
     mapInboxError(error)
   }
 
-  if (created.conversation.externalChatId === null) {
+  const externalChatId = Number(created.conversation.externalThreadId)
+  if (!Number.isSafeInteger(externalChatId)) {
     await updateMessageDeliveryStatus({
       storeId,
       messageId: created.message.id,
@@ -373,7 +381,7 @@ export async function sendInboxMessage(
 
   const job = buildOutboundInboxJob(
     storeId,
-    created.conversation.externalChatId,
+    externalChatId,
     created.message
   )
 
@@ -474,7 +482,8 @@ export async function retryInboxMessage(
     return retried.message
   }
 
-  if (!store.botTokenEncrypted) {
+  const activeTelegram = await getActiveTelegramConnection(storeId)
+  if (!activeTelegram) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -482,7 +491,8 @@ export async function retryInboxMessage(
     )
   }
 
-  if (conversation.externalChatId === null) {
+  const retryExternalChatId = Number(conversation.externalThreadId)
+  if (!Number.isSafeInteger(retryExternalChatId)) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -519,7 +529,7 @@ export async function retryInboxMessage(
 
   const job = buildOutboundInboxJob(
     storeId,
-    conversation.externalChatId,
+    retryExternalChatId,
     retried
   )
 
@@ -842,13 +852,16 @@ export async function getInboxEntryKit(storeId: string): Promise<
     }>
   }
 > {
-  const [{ store }, catalog] = await Promise.all([
+  const [{ store }, catalog, activeTelegram] = await Promise.all([
     loadStore(storeId),
     publicCatalog(storeId),
+    getActiveTelegramConnection(storeId),
   ])
 
-  const botUsername = normalizeEntryKitBotUsername(store.botUsername)
-  const botConnected = Boolean(store.botTokenEncrypted && botUsername)
+  const botUsername = normalizeEntryKitBotUsername(
+    activeTelegram?.connection.handle ?? null
+  )
+  const botConnected = Boolean(activeTelegram && botUsername)
   const deepLink = botUsername ? `https://t.me/${botUsername}` : null
 
   return {

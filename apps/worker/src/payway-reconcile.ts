@@ -11,6 +11,7 @@ import {
 import {
   createNotificationsForStore,
   customerChatId,
+  deriveUnifiedOrderStatus,
   getStorePaywayCredentials,
   listPendingPaywayTransactions,
   markPaymentRaw,
@@ -144,7 +145,10 @@ async function notifyPaywayOrderSettled(
         type: "updated",
         orderId: order.id,
         orderNumber: order.orderNumber,
-        status: order.status,
+        status: deriveUnifiedOrderStatus(
+          order.paymentStatus,
+          order.fulfillmentStatus
+        ),
       })
     )
     .catch(() => {})

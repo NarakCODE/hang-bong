@@ -17,6 +17,8 @@
     "test": "node --import tsx --test test/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push --force",
+    "db:provision-roles": "tsx src/provision-roles.ts",
+    "db:provision-roles:prod": "node dist/provision-roles.js",
     "db:migrate": "tsx src/migrate.ts",
     "db:migrate:prod": "node dist/migrate.js",
     "db:backfill:channels": "tsx src/backfill-telegram-channels.ts",

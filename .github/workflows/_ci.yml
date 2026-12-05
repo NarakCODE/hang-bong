@@ -165,6 +165,8 @@ jobs:
           --health-retries=12
     env:
       NODE_ENV: test
+      ADMIN_DATABASE_URL: postgres://hangbong:hangbong@127.0.0.1:5432/hangbong
+      MIGRATE_DATABASE_URL: postgres://hangbong_migrator:hangbong_migrator@127.0.0.1:5432/hangbong
       DATABASE_URL: postgres://hangbong:hangbong@127.0.0.1:5432/hangbong
       REDIS_URL: redis://127.0.0.1:6379
       ALLOW_DESTRUCTIVE_MIGRATION: ${{ inputs.allow_destructive_migration }}
@@ -198,8 +200,9 @@ jobs:
           pnpm --filter @hangbong/contracts build
           pnpm --filter @hangbong/db build
 
-      - name: Apply migrations (clean run + idempotency re-run)
+      - name: Provision roles & apply migrations (clean run + idempotency re-run)
         run: |
+          pnpm --filter @hangbong/db db:provision-roles:prod
           pnpm --filter @hangbong/db db:migrate:prod
           pnpm --filter @hangbong/db db:migrate:prod
 
@@ -223,8 +226,11 @@ jobs:
             console.log("Audit trigger verified:", res.rows[0]);
           '
 
-      - name: Run API integration tests
-        run: pnpm --filter @hangbong/api test
+      - name: Run DB, Worker, and API tests
+        run: |
+          pnpm --filter @hangbong/db test
+          pnpm --filter @hangbong/worker test
+          pnpm --filter @hangbong/api test
 
   build-apps:
     name: Production Build (Web, API, Worker)

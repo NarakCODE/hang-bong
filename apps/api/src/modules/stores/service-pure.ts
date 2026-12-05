@@ -14,10 +14,6 @@ export function buildSoftDeletedStorePatch(
   return {
     deletedAt: now,
     deletedByUserId: actorUserId ?? null,
-    botId: null,
-    botUsername: null,
-    botTokenEncrypted: null,
-    webhookSecretHash: null,
     updatedAt: now,
   } as const
 }

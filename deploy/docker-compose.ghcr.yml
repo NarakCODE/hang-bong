@@ -52,9 +52,9 @@ services:
         limits:
           memory: 256M
 
-  migrate:
+  provision-roles:
     image: ${API_IMAGE:-ghcr.io/narakcode/hang-bong-runtime:production}
-    command: ["node", "/app/packages/db/dist/migrate.js"]
+    command: ["node", "/app/packages/db/dist/provision-roles.js"]
     restart: "no"
     logging: *default-logging
     depends_on:
@@ -67,6 +67,36 @@ services:
         required: false
     environment:
       NODE_ENV: production
+      ADMIN_DATABASE_URL: ${ADMIN_DATABASE_URL:-${DATABASE_URL:?DATABASE_URL is required}}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?MIGRATOR_DB_PASSWORD is required}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?API_DB_PASSWORD is required}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?WORKER_DB_PASSWORD is required}
+      DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
+      DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-}
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  migrate:
+    image: ${API_IMAGE:-ghcr.io/narakcode/hang-bong-runtime:production}
+    command: ["node", "/app/packages/db/dist/migrate.js"]
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      provision-roles:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      MIGRATE_DATABASE_URL: ${MIGRATE_DATABASE_URL:-${DATABASE_URL:?DATABASE_URL is required}}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
       DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-}
@@ -101,7 +131,7 @@ services:
       PORT: ${PORT:-4000}
       RUN_MIGRATIONS_ON_BOOT: "false"
       SEED_ON_BOOT: ${SEED_ON_BOOT:-false}
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_URL: ${API_DATABASE_URL:-${DATABASE_URL:?DATABASE_URL is required}}
       DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
       DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-}
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
@@ -180,7 +210,7 @@ services:
       NODE_ENV: production
       APP_ENV: ${APP_ENV:-production}
       WORKER_HEALTH_PORT: ${WORKER_HEALTH_PORT:-4001}
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_URL: ${WORKER_DATABASE_URL:-${DATABASE_URL:?DATABASE_URL is required}}
       DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
       DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-}
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-5}
