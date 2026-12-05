@@ -16,6 +16,7 @@ import {
   googleOAuthStartSchema,
   loginResultSchema,
   meSchema,
+  meToSessionUser,
   readAccessClaims,
   registerResendResultSchema,
   registerStartResultSchema,
@@ -133,6 +134,15 @@ export async function writeSession(
     PROFILE_COOKIE,
     Buffer.from(JSON.stringify({ displayName }), "utf8").toString("base64url"),
     cookieOpts
+  )
+}
+
+export async function updateProfileCookie(displayName: string): Promise<void> {
+  const jar = await cookies()
+  jar.set(
+    PROFILE_COOKIE,
+    Buffer.from(JSON.stringify({ displayName }), "utf8").toString("base64url"),
+    cookieOptions()
   )
 }
 
@@ -911,22 +921,10 @@ export async function requireUserSession(): Promise<{
       : null
   const parsed = meSchema.safeParse(data)
   if (!parsed.success) throw new Error("Session response was not recognized")
-  const displayName =
-    (await readProfileName()) ??
-    parsed.data.displayName ??
-    parsed.data.email ??
-    "Merchant"
+  const fallbackName = await readProfileName()
   return {
     token,
-    user: {
-      id: parsed.data.userId,
-      email: parsed.data.email,
-      displayName,
-      platformRole: parsed.data.platformRole,
-      mfaEnabled: parsed.data.mfaEnabled,
-      amr: parsed.data.amr,
-      onboardingComplete: parsed.data.onboardingComplete,
-    },
+    user: meToSessionUser(parsed.data, fallbackName),
   }
 }
 
@@ -996,19 +994,7 @@ export async function loadDashboardBootstrap(): Promise<{
   return {
     session: {
       token,
-      user: {
-        id: parsedMe.data.userId,
-        email: parsedMe.data.email,
-        displayName:
-          profileName ??
-          parsedMe.data.displayName ??
-          parsedMe.data.email ??
-          "Merchant",
-        platformRole: parsedMe.data.platformRole,
-        mfaEnabled: parsedMe.data.mfaEnabled,
-        amr: parsedMe.data.amr,
-        onboardingComplete: parsedMe.data.onboardingComplete,
-      },
+      user: meToSessionUser(parsedMe.data, profileName),
     },
     memberships: parseMembershipList(storesPayload),
     requestedStoreId,

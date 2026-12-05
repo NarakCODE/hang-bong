@@ -26,6 +26,7 @@ import {
   InboxError,
   createMessageAttachment,
   createOutboundMessage,
+  createOutboundMessageWithOutbox,
   createQuickReply,
   deleteQuickReply,
   getDb,
@@ -41,15 +42,21 @@ import {
   patchStoreConversation,
   quickReplies,
   resetMessageForRetry,
+  resetMessageForRetryWithOutbox,
   toInboxQuickReply,
   updateMessageDeliveryStatus,
 } from "@hangbong/db"
 
+import { env } from "../../env.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { readMedia, uploadPrivateMedia } from "../../lib/media.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { enqueueTelegram } from "../../queues.js"
 import { publicCatalog } from "../catalog/service.js"
+import {
+  resolveAuthorizedOutboundConnection,
+  safeEnqueueChannelOutbound,
+} from "../channels/service.js"
 import { loadStore } from "../stores/service.js"
 
 import {
@@ -60,7 +67,6 @@ import {
 } from "./handover-pure.js"
 
 const db = getDb()
-const MAX_INLINE_PHOTO_BASE64_LENGTH = 8_000_000
 
 function mapInboxError(error: unknown): never {
   if (error instanceof InboxError) {
@@ -76,6 +82,15 @@ function mapInboxError(error: unknown): never {
       )
     }
     if (error.code === "CONFLICT") {
+      const details = error.details as { deliveryStatus?: unknown } | undefined
+      if (details?.deliveryStatus === "blocked") {
+        throw new AppError(
+          ERROR_CODES.CHANNEL_POLICY_BLOCKED,
+          409,
+          error.message,
+          error.details
+        )
+      }
       throw new AppError(ERROR_CODES.CONFLICT, 409, error.message, error.details)
     }
     throw new AppError(ERROR_CODES.INTERNAL, 500, error.message, error.details)
@@ -83,11 +98,11 @@ function mapInboxError(error: unknown): never {
   throw error
 }
 
-async function buildOutboundInboxJob(
+function buildOutboundInboxJob(
   storeId: string,
   chatId: number,
   message: InboxMessage
-): Promise<TelegramOutboundJob> {
+): TelegramOutboundJob {
   const firstAttachment = message.attachments[0]
   if (firstAttachment) {
     if (!isStoreInboxAttachmentKey(storeId, firstAttachment.objectKey)) {
@@ -97,8 +112,6 @@ async function buildOutboundInboxJob(
         "Invalid attachment key for store"
       )
     }
-    const media = await readMedia(firstAttachment.objectKey)
-    const base64 = media ? media.body.toString("base64") : undefined
     return {
       groupKey: storeId,
       storeId,
@@ -108,9 +121,6 @@ async function buildOutboundInboxJob(
       inboxMessageId: message.id,
       conversationId: message.conversationId,
       attachmentObjectKey: firstAttachment.objectKey,
-      ...(base64 && base64.length <= MAX_INLINE_PHOTO_BASE64_LENGTH
-        ? { photoBase64: base64 }
-        : {}),
     }
   }
 
@@ -244,6 +254,84 @@ export async function sendInboxMessage(
   body: SendInboxMessageBody
 ): Promise<{ conversation: InboxConversation; message: InboxMessage }> {
   const { store } = await loadStore(storeId)
+  const existingConv = await getStoreConversation({ storeId, conversationId })
+  if (!existingConv) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+
+  if (
+    existingConv.channel !== "telegram" ||
+    env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
+  ) {
+    await resolveAuthorizedOutboundConnection({
+      store,
+      conversation: existingConv,
+      messageKind: body.type === "image" ? "image" : "text",
+    })
+
+    if (body.attachmentIds && body.attachmentIds.length > 0) {
+      const uniqueAttIds = Array.from(new Set(body.attachmentIds))
+      const attachments = await Promise.all(
+        uniqueAttIds.map((attId) => getStoreAttachment(storeId, attId))
+      )
+      for (const att of attachments) {
+        if (!att || !isStoreInboxAttachmentKey(storeId, att.objectKey)) {
+          throw new AppError(
+            ERROR_CODES.VALIDATION_ERROR,
+            400,
+            "Invalid attachment key for store"
+          )
+        }
+      }
+    }
+
+    let created: Awaited<ReturnType<typeof createOutboundMessageWithOutbox>>
+    try {
+      created = await createOutboundMessageWithOutbox({
+        storeId,
+        conversationId,
+        senderUserId,
+        type: body.type,
+        body: body.body ?? null,
+        metadata: body.clientMessageId
+          ? { clientMessageId: body.clientMessageId }
+          : {},
+        attachmentIds: body.attachmentIds,
+        clientIdempotencyKey: body.clientMessageId,
+      })
+    } catch (error) {
+      mapInboxError(error)
+    }
+
+    if (!created.deduplicated) {
+      await safeEnqueueChannelOutbound({
+        outboxId: created.outbox.id,
+        messageId: created.message.id,
+        storeId,
+        connectionId: created.outbox.connectionId,
+        conversationId: created.conversation.id,
+        provider: created.conversation.channel,
+      })
+
+      publishInboxEvent(storeId, {
+        type: "inbox.message.created",
+        storeId,
+        conversationId: created.conversation.id,
+        message: created.message,
+      })
+      publishInboxEvent(storeId, {
+        type: "inbox.conversation.updated",
+        storeId,
+        conversation: created.conversation,
+      })
+    }
+
+    return {
+      conversation: created.conversation,
+      message: created.message,
+    }
+  }
+
   if (!store.botTokenEncrypted) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
@@ -269,7 +357,21 @@ export async function sendInboxMessage(
     mapInboxError(error)
   }
 
-  const job = await buildOutboundInboxJob(
+  if (created.conversation.externalChatId === null) {
+    await updateMessageDeliveryStatus({
+      storeId,
+      messageId: created.message.id,
+      deliveryStatus: "failed",
+      deliveryError: "Conversation has no Telegram chat target",
+    }).catch(() => null)
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Conversation does not support Telegram delivery"
+    )
+  }
+
+  const job = buildOutboundInboxJob(
     storeId,
     created.conversation.externalChatId,
     created.message
@@ -316,9 +418,62 @@ export async function sendInboxMessage(
 export async function retryInboxMessage(
   storeId: string,
   conversationId: string,
-  messageId: string
+  messageId: string,
+  options?: { confirmDuplicate?: boolean }
 ): Promise<InboxMessage> {
   const { store } = await loadStore(storeId)
+  const conversation = await getStoreConversation({ storeId, conversationId })
+  if (!conversation) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+
+  if (
+    conversation.channel !== "telegram" ||
+    env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
+  ) {
+    await resolveAuthorizedOutboundConnection({
+      store,
+      conversation,
+      messageKind: "text",
+    })
+
+    let retried: Awaited<ReturnType<typeof resetMessageForRetryWithOutbox>>
+    try {
+      retried = await resetMessageForRetryWithOutbox({
+        storeId,
+        conversationId,
+        messageId,
+        allowUnknown: options?.confirmDuplicate,
+      })
+    } catch (error) {
+      mapInboxError(error)
+    }
+
+    await safeEnqueueChannelOutbound(
+      {
+        outboxId: retried.outbox.id,
+        messageId: retried.message.id,
+        storeId,
+        connectionId: retried.outbox.connectionId,
+        conversationId,
+        provider: conversation.channel,
+      },
+      { retryNonce: randomUUID() }
+    )
+
+    publishInboxEvent(storeId, {
+      type: "inbox.message.status_changed",
+      storeId,
+      conversationId,
+      messageId: retried.message.id,
+      deliveryStatus: retried.message.deliveryStatus,
+      providerMessageId: retried.message.providerMessageId,
+      deliveryError: retried.message.deliveryError,
+    })
+
+    return retried.message
+  }
+
   if (!store.botTokenEncrypted) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
@@ -327,9 +482,12 @@ export async function retryInboxMessage(
     )
   }
 
-  const conversation = await getStoreConversation({ storeId, conversationId })
-  if (!conversation) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  if (conversation.externalChatId === null) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Conversation does not support Telegram delivery"
+    )
   }
 
   const retried = await resetMessageForRetry({
@@ -359,7 +517,7 @@ export async function retryInboxMessage(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Message not found")
   }
 
-  const job = await buildOutboundInboxJob(
+  const job = buildOutboundInboxJob(
     storeId,
     conversation.externalChatId,
     retried

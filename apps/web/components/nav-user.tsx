@@ -7,6 +7,7 @@ import {
   ChevronsUpDownIcon,
   LogOutIcon,
   ShieldIcon,
+  UserIcon,
   UsersIcon,
 } from "lucide-react"
 
@@ -32,7 +33,7 @@ import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { logoutAction } from "@/lib/auth/actions"
 import { hasPlatformPermission } from "@/lib/admin-types"
-import { hasStorePermission } from "@/lib/hangbong-types"
+import { hasStorePermission, resolveUserAvatarUrl } from "@/lib/hangbong-types"
 
 function getUserInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -63,6 +64,10 @@ export function NavUser({
     ? hasPlatformPermission(access.user.platformRole, "stores:read") &&
       access.user.amr.includes("otp")
     : false
+  const avatarSrc = resolveUserAvatarUrl(
+    user.avatar,
+    user.email.trim() || user.name
+  )
   const initials = getUserInitials(user.name)
   const avatarFallback = (
     <span aria-hidden="true" className="text-body-mini-medium text-text-primary">
@@ -80,8 +85,9 @@ export function NavUser({
               className="transition-none data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <Avatar
-                src={user.avatar}
+                src={avatarSrc}
                 fallbackText={user.name}
+                imageAlt={user.name}
                 fallback={avatarFallback}
                 size={32}
                 textSize="small"
@@ -112,8 +118,9 @@ export function NavUser({
             <DropdownMenuLabel className="p-0 font-normal">
               <div className="flex items-center gap-2 px-1 py-1.5 text-left">
                 <Avatar
-                  src={user.avatar}
+                  src={avatarSrc}
                   fallbackText={user.name}
+                  imageAlt={user.name}
                   fallback={avatarFallback}
                   size={32}
                   textSize="small"
@@ -133,6 +140,18 @@ export function NavUser({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
+              <DropdownMenuItem
+                className="transition-none"
+                start={
+                  <UserIcon
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-text-secondary"
+                  />
+                }
+                onSelect={() => router.push("/dashboard/settings?tab=profile")}
+              >
+                User profile
+              </DropdownMenuItem>
               <DropdownMenuItem
                 className="transition-none"
                 start={

@@ -12,6 +12,9 @@ import {
 
 type AccessValue = {
   user: SessionUser
+  updateUser: (
+    updater: Partial<SessionUser> | ((prev: SessionUser) => SessionUser)
+  ) => void
   memberships: StoreMembership[]
   dismissed: Record<string, boolean>
   dismiss: (storeId: string) => void
@@ -34,6 +37,7 @@ export function AccessProvider({
   initialStoreId: string
   children: React.ReactNode
 }) {
+  const [currentUser, setCurrentUser] = React.useState(user)
   const [activeStoreId, setActiveStoreIdState] = React.useState(initialStoreId)
   const [dismissed, setDismissed] = React.useState<Record<string, boolean>>({})
   const [removedStoreIds, setRemovedStoreIds] = React.useState<
@@ -41,6 +45,19 @@ export function AccessProvider({
   >({})
   const [isSwitchingStore, startTransition] = React.useTransition()
   const lastUserIdRef = React.useRef(user.id)
+
+  React.useEffect(() => {
+    setCurrentUser(user)
+  }, [user])
+
+  const updateUser = React.useCallback(
+    (updater: Partial<SessionUser> | ((prev: SessionUser) => SessionUser)) => {
+      setCurrentUser((prev) =>
+        typeof updater === "function" ? updater(prev) : { ...prev, ...updater }
+      )
+    },
+    []
+  )
 
   const visibleMemberships = React.useMemo(
     () => memberships.filter((store) => !removedStoreIds[store.id]),
@@ -86,7 +103,8 @@ export function AccessProvider({
 
   const value = React.useMemo<AccessValue>(
     () => ({
-      user,
+      user: currentUser,
+      updateUser,
       memberships: visibleMemberships,
       dismissed,
       dismiss,
@@ -96,7 +114,8 @@ export function AccessProvider({
       isSwitchingStore,
     }),
     [
-      user,
+      currentUser,
+      updateUser,
       visibleMemberships,
       dismissed,
       dismiss,

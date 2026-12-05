@@ -44,7 +44,8 @@ const bots = new Map<string, CachedBotEntry>()
 
 export function botWebhookForStore(
   store: Store,
-  entitlement: StoreEntitlement
+  entitlement: StoreEntitlement,
+  connectionId?: string | null
 ): CachedBotEntry {
   if (!store.botTokenEncrypted || !store.botId) {
     throw new AppError(
@@ -53,7 +54,7 @@ export function botWebhookForStore(
       "Bot is not connected"
     )
   }
-  const version = `${store.botId}:${store.updatedAt.getTime()}:${entitlement.updatedAt.getTime()}`
+  const version = `${store.botId}:${connectionId ?? "legacy"}:${store.updatedAt.getTime()}:${entitlement.updatedAt.getTime()}`
   const existing = bots.get(store.id)
   if (existing && existing.version === version) {
     return existing
@@ -62,7 +63,7 @@ export function botWebhookForStore(
   const token = decryptSecret(store.botTokenEncrypted)
   const botInfo = syntheticBotInfo(store)
   const bot = new Bot(token, { botInfo })
-  registerBotHandlers(bot, store, entitlement)
+  registerBotHandlers(bot, store, entitlement, { connectionId })
   bot.catch((error) => {
     const code = error.error instanceof GrammyError ? error.error.error_code : 0
     const rawMessage =

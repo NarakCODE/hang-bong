@@ -92,6 +92,11 @@ const uploadAttachmentBodySchema = z.object({
   imageBase64: z.string().min(16).max(8_000_000),
   contentType: z.enum(["image/jpeg", "image/png", "image/webp"]).optional(),
 })
+const retryMessageBodySchema = z
+  .object({
+    confirmDuplicate: z.boolean().optional(),
+  })
+  .optional()
 
 export async function registerInboxRoutes(app: ZodApp): Promise<void> {
   const view = [
@@ -187,13 +192,14 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
     "/api/v1/stores/:storeId/inbox/conversations/:conversationId/messages/:messageId/retry",
     {
       preHandler: [...replyAccess, requireIdempotency],
-      schema: { params: messageParams },
+      schema: { params: messageParams, body: retryMessageBodySchema },
     },
     async (request, reply) => {
       const message = await retryInboxMessage(
         request.params.storeId,
         request.params.conversationId,
-        request.params.messageId
+        request.params.messageId,
+        request.body
       )
       return reply.code(200).send({ data: message })
     }

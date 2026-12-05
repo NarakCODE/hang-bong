@@ -250,7 +250,11 @@ function PaymentRequestDialogBody({
         )
         void navigator.clipboard.writeText(url)
       }
-      toast.success({ heading: "KHQR payment request sent to chat" })
+      toast.success({
+        heading: res.data.message
+          ? "KHQR payment request sent to chat"
+          : "KHQR payment link created — copy link to share",
+      })
     } finally {
       submittingRef.current = false
       setSubmitting(false)

@@ -21,6 +21,7 @@ export type CachedUserAuth = {
   id: string
   email: string | null
   displayName: string
+  avatarUrl: string | null
   platformRole: AuthContext["platformRole"]
   mfaEnabled: boolean
   sessionVersion: number
@@ -43,6 +44,7 @@ export async function loadUserAuth(userId: string): Promise<CachedUserAuth | nul
       id: users.id,
       email: users.email,
       displayName: users.displayName,
+      avatarUrl: users.avatarUrl,
       platformRole: users.platformRole,
       mfaEnabled: users.mfaEnabled,
       sessionVersion: users.sessionVersion,
@@ -109,6 +111,7 @@ export async function requireUser(
     userId: user.id,
     email: user.email,
     displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
     platformRole: user.platformRole,
     mfaEnabled: user.mfaEnabled,
     amr: claims.amr,
@@ -140,6 +143,7 @@ export async function requireUserOrTicket(
     userId: user.id,
     email: user.email,
     displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
     platformRole: user.platformRole,
     mfaEnabled: user.mfaEnabled,
     amr: ticketData.mfaVerified ? ["otp"] : ["pwd"],

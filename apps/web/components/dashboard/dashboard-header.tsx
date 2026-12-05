@@ -1,6 +1,6 @@
 "use client"
 
-import type * as React from "react"
+import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { ShieldCheckIcon } from "lucide-react"
 
@@ -12,6 +12,11 @@ import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import {
+  formatBrowserTabTitle,
+  isLocalRuntime,
+  resolveDashboardRouteTitle,
+} from "@/lib/browser-tab"
+import {
   NAV_LABELS,
   STORE_ROLE_META,
   type Locale,
@@ -21,29 +26,6 @@ import {
 type CrumbEntry = {
   label: string
   href?: string
-}
-
-function resolveRouteTitle(
-  pathname: string,
-  labels: (typeof NAV_LABELS)["en"]
-): string {
-  if (pathname.startsWith("/dashboard/inbox")) return labels.inbox
-  if (pathname.startsWith("/dashboard/pos")) return labels.pos
-  if (pathname.startsWith("/dashboard/orders")) return labels.orders
-  if (pathname.startsWith("/dashboard/finance")) return labels.finance
-  if (pathname.startsWith("/dashboard/analytics")) return labels.analytics
-  if (pathname.startsWith("/dashboard/products")) return labels.products
-  if (pathname.startsWith("/dashboard/categories")) return labels.categories
-  if (pathname.startsWith("/dashboard/promotions")) return labels.promotions
-  if (pathname.startsWith("/dashboard/customers")) return labels.customers
-  if (pathname.startsWith("/dashboard/marketing/broadcasts"))
-    return labels.broadcasts
-  if (pathname.startsWith("/dashboard/builder")) return labels.builder
-  if (pathname.startsWith("/dashboard/stores")) return labels.stores
-  if (pathname.startsWith("/dashboard/team")) return labels.team
-  if (pathname.startsWith("/dashboard/billing")) return labels.billing
-  if (pathname.startsWith("/dashboard/settings")) return labels.settings
-  return labels.overview
 }
 
 function resolveBreadcrumbItems(
@@ -57,6 +39,12 @@ function resolveBreadcrumbItems(
   const telegramLabel = locale === "km" ? "តេឡេក្រាម" : "Telegram"
   const reportsLabel = locale === "km" ? "របាយការណ៍" : "Reports"
   const storeLabel = locale === "km" ? "ការកំណត់ហាង" : "Store"
+  const routeTitle = resolveDashboardRouteTitle(
+    pathname,
+    labels,
+    products,
+    locale
+  )
 
   if (
     pathname === "/dashboard/products/new" ||
@@ -65,31 +53,17 @@ function resolveBreadcrumbItems(
     return [
       { label: catalogLabel, href: "/dashboard/products" },
       { label: labels.products, href: "/dashboard/products" },
-      { label: locale === "km" ? "ទំនិញថ្មី" : "New product" },
+      { label: routeTitle },
     ]
   }
   if (pathname.startsWith("/dashboard/products/")) {
     const rawSegment =
       pathname.slice("/dashboard/products/".length).split("/")[0] ?? ""
     if (rawSegment) {
-      let productId = rawSegment
-      try {
-        productId = decodeURIComponent(rawSegment)
-      } catch {
-        productId = rawSegment
-      }
-      const matched = products.find((item) => item.id === productId)
-      const leafLabel = matched
-        ? locale === "km" && matched.nameKm.trim()
-          ? matched.nameKm
-          : matched.name
-        : locale === "km"
-          ? "កែប្រែទំនិញ"
-          : "Edit product"
       return [
         { label: catalogLabel, href: "/dashboard/products" },
         { label: labels.products, href: "/dashboard/products" },
-        { label: leafLabel },
+        { label: routeTitle },
       ]
     }
   }
@@ -101,7 +75,7 @@ function resolveBreadcrumbItems(
   ) {
     return [
       { label: opsLabel, href: "/dashboard/inbox" },
-      { label: resolveRouteTitle(pathname, labels) },
+      { label: routeTitle },
     ]
   }
   if (
@@ -111,7 +85,7 @@ function resolveBreadcrumbItems(
   ) {
     return [
       { label: catalogLabel, href: "/dashboard/products" },
-      { label: resolveRouteTitle(pathname, labels) },
+      { label: routeTitle },
     ]
   }
   if (
@@ -120,7 +94,7 @@ function resolveBreadcrumbItems(
   ) {
     return [
       { label: telegramLabel, href: "/dashboard/builder" },
-      { label: resolveRouteTitle(pathname, labels) },
+      { label: routeTitle },
     ]
   }
   if (
@@ -129,7 +103,7 @@ function resolveBreadcrumbItems(
   ) {
     return [
       { label: reportsLabel, href: "/dashboard/finance" },
-      { label: resolveRouteTitle(pathname, labels) },
+      { label: routeTitle },
     ]
   }
   if (
@@ -140,10 +114,10 @@ function resolveBreadcrumbItems(
   ) {
     return [
       { label: storeLabel, href: "/dashboard/settings" },
-      { label: resolveRouteTitle(pathname, labels) },
+      { label: routeTitle },
     ]
   }
-  return [{ label: resolveRouteTitle(pathname, labels) }]
+  return [{ label: routeTitle }]
 }
 
 export function DashboardHeader() {
@@ -170,6 +144,20 @@ export function DashboardHeader() {
     products,
     locale
   )
+
+  React.useEffect(() => {
+    const pageTitle = resolveDashboardRouteTitle(
+      pathname,
+      NAV_LABELS[locale],
+      products,
+      locale
+    )
+    const isLocal = isLocalRuntime({ hostname: window.location.hostname })
+    document.title = formatBrowserTabTitle(pageTitle, {
+      isLocal,
+      storeName: activeStore.name,
+    })
+  }, [pathname, locale, products, activeStore.name])
   const handleCrumbClick =
     (href: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (
@@ -191,7 +179,7 @@ export function DashboardHeader() {
     : null
 
   return (
-    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-4 backdrop-blur-xs md:rounded-t-xl">
+    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-4 backdrop-blur-xs">
       <div className="flex min-w-0 items-center gap-2">
         {showSidebarExpand ? (
           <>

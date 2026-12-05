@@ -8,6 +8,18 @@ function required(name: string): string {
   return value
 }
 
+function optional(name: string): string | undefined {
+  const value = process.env[name]?.trim()
+  return value ? value : undefined
+}
+
+function positiveInt(name: string, fallback: number): number {
+  const raw = optional(name)
+  if (!raw) return fallback
+  const n = Number(raw)
+  return Number.isInteger(n) && n > 0 ? n : fallback
+}
+
 export const env = {
   APP_ENV:
     process.env.APP_ENV?.trim() || process.env.NODE_ENV?.trim() || "development",
@@ -15,6 +27,12 @@ export const env = {
   WORKER_HEALTH_PORT: Number(
     process.env.WORKER_HEALTH_PORT ?? process.env.PORT ?? 4001
   ),
+  S3_ENDPOINT: optional("S3_ENDPOINT")?.replace(/\/$/, ""),
+  S3_REGION: optional("S3_REGION") || "auto",
+  S3_BUCKET: optional("S3_BUCKET"),
+  S3_ACCESS_KEY_ID: optional("S3_ACCESS_KEY_ID"),
+  S3_SECRET_ACCESS_KEY: optional("S3_SECRET_ACCESS_KEY"),
+  S3_PUBLIC_BASE_URL: optional("S3_PUBLIC_BASE_URL")?.replace(/\/$/, ""),
   BAKONG_API_TOKEN: process.env.BAKONG_API_TOKEN?.trim() || undefined,
   BAKONG_API_BASE_URL:
     process.env.BAKONG_API_BASE_URL?.trim() || "https://api-bakong.nbc.gov.kh",
@@ -26,6 +44,17 @@ export const env = {
     process.env.TELEGRAM_NOTIFY_CHAT_ID?.trim() || undefined,
   DAILY_OPS_CRON: process.env.DAILY_OPS_CRON?.trim() || "0 0 * * *",
   DAILY_OPS_TZ: process.env.DAILY_OPS_TZ?.trim() || "Asia/Phnom_Penh",
+  OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED:
+    process.env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED === "true",
+  OMNICHANNEL_DURABLE_INBOUND_ENABLED:
+    process.env.OMNICHANNEL_DURABLE_INBOUND_ENABLED === "true",
+  OMNICHANNEL_MESSENGER_ENABLED:
+    process.env.OMNICHANNEL_MESSENGER_ENABLED === "true",
+  META_GRAPH_API_VERSION: optional("META_GRAPH_API_VERSION") ?? "v21.0",
+  MESSENGER_RATE_LIMIT_PER_SEC: positiveInt("MESSENGER_RATE_LIMIT_PER_SEC", 20),
+  OUTBOX_DISPATCH_CONCURRENCY: positiveInt("OUTBOX_DISPATCH_CONCURRENCY", 5),
+  INBOUND_DISPATCH_CONCURRENCY: positiveInt("INBOUND_DISPATCH_CONCURRENCY", 5),
+  CHANNEL_LEASE_MS: positiveInt("CHANNEL_LEASE_MS", 60_000),
 }
 
 if (!Number.isInteger(env.WORKER_HEALTH_PORT) || env.WORKER_HEALTH_PORT <= 0) {

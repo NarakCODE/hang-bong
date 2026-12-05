@@ -1,10 +1,14 @@
 import type {
+  ChannelConnectionDto,
+  ChannelProvider,
   InboxAttachment,
   InboxConversation,
+  InboxConversationCustomer,
   InboxConversationItem,
   InboxMessage,
   InboxQuickReply,
   InboxSseEvent,
+  OutboundStatus,
   WsServerFrame,
 } from "@hangbong/contracts"
 
@@ -363,12 +367,145 @@ export function filterQuickReplies(
 
 export function shouldRedirectDashboardToInbox(input: {
   botConnected: boolean
+  hasConnectedChannel?: boolean
   hasInboxView: boolean
   viewParam?: string | null
 }): boolean {
+  const channelReady = input.hasConnectedChannel ?? input.botConnected
   return Boolean(
-    input.botConnected && input.hasInboxView && input.viewParam !== "overview"
+    channelReady && input.hasInboxView && input.viewParam !== "overview"
   )
+}
+
+export function hasActiveChannelConnection(
+  connections: readonly Pick<ChannelConnectionDto, "status">[],
+  legacyBotConnected: boolean
+): boolean {
+  if (legacyBotConnected) return true
+  return connections.some((connection) => connection.status !== "disconnected")
+}
+
+export function applyChannelConnectionUpdated(
+  connections: readonly ChannelConnectionDto[],
+  updated: ChannelConnectionDto
+): ChannelConnectionDto[] {
+  const exists = connections.some((item) => item.id === updated.id)
+  if (!exists) return [updated, ...connections]
+  return connections.map((item) => (item.id === updated.id ? updated : item))
+}
+
+export function formatChannelProviderLabel(
+  provider: ChannelProvider,
+  locale: "en" | "km" = "en"
+): string {
+  switch (provider) {
+    case "telegram":
+      return "Telegram"
+    case "messenger":
+      return "Messenger"
+    case "instagram":
+      return "Instagram"
+    case "whatsapp":
+      return locale === "km" ? "WhatsApp" : "WhatsApp"
+  }
+}
+
+export function formatCustomerChannelIdentity(
+  customer: Pick<
+    InboxConversationCustomer,
+    "telegramUserId" | "telegramUsername" | "externalUserId" | "handle"
+  >,
+  channel: ChannelProvider
+): string | null {
+  if (channel === "telegram") {
+    const clean = customer.telegramUsername?.trim().replace(/^@+/, "")
+    if (clean) return `@${clean}`
+    if (customer.telegramUserId !== null) return `ID ${customer.telegramUserId}`
+  }
+  if (customer.handle?.trim()) return customer.handle.trim()
+  if (customer.externalUserId?.trim()) return customer.externalUserId.trim()
+  if (customer.telegramUserId !== null) return `ID ${customer.telegramUserId}`
+  return null
+}
+
+export function filterConversationsByChannel(
+  conversations: readonly InboxConversationItem[],
+  filter: { provider?: ChannelProvider | "all"; connectionId?: string | "all" }
+): InboxConversationItem[] {
+  return conversations.filter((conv) => {
+    if (
+      filter.provider &&
+      filter.provider !== "all" &&
+      conv.channel !== filter.provider
+    ) {
+      return false
+    }
+    if (
+      filter.connectionId &&
+      filter.connectionId !== "all" &&
+      conv.connectionId !== filter.connectionId
+    ) {
+      return false
+    }
+    return true
+  })
+}
+
+export type ComposerBlockState = {
+  blocked: boolean
+  tone: "amber" | "red"
+  code: string | null
+  reason: string | null
+  canReconnect: boolean
+}
+
+export function isConversationComposerBlocked(
+  conversation: Pick<
+    InboxConversationItem,
+    "channel" | "connectionStatus" | "messagingWindow"
+  > | null
+): ComposerBlockState {
+  if (!conversation) {
+    return { blocked: false, tone: "amber", code: null, reason: null, canReconnect: false }
+  }
+  if (conversation.connectionStatus === "reauth_required") {
+    return {
+      blocked: true,
+      tone: "red",
+      code: "CHANNEL_REAUTH_REQUIRED",
+      reason: "Channel authorization expired. Reconnect this channel in Settings to resume replies.",
+      canReconnect: true,
+    }
+  }
+  if (conversation.connectionStatus === "disconnected") {
+    return {
+      blocked: true,
+      tone: "red",
+      code: "CHANNEL_DISCONNECTED",
+      reason: "This channel is disconnected. Reconnect it in Settings to send messages.",
+      canReconnect: true,
+    }
+  }
+  if (conversation.messagingWindow && !conversation.messagingWindow.canSend) {
+    return {
+      blocked: true,
+      tone: "amber",
+      code: conversation.messagingWindow.blockCode ?? "CHANNEL_WINDOW_CLOSED",
+      reason:
+        conversation.messagingWindow.blockReason ??
+        "The 24-hour customer reply window has expired. Wait for a customer message or share a payment link.",
+      canReconnect: false,
+    }
+  }
+  return { blocked: false, tone: "amber", code: null, reason: null, canReconnect: false }
+}
+
+export function canRetryDeliveryStatus(
+  status: OutboundStatus
+): "direct" | "confirm_duplicate" | "none" {
+  if (status === "failed") return "direct"
+  if (status === "unknown") return "confirm_duplicate"
+  return "none"
 }
 
 export function resolveHandoverAutoReturnState(input: {

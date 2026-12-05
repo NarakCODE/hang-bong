@@ -37,6 +37,7 @@ import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
 import { registerAuthRoutes } from "./modules/auth/routes.js"
 import { registerCatalogRoutes } from "./modules/catalog/routes.js"
+import { registerChannelRoutes } from "./modules/channels/routes.js"
 import { registerFinanceRoutes } from "./modules/finance/routes.js"
 import {
   registerInboxRoutes,
@@ -318,6 +319,7 @@ export async function buildApp(options?: {
 
   await registerAuthRoutes(app, { emailTransport: options?.emailTransport })
   await registerStoreRoutes(app)
+  await registerChannelRoutes(app)
   await registerFinanceRoutes(app)
   await registerCatalogRoutes(app)
   await registerOrderRoutes(app)

@@ -1,0 +1,365 @@
+import { randomUUID } from "node:crypto"
+import { UnrecoverableError, Worker, type Job } from "bullmq"
+import { Api } from "grammy"
+
+import {
+  QUEUE_NAMES,
+  channelInboundJobSchema,
+  type ChannelContext,
+  type ChannelInboundJob,
+  type ChannelProvider,
+} from "@hangbong/contracts"
+import {
+  applyChannelReceiptWatermark,
+  claimInboundEventById,
+  claimPendingInboundEvents,
+  decryptSecret,
+  getChannelConnectionWithCredential,
+  getDb,
+  markInboundEventFailedOrQuarantined,
+  markInboundEventProcessed,
+  quarantineExpiredInboundEvents,
+  recordChannelEchoMessage,
+  recordChannelInboundMessage,
+  recordInboundMessage,
+  upsertChannelContact,
+  type InboundEvent,
+} from "@hangbong/db"
+
+import {
+  computeInboundBackoffSeconds,
+  downloadAndValidateTelegramPhoto,
+  isPrivateTelegramMessageEvent,
+  normalizeTelegramInboundUpdate,
+  type InboundStoredPhoto,
+} from "./channel-inbound-pure.js"
+import { env } from "./env.js"
+import { sniffImageMimeType, uploadPrivateMedia } from "./media.js"
+import { downloadAndStoreMetaImage } from "./media-fetch.js"
+import { normalizeMessengerInboundPayload } from "./messenger-inbound-pure.js"
+import { channelInboundQueue } from "./queues.js"
+import { publishWorkerInboxFrame } from "./realtime-publish.js"
+import { bullConnection } from "./redis.js"
+import { redactOutboundSecrets } from "./telegram-outbound-pure.js"
+
+const INBOUND_RECOVERY_JOB_NAME = "inbound-recovery"
+
+async function downloadAndStoreTelegramPhoto(input: {
+  storeId: string
+  token: string
+  fileId: string
+}): Promise<InboundStoredPhoto> {
+  const api = new Api(input.token)
+  return downloadAndValidateTelegramPhoto(
+    { storeId: input.storeId, fileId: input.fileId },
+    {
+      getFile: (fileId) => api.getFile(fileId),
+      fetchFile: (filePath) =>
+        fetch(`https://api.telegram.org/file/bot${input.token}/${filePath}`, {
+          signal: AbortSignal.timeout(15_000),
+        }),
+      sniffImage: sniffImageMimeType,
+      uploadPrivate: uploadPrivateMedia,
+    }
+  )
+}
+
+import {
+  processNormalizedMessengerEvents,
+  type MessengerInboundDeps,
+} from "./messenger-inbound-processor.js"
+
+const DEFAULT_MESSENGER_INBOUND_DEPS: MessengerInboundDeps = {
+  downloadImage: downloadAndStoreMetaImage,
+  recordInbound: recordChannelInboundMessage,
+  recordEcho: recordChannelEchoMessage,
+  applyReceipt: applyChannelReceiptWatermark,
+  markProcessed: markInboundEventProcessed,
+  publishFrame: publishWorkerInboxFrame,
+}
+
+export async function processClaimedMessengerInboundEvent(
+  inboundEvent: InboundEvent,
+  ctx: ChannelContext,
+  deps: MessengerInboundDeps = DEFAULT_MESSENGER_INBOUND_DEPS
+): Promise<{ processed: boolean; insertedMessages: number }> {
+  const normalized = normalizeMessengerInboundPayload(
+    ctx,
+    inboundEvent.payloadJson,
+    inboundEvent.dedupeKey
+  )
+  return processNormalizedMessengerEvents(inboundEvent.id, normalized, deps)
+}
+
+async function processClaimedInboundEvent(
+  inboundEvent: InboundEvent
+): Promise<{ processed: boolean; insertedMessages: number }> {
+  if (
+    inboundEvent.provider !== "telegram" &&
+    !(inboundEvent.provider === "messenger" && env.OMNICHANNEL_MESSENGER_ENABLED)
+  ) {
+    throw new UnrecoverableError(
+      `CHANNEL_UNSUPPORTED: provider '${inboundEvent.provider}' is not enabled`
+    )
+  }
+
+  const connWithCred = await getChannelConnectionWithCredential(
+    inboundEvent.storeId,
+    inboundEvent.connectionId
+  )
+  if (!connWithCred) {
+    throw new UnrecoverableError("Channel connection or credential missing")
+  }
+
+  const ctx: ChannelContext = {
+    storeId: inboundEvent.storeId,
+    connectionId: inboundEvent.connectionId,
+    provider: inboundEvent.provider as ChannelProvider,
+    externalAccountId: connWithCred.connection.externalAccountId,
+  }
+
+  if (inboundEvent.provider === "messenger") {
+    return processClaimedMessengerInboundEvent(inboundEvent, ctx)
+  }
+
+  const accessToken = decryptSecret(
+    connWithCred.encryptedToken,
+    connWithCred.keyVersion
+  )
+
+  const normalized = normalizeTelegramInboundUpdate(
+    ctx,
+    inboundEvent.payloadJson
+  )
+
+  let insertedMessages = 0
+  for (const event of normalized) {
+    if (!isPrivateTelegramMessageEvent(event)) {
+      continue
+    }
+
+    const { customer, contact } = await upsertChannelContact({
+      storeId: event.storeId,
+      connectionId: event.connectionId,
+      provider: "telegram",
+      externalUserId: event.actor.externalUserId,
+      username: event.actor.username,
+      displayName: event.actor.displayName,
+      firstName: event.actor.firstName,
+      lastName: event.actor.lastName,
+      locale: event.actor.locale,
+    })
+
+    let attachment:
+      | {
+          objectKey: string
+          mimeType: string
+          byteSize: number
+          telegramFileId?: string | null
+          providerMediaId?: string | null
+        }
+      | undefined
+
+    const firstAtt = event.attachments[0]
+    if (event.messageKind === "image" && firstAtt?.externalMediaId) {
+      attachment = await downloadAndStoreTelegramPhoto({
+        storeId: event.storeId,
+        token: accessToken,
+        fileId: firstAtt.externalMediaId,
+      })
+    }
+
+    const numericChatId = Number(event.externalThreadId)
+    const recorded = await recordInboundMessage({
+      storeId: event.storeId,
+      customerId: customer.id,
+      channel: "telegram",
+      externalChatId: Number.isSafeInteger(numericChatId)
+        ? numericChatId
+        : null,
+      connectionId: event.connectionId,
+      contactId: contact.id,
+      externalThreadId: event.externalThreadId,
+      type: event.messageKind === "image" ? "image" : "text",
+      body: event.text,
+      providerMessageId: event.externalMessageId,
+      providerSentAt: event.providerEventAt
+        ? new Date(event.providerEventAt)
+        : null,
+      ...(attachment ? { attachment } : {}),
+    })
+
+    if (recorded.inserted) {
+      insertedMessages += 1
+      await publishWorkerInboxFrame(event.storeId, {
+        type: "inbox.message.created",
+        storeId: event.storeId,
+        conversationId: recorded.conversation.id,
+        message: recorded.message,
+      }).catch(() => {})
+      await publishWorkerInboxFrame(event.storeId, {
+        type: "inbox.conversation.updated",
+        storeId: event.storeId,
+        conversation: recorded.conversation,
+      }).catch(() => {})
+    }
+  }
+
+  await markInboundEventProcessed(inboundEvent.id)
+  return { processed: true, insertedMessages }
+}
+
+async function runInboundEventWithErrorHandling(
+  inboundEvent: InboundEvent
+): Promise<{ processed: boolean; insertedMessages: number }> {
+  try {
+    return await processClaimedInboundEvent(inboundEvent)
+  } catch (error) {
+    const safeMsg = redactOutboundSecrets(
+      error instanceof Error ? error.message : "Inbound processing failed"
+    ).slice(0, 500)
+    if (error instanceof UnrecoverableError) {
+      await markInboundEventFailedOrQuarantined({
+        eventId: inboundEvent.id,
+        errorMessage: safeMsg,
+        maxAttempts: 1,
+      }).catch(() => {})
+      throw error
+    }
+    const status = await markInboundEventFailedOrQuarantined({
+      eventId: inboundEvent.id,
+      errorMessage: safeMsg,
+      maxAttempts: 8,
+      backoffSeconds: computeInboundBackoffSeconds(inboundEvent.attempts),
+    }).catch(() => "failed" as const)
+    if (status === "quarantined") {
+      throw new UnrecoverableError(safeMsg)
+    }
+    throw new Error(safeMsg)
+  }
+}
+
+export async function runChannelInboundRecoverySweep(
+  workerId: string
+): Promise<{
+  quarantined: number
+  requeued: number
+  reclaimedExpired: number
+}> {
+  const quarantined = await quarantineExpiredInboundEvents({
+    maxAttempts: 8,
+    limit: 100,
+  })
+
+  let reclaimedExpired = 0
+  const expiredClaimed = await claimPendingInboundEvents({
+    workerId,
+    limit: 25,
+    leaseMs: env.CHANNEL_LEASE_MS,
+    maxAttempts: 8,
+  })
+  for (const item of expiredClaimed) {
+    await runInboundEventWithErrorHandling(item).catch(() => {})
+    reclaimedExpired += 1
+  }
+
+  const pool = getDb().$client
+  const now = new Date()
+  const stalePendingCutoff = new Date(now.getTime() - 5_000)
+
+  const dueRes = await pool.query<{
+    id: string
+    store_id: string
+    connection_id: string
+    provider: string
+    attempts: number
+  }>(
+    `SELECT id, store_id, connection_id, provider, attempts
+     FROM inbound_events
+     WHERE attempts < 8
+       AND (
+         (status = 'pending' AND created_at <= $1)
+         OR (status = 'failed' AND next_attempt_at <= $2 AND lease_until IS NULL)
+       )
+     ORDER BY next_attempt_at ASC, created_at ASC
+     LIMIT 100`,
+    [stalePendingCutoff, now]
+  )
+
+  let requeued = 0
+  for (const row of dueRes.rows) {
+    await channelInboundQueue
+      .add(
+        "inbound",
+        {
+          inboundEventId: row.id,
+          storeId: row.store_id,
+          connectionId: row.connection_id,
+          provider: row.provider as ChannelProvider,
+        },
+        { jobId: `inbound:${row.id}:r${row.attempts}` }
+      )
+      .then(() => {
+        requeued += 1
+      })
+      .catch(() => {})
+  }
+
+  return { quarantined, requeued, reclaimedExpired }
+}
+
+export async function scheduleChannelInboundRecovery(): Promise<void> {
+  await channelInboundQueue.upsertJobScheduler(
+    "channel-inbound-recovery",
+    { every: 20_000 },
+    {
+      name: INBOUND_RECOVERY_JOB_NAME,
+      data: {} as unknown as ChannelInboundJob,
+    }
+  )
+}
+
+export function startChannelInboundWorker(): Worker<ChannelInboundJob> {
+  const workerId = `channel-inbound:${process.pid}:${randomUUID().slice(0, 8)}`
+
+  return new Worker<ChannelInboundJob>(
+    QUEUE_NAMES.channelInbound,
+    async (job: Job<ChannelInboundJob>) => {
+      if (job.name === INBOUND_RECOVERY_JOB_NAME) {
+        return runChannelInboundRecoverySweep(workerId)
+      }
+
+      const data = channelInboundJobSchema.parse(job.data)
+      const claimed = await claimInboundEventById(
+        data.inboundEventId,
+        workerId,
+        env.CHANNEL_LEASE_MS,
+        8
+      )
+      if (!claimed) {
+        return { skipped: true }
+      }
+      return runInboundEventWithErrorHandling(claimed)
+    },
+    {
+      connection: bullConnection(),
+      concurrency: env.INBOUND_DISPATCH_CONCURRENCY,
+    }
+  )
+}
+
+export function logChannelInboundFailure(
+  job: Job<ChannelInboundJob> | undefined,
+  error: Error
+): void {
+  console.error(
+    JSON.stringify({
+      scope: "channel-inbound",
+      jobId: job?.id ?? null,
+      storeId: job?.data?.storeId ?? null,
+      inboundEventId: job?.data?.inboundEventId ?? null,
+      name: error.name,
+      message: redactOutboundSecrets(error.message),
+    })
+  )
+}

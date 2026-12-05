@@ -46,10 +46,33 @@ interface PaymentStatusViewProps {
   directSseOrigin?: string | null
 }
 
-function formatTelegramSupportHref(supportHandle: string | null): string | null {
-  const clean = supportHandle?.trim().replace(/^@+/, "")
-  if (!clean) return null
-  return `https://t.me/${encodeURIComponent(clean)}`
+function resolveSupportContact(
+  supportHandle: string | null,
+  storeName: string,
+  locale: "en" | "km"
+): { href: string; label: string } | null {
+  const raw = supportHandle?.trim()
+  if (!raw) return null
+  if (/^https?:\/\//i.test(raw)) {
+    const safe = toSafeActionUrl(raw, false)
+    if (!safe) return null
+    return {
+      href: safe,
+      label:
+        locale === "km"
+          ? `ទាក់ទង ${storeName}`
+          : `Message ${storeName}`,
+    }
+  }
+  const clean = raw.replace(/^@+/, "")
+  if (!/^[A-Za-z0-9_]{3,64}$/.test(clean)) return null
+  return {
+    href: `https://t.me/${encodeURIComponent(clean)}`,
+    label:
+      locale === "km"
+        ? `ទាក់ទង ${storeName} លើ Telegram`
+        : `Message ${storeName} on Telegram`,
+  }
 }
 
 function toSafeActionUrl(
@@ -274,7 +297,11 @@ export function PaymentStatusView({
   const safeKhqrImageUrl = toSafeMediaUrl(payment.khqrImageUrl)
   const safeDeeplink = toSafeActionUrl(payment.abapayDeeplink, true)
   const safeCheckoutUrl = toSafeActionUrl(payment.checkoutUrl, false)
-  const supportHref = formatTelegramSupportHref(payment.store.supportHandle)
+  const supportContact = resolveSupportContact(
+    payment.store.supportHandle,
+    payment.store.name,
+    locale
+  )
 
   const qrMatrix = React.useMemo(() => {
     if (!payment.khqrString) return null
@@ -594,8 +621,8 @@ export function PaymentStatusView({
                 )}
               >
                 {locale === "km"
-                  ? `សូមទាក់ទង ${payment.store.name} លើ Telegram ដើម្បីទទួលបានតំណទូទាត់ថ្មីមុនពេលផ្ទេរប្រាក់។`
-                  : `Ask ${payment.store.name} on Telegram for a new payment link before transferring.`}
+                  ? `សូមទាក់ទង ${payment.store.name} ដើម្បីទទួលបានតំណទូទាត់ថ្មីមុនពេលផ្ទេរប្រាក់។`
+                  : `Ask ${payment.store.name} for a new payment link before transferring.`}
               </p>
             </div>
           ) : (
@@ -809,12 +836,12 @@ export function PaymentStatusView({
             </div>
           )}
 
-          {supportHref ? (
+          {supportContact ? (
             <>
               <Separator />
               <Button mode="secondary" className="w-full px-4" asChild>
                 <a
-                  href={supportHref}
+                  href={supportContact.href}
                   target="_blank"
                   rel="noreferrer"
                   className="flex min-w-0 items-center justify-center gap-2"
@@ -825,9 +852,7 @@ export function PaymentStatusView({
                       locale === "km" && "leading-relaxed"
                     )}
                   >
-                    {locale === "km"
-                      ? `ទាក់ទង ${payment.store.name} លើ Telegram`
-                      : `Message ${payment.store.name} on Telegram`}
+                    {supportContact.label}
                   </span>
                   <ExternalLinkIcon
                     aria-hidden="true"

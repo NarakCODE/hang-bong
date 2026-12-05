@@ -12,6 +12,7 @@ export {
   type ProductPageQuery,
 } from "@/hooks/use-catalog"
 export { useOrders, useStoreAnalytics } from "@/hooks/use-orders"
+export { useUpdateMyProfile, useUploadMyAvatar } from "@/hooks/use-profile"
 export { useCreateStore, useStore } from "@/hooks/use-stores"
 export { useMembers } from "@/hooks/use-team"
 export { useAdminKyc, useAdminStores, useAuditLogs } from "@/hooks/use-admin"

@@ -614,6 +614,7 @@ export function MerchantHangBongProvider({
             ? selfMember.telegramUsername
             : `@${selfMember.telegramUsername}`
           : "Telegram account"),
+      avatarUrl: merchant?.user.avatarUrl ?? null,
       telegramLinked: selfMember?.telegramLinked ?? false,
       telegramHandle: selfMember?.telegramUsername
         ? selfMember.telegramUsername.startsWith("@")

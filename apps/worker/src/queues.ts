@@ -1,6 +1,11 @@
 import { Queue } from "bullmq"
 
-import { QUEUE_NAMES, type TelegramOutboundJob } from "@hangbong/contracts"
+import {
+  QUEUE_NAMES,
+  type ChannelInboundJob,
+  type ChannelOutboundJob,
+  type TelegramOutboundJob,
+} from "@hangbong/contracts"
 
 import { queueConnection } from "./redis.js"
 
@@ -12,6 +17,32 @@ export const telegramOutboundQueue = new Queue<TelegramOutboundJob>(
       attempts: 8,
       backoff: { type: "exponential", delay: 1000 },
       removeOnComplete: { count: 100, age: 3600 },
+      removeOnFail: { count: 500, age: 86400 },
+    },
+  }
+)
+
+export const channelInboundQueue = new Queue<ChannelInboundJob>(
+  QUEUE_NAMES.channelInbound,
+  {
+    connection: queueConnection,
+    defaultJobOptions: {
+      attempts: 8,
+      backoff: { type: "exponential", delay: 1000 },
+      removeOnComplete: { count: 200, age: 3600 },
+      removeOnFail: { count: 500, age: 86400 },
+    },
+  }
+)
+
+export const channelOutboundQueue = new Queue<ChannelOutboundJob>(
+  QUEUE_NAMES.channelOutbound,
+  {
+    connection: queueConnection,
+    defaultJobOptions: {
+      attempts: 8,
+      backoff: { type: "exponential", delay: 1000 },
+      removeOnComplete: { count: 200, age: 3600 },
       removeOnFail: { count: 500, age: 86400 },
     },
   }

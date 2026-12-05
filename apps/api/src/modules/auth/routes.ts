@@ -16,8 +16,10 @@ import {
   registerStartBodySchema,
   registerVerifyBodySchema,
   resetPasswordBodySchema,
+  slipBodySchema,
   telegramOAuthCallbackBodySchema,
   telegramOAuthStartBodySchema,
+  updateProfileBodySchema,
 } from "@hangbong/contracts"
 
 import { env } from "../../env.js"
@@ -41,6 +43,8 @@ import {
   startEmailRegistration,
   startGoogleOAuth,
   startTelegramOAuth,
+  updateUserProfile,
+  uploadUserAvatar,
   verifyEmailRegistrationOtp,
   verifyMfa,
   verifyPasswordResetOtp,
@@ -301,5 +305,29 @@ export async function registerAuthRoutes(
     "/api/v1/auth/me",
     { preHandler: [requireUser] },
     async (request) => ({ data: await getSessionUser(request.auth!) })
+  )
+
+  app.patch(
+    "/api/v1/auth/me",
+    {
+      preHandler: [requireUser],
+      schema: { body: updateProfileBodySchema },
+    },
+    async (request) => ({
+      data: await updateUserProfile(request.auth!, request.body),
+    })
+  )
+
+  app.post(
+    "/api/v1/auth/me/avatar",
+    {
+      preHandler: [requireUser],
+      schema: { body: slipBodySchema },
+      bodyLimit: 8_000_000,
+    },
+    async (request, reply) => {
+      const data = await uploadUserAvatar(request.auth!, request.body)
+      return reply.code(201).send({ data })
+    }
   )
 }

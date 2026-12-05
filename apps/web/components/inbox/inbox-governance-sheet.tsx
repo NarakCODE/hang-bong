@@ -24,7 +24,11 @@ import {
   formatCustomerName,
   formatTelegramHandle,
 } from "@/components/inbox/inbox-utils"
-import { STORE_ROLE_META, type Locale } from "@/lib/hangbong-types"
+import {
+  getUserAvatarUrl,
+  STORE_ROLE_META,
+  type Locale,
+} from "@/lib/hangbong-types"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 
@@ -265,7 +269,9 @@ export function InboxGovernanceSheet({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
                             <Avatar
+                              src={getUserAvatarUrl(note.authorName)}
                               fallbackText={note.authorName}
+                              imageAlt={note.authorName}
                               size={22}
                               textSize="small"
                               className="rounded-full"

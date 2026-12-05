@@ -6,6 +6,7 @@ import { ERROR_CODES, type PaymentConfig } from "@hangbong/contracts"
 import {
   adminImpersonationSessions,
   decryptSecret,
+  disconnectTelegramBotChannelConnection,
   getDb,
   hashWebhookSecret,
   kycSubmissions,
@@ -17,6 +18,7 @@ import {
   storeEntitlements,
   storeMembers,
   stores,
+  syncTelegramBotChannelConnection,
   users,
   type Store,
   type StoreEntitlement,
@@ -218,6 +220,7 @@ export async function suspendStore(input: {
     .returning()
   if (!updated)
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  await disconnectTelegramBotChannelConnection(input.storeId, store.botId)
   invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)
   await writeAudit({
@@ -273,6 +276,17 @@ export async function reactivateStore(input: {
     .returning()
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  if (updated.botId && updated.botTokenEncrypted) {
+    await syncTelegramBotChannelConnection({
+      storeId: updated.id,
+      botId: updated.botId,
+      botUsername: updated.botUsername,
+      displayName: updated.name,
+      botToken: decryptSecret(updated.botTokenEncrypted),
+      webhookSecretHash: updated.webhookSecretHash,
+      telegramChannelId: updated.telegramChannelId,
+    })
   }
   invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)
@@ -354,6 +368,17 @@ export async function resyncStoreWebhook(input: {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
+  if (updated.botId) {
+    await syncTelegramBotChannelConnection({
+      storeId: updated.id,
+      botId: updated.botId,
+      botUsername: updated.botUsername,
+      displayName: updated.name,
+      botToken,
+      webhookSecretHash: updated.webhookSecretHash,
+      telegramChannelId: updated.telegramChannelId,
+    })
+  }
   invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)
   await writeAudit({
@@ -422,6 +447,17 @@ export async function syncAdminStoreBotLogo(input: {
     .returning()
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  if (updated.botId) {
+    await syncTelegramBotChannelConnection({
+      storeId: updated.id,
+      botId: updated.botId,
+      botUsername: updated.botUsername,
+      displayName: updated.name,
+      botToken,
+      webhookSecretHash: updated.webhookSecretHash,
+      telegramChannelId: updated.telegramChannelId,
+    })
   }
   invalidateStoreCache(input.storeId, store.slug)
   await invalidateStoreAccess(input.storeId)

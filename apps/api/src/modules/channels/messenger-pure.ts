@@ -1,0 +1,451 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto"
+
+import type {
+  ChannelContext,
+  NormalizedActor,
+  NormalizedAttachment,
+  NormalizedChannelEvent,
+} from "@hangbong/contracts"
+
+export const MESSENGER_OAUTH_SCOPES = [
+  "pages_messaging",
+  "pages_show_list",
+  "pages_manage_metadata",
+] as const
+
+export const MESSENGER_SUBSCRIBED_FIELDS = [
+  "messages",
+  "messaging_postbacks",
+  "message_deliveries",
+  "message_reads",
+  "message_echoes",
+] as const
+
+export const MESSENGER_MAX_TEXT_LENGTH = 2000
+
+function safeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a, "utf8")
+  const right = Buffer.from(b, "utf8")
+  return left.length === right.length && timingSafeEqual(left, right)
+}
+
+export function computeMetaSignature(
+  appSecret: string,
+  rawBody: Buffer | string
+): string {
+  return `sha256=${createHmac("sha256", appSecret).update(rawBody).digest("hex")}`
+}
+
+/** Constant-time `X-Hub-Signature-256` check over the exact raw request bytes. */
+export function verifyMetaSignature(input: {
+  appSecret: string | undefined
+  header: string | string[] | undefined
+  rawBody: Buffer | string | undefined
+}): boolean {
+  if (!input.appSecret || input.rawBody === undefined) return false
+  const presented = Array.isArray(input.header) ? input.header[0] : input.header
+  if (typeof presented !== "string" || !presented.startsWith("sha256=")) {
+    return false
+  }
+  const expected = computeMetaSignature(input.appSecret, input.rawBody)
+  return safeEqual(presented.trim().toLowerCase(), expected)
+}
+
+export function resolveWebhookChallenge(input: {
+  mode: unknown
+  verifyToken: unknown
+  challenge: unknown
+  expectedToken: string | undefined
+}): string | null {
+  if (!input.expectedToken) return null
+  if (input.mode !== "subscribe") return null
+  if (typeof input.verifyToken !== "string") return null
+  if (!safeEqual(input.verifyToken, input.expectedToken)) return null
+  if (typeof input.challenge !== "string" || input.challenge.length === 0) {
+    return null
+  }
+  return input.challenge
+}
+
+function shortHash(value: unknown): string {
+  return createHash("sha256")
+    .update(JSON.stringify(value))
+    .digest("hex")
+    .slice(0, 32)
+}
+
+type MessagingItem = Record<string, unknown>
+
+export type MessengerWebhookEvent = {
+  pageId: string
+  eventType: string
+  dedupeKey: string
+  providerEventAt: Date | null
+  /** Stored as the durable `inbound_events` payload: one messaging item. */
+  payload: { pageId: string; event: MessagingItem }
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+function asString(value: unknown): string | null {
+  if (typeof value === "string" && value.length > 0) return value
+  if (typeof value === "number" && Number.isFinite(value)) return String(value)
+  return null
+}
+
+export function classifyMessengerItem(
+  pageId: string,
+  item: MessagingItem
+): { eventType: string; dedupeKey: string } {
+  const message = asRecord(item.message)
+  if (message) {
+    const mid = asString(message.mid)
+    const isEcho = message.is_echo === true
+    if (mid) {
+      return isEcho
+        ? { eventType: "message_echo", dedupeKey: `fb:echo:${mid}` }
+        : { eventType: "message", dedupeKey: `fb:mid:${mid}` }
+    }
+    return {
+      eventType: isEcho ? "message_echo" : "message",
+      dedupeKey: `fb:msg:${shortHash([pageId, item])}`,
+    }
+  }
+  const delivery = asRecord(item.delivery)
+  if (delivery) {
+    return {
+      eventType: "delivery_receipt",
+      dedupeKey: `fb:delivery:${shortHash([
+        pageId,
+        asRecord(item.sender)?.id,
+        delivery.watermark,
+        delivery.mids,
+      ])}`,
+    }
+  }
+  const read = asRecord(item.read)
+  if (read) {
+    return {
+      eventType: "read_receipt",
+      dedupeKey: `fb:read:${shortHash([
+        pageId,
+        asRecord(item.sender)?.id,
+        read.watermark,
+      ])}`,
+    }
+  }
+  const postback = asRecord(item.postback)
+  if (postback) {
+    return {
+      eventType: "postback",
+      dedupeKey: `fb:postback:${shortHash([
+        pageId,
+        asRecord(item.sender)?.id,
+        item.timestamp,
+        postback.mid,
+        postback.payload,
+      ])}`,
+    }
+  }
+  return {
+    eventType: "unsupported",
+    dedupeKey: `fb:other:${shortHash([pageId, item])}`,
+  }
+}
+
+/**
+ * Flattens a verified Meta webhook body (batched `entry[]`, possibly several
+ * Pages) into one durable event per messaging item.
+ */
+export function splitMessengerWebhookBody(body: unknown): {
+  events: MessengerWebhookEvent[]
+  ignored: number
+} {
+  const root = asRecord(body)
+  const events: MessengerWebhookEvent[] = []
+  let ignored = 0
+  if (!root || root.object !== "page" || !Array.isArray(root.entry)) {
+    return { events, ignored: 1 }
+  }
+  for (const rawEntry of root.entry) {
+    const entry = asRecord(rawEntry)
+    const pageId = entry ? asString(entry.id) : null
+    if (!entry || !pageId) {
+      ignored += 1
+      continue
+    }
+    const items = Array.isArray(entry.messaging) ? entry.messaging : []
+    if (items.length === 0) {
+      ignored += 1
+      continue
+    }
+    for (const rawItem of items) {
+      const item = asRecord(rawItem)
+      if (!item) {
+        ignored += 1
+        continue
+      }
+      const { eventType, dedupeKey } = classifyMessengerItem(pageId, item)
+      const ts =
+        typeof item.timestamp === "number" && Number.isFinite(item.timestamp)
+          ? new Date(item.timestamp)
+          : null
+      events.push({
+        pageId,
+        eventType,
+        dedupeKey,
+        providerEventAt: ts && !Number.isNaN(ts.getTime()) ? ts : null,
+        payload: { pageId, event: item },
+      })
+    }
+  }
+  return { events, ignored }
+}
+
+function buildActor(psid: string): NormalizedActor {
+  return {
+    externalUserId: psid,
+    username: null,
+    displayName: null,
+    firstName: null,
+    lastName: null,
+    avatarUrl: null,
+    locale: null,
+  }
+}
+
+function normalizeAttachments(raw: unknown): {
+  attachments: NormalizedAttachment[]
+  hasUnsupported: boolean
+} {
+  const attachments: NormalizedAttachment[] = []
+  let hasUnsupported = false
+  if (!Array.isArray(raw)) return { attachments, hasUnsupported }
+  for (const entry of raw) {
+    const att = asRecord(entry)
+    const type = att ? asString(att.type) : null
+    const payload = att ? asRecord(att.payload) : null
+    if (type === "image" || type === "audio" || type === "video" || type === "file") {
+      attachments.push({
+        kind: type,
+        externalMediaId: payload ? asString(payload.attachment_id) : null,
+        sourceUrl: payload ? asString(payload.url) : null,
+        mimeType: null,
+        byteSize: null,
+        filename: null,
+      })
+    } else {
+      hasUnsupported = true
+    }
+  }
+  return { attachments, hasUnsupported }
+}
+
+function parseEchoProviderMetadata(raw: unknown): Record<string, unknown> {
+  if (typeof raw !== "string" || !raw.trim()) return {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const rec = parsed as Record<string, unknown>
+    const out: Record<string, unknown> = {}
+    if (typeof rec.hbMsgId === "string" && rec.hbMsgId) out.hbMsgId = rec.hbMsgId
+    if (rec.hbAux === 1) out.hbAux = 1
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export function normalizeMessengerEvent(
+  ctx: ChannelContext,
+  verifiedEvent: unknown,
+  now: Date = new Date()
+): NormalizedChannelEvent[] {
+  const wrapper = asRecord(verifiedEvent)
+  const pageId = wrapper ? (asString(wrapper.pageId) ?? ctx.externalAccountId) : null
+  const item = wrapper ? asRecord(wrapper.event) : null
+  if (!wrapper || !item || !pageId) return []
+
+  const { dedupeKey } = classifyMessengerItem(pageId, item)
+  const receivedAt = now.toISOString()
+  const ts = typeof item.timestamp === "number" ? new Date(item.timestamp) : null
+  const providerEventAt =
+    ts && !Number.isNaN(ts.getTime()) ? ts.toISOString() : null
+  const base = {
+    provider: "messenger" as const,
+    storeId: ctx.storeId,
+    connectionId: ctx.connectionId,
+    dedupeKey,
+    providerEventAt,
+    receivedAt,
+    providerMetadata: {},
+  }
+  const senderId = asString(asRecord(item.sender)?.id)
+  const recipientId = asString(asRecord(item.recipient)?.id)
+
+  const message = asRecord(item.message)
+  if (message) {
+    const mid = asString(message.mid)
+    const { attachments, hasUnsupported } = normalizeAttachments(message.attachments)
+    const text = typeof message.text === "string" ? message.text : null
+    const messageKind = attachments.some((a) => a.kind === "image")
+      ? "image"
+      : attachments.length > 0
+        ? (attachments[0]!.kind as "audio" | "video" | "file")
+        : text !== null
+          ? "text"
+          : "unsupported"
+    if (message.is_echo === true) {
+      if (!mid || !recipientId) return []
+      return [
+        {
+          ...base,
+          providerMetadata: parseEchoProviderMetadata(message.metadata),
+          kind: "echo",
+          externalThreadId: recipientId,
+          externalMessageId: mid,
+          externalRecipientId: recipientId,
+          messageKind,
+          text,
+          attachments,
+        },
+      ]
+    }
+    if (!mid || !senderId) return []
+    return [
+      {
+        ...base,
+        providerMetadata: hasUnsupported ? { hasUnsupportedAttachment: true } : {},
+        kind: "message",
+        externalThreadId: senderId,
+        externalMessageId: mid,
+        replyToExternalMessageId: asString(asRecord(message.reply_to)?.mid),
+        actor: buildActor(senderId),
+        messageKind,
+        text,
+        attachments,
+      },
+    ]
+  }
+
+  const delivery = asRecord(item.delivery)
+  if (delivery && senderId) {
+    const watermark =
+      typeof delivery.watermark === "number" ? new Date(delivery.watermark) : null
+    return [
+      {
+        ...base,
+        kind: "delivery_receipt",
+        externalThreadId: senderId,
+        externalMessageIds: Array.isArray(delivery.mids)
+          ? delivery.mids.filter((m): m is string => typeof m === "string")
+          : [],
+        watermarkAt:
+          watermark && !Number.isNaN(watermark.getTime())
+            ? watermark.toISOString()
+            : null,
+      },
+    ]
+  }
+
+  const read = asRecord(item.read)
+  if (read && senderId) {
+    const watermark =
+      typeof read.watermark === "number" ? new Date(read.watermark) : null
+    return [
+      {
+        ...base,
+        kind: "read_receipt",
+        externalThreadId: senderId,
+        externalMessageIds: [],
+        watermarkAt:
+          watermark && !Number.isNaN(watermark.getTime())
+            ? watermark.toISOString()
+            : null,
+      },
+    ]
+  }
+
+  const postback = asRecord(item.postback)
+  if (postback && senderId) {
+    return [
+      {
+        ...base,
+        kind: "postback",
+        externalThreadId: senderId,
+        externalEventId: asString(postback.mid) ?? dedupeKey,
+        actor: buildActor(senderId),
+        payload: typeof postback.payload === "string" ? postback.payload : "",
+        title: typeof postback.title === "string" ? postback.title : null,
+      },
+    ]
+  }
+
+  return [
+    {
+      ...base,
+      kind: "unsupported",
+      externalThreadId: senderId,
+      rawEventType:
+        Object.keys(item).find(
+          (key) => !["sender", "recipient", "timestamp"].includes(key)
+        ) ?? "unknown",
+      reason: "Messenger event type is not mapped to an inbox event",
+    },
+  ]
+}
+
+export function parseMetaSignedRequest(
+  signedRequest: unknown,
+  appSecret: string | undefined
+): { userId: string } | null {
+  if (!appSecret || typeof signedRequest !== "string") return null
+  const parts = signedRequest.split(".")
+  if (parts.length !== 2) return null
+  const [sigB64, payloadB64] = parts as [string, string]
+  const expected = createHmac("sha256", appSecret)
+    .update(payloadB64)
+    .digest("base64url")
+  if (!safeEqual(sigB64.replace(/=+$/, ""), expected)) return null
+  try {
+    const payload = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as { algorithm?: unknown; user_id?: unknown }
+    if (
+      typeof payload.algorithm !== "string" ||
+      payload.algorithm.toUpperCase() !== "HMAC-SHA256"
+    ) {
+      return null
+    }
+    const userId = asString(payload.user_id)
+    return userId ? { userId } : null
+  } catch {
+    return null
+  }
+}
+
+export function buildMessengerAuthorizationUrl(input: {
+  graphVersion: string
+  appId: string
+  redirectUri: string
+  state: string
+  codeChallenge?: string
+}): string {
+  const url = new URL(
+    `https://www.facebook.com/${input.graphVersion}/dialog/oauth`
+  )
+  url.searchParams.set("client_id", input.appId)
+  url.searchParams.set("redirect_uri", input.redirectUri)
+  url.searchParams.set("state", input.state)
+  url.searchParams.set("response_type", "code")
+  url.searchParams.set("scope", MESSENGER_OAUTH_SCOPES.join(","))
+  if (input.codeChallenge) {
+    url.searchParams.set("code_challenge", input.codeChallenge)
+    url.searchParams.set("code_challenge_method", "S256")
+  }
+  return url.toString()
+}

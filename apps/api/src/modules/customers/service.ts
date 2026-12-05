@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 
 import { ERROR_CODES } from "@hangbong/contracts"
 import { customers, getDb, type Customer } from "@hangbong/db"
@@ -49,6 +49,7 @@ export async function upsertTelegramCustomer(input: {
     })
     .onConflictDoUpdate({
       target: [customers.storeId, customers.telegramUserId],
+      targetWhere: sql`${customers.telegramUserId} IS NOT NULL`,
       set: {
         telegramUsername: input.username,
         firstName: input.firstName,
@@ -86,7 +87,7 @@ export async function updateCustomerAvatar(
     .set({ avatarUrl, updatedAt: new Date() })
     .where(eq(customers.id, customerId))
     .returning()
-  if (updated) {
+  if (updated && updated.telegramUserId !== null) {
     customerCache.set(
       customerKey(updated.storeId, updated.telegramUserId),
       updated

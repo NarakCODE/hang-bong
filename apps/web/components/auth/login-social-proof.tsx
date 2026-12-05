@@ -8,6 +8,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { getUserAvatarUrl } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 
 export type CompanyId = "ramp" | "vercel" | "plaid"
@@ -197,8 +198,10 @@ export function SpecialistAvatarStack({
       {DEMO_SPECIALISTS.map((person) => (
         <Avatar
           key={person.name}
+          src={getUserAvatarUrl(person.name)}
           size={size}
           fallbackText={person.name}
+          imageAlt={person.name}
           className={cn("rounded-full ring-2", ringClass)}
           fallback={
             <span
@@ -227,8 +230,10 @@ function AuthorAvatar({
 }) {
   return (
     <Avatar
+      src={getUserAvatarUrl(name)}
       size={size}
       fallbackText={name}
+      imageAlt={name}
       className="rounded-full ring-1 ring-border-gray"
       fallback={
         <span className="flex size-full items-center justify-center bg-bg-tertiary text-body-mini-medium text-text-primary">

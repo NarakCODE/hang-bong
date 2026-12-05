@@ -9,6 +9,7 @@ export type AuthContext = {
   userId: string
   email: string | null
   displayName: string
+  avatarUrl?: string | null
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: Array<"pwd" | "oauth" | "otp">

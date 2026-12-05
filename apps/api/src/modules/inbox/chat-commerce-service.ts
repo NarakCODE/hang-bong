@@ -33,6 +33,7 @@ import {
   confirmOrderDraftWithOrder,
   createOrderDraft,
   createOutboundMessage,
+  createOutboundMessageWithOutbox,
   createPaymentRequest,
   customerChatId,
   customers,
@@ -80,6 +81,11 @@ import { publishStoreOrderEvent } from "../../lib/order-events.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { enqueueTelegram } from "../../queues.js"
 import { invalidatePublicCatalog } from "../catalog/service.js"
+import {
+  resolveAuthorizedOutboundConnection,
+  safeEnqueueChannelOutbound,
+} from "../channels/service.js"
+import { defaultChannelRegistry } from "../channels/registry.js"
 import { initiatePaywayCheckout } from "../finance/service.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import { isDigitalKeyKhqrBlocked, DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE } from "../orders/checkout-policy-pure.js"
@@ -298,6 +304,19 @@ export async function searchInboxProducts(
   })
 }
 
+export function resolveProductCardDeepLink(input: {
+  channel: string
+  botUsername: string | null
+  productId: string
+  storeSlug: string
+  miniAppBaseUrl: string
+}): string {
+  if (input.channel === "telegram" && input.botUsername) {
+    return buildProductDeepLink(input.botUsername, input.productId)
+  }
+  return `${input.miniAppBaseUrl}/s/${input.storeSlug}`
+}
+
 export async function sendInboxProductCard(
   storeId: string,
   conversationId: string,
@@ -305,8 +324,29 @@ export async function sendInboxProductCard(
   body: SendProductCardBody
 ): Promise<{ conversation: InboxConversation; message: InboxMessage }> {
   const { store } = await loadStore(storeId)
-  const botUsername = normalizeEntryKitBotUsername(store.botUsername)
-  if (!store.botTokenEncrypted || !botUsername) {
+  const existingConv = await getStoreConversation({ storeId, conversationId })
+  if (!existingConv) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+  const adapterEnabled =
+    existingConv.channel !== "telegram" ||
+    env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
+  const authorizedConn = adapterEnabled
+    ? await resolveAuthorizedOutboundConnection({
+        store,
+        conversation: existingConv,
+        messageKind: "text",
+        isProductCard: true,
+      })
+    : null
+
+  const isTelegram = existingConv.channel === "telegram"
+  const botUsername = isTelegram
+    ? normalizeEntryKitBotUsername(
+        authorizedConn?.connection.handle ?? store.botUsername
+      )
+    : null
+  if (isTelegram && !adapterEnabled && (!store.botTokenEncrypted || !botUsername)) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -336,22 +376,31 @@ export async function sendInboxProductCard(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Product not found")
   }
 
-  const card = buildChannelProductCard({
+  const card =
+    isTelegram && botUsername
+      ? buildChannelProductCard({
+          botUsername,
+          productId: product.id,
+          name: product.name,
+          nameKm: product.nameKm,
+          description: product.description,
+          active: product.active,
+          variants: variants.map((variant) => ({
+            title: variant.title,
+            priceMinor: variant.priceMinor,
+            currency: variant.currency,
+            availableQty: Math.max(0, variant.stockQty - variant.reservedQty),
+          })),
+        })
+      : null
+
+  const deepLink = resolveProductCardDeepLink({
+    channel: existingConv.channel,
     botUsername,
     productId: product.id,
-    name: product.name,
-    nameKm: product.nameKm,
-    description: product.description,
-    active: product.active,
-    variants: variants.map((variant) => ({
-      title: variant.title,
-      priceMinor: variant.priceMinor,
-      currency: variant.currency,
-      availableQty: Math.max(0, variant.stockQty - variant.reservedQty),
-    })),
+    storeSlug: store.slug,
+    miniAppBaseUrl: env.MINI_APP_BASE_URL,
   })
-
-  const deepLink = buildProductDeepLink(botUsername, product.id)
   const rawPhotoUrl = product.imageUrl ?? product.galleryUrlsJson?.[0] ?? null
   const imageUrl = resolveMediaUrlSync(rawPhotoUrl)
   const priceLabel = buildProductCardPriceLabel(
@@ -366,6 +415,58 @@ export async function sendInboxProductCard(
     body.locale === "km" && product.nameKm.trim()
       ? product.nameKm.trim()
       : product.name.trim()
+
+  if (adapterEnabled) {
+    const created = await createOutboundMessageWithOutbox({
+      storeId,
+      conversationId,
+      senderUserId,
+      type: "product_card",
+      body: `${displayName} · ${priceLabel}`,
+      metadata: {
+        productId: product.id,
+        name: displayName,
+        nameKm: product.nameKm,
+        priceLabel,
+        deepLink,
+        imageUrl,
+        rawPhotoUrl,
+        ...(card ? { captionHtml: card.captionHtml } : {}),
+        replyUrlButtons: [{ text: "View item", url: deepLink }],
+      },
+    }).catch((error) => {
+      if (error instanceof Error && error.name === "InboxError") {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, error.message)
+      }
+      throw error
+    })
+
+    await safeEnqueueChannelOutbound({
+      outboxId: created.outbox.id,
+      messageId: created.message.id,
+      storeId,
+      connectionId: created.outbox.connectionId,
+      conversationId: created.conversation.id,
+      provider: created.conversation.channel,
+    })
+
+    publishInboxEvent(storeId, {
+      type: "inbox.message.created",
+      storeId,
+      conversationId: created.conversation.id,
+      message: created.message,
+    })
+    publishInboxEvent(storeId, {
+      type: "inbox.conversation.updated",
+      storeId,
+      conversation: created.conversation,
+    })
+
+    return {
+      conversation: created.conversation,
+      message: created.message,
+    }
+  }
 
   const created = await createOutboundMessage({
     storeId,
@@ -388,6 +489,20 @@ export async function sendInboxProductCard(
     throw error
   })
 
+  if (created.conversation.externalChatId === null) {
+    await updateMessageDeliveryStatus({
+      storeId,
+      messageId: created.message.id,
+      deliveryStatus: "failed",
+      deliveryError: "Conversation has no Telegram chat target",
+    }).catch(() => undefined)
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Conversation does not support Telegram delivery"
+    )
+  }
+
   const photoPayload = await resolveOutboundPhotoPayload(
     storeId,
     rawPhotoUrl,
@@ -399,7 +514,7 @@ export async function sendInboxProductCard(
     storeId,
     chatId: created.conversation.externalChatId,
     ...photoPayload,
-    text: card.captionHtml,
+    text: card?.captionHtml ?? `${displayName} · ${priceLabel}`,
     productId: product.id,
     inboxMessageId: created.message.id,
     conversationId: created.conversation.id,
@@ -782,12 +897,27 @@ export async function createInboxPaymentRequest(
   if (body.conversationId && !conv) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
   }
-  if (body.conversationId && !store.botTokenEncrypted) {
-    throw new AppError(
-      ERROR_CODES.CONFLICT,
-      409,
-      "Connect a Telegram bot before sending payment requests to chat"
-    )
+  const useChannelAdapter =
+    conv !== null &&
+    (conv.channel !== "telegram" || env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED)
+
+  if (conv && !useChannelAdapter) {
+    if (!store.botTokenEncrypted) {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Connect a Telegram bot before sending payment requests to chat"
+      )
+    }
+    if (conv.externalChatId === null) {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Conversation does not support Telegram delivery"
+      )
+    }
+  } else if (conv && useChannelAdapter) {
+    defaultChannelRegistry.get(conv.channel)
   }
 
   let orderRow:
@@ -922,7 +1052,86 @@ export async function createInboxPaymentRequest(
   let sentMessage: InboxMessage | null = null
   let updatedConversation: InboxConversation | null = null
 
-  if (conv) {
+  if (conv && useChannelAdapter) {
+    let canSendChatMessage = true
+    try {
+      await resolveAuthorizedOutboundConnection({
+        store,
+        conversation: conv,
+        messageKind: "text",
+      })
+    } catch (error) {
+      if (
+        error instanceof AppError &&
+        (error.code === ERROR_CODES.CHANNEL_WINDOW_CLOSED ||
+          error.code === ERROR_CODES.CHANNEL_POLICY_BLOCKED ||
+          error.code === ERROR_CODES.CHANNEL_DISCONNECTED ||
+          error.code === ERROR_CODES.CHANNEL_REAUTH_REQUIRED)
+      ) {
+        canSendChatMessage = false
+      } else {
+        throw error
+      }
+    }
+
+    if (canSendChatMessage) {
+      const captionHtml = formatPaymentRequestTelegramHtml({
+        title: paymentRequest.title,
+        amountMinor: paymentRequest.amountMinor,
+        currency: paymentRequest.currency,
+        note: paymentRequest.note,
+      })
+      const createdMsg = await createOutboundMessageWithOutbox({
+        storeId,
+        conversationId: conv.id,
+        senderUserId: createdByUserId,
+        type: "payment_request",
+        body: `${paymentRequest.title} · ${formatMinor(paymentRequest.amountMinor, paymentRequest.currency)}`,
+        metadata: {
+          paymentRequestId: paymentRequest.id,
+          publicToken: paymentRequest.publicToken,
+          orderId: paymentRequest.orderId,
+          amountMinor: paymentRequest.amountMinor,
+          currency: paymentRequest.currency,
+          title: paymentRequest.title,
+          status: paymentRequest.status,
+          khqrTier: paymentRequest.khqrTier,
+          khqrImageUrl: paymentRequest.khqrImageUrl,
+          rawPhotoUrl: rawKhqrImageUrl,
+          khqrString: paymentRequest.khqrString,
+          expiresAt: paymentRequest.expiresAt,
+          payUrl,
+          captionHtml,
+          replyUrlButtons: [{ text: "View payment status", url: payUrl }],
+        },
+      })
+
+      sentMessage = createdMsg.message
+      updatedConversation = createdMsg.conversation
+
+      await safeEnqueueChannelOutbound({
+        outboxId: createdMsg.outbox.id,
+        messageId: createdMsg.message.id,
+        storeId,
+        connectionId: createdMsg.outbox.connectionId,
+        conversationId: conv.id,
+        provider: createdMsg.conversation.channel,
+      })
+
+      publishInboxEvent(storeId, {
+        type: "inbox.message.created",
+        storeId,
+        conversationId: conv.id,
+        message: sentMessage,
+      })
+      publishInboxEvent(storeId, {
+        type: "inbox.conversation.updated",
+        storeId,
+        conversation: updatedConversation,
+      })
+    }
+  } else if (conv && conv.externalChatId !== null) {
+    const externalChatId = conv.externalChatId
     const createdMsg = await createOutboundMessage({
       storeId,
       conversationId: conv.id,
@@ -957,7 +1166,7 @@ export async function createInboxPaymentRequest(
     const job: TelegramOutboundJob = {
       groupKey: storeId,
       storeId,
-      chatId: conv.externalChatId,
+      chatId: externalChatId,
       ...photoPayload,
       text: formatPaymentRequestTelegramHtml({
         title: paymentRequest.title,

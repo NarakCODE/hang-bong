@@ -4,6 +4,7 @@ import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   formatMinor,
+  type ChannelConnectionDto,
   type ConversationStatus,
   type Currency,
   type DeliveryZoneDto,
@@ -28,6 +29,7 @@ import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeleto
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   ConversationList,
+  type ConversationChannelFilter,
   type ConversationStatusFilter,
 } from "@/components/inbox/conversation-list"
 import { EntryKitDialog } from "@/components/inbox/entry-kit-dialog"
@@ -55,6 +57,7 @@ import { QuickRepliesDialog } from "@/components/inbox/quick-replies-dialog"
 import { useInboxSocket } from "@/components/inbox/use-inbox-socket"
 import type { InboxWsFrame } from "@/components/notifications/notifications-provider"
 import { runServerAction } from "@/hooks"
+import { listStoreChannels } from "@/lib/api/channels"
 import { listDeliveryZones } from "@/lib/api/finance"
 import {
   cancelOrderDraft,
@@ -84,6 +87,7 @@ import {
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
+  applyChannelConnectionUpdated,
   applyInboxConversationUpdated,
   applyInboxMessageCreated,
   applyInboxMessageStatusChanged,
@@ -91,6 +95,7 @@ import {
   applyOptimisticMessageToConversation,
   createOptimisticOutboundMessage,
   getClientMessageId,
+  hasActiveChannelConnection,
   isOptimisticMessage,
   mergeConversationMessages,
   removeOptimisticMessage,
@@ -144,8 +149,47 @@ function InboxWorkspace() {
   const canReply = !impersonation && hasStorePermission(role, "inbox:reply")
   const canVerifyPayment =
     !impersonation && hasStorePermission(role, "payment:verify")
-
   const storeId = activeStore.id
+  const canManageChannels =
+    !impersonation &&
+    (hasStorePermission(role, "settings:channels") ||
+      hasStorePermission(role, "settings:bot"))
+
+  const [channelConnections, setChannelConnections] = React.useState<
+    ChannelConnectionDto[]
+  >([])
+  const [channelsLoading, setChannelsLoading] = React.useState(
+    !activeStore.botConnected
+  )
+
+  React.useEffect(() => {
+    if (!storeId || !canViewInbox) {
+      setChannelsLoading(false)
+      return
+    }
+    let active = true
+    void (async () => {
+      await Promise.resolve()
+      if (!active) return
+      const res = await runServerAction(() =>
+        listStoreChannels(storeId, impersonationSessionId)
+      )
+      if (!active) return
+      if (res.ok) {
+        setChannelConnections(res.data.connections)
+      }
+      setChannelsLoading(false)
+    })()
+    return () => {
+      active = false
+    }
+  }, [canViewInbox, impersonationSessionId, storeId])
+
+  const hasConnectedChannel = hasActiveChannelConnection(
+    channelConnections,
+    activeStore.botConnected
+  )
+
   const activeTab: InboxTab =
     searchParams.get("tab") === "payments" ? "payments" : "conversations"
 
@@ -167,6 +211,11 @@ function InboxWorkspace() {
 
   const [statusFilter, setStatusFilter] =
     React.useState<ConversationStatusFilter>("all")
+  const [channelFilter, setChannelFilter] =
+    React.useState<ConversationChannelFilter>({
+      provider: "all",
+      connectionId: "all",
+    })
   const [searchInput, setSearchInput] = React.useState("")
   const [debouncedSearch, setDebouncedSearch] = React.useState("")
 
@@ -278,6 +327,8 @@ function InboxWorkspace() {
 
   const selectedConvIdRef = React.useRef<string | null>(null)
   const messagesByConvRef = React.useRef<Record<string, InboxMessage[]>>({})
+  const convListReqSeqRef = React.useRef(0)
+  const threadReqSeqRef = React.useRef(0)
   React.useEffect(() => {
     selectedConvIdRef.current = selectedConvId
   }, [selectedConvId])
@@ -289,10 +340,11 @@ function InboxWorkspace() {
   }, [listMeta.unreadTotal, setInboxUnreadCount])
 
   const loadConversationsList = React.useCallback(async () => {
-    if (!storeId || !canViewInbox || !activeStore.botConnected) {
+    if (!storeId || !canViewInbox || !hasConnectedChannel) {
       setListLoading(false)
       return
     }
+    const reqSeq = ++convListReqSeqRef.current
     setListLoading(true)
     setListError(null)
     const res = await runServerAction(() =>
@@ -300,12 +352,21 @@ function InboxWorkspace() {
         storeId,
         {
           status: statusFilter === "all" ? undefined : statusFilter,
+          provider:
+            channelFilter.provider === "all"
+              ? undefined
+              : channelFilter.provider,
+          connectionId:
+            channelFilter.connectionId === "all"
+              ? undefined
+              : channelFilter.connectionId,
           search: debouncedSearch || undefined,
           limit: 30,
         },
         impersonationSessionId
       )
     )
+    if (reqSeq !== convListReqSeqRef.current) return
     if (!res.ok) {
       setListError(res.message)
       setListLoading(false)
@@ -316,12 +377,14 @@ function InboxWorkspace() {
     setListLoading(false)
     setSelectedConvId((prev) => {
       if (prev && res.data.data.some((c) => c.id === prev)) return prev
-      return res.data.data[0]?.id ?? prev
+      return res.data.data[0]?.id ?? null
     })
   }, [
-    activeStore.botConnected,
     canViewInbox,
+    channelFilter.connectionId,
+    channelFilter.provider,
     debouncedSearch,
+    hasConnectedChannel,
     impersonationSessionId,
     statusFilter,
     storeId,
@@ -341,7 +404,7 @@ function InboxWorkspace() {
 
   const loadPaymentRequests = React.useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
-      if (!storeId || !canViewInbox || !activeStore.botConnected) {
+      if (!storeId || !canViewInbox || !hasConnectedChannel) {
         setPaymentsLoading(false)
         return
       }
@@ -370,7 +433,7 @@ function InboxWorkspace() {
       setPaymentsLoading(false)
       setPaymentsRefreshing(false)
     },
-    [activeStore.botConnected, canViewInbox, impersonationSessionId, storeId]
+    [canViewInbox, hasConnectedChannel, impersonationSessionId, storeId]
   )
 
   React.useEffect(() => {
@@ -386,7 +449,7 @@ function InboxWorkspace() {
   }, [loadPaymentRequests])
 
   React.useEffect(() => {
-    if (!storeId || !canViewInbox || !activeStore.botConnected) return
+    if (!storeId || !canViewInbox || !hasConnectedChannel) return
     void (async () => {
       const res = await runServerAction(() =>
         listQuickReplies(storeId, impersonationSessionId)
@@ -395,10 +458,10 @@ function InboxWorkspace() {
         setQuickReplies(res.data)
       }
     })()
-  }, [activeStore.botConnected, canViewInbox, impersonationSessionId, storeId])
+  }, [canViewInbox, hasConnectedChannel, impersonationSessionId, storeId])
 
   React.useEffect(() => {
-    if (!storeId || !activeStore.botConnected) return
+    if (!storeId || !hasConnectedChannel) return
     void (async () => {
       const res = await runServerAction(() =>
         listDeliveryZones(storeId, { impersonationSessionId })
@@ -407,7 +470,7 @@ function InboxWorkspace() {
         setDeliveryZones(res.data.filter((zone) => zone.active))
       }
     })()
-  }, [activeStore.botConnected, impersonationSessionId, storeId])
+  }, [hasConnectedChannel, impersonationSessionId, storeId])
 
   const markReadAndSync = React.useCallback(
     async (convId: string, lastReadSeq?: number) => {
@@ -465,10 +528,11 @@ function InboxWorkspace() {
   React.useEffect(() => {
     if (!storeId || !selectedConvId || !canViewInbox) return
     let active = true
+    const reqSeq = ++threadReqSeqRef.current
 
     void (async () => {
       await Promise.resolve()
-      if (!active) return
+      if (!active || reqSeq !== threadReqSeqRef.current) return
       setMessagesLoading(true)
       setCustomerContextLoading(true)
 
@@ -493,7 +557,7 @@ function InboxWorkspace() {
         ),
       ])
 
-      if (!active) return
+      if (!active || reqSeq !== threadReqSeqRef.current) return
 
       if (draftsRes.ok) {
         setDraftsByConv((prev) => ({
@@ -666,6 +730,20 @@ function InboxWorkspace() {
         return
       }
 
+      if (frame.type === "channel.connection.updated") {
+        setChannelConnections((prev) =>
+          applyChannelConnectionUpdated(prev, frame.connection)
+        )
+        setConversations((prev) =>
+          prev.map((conv) =>
+            conv.connectionId === frame.connection.id
+              ? { ...conv, connectionStatus: frame.connection.status }
+              : conv
+          )
+        )
+        return
+      }
+
       if (frame.type === "payment.verified") {
         setPaymentRequests((prev) => {
           const next = applyPaymentVerifiedFrame(prev, frame)
@@ -708,7 +786,12 @@ function InboxWorkspace() {
         unreadTotal: meta.unreadTotal,
       }))
       setConversations((prev) => {
-        if (statusFilter !== "all" || debouncedSearch) {
+        if (
+          statusFilter !== "all" ||
+          channelFilter.provider !== "all" ||
+          channelFilter.connectionId !== "all" ||
+          debouncedSearch
+        ) {
           const byId = new Map(items.map((item) => [item.id, item]))
           return sortConversationsDesc(
             prev.map((item) => byId.get(item.id) ?? item)
@@ -720,7 +803,12 @@ function InboxWorkspace() {
         return sortConversationsDesc(Array.from(byId.values()))
       })
     },
-    [debouncedSearch, statusFilter]
+    [
+      channelFilter.connectionId,
+      channelFilter.provider,
+      debouncedSearch,
+      statusFilter,
+    ]
   )
 
   const handleMessagesBackfill = React.useCallback(
@@ -770,7 +858,7 @@ function InboxWorkspace() {
   useInboxSocket({
     storeId,
     impersonationSessionId,
-    enabled: Boolean(storeId && canViewInbox && activeStore.botConnected),
+    enabled: Boolean(storeId && canViewInbox && hasConnectedChannel),
     activeConversationId: selectedConvId,
     activeMessages,
     onInboxFrame: handleInboxFrame,
@@ -822,6 +910,14 @@ function InboxWorkspace() {
           storeId,
           {
             status: statusFilter === "all" ? undefined : statusFilter,
+            provider:
+              channelFilter.provider === "all"
+                ? undefined
+                : channelFilter.provider,
+            connectionId:
+              channelFilter.connectionId === "all"
+                ? undefined
+                : channelFilter.connectionId,
             search: debouncedSearch || undefined,
             cursor: listMeta.nextCursor ?? undefined,
             limit: 30,
@@ -1010,7 +1106,10 @@ function InboxWorkspace() {
     return true
   }
 
-  const handleRetryMessage = async (messageId: string) => {
+  const handleRetryMessage = async (
+    messageId: string,
+    confirmDuplicate?: boolean
+  ) => {
     if (!selectedConvId || !canReply || retryingMessageId) return
     setRetryingMessageId(messageId)
     try {
@@ -1019,7 +1118,9 @@ function InboxWorkspace() {
           storeId,
           selectedConvId,
           messageId,
-          impersonationSessionId
+          impersonationSessionId,
+          undefined,
+          confirmDuplicate ? { confirmDuplicate: true } : undefined
         )
       )
       if (!res.ok) {
@@ -1266,20 +1367,24 @@ function InboxWorkspace() {
     )
   }
 
-  if (!activeStore.botConnected) {
+  if (channelsLoading && !activeStore.botConnected) {
+    return <DashboardRouteSkeleton label="Loading inbox" />
+  }
+
+  if (!hasConnectedChannel) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
           icon="bot"
-          title="Connect your Telegram bot to start chatting"
-          description="Once your store bot is linked, customer messages, photos, and order questions arrive here in real time."
+          title="Connect a channel to start chatting"
+          description="Once your Telegram bot or Facebook Page is linked, customer messages, photos, and order questions arrive here in real time."
           action={
             <Button
               mode="primary"
-              href={`/onboarding?store=${storeId}&step=bot`}
+              href="/dashboard/settings?tab=channels"
             >
-              Connect Telegram bot
+              Connect a channel
             </Button>
           }
         />
@@ -1396,8 +1501,10 @@ function InboxWorkspace() {
             >
               <ConversationList
                 conversations={conversations}
+                connections={channelConnections}
                 selectedId={selectedConvId}
                 statusFilter={statusFilter}
+                channelFilter={channelFilter}
                 search={searchInput}
                 unreadTotal={listMeta.unreadTotal}
                 loading={listLoading}
@@ -1406,6 +1513,7 @@ function InboxWorkspace() {
                 error={listError}
                 locale={locale}
                 onStatusFilterChange={setStatusFilter}
+                onChannelFilterChange={setChannelFilter}
                 onSearchChange={setSearchInput}
                 onSelectConversation={(convId) => {
                   setSelectedConvId(convId)
@@ -1447,6 +1555,7 @@ function InboxWorkspace() {
                 cancellingDraftId={cancellingDraftId}
                 checkingPaymentRequestId={checkingPaymentRequestId}
                 canReply={canReply}
+                canManageChannels={canManageChannels}
                 canCheckPayment={canViewInbox}
                 khqrAvailable={khqrAvailable}
                 locale={locale}
@@ -1572,8 +1681,8 @@ function InboxWorkspace() {
                 onClearPendingAttachment={() => setPendingAttachment(null)}
                 onUploadError={(message) => toast.warning({ heading: message })}
                 onSend={(bodyOverride) => handleSend(bodyOverride)}
-                onRetryMessage={(messageId) =>
-                  void handleRetryMessage(messageId)
+                onRetryMessage={(messageId, confirmDuplicate) =>
+                  void handleRetryMessage(messageId, confirmDuplicate)
                 }
               />
             </div>

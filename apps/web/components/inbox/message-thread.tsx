@@ -20,12 +20,14 @@ import {
   ArrowUpIcon,
   BotIcon,
   CheckCheckIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   ClipboardListIcon,
   ClockIcon,
   CopyIcon,
   ExternalLinkIcon,
+  HelpCircleIcon,
   ImagePlusIcon,
   PackageIcon,
   PanelRightIcon,
@@ -55,6 +57,7 @@ import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Bubble, BubbleContent, BubbleGroup } from "@workspace/ui/components/ui/bubble"
 import { Button } from "@workspace/ui/components/ui/button"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -119,7 +122,6 @@ import {
   containsKhmer,
   formatCustomerName,
   formatMessageTimestamp,
-  formatTelegramHandle,
   prepareInboxAttachmentPayload,
   safeCustomerAvatar,
   type InboxImageMime,
@@ -142,7 +144,11 @@ import {
   type BuiltinSlashCommandMeta,
 } from "@/lib/inbox-slash-commands"
 import {
+  canRetryDeliveryStatus,
   filterQuickReplies,
+  formatChannelProviderLabel,
+  formatCustomerChannelIdentity,
+  isConversationComposerBlocked,
   privateAttachmentUrl,
   resolveHandoverAutoReturnState,
 } from "@/lib/inbox-state"
@@ -198,6 +204,7 @@ interface MessageThreadProps {
   cancellingDraftId?: string | null
   checkingPaymentRequestId?: string | null
   canReply: boolean
+  canManageChannels?: boolean
   canCheckPayment?: boolean
   khqrAvailable?: boolean
   customerSheetOpen?: boolean
@@ -231,7 +238,7 @@ interface MessageThreadProps {
   onClearPendingAttachment: () => void
   onUploadError: (message: string) => void
   onSend: (bodyOverride?: string) => Promise<boolean> | void
-  onRetryMessage: (messageId: string) => void
+  onRetryMessage: (messageId: string, confirmDuplicate?: boolean) => void
 }
 
 const PAYMENT_STATUS_BADGE: Record<
@@ -388,7 +395,7 @@ export function MessageThread(props: MessageThreadProps) {
           size="page"
           icon="chat-bubbles"
           title="Select a conversation"
-          description="Choose a Telegram customer thread from the left to view messages and reply."
+          description="Choose a customer thread from the left to view messages and reply."
         />
       </div>
     )
@@ -426,6 +433,7 @@ function MessageThreadInner({
   cancellingDraftId = null,
   checkingPaymentRequestId = null,
   canReply,
+  canManageChannels = false,
   canCheckPayment = false,
   khqrAvailable = true,
   customerSheetOpen = false,
@@ -481,6 +489,9 @@ function MessageThreadInner({
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
   const [activeMatchIndex, setActiveMatchIndex] = React.useState(0)
+  const [unknownRetryMessageId, setUnknownRetryMessageId] = React.useState<
+    string | null
+  >(null)
 
   const latestMessageSeq =
     messages.length > 0 ? messages[messages.length - 1]!.seq : 0
@@ -1117,9 +1128,24 @@ function MessageThreadInner({
   }
 
   const customerName = formatCustomerName(conversation.customer)
-  const customerHandle = formatTelegramHandle(
-    conversation.customer.telegramUsername
+  const channelLabel = formatChannelProviderLabel(conversation.channel, locale)
+  const customerIdentity = formatCustomerChannelIdentity(
+    conversation.customer,
+    conversation.channel
   )
+  const avatarSeed =
+    conversation.customer.externalUserId ??
+    conversation.customer.telegramUserId ??
+    customerName
+  const composerBlock = isConversationComposerBlocked(conversation)
+  const supportedKinds = conversation.capabilities?.supportedMessageKinds ?? [
+    "text",
+    "image",
+  ]
+  const canSendImages = supportedKinds.includes("image")
+  const canSendProductCards =
+    conversation.capabilities?.supportsProductCard ?? true
+  const supportsBotHandover = conversation.channel === "telegram"
   const handoverState = resolveHandoverAutoReturnState({
     automationPausedAt: conversation.automationPausedAt,
     automationPauseExpiresAt: pauseExpiresAt,
@@ -1130,6 +1156,7 @@ function MessageThreadInner({
   const statusMeta = CONVERSATION_STATUS_META[conversation.status]
   const canSubmit =
     canReply &&
+    !composerBlock.blocked &&
     !sending &&
     !uploadingAttachment &&
     (Boolean(draftText.trim()) ||
@@ -1137,23 +1164,41 @@ function MessageThreadInner({
       Boolean(quotedMessage))
 
   const subtitleParts = [
-    customerHandle,
-    isPaused
-      ? handoverState.resumeLabel
-        ? locale === "km"
-          ? `ផ្អាកបូត · ${handoverState.resumeLabel}`
-          : `Bot paused · ${handoverState.resumeLabel.replace(/^Bot\s+/i, "")}`
+    customerIdentity,
+    supportsBotHandover
+      ? isPaused
+        ? handoverState.resumeLabel
+          ? locale === "km"
+            ? `ផ្អាកបូត · ${handoverState.resumeLabel}`
+            : `Bot paused · ${handoverState.resumeLabel.replace(/^Bot\s+/i, "")}`
+          : locale === "km"
+            ? "ផ្អាកបូត"
+            : "Bot paused"
         : locale === "km"
-          ? "ផ្អាកបូត"
-          : "Bot paused"
-      : locale === "km"
-        ? "បូតកំពុងសកម្ម"
-        : "Bot active",
+          ? "បូតកំពុងសកម្ម"
+          : "Bot active"
+      : composerBlock.blocked
+        ? locale === "km"
+          ? "បង្អួច 24 ម៉ោងបានផុតកំណត់"
+          : "Reply window closed"
+        : null,
   ].filter(Boolean)
+
+  const handleRetryAction = (msg: InboxMessage) => {
+    const mode = canRetryDeliveryStatus(msg.deliveryStatus)
+    if (mode === "direct") {
+      onRetryMessage(msg.id)
+    } else if (mode === "confirm_duplicate") {
+      setUnknownRetryMessageId(msg.id)
+    }
+  }
 
   const renderInlineDeliveryIcon = (msg: InboxMessage) => {
     if (msg.direction !== "outbound") return null
-    if (msg.deliveryStatus === "pending") {
+    if (
+      msg.deliveryStatus === "pending" ||
+      msg.deliveryStatus === "sending"
+    ) {
       return (
         <ClockIcon
           aria-label="Sending"
@@ -1161,20 +1206,52 @@ function MessageThreadInner({
         />
       )
     }
-    if (msg.deliveryStatus === "failed") {
+    if (msg.deliveryStatus === "sent") {
+      return (
+        <CheckIcon
+          aria-label="Sent"
+          className="size-3 shrink-0 text-text-tertiary"
+        />
+      )
+    }
+    if (msg.deliveryStatus === "delivered") {
+      return (
+        <CheckCheckIcon
+          aria-label="Delivered"
+          className="size-3 shrink-0 text-text-tertiary"
+        />
+      )
+    }
+    if (msg.deliveryStatus === "read") {
+      return (
+        <CheckCheckIcon
+          aria-label="Read"
+          className="size-3 shrink-0 text-blue-emphasis"
+        />
+      )
+    }
+    if (msg.deliveryStatus === "unknown") {
+      return (
+        <HelpCircleIcon
+          aria-label="Delivery status unknown"
+          className="size-3 shrink-0 text-amber-emphasis"
+        />
+      )
+    }
+    if (
+      msg.deliveryStatus === "failed" ||
+      msg.deliveryStatus === "blocked"
+    ) {
       return (
         <AlertCircleIcon
-          aria-label="Failed to send"
+          aria-label={
+            msg.deliveryStatus === "blocked" ? "Blocked by policy" : "Failed to send"
+          }
           className="size-3 shrink-0 text-red-emphasis"
         />
       )
     }
-    return (
-      <CheckCheckIcon
-        aria-label="Sent"
-        className="size-3 shrink-0 text-blue-emphasis"
-      />
-    )
+    return null
   }
 
   const renderInlineTimestamp = (msg: InboxMessage, className?: string) => (
@@ -1190,26 +1267,60 @@ function MessageThreadInner({
   )
 
   const renderFailedDeliveryFooter = (msg: InboxMessage) => {
-    if (msg.direction !== "outbound" || msg.deliveryStatus !== "failed") {
+    if (msg.direction !== "outbound") return null
+    if (
+      msg.deliveryStatus !== "failed" &&
+      msg.deliveryStatus !== "unknown" &&
+      msg.deliveryStatus !== "blocked"
+    ) {
       return null
     }
-    const errorText = msg.deliveryError ?? "Telegram delivery failed"
+    const isUnknown = msg.deliveryStatus === "unknown"
+    const isBlocked = msg.deliveryStatus === "blocked"
+    const fallbackText = isUnknown
+      ? "Delivery timed out; customer may have received it."
+      : isBlocked
+        ? "Blocked by channel policy window."
+        : "Channel delivery failed"
+    const errorText = msg.deliveryError ?? fallbackText
+    const retryMode = canRetryDeliveryStatus(msg.deliveryStatus)
     return (
       <MessageFooter className="py-0.5">
         <Tooltip content={errorText} focusableTrigger>
-          <span className="inline-flex items-center gap-1 text-red-emphasis">
-            <AlertCircleIcon aria-hidden="true" className="size-3 shrink-0" />
-            <span>{locale === "km" ? "បរាជ័យក្នុងការផ្ញើ" : "Failed"}</span>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1",
+              isUnknown ? "text-amber-emphasis" : "text-red-emphasis"
+            )}
+          >
+            {isUnknown ? (
+              <HelpCircleIcon aria-hidden="true" className="size-3 shrink-0" />
+            ) : (
+              <AlertCircleIcon aria-hidden="true" className="size-3 shrink-0" />
+            )}
+            <span>
+              {isUnknown
+                ? locale === "km"
+                  ? "មិនច្បាស់ — អាចផ្ញើរួច"
+                  : "Unknown status"
+                : isBlocked
+                  ? locale === "km"
+                    ? "ត្រូវបានរារាំង"
+                    : "Blocked"
+                  : locale === "km"
+                    ? "បរាជ័យក្នុងការផ្ញើ"
+                    : "Failed"}
+            </span>
           </span>
         </Tooltip>
-        {canReply ? (
+        {canReply && retryMode !== "none" ? (
           <Button
             type="button"
             mode="ghost"
             size="micro"
             iconStart="refresh"
             loading={{ isLoading: retryingMessageId === msg.id }}
-            onClick={() => onRetryMessage(msg.id)}
+            onClick={() => handleRetryAction(msg)}
           >
             {locale === "km" ? "សាកល្បងម្តងទៀត" : "Retry"}
           </Button>
@@ -1299,7 +1410,15 @@ function MessageThreadInner({
               {isSafeExternalLink(deepLink) ? (
                 <Button mode="secondary" size="micro" asChild>
                   <a href={deepLink} target="_blank" rel="noreferrer">
-                    <span>{locale === "km" ? "មើលផលិតផល" : "View product"}</span>
+                    <span>
+                      {conversation.capabilities?.supportsNativeStorefront === false
+                        ? locale === "km"
+                          ? "បើកហាង"
+                          : "Open storefront"
+                        : locale === "km"
+                          ? "មើលផលិតផល"
+                          : "View product"}
+                    </span>
                     <ExternalLinkIcon
                       aria-hidden="true"
                       className="size-3 shrink-0"
@@ -1591,7 +1710,11 @@ function MessageThreadInner({
       msg.type === "payment_request" ||
       msg.type === "receipt"
     const isOutbound = msg.direction === "outbound"
-    const isFailed = isOutbound && msg.deliveryStatus === "failed"
+    const isFailed =
+      isOutbound &&
+      (msg.deliveryStatus === "failed" || msg.deliveryStatus === "blocked")
+    const canRetryMsg =
+      isOutbound && canRetryDeliveryStatus(msg.deliveryStatus) !== "none"
     const hasKhmer = containsKhmer(msg.body)
     const attachments = msg.attachments ?? []
     const meta = msg.metadata ?? {}
@@ -1732,7 +1855,7 @@ function MessageThreadInner({
     )
 
     const hasQuickActions = Boolean(
-      copyableText || payToken || canReply || (isFailed && canReply)
+      copyableText || payToken || canReply || (canRetryMsg && canReply)
     )
 
     const rowNode = (
@@ -1752,7 +1875,7 @@ function MessageThreadInner({
               "group-focus-within/row:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/row:opacity-100"
             )}
           >
-            {canReply ? (
+            {canReply && supportsBotHandover ? (
               <Tooltip content={locale === "km" ? "ឆ្លើយតប" : "Quote"}>
                 <Button
                   type="button"
@@ -1797,14 +1920,14 @@ function MessageThreadInner({
                 </Button>
               </Tooltip>
             ) : null}
-            {isFailed && canReply ? (
+            {canRetryMsg && canReply ? (
               <Tooltip content={locale === "km" ? "ផ្ញើឡើងវិញ" : "Retry"}>
                 <Button
                   type="button"
                   mode="ghost"
                   size="icon-xs"
-                  aria-label="Retry failed send"
-                  onClick={() => onRetryMessage(msg.id)}
+                  aria-label="Retry send"
+                  onClick={() => handleRetryAction(msg)}
                 >
                   <RefreshCwIcon aria-hidden="true" />
                 </Button>
@@ -1816,7 +1939,7 @@ function MessageThreadInner({
     )
 
     const hasMenuActions = Boolean(
-      copyableText || payToken || canReply || (isFailed && canReply)
+      copyableText || payToken || canReply || (canRetryMsg && canReply)
     )
 
     if (!hasMenuActions) {
@@ -1854,15 +1977,15 @@ function MessageThreadInner({
               </span>
             </ContextMenuItem>
           ) : null}
-          {isFailed && canReply ? (
+          {canRetryMsg && canReply ? (
             <>
               {(canReply || copyableText || payToken) ? (
                 <ContextMenuSeparator />
               ) : null}
-              <ContextMenuItem onSelect={() => onRetryMessage(msg.id)}>
+              <ContextMenuItem onSelect={() => handleRetryAction(msg)}>
                 <RefreshCwIcon aria-hidden="true" />
                 <span>
-                  {locale === "km" ? "ផ្ញើឡើងវិញ" : "Retry failed send"}
+                  {locale === "km" ? "ផ្ញើឡើងវិញ" : "Retry send"}
                 </span>
               </ContextMenuItem>
             </>
@@ -1902,21 +2025,29 @@ function MessageThreadInner({
               className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg py-1 pr-1.5 text-left transition-colors duration-150 ease-out outline-none hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
               <Avatar
-                src={safeCustomerAvatar(conversation.customer.avatarUrl)}
+                src={safeCustomerAvatar(conversation.customer.avatarUrl, avatarSeed)}
                 fallbackText={customerName}
+                imageAlt={customerName}
                 size={36}
                 textSize="small"
                 className="shrink-0 rounded-full"
               />
               <div className="flex min-w-0 flex-col">
-                <span
-                  className={cn(
-                    "truncate text-body-small-medium text-text-primary",
-                    containsKhmer(customerName) && "leading-relaxed"
-                  )}
-                >
-                  {customerName}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "truncate text-body-small-medium text-text-primary",
+                      containsKhmer(customerName) && "leading-relaxed"
+                    )}
+                  >
+                    {customerName}
+                  </span>
+                  <Badge
+                    title={channelLabel}
+                    type={conversation.channel === "messenger" ? "cyan" : "blue"}
+                    size="micro"
+                  />
+                </div>
                 <span
                   className={cn(
                     "truncate text-body-micro-regular tabular-nums",
@@ -1964,7 +2095,7 @@ function MessageThreadInner({
               </Button>
             </Tooltip>
 
-            {canReply ? (
+            {canReply && supportsBotHandover ? (
               <Tooltip
                 content={
                   isPaused
@@ -2303,7 +2434,7 @@ function MessageThreadInner({
                       size="inline"
                       icon="message-square"
                       title="No messages yet"
-                      description="Messages with this customer on Telegram appear here."
+                      description="Messages with this customer appear here."
                     />
                   </div>
                 ) : (
@@ -2404,9 +2535,11 @@ function MessageThreadInner({
                               <MessageAvatar>
                                 <Avatar
                                   src={safeCustomerAvatar(
-                                    conversation.customer.avatarUrl
+                                    conversation.customer.avatarUrl,
+                                    avatarSeed
                                   )}
                                   fallbackText={customerName}
+                                  imageAlt={customerName}
                                   size={28}
                                   textSize="small"
                                   className="rounded-full"
@@ -2472,6 +2605,53 @@ function MessageThreadInner({
 
         {canReply ? (
           <div className="relative shrink-0 border-t border-border-gray bg-bg-primary p-3">
+            {composerBlock.blocked ? (
+              <div
+                role="status"
+                className={cn(
+                  "mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2",
+                  composerBlock.tone === "red"
+                    ? "border-red-border bg-red-muted-fill text-red-emphasis"
+                    : "border-amber-border bg-amber-muted-fill text-amber-emphasis"
+                )}
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <AlertCircleIcon
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0"
+                  />
+                  <span
+                    className={cn(
+                      "text-body-mini-regular",
+                      locale === "km" && "leading-relaxed"
+                    )}
+                  >
+                    {locale === "km" && !composerBlock.canReconnect
+                      ? "បង្អួចឆ្លើយតប 24 ម៉ោងបានផុតកំណត់។ សូមរង់ចាំសារថ្មីពីអតិថិជន ឬបង្កើតតំណទូទាត់ KHQR។"
+                      : composerBlock.reason}
+                  </span>
+                </div>
+                {composerBlock.canReconnect && canManageChannels ? (
+                  <Button
+                    mode="secondary"
+                    size="micro"
+                    href="/dashboard/settings?tab=channels"
+                  >
+                    {locale === "km" ? "ភ្ជាប់ឡើងវិញ" : "Reconnect in Settings"}
+                  </Button>
+                ) : onOpenPaymentRequest && khqrAvailable ? (
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="micro"
+                    iconStart={<QrCodeIcon aria-hidden="true" />}
+                    onClick={() => onOpenPaymentRequest()}
+                  >
+                    {locale === "km" ? "បង្កើតតំណ KHQR" : "Create /pay link"}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
             <input
               ref={fileInputRef}
               type="file"
@@ -2529,7 +2709,7 @@ function MessageThreadInner({
                                   : "Uploading image..."}
                               </AttachmentTitle>
                               <AttachmentDescription>
-                                Telegram media
+                                Channel media
                               </AttachmentDescription>
                             </AttachmentContent>
                           </Attachment>
@@ -2574,10 +2754,15 @@ function MessageThreadInner({
                       value={draftText}
                       size="small"
                       rows={1}
+                      disabled={composerBlock.blocked}
                       placeholder={
-                        locale === "km"
-                          ? "សរសេរសារ ឬវាយ / សម្រាប់ពាក្យបញ្ជា..."
-                          : "Write a message or type / for commands..."
+                        composerBlock.blocked
+                          ? locale === "km"
+                            ? "មិនអាចផ្ញើសារបានទេនៅពេលនេះ"
+                            : "Replies are currently blocked for this thread"
+                          : locale === "km"
+                            ? "សរសេរសារ ឬវាយ / សម្រាប់ពាក្យបញ្ជា..."
+                            : "Write a message or type / for commands..."
                       }
                       contentClassName={cn(
                         "max-h-36 min-h-9",
@@ -2622,35 +2807,39 @@ function MessageThreadInner({
                             className="w-60 p-1.5"
                           >
                             <div className="flex flex-col gap-0.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAttachPopoverOpen(false)
-                                  fileInputRef.current?.click()
-                                }}
-                                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover"
-                              >
-                                <span className="flex items-center gap-2">
-                                  <ImagePlusIcon
-                                    aria-hidden="true"
-                                    className="size-4 text-text-secondary"
-                                  />
-                                  <span>
-                                    {locale === "km"
-                                      ? "ផ្ញើរូបភាព"
-                                      : "Upload photo"}
-                                  </span>
-                                </span>
-                              </button>
-
-                              {onOpenProductPicker ? (
+                              {canSendImages ? (
                                 <button
                                   type="button"
+                                  disabled={composerBlock.blocked}
+                                  onClick={() => {
+                                    setAttachPopoverOpen(false)
+                                    fileInputRef.current?.click()
+                                  }}
+                                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <ImagePlusIcon
+                                      aria-hidden="true"
+                                      className="size-4 text-text-secondary"
+                                    />
+                                    <span>
+                                      {locale === "km"
+                                        ? "ផ្ញើរូបភាព"
+                                        : "Upload photo"}
+                                    </span>
+                                  </span>
+                                </button>
+                              ) : null}
+
+                              {onOpenProductPicker && canSendProductCards ? (
+                                <button
+                                  type="button"
+                                  disabled={composerBlock.blocked}
                                   onClick={() => {
                                     setAttachPopoverOpen(false)
                                     onOpenProductPicker()
                                   }}
-                                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover"
+                                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-body-small-regular text-text-primary transition-none hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                   <span className="flex items-center gap-2">
                                     <PackageIcon
@@ -2799,23 +2988,29 @@ function MessageThreadInner({
                         </Popover>
 
                         <div className="hidden items-center gap-0.5 sm:flex">
-                          <Tooltip
-                            content={
-                              locale === "km" ? "ផ្ញើរូបភាព" : "Upload photo"
-                            }
-                          >
-                            <InputGroupButton
-                              size="icon-sm"
-                              aria-label="Attach image"
-                              disabled={uploadingAttachment || sending}
-                              loading={{ isLoading: uploadingAttachment }}
-                              onClick={() => fileInputRef.current?.click()}
+                          {canSendImages ? (
+                            <Tooltip
+                              content={
+                                locale === "km" ? "ផ្ញើរូបភាព" : "Upload photo"
+                              }
                             >
-                              <ImagePlusIcon aria-hidden="true" />
-                            </InputGroupButton>
-                          </Tooltip>
+                              <InputGroupButton
+                                size="icon-sm"
+                                aria-label="Attach image"
+                                disabled={
+                                  composerBlock.blocked ||
+                                  uploadingAttachment ||
+                                  sending
+                                }
+                                loading={{ isLoading: uploadingAttachment }}
+                                onClick={() => fileInputRef.current?.click()}
+                              >
+                                <ImagePlusIcon aria-hidden="true" />
+                              </InputGroupButton>
+                            </Tooltip>
+                          ) : null}
 
-                          {onOpenProductPicker ? (
+                          {onOpenProductPicker && canSendProductCards ? (
                             <Tooltip
                               content={
                                 <span className="inline-flex items-center gap-1.5">
@@ -2831,6 +3026,7 @@ function MessageThreadInner({
                               <InputGroupButton
                                 size="icon-sm"
                                 aria-label="Send product card"
+                                disabled={composerBlock.blocked}
                                 onClick={() => onOpenProductPicker()}
                               >
                                 <PackageIcon aria-hidden="true" />
@@ -3376,6 +3572,34 @@ function MessageThreadInner({
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={unknownRetryMessageId !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setUnknownRetryMessageId(null)
+        }}
+        title={
+          locale === "km"
+            ? "សាកល្បងផ្ញើសារឡើងវិញ?"
+            : "Retry message with unknown status?"
+        }
+        description={
+          locale === "km"
+            ? "ការផ្ញើមុនអាចបានទៅដល់អតិថិជនរួចហើយ។ ការសាកល្បងម្តងទៀតអាចផ្ញើសារស្ទួន។"
+            : "The previous send timed out after reaching the provider, so the customer may have already received it. Retrying could send a duplicate message."
+        }
+        confirmText={locale === "km" ? "ផ្ញើឡើងវិញ" : "Send anyway"}
+        cancelText={locale === "km" ? "បោះបង់" : "Cancel"}
+        confirmIconStart="refresh"
+        isLoading={retryingMessageId !== null}
+        onConfirm={() => {
+          const targetId = unknownRetryMessageId
+          setUnknownRetryMessageId(null)
+          if (targetId) {
+            onRetryMessage(targetId, true)
+          }
+        }}
+      />
     </TooltipProvider>
   )
 }

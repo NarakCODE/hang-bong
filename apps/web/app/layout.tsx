@@ -6,7 +6,9 @@ import "@workspace/ui/globals.css"
 import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
 import { AppToaster } from "@/components/app-toaster"
+import { BrowserTabController } from "@/components/browser-tab-controller"
 import { ThemeProvider } from "@/components/theme-provider"
+import { isLocalRuntime, resolveBrowserTabIcons } from "@/lib/browser-tab"
 import { cn } from "@workspace/ui/lib/utils"
 
 export const viewport: Viewport = {
@@ -16,13 +18,36 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
 }
 
-export const metadata: Metadata = {
-  title: {
-    default: "HangBong",
-    template: "%s | HangBong",
-  },
-  description:
-    "HangBong — Telegram Mini App commerce & KHQR merchant dashboard for Cambodia SMEs.",
+export async function generateMetadata(): Promise<Metadata> {
+  const isLocal = isLocalRuntime({ nodeEnv: process.env.NODE_ENV })
+  const icons = resolveBrowserTabIcons({ isLocal })
+
+  return {
+    title: {
+      default: isLocal ? "[Local] HangBong" : "HangBong",
+      template: isLocal ? "[Local] %s | HangBong" : "%s | HangBong",
+    },
+    description:
+      "HangBong — Telegram Mini App commerce & KHQR merchant dashboard for Cambodia SMEs.",
+    icons: {
+      icon: [
+        {
+          url: icons.light,
+          type: "image/svg+xml",
+          media: "(prefers-color-scheme: light)",
+        },
+        {
+          url: icons.dark,
+          type: "image/svg+xml",
+          media: "(prefers-color-scheme: dark)",
+        },
+        {
+          url: icons.fallback,
+          type: "image/svg+xml",
+        },
+      ],
+    },
+  }
 }
 
 const geistRounded = localFont({
@@ -79,6 +104,7 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
+          <BrowserTabController />
           <TooltipProvider>
             {children}
             <DrawerProvider />

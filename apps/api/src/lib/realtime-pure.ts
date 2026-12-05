@@ -235,7 +235,8 @@ function isInboxRealtimeFrame(parsed: unknown): parsed is InboxRealtimeFrame {
     type === "inbox.conversation.updated" ||
     type === "inbox.unread_count" ||
     type === "payment.verified" ||
-    type === "inbox.payment_request.updated"
+    type === "inbox.payment_request.updated" ||
+    type === "channel.connection.updated"
   )
 }
 

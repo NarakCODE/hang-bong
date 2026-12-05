@@ -23,6 +23,7 @@ import {
   ZoomOutIcon,
 } from "lucide-react"
 
+import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
@@ -63,6 +64,7 @@ import {
 } from "@/lib/finance-helpers"
 import {
   formatMoney,
+  getUserAvatarUrl,
   hasStorePermission,
   type Currency,
   type OrderRecord,
@@ -472,15 +474,6 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
   const [failedAvatarUrl, setFailedAvatarUrl] = React.useState<string | null>(
     null
   )
-  const customerInitials = React.useMemo(() => {
-    const raw = (order?.customerName ?? "").replace(/^@/, "").trim()
-    if (!raw) return "TG"
-    const parts = raw.split(/\s+/).filter(Boolean)
-    if (parts.length >= 2) {
-      return `${Array.from(parts[0]!)[0] ?? ""}${Array.from(parts[1]!)[0] ?? ""}`.toUpperCase()
-    }
-    return Array.from(raw).slice(0, 2).join("").toUpperCase()
-  }, [order?.customerName])
 
   const catalogVariantOptions = React.useMemo(
     () =>
@@ -1149,12 +1142,18 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                 className="size-full object-cover"
               />
             ) : (
-              <span
-                aria-hidden="true"
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-bg-secondary text-body-mini-medium text-text-secondary ring-1 ring-inset ring-border"
-              >
-                {customerInitials}
-              </span>
+              <Avatar
+                src={getUserAvatarUrl(
+                  order.telegramUserId ||
+                    order.telegramHandle ||
+                    order.customerName
+                )}
+                fallbackText={order.customerName}
+                imageAlt={order.customerName}
+                size={36}
+                textSize="small"
+                className="shrink-0 rounded-full"
+              />
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2">

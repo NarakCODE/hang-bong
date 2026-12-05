@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="HangBong">
+  <title>HangBong</title>
+  <defs>
+    <clipPath id="hangbong-icon-clip-cobalt">
+      <rect width="256" height="256" rx="56" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#hangbong-icon-clip-cobalt)">
+    <rect width="256" height="256" fill="#1647FF" />
+    <path fill="#FFFFFF" d="M0 28H20A60 60 0 0 1 80 88V168A12 12 0 0 0 104 168V148A60 60 0 0 1 224 148V256H176V148A12 12 0 0 0 152 148V168A60 60 0 0 1 32 168V88A12 12 0 0 0 20 76H0Z" />
+  </g>
+</svg>
