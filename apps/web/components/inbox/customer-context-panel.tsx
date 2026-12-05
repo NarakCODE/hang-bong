@@ -20,7 +20,6 @@ import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import {
   containsKhmer,
   formatCustomerName,
-  formatTelegramHandle,
   safeCustomerAvatar,
 } from "@/components/inbox/inbox-utils"
 import type {
@@ -28,6 +27,10 @@ import type {
   InboxCustomerStats,
 } from "@/lib/api/inbox"
 import { formatMoney, type Currency, type Locale } from "@/lib/hangbong-types"
+import {
+  formatChannelProviderLabel,
+  formatCustomerChannelIdentity,
+} from "@/lib/inbox-state"
 import { cn } from "@/lib/utils"
 
 const ORDER_BADGE: Record<string, { label: string; type: BadgeType }> = {
@@ -84,7 +87,15 @@ export function CustomerContextBody({
   }
 
   const name = formatCustomerName(conversation.customer)
-  const handle = formatTelegramHandle(conversation.customer.telegramUsername)
+  const channelLabel = formatChannelProviderLabel(conversation.channel, locale)
+  const channelIdentity = formatCustomerChannelIdentity(
+    conversation.customer,
+    conversation.channel
+  )
+  const avatarSeed =
+    conversation.customer.externalUserId ??
+    conversation.customer.telegramUserId ??
+    name
   const langLabel = conversation.customer.languageCode
     ? conversation.customer.languageCode.toUpperCase()
     : "Unknown"
@@ -93,29 +104,33 @@ export function CustomerContextBody({
     <div className="flex flex-col gap-5 p-4">
       <div className="flex items-center gap-3">
         <Avatar
-          src={safeCustomerAvatar(conversation.customer.avatarUrl)}
+          src={safeCustomerAvatar(conversation.customer.avatarUrl, avatarSeed)}
           fallbackText={name}
+          imageAlt={name}
           size={44}
           className="rounded-full"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span
-            className={cn(
-              "truncate text-body-regular-medium text-text-primary",
-              containsKhmer(name) && "leading-relaxed"
-            )}
-          >
-            {name}
-          </span>
-          {handle ? (
-            <span className="truncate font-mono text-body-mini-regular text-text-secondary">
-              {handle}
+          <div className="flex items-center gap-1.5">
+            <span
+              className={cn(
+                "truncate text-body-regular-medium text-text-primary",
+                containsKhmer(name) && "leading-relaxed"
+              )}
+            >
+              {name}
             </span>
-          ) : (
-            <span className="font-mono text-body-mini-regular text-text-tertiary tabular-nums">
-              ID {conversation.customer.telegramUserId}
+            <Badge
+              title={channelLabel}
+              type={conversation.channel === "messenger" ? "cyan" : "blue"}
+              size="micro"
+            />
+          </div>
+          {channelIdentity ? (
+            <span className="truncate font-mono text-body-mini-regular text-text-tertiary tabular-nums">
+              {channelIdentity}
             </span>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -283,8 +298,8 @@ export function CustomerContextSheet({
             )}
           >
             {props.locale === "km"
-              ? "ព័ត៌មាន Telegram និងការបញ្ជាទិញថ្មីៗ"
-              : "Telegram profile and recent store orders."}
+              ? "ព័ត៌មានអតិថិជន និងការបញ្ជាទិញថ្មីៗ"
+              : "Channel profile and recent store orders."}
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">

@@ -1,15 +1,28 @@
 import * as React from "react"
 
+import {
+  HANG_BONG_ISOTYPE_PATH,
+  HANG_BONG_MARK_VARIANTS,
+  type HangBongMarkVariant,
+} from "@/lib/brand-icon"
 import { cn } from "@/lib/utils"
 
-const ISOTYPE_PATH =
-  "M0 28H20A60 60 0 0 1 80 88V168A12 12 0 0 0 104 168V148A60 60 0 0 1 224 148V256H176V148A12 12 0 0 0 152 148V168A60 60 0 0 1 32 168V88A12 12 0 0 0 20 76H0Z"
+export type { HangBongMarkVariant }
+
+export interface HangBongMarkProps extends React.SVGProps<SVGSVGElement> {
+  variant?: HangBongMarkVariant
+  showLocalBadge?: boolean
+}
 
 export function HangBongMark({
   className,
+  variant = "cobalt",
+  showLocalBadge,
   ...props
-}: React.SVGProps<SVGSVGElement>) {
+}: HangBongMarkProps) {
   const clipId = `hangbong-mark-${React.useId().replace(/:/g, "")}`
+  const spec = HANG_BONG_MARK_VARIANTS[variant]
+  const renderBadge = showLocalBadge ?? variant === "local"
 
   return (
     <svg
@@ -17,6 +30,7 @@ export function HangBongMark({
       viewBox="0 0 256 256"
       fill="none"
       aria-hidden="true"
+      data-variant={variant}
       className={cn("shrink-0", className)}
       {...props}
     >
@@ -26,8 +40,36 @@ export function HangBongMark({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <rect width="256" height="256" fill="#1647FF" />
-        <path fill="#FFFFFF" d={ISOTYPE_PATH} />
+        <rect width="256" height="256" className={spec.tileClass} />
+        {spec.borderClass ? (
+          <rect
+            x="4"
+            y="4"
+            width="248"
+            height="248"
+            rx="52"
+            fill="none"
+            strokeWidth={spec.borderWidth ?? 8}
+            className={spec.borderClass}
+          />
+        ) : null}
+        <path className={spec.markClass} d={HANG_BONG_ISOTYPE_PATH} />
+        {renderBadge ? (
+          <>
+            <circle
+              cx="204"
+              cy="52"
+              r="36"
+              className={spec.badgeHaloClass ?? spec.tileClass}
+            />
+            <circle
+              cx="204"
+              cy="52"
+              r="24"
+              className={spec.badgeDotClass ?? "fill-amber-base"}
+            />
+          </>
+        ) : null}
       </g>
     </svg>
   )
@@ -50,10 +92,15 @@ export function HangBongWordmark({
   )
 }
 
+export interface HangBongLogoProps extends React.HTMLAttributes<HTMLSpanElement> {
+  variant?: HangBongMarkVariant
+}
+
 export function HangBongLogo({
   className,
+  variant = "cobalt",
   ...props
-}: React.HTMLAttributes<HTMLSpanElement>) {
+}: HangBongLogoProps) {
   return (
     <span
       className={cn(
@@ -62,7 +109,7 @@ export function HangBongLogo({
       )}
       {...props}
     >
-      <HangBongMark className="h-full w-auto shrink-0" />
+      <HangBongMark variant={variant} className="h-full w-auto shrink-0" />
       <HangBongWordmark className="text-current" />
     </span>
   )

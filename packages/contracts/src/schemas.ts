@@ -98,6 +98,11 @@ export const telegramOAuthCallbackBodySchema = z.object({
   redirectUri: z.string().url().max(500).optional(),
 })
 
+export const updateProfileBodySchema = z.object({
+  displayName: z.string().trim().min(1).max(80).optional(),
+  avatarUrl: z.string().trim().max(500).nullable().optional(),
+})
+
 export const createStoreBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
   slug: slugSchema,

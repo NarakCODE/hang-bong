@@ -19,6 +19,8 @@
     "db:push": "drizzle-kit push --force",
     "db:migrate": "tsx src/migrate.ts",
     "db:migrate:prod": "node dist/migrate.js",
+    "db:backfill:channels": "tsx src/backfill-telegram-channels.ts",
+    "db:backfill:channels:prod": "node dist/backfill-telegram-channels.js",
     "db:seed": "tsx src/seed.ts",
     "db:seed:prod": "node dist/seed.js"
   },

@@ -36,6 +36,7 @@ import {
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   formatMoney,
+  getUserAvatarUrl,
   hasStorePermission,
   STORE_ROLE_META,
   type StorePermission,
@@ -103,6 +104,7 @@ const PERMISSION_LABELS: Record<StorePermission, string> = {
   "team:invite_all": "Invite managers and all staff roles",
   "team:invite_below_manager": "Invite cashiers, fulfillment, and editors",
   "settings:bot": "Configure Telegram bot token & webhook",
+  "settings:channels": "Manage messaging channel connections",
   "settings:payment": "Configure Bakong KHQR & PayWay",
   "settings:billing": "Manage subscription & invoices",
   "finance:view": "View settlement & finance reports",
@@ -164,6 +166,7 @@ const PERMISSION_GROUPS: ReadonlyArray<{
       "team:invite_all",
       "team:invite_below_manager",
       "settings:bot",
+      "settings:channels",
       "settings:payment",
       "settings:billing",
     ],
@@ -538,7 +541,11 @@ function TeamContent() {
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2.5">
                             <Avatar
+                              src={getUserAvatarUrl(
+                                member.email || member.id || member.name
+                              )}
                               fallbackText={member.name}
+                              imageAlt={member.name}
                               size={36}
                               textSize="small"
                               className="rounded-full"
@@ -672,7 +679,11 @@ function TeamContent() {
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
                                 <Avatar
+                                  src={getUserAvatarUrl(
+                                    member.email || member.id || member.name
+                                  )}
                                   fallbackText={member.name}
+                                  imageAlt={member.name}
                                   size={36}
                                   textSize="small"
                                   className="rounded-full"

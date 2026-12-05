@@ -28,6 +28,7 @@ export type WorkerInboxFrame = Extract<
       | "inbox.unread_count"
       | "payment.verified"
       | "inbox.payment_request.updated"
+      | "channel.connection.updated"
   }
 >
 

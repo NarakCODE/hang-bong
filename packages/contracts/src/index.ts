@@ -1,4 +1,5 @@
 export { ERROR_CODES, type ErrorCode } from "./errors.js"
+export * from "./channels.js"
 export * from "./chat-commerce.js"
 export * from "./inbox.js"
 export * from "./payway.js"
@@ -45,11 +46,15 @@ export {
 } from "./pagination.js"
 export {
   QUEUE_NAMES,
+  channelInboundJobSchema,
+  channelOutboundJobSchema,
   dailyOpsSummaryJobSchema,
   khqrPollJobSchema,
   paywayReconcileJobSchema,
   reservationSweepJobSchema,
   telegramOutboundJobSchema,
+  type ChannelInboundJob,
+  type ChannelOutboundJob,
   type TelegramOutboundJob,
 } from "./jobs.js"
 export {
@@ -143,6 +148,7 @@ export {
   telegramOAuthCallbackBodySchema,
   telegramOAuthStartBodySchema,
   topupBodySchema,
+  updateProfileBodySchema,
   verifyPaymentBodySchema,
   type ProductListMeta,
   type ProductListQuery,

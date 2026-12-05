@@ -55,7 +55,7 @@ export async function requireTma(
   request.customer = {
     id: customer.id,
     storeId: store.id,
-    telegramUserId: customer.telegramUserId,
+    telegramUserId: customer.telegramUserId ?? telegramUser.id,
     username: customer.telegramUsername,
     firstName: customer.firstName,
   }

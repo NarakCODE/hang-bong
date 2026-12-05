@@ -2,6 +2,8 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm"
 
 import { getDb } from "./client.js"
 import {
+  channelCredentials,
+  conversations,
   customers,
   digitalStockItems,
   orderItems,
@@ -84,6 +86,54 @@ export async function storeBotTokenCiphertext(
     .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .limit(1)
   return row?.botTokenEncrypted ?? null
+}
+
+export async function storeChannelCredentialCiphertext(
+  storeId: string,
+  connectionId: string
+): Promise<{ encryptedToken: string; keyVersion: number } | null> {
+  const [row] = await getDb()
+    .select({
+      encryptedToken: channelCredentials.encryptedToken,
+      keyVersion: channelCredentials.keyVersion,
+    })
+    .from(channelCredentials)
+    .where(
+      and(
+        eq(channelCredentials.storeId, storeId),
+        eq(channelCredentials.connectionId, connectionId),
+        isNull(channelCredentials.revokedAt)
+      )
+    )
+    .limit(1)
+  return row ?? null
+}
+
+export async function conversationChannelTarget(
+  storeId: string,
+  conversationId: string
+): Promise<{
+  channel: string
+  connectionId: string | null
+  externalThreadId: string | null
+  externalChatId: number | null
+} | null> {
+  const [row] = await getDb()
+    .select({
+      channel: conversations.channel,
+      connectionId: conversations.connectionId,
+      externalThreadId: conversations.externalThreadId,
+      externalChatId: conversations.externalChatId,
+    })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(conversations.storeId, storeId)
+      )
+    )
+    .limit(1)
+  return row ?? null
 }
 
 export async function orderProductIdsForChannelSync(

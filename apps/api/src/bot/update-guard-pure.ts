@@ -185,3 +185,23 @@ export function isExpiredCallbackError(error: unknown): boolean {
     desc.includes("response timeout expired")
   )
 }
+
+export type TelegramWebhookLane = "interactive_fast" | "durable_inbox"
+
+export function decideTelegramWebhookLane(input: {
+  update: Update
+  durableInboundEnabled: boolean
+  nowSec?: number
+}): TelegramWebhookLane {
+  if (!input.durableInboundEnabled) {
+    return "interactive_fast"
+  }
+  const classified = classifyTelegramUpdate(input.update, input.nowSec)
+  if (!classified.isPrivate || classified.chatId === null) {
+    return "interactive_fast"
+  }
+  if (classified.kind === "message" || classified.kind === "photo_slip") {
+    return "durable_inbox"
+  }
+  return "interactive_fast"
+}

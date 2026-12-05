@@ -1,7 +1,11 @@
 import { z } from "zod"
 
+import { channelProviderSchema } from "./channels.js"
+
 export const QUEUE_NAMES = {
   telegramOutbound: "telegram-outbound",
+  channelInbound: "channel-inbound",
+  channelOutbound: "channel-outbound",
   reservationExpiry: "reservation-expiry",
   khqrPoller: "khqr-poller",
   paywayReconcile: "payway-reconcile",
@@ -38,6 +42,24 @@ export const telegramOutboundJobSchema = z.object({
 })
 
 export type TelegramOutboundJob = z.infer<typeof telegramOutboundJobSchema>
+
+export const channelInboundJobSchema = z.object({
+  inboundEventId: z.uuid(),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+  provider: channelProviderSchema,
+})
+export type ChannelInboundJob = z.infer<typeof channelInboundJobSchema>
+
+export const channelOutboundJobSchema = z.object({
+  outboxId: z.uuid(),
+  messageId: z.uuid(),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+  conversationId: z.uuid(),
+  provider: channelProviderSchema,
+})
+export type ChannelOutboundJob = z.infer<typeof channelOutboundJobSchema>
 
 export const reservationSweepJobSchema = z.object({
   limit: z.number().int().min(1).max(200).default(50),

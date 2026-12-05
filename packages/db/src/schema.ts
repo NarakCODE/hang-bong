@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -144,6 +145,42 @@ export const notificationSeverityEnum = pgEnum("notification_severity", [
 
 export const conversationChannelEnum = pgEnum("conversation_channel", [
   "telegram",
+  "messenger",
+  "instagram",
+  "whatsapp",
+])
+
+export const channelProviderEnum = pgEnum("channel_provider", [
+  "telegram",
+  "messenger",
+  "instagram",
+  "whatsapp",
+])
+
+export const channelConnectionStatusEnum = pgEnum("channel_connection_status", [
+  "pending",
+  "active",
+  "degraded",
+  "reauth_required",
+  "disconnected",
+])
+
+export const inboundEventStatusEnum = pgEnum("inbound_event_status", [
+  "pending",
+  "processing",
+  "processed",
+  "failed",
+  "quarantined",
+])
+
+export const messageOutboxStateEnum = pgEnum("message_outbox_state", [
+  "pending",
+  "processing",
+  "sent",
+  "failed",
+  "unknown",
+  "blocked",
+  "dead_letter",
 ])
 
 export const conversationStatusEnum = pgEnum("conversation_status", [
@@ -168,8 +205,13 @@ export const messageTypeEnum = pgEnum("message_type", [
 
 export const messageDeliveryStatusEnum = pgEnum("message_delivery_status", [
   "pending",
+  "sending",
   "sent",
+  "delivered",
+  "read",
   "failed",
+  "unknown",
+  "blocked",
 ])
 
 export const orderDraftStatusEnum = pgEnum("order_draft_status", [
@@ -241,6 +283,7 @@ export const users = pgTable(
     email: text("email"),
     passwordHash: text("password_hash"),
     displayName: text("display_name").notNull(),
+    avatarUrl: text("avatar_url"),
     platformRole: platformRoleEnum("platform_role").notNull().default("user"),
     mfaEnabled: boolean("mfa_enabled").notNull().default(false),
     mfaSecretEncrypted: text("mfa_secret_encrypted"),
@@ -683,7 +726,7 @@ export const customers = pgTable(
     storeId: uuid("store_id")
       .notNull()
       .references(() => stores.id, { onDelete: "cascade" }),
-    telegramUserId: bigint("telegram_user_id", { mode: "number" }).notNull(),
+    telegramUserId: bigint("telegram_user_id", { mode: "number" }),
     telegramUsername: text("telegram_username"),
     firstName: text("first_name"),
     lastName: text("last_name"),
@@ -694,10 +737,180 @@ export const customers = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    uniqueIndex("customers_store_telegram_uidx").on(
-      table.storeId,
-      table.telegramUserId
+    uniqueIndex("customers_id_store_uidx").on(table.id, table.storeId),
+    uniqueIndex("customers_store_telegram_uidx")
+      .on(table.storeId, table.telegramUserId)
+      .where(sql`${table.telegramUserId} IS NOT NULL`),
+  ]
+)
+
+export const channelConnections = pgTable(
+  "channel_connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    provider: channelProviderEnum("provider").notNull(),
+    externalAccountId: text("external_account_id").notNull(),
+    displayName: text("display_name"),
+    handle: text("handle"),
+    status: channelConnectionStatusEnum("status").notNull().default("pending"),
+    capabilitiesVersion: integer("capabilities_version").notNull().default(1),
+    webhookSecretHash: text("webhook_secret_hash"),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    lastWebhookAt: timestamp("last_webhook_at", { withTimezone: true }),
+    lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    lastErrorCode: text("last_error_code"),
+    lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("channel_connections_id_store_uidx").on(
+      table.id,
+      table.storeId
     ),
+    uniqueIndex("channel_connections_active_provider_account_uidx")
+      .on(table.provider, table.externalAccountId)
+      .where(
+        sql`${table.status} <> 'disconnected' AND ${table.deletedAt} IS NULL`
+      ),
+    index("channel_connections_store_provider_status_idx").on(
+      table.storeId,
+      table.provider,
+      table.status
+    ),
+  ]
+)
+
+export const channelCredentials = pgTable(
+  "channel_credentials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id").notNull(),
+    encryptedToken: text("encrypted_token").notNull(),
+    encryptedRefreshToken: text("encrypted_refresh_token"),
+    keyVersion: integer("key_version").notNull().default(1),
+    scopes: text("scopes")
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("channel_credentials_connection_uidx").on(table.connectionId),
+    index("channel_credentials_store_idx").on(table.storeId),
+    foreignKey({
+      name: "channel_credentials_conn_store_fk",
+      columns: [table.connectionId, table.storeId],
+      foreignColumns: [channelConnections.id, channelConnections.storeId],
+    }).onDelete("cascade"),
+  ]
+)
+
+export const channelContacts = pgTable(
+  "channel_contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    externalUserId: text("external_user_id").notNull(),
+    displayName: text("display_name"),
+    username: text("username"),
+    avatarUrl: text("avatar_url"),
+    locale: text("locale"),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    lastInteractionAt: timestamp("last_interaction_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("channel_contacts_id_store_uidx").on(table.id, table.storeId),
+    uniqueIndex("channel_contacts_conn_ext_user_uidx").on(
+      table.connectionId,
+      table.externalUserId
+    ),
+    index("channel_contacts_store_customer_idx").on(
+      table.storeId,
+      table.customerId
+    ),
+    foreignKey({
+      name: "channel_contacts_conn_store_fk",
+      columns: [table.connectionId, table.storeId],
+      foreignColumns: [channelConnections.id, channelConnections.storeId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "channel_contacts_cust_store_fk",
+      columns: [table.customerId, table.storeId],
+      foreignColumns: [customers.id, customers.storeId],
+    }).onDelete("cascade"),
+  ]
+)
+
+export const inboundEvents = pgTable(
+  "inbound_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id").notNull(),
+    provider: channelProviderEnum("provider").notNull(),
+    eventType: text("event_type").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    payloadJson: jsonb("payload_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    status: inboundEventStatusEnum("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    lockedBy: text("locked_by"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastError: text("last_error"),
+    providerEventAt: timestamp("provider_event_at", { withTimezone: true }),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("inbound_events_conn_dedupe_uidx").on(
+      table.connectionId,
+      table.dedupeKey
+    ),
+    index("inbound_events_claim_idx")
+      .on(table.status, table.nextAttemptAt, table.leaseUntil)
+      .where(sql`${table.status} IN ('pending', 'failed', 'processing')`),
+    index("inbound_events_store_created_idx").on(
+      table.storeId,
+      table.createdAt.desc()
+    ),
+    foreignKey({
+      name: "inbound_events_conn_store_fk",
+      columns: [table.connectionId, table.storeId],
+      foreignColumns: [channelConnections.id, channelConnections.storeId],
+    }).onDelete("cascade"),
   ]
 )
 
@@ -1160,7 +1373,14 @@ export const conversations = pgTable(
       .notNull()
       .references(() => customers.id, { onDelete: "cascade" }),
     channel: conversationChannelEnum("channel").notNull().default("telegram"),
-    externalChatId: bigint("external_chat_id", { mode: "number" }).notNull(),
+    externalChatId: bigint("external_chat_id", { mode: "number" }),
+    connectionId: uuid("connection_id"),
+    contactId: uuid("contact_id"),
+    externalThreadId: text("external_thread_id"),
+    lastInboundAt: timestamp("last_inbound_at", { withTimezone: true }),
+    policyWindowExpiresAt: timestamp("policy_window_expires_at", {
+      withTimezone: true,
+    }),
     status: conversationStatusEnum("status").notNull().default("open"),
     automationPausedAt: timestamp("automation_paused_at", {
       withTimezone: true,
@@ -1181,10 +1401,21 @@ export const conversations = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    uniqueIndex("conversations_store_channel_chat_uidx").on(
+    uniqueIndex("conversations_store_channel_chat_uidx")
+      .on(table.storeId, table.channel, table.externalChatId)
+      .where(sql`${table.externalChatId} IS NOT NULL`),
+    uniqueIndex("conversations_conn_thread_uidx")
+      .on(table.connectionId, table.externalThreadId)
+      .where(
+        sql`${table.connectionId} IS NOT NULL AND ${table.externalThreadId} IS NOT NULL`
+      ),
+    index("conversations_store_conn_status_idx").on(
       table.storeId,
       table.channel,
-      table.externalChatId
+      table.connectionId,
+      table.status,
+      table.lastMessageAt.desc(),
+      table.id.desc()
     ),
     index("conversations_store_status_last_msg_idx").on(
       table.storeId,
@@ -1196,6 +1427,16 @@ export const conversations = pgTable(
       table.storeId,
       table.customerId
     ),
+    foreignKey({
+      name: "conversations_conn_store_fk",
+      columns: [table.connectionId, table.storeId],
+      foreignColumns: [channelConnections.id, channelConnections.storeId],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "conversations_contact_store_fk",
+      columns: [table.contactId, table.storeId],
+      foreignColumns: [channelContacts.id, channelContacts.storeId],
+    }).onDelete("set null"),
   ]
 )
 
@@ -1210,6 +1451,7 @@ export const messages = pgTable(
     conversationId: uuid("conversation_id")
       .notNull()
       .references(() => conversations.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id"),
     direction: messageDirectionEnum("direction").notNull(),
     type: messageTypeEnum("type").notNull().default("text"),
     body: text("body"),
@@ -1221,10 +1463,17 @@ export const messages = pgTable(
       onDelete: "set null",
     }),
     providerMessageId: text("provider_message_id"),
+    clientIdempotencyKey: text("client_idempotency_key"),
     deliveryStatus: messageDeliveryStatusEnum("delivery_status")
       .notNull()
       .default("sent"),
     deliveryError: text("delivery_error"),
+    normalizedErrorCode: text("normalized_error_code"),
+    providerSentAt: timestamp("provider_sent_at", { withTimezone: true }),
+    providerDeliveredAt: timestamp("provider_delivered_at", {
+      withTimezone: true,
+    }),
+    providerReadAt: timestamp("provider_read_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -1238,6 +1487,62 @@ export const messages = pgTable(
     uniqueIndex("messages_conv_dir_provider_uidx")
       .on(table.conversationId, table.direction, table.providerMessageId)
       .where(sql`${table.providerMessageId} IS NOT NULL`),
+    uniqueIndex("messages_conv_outbound_client_key_uidx")
+      .on(table.conversationId, table.clientIdempotencyKey)
+      .where(
+        sql`${table.direction} = 'outbound' AND ${table.clientIdempotencyKey} IS NOT NULL`
+      ),
+    foreignKey({
+      name: "messages_conn_store_fk",
+      columns: [table.connectionId, table.storeId],
+      foreignColumns: [channelConnections.id, channelConnections.storeId],
+    }).onDelete("set null"),
+  ]
+)
+
+export const messageOutbox = pgTable(
+  "message_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    connectionId: uuid("connection_id").notNull(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    provider: channelProviderEnum("provider").notNull(),
+    state: messageOutboxStateEnum("state").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(8),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    lockedBy: text("locked_by"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastErrorCode: text("last_error_code"),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("message_outbox_message_uidx").on(table.messageId),
+    index("message_outbox_claim_idx")
+      .on(table.provider, table.state, table.nextAttemptAt, table.leaseUntil)
+      .where(sql`${table.state} IN ('pending', 'failed', 'processing')`),
+    index("message_outbox_store_conv_idx").on(
+      table.storeId,
+      table.conversationId,
+      table.createdAt
+    ),
+    foreignKey({
+      name: "message_outbox_conn_store_fk",
+      columns: [table.connectionId, table.storeId],
+      foreignColumns: [channelConnections.id, channelConnections.storeId],
+    }).onDelete("cascade"),
   ]
 )
 
@@ -1255,6 +1560,8 @@ export const messageAttachments = pgTable(
     mimeType: text("mime_type").notNull(),
     byteSize: integer("byte_size").notNull(),
     telegramFileId: text("telegram_file_id"),
+    providerMediaId: text("provider_media_id"),
+    processingState: text("processing_state").notNull().default("ready"),
     createdAt: createdAt(),
   },
   (table) => [
@@ -1453,6 +1760,11 @@ export const outboxEvents = pgTable(
       .notNull()
       .default({}),
     attempts: integer("attempts").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    lockedBy: text("locked_by"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     lastError: text("last_error"),
     processedAt: timestamp("processed_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -1461,6 +1773,9 @@ export const outboxEvents = pgTable(
     uniqueIndex("outbox_events_dedupe_key_uidx").on(table.dedupeKey),
     index("outbox_events_pending_idx")
       .on(table.processedAt, table.createdAt)
+      .where(sql`${table.processedAt} IS NULL`),
+    index("outbox_events_claim_idx")
+      .on(table.nextAttemptAt, table.leaseUntil, table.createdAt)
       .where(sql`${table.processedAt} IS NULL`),
   ]
 )
@@ -1480,6 +1795,11 @@ export type Category = typeof categories.$inferSelect
 export type Product = typeof products.$inferSelect
 export type ProductVariant = typeof productVariants.$inferSelect
 export type Customer = typeof customers.$inferSelect
+export type ChannelConnection = typeof channelConnections.$inferSelect
+export type ChannelCredential = typeof channelCredentials.$inferSelect
+export type ChannelContact = typeof channelContacts.$inferSelect
+export type InboundEvent = typeof inboundEvents.$inferSelect
+export type MessageOutbox = typeof messageOutbox.$inferSelect
 export type CustomerWallet = typeof customerWallets.$inferSelect
 export type WalletTransaction = typeof walletTransactions.$inferSelect
 export type Order = typeof orders.$inferSelect

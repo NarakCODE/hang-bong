@@ -4,6 +4,12 @@ import { z } from "zod"
 export const authMethodSchema = z.enum(["pwd", "oauth", "otp"])
 export type AuthMethod = z.infer<typeof authMethodSchema>
 
+export const oauthProviderNameSchema = z.enum(["google", "telegram"])
+export type OAuthProviderName = z.infer<typeof oauthProviderNameSchema>
+
+export const avatarSourceSchema = z.enum(["custom", "google", "telegram", "none"])
+export type AvatarSource = z.infer<typeof avatarSourceSchema>
+
 export const sessionClaimsSchema = z.object({
   sub: z.uuid(),
   email: z.email().nullable(),
@@ -21,6 +27,11 @@ export const authUserSchema = z.object({
   id: z.uuid(),
   email: z.email().nullable(),
   displayName: z.string().min(1),
+  avatarUrl: z.string().nullable().optional(),
+  googleAvatarUrl: z.string().nullable().optional(),
+  avatarSource: avatarSourceSchema.optional(),
+  linkedProviders: z.array(oauthProviderNameSchema).optional(),
+  hasPassword: z.boolean().optional(),
   platformRole: z.enum(PLATFORM_ROLES),
   mfaEnabled: z.boolean(),
   onboardingComplete: z.boolean(),
@@ -129,6 +140,11 @@ export const meSchema = z.object({
   userId: z.uuid(),
   email: z.email().nullable(),
   displayName: z.string().min(1).optional(),
+  avatarUrl: z.string().nullable().optional(),
+  googleAvatarUrl: z.string().nullable().optional(),
+  avatarSource: avatarSourceSchema.optional(),
+  linkedProviders: z.array(oauthProviderNameSchema).optional(),
+  hasPassword: z.boolean().optional(),
   platformRole: z.enum(PLATFORM_ROLES),
   mfaEnabled: z.boolean(),
   amr: z.array(authMethodSchema),
@@ -141,10 +157,35 @@ export type SessionUser = {
   id: string
   email: string | null
   displayName: string
+  avatarUrl?: string | null
+  googleAvatarUrl?: string | null
+  avatarSource?: AvatarSource
+  linkedProviders?: OAuthProviderName[]
+  hasPassword?: boolean
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: AuthMethod[]
   onboardingComplete: boolean
+}
+
+export function meToSessionUser(
+  me: MeResponse,
+  fallbackDisplayName?: string | null
+): SessionUser {
+  return {
+    id: me.userId,
+    email: me.email,
+    displayName: me.displayName ?? fallbackDisplayName ?? me.email ?? "Merchant",
+    avatarUrl: me.avatarUrl ?? null,
+    googleAvatarUrl: me.googleAvatarUrl ?? null,
+    avatarSource: me.avatarSource ?? "none",
+    linkedProviders: me.linkedProviders ?? [],
+    hasPassword: me.hasPassword ?? false,
+    platformRole: me.platformRole,
+    mfaEnabled: me.mfaEnabled,
+    amr: me.amr,
+    onboardingComplete: me.onboardingComplete,
+  }
 }
 
 /** Optimistic read of an access token. Signature checks happen on the API. */

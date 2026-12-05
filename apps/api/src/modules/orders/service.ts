@@ -1269,8 +1269,9 @@ async function notifyPaid(order: Order): Promise<void> {
   ])
   if (!customer) return
   const digital = items.some((item) => item.fulfillmentType === "digital_key")
-  const jobs: TelegramOutboundJob[] = [
-    {
+  const jobs: TelegramOutboundJob[] = []
+  if (customer.telegramUserId !== null) {
+    jobs.push({
       groupKey: order.storeId,
       storeId: order.storeId,
       chatId: customer.telegramUserId,
@@ -1279,8 +1280,8 @@ async function notifyPaid(order: Order): Promise<void> {
       text: digital
         ? undefined
         : `Payment received for ${order.orderNumber}. The store is preparing your order.`,
-    },
-  ]
+    })
+  }
   for (const member of staff) {
     if (member.telegramChatId === null) continue
     jobs.push({
@@ -1311,7 +1312,7 @@ async function notifyRejected(order: Order, reason?: string): Promise<void> {
       .where(eq(stores.id, order.storeId))
       .limit(1),
   ])
-  if (!customer) return
+  if (!customer || customer.telegramUserId === null) return
   const support = store?.supportHandle?.trim()
   const supportTag = support
     ? support.startsWith("@")

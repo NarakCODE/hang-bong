@@ -1,0 +1,136 @@
+import { extractMediaKeyFromUrl, safeMediaKey } from "./media-pure.js"
+
+export type OAuthProviderName = "google" | "telegram"
+
+export type LinkedOAuthRow = {
+  provider: OAuthProviderName
+  avatarUrl: string | null
+  email?: string | null
+  username?: string | null
+}
+
+export type AvatarSource = "custom" | "google" | "telegram" | "none"
+
+export type ResolvedUserProfileMedia = {
+  avatarUrl: string | null
+  googleAvatarUrl: string | null
+  linkedProviders: OAuthProviderName[]
+  avatarSource: AvatarSource
+}
+
+export function resolveSafeAvatarUrl(
+  value: string | null | undefined,
+  resolveStoredMedia: (stored: string | null) => string | null = (v) => v
+): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith("r2:") || trimmed.startsWith("/media/") || trimmed.startsWith("users/")) {
+    return resolveStoredMedia(trimmed)
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === "https:") return trimmed
+    if (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+    ) {
+      return trimmed
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function resolveUserProfileMedia(
+  storedAvatarUrl: string | null | undefined,
+  oauthRows: LinkedOAuthRow[],
+  resolveStoredMedia: (stored: string | null) => string | null = (v) => v
+): ResolvedUserProfileMedia {
+  const linkedProviders = Array.from(new Set(oauthRows.map((row) => row.provider)))
+  const googleRow = oauthRows.find((row) => row.provider === "google")
+  const telegramRow = oauthRows.find((row) => row.provider === "telegram")
+  const googleAvatarUrl = resolveSafeAvatarUrl(googleRow?.avatarUrl, resolveStoredMedia)
+  const telegramAvatarUrl = resolveSafeAvatarUrl(telegramRow?.avatarUrl, resolveStoredMedia)
+
+  if (storedAvatarUrl === "") {
+    return {
+      avatarUrl: null,
+      googleAvatarUrl,
+      linkedProviders,
+      avatarSource: "none",
+    }
+  }
+
+  if (storedAvatarUrl) {
+    const customUrl = resolveSafeAvatarUrl(storedAvatarUrl, resolveStoredMedia)
+    if (customUrl) {
+      return {
+        avatarUrl: customUrl,
+        googleAvatarUrl,
+        linkedProviders,
+        avatarSource: "custom",
+      }
+    }
+  }
+
+  if (googleAvatarUrl) {
+    return {
+      avatarUrl: googleAvatarUrl,
+      googleAvatarUrl,
+      linkedProviders,
+      avatarSource: "google",
+    }
+  }
+
+  if (telegramAvatarUrl) {
+    return {
+      avatarUrl: telegramAvatarUrl,
+      googleAvatarUrl,
+      linkedProviders,
+      avatarSource: "telegram",
+    }
+  }
+
+  return {
+    avatarUrl: null,
+    googleAvatarUrl,
+    linkedProviders,
+    avatarSource: "none",
+  }
+}
+
+export function normalizeProfileAvatarPatch(
+  value: string | null | undefined,
+  userId: string,
+  oauthRows: LinkedOAuthRow[],
+  config: { apiPublicUrl: string; s3PublicBaseUrl?: string }
+): { ok: true; value: string | null | undefined } | { ok: false } {
+  if (value === undefined) return { ok: true, value: undefined }
+  if (value === null) return { ok: true, value: null }
+  const trimmed = value.trim()
+  if (trimmed === "") return { ok: true, value: "" }
+
+  const userPrefix = `users/${userId}/`
+  const extractedKey = extractMediaKeyFromUrl(trimmed, config.apiPublicUrl)
+  if (extractedKey && extractedKey.startsWith(userPrefix)) {
+    return { ok: true, value: trimmed }
+  }
+
+  if (config.s3PublicBaseUrl && trimmed.startsWith(`${config.s3PublicBaseUrl}/`)) {
+    const key = safeMediaKey(trimmed.slice(config.s3PublicBaseUrl.length + 1))
+    if (key && key.startsWith(userPrefix)) {
+      return { ok: true, value: `r2:${key}` }
+    }
+  }
+
+  const matchedOAuth = oauthRows.some(
+    (row) => row.avatarUrl && row.avatarUrl.trim() === trimmed
+  )
+  if (matchedOAuth) {
+    return { ok: true, value: trimmed }
+  }
+
+  return { ok: false }
+}

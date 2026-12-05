@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { channelConnectionDtoSchema } from "./channels.js"
 import { paymentRequestSchema } from "./chat-commerce.js"
 import {
   inboxConversationSchema,
@@ -218,6 +219,11 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     paymentRequest: paymentRequestSchema,
   }),
   z.object({
+    type: z.literal("channel.connection.updated"),
+    storeId: z.string().uuid(),
+    connection: channelConnectionDtoSchema,
+  }),
+  z.object({
     type: z.literal("pong"),
     serverTime: z.string(),
   }),
@@ -309,6 +315,11 @@ export const inboxSseEventSchema = z.discriminatedUnion("type", [
     type: z.literal("inbox.payment_request.updated"),
     storeId: z.string().uuid(),
     paymentRequest: paymentRequestSchema,
+  }),
+  z.object({
+    type: z.literal("channel.connection.updated"),
+    storeId: z.string().uuid(),
+    connection: channelConnectionDtoSchema,
   }),
   sseInboxResyncSchema,
   sseInboxAccessRevokedSchema,
@@ -410,6 +421,11 @@ export const realtimeSseEventSchema = z.discriminatedUnion("type", [
     type: z.literal("inbox.payment_request.updated"),
     storeId: z.string().uuid(),
     paymentRequest: paymentRequestSchema,
+  }),
+  z.object({
+    type: z.literal("channel.connection.updated"),
+    storeId: z.string().uuid(),
+    connection: channelConnectionDtoSchema,
   }),
   sseInboxResyncSchema,
   sseInboxAccessRevokedSchema,

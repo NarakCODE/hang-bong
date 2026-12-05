@@ -16,6 +16,9 @@ import {
 import {
   INBOX_HANDOVER_TTL_MS,
   PLAN_INBOX_RETENTION_DAYS,
+  getDefaultChannelCapabilities,
+  type AttachmentProcessingState,
+  type ConnectionStatus,
   type ConversationChannel,
   type ConversationListQuery,
   type ConversationStatus,
@@ -34,6 +37,11 @@ import {
   type MessageType,
 } from "@hangbong/contracts"
 
+import {
+  canTransitionDeliveryStatus,
+  computeMessagingWindowState,
+  isErrorDeliveryStatus,
+} from "./channels.js"
 import { getDb, type Database, type Transaction } from "./client.js"
 import {
   conversationReads,
@@ -44,6 +52,7 @@ import {
   quickReplies,
   storeEntitlements,
   stores,
+  type ChannelContact,
   type Conversation,
   type Customer,
   type Message,
@@ -109,7 +118,15 @@ export function decodeConversationCursor(
   }
 }
 
-export function toInboxAttachment(row: MessageAttachment): InboxAttachment {
+export type InboxAttachmentRowLike = Omit<
+  MessageAttachment,
+  "providerMediaId" | "processingState"
+> &
+  Partial<Pick<MessageAttachment, "providerMediaId" | "processingState">>
+
+export function toInboxAttachment(
+  row: InboxAttachmentRowLike
+): InboxAttachment {
   return {
     id: row.id,
     storeId: row.storeId,
@@ -118,12 +135,36 @@ export function toInboxAttachment(row: MessageAttachment): InboxAttachment {
     mimeType: row.mimeType,
     byteSize: row.byteSize,
     telegramFileId: row.telegramFileId,
+    providerMediaId: row.providerMediaId ?? null,
+    processingState:
+      (row.processingState as AttachmentProcessingState | undefined) ?? "ready",
     createdAt: row.createdAt.toISOString(),
   }
 }
 
+export type InboxMessageRowLike = Omit<
+  Message,
+  | "connectionId"
+  | "clientIdempotencyKey"
+  | "providerSentAt"
+  | "providerDeliveredAt"
+  | "providerReadAt"
+  | "normalizedErrorCode"
+> &
+  Partial<
+    Pick<
+      Message,
+      | "connectionId"
+      | "clientIdempotencyKey"
+      | "providerSentAt"
+      | "providerDeliveredAt"
+      | "providerReadAt"
+      | "normalizedErrorCode"
+    >
+  >
+
 export function toInboxMessage(
-  row: Message,
+  row: InboxMessageRowLike,
   attachments: InboxAttachment[] = []
 ): InboxMessage {
   return {
@@ -131,6 +172,7 @@ export function toInboxMessage(
     seq: row.seq,
     storeId: row.storeId,
     conversationId: row.conversationId,
+    connectionId: row.connectionId ?? null,
     direction: row.direction as MessageDirection,
     type: row.type as MessageType,
     body: row.body,
@@ -139,18 +181,32 @@ export function toInboxMessage(
     providerMessageId: row.providerMessageId,
     deliveryStatus: row.deliveryStatus as MessageDeliveryStatus,
     deliveryError: row.deliveryError,
+    normalizedErrorCode: row.normalizedErrorCode ?? null,
+    providerSentAt: row.providerSentAt ? row.providerSentAt.toISOString() : null,
+    providerDeliveredAt: row.providerDeliveredAt
+      ? row.providerDeliveredAt.toISOString()
+      : null,
+    providerReadAt: row.providerReadAt ? row.providerReadAt.toISOString() : null,
     attachments,
     createdAt: row.createdAt.toISOString(),
   }
 }
 
 export function toInboxConversationCustomer(
-  row: Customer
+  row: Customer,
+  contact?: Pick<ChannelContact, "externalUserId" | "username"> | null
 ): InboxConversationCustomer {
+  const externalUserId =
+    contact?.externalUserId ??
+    (row.telegramUserId !== null && row.telegramUserId !== undefined
+      ? String(row.telegramUserId)
+      : null)
   return {
     id: row.id,
-    telegramUserId: row.telegramUserId,
+    telegramUserId: row.telegramUserId ?? null,
     telegramUsername: row.telegramUsername,
+    externalUserId,
+    handle: contact?.username ?? row.telegramUsername ?? null,
     firstName: row.firstName,
     lastName: row.lastName,
     phone: row.phone,
@@ -189,16 +245,56 @@ export function getInboxRetentionCutoff(
   return new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
 }
 
+export type InboxConversationRowLike = Omit<
+  Conversation,
+  | "connectionId"
+  | "contactId"
+  | "externalThreadId"
+  | "lastInboundAt"
+  | "policyWindowExpiresAt"
+> &
+  Partial<
+    Pick<
+      Conversation,
+      | "connectionId"
+      | "contactId"
+      | "externalThreadId"
+      | "lastInboundAt"
+      | "policyWindowExpiresAt"
+    >
+  >
+
 export function toInboxConversation(
-  row: Conversation,
-  customer: Customer
+  row: InboxConversationRowLike,
+  customer: Customer,
+  options?: {
+    contact?: Pick<ChannelContact, "externalUserId" | "username"> | null
+    connectionStatus?: ConnectionStatus | null
+  }
 ): InboxConversation {
+  const channel = row.channel as ConversationChannel
+  const externalThreadId =
+    row.externalThreadId ??
+    (row.externalChatId !== null && row.externalChatId !== undefined
+      ? String(row.externalChatId)
+      : null)
+  const policyWindowExpiresAt = row.policyWindowExpiresAt ?? null
   return {
     id: row.id,
     storeId: row.storeId,
     customerId: row.customerId,
-    channel: row.channel as ConversationChannel,
-    externalChatId: row.externalChatId,
+    channel,
+    externalChatId: row.externalChatId ?? null,
+    connectionId: row.connectionId ?? null,
+    contactId: row.contactId ?? null,
+    externalThreadId,
+    lastInboundAt: row.lastInboundAt ? row.lastInboundAt.toISOString() : null,
+    policyWindowExpiresAt: policyWindowExpiresAt
+      ? policyWindowExpiresAt.toISOString()
+      : null,
+    connectionStatus: options?.connectionStatus ?? null,
+    capabilities: getDefaultChannelCapabilities(channel),
+    messagingWindow: computeMessagingWindowState(channel, policyWindowExpiresAt),
     status: row.status as ConversationStatus,
     automationPausedAt: row.automationPausedAt
       ? row.automationPausedAt.toISOString()
@@ -210,14 +306,14 @@ export function toInboxConversation(
     lastMessageSeq: row.lastMessageSeq,
     lastMessagePreview: row.lastMessagePreview,
     lastMessageAt: row.lastMessageAt ? row.lastMessageAt.toISOString() : null,
-    customer: toInboxConversationCustomer(customer),
+    customer: toInboxConversationCustomer(customer, options?.contact),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }
 }
 
 export function toInboxConversationItem(
-  row: Conversation,
+  row: InboxConversationRowLike,
   customer: Customer,
   unreadCount: number,
   lastReadSeq?: number
@@ -281,11 +377,118 @@ async function findOrCreateConversationRow(
     storeId: string
     customerId: string
     channel?: ConversationChannel
-    externalChatId: number
+    externalChatId?: number | null
+    connectionId?: string | null
+    contactId?: string | null
+    externalThreadId?: string | null
+    policyWindowExpiresAt?: Date | null
   },
   options?: { forUpdate?: boolean }
 ): Promise<Conversation> {
   const channel = input.channel ?? "telegram"
+  const connectionId = input.connectionId ?? null
+  const externalThreadId =
+    input.externalThreadId ??
+    (input.externalChatId !== null && input.externalChatId !== undefined
+      ? String(input.externalChatId)
+      : null)
+
+  if (connectionId && externalThreadId) {
+    const selectByConn = () => {
+      const query = tx
+        .select()
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.connectionId, connectionId),
+            eq(conversations.externalThreadId, externalThreadId)
+          )
+        )
+        .limit(1)
+      return options?.forUpdate ? query.for("update") : query
+    }
+
+    const [existing] = await selectByConn()
+    if (existing) return existing
+
+    if (input.externalChatId !== null && input.externalChatId !== undefined) {
+      const legacyQuery = tx
+        .select()
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.storeId, input.storeId),
+            eq(conversations.channel, channel),
+            eq(conversations.externalChatId, input.externalChatId)
+          )
+        )
+        .limit(1)
+      const [legacyRow] = await (options?.forUpdate
+        ? legacyQuery.for("update")
+        : legacyQuery)
+      if (legacyRow) {
+        if (!legacyRow.connectionId) {
+          const [adopted] = await tx
+            .update(conversations)
+            .set({
+              connectionId,
+              contactId: legacyRow.contactId ?? input.contactId ?? null,
+              externalThreadId: legacyRow.externalThreadId ?? externalThreadId,
+            })
+            .where(eq(conversations.id, legacyRow.id))
+            .returning()
+          return adopted ?? legacyRow
+        }
+        return legacyRow
+      }
+    }
+
+    const [inserted] = await tx
+      .insert(conversations)
+      .values({
+        storeId: input.storeId,
+        customerId: input.customerId,
+        channel,
+        externalChatId: input.externalChatId ?? null,
+        connectionId,
+        contactId: input.contactId ?? null,
+        externalThreadId,
+        policyWindowExpiresAt: input.policyWindowExpiresAt ?? null,
+      })
+      .onConflictDoNothing()
+      .returning()
+
+    if (inserted) return inserted
+    const [raced] = await selectByConn()
+    if (raced) return raced
+    if (input.externalChatId !== null && input.externalChatId !== undefined) {
+      const [racedLegacy] = await tx
+        .select()
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.storeId, input.storeId),
+            eq(conversations.channel, channel),
+            eq(conversations.externalChatId, input.externalChatId)
+          )
+        )
+        .limit(1)
+      if (racedLegacy) return racedLegacy
+    }
+    throw new InboxError(
+      "INTERNAL_ERROR",
+      "Failed to find or create conversation"
+    )
+  }
+
+  if (input.externalChatId === null || input.externalChatId === undefined) {
+    throw new InboxError(
+      "BAD_REQUEST",
+      "externalChatId or (connectionId, externalThreadId) is required"
+    )
+  }
+
+  const externalChatId = input.externalChatId
   const selectExisting = () => {
     const query = tx
       .select()
@@ -294,7 +497,7 @@ async function findOrCreateConversationRow(
         and(
           eq(conversations.storeId, input.storeId),
           eq(conversations.channel, channel),
-          eq(conversations.externalChatId, input.externalChatId)
+          eq(conversations.externalChatId, externalChatId)
         )
       )
       .limit(1)
@@ -310,7 +513,8 @@ async function findOrCreateConversationRow(
       storeId: input.storeId,
       customerId: input.customerId,
       channel,
-      externalChatId: input.externalChatId,
+      externalChatId,
+      externalThreadId,
     })
     .onConflictDoNothing({
       target: [
@@ -318,6 +522,7 @@ async function findOrCreateConversationRow(
         conversations.channel,
         conversations.externalChatId,
       ],
+      where: sql`${conversations.externalChatId} IS NOT NULL`,
     })
     .returning()
 
@@ -355,7 +560,11 @@ export async function findOrCreateConversation(
     storeId: string
     customerId: string
     channel?: ConversationChannel
-    externalChatId: number
+    externalChatId?: number | null
+    connectionId?: string | null
+    contactId?: string | null
+    externalThreadId?: string | null
+    policyWindowExpiresAt?: Date | null
   },
   executor: Database | Transaction = getDb()
 ): Promise<InboxConversation> {
@@ -400,16 +609,23 @@ export interface RecordInboundMessageInput {
   storeId: string
   customerId: string
   channel?: ConversationChannel
-  externalChatId: number
+  externalChatId?: number | null
+  connectionId?: string | null
+  contactId?: string | null
+  externalThreadId?: string | null
+  policyWindowExpiresAt?: Date | null
   type?: MessageType
   body?: string | null
   metadata?: Record<string, unknown>
   providerMessageId?: string | null
+  providerSentAt?: Date | null
   attachment?: {
     objectKey: string
     mimeType: string
     byteSize: number
     telegramFileId?: string | null
+    providerMediaId?: string | null
+    processingState?: AttachmentProcessingState
   }
 }
 
@@ -432,6 +648,10 @@ export async function recordInboundMessage(
         customerId: input.customerId,
         channel: input.channel,
         externalChatId: input.externalChatId,
+        connectionId: input.connectionId,
+        contactId: input.contactId,
+        externalThreadId: input.externalThreadId,
+        policyWindowExpiresAt: input.policyWindowExpiresAt,
       },
       { forUpdate: true }
     )
@@ -446,11 +666,13 @@ export async function recordInboundMessage(
       .values({
         storeId: input.storeId,
         conversationId: conv.id,
+        connectionId: input.connectionId ?? conv.connectionId ?? null,
         direction: "inbound",
         type,
         body,
         metadata: input.metadata ?? {},
         providerMessageId: providerMsgId,
+        providerSentAt: input.providerSentAt ?? null,
         deliveryStatus: "sent",
       })
       .onConflictDoNothing({
@@ -508,6 +730,8 @@ export async function recordInboundMessage(
           mimeType: input.attachment.mimeType,
           byteSize: input.attachment.byteSize,
           telegramFileId: input.attachment.telegramFileId ?? null,
+          providerMediaId: input.attachment.providerMediaId ?? null,
+          processingState: input.attachment.processingState ?? "ready",
         })
         .returning()
       if (attRow) {
@@ -524,6 +748,10 @@ export async function recordInboundMessage(
       .update(conversations)
       .set({
         status: nextStatus,
+        lastInboundAt: now,
+        ...(input.policyWindowExpiresAt !== undefined
+          ? { policyWindowExpiresAt: input.policyWindowExpiresAt }
+          : {}),
         lastMessageSeq: insertedMsg.seq,
         lastMessagePreview: preview,
         lastMessageAt: insertedMsg.createdAt,
@@ -546,6 +774,8 @@ export interface CreateOutboundMessageInput {
   storeId: string
   conversationId: string
   senderUserId: string
+  connectionId?: string | null
+  clientIdempotencyKey?: string | null
   type?: MessageType
   body?: string | null
   metadata?: Record<string, unknown>
@@ -558,6 +788,7 @@ export async function createOutboundMessage(
   const type = input.type ?? "text"
   const body = input.body ?? null
   const uniqueAttachmentIds = Array.from(new Set(input.attachmentIds ?? []))
+  const idempotencyKey = input.clientIdempotencyKey?.trim() || null
 
   return getDb().transaction(async (tx) => {
     const [conv] = await tx
@@ -581,16 +812,47 @@ export async function createOutboundMessage(
       conv.customerId
     )
 
+    if (idempotencyKey) {
+      const [existingMsg] = await tx
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, conv.id),
+            eq(messages.direction, "outbound"),
+            eq(messages.clientIdempotencyKey, idempotencyKey)
+          )
+        )
+        .limit(1)
+
+      if (existingMsg) {
+        const attachmentsMap = await fetchAttachmentsByMessageIds(
+          tx,
+          input.storeId,
+          [existingMsg.id]
+        )
+        return {
+          conversation: toInboxConversation(conv, customer),
+          message: toInboxMessage(
+            existingMsg,
+            attachmentsMap.get(existingMsg.id) ?? []
+          ),
+        }
+      }
+    }
+
     const [insertedMsg] = await tx
       .insert(messages)
       .values({
         storeId: input.storeId,
         conversationId: conv.id,
+        connectionId: input.connectionId ?? conv.connectionId ?? null,
         direction: "outbound",
         type,
         body,
         metadata: input.metadata ?? {},
         senderUserId: input.senderUserId,
+        clientIdempotencyKey: idempotencyKey,
         deliveryStatus: "pending",
       })
       .returning()
@@ -668,26 +930,69 @@ export async function updateMessageDeliveryStatus(input: {
   deliveryStatus: MessageDeliveryStatus
   providerMessageId?: string | null
   deliveryError?: string | null
+  normalizedErrorCode?: string | null
+  providerSentAt?: Date | null
+  providerDeliveredAt?: Date | null
+  providerReadAt?: Date | null
 }): Promise<InboxMessage | null> {
   const db = getDb()
-  const patch: Partial<typeof messages.$inferInsert> = {
-    deliveryStatus: input.deliveryStatus,
-    deliveryError:
-      input.deliveryStatus === "failed"
-        ? (input.deliveryError ?? "Delivery failed")
-        : null,
-  }
-  if (input.providerMessageId !== undefined) {
-    patch.providerMessageId = input.providerMessageId
-  }
+  const updated = await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(messages)
+      .where(
+        and(eq(messages.id, input.messageId), eq(messages.storeId, input.storeId))
+      )
+      .for("update")
 
-  const [updated] = await db
-    .update(messages)
-    .set(patch)
-    .where(
-      and(eq(messages.id, input.messageId), eq(messages.storeId, input.storeId))
-    )
-    .returning()
+    if (!current) return null
+
+    if (
+      !canTransitionDeliveryStatus(
+        current.deliveryStatus as MessageDeliveryStatus,
+        input.deliveryStatus
+      )
+    ) {
+      return current
+    }
+
+    const isErr = isErrorDeliveryStatus(input.deliveryStatus)
+    const patch: Partial<typeof messages.$inferInsert> = {
+      deliveryStatus: input.deliveryStatus,
+      deliveryError: isErr ? (input.deliveryError ?? "Delivery failed") : null,
+      normalizedErrorCode: isErr ? (input.normalizedErrorCode ?? null) : null,
+    }
+    if (input.providerMessageId !== undefined) {
+      patch.providerMessageId = input.providerMessageId
+    }
+    if (input.providerSentAt !== undefined) {
+      patch.providerSentAt = input.providerSentAt
+    } else if (input.deliveryStatus === "sent" && !current.providerSentAt) {
+      patch.providerSentAt = new Date()
+    }
+    if (input.providerDeliveredAt !== undefined) {
+      patch.providerDeliveredAt = input.providerDeliveredAt
+    } else if (
+      input.deliveryStatus === "delivered" &&
+      !current.providerDeliveredAt
+    ) {
+      patch.providerDeliveredAt = new Date()
+    }
+    if (input.providerReadAt !== undefined) {
+      patch.providerReadAt = input.providerReadAt
+    } else if (input.deliveryStatus === "read" && !current.providerReadAt) {
+      patch.providerReadAt = new Date()
+    }
+
+    const [saved] = await tx
+      .update(messages)
+      .set(patch)
+      .where(
+        and(eq(messages.id, input.messageId), eq(messages.storeId, input.storeId))
+      )
+      .returning()
+    return saved ?? current
+  })
 
   if (!updated) return null
 
@@ -703,13 +1008,18 @@ export async function resetMessageForRetry(input: {
   storeId: string
   conversationId: string
   messageId: string
+  allowUnknown?: boolean
 }): Promise<InboxMessage | null> {
   const db = getDb()
+  const retryableStatuses: MessageDeliveryStatus[] = input.allowUnknown
+    ? ["failed", "unknown"]
+    : ["failed"]
   const [updated] = await db
     .update(messages)
     .set({
       deliveryStatus: "pending",
       deliveryError: null,
+      normalizedErrorCode: null,
     })
     .where(
       and(
@@ -717,7 +1027,7 @@ export async function resetMessageForRetry(input: {
         eq(messages.conversationId, input.conversationId),
         eq(messages.storeId, input.storeId),
         eq(messages.direction, "outbound"),
-        eq(messages.deliveryStatus, "failed")
+        inArray(messages.deliveryStatus, retryableStatuses)
       )
     )
     .returning()
@@ -882,6 +1192,12 @@ export async function listStoreConversations(input: {
 
   if (input.query.status !== undefined) {
     conditions.push(eq(conversations.status, input.query.status))
+  }
+  if (input.query.provider !== undefined) {
+    conditions.push(eq(conversations.channel, input.query.provider))
+  }
+  if (input.query.connectionId !== undefined) {
+    conditions.push(eq(conversations.connectionId, input.query.connectionId))
   }
 
   const trimmedSearch = input.query.search?.trim()
@@ -1264,6 +1580,8 @@ export async function createMessageAttachment(input: {
   mimeType: string
   byteSize: number
   telegramFileId?: string | null
+  providerMediaId?: string | null
+  processingState?: AttachmentProcessingState
 }): Promise<InboxAttachment> {
   const [row] = await getDb()
     .insert(messageAttachments)
@@ -1274,6 +1592,8 @@ export async function createMessageAttachment(input: {
       mimeType: input.mimeType,
       byteSize: input.byteSize,
       telegramFileId: input.telegramFileId ?? null,
+      providerMediaId: input.providerMediaId ?? null,
+      processingState: input.processingState ?? "ready",
     })
     .returning()
 

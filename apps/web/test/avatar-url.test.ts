@@ -1,0 +1,40 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { safeCustomerAvatar } from "@/components/inbox/inbox-utils"
+import { getUserAvatarUrl, resolveUserAvatarUrl } from "@/lib/hangbong-types"
+
+test("user and customer avatar helpers use dicebear 11.x jonna seeded URLs with safe media precedence", () => {
+  assert.equal(
+    getUserAvatarUrl("Felix"),
+    "https://api.dicebear.com/11.x/jonna/svg?seed=Felix"
+  )
+  assert.equal(
+    getUserAvatarUrl("  Sophea Meas  "),
+    "https://api.dicebear.com/11.x/jonna/svg?seed=Sophea%20Meas"
+  )
+  assert.equal(
+    getUserAvatarUrl("   "),
+    "https://api.dicebear.com/11.x/jonna/svg?seed=user"
+  )
+  assert.equal(
+    resolveUserAvatarUrl(null, "Felix"),
+    "https://api.dicebear.com/11.x/jonna/svg?seed=Felix"
+  )
+  assert.equal(
+    resolveUserAvatarUrl("/media/customers/a.jpg", "Felix"),
+    "/api/media/customers/a.jpg"
+  )
+  assert.equal(
+    resolveUserAvatarUrl(
+      "https://api.telegram.org/file/bot123456:ABCDEF1234567890abc/photo.jpg",
+      "Felix"
+    ),
+    "https://api.dicebear.com/11.x/jonna/svg?seed=Felix"
+  )
+  assert.equal(
+    safeCustomerAvatar(null, "Felix"),
+    "https://api.dicebear.com/11.x/jonna/svg?seed=Felix"
+  )
+  assert.equal(safeCustomerAvatar(null), undefined)
+})
