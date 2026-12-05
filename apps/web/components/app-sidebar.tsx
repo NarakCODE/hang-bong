@@ -46,6 +46,10 @@ import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { logoutAction } from "@/lib/auth/actions"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { resetPrivateQueries } from "@/lib/query/invalidation"
+import { prefetchDashboardRoute } from "@/lib/query/prefetch"
+import { createMerchantScope } from "@/lib/query/scope"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { StoreSetupCard } from "@/components/dashboard/store-setup-card"
 import { NavUser } from "@/components/nav-user"
@@ -126,6 +130,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     awaitingVerificationCount,
     inboxUnreadCount,
     staff,
+    catalogScope,
   } = useHangBong()
 
   React.useEffect(() => {
@@ -340,6 +345,32 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     })
   }
 
+  const handlePrefetch = React.useCallback(
+    (href: string) => {
+      router.prefetch(href)
+      if (!catalogScope.enabled) return
+      prefetchDashboardRoute({
+        href,
+        queryClient: getBrowserQueryClient(),
+        scope: createMerchantScope({
+          principalId: catalogScope.principalId,
+          storeId: catalogScope.storeId,
+          impersonationSessionId: catalogScope.impersonationSessionId,
+        }),
+        role,
+        hasImpersonation: Boolean(catalogScope.impersonationSessionId),
+      })
+    },
+    [
+      catalogScope.enabled,
+      catalogScope.impersonationSessionId,
+      catalogScope.principalId,
+      catalogScope.storeId,
+      role,
+      router,
+    ]
+  )
+
   const renderNavLink = (item: NavItemConfig) => {
     const isActive = item.href === activeHref
     return (
@@ -353,6 +384,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <Link
             href={item.href}
             aria-current={isActive ? "page" : undefined}
+            onMouseEnter={() => {
+              if (!isActive) handlePrefetch(item.href)
+            }}
+            onFocus={() => {
+              if (!isActive) handlePrefetch(item.href)
+            }}
             onClick={(event) => {
               if (
                 !isActive &&
@@ -421,6 +458,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               }
               createStoreHref="/onboarding?mode=new-store"
               onLogout={() => {
+                resetPrivateQueries(getBrowserQueryClient())
                 void logoutAction()
               }}
             />

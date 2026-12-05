@@ -23,8 +23,7 @@ import {
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { useStoreAnalytics } from "@/hooks"
-import { listStoreChannels } from "@/lib/api/channels"
+import { useStoreAnalytics, useStoreChannels } from "@/hooks"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
@@ -64,27 +63,17 @@ function DashboardOverviewContent() {
   const viewParam = searchParams.get("view")
   const hasInboxView =
     Boolean(impersonation) || hasStorePermission(role, "inbox:view")
-  const [hasConnectedChannel, setHasConnectedChannel] = React.useState(
-    activeStore.botConnected
-  )
-
-  React.useEffect(() => {
-    if (activeStore.botConnected) {
-      return
-    }
-    if (!activeStore.id || !hasInboxView) return
-    let active = true
-    void (async () => {
-      const res = await listStoreChannels(activeStore.id, impersonation?.id)
-      if (!active || !res.ok) return
-      setHasConnectedChannel(
-        hasActiveChannelConnection(res.data.connections, activeStore.botConnected)
+  const channelsQuery = useStoreChannels(activeStore.id, {
+    enabled:
+      Boolean(activeStore.id) && hasInboxView && !activeStore.botConnected,
+    impersonationSessionId: impersonation?.id,
+  })
+  const hasConnectedChannel = activeStore.botConnected
+    ? true
+    : hasActiveChannelConnection(
+        channelsQuery.data?.connections ?? [],
+        activeStore.botConnected
       )
-    })()
-    return () => {
-      active = false
-    }
-  }, [activeStore.botConnected, activeStore.id, hasInboxView, impersonation?.id])
 
   const redirectToInbox = shouldRedirectDashboardToInbox({
     botConnected: activeStore.botConnected,

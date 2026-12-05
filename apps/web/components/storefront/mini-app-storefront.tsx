@@ -40,17 +40,19 @@ import {
   triggerHaptic,
   useTelegramWebApp,
 } from "@/components/storefront/telegram-webapp"
-import type { OrderRecord } from "@/lib/api/schemas"
 import {
-  cancelStorefrontOrder,
-  checkStorefrontOrderPayment,
-  createStorefrontOrder,
-  getStorefrontWallet,
-  staticTopupStorefrontWallet,
-  type PublicStorefrontData,
-  type StorefrontPaymentMethod,
-  type StorefrontPaywayConfig,
-  type WalletSummary,
+  useCancelStorefrontOrder,
+  useCheckStorefrontOrderPayment,
+  useCreateStorefrontOrder,
+  useStaticTopupStorefrontWallet,
+  useStorefrontCatalog,
+  useStorefrontWallet,
+} from "@/hooks"
+import type { OrderRecord } from "@/lib/api/schemas"
+import type {
+  PublicStorefrontData,
+  StorefrontPaymentMethod,
+  StorefrontPaywayConfig,
 } from "@/lib/api/storefront"
 import { formatMoney, getStoreLogoUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -229,7 +231,8 @@ function readStoredPromotionsSnapshot(
   }
 }
 
-export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
+export function MiniAppStorefront({ data: initialData }: { data: PublicStorefrontData }) {
+  const { data } = useStorefrontCatalog(initialData)
   const { store, categories, products } = data
   const ui = store.uiConfig
   const logoUrl = toSafeMediaUrl(store.logoUrl) || getStoreLogoUrl(store.slug)
@@ -310,9 +313,16 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     () => resolveInitialAbaSubOption(effectivePayway)
   )
   const [useDeposit, setUseDeposit] = React.useState(false)
-  const [wallet, setWallet] = React.useState<WalletSummary | null>(null)
-  const [walletLoading, setWalletLoading] = React.useState(false)
-  const [walletError, setWalletError] = React.useState<string | null>(null)
+  const walletQuery = useStorefrontWallet(store.slug, tg.initData, {
+    enabled: checkoutOpen && Boolean(tg.initData) && store.walletEnabled,
+  })
+  const staticTopupMutation = useStaticTopupStorefrontWallet()
+  const createOrderMutation = useCreateStorefrontOrder()
+  const checkOrderPaymentMutation = useCheckStorefrontOrderPayment()
+  const cancelOrderMutation = useCancelStorefrontOrder()
+  const wallet = walletQuery.wallet
+  const walletLoading = walletQuery.loading
+  const walletError = walletQuery.error
   const [toppingUpAmount, setToppingUpAmount] = React.useState<number | null>(
     null
   )
@@ -327,7 +337,6 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
   const [snackbar, setSnackbar] =
     React.useState<StorefrontSnackbarState | null>(null)
 
-  const walletReqIdRef = React.useRef(0)
   const toppingUpRef = React.useRef(false)
   const submittingRef = React.useRef(false)
   const orderActionRef = React.useRef(false)
@@ -549,53 +558,22 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     [showSnackbar]
   )
 
-  const fetchWallet = React.useCallback(async () => {
-    if (!tg.initData || !store.walletEnabled) return
-    const reqId = ++walletReqIdRef.current
-    await Promise.resolve()
-    if (reqId !== walletReqIdRef.current) return
-    setWalletLoading(true)
-    setWalletError(null)
-    try {
-      const res = await getStorefrontWallet(store.slug, tg.initData)
-      if (reqId !== walletReqIdRef.current) return
-      if (res.ok) {
-        setWallet(res.data)
-      } else {
-        setWalletError(res.message)
-      }
-    } finally {
-      if (reqId === walletReqIdRef.current) {
-        setWalletLoading(false)
-      }
-    }
-  }, [tg.initData, store.slug, store.walletEnabled])
-
-  React.useEffect(() => {
-    if (!checkoutOpen || !tg.initData || !store.walletEnabled) return
-    void fetchWallet()
-    return () => {
-      walletReqIdRef.current += 1
-    }
-  }, [checkoutOpen, fetchWallet, tg.initData, store.walletEnabled])
-
   const handleStaticTopup = async (amountMinor: number) => {
     if (!tg.initData || toppingUpRef.current) return
     toppingUpRef.current = true
     setToppingUpAmount(amountMinor)
     try {
-      const res = await staticTopupStorefrontWallet(
-        store.slug,
-        tg.initData,
-        amountMinor
-      )
+      const res = await staticTopupMutation.mutate({
+        slug: store.slug,
+        initData: tg.initData,
+        amountMinor,
+      })
       if (!res.ok) {
         triggerHaptic("warning")
         showSnackbar("warning", res.message)
         return
       }
-      setWallet(res.data.wallet)
-      setWalletError(null)
+      walletQuery.setWallet(res.data.wallet)
       triggerHaptic("success")
       showSnackbar("success", `Added ${res.data.amountLabel} to wallet`)
     } finally {
@@ -644,15 +622,19 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     submittingRef.current = true
     setSubmitting(true)
     try {
-      const result = await createStorefrontOrder(store.slug, tg.initData, {
-        items,
-        paymentMethod,
-        deliveryZoneId: selectedZone?.isPersistedUuid
-          ? selectedZone.id
-          : undefined,
-        phone: phone.trim() || undefined,
-        address: address.trim() || undefined,
-        note: combinedNote,
+      const result = await createOrderMutation.mutate({
+        slug: store.slug,
+        initData: tg.initData,
+        payload: {
+          items,
+          paymentMethod,
+          deliveryZoneId: selectedZone?.isPersistedUuid
+            ? selectedZone.id
+            : undefined,
+          phone: phone.trim() || undefined,
+          address: address.trim() || undefined,
+          note: combinedNote,
+        },
       })
       if (!result.ok) {
         triggerHaptic("warning")
@@ -679,11 +661,11 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     orderActionRef.current = true
     setOrderAction("check")
     try {
-      const result = await checkStorefrontOrderPayment(
-        store.slug,
-        tg.initData,
-        activeOrder.id
-      )
+      const result = await checkOrderPaymentMutation.mutate({
+        slug: store.slug,
+        initData: tg.initData,
+        orderId: activeOrder.id,
+      })
       if (!result.ok) {
         triggerHaptic("warning")
         showSnackbar("warning", result.message)
@@ -706,11 +688,11 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
     orderActionRef.current = true
     setOrderAction("cancel")
     try {
-      const result = await cancelStorefrontOrder(
-        store.slug,
-        tg.initData,
-        activeOrder.id
-      )
+      const result = await cancelOrderMutation.mutate({
+        slug: store.slug,
+        initData: tg.initData,
+        orderId: activeOrder.id,
+      })
       if (!result.ok) {
         triggerHaptic("warning")
         showSnackbar("warning", result.message)
@@ -1072,7 +1054,7 @@ export function MiniAppStorefront({ data }: { data: PublicStorefrontData }) {
         wallet={wallet}
         walletLoading={walletLoading}
         walletError={walletError}
-        onRetryWallet={() => void fetchWallet()}
+        onRetryWallet={() => void walletQuery.refetch()}
         toppingUpAmount={toppingUpAmount}
         onStaticTopup={(amount) => void handleStaticTopup(amount)}
         phone={phone}

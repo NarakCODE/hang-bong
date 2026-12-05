@@ -13,6 +13,7 @@ import {
   RESERVATION_TTL_MS,
   checkTransactionByMd5,
   commitOrderPayment,
+  createOutboundMessageWithOutbox,
   createPaywayTransaction,
   customers,
   debitWallet,
@@ -20,6 +21,7 @@ import {
   deliveryZones,
   digitalStockItems,
   ensureWallet,
+  findLatestCustomerChannelConversation,
   getDb,
   getStorePaywayCredentials,
   insertOrderItems,
@@ -30,6 +32,7 @@ import {
   paymentTransactions,
   releaseOrder,
   reserveLines,
+  resolveOrderPaymentToken,
   resolvePaywayClient,
   settleTier2Payment,
   stores,
@@ -50,8 +53,10 @@ import { generateKhqr } from "../../lib/khqr.js"
 import { renderKhqrCard } from "../../lib/khqr-card.js"
 import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
 import { publishStoreOrderEvent } from "../../lib/order-events.js"
+import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { enqueueTelegram, enqueueTelegramBulk } from "../../queues.js"
 import { invalidatePublicCatalog } from "../catalog/service.js"
+import { safeEnqueueChannelOutbound } from "../channels/service.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import { alertRecipients } from "../stores/service.js"
 
@@ -1257,6 +1262,53 @@ export async function presentOrderByRow(order: Order) {
   return presentOrder(order, await itemsOf(order.id))
 }
 
+async function notifyCustomerViaChannelConversation(input: {
+  storeId: string
+  customerId: string
+  body: string
+  idempotencyKey: string
+}): Promise<void> {
+  const target = await findLatestCustomerChannelConversation(
+    input.storeId,
+    input.customerId,
+    ["telegram"]
+  )
+  if (!target) return
+  try {
+    const created = await createOutboundMessageWithOutbox({
+      storeId: input.storeId,
+      conversationId: target.conversationId,
+      senderUserId: null,
+      pauseAutomation: false,
+      type: "text",
+      body: input.body,
+      clientIdempotencyKey: input.idempotencyKey,
+    })
+    if (created.deduplicated) return
+    await safeEnqueueChannelOutbound({
+      outboxId: created.outbox.id,
+      messageId: created.message.id,
+      storeId: input.storeId,
+      connectionId: created.outbox.connectionId,
+      conversationId: created.conversation.id,
+      provider: created.conversation.channel,
+    })
+    publishInboxEvent(input.storeId, {
+      type: "inbox.message.created",
+      storeId: input.storeId,
+      conversationId: created.conversation.id,
+      message: created.message,
+    })
+    publishInboxEvent(input.storeId, {
+      type: "inbox.conversation.updated",
+      storeId: input.storeId,
+      conversation: created.conversation,
+    })
+  } catch {
+    // Order state is already committed; notification delivery never blocks settlement.
+  }
+}
+
 async function notifyPaid(order: Order): Promise<void> {
   const [[customer], items, staff] = await Promise.all([
     db
@@ -1280,6 +1332,21 @@ async function notifyPaid(order: Order): Promise<void> {
       text: digital
         ? undefined
         : `Payment received for ${order.orderNumber}. The store is preparing your order.`,
+    })
+  } else {
+    const paymentToken = digital
+      ? await resolveOrderPaymentToken(order.storeId, order.id).catch(() => null)
+      : null
+    const receiptSuffix = paymentToken
+      ? ` View receipt & delivery details: ${env.MINI_APP_BASE_URL}/pay/${encodeURIComponent(paymentToken)}`
+      : ""
+    await notifyCustomerViaChannelConversation({
+      storeId: order.storeId,
+      customerId: order.customerId,
+      idempotencyKey: `order:paid:${order.id}`,
+      body: digital
+        ? `Payment received for ${order.orderNumber} (${formatMinor(order.totalMinor, order.currency)}).${receiptSuffix}`
+        : `Payment received for ${order.orderNumber} (${formatMinor(order.totalMinor, order.currency)}). The store is preparing your order.`,
     })
   }
   for (const member of staff) {
@@ -1312,7 +1379,7 @@ async function notifyRejected(order: Order, reason?: string): Promise<void> {
       .where(eq(stores.id, order.storeId))
       .limit(1),
   ])
-  if (!customer || customer.telegramUserId === null) return
+  if (!customer) return
   const support = store?.supportHandle?.trim()
   const supportTag = support
     ? support.startsWith("@")
@@ -1327,6 +1394,15 @@ async function notifyRejected(order: Order, reason?: string): Promise<void> {
   }
   if (supportTag) {
     lines.push(`Need help? Message ${supportTag}.`)
+  }
+  if (customer.telegramUserId === null) {
+    await notifyCustomerViaChannelConversation({
+      storeId: order.storeId,
+      customerId: order.customerId,
+      idempotencyKey: `order:rejected:${order.id}`,
+      body: lines.join("\n"),
+    })
+    return
   }
   try {
     await enqueueTelegram({

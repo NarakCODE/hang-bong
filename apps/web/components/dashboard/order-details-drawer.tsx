@@ -55,9 +55,7 @@ import {
   type PrintableOrderData,
   type PrintTemplateId,
 } from "@/components/pos/order-print-dialog"
-import { useServerQuery } from "@/hooks"
-import { impersonationCall } from "@/hooks/use-server-call"
-import { listOrderTransactions } from "@/lib/api/finance"
+import { useOrderTransactions } from "@/hooks"
 import {
   computeOrderPaymentProgress,
   formatFinanceMethodLabel,
@@ -440,15 +438,9 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
 
   const [noteInput, setNoteInput] = React.useState("")
 
-  const txQuery = useServerQuery({
-    key: `order-transactions:${activeStore.id}:${orderId}:${impersonation?.id ?? ""}`,
+  const txQuery = useOrderTransactions(activeStore.id, orderId, {
     enabled: Boolean(activeStore.id && orderId),
-    query: () =>
-      listOrderTransactions(
-        activeStore.id,
-        orderId,
-        impersonationCall(impersonation?.id)
-      ),
+    impersonationSessionId: impersonation?.id,
   })
 
   React.useEffect(() => {

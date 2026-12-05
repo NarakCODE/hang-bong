@@ -17,6 +17,7 @@
     "@hangbong/contracts": "workspace:*",
     "@keyline-icons/react": "^2.9.0",
     "@ramka/react": "^0.1.0",
+    "@tanstack/react-query": "^5.108.4",
     "@telegram-apps/telegram-ui": "^2.1.13",
     "@workspace/ui": "workspace:*",
     "clsx": "^2.1.1",

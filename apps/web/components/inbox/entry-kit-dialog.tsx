@@ -18,8 +18,8 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { toast } from "@workspace/ui/components/ui/toast"
-import { runServerAction } from "@/hooks"
-import { getEntryKit, type InboxEntryKitData } from "@/lib/api/inbox"
+import { useEntryKit } from "@/hooks"
+import type { InboxEntryKitData } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
 import { generateQrMatrix } from "@/lib/qr-svg"
 import { cn } from "@/lib/utils"
@@ -41,9 +41,13 @@ export function EntryKitDialog({
   locale,
   impersonationSessionId,
 }: EntryKitDialogProps) {
-  const [data, setData] = React.useState<InboxEntryKitData | null>(null)
-  const [loading, setLoading] = React.useState(false)
-  const [error, setError] = React.useState<string | null>(null)
+  const entryKitQuery = useEntryKit(storeId, {
+    enabled: open && Boolean(storeId),
+    impersonationSessionId,
+  })
+  const data: InboxEntryKitData | null = entryKitQuery.data ?? null
+  const loading = entryKitQuery.loading
+  const error = entryKitQuery.error?.message ?? null
   const [copiedId, setCopiedId] = React.useState<string | null>(null)
   const copyTimerRef = React.useRef<number | null>(null)
 
@@ -54,35 +58,6 @@ export function EntryKitDialog({
       }
     }
   }, [])
-
-  const loadEntryKit = React.useCallback(async () => {
-    if (!storeId) return
-    setLoading(true)
-    setError(null)
-    const res = await runServerAction(() =>
-      getEntryKit(storeId, impersonationSessionId)
-    )
-    if (!res.ok) {
-      setError(res.message)
-      setLoading(false)
-      return
-    }
-    setData(res.data)
-    setLoading(false)
-  }, [impersonationSessionId, storeId])
-
-  React.useEffect(() => {
-    if (!open || !storeId) return
-    let active = true
-    void (async () => {
-      await Promise.resolve()
-      if (!active) return
-      await loadEntryKit()
-    })()
-    return () => {
-      active = false
-    }
-  }, [loadEntryKit, open, storeId])
 
   const qrSource = data?.qrPayload || data?.deepLink || ""
   const qrMatrix = React.useMemo(
@@ -145,7 +120,7 @@ export function EntryKitDialog({
                   mode="secondary"
                   size="small"
                   iconStart="refresh"
-                  onClick={() => void loadEntryKit()}
+                  onClick={() => void entryKitQuery.refresh()}
                 >
                   Retry
                 </Button>

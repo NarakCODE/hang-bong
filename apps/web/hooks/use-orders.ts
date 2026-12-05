@@ -1,14 +1,20 @@
 "use client"
 
+import { listOrderTransactions } from "@/lib/api/finance"
 import { getStoreAnalytics, listOrders } from "@/lib/api/orders"
 import type { OrderStatus } from "@/lib/api/schemas"
 import {
   impersonationCall,
   missingId,
-  useCursorQuery,
-  useServerQuery,
   type ReadScope,
 } from "@/hooks/use-server-call"
+import {
+  useApiCursorQuery,
+  useApiQuery,
+  useMerchantQueryScope,
+} from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import { QUERY_POLICIES } from "@/lib/query/policies"
 
 type OrderListScope = ReadScope & {
   status?: OrderStatus
@@ -20,10 +26,12 @@ export function useStoreAnalytics(
   range: "today" | "7d" | "30d" = "today",
   scope?: ReadScope
 ) {
-  const session = scope?.impersonationSessionId ?? ""
-  return useServerQuery({
-    key: `analytics:${storeId ?? ""}:${range}:${session}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  return useApiQuery({
+    queryKey: queryKeys.analytics(merchantScope, range),
+    enabled,
+    staleTime: QUERY_POLICIES.analytics.staleTime,
+    gcTime: QUERY_POLICIES.analytics.gcTime,
     query: () =>
       storeId
         ? getStoreAnalytics(
@@ -36,19 +44,48 @@ export function useStoreAnalytics(
 }
 
 export function useOrders(storeId?: string, scope?: OrderListScope) {
-  const session = scope?.impersonationSessionId ?? ""
-  const status = scope?.status ?? ""
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  const status = scope?.status
   const limit = scope?.limit
-  return useCursorQuery({
-    key: `orders:${storeId ?? ""}:${status}:${limit ?? ""}:${session}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  return useApiCursorQuery({
+    queryKey: queryKeys.orderInfinite(merchantScope, { status, limit }),
+    enabled,
+    staleTime: QUERY_POLICIES.orders.staleTime,
+    gcTime: QUERY_POLICIES.orders.gcTime,
     load: (cursor) =>
       storeId
         ? listOrders(
             storeId,
-            { cursor, limit, status: scope?.status },
+            { cursor, limit, status },
             impersonationCall(scope?.impersonationSessionId)
           )
         : Promise.resolve(missingId("Store id")),
+  })
+}
+
+export function useOrderTransactions(
+  storeId?: string,
+  orderId?: string,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope, enabled: scopeReady } = useMerchantQueryScope(
+    storeId,
+    scope
+  )
+  const validOrderId = orderId?.trim() ?? ""
+  const enabled = scopeReady && validOrderId.length > 0
+  return useApiQuery({
+    queryKey: queryKeys.orderTransactions(merchantScope, validOrderId),
+    enabled,
+    staleTime: QUERY_POLICIES.orders.staleTime,
+    gcTime: QUERY_POLICIES.orders.gcTime,
+    query: () =>
+      storeId && validOrderId
+        ? listOrderTransactions(
+            storeId,
+            validOrderId,
+            impersonationCall(scope?.impersonationSessionId)
+          )
+        : Promise.resolve(missingId("Order id")),
   })
 }

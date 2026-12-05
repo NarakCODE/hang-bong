@@ -11,20 +11,27 @@ import {
   impersonationCall,
   missingId,
   splitCall,
-  useCursorQuery,
-  useServerMutation,
-  useServerQuery,
   type CallFields,
   type ReadScope,
 } from "@/hooks/use-server-call"
+import {
+  useApiCursorQuery,
+  useApiMutation,
+  useApiQuery,
+  useMerchantQueryScope,
+} from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import { QUERY_POLICIES } from "@/lib/query/policies"
 
 type WithCall<T> = T & CallFields
 
 export function useCategories(storeId?: string, scope?: ReadScope) {
-  const session = scope?.impersonationSessionId ?? ""
-  return useServerQuery({
-    key: `categories:${storeId ?? ""}:${session}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  return useApiQuery({
+    queryKey: queryKeys.categories(merchantScope),
+    enabled,
+    staleTime: QUERY_POLICIES.categories.staleTime,
+    gcTime: QUERY_POLICIES.categories.gcTime,
     query: () =>
       storeId
         ? listCategories(
@@ -35,28 +42,17 @@ export function useCategories(storeId?: string, scope?: ReadScope) {
   })
 }
 
-/** Cache-key prefixes so catalog mutations can invalidate every page of a store. */
-export function productsKeyPrefix(storeId: string): string {
-  return `products:${storeId}:`
-}
-
-export function productPageKeyPrefix(storeId: string): string {
-  return `product-page:${storeId}:`
-}
-
-export function stockHistoryKeyPrefix(storeId: string): string {
-  return `stock-history:${storeId}:`
-}
-
 export function useProducts(
   storeId?: string,
   scope?: ReadScope & { limit?: number }
 ) {
-  const session = scope?.impersonationSessionId ?? ""
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
   const limit = scope?.limit
-  return useCursorQuery({
-    key: `${productsKeyPrefix(storeId ?? "")}${limit ?? ""}:${session}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  return useApiCursorQuery({
+    queryKey: queryKeys.productInfinite(merchantScope, { limit }),
+    enabled,
+    staleTime: QUERY_POLICIES.catalog.staleTime,
+    gcTime: QUERY_POLICIES.catalog.gcTime,
     load: (cursor) =>
       storeId
         ? listProducts(
@@ -80,11 +76,13 @@ export function useProductPage(
   query: ProductPageQuery,
   scope?: ReadScope
 ) {
-  const session = scope?.impersonationSessionId ?? ""
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
   const { page, limit, q, status } = query
-  return useServerQuery({
-    key: `${productPageKeyPrefix(storeId ?? "")}${session}:${status}:${page}:${limit}:${q}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  return useApiQuery({
+    queryKey: queryKeys.productPage(merchantScope, { page, limit, q, status }),
+    enabled,
+    staleTime: QUERY_POLICIES.catalog.staleTime,
+    gcTime: QUERY_POLICIES.catalog.gcTime,
     query: () =>
       storeId
         ? listProducts(
@@ -101,12 +99,14 @@ export function useStockHistory(
   query: { page?: number; limit?: number } = {},
   scope?: ReadScope
 ) {
-  const session = scope?.impersonationSessionId ?? ""
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
   const page = query.page ?? 1
   const limit = query.limit ?? 10
-  return useServerQuery({
-    key: `${stockHistoryKeyPrefix(storeId ?? "")}${session}:${page}:${limit}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  return useApiQuery({
+    queryKey: queryKeys.stockHistory(merchantScope, { page, limit }),
+    enabled,
+    staleTime: QUERY_POLICIES.inventory.staleTime,
+    gcTime: QUERY_POLICIES.inventory.gcTime,
     query: () =>
       storeId
         ? listStockAdjustments(
@@ -119,10 +119,24 @@ export function useStockHistory(
 }
 
 export function useUploadProductImage(storeId: string) {
-  return useServerMutation(
+  return useApiMutation(
     (input: WithCall<Parameters<typeof uploadProductImage>[1]>) => {
       const { body, call } = splitCall(input)
       return uploadProductImage(storeId, body, call)
+    }
+  )
+}
+
+export function useUploadStoreImage() {
+  return useApiMutation(
+    (
+      input: WithCall<
+        { storeId: string } & Parameters<typeof uploadProductImage>[1]
+      >
+    ) => {
+      const { body, call } = splitCall(input)
+      const { storeId, ...payload } = body
+      return uploadProductImage(storeId, payload, call)
     }
   )
 }

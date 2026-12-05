@@ -21,6 +21,8 @@ import { HangBongMark, HangBongWordmark } from "@/components/brand/hangbong-logo
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { logoutAction } from "@/lib/auth/actions"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { resetPrivateQueries } from "@/lib/query/invalidation"
 import {
   formatBrowserTabTitle,
   isLocalRuntime,
@@ -51,6 +53,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     loggingOutRef.current = true
     setLoggingOut(true)
     try {
+      resetPrivateQueries(getBrowserQueryClient())
       await logoutAction()
     } finally {
       loggingOutRef.current = false

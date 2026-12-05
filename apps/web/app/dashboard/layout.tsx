@@ -47,7 +47,7 @@ export default async function DashboardLayout({
       memberships={memberships}
       initialStoreId={initialStoreId}
     >
-      <NotificationsProvider>
+      <NotificationsProvider principalId={session.user.id}>
         <MerchantHangBongProvider>
           <StaticMvpProvider>
             <SidebarProvider>

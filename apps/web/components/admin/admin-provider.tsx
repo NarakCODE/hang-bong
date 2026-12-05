@@ -34,6 +34,9 @@ import {
   setImpersonationSession,
   useImpersonationSession,
 } from "@/lib/impersonation-session"
+import { useAppQueryClient } from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import { createAdminScope } from "@/lib/query/scope"
 import type {
   AdminPlanTier,
   AdminStoreRecord,
@@ -82,33 +85,54 @@ interface AdminContextValue {
 const AdminContext = React.createContext<AdminContextValue | null>(null)
 
 export function AdminProvider({
+  principalId = "",
   role: adminRole,
   email: adminEmail,
   children,
 }: {
+  principalId?: string
   role: PlatformRole
   email: string
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const impersonation = useImpersonationSession()
+  const queryClient = useAppQueryClient()
+  const adminScope = React.useMemo(
+    () =>
+      createAdminScope({
+        principalId,
+        impersonationSessionId: impersonation?.id,
+      }),
+    [impersonation?.id, principalId]
+  )
   const pending = usePendingKeys()
   const runAction = pending.run
 
   const needsAuditLogs =
     pathname === "/admin" || pathname.startsWith("/admin/audit-logs")
 
-  const storesQuery = useAdminStores({ enabled: true, limit: 100 })
-  const auditLogsQuery = useAuditLogs({ enabled: needsAuditLogs, limit: 100 })
-  const kycQuery = useAdminKyc({ enabled: true })
+  const storesQuery = useAdminStores({
+    enabled: true,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+    limit: 100,
+  })
+  const auditLogsQuery = useAuditLogs({
+    enabled: needsAuditLogs,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+    limit: 100,
+  })
+  const kycQuery = useAdminKyc({
+    enabled: true,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+  })
 
   const storesStatus = useCursorQueryStatus(storesQuery)
   const auditLogsStatus = useCursorQueryStatus(auditLogsQuery)
   const kycStatus = useQueryStatus(kycQuery)
-
-  const refreshStores = storesQuery.refresh
-  const refreshAuditLogs = auditLogsQuery.refresh
-  const refreshKyc = kycQuery.refresh
 
   const stores = React.useMemo(
     () => storesQuery.items.map(mapStoreRecordToAdmin),
@@ -151,10 +175,19 @@ export function AdminProvider({
   }, [kycSubmissions, needsAuditLogs, stores])
 
   const refreshAuditIfActive = React.useCallback(() => {
-    if (auditEnabledRef.current) {
-      void refreshAuditLogs()
+    if (auditEnabledRef.current && principalId) {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.adminAuditLogs(adminScope),
+      })
     }
-  }, [refreshAuditLogs])
+  }, [adminScope, principalId, queryClient])
+
+  const invalidateAdminStores = React.useCallback(() => {
+    if (!principalId) return
+    void queryClient.invalidateQueries({
+      queryKey: [...queryKeys.adminScope(adminScope), "stores"],
+    })
+  }, [adminScope, principalId, queryClient])
 
   const suspendStore = React.useCallback(
     async (storeId: string, reason: string): Promise<boolean> => {
@@ -167,7 +200,7 @@ export function AdminProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshStores()
+        invalidateAdminStores()
         refreshAuditIfActive()
         toast.warning({
           heading: `Suspended ${target?.name ?? "store"}`,
@@ -177,7 +210,7 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [refreshAuditIfActive, refreshStores, runAction]
+    [invalidateAdminStores, refreshAuditIfActive, runAction]
   )
 
   const reactivateStore = React.useCallback(
@@ -191,14 +224,14 @@ export function AdminProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshStores()
+        invalidateAdminStores()
         refreshAuditIfActive()
         toast.success({ heading: `Reactivated ${target?.name ?? "store"}` })
         return true
       })
       return res.ok ? res.value : false
     },
-    [refreshAuditIfActive, refreshStores, runAction]
+    [invalidateAdminStores, refreshAuditIfActive, runAction]
   )
 
   const overrideEntitlement = React.useCallback(
@@ -222,7 +255,7 @@ export function AdminProvider({
             toast.warning({ heading: result.message })
             return false
           }
-          void refreshStores()
+          invalidateAdminStores()
           refreshAuditIfActive()
           toast.success({
             heading: `Entitlements updated for ${target?.name ?? "store"}`,
@@ -232,7 +265,7 @@ export function AdminProvider({
       )
       return res.ok ? res.value : false
     },
-    [refreshAuditIfActive, refreshStores, runAction]
+    [invalidateAdminStores, refreshAuditIfActive, runAction]
   )
 
   const resyncWebhook = React.useCallback(
@@ -244,7 +277,7 @@ export function AdminProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshStores()
+        invalidateAdminStores()
         refreshAuditIfActive()
         toast.success({
           heading: `Webhook resynced for ${target?.botUsername ?? "bot"}`,
@@ -254,7 +287,7 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [refreshAuditIfActive, refreshStores, runAction]
+    [invalidateAdminStores, refreshAuditIfActive, runAction]
   )
 
   const syncStoreLogo = React.useCallback(
@@ -266,7 +299,7 @@ export function AdminProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshStores()
+        invalidateAdminStores()
         refreshAuditIfActive()
         toast.success({
           heading: `Bot logo synced for ${target?.name ?? "store"}`,
@@ -277,7 +310,7 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [refreshAuditIfActive, refreshStores, runAction]
+    [invalidateAdminStores, refreshAuditIfActive, runAction]
   )
 
   const reviewKyc = React.useCallback(
@@ -295,8 +328,12 @@ export function AdminProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshKyc()
-        void refreshStores()
+        if (principalId) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.adminKyc(adminScope),
+          })
+        }
+        invalidateAdminStores()
         refreshAuditIfActive()
         if (decision === "approved") {
           toast.success({
@@ -313,7 +350,14 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [refreshAuditIfActive, refreshKyc, refreshStores, runAction]
+    [
+      adminScope,
+      invalidateAdminStores,
+      principalId,
+      queryClient,
+      refreshAuditIfActive,
+      runAction,
+    ]
   )
 
   const startImpersonation = React.useCallback(

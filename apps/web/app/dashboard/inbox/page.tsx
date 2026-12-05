@@ -4,19 +4,14 @@ import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   formatMinor,
-  type ChannelConnectionDto,
   type ConversationStatus,
   type Currency,
-  type DeliveryZoneDto,
   type InboxConversation,
   type InboxConversationItem,
   type InboxConversationListMeta,
   type InboxMessage,
   type InboxMessageListMeta,
-  type InboxQuickReply,
-  type OrderDraft,
   type PaymentRequest,
-  type PaymentRequestCurrencyTotals,
   type PaymentRequestListMeta,
 } from "@hangbong/contracts"
 
@@ -56,75 +51,60 @@ import { ProductPickerDialog } from "@/components/inbox/product-picker-dialog"
 import { QuickRepliesDialog } from "@/components/inbox/quick-replies-dialog"
 import { useInboxSocket } from "@/components/inbox/use-inbox-socket"
 import type { InboxWsFrame } from "@/components/notifications/notifications-provider"
-import { runServerAction } from "@/hooks"
-import { listStoreChannels } from "@/lib/api/channels"
-import { listDeliveryZones } from "@/lib/api/finance"
+import {
+  runServerAction,
+  useConversationOrderDrafts,
+  useDeliveryZones,
+  useInboxConversationDetail,
+  useInboxConversations,
+  useInboxMessages,
+  useQuickReplies,
+  useStoreChannels,
+  useStorePaymentRequests,
+} from "@/hooks"
 import {
   cancelOrderDraft,
   checkStorePaymentRequest,
-  listConversationOrderDrafts,
-  listStorePaymentRequests,
 } from "@/lib/api/chat-commerce"
 import {
-  getConversation,
-  listConversationMessages,
-  listConversations,
-  listQuickReplies,
   markConversationRead,
   patchConversation,
   retryInboxMessage,
   sendInboxMessage,
   uploadInboxAttachment,
-  type InboxCustomerOrderSummary,
-  type InboxCustomerStats,
 } from "@/lib/api/inbox"
-import {
-  applyPaymentVerifiedFrame,
-  countActionablePaymentRequests,
-  recomputeCurrencyTotals,
-  upsertPaymentRequest,
-} from "@/lib/chat-commerce-state"
+import { countActionablePaymentRequests } from "@/lib/chat-commerce-state"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
-  applyChannelConnectionUpdated,
-  applyInboxConversationUpdated,
-  applyInboxMessageCreated,
-  applyInboxMessageStatusChanged,
-  applyInboxUnreadCount,
-  applyOptimisticMessageToConversation,
   createOptimisticOutboundMessage,
-  getClientMessageId,
   hasActiveChannelConnection,
-  isOptimisticMessage,
-  mergeConversationMessages,
-  removeOptimisticMessage,
-  sortConversationsDesc,
 } from "@/lib/inbox-state"
 import {
   addVariantToDraftLines,
   hydrateDraftLinesFromOrderDraft,
   type DraftOrderLine,
 } from "@/lib/inbox-order-state"
+import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import {
+  applyInboxConversationReadResult,
+  applyInboxConversationsBackfill,
+  applyInboxFrameToQueryCache,
+  applyInboxMessagesBackfill,
+  applyOptimisticInboxMessage,
+  applyPaymentRequestsBackfill,
+  markInboxConversationReadOptimistic,
+  rollbackOptimisticInboxMessage,
+  syncConversationMessageInCache,
+  updateOrderDraftInCache,
+  upsertOrderDraftInCache,
+  upsertPaymentRequestInCache,
+} from "@/lib/realtime/query-cache-sync"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 
-type ThreadMeta = {
-  hasMoreOlder: boolean
-  nextBeforeSeq: number | null
-}
-
-type CustomerContextState = {
-  orders: InboxCustomerOrderSummary[]
-  stats: InboxCustomerStats | null
-}
-
 type InboxTab = "conversations" | "payments"
-
-const EMPTY_CURRENCY_TOTALS: PaymentRequestCurrencyTotals = {
-  USD: { verifiedMinor: 0, pendingMinor: 0, count: 0 },
-  KHR: { verifiedMinor: 0, pendingMinor: 0, count: 0 },
-}
 
 export default function InboxPage() {
   const { activeStore } = useHangBong()
@@ -150,41 +130,24 @@ function InboxWorkspace() {
   const canVerifyPayment =
     !impersonation && hasStorePermission(role, "payment:verify")
   const storeId = activeStore.id
+  const queryClient = useAppQueryClient()
+  const { scope: merchantScope } = useMerchantQueryScope(storeId, {
+    impersonationSessionId,
+  })
   const canManageChannels =
     !impersonation &&
     (hasStorePermission(role, "settings:channels") ||
       hasStorePermission(role, "settings:bot"))
 
-  const [channelConnections, setChannelConnections] = React.useState<
-    ChannelConnectionDto[]
-  >([])
-  const [channelsLoading, setChannelsLoading] = React.useState(
-    !activeStore.botConnected
+  const channelsQuery = useStoreChannels(storeId, {
+    enabled: Boolean(storeId) && canViewInbox,
+    impersonationSessionId,
+  })
+  const channelConnections = React.useMemo(
+    () => channelsQuery.data?.connections ?? [],
+    [channelsQuery.data?.connections]
   )
-
-  React.useEffect(() => {
-    if (!storeId || !canViewInbox) {
-      setChannelsLoading(false)
-      return
-    }
-    let active = true
-    void (async () => {
-      await Promise.resolve()
-      if (!active) return
-      const res = await runServerAction(() =>
-        listStoreChannels(storeId, impersonationSessionId)
-      )
-      if (!active) return
-      if (res.ok) {
-        setChannelConnections(res.data.connections)
-      }
-      setChannelsLoading(false)
-    })()
-    return () => {
-      active = false
-    }
-  }, [canViewInbox, impersonationSessionId, storeId])
-
+  const channelsLoading = channelsQuery.loading && !activeStore.botConnected
   const hasConnectedChannel = hasActiveChannelConnection(
     channelConnections,
     activeStore.botConnected
@@ -226,21 +189,35 @@ function InboxWorkspace() {
     return () => window.clearTimeout(timer)
   }, [searchInput])
 
-  const [conversations, setConversations] = React.useState<
-    InboxConversationItem[]
-  >([])
-  const [listMeta, setListMeta] = React.useState<InboxConversationListMeta>({
-    hasMore: false,
-    nextCursor: null,
-    unreadTotal: 0,
+  const conversationsQuery = useInboxConversations(storeId, {
+    enabled: Boolean(storeId) && canViewInbox && hasConnectedChannel,
+    impersonationSessionId,
+    status: statusFilter === "all" ? undefined : statusFilter,
+    provider:
+      channelFilter.provider === "all" ? undefined : channelFilter.provider,
+    connectionId:
+      channelFilter.connectionId === "all"
+        ? undefined
+        : channelFilter.connectionId,
+    search: debouncedSearch || undefined,
+    limit: 30,
   })
-  const [listLoading, setListLoading] = React.useState(true)
-  const [loadingMoreConvs, setLoadingMoreConvs] = React.useState(false)
-  const [listError, setListError] = React.useState<string | null>(null)
+  const conversations = conversationsQuery.items
+  const listMeta = conversationsQuery.meta
+  const listLoading = conversationsQuery.loading
+  const loadingMoreConvs = conversationsQuery.loadingMore
+  const listError = conversationsQuery.error?.message ?? null
 
   const [selectedConvId, setSelectedConvId] = React.useState<string | null>(
     null
   )
+  const effectiveSelectedConvId = React.useMemo(() => {
+    if (selectedConvId && conversations.some((c) => c.id === selectedConvId)) {
+      return selectedConvId
+    }
+    return conversations[0]?.id ?? null
+  }, [conversations, selectedConvId])
+
   const [mobileView, setMobileView] = React.useState<"list" | "thread">("list")
   const isDesktopXl = useIsDesktopXl()
   const [rightPaneOverride, setRightPaneOverride] = React.useState<
@@ -254,7 +231,6 @@ function InboxWorkspace() {
   const [draftLinesByConv, setDraftLinesByConv] = React.useState<
     Record<string, DraftOrderLine[]>
   >({})
-  const [deliveryZones, setDeliveryZones] = React.useState<DeliveryZoneDto[]>([])
   const [entryKitOpen, setEntryKitOpen] = React.useState(false)
   const [quickRepliesOpen, setQuickRepliesOpen] = React.useState(false)
   const [faqRulesOpen, setFaqRulesOpen] = React.useState(false)
@@ -277,43 +253,61 @@ function InboxWorkspace() {
     Record<string, number | null>
   >({})
 
-  const [draftsByConv, setDraftsByConv] = React.useState<
-    Record<string, OrderDraft[]>
-  >({})
-  const [paymentRequests, setPaymentRequests] = React.useState<
-    PaymentRequest[]
-  >([])
-  const [paymentTotals, setPaymentTotals] =
-    React.useState<PaymentRequestCurrencyTotals>(EMPTY_CURRENCY_TOTALS)
-  const [paymentsMeta, setPaymentsMeta] = React.useState<{
-    hasMore: boolean
-    nextCursor: string | null
-  }>({ hasMore: false, nextCursor: null })
-  const [paymentsLoading, setPaymentsLoading] = React.useState(false)
-  const [paymentsRefreshing, setPaymentsRefreshing] = React.useState(false)
-  const [paymentsLoadingMore, setPaymentsLoadingMore] = React.useState(false)
-  const [paymentsError, setPaymentsError] = React.useState<string | null>(null)
   const [paymentStatusFilter, setPaymentStatusFilter] =
     React.useState<PaymentRequestStatusFilter>("all")
   const [paymentCurrencyFilter, setPaymentCurrencyFilter] =
     React.useState<PaymentRequestCurrencyFilter>("all")
 
-  const [messagesByConv, setMessagesByConv] = React.useState<
-    Record<string, InboxMessage[]>
-  >({})
-  const [threadMetaByConv, setThreadMetaByConv] = React.useState<
-    Record<string, ThreadMeta>
-  >({})
-  const [messagesLoading, setMessagesLoading] = React.useState(false)
-  const [loadingOlder, setLoadingOlder] = React.useState(false)
+  const paymentRequestsQuery = useStorePaymentRequests(storeId, {
+    enabled: Boolean(storeId) && canViewInbox && hasConnectedChannel,
+    impersonationSessionId,
+    limit: 50,
+  })
+  const paymentRequests = paymentRequestsQuery.items
+  const paymentTotals = paymentRequestsQuery.totalsByCurrency
+  const paymentsLoading = paymentRequestsQuery.loading
+  const paymentsRefreshing = paymentRequestsQuery.refreshing
+  const paymentsLoadingMore = paymentRequestsQuery.loadingMore
+  const paymentsError = paymentRequestsQuery.error?.message ?? null
 
-  const [customerContextByConv, setCustomerContextByConv] = React.useState<
-    Record<string, CustomerContextState>
-  >({})
-  const [customerContextLoading, setCustomerContextLoading] =
-    React.useState(false)
+  const quickRepliesQuery = useQuickReplies(storeId, {
+    enabled: Boolean(storeId) && canViewInbox && hasConnectedChannel,
+    impersonationSessionId,
+  })
+  const quickReplies = quickRepliesQuery.data ?? []
 
-  const [quickReplies, setQuickReplies] = React.useState<InboxQuickReply[]>([])
+  const zonesQuery = useDeliveryZones(storeId, {
+    enabled: Boolean(storeId) && hasConnectedChannel,
+    impersonationSessionId,
+  })
+  const deliveryZones = React.useMemo(
+    () => (zonesQuery.data ?? []).filter((zone) => zone.active),
+    [zonesQuery.data]
+  )
+
+  const messagesQuery = useInboxMessages(storeId, effectiveSelectedConvId, {
+    enabled:
+      Boolean(storeId) && Boolean(effectiveSelectedConvId) && canViewInbox,
+    impersonationSessionId,
+  })
+  const detailQuery = useInboxConversationDetail(
+    storeId,
+    effectiveSelectedConvId,
+    {
+      enabled:
+        Boolean(storeId) && Boolean(effectiveSelectedConvId) && canViewInbox,
+      impersonationSessionId,
+    }
+  )
+  const draftsQuery = useConversationOrderDrafts(
+    storeId,
+    effectiveSelectedConvId,
+    {
+      enabled:
+        Boolean(storeId) && Boolean(effectiveSelectedConvId) && canViewInbox,
+      impersonationSessionId,
+    }
+  )
 
   const [draftText, setDraftText] = React.useState("")
   const [pendingAttachment, setPendingAttachment] =
@@ -326,177 +320,23 @@ function InboxWorkspace() {
   >(null)
 
   const selectedConvIdRef = React.useRef<string | null>(null)
-  const messagesByConvRef = React.useRef<Record<string, InboxMessage[]>>({})
-  const convListReqSeqRef = React.useRef(0)
-  const threadReqSeqRef = React.useRef(0)
+  const autoMarkedReadRef = React.useRef<Set<string>>(new Set())
   React.useEffect(() => {
-    selectedConvIdRef.current = selectedConvId
-  }, [selectedConvId])
-  React.useEffect(() => {
-    messagesByConvRef.current = messagesByConv
-  }, [messagesByConv])
+    selectedConvIdRef.current = effectiveSelectedConvId
+  }, [effectiveSelectedConvId])
   React.useEffect(() => {
     setInboxUnreadCount(listMeta.unreadTotal)
   }, [listMeta.unreadTotal, setInboxUnreadCount])
 
-  const loadConversationsList = React.useCallback(async () => {
-    if (!storeId || !canViewInbox || !hasConnectedChannel) {
-      setListLoading(false)
-      return
-    }
-    const reqSeq = ++convListReqSeqRef.current
-    setListLoading(true)
-    setListError(null)
-    const res = await runServerAction(() =>
-      listConversations(
-        storeId,
-        {
-          status: statusFilter === "all" ? undefined : statusFilter,
-          provider:
-            channelFilter.provider === "all"
-              ? undefined
-              : channelFilter.provider,
-          connectionId:
-            channelFilter.connectionId === "all"
-              ? undefined
-              : channelFilter.connectionId,
-          search: debouncedSearch || undefined,
-          limit: 30,
-        },
-        impersonationSessionId
-      )
-    )
-    if (reqSeq !== convListReqSeqRef.current) return
-    if (!res.ok) {
-      setListError(res.message)
-      setListLoading(false)
-      return
-    }
-    setConversations(res.data.data)
-    setListMeta(res.data.meta)
-    setListLoading(false)
-    setSelectedConvId((prev) => {
-      if (prev && res.data.data.some((c) => c.id === prev)) return prev
-      return res.data.data[0]?.id ?? null
-    })
-  }, [
-    canViewInbox,
-    channelFilter.connectionId,
-    channelFilter.provider,
-    debouncedSearch,
-    hasConnectedChannel,
-    impersonationSessionId,
-    statusFilter,
-    storeId,
-  ])
-
-  React.useEffect(() => {
-    let active = true
-    void (async () => {
-      await Promise.resolve()
-      if (!active) return
-      await loadConversationsList()
-    })()
-    return () => {
-      active = false
-    }
-  }, [loadConversationsList])
-
-  const loadPaymentRequests = React.useCallback(
-    async (mode: "initial" | "refresh" = "initial") => {
-      if (!storeId || !canViewInbox || !hasConnectedChannel) {
-        setPaymentsLoading(false)
-        return
-      }
-      if (mode === "refresh") setPaymentsRefreshing(true)
-      else setPaymentsLoading(true)
-      setPaymentsError(null)
-      const res = await runServerAction(() =>
-        listStorePaymentRequests(
-          storeId,
-          { limit: 50 },
-          impersonationSessionId
-        )
-      )
-      if (!res.ok) {
-        setPaymentsError(res.message)
-        setPaymentsLoading(false)
-        setPaymentsRefreshing(false)
-        return
-      }
-      setPaymentRequests(res.data.data)
-      setPaymentTotals(res.data.meta.totalsByCurrency)
-      setPaymentsMeta({
-        hasMore: res.data.meta.hasMore,
-        nextCursor: res.data.meta.nextCursor,
-      })
-      setPaymentsLoading(false)
-      setPaymentsRefreshing(false)
-    },
-    [canViewInbox, hasConnectedChannel, impersonationSessionId, storeId]
-  )
-
-  React.useEffect(() => {
-    let active = true
-    void (async () => {
-      await Promise.resolve()
-      if (!active) return
-      await loadPaymentRequests("initial")
-    })()
-    return () => {
-      active = false
-    }
-  }, [loadPaymentRequests])
-
-  React.useEffect(() => {
-    if (!storeId || !canViewInbox || !hasConnectedChannel) return
-    void (async () => {
-      const res = await runServerAction(() =>
-        listQuickReplies(storeId, impersonationSessionId)
-      )
-      if (res.ok) {
-        setQuickReplies(res.data)
-      }
-    })()
-  }, [canViewInbox, hasConnectedChannel, impersonationSessionId, storeId])
-
-  React.useEffect(() => {
-    if (!storeId || !hasConnectedChannel) return
-    void (async () => {
-      const res = await runServerAction(() =>
-        listDeliveryZones(storeId, { impersonationSessionId })
-      )
-      if (res.ok) {
-        setDeliveryZones(res.data.filter((zone) => zone.active))
-      }
-    })()
-  }, [hasConnectedChannel, impersonationSessionId, storeId])
-
   const markReadAndSync = React.useCallback(
     async (convId: string, lastReadSeq?: number) => {
       if (!storeId) return
-      let removedUnread = 0
-      setConversations((prev) =>
-        prev.map((c) => {
-          if (c.id !== convId) return c
-          removedUnread = c.unreadCount
-          return c.unreadCount === 0 && lastReadSeq === undefined
-            ? c
-            : {
-                ...c,
-                unreadCount: 0,
-                ...(lastReadSeq !== undefined
-                  ? { lastReadSeq: Math.max(c.lastReadSeq ?? 0, lastReadSeq) }
-                  : {}),
-              }
-        })
-      )
-      if (removedUnread > 0) {
-        setListMeta((prev) => ({
-          ...prev,
-          unreadTotal: Math.max(0, prev.unreadTotal - removedUnread),
-        }))
-      }
+      markInboxConversationReadOptimistic({
+        queryClient,
+        scope: merchantScope,
+        conversationId: convId,
+        lastReadSeq,
+      })
       const res = await runServerAction(() =>
         markConversationRead(
           storeId,
@@ -506,309 +346,117 @@ function InboxWorkspace() {
         )
       )
       if (!res.ok) return
-      setListMeta((prev) => ({
-        ...prev,
+      applyInboxConversationReadResult({
+        queryClient,
+        scope: merchantScope,
+        conversationId: convId,
+        lastReadSeq: res.data.lastReadSeq,
         unreadTotal: res.data.unreadTotal,
-      }))
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === convId
-            ? {
-                ...c,
-                unreadCount: 0,
-                lastReadSeq: res.data.lastReadSeq,
-              }
-            : c
-        )
-      )
+      })
     },
-    [impersonationSessionId, storeId]
+    [impersonationSessionId, merchantScope, queryClient, storeId]
   )
 
   React.useEffect(() => {
-    if (!storeId || !selectedConvId || !canViewInbox) return
-    let active = true
-    const reqSeq = ++threadReqSeqRef.current
+    const detail = detailQuery.data
+    if (!detail || !effectiveSelectedConvId) return
+    if (detail.conversation.id !== effectiveSelectedConvId) return
 
-    void (async () => {
-      await Promise.resolve()
-      if (!active || reqSeq !== threadReqSeqRef.current) return
-      setMessagesLoading(true)
-      setCustomerContextLoading(true)
+    syncConversationMessageInCache({
+      queryClient,
+      scope: merchantScope,
+      message: null,
+      conversation: detail.conversation,
+    })
 
-      const [msgsRes, detailRes, draftsRes] = await Promise.all([
-        runServerAction(() =>
-          listConversationMessages(
-            storeId,
-            selectedConvId,
-            { limit: 50 },
-            impersonationSessionId
-          )
-        ),
-        runServerAction(() =>
-          getConversation(storeId, selectedConvId, impersonationSessionId)
-        ),
-        runServerAction(() =>
-          listConversationOrderDrafts(
-            storeId,
-            selectedConvId,
-            impersonationSessionId
-          )
-        ),
-      ])
-
-      if (!active || reqSeq !== threadReqSeqRef.current) return
-
-      if (draftsRes.ok) {
-        setDraftsByConv((prev) => ({
-          ...prev,
-          [selectedConvId]: draftsRes.data,
-        }))
-      }
-
-      if (msgsRes.ok) {
-        setMessagesByConv((prev) => ({
-          ...prev,
-          [selectedConvId]: mergeConversationMessages(
-            prev[selectedConvId] ?? [],
-            msgsRes.data.data
-          ),
-        }))
-        setThreadMetaByConv((prev) => ({
-          ...prev,
-          [selectedConvId]: {
-            hasMoreOlder: msgsRes.data.meta.hasMore,
-            nextBeforeSeq: msgsRes.data.meta.nextBeforeSeq,
-          },
-        }))
-      } else {
-        toast.warning({ heading: msgsRes.message })
-      }
-      setMessagesLoading(false)
-
-      if (detailRes.ok) {
-        setCustomerContextByConv((prev) => ({
-          ...prev,
-          [selectedConvId]: {
-            orders: detailRes.data.customerOrders,
-            stats: detailRes.data.customerStats,
-          },
-        }))
-        setConversations((prev) =>
-          applyInboxConversationUpdated(prev, detailRes.data.conversation)
+    if (detail.conversation.unreadCount > 0) {
+      const readKey = `${effectiveSelectedConvId}:${detail.conversation.lastMessageSeq}`
+      if (!autoMarkedReadRef.current.has(readKey)) {
+        autoMarkedReadRef.current.add(readKey)
+        const fallbackReadSeq = Math.max(
+          0,
+          detail.conversation.lastMessageSeq - detail.conversation.unreadCount
         )
-        if (detailRes.data.conversation.unreadCount > 0) {
-          const fallbackReadSeq = Math.max(
-            0,
-            detailRes.data.conversation.lastMessageSeq -
-              detailRes.data.conversation.unreadCount
-          )
-          const dividerSeq =
-            detailRes.data.conversation.lastReadSeq ?? fallbackReadSeq
-          if (dividerSeq > 0) {
-            setUnreadDividerByConv((prev) =>
-              prev[selectedConvId] !== undefined
-                ? prev
-                : { ...prev, [selectedConvId]: dividerSeq }
-            )
-          }
-          void markReadAndSync(
-            selectedConvId,
-            detailRes.data.conversation.lastMessageSeq
+        const dividerSeq = detail.conversation.lastReadSeq ?? fallbackReadSeq
+        if (dividerSeq > 0) {
+          setUnreadDividerByConv((prev) =>
+            prev[effectiveSelectedConvId] !== undefined
+              ? prev
+              : { ...prev, [effectiveSelectedConvId]: dividerSeq }
           )
         }
+        void markReadAndSync(
+          effectiveSelectedConvId,
+          detail.conversation.lastMessageSeq
+        )
       }
-      setCustomerContextLoading(false)
-    })()
-
-    return () => {
-      active = false
     }
   }, [
-    canViewInbox,
-    impersonationSessionId,
+    detailQuery.data,
+    effectiveSelectedConvId,
     markReadAndSync,
-    selectedConvId,
-    storeId,
+    merchantScope,
+    queryClient,
   ])
 
   const selectedConversation = React.useMemo(
-    () => conversations.find((c) => c.id === selectedConvId) ?? null,
-    [conversations, selectedConvId]
+    () =>
+      conversations.find((c) => c.id === effectiveSelectedConvId) ??
+      detailQuery.data?.conversation ??
+      null,
+    [conversations, detailQuery.data?.conversation, effectiveSelectedConvId]
   )
 
-  const activeMessages = React.useMemo(
-    () => (selectedConvId ? (messagesByConv[selectedConvId] ?? []) : []),
-    [messagesByConv, selectedConvId]
-  )
+  const activeMessages = messagesQuery.messages
 
   const handleInboxFrame = React.useCallback(
     (frame: InboxWsFrame) => {
-      if (frame.type === "inbox.connected") {
-        setListMeta((prev) => ({
-          ...prev,
-          unreadTotal: frame.unreadTotal,
-        }))
-        return
-      }
-
-      if (frame.type === "inbox.unread_count") {
-        setListMeta((prev) => ({
-          ...prev,
-          unreadTotal: frame.unreadTotal,
-        }))
-        setConversations((prev) => applyInboxUnreadCount(prev, frame))
-        return
-      }
-
-      if (frame.type === "inbox.message.created") {
-        const currentForConv =
-          messagesByConvRef.current[frame.conversationId] ?? []
-        const incomingClientId = getClientMessageId(frame.message)
-        const alreadySeen = currentForConv.some(
-          (msg) =>
-            msg.id === frame.message.id ||
-            (incomingClientId !== null &&
-              isOptimisticMessage(msg) &&
-              getClientMessageId(msg) === incomingClientId)
+      const outcome = applyInboxFrameToQueryCache({
+        queryClient,
+        scope: merchantScope,
+        frame,
+        activeConversationId: selectedConvIdRef.current,
+      })
+      if (
+        outcome.shouldMarkReadSeq !== undefined &&
+        selectedConvIdRef.current
+      ) {
+        void markReadAndSync(
+          selectedConvIdRef.current,
+          outcome.shouldMarkReadSeq
         )
-
-        setConversations((prevConvs) =>
-          applyInboxMessageCreated(
-            prevConvs,
-            messagesByConvRef.current,
-            selectedConvIdRef.current,
-            frame
-          ).conversations
-        )
-        setMessagesByConv((prevMsgs) => {
-          const current = prevMsgs[frame.conversationId] ?? []
-          return {
-            ...prevMsgs,
-            [frame.conversationId]: mergeConversationMessages(current, [
-              frame.message,
-            ]),
-          }
-        })
-        if (
-          !alreadySeen &&
-          frame.message.direction === "inbound" &&
-          frame.conversationId !== selectedConvIdRef.current
-        ) {
-          setListMeta((prev) => ({
-            ...prev,
-            unreadTotal: prev.unreadTotal + 1,
-          }))
-        } else if (
-          frame.message.direction === "inbound" &&
-          frame.conversationId === selectedConvIdRef.current
-        ) {
-          void markReadAndSync(frame.conversationId, frame.message.seq)
-        }
-        return
       }
-
-      if (frame.type === "inbox.message.status_changed") {
-        setMessagesByConv((prev) => {
-          const current = prev[frame.conversationId]
-          if (!current) return prev
-          return {
-            ...prev,
-            [frame.conversationId]: applyInboxMessageStatusChanged(
-              current,
-              frame
-            ),
-          }
-        })
-        return
-      }
-
-      if (frame.type === "inbox.conversation.updated") {
-        setConversations((prev) =>
-          applyInboxConversationUpdated(prev, frame.conversation)
-        )
-        return
-      }
-
-      if (frame.type === "channel.connection.updated") {
-        setChannelConnections((prev) =>
-          applyChannelConnectionUpdated(prev, frame.connection)
-        )
-        setConversations((prev) =>
-          prev.map((conv) =>
-            conv.connectionId === frame.connection.id
-              ? { ...conv, connectionStatus: frame.connection.status }
-              : conv
-          )
-        )
-        return
-      }
-
-      if (frame.type === "payment.verified") {
-        setPaymentRequests((prev) => {
-          const next = applyPaymentVerifiedFrame(prev, frame)
-          setPaymentTotals(next.totalsByCurrency)
-          return next.paymentRequests
-        })
+      if (outcome.paymentVerified) {
         toast.success({
-          id: `payment-verified:${frame.paymentRequest.id}`,
+          id: `payment-verified:${outcome.paymentVerified.id}`,
           heading: "Payment verified",
-          description: `${frame.paymentRequest.title} (${formatMinor(
-            frame.paymentRequest.amountMinor,
-            frame.paymentRequest.currency
+          description: `${outcome.paymentVerified.title} (${formatMinor(
+            outcome.paymentVerified.amountMinor,
+            outcome.paymentVerified.currency
           )})`,
         })
-        return
       }
-
-      if (frame.type === "inbox.payment_request.updated") {
-        setPaymentRequests((prev) => {
-          const next = upsertPaymentRequest(prev, frame.paymentRequest)
-          setPaymentTotals(recomputeCurrencyTotals(next))
-          return next
+      if (outcome.paymentNeedsReview) {
+        toast.warning({
+          id: `payment-review:${outcome.paymentNeedsReview.id}`,
+          heading: "Payment needs review",
+          description: outcome.paymentNeedsReview.title,
         })
-        if (frame.paymentRequest.status === "review_required") {
-          toast.warning({
-            id: `payment-review:${frame.paymentRequest.id}`,
-            heading: "Payment needs review",
-            description: frame.paymentRequest.title,
-          })
-        }
       }
     },
-    [markReadAndSync]
+    [markReadAndSync, merchantScope, queryClient]
   )
 
   const handleConversationsBackfill = React.useCallback(
     (items: InboxConversationItem[], meta: InboxConversationListMeta) => {
-      setListMeta((prev) => ({
-        ...prev,
-        unreadTotal: meta.unreadTotal,
-      }))
-      setConversations((prev) => {
-        if (
-          statusFilter !== "all" ||
-          channelFilter.provider !== "all" ||
-          channelFilter.connectionId !== "all" ||
-          debouncedSearch
-        ) {
-          const byId = new Map(items.map((item) => [item.id, item]))
-          return sortConversationsDesc(
-            prev.map((item) => byId.get(item.id) ?? item)
-          )
-        }
-        const byId = new Map<string, InboxConversationItem>()
-        for (const item of prev) byId.set(item.id, item)
-        for (const item of items) byId.set(item.id, item)
-        return sortConversationsDesc(Array.from(byId.values()))
+      applyInboxConversationsBackfill({
+        queryClient,
+        scope: merchantScope,
+        items,
+        meta,
       })
     },
-    [
-      channelFilter.connectionId,
-      channelFilter.provider,
-      debouncedSearch,
-      statusFilter,
-    ]
+    [merchantScope, queryClient]
   )
 
   const handleMessagesBackfill = React.useCallback(
@@ -817,49 +465,34 @@ function InboxWorkspace() {
       incoming: InboxMessage[],
       meta: InboxMessageListMeta
     ) => {
-      if (incoming.length === 0 && !meta.truncated) return
-      setMessagesByConv((prev) => ({
-        ...prev,
-        [conversationId]: meta.truncated
-          ? mergeConversationMessages([], incoming)
-          : mergeConversationMessages(prev[conversationId] ?? [], incoming),
-      }))
-      if (meta.truncated) {
-        setThreadMetaByConv((prev) => ({
-          ...prev,
-          [conversationId]: {
-            hasMoreOlder: meta.hasMore,
-            nextBeforeSeq: meta.nextBeforeSeq,
-          },
-        }))
-      }
+      applyInboxMessagesBackfill({
+        queryClient,
+        scope: merchantScope,
+        conversationId,
+        messages: incoming,
+        meta,
+      })
     },
-    []
+    [merchantScope, queryClient]
   )
 
   const handlePaymentRequestsBackfill = React.useCallback(
     (items: PaymentRequest[], meta: PaymentRequestListMeta) => {
-      setPaymentRequests((prev) => {
-        let next = [...prev]
-        for (const item of items) {
-          next = upsertPaymentRequest(next, item)
-        }
-        return next
-      })
-      setPaymentTotals(meta.totalsByCurrency)
-      setPaymentsMeta({
-        hasMore: meta.hasMore,
-        nextCursor: meta.nextCursor,
+      applyPaymentRequestsBackfill({
+        queryClient,
+        scope: merchantScope,
+        items,
+        meta,
       })
     },
-    []
+    [merchantScope, queryClient]
   )
 
   useInboxSocket({
     storeId,
     impersonationSessionId,
     enabled: Boolean(storeId && canViewInbox && hasConnectedChannel),
-    activeConversationId: selectedConvId,
+    activeConversationId: effectiveSelectedConvId,
     activeMessages,
     onInboxFrame: handleInboxFrame,
     onConversationsBackfill: handleConversationsBackfill,
@@ -868,113 +501,15 @@ function InboxWorkspace() {
   })
 
   const handleLoadMorePayments = async () => {
-    if (!paymentsMeta.hasMore || !paymentsMeta.nextCursor || paymentsLoadingMore) {
-      return
-    }
-    setPaymentsLoadingMore(true)
-    try {
-      const res = await runServerAction(() =>
-        listStorePaymentRequests(
-          storeId,
-          { cursor: paymentsMeta.nextCursor ?? undefined, limit: 50 },
-          impersonationSessionId
-        )
-      )
-      if (!res.ok) {
-        toast.warning({ heading: res.message })
-        return
-      }
-      setPaymentRequests((prev) => {
-        let next = [...prev]
-        for (const item of res.data.data) {
-          next = upsertPaymentRequest(next, item)
-        }
-        return next
-      })
-      setPaymentTotals(res.data.meta.totalsByCurrency)
-      setPaymentsMeta({
-        hasMore: res.data.meta.hasMore,
-        nextCursor: res.data.meta.nextCursor,
-      })
-    } finally {
-      setPaymentsLoadingMore(false)
-    }
+    await paymentRequestsQuery.loadMore()
   }
 
   const handleLoadMoreConversations = async () => {
-    if (!listMeta.hasMore || !listMeta.nextCursor || loadingMoreConvs) return
-    setLoadingMoreConvs(true)
-    try {
-      const res = await runServerAction(() =>
-        listConversations(
-          storeId,
-          {
-            status: statusFilter === "all" ? undefined : statusFilter,
-            provider:
-              channelFilter.provider === "all"
-                ? undefined
-                : channelFilter.provider,
-            connectionId:
-              channelFilter.connectionId === "all"
-                ? undefined
-                : channelFilter.connectionId,
-            search: debouncedSearch || undefined,
-            cursor: listMeta.nextCursor ?? undefined,
-            limit: 30,
-          },
-          impersonationSessionId
-        )
-      )
-      if (!res.ok) {
-        toast.warning({ heading: res.message })
-        return
-      }
-      setConversations((prev) => {
-        const byId = new Map(prev.map((item) => [item.id, item]))
-        for (const item of res.data.data) byId.set(item.id, item)
-        return sortConversationsDesc(Array.from(byId.values()))
-      })
-      setListMeta(res.data.meta)
-    } finally {
-      setLoadingMoreConvs(false)
-    }
+    await conversationsQuery.loadMore()
   }
 
   const handleLoadOlderMessages = async () => {
-    if (!selectedConvId || loadingOlder) return
-    const meta = threadMetaByConv[selectedConvId]
-    if (!meta?.hasMoreOlder || !meta.nextBeforeSeq) return
-    setLoadingOlder(true)
-    try {
-      const res = await runServerAction(() =>
-        listConversationMessages(
-          storeId,
-          selectedConvId,
-          { beforeSeq: meta.nextBeforeSeq ?? undefined, limit: 50 },
-          impersonationSessionId
-        )
-      )
-      if (!res.ok) {
-        toast.warning({ heading: res.message })
-        return
-      }
-      setMessagesByConv((prev) => ({
-        ...prev,
-        [selectedConvId]: mergeConversationMessages(
-          res.data.data,
-          prev[selectedConvId] ?? []
-        ),
-      }))
-      setThreadMetaByConv((prev) => ({
-        ...prev,
-        [selectedConvId]: {
-          hasMoreOlder: res.data.meta.hasMore,
-          nextBeforeSeq: res.data.meta.nextBeforeSeq,
-        },
-      }))
-    } finally {
-      setLoadingOlder(false)
-    }
+    await messagesQuery.loadOlder()
   }
 
   const handleUploadAttachment = async (payload: {
@@ -1010,8 +545,8 @@ function InboxWorkspace() {
   }
 
   const handleSend = async (bodyOverride?: string): Promise<boolean> => {
-    if (!selectedConvId || !canReply) return false
-    const targetConvId = selectedConvId
+    if (!effectiveSelectedConvId || !canReply) return false
+    const targetConvId = effectiveSelectedConvId
     const rawDraft = bodyOverride ?? draftText
     const trimmed = rawDraft.trim()
     const attachmentSnapshot = pendingAttachment
@@ -1049,15 +584,12 @@ function InboxWorkspace() {
       ...prev,
       [targetConvId]: null,
     }))
-    setMessagesByConv((prev) => ({
-      ...prev,
-      [targetConvId]: mergeConversationMessages(prev[targetConvId] ?? [], [
-        optimisticMsg,
-      ]),
-    }))
-    setConversations((prev) =>
-      applyOptimisticMessageToConversation(prev, targetConvId, optimisticMsg)
-    )
+    applyOptimisticInboxMessage({
+      queryClient,
+      scope: merchantScope,
+      conversationId: targetConvId,
+      message: optimisticMsg,
+    })
 
     const res = await runServerAction(() =>
       sendInboxMessage(
@@ -1077,13 +609,12 @@ function InboxWorkspace() {
     )
 
     if (!res.ok) {
-      setMessagesByConv((prev) => ({
-        ...prev,
-        [targetConvId]: removeOptimisticMessage(
-          prev[targetConvId] ?? [],
-          clientMessageId
-        ),
-      }))
+      rollbackOptimisticInboxMessage({
+        queryClient,
+        scope: merchantScope,
+        conversationId: targetConvId,
+        clientMessageId,
+      })
       if (bodyOverride === undefined) {
         setDraftText((prev) => (prev.length === 0 ? rawDraft : prev))
       }
@@ -1094,15 +625,12 @@ function InboxWorkspace() {
       return false
     }
 
-    setMessagesByConv((prev) => ({
-      ...prev,
-      [targetConvId]: mergeConversationMessages(prev[targetConvId] ?? [], [
-        res.data.message,
-      ]),
-    }))
-    setConversations((prev) =>
-      applyInboxConversationUpdated(prev, res.data.conversation)
-    )
+    syncConversationMessageInCache({
+      queryClient,
+      scope: merchantScope,
+      message: res.data.message,
+      conversation: res.data.conversation,
+    })
     return true
   }
 
@@ -1110,13 +638,13 @@ function InboxWorkspace() {
     messageId: string,
     confirmDuplicate?: boolean
   ) => {
-    if (!selectedConvId || !canReply || retryingMessageId) return
+    if (!effectiveSelectedConvId || !canReply || retryingMessageId) return
     setRetryingMessageId(messageId)
     try {
       const res = await runServerAction(() =>
         retryInboxMessage(
           storeId,
-          selectedConvId,
+          effectiveSelectedConvId,
           messageId,
           impersonationSessionId,
           undefined,
@@ -1127,25 +655,25 @@ function InboxWorkspace() {
         toast.warning({ heading: res.message })
         return
       }
-      setMessagesByConv((prev) => ({
-        ...prev,
-        [selectedConvId]: mergeConversationMessages(prev[selectedConvId] ?? [], [
-          res.data,
-        ]),
-      }))
+      syncConversationMessageInCache({
+        queryClient,
+        scope: merchantScope,
+        message: res.data,
+        conversation: null,
+      })
     } finally {
       setRetryingMessageId(null)
     }
   }
 
   const handleChangeStatus = async (status: ConversationStatus) => {
-    if (!selectedConvId || !canReply || updatingStatus) return
+    if (!effectiveSelectedConvId || !canReply || updatingStatus) return
     setUpdatingStatus(true)
     try {
       const res = await runServerAction(() =>
         patchConversation(
           storeId,
-          selectedConvId,
+          effectiveSelectedConvId,
           { status },
           impersonationSessionId
         )
@@ -1154,9 +682,12 @@ function InboxWorkspace() {
         toast.warning({ heading: res.message })
         return
       }
-      setConversations((prev) =>
-        applyInboxConversationUpdated(prev, res.data)
-      )
+      syncConversationMessageInCache({
+        queryClient,
+        scope: merchantScope,
+        message: null,
+        conversation: res.data,
+      })
       toast.success({ heading: `Marked conversation as ${status}` })
     } finally {
       setUpdatingStatus(false)
@@ -1164,13 +695,13 @@ function InboxWorkspace() {
   }
 
   const handleToggleAutomation = async (pause: boolean) => {
-    if (!selectedConvId || !canReply || togglingHandover) return
+    if (!effectiveSelectedConvId || !canReply || togglingHandover) return
     setTogglingHandover(true)
     try {
       const res = await runServerAction(() =>
         patchConversation(
           storeId,
-          selectedConvId,
+          effectiveSelectedConvId,
           { automationPaused: pause },
           impersonationSessionId
         )
@@ -1179,9 +710,12 @@ function InboxWorkspace() {
         toast.warning({ heading: res.message })
         return
       }
-      setConversations((prev) =>
-        applyInboxConversationUpdated(prev, res.data)
-      )
+      syncConversationMessageInCache({
+        queryClient,
+        scope: merchantScope,
+        message: null,
+        conversation: res.data,
+      })
       toast.success({
         heading: pause
           ? "Bot paused for human handover"
@@ -1193,7 +727,7 @@ function InboxWorkspace() {
   }
 
   const handleCancelDraft = async (draftId: string) => {
-    if (!selectedConvId || !canReply || cancellingDraftId) return
+    if (!effectiveSelectedConvId || !canReply || cancellingDraftId) return
     setCancellingDraftId(draftId)
     try {
       const res = await runServerAction(() =>
@@ -1203,12 +737,11 @@ function InboxWorkspace() {
         toast.warning({ heading: res.message })
         return
       }
-      setDraftsByConv((prev) => ({
-        ...prev,
-        [selectedConvId]: (prev[selectedConvId] ?? []).map((item) =>
-          item.id === draftId ? res.data : item
-        ),
-      }))
+      updateOrderDraftInCache({
+        queryClient,
+        scope: merchantScope,
+        draft: res.data,
+      })
       toast.success({ heading: "Order draft cancelled" })
     } finally {
       setCancellingDraftId(null)
@@ -1231,10 +764,10 @@ function InboxWorkspace() {
         return
       }
       const updated = res.data.paymentRequest
-      setPaymentRequests((prev) => {
-        const next = upsertPaymentRequest(prev, updated)
-        setPaymentTotals(recomputeCurrencyTotals(next))
-        return next
+      upsertPaymentRequestInCache({
+        queryClient,
+        scope: merchantScope,
+        paymentRequest: updated,
       })
       if (updated.status === "verified") {
         toast.success({ heading: "Bakong payment verified" })
@@ -1253,40 +786,23 @@ function InboxWorkspace() {
       message: InboxMessage | null
       conversation: InboxConversation | null
     }) => {
-      if (result.conversation) {
-        setConversations((prev) =>
-          applyInboxConversationUpdated(prev, result.conversation!)
-        )
-      }
-      if (result.message) {
-        const convId = result.message.conversationId
-        setMessagesByConv((prev) => ({
-          ...prev,
-          [convId]: mergeConversationMessages(prev[convId] ?? [], [
-            result.message!,
-          ]),
-        }))
-      }
+      syncConversationMessageInCache({
+        queryClient,
+        scope: merchantScope,
+        message: result.message,
+        conversation: result.conversation,
+      })
     },
-    []
+    [merchantScope, queryClient]
   )
 
   const refreshSelectedCustomerContext = React.useCallback(
     async (convId: string) => {
-      const detailRes = await runServerAction(() =>
-        getConversation(storeId, convId, impersonationSessionId)
-      )
-      if (detailRes.ok) {
-        setCustomerContextByConv((prev) => ({
-          ...prev,
-          [convId]: {
-            orders: detailRes.data.customerOrders,
-            stats: detailRes.data.customerStats,
-          },
-        }))
-      }
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.conversationDetail(merchantScope, convId),
+      })
     },
-    [impersonationSessionId, storeId]
+    [merchantScope, queryClient]
   )
 
   React.useEffect(() => {
@@ -1311,34 +827,34 @@ function InboxWorkspace() {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [activeTab, rightPaneOpen, rightPaneTab])
 
-  const activeThreadMeta = selectedConvId
-    ? threadMetaByConv[selectedConvId]
-    : undefined
-  const activeCustomerContext = selectedConvId
-    ? customerContextByConv[selectedConvId]
-    : undefined
+  const activeCustomerContext = React.useMemo(
+    () =>
+      detailQuery.data
+        ? {
+            orders: detailQuery.data.customerOrders,
+            stats: detailQuery.data.customerStats,
+          }
+        : undefined,
+    [detailQuery.data]
+  )
   const activeDrafts = React.useMemo(
     () =>
-      selectedConvId
-        ? (draftsByConv[selectedConvId] ?? []).filter(
-            (draft) => draft.status === "draft"
-          )
-        : [],
-    [draftsByConv, selectedConvId]
+      (draftsQuery.data ?? []).filter((draft) => draft.status === "draft"),
+    [draftsQuery.data]
   )
-  const activeAssignee = selectedConvId
-    ? (assignments[`conv:${selectedConvId}`] ?? "")
+  const activeAssignee = effectiveSelectedConvId
+    ? (assignments[`conv:${effectiveSelectedConvId}`] ?? "")
     : ""
   const activeNotesCount = React.useMemo(
     () =>
-      selectedConvId
+      effectiveSelectedConvId
         ? internalNotes.filter(
             (note) =>
               note.entityType === "conversation" &&
-              note.entityId === selectedConvId
+              note.entityId === effectiveSelectedConvId
           ).length
         : 0,
-    [internalNotes, selectedConvId]
+    [effectiveSelectedConvId, internalNotes]
   )
   const actionablePaymentCount = React.useMemo(
     () => countActionablePaymentRequests(paymentRequests),
@@ -1465,7 +981,7 @@ function InboxWorkspace() {
               loading={paymentsLoading}
               refreshing={paymentsRefreshing}
               error={paymentsError}
-              hasMore={paymentsMeta.hasMore}
+              hasMore={paymentRequestsQuery.hasMore}
               loadingMore={paymentsLoadingMore}
               statusFilter={paymentStatusFilter}
               currencyFilter={paymentCurrencyFilter}
@@ -1475,7 +991,7 @@ function InboxWorkspace() {
               impersonationSessionId={impersonationSessionId}
               onStatusFilterChange={setPaymentStatusFilter}
               onCurrencyFilterChange={setPaymentCurrencyFilter}
-              onRefresh={() => void loadPaymentRequests("refresh")}
+              onRefresh={() => void paymentRequestsQuery.refresh()}
               onLoadMore={() => void handleLoadMorePayments()}
               onOpenConversation={(convId) => {
                 setSelectedConvId(convId)
@@ -1483,10 +999,10 @@ function InboxWorkspace() {
                 handleTabChange("conversations")
               }}
               onPaymentUpdated={(updated) => {
-                setPaymentRequests((prev) => {
-                  const next = upsertPaymentRequest(prev, updated)
-                  setPaymentTotals(recomputeCurrencyTotals(next))
-                  return next
+                upsertPaymentRequestInCache({
+                  queryClient,
+                  scope: merchantScope,
+                  paymentRequest: updated,
                 })
               }}
             />
@@ -1502,7 +1018,7 @@ function InboxWorkspace() {
               <ConversationList
                 conversations={conversations}
                 connections={channelConnections}
-                selectedId={selectedConvId}
+                selectedId={effectiveSelectedConvId}
                 statusFilter={statusFilter}
                 channelFilter={channelFilter}
                 search={searchInput}
@@ -1520,7 +1036,7 @@ function InboxWorkspace() {
                   setMobileView("thread")
                 }}
                 onLoadMore={() => void handleLoadMoreConversations()}
-                onRetry={() => void loadConversationsList()}
+                onRetry={() => void conversationsQuery.refresh()}
                 onOpenEntryKit={() => setEntryKitOpen(true)}
               />
             </div>
@@ -1542,11 +1058,13 @@ function InboxWorkspace() {
                 storeProducts={products}
                 customerOrders={activeCustomerContext?.orders ?? []}
                 unreadAfterSeq={
-                  selectedConvId ? (unreadDividerByConv[selectedConvId] ?? null) : null
+                  effectiveSelectedConvId
+                    ? (unreadDividerByConv[effectiveSelectedConvId] ?? null)
+                    : null
                 }
-                messagesLoading={messagesLoading}
-                loadingOlder={loadingOlder}
-                hasMoreOlder={Boolean(activeThreadMeta?.hasMoreOlder)}
+                messagesLoading={messagesQuery.loading}
+                loadingOlder={messagesQuery.loadingOlder}
+                hasMoreOlder={messagesQuery.hasMoreOlder}
                 sending={false}
                 togglingHandover={togglingHandover}
                 updatingStatus={updatingStatus}
@@ -1597,7 +1115,7 @@ function InboxWorkspace() {
                 onAddProductToOrder={
                   canReply
                     ? (productId) => {
-                        if (!selectedConvId) return
+                        if (!effectiveSelectedConvId) return
                         const storeProd = products.find((p) => p.id === productId)
                         if (storeProd) {
                           const inboxProd = productRecordToInboxProduct(
@@ -1609,7 +1127,7 @@ function InboxWorkspace() {
                             inboxProd.variants[0]
                           if (firstVar) {
                             setDraftLinesByConv((prev) => {
-                              const current = prev[selectedConvId] ?? []
+                              const current = prev[effectiveSelectedConvId] ?? []
                               const res = addVariantToDraftLines(
                                 current,
                                 inboxProd,
@@ -1619,7 +1137,10 @@ function InboxWorkspace() {
                               if (res.error) {
                                 toast.warning({ heading: res.error })
                               }
-                              return { ...prev, [selectedConvId]: res.lines }
+                              return {
+                                ...prev,
+                                [effectiveSelectedConvId]: res.lines,
+                              }
                             })
                           }
                         }
@@ -1639,20 +1160,18 @@ function InboxWorkspace() {
                 onConfirmDraft={
                   canReply
                     ? (draft) => {
-                        if (!selectedConvId) return
+                        if (!effectiveSelectedConvId) return
                         const catalog = products.map((p) =>
                           productRecordToInboxProduct(p, activeStore.currency)
                         )
                         setSelectedDraftByConv((prev) => ({
                           ...prev,
-                          [selectedConvId]: draft.id,
+                          [effectiveSelectedConvId]: draft.id,
                         }))
                         setDraftLinesByConv((prev) => ({
                           ...prev,
-                          [selectedConvId]: hydrateDraftLinesFromOrderDraft(
-                            draft,
-                            catalog
-                          ),
+                          [effectiveSelectedConvId]:
+                            hydrateDraftLinesFromOrderDraft(draft, catalog),
                         }))
                         setRightPaneTab("order")
                         setRightPaneOverride(true)
@@ -1703,23 +1222,29 @@ function InboxWorkspace() {
               conversation={selectedConversation}
               activeDrafts={activeDrafts}
               selectedDraftId={
-                selectedConvId ? (selectedDraftByConv[selectedConvId] ?? null) : null
+                effectiveSelectedConvId
+                  ? (selectedDraftByConv[effectiveSelectedConvId] ?? null)
+                  : null
               }
-              lines={selectedConvId ? (draftLinesByConv[selectedConvId] ?? []) : []}
+              lines={
+                effectiveSelectedConvId
+                  ? (draftLinesByConv[effectiveSelectedConvId] ?? [])
+                  : []
+              }
               onLinesChange={(updater) => {
-                if (!selectedConvId) return
+                if (!effectiveSelectedConvId) return
                 setDraftLinesByConv((prev) => {
-                  const cur = prev[selectedConvId] ?? []
+                  const cur = prev[effectiveSelectedConvId] ?? []
                   const next =
                     typeof updater === "function" ? updater(cur) : updater
-                  return { ...prev, [selectedConvId]: next }
+                  return { ...prev, [effectiveSelectedConvId]: next }
                 })
               }}
               onSelectDraft={(draft) => {
-                if (!selectedConvId) return
+                if (!effectiveSelectedConvId) return
                 setSelectedDraftByConv((prev) => ({
                   ...prev,
-                  [selectedConvId]: draft?.id ?? null,
+                  [effectiveSelectedConvId]: draft?.id ?? null,
                 }))
                 if (draft) {
                   const catalog = products.map((p) =>
@@ -1727,7 +1252,7 @@ function InboxWorkspace() {
                   )
                   setDraftLinesByConv((prev) => ({
                     ...prev,
-                    [selectedConvId]: hydrateDraftLinesFromOrderDraft(
+                    [effectiveSelectedConvId]: hydrateDraftLinesFromOrderDraft(
                       draft,
                       catalog
                     ),
@@ -1736,47 +1261,42 @@ function InboxWorkspace() {
               }}
               customerOrders={activeCustomerContext?.orders ?? []}
               customerStats={activeCustomerContext?.stats ?? null}
-              customerContextLoading={customerContextLoading}
+              customerContextLoading={detailQuery.loading}
               deliveryZones={deliveryZones}
               storeProducts={products}
               onSendSummaryMessage={(text) => handleSend(text)}
               onDraftSaved={(draft) => {
-                setDraftsByConv((prev) => ({
-                  ...prev,
-                  [draft.conversationId]: [
-                    draft,
-                    ...(prev[draft.conversationId] ?? []).filter(
-                      (item) => item.id !== draft.id
-                    ),
-                  ],
-                }))
+                upsertOrderDraftInCache({
+                  queryClient,
+                  scope: merchantScope,
+                  draft,
+                })
               }}
               onDraftCancelled={(draft) => {
-                setDraftsByConv((prev) => ({
-                  ...prev,
-                  [draft.conversationId]: (prev[draft.conversationId] ?? []).map(
-                    (item) => (item.id === draft.id ? draft : item)
-                  ),
-                }))
+                updateOrderDraftInCache({
+                  queryClient,
+                  scope: merchantScope,
+                  draft,
+                })
               }}
               onDraftConfirmed={(result) => {
-                setDraftsByConv((prev) => ({
-                  ...prev,
-                  [result.draft.conversationId]: (
-                    prev[result.draft.conversationId] ?? []
-                  ).map((item) =>
-                    item.id === result.draft.id ? result.draft : item
-                  ),
-                }))
+                updateOrderDraftInCache({
+                  queryClient,
+                  scope: merchantScope,
+                  draft: result.draft,
+                })
                 if (result.paymentRequestResult) {
                   const prRes = result.paymentRequestResult
-                  setPaymentRequests((prev) => {
-                    const next = upsertPaymentRequest(prev, prRes.paymentRequest)
-                    setPaymentTotals(recomputeCurrencyTotals(next))
-                    return next
+                  upsertPaymentRequestInCache({
+                    queryClient,
+                    scope: merchantScope,
+                    paymentRequest: prRes.paymentRequest,
                   })
                   syncConversationMessageResult(prRes)
                 }
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.orders(merchantScope),
+                })
                 void refreshSelectedCustomerContext(result.draft.conversationId)
               }}
             />
@@ -1800,7 +1320,12 @@ function InboxWorkspace() {
         locale={locale}
         canManage={canReply}
         quickReplies={quickReplies}
-        onQuickRepliesChange={setQuickReplies}
+        onQuickRepliesChange={(next) => {
+          queryClient.setQueryData(
+            queryKeys.quickReplies(merchantScope),
+            next
+          )
+        }}
         impersonationSessionId={impersonationSessionId}
       />
 
@@ -1825,7 +1350,7 @@ function InboxWorkspace() {
           if (!nextOpen) setProductPickerInitialSearch(undefined)
         }}
         storeId={storeId}
-        conversationId={selectedConvId}
+        conversationId={effectiveSelectedConvId}
         locale={locale}
         impersonationSessionId={impersonationSessionId}
         initialSearch={productPickerInitialSearch}
@@ -1839,7 +1364,7 @@ function InboxWorkspace() {
           if (!nextOpen) setPaymentRequestPrefill(null)
         }}
         storeId={storeId}
-        conversationId={selectedConvId}
+        conversationId={effectiveSelectedConvId}
         storeCurrency={activeStore.currency}
         orders={activeCustomerContext?.orders ?? []}
         locale={locale}
@@ -1848,10 +1373,10 @@ function InboxWorkspace() {
         initialNote={paymentRequestPrefill?.note}
         initialCurrency={paymentRequestPrefill?.currency}
         onCreated={(result) => {
-          setPaymentRequests((prev) => {
-            const next = upsertPaymentRequest(prev, result.paymentRequest)
-            setPaymentTotals(recomputeCurrencyTotals(next))
-            return next
+          upsertPaymentRequestInCache({
+            queryClient,
+            scope: merchantScope,
+            paymentRequest: result.paymentRequest,
           })
           syncConversationMessageResult(result)
         }}

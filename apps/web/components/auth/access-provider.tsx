@@ -3,7 +3,8 @@
 import * as React from "react"
 
 import { toast } from "@workspace/ui/components/ui/toast"
-import { clearQueryCache } from "@/hooks/query-cache"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { resetPrivateQueries } from "@/lib/query/invalidation"
 import type { SessionUser } from "@/lib/models/session"
 import {
   membershipToWorkspace,
@@ -67,7 +68,7 @@ export function AccessProvider({
   React.useEffect(() => {
     if (lastUserIdRef.current !== user.id) {
       lastUserIdRef.current = user.id
-      clearQueryCache()
+      resetPrivateQueries(getBrowserQueryClient())
     }
   }, [user.id])
 
