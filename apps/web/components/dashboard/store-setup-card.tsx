@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { getBusinessPreset } from "@hangbong/contracts"
 import { XIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
@@ -24,6 +25,7 @@ const SETUP_STEP_COUNT = 3
 export function StoreSetupCard() {
   const { activeStore, currency, dismissOnboarding } = useHangBong()
   const [khqrPreviewOpen, setKhqrPreviewOpen] = React.useState(false)
+  const preset = getBusinessPreset(activeStore.businessType)
 
   const steps = [
     {
@@ -40,13 +42,17 @@ export function StoreSetupCard() {
     },
     {
       key: "khqrDone" as const,
-      stepParam: "khqr" as const,
+      stepParam: "connect" as const,
       title: "Link Telegram alerts & KHQR",
       done: activeStore.onboarding.khqrDone,
     },
   ]
   const completedStepCount = steps.filter((step) => step.done).length
   const nextStep = steps.find((step) => !step.done)
+  const canPreviewKhqr =
+    nextStep?.key === "khqrDone" &&
+    activeStore.bakongAccountId.trim().length > 0 &&
+    activeStore.paymentMode !== "static_qr"
   const showCard =
     !activeStore.onboarding.dismissed &&
     nextStep !== undefined &&
@@ -86,8 +92,14 @@ export function StoreSetupCard() {
         <p className="mt-2 text-body-mini-regular text-text-secondary">
           {nextStep.title}
         </p>
+        {preset.recommendedFeatures[0] ? (
+          <p className="mt-1 text-body-micro-regular text-text-tertiary">
+            Recommended for {preset.label.toLowerCase()}:{" "}
+            {preset.recommendedFeatures[0].toLowerCase()}
+          </p>
+        ) : null}
         <div className="mt-3">
-          {nextStep.key === "khqrDone" ? (
+          {canPreviewKhqr ? (
             <Button
               mode="secondary"
               size="small"

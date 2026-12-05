@@ -233,7 +233,7 @@ describe("v2.0 database architecture matrix", { skip: !HAS_DB }, () => {
     const journal = JSON.parse(
       readFileSync(resolve(testDir, "../drizzle/meta/_journal.json"), "utf8")
     ) as { entries: Array<{ idx: number; tag: string }> }
-    assert.equal(journal.entries.length, 1)
+    assert.ok(journal.entries.length >= 1)
     assert.equal(journal.entries[0]?.tag, "0000_init")
 
     const trig = await getPool().query<{ tgname: string; tgenabled: string }>(

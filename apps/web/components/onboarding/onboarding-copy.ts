@@ -15,17 +15,46 @@ export interface OnboardingCopy {
       description: string
     }
   >
+  password: {
+    accountEmailLabel: string
+    emailInputLabel: string
+    emailInputPlaceholder: string
+    sendCodeAction: string
+    resendCodeAction: string
+    changeEmailAction: string
+    codeLabel: string
+    verifyCodeAction: string
+    emailVerifiedBadge: string
+    passwordLabel: string
+    passwordHint: string
+    confirmPasswordLabel: string
+    saveAction: string
+    errors: {
+      emailInvalid: string
+      codeInvalid: string
+      passwordShort: string
+      passwordMismatch: string
+    }
+  }
+  businessType: {
+    previewCategoriesLabel: string
+  }
   basics: {
     storeNameLabel: string
     storeNamePlaceholder: string
+    slugPrefix: string
     slugLabel: string
     slugHint: string
     slugAvailable: string
+    editLinkAction: string
+    hideLinkAction: string
     locationLabel: string
     locationPlaceholder: string
     currencyLabel: string
     usdDescription: string
     khrDescription: string
+    starterCategoriesLabel: string
+    starterCategoriesHint: string
     errors: {
       storeNameRequired: string
       slugInvalid: string
@@ -37,12 +66,10 @@ export interface OnboardingCopy {
     tokenLabel: string
     tokenPlaceholder: string
     tokenHint: string
-    fillDemoToken: string
     connectAction: string
     reconnectAction: string
     connectedStatus: string
     webhookStatus: string
-    skipStep: string
     errors: {
       tokenInvalid: string
     }
@@ -67,25 +94,10 @@ export interface OnboardingCopy {
   actions: {
     back: string
     next: string
+    createStore: string
+    skipToDashboard: string
     launchStore: string
     saveAndReturn: string
-    selectHint: string
-    selectedLabel: string
-  }
-  preview: {
-    storefrontTab: string
-    khqrTab: string
-    defaultStoreName: string
-    defaultLocation: string
-    sampleProductName: string
-    sampleButtonLabel: string
-    botPending: string
-    botConnected: string
-    alertsLinked: string
-    alertsPending: string
-    copyLink: string
-    copiedLink: string
-    testScanNote: string
   }
 }
 
@@ -98,36 +110,72 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       clearForm: "Clear form",
     },
     stages: {
+      password: {
+        pill: "Account password",
+        title: "Create your account password",
+        description:
+          "Set a password so you can sign in with email and password as well as your linked account.",
+      },
+      business_type: {
+        pill: "Business type",
+        title: "What does your store sell?",
+        description:
+          "We tailor starter categories, storefront layout, and bot menus to match how you sell.",
+      },
       basics: {
-        pill: "Store",
-        title: "Name your store workspace",
+        pill: "Store basics",
+        title: "Configure your store workspace",
         description:
-          "Set your public HangBong link and default checkout currency.",
+          "Confirm your store name, default currency, and the starter categories to create right away.",
       },
-      bot: {
-        pill: "Telegram bot",
-        title: "Connect your Telegram bot",
+      connect: {
+        pill: "Go live (optional)",
+        title: "Connect Telegram and KHQR",
         description:
-          "Each HangBong store runs inside its own @BotFather bot with instant Mini App checkout.",
+          "Connect your @BotFather bot or Bakong ID now, or skip straight to your dashboard.",
       },
-      khqr: {
-        pill: "Alerts & KHQR",
-        title: "Receive order alerts and KHQR payments",
-        description:
-          "Link your Telegram account for instant slip verification and test your $1.00 KHQR card.",
+    },
+    password: {
+      accountEmailLabel: "Account email",
+      emailInputLabel: "Email address",
+      emailInputPlaceholder: "merchant@shop.com",
+      sendCodeAction: "Send verification code",
+      resendCodeAction: "Resend code",
+      changeEmailAction: "Change email",
+      codeLabel: "Verification code",
+      verifyCodeAction: "Verify email",
+      emailVerifiedBadge: "Verified",
+      passwordLabel: "Password",
+      passwordHint: "At least 10 characters.",
+      confirmPasswordLabel: "Confirm password",
+      saveAction: "Save password & continue",
+      errors: {
+        emailInvalid: "Enter a valid email address.",
+        codeInvalid: "Enter the 6-digit verification code.",
+        passwordShort: "Password must be at least 10 characters.",
+        passwordMismatch: "Passwords do not match.",
       },
+    },
+    businessType: {
+      previewCategoriesLabel: "Starter categories:",
     },
     basics: {
       storeNameLabel: "Store name",
       storeNamePlaceholder: "Roast & Co. Coffee",
+      slugPrefix: "shop.hangbong.app/",
       slugLabel: "Storefront link",
       slugHint: "Lowercase letters, numbers, and hyphens only.",
-      slugAvailable: "Available",
+      slugAvailable: "Valid link",
+      editLinkAction: "Edit link",
+      hideLinkAction: "Done",
       locationLabel: "City or neighborhood",
-      locationPlaceholder: "BKK1, Phnom Penh",
+      locationPlaceholder: "Phnom Penh",
       currencyLabel: "Primary currency",
       usdDescription: "Formatted as $4.50 across catalog and KHQR cards.",
       khrDescription: "Formatted as 18,000៛ with zero decimals.",
+      starterCategoriesLabel: "Starter categories",
+      starterCategoriesHint:
+        "Click to toggle which categories are created with your store.",
       errors: {
         storeNameRequired: "Enter your store name.",
         slugInvalid: "Use at least 3 lowercase letters, numbers, or hyphens.",
@@ -143,12 +191,10 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       tokenLabel: "Bot token",
       tokenPlaceholder: "123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxx",
       tokenHint: "Encrypted at rest and never shown again after saving.",
-      fillDemoToken: "Use sample token",
       connectAction: "Connect bot",
       reconnectAction: "Re-verify token",
       connectedStatus: "Connected",
       webhookStatus: "Webhook active",
-      skipStep: "Skip for now",
       errors: {
         tokenInvalid:
           "Paste a valid @BotFather token (for example 7124890123:AAH...).",
@@ -177,26 +223,10 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     actions: {
       back: "Back",
       next: "Continue",
+      createStore: "Create store & continue",
+      skipToDashboard: "Skip to dashboard",
       launchStore: "Launch store",
       saveAndReturn: "Save setup",
-      selectHint: "Select",
-      selectedLabel: "Selected",
-    },
-    preview: {
-      storefrontTab: "Storefront",
-      khqrTab: "KHQR card",
-      defaultStoreName: "Your store",
-      defaultLocation: "Phnom Penh",
-      sampleProductName: "Iced Khmer latte",
-      sampleButtonLabel: "Open store",
-      botPending: "Waiting for bot token",
-      botConnected: "Mini App menu synced",
-      alertsLinked: "Order alerts active",
-      alertsPending: "Telegram alerts not linked",
-      copyLink: "Copy link",
-      copiedLink: "Copied",
-      testScanNote:
-        "Scan this $1.00 preview with ABA Mobile, ACLEDA, Wing, or Bakong.",
     },
   },
   km: {
@@ -207,36 +237,71 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       clearForm: "សម្អាតទិន្នន័យ",
     },
     stages: {
+      password: {
+        pill: "ពាក្យសម្ងាត់គណនី",
+        title: "បង្កើតពាក្យសម្ងាត់គណនី",
+        description:
+          "កំណត់ពាក្យសម្ងាត់ដើម្បីអាចចូលប្រើទាំងតាមអ៊ីមែល និងគណនីភ្ជាប់របស់អ្នក។",
+      },
+      business_type: {
+        pill: "ប្រភេទអាជីវកម្ម",
+        title: "តើហាងរបស់អ្នកលក់អ្វី?",
+        description:
+          "យើងរៀបចំប្រភេទទំនិញ មុខហាង និងម៉ឺនុយ bot ឱ្យត្រូវនឹងប្រភេទអាជីវកម្មរបស់អ្នក។",
+      },
       basics: {
-        pill: "ហាង",
-        title: "កំណត់ឈ្មោះ និងតំណហាង",
+        pill: "ព័ត៌មានហាង",
+        title: "កំណត់ព័ត៌មានហាងរបស់អ្នក",
         description:
-          "កំណត់តំណភ្ជាប់ HangBong និងរូបិយប័ណ្ណគោលសម្រាប់ការទូទាត់។",
+          "ពិនិត្យឈ្មោះហាង រូបិយប័ណ្ណគោល និងប្រភេទទំនិញដំបូងដែលត្រូវបង្កើត។",
       },
-      bot: {
-        pill: "Bot Telegram",
-        title: "ភ្ជាប់ Telegram bot របស់អ្នក",
+      connect: {
+        pill: "ភ្ជាប់ប្រព័ន្ធ (ស្រេចចិត្ត)",
+        title: "ភ្ជាប់ Telegram និង KHQR",
         description:
-          "ហាងនីមួយៗដំណើរការលើ @BotFather bot ផ្ទាល់ខ្លួនជាមួយ Mini App។",
+          "ភ្ជាប់ bot Telegram ឬ Bakong ID ឥឡូវនេះ ឬចូលទៅផ្ទាំងគ្រប់គ្រងជាមុនសិន។",
       },
-      khqr: {
-        pill: "KHQR និងការជូនដំណឹង",
-        title: "ទទួលការជូនដំណឹង និងការទូទាត់ KHQR",
-        description:
-          "ភ្ជាប់គណនី Telegram ដើម្បីពិនិត្យវិក្កយបត្រផ្ទេរប្រាក់ និងសាកល្បងកាត KHQR។",
+    },
+    password: {
+      accountEmailLabel: "អ៊ីមែលគណនី",
+      emailInputLabel: "អាសយដ្ឋានអ៊ីមែល",
+      emailInputPlaceholder: "merchant@shop.com",
+      sendCodeAction: "ផ្ញើកូដផ្ទៀងផ្ទាត់",
+      resendCodeAction: "ផ្ញើកូដម្តងទៀត",
+      changeEmailAction: "ប្តូរអ៊ីមែល",
+      codeLabel: "កូដផ្ទៀងផ្ទាត់",
+      verifyCodeAction: "ផ្ទៀងផ្ទាត់អ៊ីមែល",
+      emailVerifiedBadge: "បានផ្ទៀងផ្ទាត់",
+      passwordLabel: "ពាក្យសម្ងាត់",
+      passwordHint: "យ៉ាងតិច ១០ តួអក្សរ។",
+      confirmPasswordLabel: "បញ្ជាក់ពាក្យសម្ងាត់",
+      saveAction: "រក្សាទុកពាក្យសម្ងាត់",
+      errors: {
+        emailInvalid: "សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលត្រឹមត្រូវ។",
+        codeInvalid: "សូមបញ្ចូលកូដ ៦ ខ្ទង់។",
+        passwordShort: "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ១០ តួអក្សរ។",
+        passwordMismatch: "ពាក្យសម្ងាត់ទាំងពីរមិនដូចគ្នាទេ។",
       },
+    },
+    businessType: {
+      previewCategoriesLabel: "ប្រភេទទំនិញដំបូង៖",
     },
     basics: {
       storeNameLabel: "ឈ្មោះហាង",
       storeNamePlaceholder: "Roast & Co. Coffee",
+      slugPrefix: "shop.hangbong.app/",
       slugLabel: "តំណភ្ជាប់ហាង",
       slugHint: "ប្រើតែអក្សរឡាតាំងតូច លេខ និងសញ្ញាដក (-)។",
-      slugAvailable: "អាចប្រើបាន",
+      slugAvailable: "ត្រឹមត្រូវ",
+      editLinkAction: "កែតំណ",
+      hideLinkAction: "រួចរាល់",
       locationLabel: "ទីក្រុង ឬសង្កាត់",
-      locationPlaceholder: "បឹងកេងកង ១ ភ្នំពេញ",
+      locationPlaceholder: "ភ្នំពេញ",
       currencyLabel: "រូបិយប័ណ្ណគោល",
       usdDescription: "បង្ហាញជា $4.50 លើទំនិញ និងកាត KHQR។",
       khrDescription: "បង្ហាញជា 18,000៛ ដោយគ្មានទសភាគ។",
+      starterCategoriesLabel: "ប្រភេទទំនិញដំបូង",
+      starterCategoriesHint: "ចុចដើម្បីជ្រើសរើសប្រភេទទំនិញដែលត្រូវបង្កើតជាមួយហាង។",
       errors: {
         storeNameRequired: "សូមបញ្ចូលឈ្មោះហាងរបស់អ្នក។",
         slugInvalid: "សូមប្រើអក្សរតូច លេខ ឬសញ្ញាដកយ៉ាងតិច ៣ តួអក្សរ។",
@@ -252,12 +317,10 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       tokenLabel: "Bot token",
       tokenPlaceholder: "123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxx",
       tokenHint: "ត្រូវបានអ៊ិនគ្រីបទុក និងមិនបង្ហាញម្តងទៀតទេបន្ទាប់ពីរក្សាទុក។",
-      fillDemoToken: "ប្រើ token សាកល្បង",
       connectAction: "ភ្ជាប់ bot",
       reconnectAction: "ផ្ទៀងផ្ទាត់ឡើងវិញ",
       connectedStatus: "បានភ្ជាប់",
       webhookStatus: "Webhook ដំណើរការ",
-      skipStep: "រំលងសិន",
       errors: {
         tokenInvalid: "សូមបញ្ចូល @BotFather token ត្រឹមត្រូវ (ឧ. 7124890123:AAH...)។",
       },
@@ -285,26 +348,10 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     actions: {
       back: "ថយក្រោយ",
       next: "បន្ត",
+      createStore: "បង្កើតហាង និងបន្ត",
+      skipToDashboard: "ចូលផ្ទាំងគ្រប់គ្រង",
       launchStore: "បើកដំណើរការហាង",
       saveAndReturn: "រក្សាទុកការកំណត់",
-      selectHint: "ជ្រើសរើស",
-      selectedLabel: "បានជ្រើស",
-    },
-    preview: {
-      storefrontTab: "មុខហាង",
-      khqrTab: "កាត KHQR",
-      defaultStoreName: "ហាងរបស់អ្នក",
-      defaultLocation: "ភ្នំពេញ",
-      sampleProductName: "កាហ្វេទឹកដោះគោទឹកកក",
-      sampleButtonLabel: "បើកហាង",
-      botPending: "រង់ចាំ bot token",
-      botConnected: "បានភ្ជាប់ម៉ឺនុយ Mini App",
-      alertsLinked: "ការជូនដំណឹងដំណើរការ",
-      alertsPending: "មិនទាន់ភ្ជាប់ Telegram",
-      copyLink: "ចម្លងតំណ",
-      copiedLink: "បានចម្លង",
-      testScanNote:
-        "សាកល្បងស្កេនកាត $1.00 នេះតាម ABA Mobile, ACLEDA, Wing ឬ Bakong។",
     },
   },
 }

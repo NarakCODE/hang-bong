@@ -1,4 +1,5 @@
 export { ERROR_CODES, type ErrorCode } from "./errors.js"
+export * from "./business-presets.js"
 export * from "./channels.js"
 export * from "./commerce-actions.js"
 export * from "./commerce-session.js"
@@ -105,6 +106,9 @@ export {
 export {
   adminStoreQuerySchema,
   analyticsQuerySchema,
+  bindEmailResendBodySchema,
+  bindEmailStartBodySchema,
+  bindEmailVerifyBodySchema,
   categoryBodySchema,
   categoryPatchSchema,
   connectBotBodySchema,
@@ -150,6 +154,7 @@ export {
   registerVerifyBodySchema,
   resetPasswordBodySchema,
   reviewKycBodySchema,
+  setupPasswordBodySchema,
   slipBodySchema,
   stockAdjustmentBodySchema,
   stockAdjustmentListQuerySchema,

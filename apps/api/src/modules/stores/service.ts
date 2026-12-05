@@ -5,17 +5,21 @@ import sharp from "sharp"
 
 import {
   ERROR_CODES,
-  defaultBotUiConfig,
+  buildPresetBotUiConfig,
+  buildPresetUiConfig,
   defaultPaymentConfig,
-  defaultUiConfig,
+  getBusinessPreset,
   hasStorePermission,
   tierForMode,
   type BotUiConfig,
+  type BusinessType,
+  type OnboardingMeta,
   type PaymentConfig,
   type StoreRole,
   type UiConfig,
 } from "@hangbong/contracts"
 import {
+  categories,
   decryptSecret,
   disconnectTelegramBotChannelConnection,
   ensureDefaultOrganizationForStore,
@@ -52,6 +56,7 @@ import { emitStoreNotifications } from "../notifications/service.js"
 import {
   STORE_CACHE_INVALIDATE_CHANNEL,
   buildSoftDeletedStorePatch,
+  deriveStoreSlugBase,
   parseStoreCacheInvalidationMessage,
   publicCatalogCacheKey,
   shouldSyncTelegramOnSlugChange,
@@ -143,73 +148,160 @@ export async function createStore(
   userId: string,
   input: {
     name: string
-    slug: string
+    slug?: string
     location?: string
     currency: "USD" | "KHR"
+    businessType?: BusinessType
+    seedCategories?: boolean
+    starterCategories?: string[]
   }
 ) {
-  if (RESERVED_SLUGS.has(input.slug)) {
+  if (input.slug !== undefined && RESERVED_SLUGS.has(input.slug)) {
     throw new AppError(ERROR_CODES.CONFLICT, 409, "That store slug is reserved")
   }
+
+  const [[ownerUser], [existingMembership]] = await Promise.all([
+    db
+      .select({ id: users.id, passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1),
+    db
+      .select({ id: storeMembers.id })
+      .from(storeMembers)
+      .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+      .where(and(eq(storeMembers.userId, userId), isNull(stores.deletedAt)))
+      .limit(1),
+  ])
+  if (ownerUser && ownerUser.passwordHash === null && !existingMembership) {
+    throw new AppError(
+      ERROR_CODES.PASSWORD_SETUP_REQUIRED,
+      403,
+      "Create a password before setting up your first store"
+    )
+  }
+
+  const preset = getBusinessPreset(input.businessType)
   const payment = defaultPaymentConfig({
     merchantName: input.name,
     currency: input.currency,
   })
-  try {
-    return await db.transaction(async (tx) => {
-      const { organizationId } = await ensureDefaultOrganizationForStore(tx, {
-        userId,
-        storeName: input.name,
-        storeSlug: input.slug,
-      })
-      const [store] = await tx
-        .insert(stores)
-        .values({
-          organizationId,
-          name: input.name,
-          slug: input.slug,
-          location: input.location,
-          currency: input.currency,
-          status: "draft",
-          botUiConfigJson: defaultBotUiConfig(input.name),
-          uiConfigJson: defaultUiConfig(input.name),
-          paymentConfigJson: { ...payment, currency: input.currency },
+  const merchantCity = (input.location?.trim() || "Phnom Penh").slice(0, 15)
+  const explicitSlug = input.slug?.trim()
+  const baseSlug = explicitSlug ?? deriveStoreSlugBase(input.name, RESERVED_SLUGS)
+  const categoryRows = resolveStarterCategories(preset, input)
+
+  const maxAttempts = explicitSlug ? 1 : 5
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const candidateSlug =
+      attempt === 0
+        ? baseSlug
+        : `${baseSlug.slice(0, 42)}-${randomBytes(2).toString("hex")}`
+    try {
+      return await db.transaction(async (tx) => {
+        const { organizationId } = await ensureDefaultOrganizationForStore(tx, {
+          userId,
+          storeName: input.name,
+          storeSlug: candidateSlug,
         })
-        .returning()
-      if (!store) throw new Error("store insert failed")
-      await tx.insert(storeMembers).values({
-        storeId: store.id,
-        userId,
-        role: "owner",
-        receiveOrderAlerts: true,
-      })
-      const [entitlement] = await tx
-        .insert(storeEntitlements)
-        .values({
+        const onboardingMeta: OnboardingMeta = {
+          presetVersion: 1,
+          completedSteps: ["business_type", "basics"],
+          skippedSteps: [],
+        }
+        const [store] = await tx
+          .insert(stores)
+          .values({
+            organizationId,
+            name: input.name,
+            slug: candidateSlug,
+            location: input.location,
+            currency: input.currency,
+            status: "draft",
+            businessType: preset.id,
+            onboardingMetaJson: onboardingMeta,
+            botUiConfigJson: buildPresetBotUiConfig(input.name, preset.id),
+            uiConfigJson: buildPresetUiConfig(input.name, preset.id),
+            paymentConfigJson: {
+              ...payment,
+              merchantCity: merchantCity.length > 0 ? merchantCity : "Phnom Penh",
+              currency: input.currency,
+            },
+          })
+          .returning()
+        if (!store) throw new Error("store insert failed")
+        await tx.insert(storeMembers).values({
           storeId: store.id,
-          plan: "free",
-          maxProducts: 20,
-          khqrTier: "tier1",
-          walletEnabled: true,
+          userId,
+          role: "owner",
+          receiveOrderAlerts: true,
         })
-        .returning()
-      if (!entitlement) throw new Error("entitlement insert failed")
-      return toStoreDto(store, entitlement, {
-        botConnected: false,
-        botId: null,
-        botUsername: null,
+        const [entitlement] = await tx
+          .insert(storeEntitlements)
+          .values({
+            storeId: store.id,
+            plan: "free",
+            maxProducts: 20,
+            khqrTier: "tier1",
+            walletEnabled: true,
+          })
+          .returning()
+        if (!entitlement) throw new Error("entitlement insert failed")
+        if (categoryRows.length > 0) {
+          await tx.insert(categories).values(
+            categoryRows.map((cat, idx) => ({
+              storeId: store.id,
+              name: cat.name,
+              nameKm: cat.nameKm,
+              sortOrder: idx,
+              active: true,
+            }))
+          )
+        }
+        return toStoreDto(store, entitlement, {
+          botConnected: false,
+          botId: null,
+          botUsername: null,
+        })
       })
-    })
-  } catch (error) {
-    if (pgErrorCode(error) === "23505") {
-      throw new AppError(
-        ERROR_CODES.CONFLICT,
-        409,
-        "That store slug is already used"
-      )
+    } catch (error) {
+      if (pgErrorCode(error) === "23505") {
+        if (explicitSlug || attempt === maxAttempts - 1) {
+          throw new AppError(
+            ERROR_CODES.CONFLICT,
+            409,
+            "That store slug is already used"
+          )
+        }
+        continue
+      }
+      throw error
     }
-    throw error
   }
+  throw new AppError(ERROR_CODES.CONFLICT, 409, "Could not allocate a store slug")
+}
+
+function resolveStarterCategories(
+  preset: ReturnType<typeof getBusinessPreset>,
+  input: { seedCategories?: boolean; starterCategories?: string[] }
+): Array<{ name: string; nameKm: string }> {
+  if (input.seedCategories === false) return []
+  if (input.starterCategories && input.starterCategories.length > 0) {
+    const kmByLower = new Map(
+      preset.starterCategories.map((c) => [c.name.toLowerCase(), c.nameKm])
+    )
+    const seen = new Set<string>()
+    const out: Array<{ name: string; nameKm: string }> = []
+    for (const raw of input.starterCategories) {
+      const name = raw.trim()
+      const key = name.toLowerCase()
+      if (!name || seen.has(key)) continue
+      seen.add(key)
+      out.push({ name, nameKm: kmByLower.get(key) ?? "" })
+    }
+    return out
+  }
+  return preset.starterCategories
 }
 
 export async function listMyStores(userId: string) {
@@ -249,6 +341,8 @@ export async function updateStoreBasics(
     currency?: "USD" | "KHR"
     supportHandle?: string | null
     telegramChannelId?: string | null
+    businessType?: BusinessType
+    onboardingMeta?: Partial<OnboardingMeta>
   }
 ) {
   const { store, entitlement } = await loadStore(storeId)
@@ -259,6 +353,18 @@ export async function updateStoreBasics(
     input.currency && input.currency !== store.currency
       ? { ...store.paymentConfigJson, currency: input.currency }
       : store.paymentConfigJson
+  const nextOnboardingMeta: OnboardingMeta = input.onboardingMeta
+    ? {
+        ...store.onboardingMetaJson,
+        ...input.onboardingMeta,
+        completedSteps:
+          input.onboardingMeta.completedSteps ??
+          store.onboardingMetaJson.completedSteps,
+        skippedSteps:
+          input.onboardingMeta.skippedSteps ??
+          store.onboardingMetaJson.skippedSteps,
+      }
+    : store.onboardingMetaJson
   try {
     const [updated] = await db
       .update(stores)
@@ -275,6 +381,8 @@ export async function updateStoreBasics(
           input.telegramChannelId !== undefined
             ? input.telegramChannelId
             : store.telegramChannelId,
+        businessType: input.businessType ?? store.businessType,
+        onboardingMetaJson: nextOnboardingMeta,
         paymentConfigJson: nextPayment,
         updatedAt: new Date(),
       })
@@ -1009,6 +1117,8 @@ export async function toStoreDto(
     location: store.location,
     currency: store.currency,
     status: store.status,
+    businessType: store.businessType,
+    onboardingMeta: store.onboardingMetaJson,
     logoUrl,
     supportHandle: store.supportHandle,
     telegramChannelId: store.telegramChannelId,

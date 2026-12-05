@@ -40,3 +40,18 @@ export function parseStoreCacheInvalidationMessage(
 export function publicCatalogCacheKey(storeId: string): string {
   return `catalog:public:${storeId}`
 }
+
+export function deriveStoreSlugBase(
+  name: string,
+  reservedSlugs: ReadonlySet<string>
+): string {
+  const cleaned = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "")
+  const base = cleaned.length >= 2 ? cleaned : "store"
+  return reservedSlugs.has(base) ? `${base.slice(0, 34)}-shop` : base
+}
