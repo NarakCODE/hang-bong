@@ -32,9 +32,7 @@ export function ActiveOrderSection({
 }: ActiveOrderSectionProps) {
   const safeKhqrUrl = toSafeMediaUrl(activeOrder.khqrImageUrl)
   const tone = getOrderStatusTone(activeOrder.status)
-  const canCancel =
-    activeOrder.status === "pending_payment" ||
-    activeOrder.status === "pending_qr"
+  const canCancel = activeOrder.status === "pending_payment"
 
   const sectionChildren: React.ReactElement[] = [
     <Cell

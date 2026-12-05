@@ -78,7 +78,10 @@ export interface OutboxEventDto {
   aggregateId: string
   dedupeKey: string
   payload: Record<string, unknown>
+  status: "pending" | "processing" | "processed" | "dead_letter"
   attempts: number
+  maxAttempts: number
+  claimGeneration: number
   lastError: string | null
   processedAt: string | null
   createdAt: string
@@ -256,7 +259,10 @@ export function toOutboxEvent(row: OutboxEvent): OutboxEventDto {
     aggregateId: row.aggregateId,
     dedupeKey: row.dedupeKey,
     payload: row.payload ?? {},
+    status: row.status,
     attempts: row.attempts,
+    maxAttempts: row.maxAttempts,
+    claimGeneration: row.claimGeneration,
     lastError: row.lastError,
     processedAt: row.processedAt ? row.processedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -1116,6 +1122,7 @@ export async function verifyPaymentRequestAtomically(input: {
           .values({
             storeId: updatedPr.storeId,
             conversationId: conv.id,
+            connectionId: conv.connectionId,
             direction: "system",
             type: "receipt",
             body: receiptBody,
@@ -1192,7 +1199,9 @@ export async function verifyPaymentRequestAtomically(input: {
           receiptMessage,
         },
       })
-      .onConflictDoNothing({ target: [outboxEvents.dedupeKey] })
+      .onConflictDoNothing({
+        target: [outboxEvents.storeId, outboxEvents.dedupeKey],
+      })
       .returning()
 
     return {
@@ -1207,17 +1216,31 @@ export async function verifyPaymentRequestAtomically(input: {
 }
 
 export async function claimPendingOutboxEvents(
-  limit = 25
+  limit = 25,
+  workerId = "worker",
+  leaseMs = 30_000
 ): Promise<OutboxEventDto[]> {
   const safeLimit = Math.min(200, Math.max(1, limit))
+  const safeLeaseMs = Math.max(5_000, Math.trunc(leaseMs))
+  const now = new Date()
+  const leaseUntil = new Date(now.getTime() + safeLeaseMs)
   return getDb().transaction(async (tx) => {
     const pending = await tx
       .select({ id: outboxEvents.id })
       .from(outboxEvents)
       .where(
         and(
-          isNull(outboxEvents.processedAt),
-          lt(outboxEvents.attempts, MAX_OUTBOX_ATTEMPTS)
+          sql`${outboxEvents.attempts} < ${outboxEvents.maxAttempts}`,
+          or(
+            and(
+              eq(outboxEvents.status, "pending"),
+              sql`${outboxEvents.nextAttemptAt} <= ${now.toISOString()}::timestamptz`
+            ),
+            and(
+              eq(outboxEvents.status, "processing"),
+              sql`${outboxEvents.leaseUntil} <= ${now.toISOString()}::timestamptz`
+            )
+          )
         )
       )
       .orderBy(asc(outboxEvents.createdAt))
@@ -1229,7 +1252,11 @@ export async function claimPendingOutboxEvents(
     const claimed = await tx
       .update(outboxEvents)
       .set({
+        status: "processing",
+        lockedBy: workerId,
+        leaseUntil,
         attempts: sql`${outboxEvents.attempts} + 1`,
+        claimGeneration: sql`${outboxEvents.claimGeneration} + 1`,
       })
       .where(
         inArray(
@@ -1244,26 +1271,57 @@ export async function claimPendingOutboxEvents(
   })
 }
 
-export async function markOutboxEventProcessed(eventId: string): Promise<void> {
-  await getDb()
+export async function markOutboxEventProcessed(
+  eventId: string,
+  claimGeneration?: number
+): Promise<{ applied: boolean }> {
+  const conditions: SQL[] = [eq(outboxEvents.id, eventId)]
+  if (claimGeneration !== undefined) {
+    conditions.push(eq(outboxEvents.claimGeneration, claimGeneration))
+  }
+  const [updated] = await getDb()
     .update(outboxEvents)
     .set({
+      status: "processed",
       processedAt: new Date(),
+      leaseUntil: null,
+      lockedBy: null,
       lastError: null,
     })
-    .where(eq(outboxEvents.id, eventId))
+    .where(and(...conditions))
+    .returning({ id: outboxEvents.id })
+  return { applied: Boolean(updated) }
 }
 
 export async function recordOutboxEventFailure(
   eventId: string,
-  errorMessage: string
-): Promise<void> {
-  await getDb()
+  errorMessage: string,
+  claimGeneration?: number,
+  backoffSeconds = 15
+): Promise<{ applied: boolean; deadLetter: boolean }> {
+  const now = new Date()
+  const nextAttemptAt = new Date(
+    now.getTime() + Math.max(1, Math.trunc(backoffSeconds)) * 1000
+  )
+  const conditions: SQL[] = [eq(outboxEvents.id, eventId)]
+  if (claimGeneration !== undefined) {
+    conditions.push(eq(outboxEvents.claimGeneration, claimGeneration))
+  }
+  const [updated] = await getDb()
     .update(outboxEvents)
     .set({
+      status: sql`CASE WHEN ${outboxEvents.attempts} >= ${outboxEvents.maxAttempts} THEN 'dead_letter'::outbox_event_status ELSE 'pending'::outbox_event_status END`,
+      leaseUntil: null,
+      lockedBy: null,
+      nextAttemptAt,
       lastError: errorMessage.slice(0, 2000),
     })
-    .where(eq(outboxEvents.id, eventId))
+    .where(and(...conditions))
+    .returning({ status: outboxEvents.status })
+  return {
+    applied: Boolean(updated),
+    deadLetter: updated?.status === "dead_letter",
+  }
 }
 
 export async function countStuckOutboxEvents(
@@ -1276,6 +1334,7 @@ export async function countStuckOutboxEvents(
     .from(outboxEvents)
     .where(
       and(
+        ne(outboxEvents.status, "processed"),
         isNull(outboxEvents.processedAt),
         or(
           gte(outboxEvents.attempts, Math.max(1, minAttempts)),
@@ -1298,7 +1357,10 @@ export async function listDeadLetterOutboxEvents(options?: {
   )
   const conditions: SQL[] = [
     isNull(outboxEvents.processedAt),
-    gte(outboxEvents.attempts, safeMinAttempts),
+    or(
+      eq(outboxEvents.status, "dead_letter"),
+      gte(outboxEvents.attempts, safeMinAttempts)
+    )!,
   ]
   if (options?.storeId) {
     conditions.push(eq(outboxEvents.storeId, options.storeId))
@@ -1322,7 +1384,10 @@ export async function requeueDeadLetterOutboxEvents(options?: {
   return getDb().transaction(async (tx) => {
     const conditions: SQL[] = [
       isNull(outboxEvents.processedAt),
-      gte(outboxEvents.attempts, MAX_OUTBOX_ATTEMPTS),
+      or(
+        eq(outboxEvents.status, "dead_letter"),
+        gte(outboxEvents.attempts, MAX_OUTBOX_ATTEMPTS)
+      )!,
     ]
     if (options?.storeId) {
       conditions.push(eq(outboxEvents.storeId, options.storeId))
@@ -1342,7 +1407,14 @@ export async function requeueDeadLetterOutboxEvents(options?: {
 
     const updated = await tx
       .update(outboxEvents)
-      .set({ attempts: 0, lastError: null })
+      .set({
+        status: "pending",
+        attempts: 0,
+        leaseUntil: null,
+        lockedBy: null,
+        nextAttemptAt: new Date(),
+        lastError: null,
+      })
       .where(
         inArray(
           outboxEvents.id,

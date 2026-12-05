@@ -13,6 +13,7 @@ import {
   claimPendingOutboxEvents,
   createNotificationsForStore,
   customerChatId,
+  deriveUnifiedOrderStatus,
   listPendingTier2PaymentRequests,
   listPendingTier2Payments,
   markOutboxEventProcessed,
@@ -62,7 +63,7 @@ export async function scheduleKhqrPoller(): Promise<void> {
   )
 }
 
-const workerOutboxDeps: OutboxDispatchDeps = {
+export const workerOutboxDeps: OutboxDispatchDeps = {
   publishInboxFrame: async (storeId, frame) => {
     await publishWorkerInboxFrame(storeId, frame as WorkerInboxFrame)
   },
@@ -230,7 +231,10 @@ async function notifySettlement(
           type: "updated",
           orderId: order.id,
           orderNumber: order.orderNumber,
-          status: order.status,
+          status: deriveUnifiedOrderStatus(
+            order.paymentStatus,
+            order.fulfillmentStatus
+          ),
         })
       )
       .catch(() => {})

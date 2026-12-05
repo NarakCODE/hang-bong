@@ -17,7 +17,6 @@ import {
   closeDb,
   createPaymentRequest,
   customers,
-  encryptSecret,
   getDb,
   getStoreInboxLatestSeq,
   getStoreInboxUnreadCount,
@@ -32,6 +31,7 @@ import {
   recordOutboxEventFailure,
   storeMembers,
   stores,
+  syncTelegramBotChannelConnection,
   users,
   verifyPaymentRequestAtomically,
 } from "@hangbong/db"
@@ -61,7 +61,12 @@ import {
   issueWsTicket,
 } from "../src/modules/notifications/service.js"
 import { registerRealtimeRoutesWithDeps } from "../src/modules/realtime/routes-pure.js"
-import { telegramOutboundQueue } from "../src/queues.js"
+import {
+  channelInboundQueue,
+  channelOutboundQueue,
+  telegramOutboundQueue,
+} from "../src/queues.js"
+import { cleanupTestStores } from "./helpers/cleanup.js"
 import {
   dispatchPaymentOutboxEvents,
   type OutboxDispatchDeps,
@@ -426,11 +431,16 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
       .update(stores)
       .set({
         status: "active",
-        botId: `9900${Math.floor(Math.random() * 100000)}`,
-        botUsername: `sse_bot_${runId}`,
-        botTokenEncrypted: encryptSecret(`12345678:test-token-${runId}`),
       })
       .where(eq(stores.id, storeAId))
+
+    await syncTelegramBotChannelConnection({
+      storeId: storeAId,
+      botId: `9900${Math.floor(Math.random() * 100000)}`,
+      botUsername: `sse_bot_${runId}`,
+      displayName: `SSE Store A ${runId}`,
+      botToken: `12345678:test-token-${runId}`,
+    })
 
     await db.insert(storeMembers).values({
       storeId: storeAId,
@@ -452,8 +462,6 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
       .insert(customers)
       .values({
         storeId: storeAId,
-        telegramUserId: 700_000_000 + Math.floor(Math.random() * 1_000_000),
-        telegramUsername: `tg_${runId}`,
         firstName: "Dara",
         lastName: "Chan",
         languageCode: "en",
@@ -467,7 +475,7 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
       await redis.del(sseStoreInboxStreamKey(sid)).catch(() => {})
     }
     if (createdStoreIds.length > 0) {
-      await db.delete(stores).where(inArray(stores.id, createdStoreIds)).catch(() => {})
+      await cleanupTestStores(db, createdStoreIds)
     }
     if (createdUserIds.length > 0) {
       await db.delete(users).where(inArray(users.id, createdUserIds)).catch(() => {})
@@ -479,6 +487,8 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
       appB?.close(),
       hubB?.close(),
       telegramOutboundQueue.close(),
+      channelInboundQueue.close(),
+      channelOutboundQueue.close(),
     ])
     await Promise.allSettled([
       redis.quit(),
@@ -857,8 +867,12 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
     assert.equal(verified.outboxEvents.length, 1)
     const outboxId = verified.outboxEvents[0]!.id
 
-    // Simulate worker crash before completing dispatch
+    // Simulate worker crash before completing dispatch, then fast-forward backoff for immediate recovery sweep
     await recordOutboxEventFailure(outboxId, "simulated worker crash before SSE publish")
+    await db
+      .update(outboxEvents)
+      .set({ nextAttemptAt: new Date(Date.now() - 1000) })
+      .where(eq(outboxEvents.id, outboxId))
 
     // Connect SSE clients after crash, then simulate worker recovery sweep
     const inboxClient = await LiveSseClient.connect(
@@ -868,55 +882,56 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
     const payClient = await LiveSseClient.connect(
       `${baseUrlB}/api/v1/pay/${prRecover.publicToken}/events`
     )
-    await Promise.all([
-      inboxClient.waitForEvent((e) => e.event === "inbox.connected"),
-      payClient.waitForEvent((e) => e.event === "payment.connected"),
-    ])
+    try {
+      await Promise.all([
+        inboxClient.waitForEvent((e) => e.event === "inbox.connected"),
+        payClient.waitForEvent((e) => e.event === "payment.connected"),
+      ])
 
-    const claimed = await claimPendingOutboxEvents(25)
-    assert.ok(claimed.some((e) => e.id === outboxId))
+      const claimed = await claimPendingOutboxEvents(25)
+      assert.ok(claimed.some((e) => e.id === outboxId))
 
-    const recoveryDeps: OutboxDispatchDeps = {
-      publishInboxFrame: async (storeId, frame) => {
-        await publishWorkerInboxFrame(storeId, frame as WorkerInboxFrame)
-      },
-      enqueueTelegram: async () => {},
-      getCustomerChatId: async () => 900_000_001,
-      hasBotToken: async () => false,
-      hasDigitalFulfillment: async () => false,
-      getOrderSyncProductIds: async () => [],
-      markProcessed: markOutboxEventProcessed,
-      recordFailure: recordOutboxEventFailure,
+      const recoveryDeps: OutboxDispatchDeps = {
+        publishInboxFrame: async (storeId, frame) => {
+          await publishWorkerInboxFrame(storeId, frame as WorkerInboxFrame)
+        },
+        enqueueTelegram: async () => {},
+        getCustomerChatId: async () => 900_000_001,
+        hasBotToken: async () => false,
+        hasDigitalFulfillment: async () => false,
+        getOrderSyncProductIds: async () => [],
+        markProcessed: markOutboxEventProcessed,
+        recordFailure: recordOutboxEventFailure,
+      }
+      const dispatched = await dispatchPaymentOutboxEvents(
+        claimed.filter((e) => e.id === outboxId),
+        recoveryDeps
+      )
+      assert.equal(dispatched.processed, 1)
+
+      await Promise.all([
+        inboxClient.waitForEvent(
+          (e) =>
+            e.event === "payment.verified" &&
+            (e.data as { paymentRequest: { id: string } }).paymentRequest.id ===
+              prRecover.id
+        ),
+        payClient.waitForEvent(
+          (e) =>
+            e.event === "payment.status_changed" &&
+            (e.data as { status: string }).status === "verified"
+        ),
+      ])
+
+      const [outboxRow] = await db
+        .select({ processedAt: outboxEvents.processedAt })
+        .from(outboxEvents)
+        .where(eq(outboxEvents.id, outboxId))
+        .limit(1)
+      assert.ok(outboxRow?.processedAt)
+    } finally {
+      await Promise.allSettled([inboxClient.close(), payClient.close()])
     }
-    const dispatched = await dispatchPaymentOutboxEvents(
-      claimed.filter((e) => e.id === outboxId),
-      recoveryDeps
-    )
-    assert.equal(dispatched.processed, 1)
-
-    await Promise.all([
-      inboxClient.waitForEvent(
-        (e) =>
-          e.event === "payment.verified" &&
-          (e.data as { paymentRequest: { id: string } }).paymentRequest.id ===
-            prRecover.id
-      ),
-      payClient.waitForEvent(
-        (e) =>
-          e.event === "payment.status_changed" &&
-          (e.data as { status: string }).status === "verified"
-      ),
-    ])
-
-    const [outboxRow] = await db
-      .select({ processedAt: outboxEvents.processedAt })
-      .from(outboxEvents)
-      .where(eq(outboxEvents.id, outboxId))
-      .limit(1)
-    assert.ok(outboxRow?.processedAt)
-
-    await inboxClient.close()
-    await payClient.close()
 
     // Case B: Worker offline + SSE disconnected -> public POST /api/v1/pay/:token/check remains reliable
     const prDirect = await createPaymentRequest({

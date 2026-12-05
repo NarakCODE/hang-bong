@@ -14,9 +14,9 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
-  type AnyPgColumn,
 } from "drizzle-orm/pg-core"
 
 import type {
@@ -28,7 +28,7 @@ import type {
 
 /**
  * Money columns are BIGINT minor units: USD cents or KHR riels. Never floats.
- * Tenant indexes on store-owned tables lead with store_id.
+ * Tenant parent unique constraints lead with store_id: UNIQUE (store_id, id).
  */
 
 export const platformRoleEnum = pgEnum("platform_role", [
@@ -78,24 +78,44 @@ export const walletTxTypeEnum = pgEnum("wallet_tx_type", [
   "adjustment",
 ])
 
-export const orderStatusEnum = pgEnum("order_status", [
-  "pending_payment",
+export const orderPaymentStatusEnum = pgEnum("order_payment_status", [
+  "unpaid",
   "awaiting_verification",
   "partially_paid",
   "paid",
+  "partially_refunded",
+  "refunded",
+  "failed",
+  "expired",
+  "rejected",
+])
+
+export const orderFulfillmentStatusEnum = pgEnum("order_fulfillment_status", [
+  "pending",
   "preparing",
   "shipped",
   "completed",
-  "rejected",
-  "expired",
   "cancelled",
-  "refunded",
-  "partially_refunded",
+])
+
+export const orderOriginEnum = pgEnum("order_origin", [
+  "telegram",
+  "storefront",
+  "inbox",
+  "pos",
 ])
 
 export const paymentMethodEnum = pgEnum("payment_method", [
   "khqr_direct",
   "aba_payway",
+  "cod",
+  "wallet",
+])
+
+export const paywayEnabledMethodEnum = pgEnum("payway_enabled_method", [
+  "khqr",
+  "abapay",
+  "cards",
   "cod",
   "wallet",
 ])
@@ -141,13 +161,6 @@ export const notificationSeverityEnum = pgEnum("notification_severity", [
   "success",
   "warning",
   "critical",
-])
-
-export const conversationChannelEnum = pgEnum("conversation_channel", [
-  "telegram",
-  "messenger",
-  "instagram",
-  "whatsapp",
 ])
 
 export const channelProviderEnum = pgEnum("channel_provider", [
@@ -252,6 +265,7 @@ export const paywayEnvironmentEnum = pgEnum("payway_environment", [
 ])
 
 export const paymentProviderEnum = pgEnum("payment_provider", [
+  "khqr_direct",
   "aba_payway",
   "cod",
   "wallet",
@@ -267,6 +281,19 @@ export const paymentTxTypeEnum = pgEnum("payment_tx_type", [
 export const codStatusEnum = pgEnum("cod_status", [
   "unpaid",
   "collected",
+  "failed",
+])
+
+export const outboxEventStatusEnum = pgEnum("outbox_event_status", [
+  "pending",
+  "processing",
+  "processed",
+  "dead_letter",
+])
+
+export const idempotencyStatusEnum = pgEnum("idempotency_status", [
+  "in_progress",
+  "completed",
   "failed",
 ])
 
@@ -352,7 +379,7 @@ export const organizations = pgTable(
     slug: text("slug").notNull(),
     ownerUserId: uuid("owner_user_id")
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: "restrict" }),
     billingEmail: text("billing_email"),
     plan: organizationPlanEnum("plan").notNull().default("starter"),
     createdAt: createdAt(),
@@ -405,10 +432,6 @@ export const stores = pgTable(
     logoUrl: text("logo_url"),
     supportHandle: text("support_handle"),
     telegramChannelId: text("telegram_channel_id"),
-    botId: text("bot_id"),
-    botUsername: text("bot_username"),
-    botTokenEncrypted: text("bot_token_encrypted"),
-    webhookSecretHash: text("webhook_secret_hash"),
     botUiConfigJson: jsonb("bot_ui_config_json").$type<BotUiConfig>().notNull(),
     uiConfigJson: jsonb("ui_config_json").$type<UiConfig>().notNull(),
     paymentConfigJson: jsonb("payment_config_json")
@@ -437,7 +460,7 @@ export const storeMembers = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -467,13 +490,13 @@ export const storeInvitations = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     email: text("email").notNull(),
     role: storeRoleEnum("role").notNull(),
     tokenHash: text("token_hash").notNull(),
     invitedByUserId: uuid("invited_by_user_id")
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: "restrict" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -490,13 +513,15 @@ export const storeEntitlements = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     plan: planEnum("plan").notNull().default("free"),
     maxProducts: integer("max_products").notNull().default(20),
     khqrTier: khqrTierEnum("khqr_tier").notNull().default("tier1"),
     walletEnabled: boolean("wallet_enabled").notNull().default(true),
     overridesJson: jsonb("overrides_json").$type<Record<string, unknown>>(),
-    updatedByUserId: uuid("updated_by_user_id").references(() => users.id),
+    updatedByUserId: uuid("updated_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -508,18 +533,18 @@ export const storePaymentConfigs = pgTable(
   {
     storeId: uuid("store_id")
       .primaryKey()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    provider: paymentProviderEnum("provider").notNull().default("aba_payway"),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    provider: paymentProviderEnum("provider").notNull(),
     environment: paywayEnvironmentEnum("environment")
       .notNull()
       .default("sandbox"),
     merchantIdEncrypted: text("merchant_id_encrypted"),
     apiKeyEncrypted: text("api_key_encrypted"),
     rsaPublicKeyEncrypted: text("rsa_public_key_encrypted"),
-    enabledMethods: text("enabled_methods")
+    enabledMethods: paywayEnabledMethodEnum("enabled_methods")
       .array()
       .notNull()
-      .default(sql`ARRAY['khqr','abapay','cod']::text[]`),
+      .default(sql`ARRAY['khqr','abapay','cod']::payway_enabled_method[]`),
     usdToKhrRate: integer("usd_to_khr_rate").notNull().default(4100),
     allowDeposits: boolean("allow_deposits").notNull().default(false),
     defaultDepositPercent: integer("default_deposit_percent")
@@ -546,10 +571,10 @@ export const adminImpersonationSessions = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     adminUserId: uuid("admin_user_id")
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: "restrict" }),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     mode: impersonationModeEnum("mode").notNull().default("read_only"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -573,11 +598,13 @@ export const platformAuditLogs = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     actorUserId: uuid("actor_user_id")
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: "restrict" }),
     action: text("action").notNull(),
     targetType: text("target_type").notNull(),
     targetId: text("target_id").notNull(),
-    storeId: uuid("store_id").references(() => stores.id),
+    storeId: uuid("store_id").references(() => stores.id, {
+      onDelete: "restrict",
+    }),
     metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull(),
     requestId: text("request_id"),
     createdAt: createdAt(),
@@ -604,7 +631,7 @@ export const categories = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
     nameKm: text("name_km").notNull().default(""),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -613,6 +640,7 @@ export const categories = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("categories_store_id_id_uq").on(table.storeId, table.id),
     index("categories_store_sort_idx").on(table.storeId, table.sortOrder),
   ]
 )
@@ -623,15 +651,14 @@ export const products = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    categoryId: uuid("category_id").references(() => categories.id, {
-      onDelete: "restrict",
-    }),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    categoryId: uuid("category_id"),
     name: text("name").notNull(),
     nameKm: text("name_km").notNull().default(""),
     description: text("description").notNull().default(""),
     fulfillmentType: fulfillmentTypeEnum("fulfillment_type").notNull(),
     active: boolean("active").notNull().default(true),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     imageUrl: text("image_url"),
     galleryUrlsJson: jsonb("gallery_urls_json")
       .$type<string[]>()
@@ -652,8 +679,14 @@ export const products = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("products_store_id_id_uq").on(table.storeId, table.id),
     index("products_store_category_idx").on(table.storeId, table.categoryId),
     index("products_store_active_idx").on(table.storeId, table.active),
+    foreignKey({
+      name: "products_cat_store_fk",
+      columns: [table.storeId, table.categoryId],
+      foreignColumns: [categories.storeId, categories.id],
+    }).onDelete("restrict"),
   ]
 )
 
@@ -663,10 +696,8 @@ export const productVariants = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    productId: uuid("product_id")
-      .notNull()
-      .references(() => products.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    productId: uuid("product_id").notNull(),
     title: text("title").notNull(),
     sku: text("sku").notNull(),
     priceMinor: bigint("price_minor", { mode: "number" }).notNull(),
@@ -674,15 +705,27 @@ export const productVariants = pgTable(
     stockQty: integer("stock_qty").notNull().default(0),
     reservedQty: integer("reserved_qty").notNull().default(0),
     lowStockThreshold: integer("low_stock_threshold").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("product_variants_store_id_id_uq").on(table.storeId, table.id),
+    unique("product_variants_store_product_id_uq").on(
+      table.storeId,
+      table.productId,
+      table.id
+    ),
     uniqueIndex("product_variants_store_sku_uidx").on(table.storeId, table.sku),
     index("product_variants_store_product_idx").on(
       table.storeId,
       table.productId
     ),
+    foreignKey({
+      name: "product_variants_prod_store_fk",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [products.storeId, products.id],
+    }).onDelete("restrict"),
     check(
       "product_variants_stock_check",
       sql`${table.stockQty} >= 0 AND ${table.reservedQty} >= 0 AND ${table.reservedQty} <= ${table.stockQty}`
@@ -697,18 +740,16 @@ export const stockAdjustmentLogs = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    variantId: uuid("variant_id")
-      .notNull()
-      .references(() => productVariants.id, { onDelete: "restrict" }),
-    productId: uuid("product_id")
-      .notNull()
-      .references(() => products.id, { onDelete: "restrict" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    variantId: uuid("variant_id").notNull(),
+    productId: uuid("product_id").notNull(),
     delta: integer("delta").notNull(),
     resultingAvailable: integer("resulting_available").notNull(),
     reason: text("reason").notNull(),
     note: text("note"),
-    actorUserId: uuid("actor_user_id").references(() => users.id),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -716,6 +757,15 @@ export const stockAdjustmentLogs = pgTable(
       table.storeId,
       table.createdAt
     ),
+    foreignKey({
+      name: "stock_adj_variant_store_fk",
+      columns: [table.storeId, table.productId, table.variantId],
+      foreignColumns: [
+        productVariants.storeId,
+        productVariants.productId,
+        productVariants.id,
+      ],
+    }).onDelete("restrict"),
   ]
 )
 
@@ -725,23 +775,17 @@ export const customers = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    telegramUserId: bigint("telegram_user_id", { mode: "number" }),
-    telegramUsername: text("telegram_username"),
+      .references(() => stores.id, { onDelete: "restrict" }),
     firstName: text("first_name"),
     lastName: text("last_name"),
     phone: text("phone"),
     avatarUrl: text("avatar_url"),
     languageCode: text("language_code"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [
-    uniqueIndex("customers_id_store_uidx").on(table.id, table.storeId),
-    uniqueIndex("customers_store_telegram_uidx")
-      .on(table.storeId, table.telegramUserId)
-      .where(sql`${table.telegramUserId} IS NOT NULL`),
-  ]
+  (table) => [unique("customers_store_id_id_uq").on(table.storeId, table.id)]
 )
 
 export const channelConnections = pgTable(
@@ -750,7 +794,7 @@ export const channelConnections = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     provider: channelProviderEnum("provider").notNull(),
     externalAccountId: text("external_account_id").notNull(),
     displayName: text("display_name"),
@@ -771,10 +815,7 @@ export const channelConnections = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
-    uniqueIndex("channel_connections_id_store_uidx").on(
-      table.id,
-      table.storeId
-    ),
+    unique("channel_connections_store_id_id_uq").on(table.storeId, table.id),
     uniqueIndex("channel_connections_active_provider_account_uidx")
       .on(table.provider, table.externalAccountId)
       .where(
@@ -794,7 +835,7 @@ export const channelCredentials = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     connectionId: uuid("connection_id").notNull(),
     encryptedToken: text("encrypted_token").notNull(),
     encryptedRefreshToken: text("encrypted_refresh_token"),
@@ -813,9 +854,9 @@ export const channelCredentials = pgTable(
     index("channel_credentials_store_idx").on(table.storeId),
     foreignKey({
       name: "channel_credentials_conn_store_fk",
-      columns: [table.connectionId, table.storeId],
-      foreignColumns: [channelConnections.id, channelConnections.storeId],
-    }).onDelete("cascade"),
+      columns: [table.storeId, table.connectionId],
+      foreignColumns: [channelConnections.storeId, channelConnections.id],
+    }).onDelete("restrict"),
   ]
 )
 
@@ -825,7 +866,7 @@ export const channelContacts = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     connectionId: uuid("connection_id").notNull(),
     customerId: uuid("customer_id").notNull(),
     externalUserId: text("external_user_id").notNull(),
@@ -842,7 +883,13 @@ export const channelContacts = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    uniqueIndex("channel_contacts_id_store_uidx").on(table.id, table.storeId),
+    unique("channel_contacts_store_id_id_uq").on(table.storeId, table.id),
+    unique("channel_contacts_store_conn_cust_id_uq").on(
+      table.storeId,
+      table.connectionId,
+      table.customerId,
+      table.id
+    ),
     uniqueIndex("channel_contacts_conn_ext_user_uidx").on(
       table.connectionId,
       table.externalUserId
@@ -853,14 +900,14 @@ export const channelContacts = pgTable(
     ),
     foreignKey({
       name: "channel_contacts_conn_store_fk",
-      columns: [table.connectionId, table.storeId],
-      foreignColumns: [channelConnections.id, channelConnections.storeId],
-    }).onDelete("cascade"),
+      columns: [table.storeId, table.connectionId],
+      foreignColumns: [channelConnections.storeId, channelConnections.id],
+    }).onDelete("restrict"),
     foreignKey({
       name: "channel_contacts_cust_store_fk",
-      columns: [table.customerId, table.storeId],
-      foreignColumns: [customers.id, customers.storeId],
-    }).onDelete("cascade"),
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("restrict"),
   ]
 )
 
@@ -870,7 +917,7 @@ export const inboundEvents = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     connectionId: uuid("connection_id").notNull(),
     provider: channelProviderEnum("provider").notNull(),
     eventType: text("event_type").notNull(),
@@ -881,6 +928,9 @@ export const inboundEvents = pgTable(
       .default({}),
     status: inboundEventStatusEnum("status").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
+    claimGeneration: bigint("claim_generation", { mode: "number" })
+      .notNull()
+      .default(0),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     lockedBy: text("locked_by"),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
@@ -908,9 +958,9 @@ export const inboundEvents = pgTable(
     ),
     foreignKey({
       name: "inbound_events_conn_store_fk",
-      columns: [table.connectionId, table.storeId],
-      foreignColumns: [channelConnections.id, channelConnections.storeId],
-    }).onDelete("cascade"),
+      columns: [table.storeId, table.connectionId],
+      foreignColumns: [channelConnections.storeId, channelConnections.id],
+    }).onDelete("restrict"),
   ]
 )
 
@@ -920,10 +970,8 @@ export const customerWallets = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => customers.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    customerId: uuid("customer_id").notNull(),
     currency: currencyEnum("currency").notNull(),
     balanceMinor: bigint("balance_minor", { mode: "number" })
       .notNull()
@@ -932,45 +980,24 @@ export const customerWallets = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("customer_wallets_store_id_id_uq").on(table.storeId, table.id),
+    unique("customer_wallets_store_cust_cur_id_uq").on(
+      table.storeId,
+      table.customerId,
+      table.currency,
+      table.id
+    ),
     uniqueIndex("customer_wallets_store_customer_currency_uidx").on(
       table.storeId,
       table.customerId,
       table.currency
     ),
+    foreignKey({
+      name: "customer_wallets_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("restrict"),
     check("customer_wallets_balance_check", sql`${table.balanceMinor} >= 0`),
-  ]
-)
-
-export const walletTransactions = pgTable(
-  "wallet_transactions",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    walletId: uuid("wallet_id")
-      .notNull()
-      .references(() => customerWallets.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => customers.id, { onDelete: "cascade" }),
-    type: walletTxTypeEnum("type").notNull(),
-    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
-    balanceAfterMinor: bigint("balance_after_minor", {
-      mode: "number",
-    }).notNull(),
-    currency: currencyEnum("currency").notNull(),
-    orderId: uuid("order_id"),
-    paymentTransactionId: uuid("payment_transaction_id"),
-    note: text("note"),
-    createdAt: createdAt(),
-  },
-  (table) => [
-    index("wallet_transactions_store_customer_created_idx").on(
-      table.storeId,
-      table.customerId,
-      table.createdAt
-    ),
   ]
 )
 
@@ -980,7 +1007,7 @@ export const deliveryZones = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
     nameKm: text("name_km").notNull().default(""),
     feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
@@ -993,6 +1020,7 @@ export const deliveryZones = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("delivery_zones_store_id_id_uq").on(table.storeId, table.id),
     index("delivery_zones_store_active_sort_idx").on(
       table.storeId,
       table.active,
@@ -1012,23 +1040,27 @@ export const orders = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => customers.id, { onDelete: "restrict" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    customerId: uuid("customer_id").notNull(),
     orderNumber: text("order_number").notNull(),
-    status: orderStatusEnum("status").notNull().default("pending_payment"),
+    paymentStatus: orderPaymentStatusEnum("payment_status")
+      .notNull()
+      .default("unpaid"),
+    fulfillmentStatus: orderFulfillmentStatusEnum("fulfillment_status")
+      .notNull()
+      .default("pending"),
+    origin: orderOriginEnum("origin").notNull().default("storefront"),
     paymentMethod: paymentMethodEnum("payment_method").notNull(),
-    khqrTier: khqrTierEnum("khqr_tier"),
     currency: currencyEnum("currency").notNull(),
     subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
     deliveryFeeMinor: bigint("delivery_fee_minor", { mode: "number" })
       .notNull()
       .default(0),
+    discountMinor: bigint("discount_minor", { mode: "number" })
+      .notNull()
+      .default(0),
     totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
-    deliveryZoneId: uuid("delivery_zone_id").references(() => deliveryZones.id, {
-      onDelete: "set null",
-    }),
+    deliveryZoneId: uuid("delivery_zone_id"),
     exchangeRateKhr: integer("exchange_rate_khr").notNull().default(4100),
     paidMinor: bigint("paid_minor", { mode: "number" }).notNull().default(0),
     refundedMinor: bigint("refunded_minor", { mode: "number" })
@@ -1040,11 +1072,6 @@ export const orders = pgTable(
       { onDelete: "set null" }
     ),
     codCollectedAt: timestamp("cod_collected_at", { withTimezone: true }),
-    khqrString: text("khqr_string"),
-    khqrMd5: text("khqr_md5"),
-    khqrImageUrl: text("khqr_image_url"),
-    slipImageUrl: text("slip_image_url"),
-    slipJson: jsonb("slip_json").$type<Record<string, unknown>>(),
     checkoutPhone: text("checkout_phone"),
     checkoutAddress: text("checkout_address"),
     checkoutNote: text("checkout_note"),
@@ -1055,13 +1082,15 @@ export const orders = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("orders_store_id_id_uq").on(table.storeId, table.id),
     uniqueIndex("orders_store_number_uidx").on(
       table.storeId,
       table.orderNumber
     ),
-    index("orders_store_status_created_idx").on(
+    index("orders_store_pay_fulfill_created_idx").on(
       table.storeId,
-      table.status,
+      table.paymentStatus,
+      table.fulfillmentStatus,
       table.createdAt
     ),
     index("orders_store_customer_created_idx").on(
@@ -1074,15 +1103,63 @@ export const orders = pgTable(
       table.createdAt.desc(),
       table.id.desc()
     ),
+    foreignKey({
+      name: "orders_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "orders_zone_store_fk",
+      columns: [table.storeId, table.deliveryZoneId],
+      foreignColumns: [deliveryZones.storeId, deliveryZones.id],
+    }).onDelete("restrict"),
     check(
       "orders_totals_check",
-      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.totalMinor} >= 0`
+      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.discountMinor} >= 0 AND ${table.totalMinor} >= 0`
     ),
     check("orders_exchange_rate_check", sql`${table.exchangeRateKhr} > 0`),
     check(
       "orders_paid_refunded_check",
-      sql`${table.paidMinor} >= 0 AND ${table.refundedMinor} >= 0`
+      sql`${table.paidMinor} >= 0 AND ${table.refundedMinor} >= 0 AND ${table.refundedMinor} <= ${table.paidMinor}`
     ),
+  ]
+)
+
+export const orderStatusEvents = pgTable(
+  "order_status_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id").notNull(),
+    fromPaymentStatus: orderPaymentStatusEnum("from_payment_status"),
+    toPaymentStatus: orderPaymentStatusEnum("to_payment_status").notNull(),
+    fromFulfillmentStatus: orderFulfillmentStatusEnum("from_fulfillment_status"),
+    toFulfillmentStatus: orderFulfillmentStatusEnum(
+      "to_fulfillment_status"
+    ).notNull(),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason"),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("order_status_events_store_order_idx").on(
+      table.storeId,
+      table.orderId,
+      table.createdAt.desc()
+    ),
+    foreignKey({
+      name: "order_status_events_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
   ]
 )
 
@@ -1092,16 +1169,10 @@ export const orderItems = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "cascade" }),
-    productId: uuid("product_id").references(() => products.id, {
-      onDelete: "restrict",
-    }),
-    variantId: uuid("variant_id").references(() => productVariants.id, {
-      onDelete: "restrict",
-    }),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id").notNull(),
+    productId: uuid("product_id"),
+    variantId: uuid("variant_id"),
     name: text("name").notNull(),
     variantTitle: text("variant_title").notNull(),
     fulfillmentType: fulfillmentTypeEnum("fulfillment_type").notNull(),
@@ -1113,10 +1184,75 @@ export const orderItems = pgTable(
   (table) => [
     index("order_items_store_order_idx").on(table.storeId, table.orderId),
     index("order_items_order_idx").on(table.orderId),
+    foreignKey({
+      name: "order_items_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "order_items_variant_store_fk",
+      columns: [table.storeId, table.productId, table.variantId],
+      foreignColumns: [
+        productVariants.storeId,
+        productVariants.productId,
+        productVariants.id,
+      ],
+    }).onDelete("restrict"),
+    check(
+      "order_items_variant_pair_check",
+      sql`(${table.productId} IS NULL) = (${table.variantId} IS NULL)`
+    ),
     check(
       "order_items_qty_check",
       sql`${table.quantity} > 0 AND ${table.unitPriceMinor} >= 0 AND ${table.lineTotalMinor} >= 0`
     ),
+  ]
+)
+
+export const digitalStockItems = pgTable(
+  "digital_stock_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    variantId: uuid("variant_id").notNull(),
+    payloadEncrypted: text("payload_encrypted").notNull(),
+    status: digitalStockStatusEnum("status").notNull().default("available"),
+    reservedOrderId: uuid("reserved_order_id"),
+    deliveredOrderId: uuid("delivered_order_id"),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("digital_stock_items_store_var_id_uq").on(
+      table.storeId,
+      table.variantId,
+      table.id
+    ),
+    index("digital_stock_items_store_variant_status_idx").on(
+      table.storeId,
+      table.variantId,
+      table.status
+    ),
+    index("digital_stock_items_delivered_order_idx")
+      .on(table.deliveredOrderId)
+      .where(sql`${table.deliveredOrderId} IS NOT NULL`),
+    foreignKey({
+      name: "digital_stock_variant_store_fk",
+      columns: [table.storeId, table.variantId],
+      foreignColumns: [productVariants.storeId, productVariants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "digital_stock_res_order_fk",
+      columns: [table.storeId, table.reservedOrderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "digital_stock_deliv_order_fk",
+      columns: [table.storeId, table.deliveredOrderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
   ]
 )
 
@@ -1126,13 +1262,9 @@ export const stockReservations = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "cascade" }),
-    variantId: uuid("variant_id")
-      .notNull()
-      .references(() => productVariants.id, { onDelete: "restrict" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id").notNull(),
+    variantId: uuid("variant_id").notNull(),
     digitalStockItemId: uuid("digital_stock_item_id"),
     qty: integer("qty").notNull(),
     status: reservationStatusEnum("status").notNull().default("active"),
@@ -1147,7 +1279,484 @@ export const stockReservations = pgTable(
       table.storeId,
       table.orderId
     ),
+    uniqueIndex("stock_res_active_digital_uidx")
+      .on(table.digitalStockItemId)
+      .where(
+        sql`${table.status} = 'active' AND ${table.digitalStockItemId} IS NOT NULL`
+      ),
+    foreignKey({
+      name: "stock_res_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "stock_res_variant_store_fk",
+      columns: [table.storeId, table.variantId],
+      foreignColumns: [productVariants.storeId, productVariants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "stock_res_digital_store_fk",
+      columns: [table.storeId, table.variantId, table.digitalStockItemId],
+      foreignColumns: [
+        digitalStockItems.storeId,
+        digitalStockItems.variantId,
+        digitalStockItems.id,
+      ],
+    }).onDelete("restrict"),
     check("stock_reservations_qty_check", sql`${table.qty} > 0`),
+  ]
+)
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    customerId: uuid("customer_id").notNull(),
+    channel: channelProviderEnum("channel").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    contactId: uuid("contact_id").notNull(),
+    externalThreadId: text("external_thread_id").notNull(),
+    lastInboundAt: timestamp("last_inbound_at", { withTimezone: true }),
+    policyWindowExpiresAt: timestamp("policy_window_expires_at", {
+      withTimezone: true,
+    }),
+    status: conversationStatusEnum("status").notNull().default("open"),
+    automationPausedAt: timestamp("automation_paused_at", {
+      withTimezone: true,
+    }),
+    automationPauseExpiresAt: timestamp("automation_pause_expires_at", {
+      withTimezone: true,
+    }),
+    automationPausedBy: uuid("automation_paused_by").references(
+      () => users.id,
+      { onDelete: "set null" }
+    ),
+    lastMessageSeq: bigint("last_message_seq", { mode: "number" })
+      .notNull()
+      .default(0),
+    lastMessagePreview: text("last_message_preview"),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("conversations_store_id_id_uq").on(table.storeId, table.id),
+    uniqueIndex("conversations_conn_thread_uidx").on(
+      table.connectionId,
+      table.externalThreadId
+    ),
+    index("conversations_store_conn_status_idx").on(
+      table.storeId,
+      table.channel,
+      table.connectionId,
+      table.status,
+      table.lastMessageAt.desc(),
+      table.id.desc()
+    ),
+    index("conversations_store_status_last_msg_idx").on(
+      table.storeId,
+      table.status,
+      table.lastMessageAt.desc(),
+      table.id.desc()
+    ),
+    index("conversations_store_customer_idx").on(
+      table.storeId,
+      table.customerId
+    ),
+    foreignKey({
+      name: "conversations_conn_store_fk",
+      columns: [table.storeId, table.connectionId],
+      foreignColumns: [channelConnections.storeId, channelConnections.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "conversations_contact_store_fk",
+      columns: [
+        table.storeId,
+        table.connectionId,
+        table.customerId,
+        table.contactId,
+      ],
+      foreignColumns: [
+        channelContacts.storeId,
+        channelContacts.connectionId,
+        channelContacts.customerId,
+        channelContacts.id,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "conversations_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("restrict"),
+  ]
+)
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    conversationId: uuid("conversation_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    direction: messageDirectionEnum("direction").notNull(),
+    type: messageTypeEnum("type").notNull().default("text"),
+    body: text("body"),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    senderUserId: uuid("sender_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    providerMessageId: text("provider_message_id"),
+    clientIdempotencyKey: text("client_idempotency_key"),
+    deliveryStatus: messageDeliveryStatusEnum("delivery_status")
+      .notNull()
+      .default("sent"),
+    deliveryError: text("delivery_error"),
+    normalizedErrorCode: text("normalized_error_code"),
+    providerSentAt: timestamp("provider_sent_at", { withTimezone: true }),
+    providerDeliveredAt: timestamp("provider_delivered_at", {
+      withTimezone: true,
+    }),
+    providerReadAt: timestamp("provider_read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("messages_store_id_id_uq").on(table.storeId, table.id),
+    unique("messages_store_conv_id_uq").on(
+      table.storeId,
+      table.conversationId,
+      table.id
+    ),
+    uniqueIndex("messages_seq_uidx").on(table.seq),
+    index("messages_conversation_seq_idx").on(
+      table.conversationId,
+      table.seq.desc()
+    ),
+    index("messages_store_seq_idx").on(table.storeId, table.seq.desc()),
+    index("messages_store_created_at_idx").on(table.storeId, table.createdAt),
+    uniqueIndex("messages_conv_dir_provider_uidx")
+      .on(table.conversationId, table.direction, table.providerMessageId)
+      .where(sql`${table.providerMessageId} IS NOT NULL`),
+    uniqueIndex("messages_conv_outbound_client_key_uidx")
+      .on(table.conversationId, table.clientIdempotencyKey)
+      .where(
+        sql`${table.direction} = 'outbound' AND ${table.clientIdempotencyKey} IS NOT NULL`
+      ),
+    foreignKey({
+      name: "messages_conv_store_fk",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversations.storeId, conversations.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "messages_conn_store_fk",
+      columns: [table.storeId, table.connectionId],
+      foreignColumns: [channelConnections.storeId, channelConnections.id],
+    }).onDelete("restrict"),
+  ]
+)
+
+export const messageOutbox = pgTable(
+  "message_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    connectionId: uuid("connection_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    provider: channelProviderEnum("provider").notNull(),
+    state: messageOutboxStateEnum("state").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(8),
+    claimGeneration: bigint("claim_generation", { mode: "number" })
+      .notNull()
+      .default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    lockedBy: text("locked_by"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastErrorCode: text("last_error_code"),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("message_outbox_message_uidx").on(table.messageId),
+    index("message_outbox_claim_idx")
+      .on(table.provider, table.state, table.nextAttemptAt, table.leaseUntil)
+      .where(sql`${table.state} IN ('pending', 'failed', 'processing')`),
+    index("message_outbox_store_conv_idx").on(
+      table.storeId,
+      table.conversationId,
+      table.createdAt
+    ),
+    foreignKey({
+      name: "message_outbox_conn_store_fk",
+      columns: [table.storeId, table.connectionId],
+      foreignColumns: [channelConnections.storeId, channelConnections.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "message_outbox_msg_store_fk",
+      columns: [table.storeId, table.conversationId, table.messageId],
+      foreignColumns: [messages.storeId, messages.conversationId, messages.id],
+    }).onDelete("restrict"),
+  ]
+)
+
+export const messageAttachments = pgTable(
+  "message_attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    messageId: uuid("message_id"),
+    objectKey: text("object_key").notNull(),
+    mimeType: text("mime_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    telegramFileId: text("telegram_file_id"),
+    providerMediaId: text("provider_media_id"),
+    processingState: text("processing_state").notNull().default("ready"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("message_attachments_store_id_id_uq").on(table.storeId, table.id),
+    index("message_attachments_message_idx").on(table.messageId),
+    index("message_attachments_store_id_idx").on(table.storeId, table.id),
+    foreignKey({
+      name: "message_att_msg_store_fk",
+      columns: [table.storeId, table.messageId],
+      foreignColumns: [messages.storeId, messages.id],
+    }).onDelete("restrict"),
+  ]
+)
+
+export const conversationReads = pgTable(
+  "conversation_reads",
+  {
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    conversationId: uuid("conversation_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lastReadSeq: bigint("last_read_seq", { mode: "number" })
+      .notNull()
+      .default(0),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storeId, table.conversationId, table.userId] }),
+    index("conversation_reads_conv_user_idx").on(
+      table.conversationId,
+      table.userId
+    ),
+    foreignKey({
+      name: "conv_reads_conv_store_fk",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversations.storeId, conversations.id],
+    }).onDelete("restrict"),
+  ]
+)
+
+export const quickReplies = pgTable(
+  "quick_replies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    shortcut: text("shortcut").notNull(),
+    title: text("title").notNull(),
+    bodyEn: text("body_en").notNull(),
+    bodyKm: text("body_km").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("quick_replies_store_shortcut_uidx").on(
+      table.storeId,
+      table.shortcut
+    ),
+  ]
+)
+
+export const orderDrafts = pgTable(
+  "order_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    conversationId: uuid("conversation_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    status: orderDraftStatusEnum("status").notNull().default("draft"),
+    currency: currencyEnum("currency").notNull(),
+    itemsJson: jsonb("items_json")
+      .$type<OrderDraftItem[]>()
+      .notNull()
+      .default([]),
+    subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
+    deliveryFeeMinor: bigint("delivery_fee_minor", { mode: "number" })
+      .notNull()
+      .default(0),
+    totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    note: text("note"),
+    confirmedOrderId: uuid("confirmed_order_id"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    confirmedByUserId: uuid("confirmed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("order_drafts_store_conv_created_idx").on(
+      table.storeId,
+      table.conversationId,
+      table.createdAt.desc()
+    ),
+    index("order_drafts_store_status_created_idx").on(
+      table.storeId,
+      table.status,
+      table.createdAt.desc()
+    ),
+    uniqueIndex("order_drafts_confirmed_order_uidx")
+      .on(table.confirmedOrderId)
+      .where(sql`${table.confirmedOrderId} IS NOT NULL`),
+    foreignKey({
+      name: "order_drafts_conv_store_fk",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversations.storeId, conversations.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "order_drafts_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "order_drafts_order_store_fk",
+      columns: [table.storeId, table.confirmedOrderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    check(
+      "order_drafts_totals_check",
+      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.totalMinor} >= 0`
+    ),
+  ]
+)
+
+export const paymentRequests = pgTable(
+  "payment_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    conversationId: uuid("conversation_id"),
+    customerId: uuid("customer_id"),
+    orderId: uuid("order_id"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    publicToken: text("public_token").notNull(),
+    status: paymentRequestStatusEnum("status").notNull().default("pending"),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currency: currencyEnum("currency").notNull(),
+    settlementAmountMinor: bigint("settlement_amount_minor", { mode: "number" }),
+    settlementCurrency: currencyEnum("settlement_currency"),
+    exchangeRateKhr: integer("exchange_rate_khr"),
+    title: text("title").notNull(),
+    note: text("note"),
+    khqrTier: khqrTierEnum("khqr_tier").notNull(),
+    recipientBakongAccountId: text("recipient_bakong_account_id").notNull(),
+    recipientMerchantName: text("recipient_merchant_name").notNull(),
+    recipientMerchantCity: text("recipient_merchant_city").notNull(),
+    khqrString: text("khqr_string"),
+    khqrMd5: text("khqr_md5"),
+    khqrImageUrl: text("khqr_image_url"),
+    verificationSource: paymentVerificationSourceEnum("verification_source"),
+    providerTxRef: text("provider_tx_ref"),
+    providerRaw: jsonb("provider_raw").$type<Record<string, unknown>>(),
+    slipAttachmentId: uuid("slip_attachment_id"),
+    verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    auditNote: text("audit_note"),
+    receiptMessageId: uuid("receipt_message_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("payment_requests_store_id_id_uq").on(table.storeId, table.id),
+    uniqueIndex("payment_requests_public_token_uidx").on(table.publicToken),
+    uniqueIndex("payment_requests_store_provider_tx_uidx")
+      .on(table.storeId, table.providerTxRef)
+      .where(sql`${table.providerTxRef} IS NOT NULL`),
+    index("payment_requests_store_status_created_id_idx").on(
+      table.storeId,
+      table.status,
+      table.createdAt.desc(),
+      table.id.desc()
+    ),
+    index("payment_requests_store_conv_created_idx").on(
+      table.storeId,
+      table.conversationId,
+      table.createdAt.desc()
+    ),
+    index("payment_requests_pending_tier2_idx")
+      .on(table.status, table.khqrTier, table.expiresAt)
+      .where(sql`${table.status} = 'pending' AND ${table.khqrMd5} IS NOT NULL`),
+    foreignKey({
+      name: "pay_req_conv_store_fk",
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversations.storeId, conversations.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "pay_req_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "pay_req_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "pay_req_att_store_fk",
+      columns: [table.storeId, table.slipAttachmentId],
+      foreignColumns: [messageAttachments.storeId, messageAttachments.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "pay_req_msg_store_fk",
+      columns: [table.storeId, table.receiptMessageId],
+      foreignColumns: [messages.storeId, messages.id],
+    }).onDelete("restrict"),
+    check("payment_requests_amount_check", sql`${table.amountMinor} > 0`),
+    check(
+      "pay_req_settlement_amount_check",
+      sql`${table.settlementAmountMinor} IS NULL OR ${table.settlementAmountMinor} > 0`
+    ),
+    check(
+      "pay_req_fx_rate_check",
+      sql`${table.exchangeRateKhr} IS NULL OR ${table.exchangeRateKhr} > 0`
+    ),
   ]
 )
 
@@ -1157,21 +1766,21 @@ export const paymentTransactions = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    orderId: uuid("order_id").references(() => orders.id, {
-      onDelete: "cascade",
-    }),
-    customerId: uuid("customer_id").references(() => customers.id),
-    walletId: uuid("wallet_id").references(() => customerWallets.id),
+      .references(() => stores.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id"),
+    paymentRequestId: uuid("payment_request_id"),
+    customerId: uuid("customer_id"),
+    walletId: uuid("wallet_id"),
     purpose: paymentPurposeEnum("purpose").notNull(),
     method: paymentMethodEnum("method").notNull(),
-    provider: paymentProviderEnum("provider").notNull().default("aba_payway"),
+    provider: paymentProviderEnum("provider").notNull(),
+    environment: paywayEnvironmentEnum("environment")
+      .notNull()
+      .default("production"),
+    merchantAccountRef: text("merchant_account_ref"),
     tranId: text("tran_id"),
     txType: paymentTxTypeEnum("tx_type").notNull().default("full"),
-    parentTransactionId: uuid("parent_transaction_id").references(
-      (): AnyPgColumn => paymentTransactions.id,
-      { onDelete: "set null" }
-    ),
+    parentTransactionId: uuid("parent_transaction_id"),
     paymentOption: text("payment_option"),
     exchangeRateKhr: integer("exchange_rate_khr"),
     callbackPayloadJson: jsonb("callback_payload_json").$type<
@@ -1183,21 +1792,29 @@ export const paymentTransactions = pgTable(
     tier: khqrTierEnum("tier"),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     currency: currencyEnum("currency").notNull(),
+    settlementAmountMinor: bigint("settlement_amount_minor", { mode: "number" }),
+    settlementCurrency: currencyEnum("settlement_currency"),
     status: paymentStatusEnum("status").notNull().default("pending"),
     externalRef: text("external_ref"),
     khqrMd5: text("khqr_md5"),
     khqrString: text("khqr_string"),
     khqrImageUrl: text("khqr_image_url"),
+    slipImageUrl: text("slip_image_url"),
+    slipJson: jsonb("slip_json").$type<Record<string, unknown>>(),
     rawJson: jsonb("raw_json").$type<Record<string, unknown>>(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
+    unique("payment_transactions_store_id_id_uq").on(table.storeId, table.id),
     index("payment_transactions_store_order_idx").on(
       table.storeId,
       table.orderId
     ),
+    index("payment_transactions_store_req_idx")
+      .on(table.storeId, table.paymentRequestId)
+      .where(sql`${table.paymentRequestId} IS NOT NULL`),
     index("payment_transactions_store_status_idx").on(
       table.storeId,
       table.status,
@@ -1206,14 +1823,106 @@ export const paymentTransactions = pgTable(
     index("payment_transactions_tier2_pending_idx")
       .on(table.createdAt)
       .where(sql`${table.status} = 'pending' AND ${table.tier} = 'tier2'`),
-    uniqueIndex("payment_transactions_provider_tran_uidx")
-      .on(table.provider, table.tranId)
+    uniqueIndex("payment_tx_store_prov_env_tran_uidx")
+      .on(table.storeId, table.provider, table.environment, table.tranId)
       .where(sql`${table.tranId} IS NOT NULL`),
     index("payment_transactions_store_settled_idx").on(
       table.storeId,
       table.settledAt.desc()
     ),
-    check("payment_transactions_amount_check", sql`${table.amountMinor} >= 0`),
+    foreignKey({
+      name: "payment_tx_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "payment_tx_req_store_fk",
+      columns: [table.storeId, table.paymentRequestId],
+      foreignColumns: [paymentRequests.storeId, paymentRequests.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "payment_tx_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "payment_tx_wallet_store_fk",
+      columns: [table.storeId, table.walletId],
+      foreignColumns: [customerWallets.storeId, customerWallets.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "payment_tx_parent_store_fk",
+      columns: [table.storeId, table.parentTransactionId],
+      foreignColumns: [table.storeId, table.id],
+    }).onDelete("set null"),
+    check(
+      "payment_tx_amount_check",
+      sql`${table.amountMinor} >= 0 AND (${table.settlementAmountMinor} IS NULL OR ${table.settlementAmountMinor} >= 0)`
+    ),
+    check(
+      "payment_tx_fx_rate_check",
+      sql`${table.exchangeRateKhr} IS NULL OR ${table.exchangeRateKhr} > 0`
+    ),
+  ]
+)
+
+export const walletTransactions = pgTable(
+  "wallet_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    walletId: uuid("wallet_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    type: walletTxTypeEnum("type").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    balanceAfterMinor: bigint("balance_after_minor", {
+      mode: "number",
+    }).notNull(),
+    currency: currencyEnum("currency").notNull(),
+    orderId: uuid("order_id"),
+    paymentTransactionId: uuid("payment_transaction_id"),
+    dedupeKey: text("dedupe_key"),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("wallet_transactions_store_customer_created_idx").on(
+      table.storeId,
+      table.customerId,
+      table.createdAt
+    ),
+    uniqueIndex("wallet_tx_store_dedupe_uidx")
+      .on(table.storeId, table.dedupeKey)
+      .where(sql`${table.dedupeKey} IS NOT NULL`),
+    foreignKey({
+      name: "wallet_tx_wallet_store_fk",
+      columns: [table.storeId, table.customerId, table.currency, table.walletId],
+      foreignColumns: [
+        customerWallets.storeId,
+        customerWallets.customerId,
+        customerWallets.currency,
+        customerWallets.id,
+      ],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "wallet_tx_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "wallet_tx_payment_store_fk",
+      columns: [table.storeId, table.paymentTransactionId],
+      foreignColumns: [paymentTransactions.storeId, paymentTransactions.id],
+    }).onDelete("restrict"),
+    check(
+      "wallet_tx_balance_after_check",
+      sql`${table.balanceAfterMinor} >= 0`
+    ),
   ]
 )
 
@@ -1223,10 +1932,10 @@ export const settlementLogs = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     settlementDate: date("settlement_date", { mode: "string" }).notNull(),
     currency: currencyEnum("currency").notNull(),
-    paymentMethod: text("payment_method").notNull(),
+    paymentMethod: paymentMethodEnum("payment_method").notNull(),
     grossMinor: bigint("gross_minor", { mode: "number" }).notNull().default(0),
     refundMinor: bigint("refund_minor", { mode: "number" }).notNull().default(0),
     netMinor: bigint("net_minor", { mode: "number" }).notNull().default(0),
@@ -1245,39 +1954,6 @@ export const settlementLogs = pgTable(
   ]
 )
 
-export const digitalStockItems = pgTable(
-  "digital_stock_items",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    variantId: uuid("variant_id")
-      .notNull()
-      .references(() => productVariants.id, { onDelete: "cascade" }),
-    payloadEncrypted: text("payload_encrypted").notNull(),
-    status: digitalStockStatusEnum("status").notNull().default("available"),
-    reservedOrderId: uuid("reserved_order_id").references(() => orders.id, {
-      onDelete: "set null",
-    }),
-    deliveredOrderId: uuid("delivered_order_id").references(() => orders.id, {
-      onDelete: "set null",
-    }),
-    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
-    createdAt: createdAt(),
-  },
-  (table) => [
-    index("digital_stock_items_store_variant_status_idx").on(
-      table.storeId,
-      table.variantId,
-      table.status
-    ),
-    index("digital_stock_items_delivered_order_idx")
-      .on(table.deliveredOrderId)
-      .where(sql`${table.deliveredOrderId} IS NOT NULL`),
-  ]
-)
-
 export interface KycDocumentItem {
   label: string
   filename: string
@@ -1290,7 +1966,7 @@ export const kycSubmissions = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     businessType: text("business_type").notNull(),
     registrationNo: text("registration_no").notNull(),
     bakongAccountId: text("bakong_account_id").notNull(),
@@ -1329,7 +2005,7 @@ export const notifications = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     storeId: uuid("store_id").references(() => stores.id, {
-      onDelete: "cascade",
+      onDelete: "restrict",
     }),
     type: text("type").notNull(),
     severity: notificationSeverityEnum("severity").notNull().default("info"),
@@ -1362,395 +2038,13 @@ export const notifications = pgTable(
   ]
 )
 
-export const conversations = pgTable(
-  "conversations",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => customers.id, { onDelete: "cascade" }),
-    channel: conversationChannelEnum("channel").notNull().default("telegram"),
-    externalChatId: bigint("external_chat_id", { mode: "number" }),
-    connectionId: uuid("connection_id"),
-    contactId: uuid("contact_id"),
-    externalThreadId: text("external_thread_id"),
-    lastInboundAt: timestamp("last_inbound_at", { withTimezone: true }),
-    policyWindowExpiresAt: timestamp("policy_window_expires_at", {
-      withTimezone: true,
-    }),
-    status: conversationStatusEnum("status").notNull().default("open"),
-    automationPausedAt: timestamp("automation_paused_at", {
-      withTimezone: true,
-    }),
-    automationPauseExpiresAt: timestamp("automation_pause_expires_at", {
-      withTimezone: true,
-    }),
-    automationPausedBy: uuid("automation_paused_by").references(
-      () => users.id,
-      { onDelete: "set null" }
-    ),
-    lastMessageSeq: bigint("last_message_seq", { mode: "number" })
-      .notNull()
-      .default(0),
-    lastMessagePreview: text("last_message_preview"),
-    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    uniqueIndex("conversations_store_channel_chat_uidx")
-      .on(table.storeId, table.channel, table.externalChatId)
-      .where(sql`${table.externalChatId} IS NOT NULL`),
-    uniqueIndex("conversations_conn_thread_uidx")
-      .on(table.connectionId, table.externalThreadId)
-      .where(
-        sql`${table.connectionId} IS NOT NULL AND ${table.externalThreadId} IS NOT NULL`
-      ),
-    index("conversations_store_conn_status_idx").on(
-      table.storeId,
-      table.channel,
-      table.connectionId,
-      table.status,
-      table.lastMessageAt.desc(),
-      table.id.desc()
-    ),
-    index("conversations_store_status_last_msg_idx").on(
-      table.storeId,
-      table.status,
-      table.lastMessageAt.desc(),
-      table.id.desc()
-    ),
-    index("conversations_store_customer_idx").on(
-      table.storeId,
-      table.customerId
-    ),
-    foreignKey({
-      name: "conversations_conn_store_fk",
-      columns: [table.connectionId, table.storeId],
-      foreignColumns: [channelConnections.id, channelConnections.storeId],
-    }).onDelete("set null"),
-    foreignKey({
-      name: "conversations_contact_store_fk",
-      columns: [table.contactId, table.storeId],
-      foreignColumns: [channelContacts.id, channelContacts.storeId],
-    }).onDelete("set null"),
-  ]
-)
-
-export const messages = pgTable(
-  "messages",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    seq: bigserial("seq", { mode: "number" }).notNull(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    conversationId: uuid("conversation_id")
-      .notNull()
-      .references(() => conversations.id, { onDelete: "cascade" }),
-    connectionId: uuid("connection_id"),
-    direction: messageDirectionEnum("direction").notNull(),
-    type: messageTypeEnum("type").notNull().default("text"),
-    body: text("body"),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .notNull()
-      .default({}),
-    senderUserId: uuid("sender_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    providerMessageId: text("provider_message_id"),
-    clientIdempotencyKey: text("client_idempotency_key"),
-    deliveryStatus: messageDeliveryStatusEnum("delivery_status")
-      .notNull()
-      .default("sent"),
-    deliveryError: text("delivery_error"),
-    normalizedErrorCode: text("normalized_error_code"),
-    providerSentAt: timestamp("provider_sent_at", { withTimezone: true }),
-    providerDeliveredAt: timestamp("provider_delivered_at", {
-      withTimezone: true,
-    }),
-    providerReadAt: timestamp("provider_read_at", { withTimezone: true }),
-    createdAt: createdAt(),
-  },
-  (table) => [
-    uniqueIndex("messages_seq_uidx").on(table.seq),
-    index("messages_conversation_seq_idx").on(
-      table.conversationId,
-      table.seq.desc()
-    ),
-    index("messages_store_seq_idx").on(table.storeId, table.seq.desc()),
-    index("messages_store_created_at_idx").on(table.storeId, table.createdAt),
-    uniqueIndex("messages_conv_dir_provider_uidx")
-      .on(table.conversationId, table.direction, table.providerMessageId)
-      .where(sql`${table.providerMessageId} IS NOT NULL`),
-    uniqueIndex("messages_conv_outbound_client_key_uidx")
-      .on(table.conversationId, table.clientIdempotencyKey)
-      .where(
-        sql`${table.direction} = 'outbound' AND ${table.clientIdempotencyKey} IS NOT NULL`
-      ),
-    foreignKey({
-      name: "messages_conn_store_fk",
-      columns: [table.connectionId, table.storeId],
-      foreignColumns: [channelConnections.id, channelConnections.storeId],
-    }).onDelete("set null"),
-  ]
-)
-
-export const messageOutbox = pgTable(
-  "message_outbox",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    connectionId: uuid("connection_id").notNull(),
-    conversationId: uuid("conversation_id")
-      .notNull()
-      .references(() => conversations.id, { onDelete: "cascade" }),
-    messageId: uuid("message_id")
-      .notNull()
-      .references(() => messages.id, { onDelete: "cascade" }),
-    provider: channelProviderEnum("provider").notNull(),
-    state: messageOutboxStateEnum("state").notNull().default("pending"),
-    attempts: integer("attempts").notNull().default(0),
-    maxAttempts: integer("max_attempts").notNull().default(8),
-    leaseUntil: timestamp("lease_until", { withTimezone: true }),
-    lockedBy: text("locked_by"),
-    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    lastErrorCode: text("last_error_code"),
-    lastError: text("last_error"),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    uniqueIndex("message_outbox_message_uidx").on(table.messageId),
-    index("message_outbox_claim_idx")
-      .on(table.provider, table.state, table.nextAttemptAt, table.leaseUntil)
-      .where(sql`${table.state} IN ('pending', 'failed', 'processing')`),
-    index("message_outbox_store_conv_idx").on(
-      table.storeId,
-      table.conversationId,
-      table.createdAt
-    ),
-    foreignKey({
-      name: "message_outbox_conn_store_fk",
-      columns: [table.connectionId, table.storeId],
-      foreignColumns: [channelConnections.id, channelConnections.storeId],
-    }).onDelete("cascade"),
-  ]
-)
-
-export const messageAttachments = pgTable(
-  "message_attachments",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    messageId: uuid("message_id").references(() => messages.id, {
-      onDelete: "cascade",
-    }),
-    objectKey: text("object_key").notNull(),
-    mimeType: text("mime_type").notNull(),
-    byteSize: integer("byte_size").notNull(),
-    telegramFileId: text("telegram_file_id"),
-    providerMediaId: text("provider_media_id"),
-    processingState: text("processing_state").notNull().default("ready"),
-    createdAt: createdAt(),
-  },
-  (table) => [
-    index("message_attachments_message_idx").on(table.messageId),
-    index("message_attachments_store_id_idx").on(table.storeId, table.id),
-  ]
-)
-
-export const conversationReads = pgTable(
-  "conversation_reads",
-  {
-    conversationId: uuid("conversation_id")
-      .notNull()
-      .references(() => conversations.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    lastReadSeq: bigint("last_read_seq", { mode: "number" })
-      .notNull()
-      .default(0),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.conversationId, table.userId] }),
-  ]
-)
-
-export const quickReplies = pgTable(
-  "quick_replies",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    shortcut: text("shortcut").notNull(),
-    title: text("title").notNull(),
-    bodyEn: text("body_en").notNull(),
-    bodyKm: text("body_km").notNull(),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    uniqueIndex("quick_replies_store_shortcut_uidx").on(
-      table.storeId,
-      table.shortcut
-    ),
-  ]
-)
-
-export const orderDrafts = pgTable(
-  "order_drafts",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    conversationId: uuid("conversation_id")
-      .notNull()
-      .references(() => conversations.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => customers.id, { onDelete: "cascade" }),
-    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    status: orderDraftStatusEnum("status").notNull().default("draft"),
-    currency: currencyEnum("currency").notNull(),
-    itemsJson: jsonb("items_json")
-      .$type<OrderDraftItem[]>()
-      .notNull()
-      .default([]),
-    subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
-    deliveryFeeMinor: bigint("delivery_fee_minor", { mode: "number" })
-      .notNull()
-      .default(0),
-    totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
-    note: text("note"),
-    confirmedOrderId: uuid("confirmed_order_id").references(() => orders.id, {
-      onDelete: "set null",
-    }),
-    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
-    confirmedByUserId: uuid("confirmed_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    index("order_drafts_store_conv_created_idx").on(
-      table.storeId,
-      table.conversationId,
-      table.createdAt.desc()
-    ),
-    index("order_drafts_store_status_created_idx").on(
-      table.storeId,
-      table.status,
-      table.createdAt.desc()
-    ),
-    uniqueIndex("order_drafts_confirmed_order_uidx")
-      .on(table.confirmedOrderId)
-      .where(sql`${table.confirmedOrderId} IS NOT NULL`),
-    check(
-      "order_drafts_totals_check",
-      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.totalMinor} >= 0`
-    ),
-  ]
-)
-
-export const paymentRequests = pgTable(
-  "payment_requests",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    storeId: uuid("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    conversationId: uuid("conversation_id").references(() => conversations.id, {
-      onDelete: "set null",
-    }),
-    customerId: uuid("customer_id").references(() => customers.id, {
-      onDelete: "set null",
-    }),
-    orderId: uuid("order_id").references(() => orders.id, {
-      onDelete: "set null",
-    }),
-    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    publicToken: text("public_token").notNull(),
-    status: paymentRequestStatusEnum("status").notNull().default("pending"),
-    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
-    currency: currencyEnum("currency").notNull(),
-    title: text("title").notNull(),
-    note: text("note"),
-    khqrTier: khqrTierEnum("khqr_tier").notNull(),
-    recipientBakongAccountId: text("recipient_bakong_account_id").notNull(),
-    recipientMerchantName: text("recipient_merchant_name").notNull(),
-    recipientMerchantCity: text("recipient_merchant_city").notNull(),
-    khqrString: text("khqr_string"),
-    khqrMd5: text("khqr_md5"),
-    khqrImageUrl: text("khqr_image_url"),
-    verificationSource: paymentVerificationSourceEnum("verification_source"),
-    providerTxRef: text("provider_tx_ref"),
-    providerRaw: jsonb("provider_raw").$type<Record<string, unknown>>(),
-    slipAttachmentId: uuid("slip_attachment_id").references(
-      () => messageAttachments.id,
-      { onDelete: "set null" }
-    ),
-    verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
-    verifiedAt: timestamp("verified_at", { withTimezone: true }),
-    auditNote: text("audit_note"),
-    receiptMessageId: uuid("receipt_message_id").references(() => messages.id, {
-      onDelete: "set null",
-    }),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    uniqueIndex("payment_requests_public_token_uidx").on(table.publicToken),
-    uniqueIndex("payment_requests_store_provider_tx_uidx")
-      .on(table.storeId, table.providerTxRef)
-      .where(sql`${table.providerTxRef} IS NOT NULL`),
-    index("payment_requests_store_status_created_id_idx").on(
-      table.storeId,
-      table.status,
-      table.createdAt.desc(),
-      table.id.desc()
-    ),
-    index("payment_requests_store_conv_created_idx").on(
-      table.storeId,
-      table.conversationId,
-      table.createdAt.desc()
-    ),
-    index("payment_requests_pending_tier2_idx")
-      .on(table.status, table.khqrTier, table.expiresAt)
-      .where(sql`${table.status} = 'pending' AND ${table.khqrMd5} IS NOT NULL`),
-    check("payment_requests_amount_check", sql`${table.amountMinor} > 0`),
-  ]
-)
-
 export const outboxEvents = pgTable(
   "outbox_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id")
       .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
+      .references(() => stores.id, { onDelete: "restrict" }),
     eventType: text("event_type").notNull(),
     aggregateType: text("aggregate_type").notNull(),
     aggregateId: uuid("aggregate_id").notNull(),
@@ -1759,7 +2053,12 @@ export const outboxEvents = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
+    status: outboxEventStatusEnum("status").notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(8),
+    claimGeneration: bigint("claim_generation", { mode: "number" })
+      .notNull()
+      .default(0),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     lockedBy: text("locked_by"),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
@@ -1770,13 +2069,43 @@ export const outboxEvents = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    uniqueIndex("outbox_events_dedupe_key_uidx").on(table.dedupeKey),
+    uniqueIndex("outbox_events_store_dedupe_uidx").on(
+      table.storeId,
+      table.dedupeKey
+    ),
     index("outbox_events_pending_idx")
       .on(table.processedAt, table.createdAt)
       .where(sql`${table.processedAt} IS NULL`),
     index("outbox_events_claim_idx")
-      .on(table.nextAttemptAt, table.leaseUntil, table.createdAt)
-      .where(sql`${table.processedAt} IS NULL`),
+      .on(table.status, table.nextAttemptAt, table.leaseUntil, table.createdAt)
+      .where(sql`${table.status} IN ('pending', 'processing')`),
+  ]
+)
+
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    scopeKey: text("scope_key").notNull(),
+    storeId: uuid("store_id").references(() => stores.id, {
+      onDelete: "restrict",
+    }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    status: idempotencyStatusEnum("status").notNull().default("in_progress"),
+    statusCode: integer("status_code"),
+    contentType: text("content_type"),
+    responseBody: text("response_body"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("idempotency_keys_scope_key_uidx").on(
+      table.scopeKey,
+      table.idempotencyKey
+    ),
+    index("idempotency_keys_expires_idx").on(table.expiresAt),
   ]
 )
 
@@ -1803,6 +2132,7 @@ export type MessageOutbox = typeof messageOutbox.$inferSelect
 export type CustomerWallet = typeof customerWallets.$inferSelect
 export type WalletTransaction = typeof walletTransactions.$inferSelect
 export type Order = typeof orders.$inferSelect
+export type OrderStatusEvent = typeof orderStatusEvents.$inferSelect
 export type OrderItem = typeof orderItems.$inferSelect
 export type StockReservation = typeof stockReservations.$inferSelect
 export type PaymentTransaction = typeof paymentTransactions.$inferSelect
@@ -1820,3 +2150,4 @@ export type QuickReply = typeof quickReplies.$inferSelect
 export type OrderDraft = typeof orderDrafts.$inferSelect
 export type PaymentRequest = typeof paymentRequests.$inferSelect
 export type OutboxEvent = typeof outboxEvents.$inferSelect
+export type IdempotencyKey = typeof idempotencyKeys.$inferSelect

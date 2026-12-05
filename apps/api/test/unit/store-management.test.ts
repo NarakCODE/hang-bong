@@ -21,15 +21,11 @@ describe("store management MVP helpers", () => {
     assert.equal(shouldSyncTelegramOnSlugChange("my-shop", "new-shop"), true)
   })
 
-  it("builds soft-delete patch clearing bot credentials and setting deletedAt", () => {
+  it("builds soft-delete patch setting deletedAt and deletedByUserId", () => {
     const now = new Date("2026-12-03T13:50:00.000Z")
     assert.deepEqual(buildSoftDeletedStorePatch(now, "user-1"), {
       deletedAt: now,
       deletedByUserId: "user-1",
-      botId: null,
-      botUsername: null,
-      botTokenEncrypted: null,
-      webhookSecretHash: null,
       updatedAt: now,
     })
   })

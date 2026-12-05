@@ -25,7 +25,7 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 
 - Follow `DESIGN.md` strictly for all `apps/web` UI changes (semantic tokens only, weights 400/500, sentence case, motion `< 300ms`, no gradients or non-floating shadows).
 - Keep shared UI primitives in `packages/ui` lean; do not add unused components or dependencies.
-- Never modify existing applied Drizzle migrations (`packages/db/drizzle/0000`–`0003`); add new idempotent migrations instead.
+- Never modify applied v2.0 Drizzle migrations starting from `packages/db/drizzle/0000_init.sql`; add new idempotent migrations after `0000_init`.
 - Never hardcode secrets, ask for API keys/secrets in chat, or bypass RBAC/auth checks.
 - Never install paid packages, push, deploy, delete data, or spend money without explicit user approval.
 - Never pretend a test or check ran; every reported result must come from a real command run in this session.
@@ -37,7 +37,7 @@ The user talks only to `@coordinator`. Workers edit only their owned paths and r
 
 | Agent | Spec | OWNS | MUST NOT TOUCH | DONE MEANS | REPORTS TO |
 |---|---|---|---|---|---|
-| `@data-contracts` | `.agents/agents/data-contracts.md` | `packages/db/**`, `packages/contracts/**` | `packages/db/drizzle/0000*`–`0003*`, `apps/**`, `packages/ui/**`, root configs | `pnpm --filter @hangbong/contracts --filter @hangbong/db typecheck && pnpm --filter @hangbong/db test` | `@verifier` |
+| `@data-contracts` | `.agents/agents/data-contracts.md` | `packages/db/**`, `packages/contracts/**` | `packages/db/drizzle/0000_init*`, `apps/**`, `packages/ui/**`, root configs | `pnpm --filter @hangbong/contracts --filter @hangbong/db typecheck && pnpm --filter @hangbong/db test` | `@verifier` |
 | `@backend` | `.agents/agents/backend.md` | `apps/api/**`, `apps/worker/**` | `packages/db/**`, `packages/contracts/**`, `apps/web/**`, `packages/ui/**` | `pnpm --filter @hangbong/api --filter @hangbong/worker typecheck && pnpm --filter @hangbong/api --filter @hangbong/worker test` | `@verifier` |
 | `@frontend` | `.agents/agents/frontend.md` | `apps/web/**`, `packages/ui/**` | `apps/api/**`, `apps/worker/**`, `packages/db/**`, `packages/contracts/**`, `scripts/design-lint.mjs` | `pnpm --filter web --filter @workspace/ui typecheck && pnpm --filter web --filter @workspace/ui lint && pnpm lint:design && pnpm --filter web test` | `@verifier` |
 | `@verifier` | `.agents/agents/verifier.md` | Read-only audit across all changed paths | All files (never edits) | Full `pnpm typecheck && pnpm lint && pnpm lint:design && pnpm test && pnpm build` + last 20 lines pasted | `@coordinator` |

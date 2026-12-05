@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import { decryptSecret } from "@hangbong/db"
+import { decryptSecret, getActiveTelegramConnection } from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
 import {
@@ -30,9 +30,6 @@ export async function requireTma(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
   const { store, entitlement } = await loadStoreBySlugCached(slug)
-  if (!store.botTokenEncrypted) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
-  }
   if (store.status !== "active") {
     throw new AppError(
       ERROR_CODES.STORE_NOT_SHOPPABLE,
@@ -40,10 +37,15 @@ export async function requireTma(
       "This store is not accepting orders"
     )
   }
-  const botToken = decryptSecret(store.botTokenEncrypted)
+  const activeTelegram = await getActiveTelegramConnection(store.id)
+  if (!activeTelegram) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  const botToken = decryptSecret(activeTelegram.encryptedToken)
   const telegramUser = verifyTelegramInitData(header.slice(4).trim(), botToken)
   const customer = await upsertTelegramCustomer({
     storeId: store.id,
+    connectionId: activeTelegram.connection.id,
     telegramUserId: telegramUser.id,
     username: telegramUser.username ?? null,
     firstName: telegramUser.first_name ?? null,

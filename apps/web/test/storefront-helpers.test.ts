@@ -181,7 +181,7 @@ test("formatOrderStatusLabel and getOrderStatusTone format statuses in sentence 
   assert.equal(getOrderStatusTone("paid"), "green")
   assert.equal(getOrderStatusTone("preparing"), "green")
   assert.equal(getOrderStatusTone("rejected"), "red")
-  assert.equal(getOrderStatusTone("pending_qr"), "amber")
+  assert.equal(getOrderStatusTone("pending_payment"), "amber")
 })
 
 test("groupCartItemsByProduct groups variants under one product and computeSwitchedVariantCartState switches with clamping", () => {

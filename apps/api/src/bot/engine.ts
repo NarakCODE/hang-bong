@@ -2,7 +2,17 @@ import { Bot, GrammyError, webhookCallback } from "grammy"
 import type { BotFullInfo, Update } from "grammy/types"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import { decryptSecret, type Store, type StoreEntitlement } from "@hangbong/db"
+import {
+  decryptSecret,
+  getActiveTelegramConnection,
+  type ChannelConnection,
+  type Store,
+  type StoreEntitlement,
+} from "@hangbong/db"
+
+type ActiveTelegramConnectionInfo = NonNullable<
+  Awaited<ReturnType<typeof getActiveTelegramConnection>>
+>
 
 import { AppError } from "../lib/errors.js"
 import { redactTelegramSecrets } from "../lib/telegram-redact.js"
@@ -45,25 +55,26 @@ const bots = new Map<string, CachedBotEntry>()
 export function botWebhookForStore(
   store: Store,
   entitlement: StoreEntitlement,
-  connectionId?: string | null
+  activeTelegram: ActiveTelegramConnectionInfo
 ): CachedBotEntry {
-  if (!store.botTokenEncrypted || !store.botId) {
+  const { connection, encryptedToken } = activeTelegram
+  if (!encryptedToken || !connection.externalAccountId) {
     throw new AppError(
       ERROR_CODES.BOT_TOKEN_INVALID,
       409,
       "Bot is not connected"
     )
   }
-  const version = `${store.botId}:${connectionId ?? "legacy"}:${store.updatedAt.getTime()}:${entitlement.updatedAt.getTime()}`
+  const version = `${connection.externalAccountId}:${connection.id}:${store.updatedAt.getTime()}:${entitlement.updatedAt.getTime()}:${connection.updatedAt.getTime()}`
   const existing = bots.get(store.id)
   if (existing && existing.version === version) {
     return existing
   }
 
-  const token = decryptSecret(store.botTokenEncrypted)
-  const botInfo = syntheticBotInfo(store)
+  const token = decryptSecret(encryptedToken)
+  const botInfo = syntheticBotInfo(store, connection)
   const bot = new Bot(token, { botInfo })
-  registerBotHandlers(bot, store, entitlement, { connectionId })
+  registerBotHandlers(bot, store, entitlement, { connectionId: connection.id })
   bot.catch((error) => {
     const code = error.error instanceof GrammyError ? error.error.error_code : 0
     const rawMessage =
@@ -94,8 +105,11 @@ export function botWebhookForStore(
   return entry
 }
 
-function syntheticBotInfo(store: Store): BotFullInfo {
-  const id = Number(store.botId)
+function syntheticBotInfo(
+  store: Store,
+  connection: ChannelConnection
+): BotFullInfo {
+  const id = Number(connection.externalAccountId)
   if (!Number.isSafeInteger(id)) {
     throw new AppError(
       ERROR_CODES.BOT_TOKEN_INVALID,
@@ -107,7 +121,7 @@ function syntheticBotInfo(store: Store): BotFullInfo {
     id,
     is_bot: true,
     first_name: store.name.slice(0, 64) || "HangBong",
-    username: store.botUsername ?? undefined,
+    username: connection.handle ?? undefined,
     can_join_groups: false,
     can_read_all_group_messages: false,
     supports_guest_queries: false,

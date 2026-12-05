@@ -388,6 +388,9 @@ describe("chat-commerce pure helpers, serializers, and migration", () => {
       status: "verified" as const,
       amountMinor: 40000,
       currency: "KHR" as const,
+      settlementAmountMinor: 40000,
+      settlementCurrency: "KHR" as const,
+      exchangeRateKhr: 4100,
       title: "Order #HB-101",
       note: "Pay before pickup",
       khqrTier: "tier2" as const,
@@ -441,18 +444,17 @@ describe("chat-commerce pure helpers, serializers, and migration", () => {
     }
   })
 
-  it("registers 0009_chat_commerce idempotent migration in journal", () => {
+  it("registers v2.0 baseline migration 0000_init in journal", () => {
     const testDir = dirname(fileURLToPath(import.meta.url))
     const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
-    const sqlPath = resolve(testDir, "../drizzle/0009_chat_commerce.sql")
+    const sqlPath = resolve(testDir, "../drizzle/0000_init.sql")
 
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number; tag: string; when: number }>
     }
-    const entry = journal.entries.find((e) => e.idx === 9)
+    const entry = journal.entries.find((e) => e.idx === 0)
     assert.ok(entry)
-    assert.equal(entry.tag, "0009_chat_commerce")
-    assert.equal(entry.when, 1795940000000)
+    assert.equal(entry.tag, "0000_init")
 
     const migrationSql = readFileSync(sqlPath, "utf8")
     assert.match(migrationSql, /CREATE TYPE "public"\."order_draft_status"/)
@@ -461,40 +463,34 @@ describe("chat-commerce pure helpers, serializers, and migration", () => {
       migrationSql,
       /CREATE TYPE "public"\."payment_verification_source"/
     )
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "order_drafts"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "payment_requests"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "outbox_events"/)
+    assert.match(migrationSql, /CREATE TABLE "order_drafts"/)
+    assert.match(migrationSql, /CREATE TABLE "payment_requests"/)
+    assert.match(migrationSql, /CREATE TABLE "outbox_events"/)
     assert.match(
       migrationSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS "order_drafts_confirmed_order_uidx"/
+      /CREATE UNIQUE INDEX "order_drafts_confirmed_order_uidx"/
     )
     assert.match(
       migrationSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS "payment_requests_public_token_uidx"/
+      /CREATE UNIQUE INDEX "payment_requests_public_token_uidx"/
     )
     assert.match(
       migrationSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS "payment_requests_store_provider_tx_uidx"/
+      /CREATE UNIQUE INDEX "payment_requests_store_provider_tx_uidx"/
     )
     assert.match(
       migrationSql,
-      /CREATE INDEX IF NOT EXISTS "payment_requests_pending_tier2_idx"/
+      /CREATE INDEX "payment_requests_pending_tier2_idx"/
     )
     assert.match(
       migrationSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS "outbox_events_dedupe_key_uidx"/
+      /CREATE UNIQUE INDEX "outbox_events_store_dedupe_uidx"/
     )
     assert.match(
       migrationSql,
-      /CREATE INDEX IF NOT EXISTS "outbox_events_pending_idx"/
+      /CREATE INDEX "outbox_events_pending_idx"/
     )
-    assert.match(
-      migrationSql,
-      /ALTER TABLE "order_items" ALTER COLUMN "product_id" DROP NOT NULL/
-    )
-    assert.match(
-      migrationSql,
-      /ALTER TABLE "order_items" ALTER COLUMN "variant_id" DROP NOT NULL/
-    )
+    assert.match(migrationSql, /"product_id" uuid,/)
+    assert.match(migrationSql, /"variant_id" uuid,/)
   })
 })

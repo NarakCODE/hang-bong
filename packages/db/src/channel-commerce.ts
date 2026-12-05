@@ -12,8 +12,10 @@ import { ChatCommerceError } from "./chat-commerce.js"
 import { getDb } from "./client.js"
 import {
   RESERVATION_TTL_MS,
+  deriveUnifiedOrderStatus,
   insertOrderItems,
   insertReservations,
+  recordOrderStatusEvent,
   reserveLines,
 } from "./commerce.js"
 import { getStorePaywayCredentials } from "./finance.js"
@@ -301,15 +303,15 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
         storeId: input.storeId,
         customerId: input.customerId,
         orderNumber,
-        status: "pending_payment",
+        paymentStatus: "unpaid",
+        fulfillmentStatus: "pending",
+        origin: "inbox",
         paymentMethod,
-        khqrTier: paymentMethod === "khqr_direct" ? paymentConfig.tier : null,
         currency: store.currency,
         subtotalMinor,
         deliveryFeeMinor,
         totalMinor,
         exchangeRateKhr: paywayCreds.usdToKhrRate,
-        khqrImageUrl: paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
         checkoutNote: input.note?.trim() || null,
         expiresAt,
       })
@@ -319,6 +321,16 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
       throw new ChatCommerceError("INTERNAL_ERROR", "Order insert failed", 500)
     }
 
+    await recordOrderStatusEvent(tx, {
+      storeId: input.storeId,
+      orderId,
+      fromPaymentStatus: null,
+      toPaymentStatus: "unpaid",
+      fromFulfillmentStatus: null,
+      toFulfillmentStatus: "pending",
+      reason: "channel_checkout_created",
+    })
+
     await insertOrderItems(tx, { storeId: input.storeId, orderId, lines })
     await insertReservations(tx, {
       storeId: input.storeId,
@@ -326,25 +338,6 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
       expiresAt,
       lines,
     })
-
-    if (paymentMethod === "khqr_direct") {
-      await tx.insert(paymentTransactions).values({
-        storeId: input.storeId,
-        orderId,
-        customerId: input.customerId,
-        purpose: "order",
-        method: "khqr_direct",
-        provider: "aba_payway",
-        paymentOption: "abapay_khqr",
-        exchangeRateKhr: paywayCreds.usdToKhrRate,
-        tier: paymentConfig.tier,
-        amountMinor: totalMinor,
-        currency: store.currency,
-        status: "pending",
-        khqrImageUrl: staticQrImageUrl,
-        expiresAt,
-      })
-    }
 
     const publicToken = randomBytes(18).toString("base64url")
     const [pr] = await tx
@@ -358,6 +351,7 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
         publicToken,
         amountMinor: totalMinor,
         currency: store.currency,
+        exchangeRateKhr: paywayCreds.usdToKhrRate,
         title: `Order ${orderNumber}`,
         note: input.note?.trim() || null,
         khqrTier: paymentConfig.tier,
@@ -375,6 +369,27 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
         "Payment request insert failed",
         500
       )
+    }
+
+    if (paymentMethod === "khqr_direct") {
+      await tx.insert(paymentTransactions).values({
+        storeId: input.storeId,
+        orderId,
+        paymentRequestId: pr.id,
+        customerId: input.customerId,
+        purpose: "order",
+        method: "khqr_direct",
+        provider: "khqr_direct",
+        environment: paywayCreds.environment,
+        paymentOption: "abapay_khqr",
+        exchangeRateKhr: paywayCreds.usdToKhrRate,
+        tier: paymentConfig.tier,
+        amountMinor: totalMinor,
+        currency: store.currency,
+        status: "pending",
+        khqrImageUrl: staticQrImageUrl,
+        expiresAt,
+      })
     }
 
     const result: ChannelCheckoutResult = {
@@ -397,6 +412,7 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
       aggregateId: pr.id,
       dedupeKey,
       payload: result,
+      status: "processed",
       processedAt: new Date(),
     })
 
@@ -424,7 +440,8 @@ export async function listCustomerChannelOrders(input: {
     .select({
       id: orders.id,
       orderNumber: orders.orderNumber,
-      status: orders.status,
+      paymentStatus: orders.paymentStatus,
+      fulfillmentStatus: orders.fulfillmentStatus,
       totalMinor: orders.totalMinor,
       currency: orders.currency,
       createdAt: orders.createdAt,
@@ -443,7 +460,7 @@ export async function listCustomerChannelOrders(input: {
   return rows.map((r) => ({
     id: r.id,
     orderNumber: r.orderNumber,
-    status: r.status,
+    status: deriveUnifiedOrderStatus(r.paymentStatus, r.fulfillmentStatus),
     totalMinor: r.totalMinor,
     currency: r.currency as Currency,
     createdAt: r.createdAt.toISOString(),

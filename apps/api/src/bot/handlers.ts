@@ -470,7 +470,9 @@ export function registerBotHandlers(
     if (!customer) return
     const pendingOrder = await latestKhqrOrder(store.id, customer.id)
     const isAwaitingSlipPhoto = Boolean(
-      pendingOrder && pendingOrder.status === "pending_payment"
+      pendingOrder &&
+        pendingOrder.paymentStatus === "unpaid" &&
+        pendingOrder.fulfillmentStatus === "pending"
     )
     if (
       !shouldRunBotAutomation(inbound?.conversation ?? null, {

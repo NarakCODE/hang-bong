@@ -14,6 +14,9 @@ import { encryptSecret, hashWebhookSecret } from "./crypto.js"
 import { loadRootEnv } from "./load-env.js"
 import {
   categories,
+  channelConnections,
+  channelContacts,
+  channelCredentials,
   customerWallets,
   customers,
   digitalStockItems,
@@ -33,6 +36,8 @@ const OWNER_ID = "22222222-2222-4222-8222-222222222222"
 const ADMIN_ID = "33333333-3333-4333-8333-333333333333"
 const MEMBER_ID = "99999999-9999-4999-8999-999999999999"
 const ENTITLEMENT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const CHANNEL_CONN_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+const CHANNEL_CONTACT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 const CUSTOMER_ID = "55555555-5555-4555-8555-555555555555"
 const WALLET_ID = "66666666-6666-4666-8666-666666666666"
 const WALLET_TX_ID = "66666666-6666-4666-8666-666666666667"
@@ -146,15 +151,27 @@ if (existing.length === 0) {
       currency: "USD",
       status: "active",
       supportHandle: "roastco_support",
-      botId: "1000000001",
-      botUsername: "roastco_kh_bot",
-      botTokenEncrypted: encryptSecret(
-        "1000000001:AASeedBotTokenNotValidForTelegramCalls"
-      ),
-      webhookSecretHash: hashWebhookSecret(webhookSecret),
       botUiConfigJson: defaultBotUiConfig("Roast & Co. Coffee"),
       uiConfigJson: uiConfig,
       paymentConfigJson: paymentConfig,
+    })
+    await tx.insert(channelConnections).values({
+      id: CHANNEL_CONN_ID,
+      storeId: STORE_ID,
+      provider: "telegram",
+      externalAccountId: "1000000001",
+      displayName: "Roast & Co. Coffee Bot",
+      handle: "roastco_kh_bot",
+      status: "active",
+      webhookSecretHash: hashWebhookSecret(webhookSecret),
+      metadataJson: { source: "seed" },
+    })
+    await tx.insert(channelCredentials).values({
+      storeId: STORE_ID,
+      connectionId: CHANNEL_CONN_ID,
+      encryptedToken: encryptSecret(
+        "1000000001:AASeedBotTokenNotValidForTelegramCalls"
+      ),
     })
     await tx.insert(storeMembers).values({
       id: MEMBER_ID,
@@ -388,11 +405,19 @@ if (existing.length === 0) {
     await tx.insert(customers).values({
       id: CUSTOMER_ID,
       storeId: STORE_ID,
-      telegramUserId: 900000001,
-      telegramUsername: "vanna_kh",
       firstName: "Vanna",
       lastName: "Sok",
       languageCode: "km",
+    })
+    await tx.insert(channelContacts).values({
+      id: CHANNEL_CONTACT_ID,
+      storeId: STORE_ID,
+      connectionId: CHANNEL_CONN_ID,
+      customerId: CUSTOMER_ID,
+      externalUserId: "900000001",
+      displayName: "Vanna Sok",
+      username: "vanna_kh",
+      locale: "km",
     })
     await tx.insert(customerWallets).values({
       id: WALLET_ID,
@@ -410,6 +435,7 @@ if (existing.length === 0) {
       amountMinor: 2500,
       balanceAfterMinor: 2500,
       currency: "USD",
+      dedupeKey: "seed:initial_wallet_topup",
       note: "Seed opening balance",
     })
   })

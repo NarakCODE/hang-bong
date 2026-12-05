@@ -14,11 +14,9 @@ import {
 import {
   channelConnections,
   computeMessagingWindowState,
-  decryptSecret,
   getDb,
   getStoreChannelConnection,
   getStoreChannelConnections,
-  syncTelegramBotChannelConnection,
   type ChannelConnection,
   type Store,
 } from "@hangbong/db"
@@ -99,28 +97,14 @@ export async function ensureTelegramConnectionForStore(
   store: Store
 ): Promise<ChannelConnectionDto | null> {
   const existing = await getStoreChannelConnections(store.id, "telegram")
-  if (existing.length > 0) {
-    return existing[0] ?? null
-  }
-  if (!store.botTokenEncrypted || !store.botId) {
-    return null
-  }
-  return syncTelegramBotChannelConnection({
-    storeId: store.id,
-    botId: store.botId,
-    botUsername: store.botUsername,
-    displayName: store.name,
-    botToken: decryptSecret(store.botTokenEncrypted),
-    webhookSecretHash: store.webhookSecretHash,
-    telegramChannelId: store.telegramChannelId,
-  })
+  return existing[0] ?? null
 }
 
 export async function resolveAuthorizedOutboundConnection(input: {
   store: Store
   conversation: Pick<
     InboxConversation,
-    "id" | "channel" | "connectionId" | "externalChatId" | "externalThreadId" | "policyWindowExpiresAt"
+    "id" | "channel" | "connectionId" | "externalThreadId" | "policyWindowExpiresAt"
   >
   messageKind: MessageKind
   isProductCard?: boolean
@@ -195,11 +179,7 @@ export async function resolveAuthorizedOutboundConnection(input: {
     )
   }
 
-  const externalThreadId =
-    input.conversation.externalThreadId ??
-    (input.conversation.externalChatId !== null
-      ? String(input.conversation.externalChatId)
-      : null)
+  const externalThreadId = input.conversation.externalThreadId ?? null
   if (!externalThreadId) {
     throw new AppError(
       ERROR_CODES.CONFLICT,

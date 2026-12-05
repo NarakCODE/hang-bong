@@ -27,7 +27,8 @@ export type MessengerInboundDeps = {
 export async function processNormalizedMessengerEvents(
   inboundEventId: string,
   normalized: NormalizedChannelEvent[],
-  deps: MessengerInboundDeps
+  deps: MessengerInboundDeps,
+  claimGeneration?: number
 ): Promise<{ processed: boolean; insertedMessages: number }> {
   let insertedMessages = 0
   for (const event of normalized) {
@@ -226,6 +227,6 @@ export async function processNormalizedMessengerEvents(
     }
   }
 
-  await deps.markProcessed(inboundEventId)
+  await deps.markProcessed(inboundEventId, claimGeneration)
   return { processed: true, insertedMessages }
 }

@@ -39,8 +39,15 @@ export type OutboxDispatchDeps = {
   hasBotToken: (storeId: string) => Promise<boolean>
   hasDigitalFulfillment: (orderId: string) => Promise<boolean>
   getOrderSyncProductIds: (orderId: string) => Promise<string[]>
-  markProcessed: (eventId: string) => Promise<void>
-  recordFailure: (eventId: string, errorMessage: string) => Promise<void>
+  markProcessed: (
+    eventId: string,
+    claimGeneration?: number
+  ) => Promise<unknown>
+  recordFailure: (
+    eventId: string,
+    errorMessage: string,
+    claimGeneration?: number
+  ) => Promise<unknown>
   onOrderPaid?: (storeId: string, orderId: string) => Promise<void>
 }
 
@@ -60,7 +67,7 @@ export async function dispatchPaymentOutboxEvents(
       }
       const pr = payload.paymentRequest
       if (!pr) {
-        await deps.markProcessed(event.id)
+        await deps.markProcessed(event.id, event.claimGeneration)
         processed += 1
         continue
       }
@@ -93,8 +100,9 @@ export async function dispatchPaymentOutboxEvents(
       }
 
       const jobs: TelegramOutboundJob[] = []
+      const convThreadId = Number(payload.conversation?.externalThreadId)
       const chatId =
-        payload.conversation?.externalChatId ??
+        (Number.isSafeInteger(convThreadId) ? convThreadId : null) ??
         (pr.customerId ? await deps.getCustomerChatId(pr.customerId) : null)
 
       if (chatId !== null && (await deps.hasBotToken(storeId))) {
@@ -136,7 +144,7 @@ export async function dispatchPaymentOutboxEvents(
         await deps.enqueueTelegram(jobs)
       }
 
-      await deps.markProcessed(event.id)
+      await deps.markProcessed(event.id, event.claimGeneration)
       processed += 1
     } catch (error) {
       failed += 1
@@ -144,7 +152,9 @@ export async function dispatchPaymentOutboxEvents(
         error instanceof Error
           ? error.message
           : "Outbox dispatch failed"
-      await deps.recordFailure(event.id, msg).catch(() => {})
+      await deps
+        .recordFailure(event.id, msg, event.claimGeneration)
+        .catch(() => {})
     }
   }
 

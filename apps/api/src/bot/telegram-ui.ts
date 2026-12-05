@@ -16,6 +16,7 @@ import { redis } from "../lib/redis.js"
 import {
   updateCustomerAvatar,
   upsertTelegramCustomer,
+  type CustomerWithTelegram,
 } from "../modules/customers/service.js"
 
 import { inlineRows } from "./renderer.js"
@@ -164,7 +165,7 @@ export async function sendQr(
 export async function ensureCustomer(
   ctx: Context,
   storeId: string
-): Promise<Customer | null> {
+): Promise<CustomerWithTelegram | null> {
   const from = ctx.from
   if (!from) return null
   const customer = await upsertTelegramCustomer({
@@ -175,24 +176,23 @@ export async function ensureCustomer(
     lastName: from.last_name ?? null,
     languageCode: from.language_code ?? null,
   })
-  void syncCustomerAvatar(ctx, storeId, customer)
+  void syncCustomerAvatar(ctx, storeId, customer, from.id)
   return customer
 }
 
 async function syncCustomerAvatar(
   ctx: Context,
   storeId: string,
-  customer: Customer
+  customer: Customer,
+  telegramUserId: number
 ): Promise<void> {
-  if (customer.telegramUserId === null) return
-  const cacheKey = `custavatar:${storeId}:${customer.telegramUserId}`
+  const cacheKey = `custavatar:${storeId}:${telegramUserId}`
   try {
     const acquired = await redis.set(cacheKey, "1", "EX", 86_400, "NX")
     if (!acquired) return
-    const result = await ctx.api.getUserProfilePhotos(
-      customer.telegramUserId,
-      { limit: 1 }
-    )
+    const result = await ctx.api.getUserProfilePhotos(telegramUserId, {
+      limit: 1,
+    })
     const sizes = result.photos[0]
     const chosen = sizes?.[1] ?? sizes?.[0]
     if (!chosen?.file_id) {
@@ -203,7 +203,7 @@ async function syncCustomerAvatar(
     }
     const bytes = await downloadTelegramFile(ctx, chosen.file_id)
     const stored = await uploadMedia(
-      `stores/${storeId}/customers/${customer.telegramUserId}.jpg`,
+      `stores/${storeId}/customers/${telegramUserId}.jpg`,
       bytes,
       "image/jpeg"
     )

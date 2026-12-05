@@ -117,7 +117,12 @@ export async function processClaimedMessengerInboundEvent(
     inboundEvent.payloadJson,
     inboundEvent.dedupeKey
   )
-  return processNormalizedMessengerEvents(inboundEvent.id, normalized, deps)
+  return processNormalizedMessengerEvents(
+    inboundEvent.id,
+    normalized,
+    deps,
+    inboundEvent.claimGeneration
+  )
 }
 
 async function processClaimedInboundEvent(
@@ -234,7 +239,7 @@ async function processClaimedInboundEvent(
     }
   }
 
-  await markInboundEventProcessed(inboundEvent.id)
+  await markInboundEventProcessed(inboundEvent.id, inboundEvent.claimGeneration)
   return { processed: true, insertedMessages }
 }
 
@@ -250,6 +255,7 @@ async function runInboundEventWithErrorHandling(
     if (error instanceof UnrecoverableError) {
       await markInboundEventFailedOrQuarantined({
         eventId: inboundEvent.id,
+        claimGeneration: inboundEvent.claimGeneration,
         errorMessage: safeMsg,
         maxAttempts: 1,
       }).catch(() => {})
@@ -257,6 +263,7 @@ async function runInboundEventWithErrorHandling(
     }
     const status = await markInboundEventFailedOrQuarantined({
       eventId: inboundEvent.id,
+      claimGeneration: inboundEvent.claimGeneration,
       errorMessage: safeMsg,
       maxAttempts: 8,
       backoffSeconds: computeInboundBackoffSeconds(inboundEvent.attempts),
