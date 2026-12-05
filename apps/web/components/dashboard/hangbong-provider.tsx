@@ -8,11 +8,7 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { useMerchantWorkspace } from "@/components/auth/access-provider"
 import { useNotifications } from "@/components/notifications/notifications-provider"
 import {
-  invalidateQueryCache,
-  productPageKeyPrefix,
-  productsKeyPrefix,
   runServerAction,
-  stockHistoryKeyPrefix,
   useCategories,
   useCursorQueryStatus,
   useMembers,
@@ -24,6 +20,9 @@ import {
   type CursorQueryStatus,
   type QueryStatus,
 } from "@/hooks"
+import { useAppQueryClient } from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import { createMerchantScope } from "@/lib/query/scope"
 import {
   adjustStock as adjustStockAction,
   createCategory as createCategoryAction,
@@ -66,6 +65,7 @@ import {
   updateMember as updateMemberAction,
 } from "@/lib/api/team"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { MerchantPersistenceBridge } from "@/components/providers/merchant-persistence-bridge"
 import {
   formatMoney,
   getStoreLogoUrl,
@@ -89,6 +89,7 @@ const UUID_PATTERN =
 
 export type CatalogScope = {
   storeId: string
+  principalId?: string
   impersonationSessionId?: string
   enabled: boolean
 }
@@ -256,9 +257,20 @@ export function MerchantHangBongProvider({
   const [currencyOverride, setCurrencyOverride] =
     React.useState<Currency | null>(null)
 
+  const principalId = merchant?.user.id ?? ""
   const storeId = impersonation?.storeId ?? merchant?.active.id ?? ""
   const role: StoreRole = merchant?.role ?? "owner"
   const impersonationSessionId = impersonation?.id
+  const queryClient = useAppQueryClient()
+  const merchantScope = React.useMemo(
+    () =>
+      createMerchantScope({
+        principalId,
+        storeId,
+        impersonationSessionId,
+      }),
+    [impersonationSessionId, principalId, storeId]
+  )
   const callScope = React.useMemo(
     () => (impersonationSessionId ? { impersonationSessionId } : undefined),
     [impersonationSessionId]
@@ -292,24 +304,29 @@ export function MerchantHangBongProvider({
 
   const storeQuery = useStore(storeId, {
     enabled: Boolean(storeId),
+    principalId,
     impersonationSessionId,
   })
   const ordersQuery = useOrders(storeId, {
     enabled: Boolean(storeId) && canViewOrders,
+    principalId,
     impersonationSessionId,
     limit: 100,
   })
   const productsQuery = useProducts(storeId, {
     enabled: Boolean(storeId) && canViewCatalog && needsProducts,
+    principalId,
     impersonationSessionId,
     limit: 100,
   })
   const categoriesQuery = useCategories(storeId, {
     enabled: Boolean(storeId) && canViewCatalog && needsCategories,
+    principalId,
     impersonationSessionId,
   })
   const membersQuery = useMembers(storeId, {
     enabled: Boolean(storeId) && canViewTeam && needsMembers,
+    principalId,
     impersonationSessionId,
   })
 
@@ -328,19 +345,19 @@ export function MerchantHangBongProvider({
   const catalogScope = React.useMemo<CatalogScope>(
     () => ({
       storeId,
+      principalId,
       impersonationSessionId,
       enabled: Boolean(storeId) && canViewCatalog,
     }),
-    [canViewCatalog, impersonationSessionId, storeId]
+    [canViewCatalog, impersonationSessionId, principalId, storeId]
   )
 
-  // Marks every cached product list (preloaded and paged) stale; mounted,
-  // enabled queries refetch, unmounted ones refetch on next mount.
   const invalidateProducts = React.useCallback(() => {
-    if (!storeId) return
-    invalidateQueryCache(productsKeyPrefix(storeId))
-    invalidateQueryCache(productPageKeyPrefix(storeId))
-  }, [storeId])
+    if (!storeId || !principalId) return
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.products(merchantScope),
+    })
+  }, [merchantScope, principalId, queryClient, storeId])
 
   const activeStore = React.useMemo<StoreWorkspace>(() => {
     const fallback =
@@ -497,12 +514,24 @@ export function MerchantHangBongProvider({
     if (!storeId || !canViewOrders) return
     return subscribeStore(storeId, impersonationSessionId, () => {
       setOrdersRevision((n) => n + 1)
-      void refreshOrders()
+      if (principalId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.orders(merchantScope),
+        })
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.analyticsRoot(merchantScope),
+        })
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.finance(merchantScope),
+        })
+      }
     })
   }, [
     canViewOrders,
     impersonationSessionId,
-    refreshOrders,
+    merchantScope,
+    principalId,
+    queryClient,
     storeId,
     subscribeStore,
   ])
@@ -643,6 +672,25 @@ export function MerchantHangBongProvider({
     staffRef.current = staff
   }, [activeStore, categories, staff, storeQuery.data?.paymentConfig])
 
+  const invalidateOrdersAndFinance = React.useCallback(
+    (includeProducts = false) => {
+      if (!storeId || !principalId) return
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.orders(merchantScope),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.analyticsRoot(merchantScope),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.finance(merchantScope),
+      })
+      if (includeProducts) {
+        invalidateProducts()
+      }
+    },
+    [invalidateProducts, merchantScope, principalId, queryClient, storeId]
+  )
+
   const approveOrderPayment = React.useCallback(
     async (orderId: string): Promise<boolean> => {
       const res = await runAction(`order:${orderId}`, async () => {
@@ -656,7 +704,7 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshOrders()
+        invalidateOrdersAndFinance()
         toast.success({
           heading: "Payment verified — customer notified on Telegram",
         })
@@ -664,7 +712,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, runAction, storeId]
+    [callScope, invalidateOrdersAndFinance, runAction, storeId]
   )
 
   const rejectOrderPayment = React.useCallback(
@@ -681,13 +729,13 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshOrders()
+        invalidateOrdersAndFinance()
         toast.warning({ heading: `Payment slip rejected (${reason})` })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, runAction, storeId]
+    [callScope, invalidateOrdersAndFinance, runAction, storeId]
   )
 
   const advanceOrderStatus = React.useCallback(
@@ -701,7 +749,7 @@ export function MerchantHangBongProvider({
             toast.warning({ heading: result.message })
             return false
           }
-          void refreshOrders()
+          invalidateOrdersAndFinance(true)
           toast.success({ heading: "Order cancelled" })
           return true
         })
@@ -725,7 +773,7 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshOrders()
+        invalidateOrdersAndFinance()
         const labelMap: Record<"preparing" | "shipped" | "completed", string> =
           {
             preparing: "Order marked as preparing",
@@ -737,7 +785,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, runAction, storeId]
+    [callScope, invalidateOrdersAndFinance, runAction, storeId]
   )
 
   const refundOrder = React.useCallback(
@@ -753,13 +801,13 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshOrders()
+        invalidateOrdersAndFinance(true)
         toast.success({ heading: "Refund recorded" })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, runAction, storeId]
+    [callScope, invalidateOrdersAndFinance, runAction, storeId]
   )
 
   const updateOrderCodStatus = React.useCallback(
@@ -775,7 +823,7 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshOrders()
+        invalidateOrdersAndFinance()
         toast.success({
           heading:
             input.codStatus === "collected"
@@ -788,7 +836,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshOrders, runAction, storeId]
+    [callScope, invalidateOrdersAndFinance, runAction, storeId]
   )
 
   const adjustStock = React.useCallback(
@@ -814,7 +862,6 @@ export function MerchantHangBongProvider({
           return false
         }
         invalidateProducts()
-        invalidateQueryCache(stockHistoryKeyPrefix(storeId))
         const sign = input.delta > 0 ? `+${input.delta}` : `${input.delta}`
         toast.success({
           heading: `Stock adjusted (${sign}) · ${input.reason}`,
@@ -990,12 +1037,14 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshCategories()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.categories(merchantScope),
+        })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshCategories, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const reorderCategory = React.useCallback(
@@ -1035,12 +1084,14 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: second.message })
           return false
         }
-        void refreshCategories()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.categories(merchantScope),
+        })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshCategories, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const addCategory = React.useCallback(
@@ -1066,13 +1117,15 @@ export function MerchantHangBongProvider({
           return null
         }
         const created = mapApiCategoryToUi(result.data)
-        void refreshCategories()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.categories(merchantScope),
+        })
         toast.success({ heading: `Category "${created.name}" added` })
         return created
       })
       return res.ok ? res.value : null
     },
-    [callScope, refreshCategories, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const updateStoreBotUiConfig = React.useCallback(
@@ -1085,7 +1138,9 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshStore()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.store(merchantScope),
+        })
         toast.success({
           heading: "Bot chat UI saved",
           description: result.data.telegramSynced
@@ -1096,7 +1151,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshStore, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const updateStoreSettings = React.useCallback(
@@ -1133,7 +1188,9 @@ export function MerchantHangBongProvider({
             })
             return false
           }
-          void refreshStore()
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.store(merchantScope),
+          })
           toast.warning({ heading: "Telegram bot disconnected" })
           return true
         }
@@ -1149,7 +1206,9 @@ export function MerchantHangBongProvider({
             })
             return false
           }
-          void refreshStore()
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.store(merchantScope),
+          })
           toast.success({ heading: "Telegram webhook connected" })
           return true
         }
@@ -1226,13 +1285,15 @@ export function MerchantHangBongProvider({
         if (patch.currency) {
           setCurrencyOverride(patch.currency)
         }
-        void refreshStore()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.store(merchantScope),
+        })
         toast.success({ heading: "Store settings saved" })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshStore, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const connectStoreBotToken = React.useCallback(
@@ -1248,7 +1309,9 @@ export function MerchantHangBongProvider({
         if (!result.ok) {
           return { ok: false as const, message: result.message }
         }
-        await refreshStore()
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.store(merchantScope),
+        })
         return { ok: true as const, botUsername: result.data.botUsername }
       })
       if (!res.ok) {
@@ -1256,7 +1319,7 @@ export function MerchantHangBongProvider({
       }
       return res.value
     },
-    [callScope, refreshStore, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const dismissOnboarding = React.useCallback(() => {
@@ -1280,12 +1343,14 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshMembers()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.team(merchantScope),
+        })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshMembers, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const linkCurrentStaffTelegram = React.useCallback(async (): Promise<boolean> => {
@@ -1325,13 +1390,15 @@ export function MerchantHangBongProvider({
           toast.warning({ heading: result.message })
           return false
         }
-        void refreshMembers()
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.team(merchantScope),
+        })
         toast.success({ heading: `Invitation sent to ${result.data.email}` })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, refreshMembers, runAction, storeId]
+    [callScope, merchantScope, queryClient, runAction, storeId]
   )
 
   const isRefreshingData =
@@ -1366,17 +1433,22 @@ export function MerchantHangBongProvider({
     if (canViewCatalog && needsCategories) tasks.push(refreshCategories())
     if (canViewTeam && needsMembers) tasks.push(refreshMembers())
     if (canViewCatalog) {
-      invalidateQueryCache(productPageKeyPrefix(storeId))
-      invalidateQueryCache(stockHistoryKeyPrefix(storeId))
+      tasks.push(
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.products(merchantScope),
+        })
+      )
     }
     await Promise.all(tasks)
   }, [
     canViewCatalog,
     canViewOrders,
     canViewTeam,
+    merchantScope,
     needsCategories,
     needsMembers,
     needsProducts,
+    queryClient,
     refreshCategories,
     refreshMembers,
     refreshOrders,
@@ -1495,6 +1567,7 @@ export function MerchantHangBongProvider({
 
   return (
     <HangBongContext.Provider value={value}>
+      <MerchantPersistenceBridge scope={merchantScope} />
       {children}
     </HangBongContext.Provider>
   )

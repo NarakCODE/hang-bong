@@ -1,5 +1,7 @@
 export { ERROR_CODES, type ErrorCode } from "./errors.js"
 export * from "./channels.js"
+export * from "./commerce-actions.js"
+export * from "./commerce-session.js"
 export * from "./chat-commerce.js"
 export * from "./inbox.js"
 export * from "./payway.js"

@@ -23,15 +23,16 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import {
+  useCheckPublicPayment,
+  useInitiatePublicPaywayCheckout,
+  usePublicPaymentState,
+} from "@/hooks"
+import {
   formatRemainingCountdown,
   formatVerificationSourceLabel,
   isPaymentVerificationSourceProvider,
 } from "@/lib/chat-commerce-state"
-import {
-  checkPublicPaymentRequest,
-  initiatePublicPaywayCheckout,
-  type PublicPaymentStatusRecord,
-} from "@/lib/api/pay-public"
+import type { PublicPaymentStatusRecord } from "@/lib/api/pay-public"
 import {
   computeOrderPaymentProgress,
   formatDualCurrencySummary,
@@ -112,8 +113,9 @@ export function PaymentStatusView({
   initialPayment,
   directSseOrigin = null,
 }: PaymentStatusViewProps) {
-  const [payment, setPayment] =
-    React.useState<PublicPaymentStatusRecord>(initialPayment)
+  const { payment, patchPayment } = usePublicPaymentState(initialPayment)
+  const checkPaymentMutation = useCheckPublicPayment()
+  const initiateCheckoutMutation = useInitiatePublicPaywayCheckout()
   const [locale, setLocale] = React.useState<"en" | "km">("en")
   const [nowMs, setNowMs] = React.useState<number | null>(null)
   const [checking, setChecking] = React.useState(false)
@@ -121,6 +123,10 @@ export function PaymentStatusView({
     React.useState<PaywayOption | null>(null)
   const checkingRef = React.useRef(false)
   const startingRef = React.useRef(false)
+  const checkMutateRef = React.useRef(checkPaymentMutation.mutate)
+  React.useEffect(() => {
+    checkMutateRef.current = checkPaymentMutation.mutate
+  }, [checkPaymentMutation.mutate])
 
   const selectorChoices = React.useMemo(
     () => resolvePaywaySelectorOptions(payment.enabledMethods),
@@ -171,9 +177,9 @@ export function PaymentStatusView({
 
     const syncPaymentOnce = () => {
       if (closed || checkingRef.current) return
-      void checkPublicPaymentRequest(payment.publicToken).then((res) => {
+      void checkMutateRef.current(payment.publicToken).then((res) => {
         if (!closed && res.ok) {
-          setPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
+          patchPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
         }
       })
     }
@@ -197,7 +203,7 @@ export function PaymentStatusView({
       const payload = parsed.data
       if (payload.type === "heartbeat") return
 
-      setPayment((prev) => ({
+      patchPayment((prev) => ({
         ...prev,
         status: payload.status,
         verifiedAt: payload.verifiedAt ?? prev.verifiedAt,
@@ -212,9 +218,9 @@ export function PaymentStatusView({
           window.clearInterval(fallbackTimer)
           fallbackTimer = null
         }
-        void checkPublicPaymentRequest(payment.publicToken).then((res) => {
+        void checkMutateRef.current(payment.publicToken).then((res) => {
           if (res.ok) {
-            setPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
+            patchPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
           }
         })
       }
@@ -280,7 +286,7 @@ export function PaymentStatusView({
       window.removeEventListener("online", onVisibilityOrOnline)
       document.removeEventListener("visibilitychange", onVisibilityOrOnline)
     }
-  }, [directSseOrigin, isPending, payment.publicToken])
+  }, [directSseOrigin, isPending, patchPayment, payment.publicToken])
 
   const usdToKhrRate = payment.usdToKhrRate ?? DEFAULT_USD_TO_KHR_RATE
   const dualCurrency = formatDualCurrencySummary(
@@ -322,12 +328,12 @@ export function PaymentStatusView({
     checkingRef.current = true
     setChecking(true)
     try {
-      const res = await checkPublicPaymentRequest(payment.publicToken)
+      const res = await checkPaymentMutation.mutate(payment.publicToken)
       if (!res.ok) {
         toast.warning({ heading: res.message })
         return
       }
-      setPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
+      patchPayment((prev) => ({ ...prev, ...res.data.paymentRequest }))
       const nextStatus = res.data.paymentRequest.status
       if (nextStatus === "verified") {
         toast.success({ heading: "Payment confirmed" })
@@ -353,12 +359,15 @@ export function PaymentStatusView({
     startingRef.current = true
     setStartingOption(option)
     try {
-      const res = await initiatePublicPaywayCheckout(payment.publicToken, option)
+      const res = await initiateCheckoutMutation.mutate({
+        publicToken: payment.publicToken,
+        option,
+      })
       if (!res.ok) {
         toast.warning({ heading: res.message })
         return
       }
-      setPayment((prev) => ({
+      patchPayment((prev) => ({
         ...prev,
         khqrString: res.data.khqrString ?? prev.khqrString,
         abapayDeeplink: res.data.abapayDeeplink ?? prev.abapayDeeplink,

@@ -1,0 +1,5 @@
+{$API_DOMAIN:localhost} {
+	reverse_proxy api:4000 {
+		flush_interval -1
+	}
+}

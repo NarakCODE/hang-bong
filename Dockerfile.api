@@ -1,12 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:24-bookworm-slim AS base
+FROM node:24-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN apt-get update \
-  && apt-get upgrade -y --no-install-recommends \
-  && apt-get install -y --no-install-recommends ca-certificates \
-  && rm -rf /var/lib/apt/lists/* \
+RUN apk add --no-cache ca-certificates \
   && corepack enable && corepack prepare pnpm@11.25.0 --activate
 WORKDIR /app
 
@@ -67,4 +64,6 @@ RUN chmod +x /app/scripts/api-entrypoint.sh \
 USER node
 WORKDIR /app/apps/api
 EXPOSE 4000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/ready',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["/app/scripts/api-entrypoint.sh"]

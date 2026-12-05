@@ -7,6 +7,7 @@ import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
 import { AppToaster } from "@/components/app-toaster"
 import { BrowserTabController } from "@/components/browser-tab-controller"
+import { QueryProvider } from "@/components/providers/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { isLocalRuntime, resolveBrowserTabIcons } from "@/lib/browser-tab"
 import { cn } from "@workspace/ui/lib/utils"
@@ -104,12 +105,14 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
-          <BrowserTabController />
-          <TooltipProvider>
-            {children}
-            <DrawerProvider />
-            <AppToaster />
-          </TooltipProvider>
+          <QueryProvider>
+            <BrowserTabController />
+            <TooltipProvider>
+              {children}
+              <DrawerProvider />
+              <AppToaster />
+            </TooltipProvider>
+          </QueryProvider>
         </ThemeProvider>
       </body>
     </html>

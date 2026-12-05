@@ -1,0 +1,194 @@
+import {
+  canonicalFilters,
+  type AdminScope,
+  type MerchantScope,
+  type PublicPaymentScope,
+  type StorefrontScope,
+} from "@/lib/query/scope"
+
+export const queryKeys = {
+  merchantRoot: () => ["merchant"] as const,
+  merchantPrincipal: (principalId: string) => ["merchant", principalId] as const,
+  merchantStore: (scope: MerchantScope) =>
+    [
+      "merchant",
+      scope.principalId,
+      scope.impersonationScope,
+      scope.storeId,
+    ] as const,
+
+  store: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "store"] as const,
+
+  categories: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "categories"] as const,
+
+  products: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "products"] as const,
+  productInfinite: (
+    scope: MerchantScope,
+    filters: { limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.products(scope),
+      "infinite",
+      canonicalFilters(filters),
+    ] as const,
+  productPage: (
+    scope: MerchantScope,
+    filters: { page: number; limit: number; q?: string; status: string }
+  ) =>
+    [
+      ...queryKeys.products(scope),
+      "page",
+      canonicalFilters(filters),
+    ] as const,
+  productDetail: (scope: MerchantScope, productId: string) =>
+    [...queryKeys.products(scope), "detail", productId] as const,
+  stockHistory: (
+    scope: MerchantScope,
+    filters: { page: number; limit: number }
+  ) =>
+    [
+      ...queryKeys.products(scope),
+      "stock-history",
+      canonicalFilters(filters),
+    ] as const,
+
+  orders: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "orders"] as const,
+  orderInfinite: (
+    scope: MerchantScope,
+    filters: { status?: string; limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.orders(scope),
+      "infinite",
+      canonicalFilters(filters),
+    ] as const,
+  orderDetail: (scope: MerchantScope, orderId: string) =>
+    [...queryKeys.orders(scope), "detail", orderId] as const,
+  orderTransactions: (scope: MerchantScope, orderId: string) =>
+    [...queryKeys.orders(scope), "transactions", orderId] as const,
+
+  analyticsRoot: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "analytics"] as const,
+  analytics: (scope: MerchantScope, range: "today" | "7d" | "30d") =>
+    [...queryKeys.analyticsRoot(scope), range] as const,
+
+  team: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "team"] as const,
+  members: (scope: MerchantScope) =>
+    [...queryKeys.team(scope), "members"] as const,
+  invitations: (scope: MerchantScope) =>
+    [...queryKeys.team(scope), "invitations"] as const,
+
+  finance: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "finance"] as const,
+  paywayConfig: (scope: MerchantScope) =>
+    [...queryKeys.finance(scope), "payway-config"] as const,
+  deliveryZones: (scope: MerchantScope) =>
+    [...queryKeys.finance(scope), "delivery-zones"] as const,
+  reconciliation: (
+    scope: MerchantScope,
+    filters: Record<string, unknown> = {}
+  ) =>
+    [
+      ...queryKeys.finance(scope),
+      "reconciliation",
+      canonicalFilters(filters),
+    ] as const,
+
+  channels: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "channels"] as const,
+  messengerPages: (scope: MerchantScope, opaqueTokenKey: string) =>
+    [...queryKeys.channels(scope), "messenger-pages", opaqueTokenKey] as const,
+
+  inbox: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "inbox"] as const,
+  conversationsRoot: (scope: MerchantScope) =>
+    [...queryKeys.inbox(scope), "conversations"] as const,
+  conversations: (
+    scope: MerchantScope,
+    filters: Record<string, unknown> = {}
+  ) =>
+    [
+      ...queryKeys.conversationsRoot(scope),
+      canonicalFilters(filters),
+    ] as const,
+  conversationDetail: (scope: MerchantScope, conversationId: string) =>
+    [...queryKeys.inbox(scope), "conversation", conversationId] as const,
+  messagesRoot: (scope: MerchantScope, conversationId: string) =>
+    [...queryKeys.inbox(scope), "messages", conversationId] as const,
+  messages: (
+    scope: MerchantScope,
+    conversationId: string,
+    filters: Record<string, unknown> = {}
+  ) =>
+    [
+      ...queryKeys.messagesRoot(scope, conversationId),
+      canonicalFilters(filters),
+    ] as const,
+  quickReplies: (scope: MerchantScope) =>
+    [...queryKeys.inbox(scope), "quick-replies"] as const,
+  entryKit: (scope: MerchantScope) =>
+    [...queryKeys.inbox(scope), "entry-kit"] as const,
+  orderDrafts: (scope: MerchantScope, conversationId: string) =>
+    [...queryKeys.inbox(scope), "order-drafts", conversationId] as const,
+  paymentRequestsRoot: (scope: MerchantScope) =>
+    [...queryKeys.inbox(scope), "payment-requests"] as const,
+  paymentRequests: (
+    scope: MerchantScope,
+    filters: Record<string, unknown> = {}
+  ) =>
+    [
+      ...queryKeys.paymentRequestsRoot(scope),
+      canonicalFilters(filters),
+    ] as const,
+
+  notificationsRoot: () => ["notifications"] as const,
+  notifications: (
+    principalId: string,
+    impersonationScope: string | null,
+    storeId?: string | null
+  ) =>
+    [
+      "notifications",
+      principalId,
+      impersonationScope,
+      storeId ?? null,
+    ] as const,
+
+  adminRoot: () => ["admin"] as const,
+  adminScope: (scope: AdminScope) =>
+    ["admin", scope.principalId, scope.impersonationScope] as const,
+  adminStores: (
+    scope: AdminScope,
+    filters: { q?: string; status?: string; limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.adminScope(scope),
+      "stores",
+      canonicalFilters(filters),
+    ] as const,
+  adminKyc: (scope: AdminScope) =>
+    [...queryKeys.adminScope(scope), "kyc"] as const,
+  adminAuditLogs: (
+    scope: AdminScope,
+    filters: { storeId?: string; limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.adminScope(scope),
+      "audit-logs",
+      canonicalFilters(filters),
+    ] as const,
+
+  publicRoot: () => ["public"] as const,
+  storefront: (scope: StorefrontScope) =>
+    ["public", "storefront", scope.slug] as const,
+  storefrontWallet: (scope: StorefrontScope, customerKey: string) =>
+    ["public", "storefront", scope.slug, "wallet", customerKey] as const,
+  publicPaymentRoot: () => ["public", "pay"] as const,
+  publicPayment: (scope: PublicPaymentScope) =>
+    ["public", "pay", scope.opaqueId] as const,
+} as const

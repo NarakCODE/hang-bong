@@ -18,14 +18,14 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { ONBOARDING_COPY } from "@/components/onboarding/onboarding-copy"
 import { OnboardingShell } from "@/components/onboarding/onboarding-shell"
-import { useCreateStore, useServerMutation } from "@/hooks"
-import { uploadProductImage } from "@/lib/api/catalog"
-import { buildPaymentConfigPatch, normalizeHandle } from "@/lib/api/mappers"
 import {
-  connectStoreBot,
-  createOwnerTelegramLink,
-  updatePaymentConfig,
-} from "@/lib/api/stores"
+  useConnectStoreBot,
+  useCreateOwnerTelegramLink,
+  useCreateStore,
+  useUpdatePaymentConfig,
+  useUploadStoreImage,
+} from "@/hooks"
+import { buildPaymentConfigPatch, normalizeHandle } from "@/lib/api/mappers"
 import {
   PAYMENT_MODE_LABELS,
   type Currency,
@@ -83,30 +83,10 @@ export function OnboardingWizard({
   const steps = STORE_ONLY_STEPS
 
   const createStoreMutation = useCreateStore()
-  const connectBotMutation = useServerMutation(
-    (input: { storeId: string; botToken: string }) =>
-      connectStoreBot(input.storeId, { botToken: input.botToken })
-  )
-  const ownerLinkMutation = useServerMutation((storeId: string) =>
-    createOwnerTelegramLink(storeId)
-  )
-  const updatePaymentMutation = useServerMutation(
-    (input: {
-      storeId: string
-      config: Parameters<typeof updatePaymentConfig>[1]
-    }) => updatePaymentConfig(input.storeId, input.config)
-  )
-  const uploadQrMutation = useServerMutation(
-    (input: {
-      storeId: string
-      imageBase64: string
-      contentType: AllowedImageType
-    }) =>
-      uploadProductImage(input.storeId, {
-        imageBase64: input.imageBase64,
-        contentType: input.contentType,
-      })
-  )
+  const connectBotMutation = useConnectStoreBot()
+  const ownerLinkMutation = useCreateOwnerTelegramLink()
+  const updatePaymentMutation = useUpdatePaymentConfig()
+  const uploadQrMutation = useUploadStoreImage()
 
   const initialStepIndex = React.useMemo(() => {
     if (stepParam) {

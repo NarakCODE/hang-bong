@@ -28,17 +28,20 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
-import { runServerAction } from "@/hooks"
+import {
+  runServerAction,
+  useMessengerSelectablePages,
+  useStoreChannels,
+} from "@/hooks"
 import {
   disconnectChannelConnection,
-  listMessengerSelectablePages,
-  listStoreChannels,
   selectMessengerPage,
   startMessengerConnect,
-  type StoreChannelsOverview,
 } from "@/lib/api/channels"
 import type { Locale, StoreWorkspace } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
 import { cn } from "@/lib/utils"
 
 interface SettingsChannelsSectionProps {
@@ -145,11 +148,17 @@ export function SettingsChannelsSection({
   const selectionTokenParam = searchParams.get("selectionToken")
   const errorReasonParam = searchParams.get("reason")
 
-  const [overview, setOverview] = React.useState<StoreChannelsOverview | null>(
-    null
-  )
-  const [loading, setLoading] = React.useState(true)
-  const [loadError, setLoadError] = React.useState<string | null>(null)
+  const queryClient = useAppQueryClient()
+  const { scope: merchantScope } = useMerchantQueryScope(storeId, {
+    impersonationSessionId,
+  })
+  const channelsQuery = useStoreChannels(storeId, {
+    enabled: Boolean(storeId),
+    impersonationSessionId,
+  })
+  const overview = channelsQuery.data ?? null
+  const loading = channelsQuery.loading
+  const loadError = channelsQuery.error?.message ?? null
   const [connectingMessenger, setConnectingMessenger] = React.useState(false)
   const connectingRef = React.useRef(false)
 
@@ -158,80 +167,29 @@ export function SettingsChannelsSection({
   const [disconnecting, setDisconnecting] = React.useState(false)
   const disconnectingRef = React.useRef(false)
 
-  const [pagesOpen, setPagesOpen] = React.useState(false)
-  const [pagesLoading, setPagesLoading] = React.useState(false)
-  const [pagesError, setPagesError] = React.useState<string | null>(null)
-  const [pageOptions, setPageOptions] = React.useState<MessengerPageOption[]>([])
+  const [pagesDismissed, setPagesDismissed] = React.useState(false)
+  const pagesOpen =
+    messengerParam === "select" &&
+    Boolean(selectionTokenParam) &&
+    !readOnly &&
+    !pagesDismissed
+  const selectablePagesQuery = useMessengerSelectablePages(
+    storeId,
+    pagesOpen ? selectionTokenParam : null,
+    { impersonationSessionId }
+  )
+  const [selectPageError, setSelectPageError] = React.useState<string | null>(
+    null
+  )
+  const pagesLoading = selectablePagesQuery.loading
+  const pagesError =
+    selectPageError ?? selectablePagesQuery.error?.message ?? null
+  const pageOptions = selectablePagesQuery.data ?? []
   const [selectingPageId, setSelectingPageId] = React.useState<string | null>(
     null
   )
   const selectingRef = React.useRef(false)
   const [dismissedOAuthError, setDismissedOAuthError] = React.useState(false)
-
-  const loadChannels = React.useCallback(async () => {
-    if (!storeId) return
-    setLoading(true)
-    setLoadError(null)
-    const res = await runServerAction(() =>
-      listStoreChannels(storeId, impersonationSessionId)
-    )
-    if (!res.ok) {
-      setLoadError(res.message)
-      setLoading(false)
-      return
-    }
-    setOverview(res.data)
-    setLoading(false)
-  }, [impersonationSessionId, storeId])
-
-  React.useEffect(() => {
-    let active = true
-    void (async () => {
-      await Promise.resolve()
-      if (!active) return
-      await loadChannels()
-    })()
-    return () => {
-      active = false
-    }
-  }, [loadChannels])
-
-  React.useEffect(() => {
-    if (
-      messengerParam !== "select" ||
-      !selectionTokenParam ||
-      !storeId ||
-      readOnly
-    ) {
-      return
-    }
-    let active = true
-    void (async () => {
-      await Promise.resolve()
-      if (!active) return
-      setPagesOpen(true)
-      setPagesLoading(true)
-      setPagesError(null)
-      const res = await runServerAction(() =>
-        listMessengerSelectablePages(
-          storeId,
-          selectionTokenParam,
-          impersonationSessionId
-        )
-      )
-      if (!active) return
-      if (!res.ok) {
-        setPagesError(res.message)
-        setPagesLoading(false)
-        return
-      }
-      setPageOptions(res.data)
-      setPagesLoading(false)
-    })()
-    return () => {
-      active = false
-    }
-  }, [impersonationSessionId, messengerParam, readOnly, selectionTokenParam, storeId])
 
   const clearMessengerQueryParams = React.useCallback(() => {
     router.replace("/dashboard/settings?tab=channels", { scroll: false })
@@ -274,18 +232,23 @@ export function SettingsChannelsSection({
         )
       )
       if (!res.ok) {
-        setPagesError(res.message)
+        setSelectPageError(res.message)
         return
       }
-      setPagesOpen(false)
-      setPageOptions([])
+      setSelectPageError(null)
+      setPagesDismissed(true)
       clearMessengerQueryParams()
       toast.success({
         heading: isKm
           ? `បានភ្ជាប់ Page ${page.name}`
           : `Connected ${page.name}`,
       })
-      await loadChannels()
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.channels(merchantScope),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.conversationsRoot(merchantScope),
+      })
     } finally {
       selectingRef.current = false
       setSelectingPageId(null)
@@ -315,7 +278,12 @@ export function SettingsChannelsSection({
       toast.warning({
         heading: isKm ? "បានផ្តាច់ប៉ុស្តិ៍" : "Channel disconnected",
       })
-      await loadChannels()
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.channels(merchantScope),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.conversationsRoot(merchantScope),
+      })
     } finally {
       disconnectingRef.current = false
       setDisconnecting(false)
@@ -376,7 +344,7 @@ export function SettingsChannelsSection({
             mode="ghost"
             size="micro"
             iconStart={<RefreshCwIcon aria-hidden="true" />}
-            onClick={() => void loadChannels()}
+            onClick={() => void channelsQuery.refresh()}
           >
             Retry
           </Button>
@@ -644,8 +612,9 @@ export function SettingsChannelsSection({
         open={pagesOpen}
         onOpenChange={(nextOpen) => {
           if (selectingRef.current && !nextOpen) return
-          setPagesOpen(nextOpen)
           if (!nextOpen) {
+            setPagesDismissed(true)
+            setSelectPageError(null)
             clearMessengerQueryParams()
           }
         }}
@@ -761,7 +730,8 @@ export function SettingsChannelsSection({
               mode="ghost"
               disabled={selectingPageId !== null}
               onClick={() => {
-                setPagesOpen(false)
+                setPagesDismissed(true)
+                setSelectPageError(null)
                 clearMessengerQueryParams()
               }}
             >

@@ -1,0 +1,234 @@
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hangbong}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-hangbong}
+    volumes:
+      - hangbong_postgres:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-hangbong} -d ${POSTGRES_DB:-hangbong}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+    volumes:
+      - hangbong_redis:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  migrate:
+    image: hangbong-api:${IMAGE_TAG:-prod}
+    command: ["node", "/app/packages/db/dist/migrate.js"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
+      DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-5}
+      DATABASE_STATEMENT_TIMEOUT_MS: ${DATABASE_STATEMENT_TIMEOUT_MS:-120000}
+      DATABASE_IDLE_IN_TX_TIMEOUT_MS: ${DATABASE_IDLE_IN_TX_TIMEOUT_MS:-30000}
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  api:
+    image: hangbong-api:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - dokploy-network
+      - internal
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORT: ${PORT:-4000}
+      RUN_MIGRATIONS_ON_BOOT: "false"
+      SEED_ON_BOOT: ${SEED_ON_BOOT:-false}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
+      DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      DATABASE_STATEMENT_TIMEOUT_MS: ${DATABASE_STATEMENT_TIMEOUT_MS:-30000}
+      DATABASE_IDLE_IN_TX_TIMEOUT_MS: ${DATABASE_IDLE_IN_TX_TIMEOUT_MS:-30000}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REDIS_TLS_CA: ${REDIS_TLS_CA:-}
+      REDIS_TLS_REJECT_UNAUTHORIZED: ${REDIS_TLS_REJECT_UNAUTHORIZED:-}
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:?MASTER_ENCRYPTION_KEY is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-https://api.example.com}
+      MINI_APP_BASE_URL: ${MINI_APP_BASE_URL:-https://example.com}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://example.com}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      BAKONG_API_TOKEN: ${BAKONG_API_TOKEN:-}
+      BAKONG_API_BASE_URL: ${BAKONG_API_BASE_URL:-https://api-bakong.nbc.gov.kh}
+      PAYWAY_API_BASE_URL: ${PAYWAY_API_BASE_URL:-}
+      PAYWAY_MOCK_MODE: ${PAYWAY_MOCK_MODE:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
+      TELEGRAM_CLIENT_SECRET: ${TELEGRAM_CLIENT_SECRET:-}
+      TELEGRAM_REDIRECT_URI: ${TELEGRAM_REDIRECT_URI:-}
+      TELEGRAM_OAUTH_SCOPES: ${TELEGRAM_OAUTH_SCOPES:-openid profile}
+      EMAIL_MODE: ${EMAIL_MODE:-resend}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-HangBong <onboarding@resend.dev>}
+      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
+      SSE_MEMORY_WARN_MB: ${SSE_MEMORY_WARN_MB:-400}
+      ALLOW_TEST_WALLET_TOPUP: ${ALLOW_TEST_WALLET_TOPUP:-false}
+      ALLOW_TELEGRAM_DIGITAL_KHQR: ${ALLOW_TELEGRAM_DIGITAL_KHQR:-false}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/ready',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.hangbong-api.rule=Host(`${API_DOMAIN:-api.example.com}`)"
+      - "traefik.http.routers.hangbong-api.entrypoints=websecure"
+      - "traefik.http.routers.hangbong-api.tls=true"
+      - "traefik.http.routers.hangbong-api.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.hangbong-api.service=hangbong-api"
+      - "traefik.http.services.hangbong-api.loadbalancer.server.port=4000"
+      - "traefik.http.services.hangbong-api.loadbalancer.responseforwarding.flushinterval=-1ms"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  worker:
+    image: hangbong-worker:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      APP_ENV: ${APP_ENV:-production}
+      WORKER_HEALTH_PORT: ${WORKER_HEALTH_PORT:-4001}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
+      DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-5}
+      DATABASE_STATEMENT_TIMEOUT_MS: ${DATABASE_STATEMENT_TIMEOUT_MS:-30000}
+      DATABASE_IDLE_IN_TX_TIMEOUT_MS: ${DATABASE_IDLE_IN_TX_TIMEOUT_MS:-30000}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REDIS_TLS_CA: ${REDIS_TLS_CA:-}
+      REDIS_TLS_REJECT_UNAUTHORIZED: ${REDIS_TLS_REJECT_UNAUTHORIZED:-}
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:?MASTER_ENCRYPTION_KEY is required}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      BAKONG_API_TOKEN: ${BAKONG_API_TOKEN:-}
+      BAKONG_API_BASE_URL: ${BAKONG_API_BASE_URL:-https://api-bakong.nbc.gov.kh}
+      PAYWAY_API_BASE_URL: ${PAYWAY_API_BASE_URL:-}
+      PAYWAY_MOCK_MODE: ${PAYWAY_MOCK_MODE:-false}
+      TELEGRAM_NOTIFY_BOT_TOKEN: ${TELEGRAM_NOTIFY_BOT_TOKEN:-}
+      TELEGRAM_NOTIFY_CHAT_ID: ${TELEGRAM_NOTIFY_CHAT_ID:-}
+      DAILY_OPS_CRON: ${DAILY_OPS_CRON:-0 0 * * *}
+      DAILY_OPS_TZ: ${DAILY_OPS_TZ:-Asia/Phnom_Penh}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:'+(process.env.WORKER_HEALTH_PORT||process.env.PORT||4001)+'/ready',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+networks:
+  dokploy-network:
+    external: true
+  internal:
+    # Do NOT set internal: true; worker is only attached here and needs outbound egress for Telegram, Bakong, PayWay, and R2.
+    driver: bridge
+
+volumes:
+  hangbong_postgres:
+  hangbong_redis:

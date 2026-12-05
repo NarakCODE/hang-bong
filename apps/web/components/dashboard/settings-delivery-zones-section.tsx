@@ -13,12 +13,11 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
-import { runServerAction, useQueryStatus, useServerQuery } from "@/hooks"
+import { runServerAction, useDeliveryZones, useQueryStatus } from "@/hooks"
 import { impersonationCall } from "@/hooks/use-server-call"
 import {
   createDeliveryZone,
   deleteDeliveryZone,
-  listDeliveryZones,
   updateDeliveryZone,
 } from "@/lib/api/finance"
 import { formatDeliveryZoneSummary } from "@/lib/finance-helpers"
@@ -48,11 +47,9 @@ export function SettingsDeliveryZonesSection({
   impersonationSessionId?: string
   readOnly?: boolean
 }) {
-  const zonesQuery = useServerQuery({
-    key: `delivery-zones:${storeId}:${impersonationSessionId ?? ""}`,
+  const zonesQuery = useDeliveryZones(storeId, {
     enabled: Boolean(storeId),
-    query: () =>
-      listDeliveryZones(storeId, impersonationCall(impersonationSessionId)),
+    impersonationSessionId,
   })
   const status = useQueryStatus(zonesQuery)
   const zones = zonesQuery.data ?? []

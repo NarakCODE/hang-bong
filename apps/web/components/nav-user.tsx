@@ -32,6 +32,8 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { logoutAction } from "@/lib/auth/actions"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { hasPlatformPermission } from "@/lib/admin-types"
 import { hasStorePermission, resolveUserAvatarUrl } from "@/lib/hangbong-types"
 
@@ -259,6 +261,7 @@ export function NavUser({
                   logoutLockRef.current = true
                   startLogoutTransition(async () => {
                     try {
+                      resetPrivateQueries(getBrowserQueryClient())
                       await logoutAction()
                     } finally {
                       logoutLockRef.current = false

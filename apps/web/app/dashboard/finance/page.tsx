@@ -15,12 +15,11 @@ import {
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { useQueryStatus, useServerQuery } from "@/hooks"
-import { impersonationCall } from "@/hooks/use-server-call"
 import {
-  getStorePaywayConfig,
-  getStoreReconciliation,
-} from "@/lib/api/finance"
+  useQueryStatus,
+  useStorePaywayConfig,
+  useStoreReconciliation,
+} from "@/hooks"
 import {
   FINANCE_DATE_PRESETS,
   buildFinanceExportUrl,
@@ -59,25 +58,18 @@ export default function FinancePage() {
   const range = React.useMemo(() => getFinanceDatePresetRange(preset), [preset])
   const impersonationSessionId = impersonation?.id
 
-  const reconciliationQuery = useServerQuery({
-    key: `finance-reconciliation:${activeStore.id}:${range.from}:${range.to}:${impersonationSessionId ?? ""}`,
-    enabled: Boolean(activeStore.id) && canViewFinance,
-    query: () =>
-      getStoreReconciliation(
-        activeStore.id,
-        { from: range.from, to: range.to },
-        impersonationCall(impersonationSessionId)
-      ),
-  })
+  const reconciliationQuery = useStoreReconciliation(
+    activeStore.id,
+    { from: range.from, to: range.to },
+    {
+      enabled: Boolean(activeStore.id) && canViewFinance,
+      impersonationSessionId,
+    }
+  )
 
-  const paywayConfigQuery = useServerQuery({
-    key: `payway-config:${activeStore.id}:${impersonationSessionId ?? ""}`,
+  const paywayConfigQuery = useStorePaywayConfig(activeStore.id, {
     enabled: Boolean(activeStore.id) && canViewFinance,
-    query: () =>
-      getStorePaywayConfig(
-        activeStore.id,
-        impersonationCall(impersonationSessionId)
-      ),
+    impersonationSessionId,
   })
 
   const reconciliationStatus = useQueryStatus(reconciliationQuery)

@@ -1,23 +1,36 @@
 "use client"
 
-import { createStore, getStoreRecord } from "@/lib/api/stores"
+import {
+  connectStoreBot,
+  createOwnerTelegramLink,
+  createStore,
+  getStoreRecord,
+  updatePaymentConfig,
+} from "@/lib/api/stores"
 import {
   impersonationCall,
   missingId,
   splitCall,
-  useServerMutation,
-  useServerQuery,
   type CallFields,
   type ReadScope,
 } from "@/hooks/use-server-call"
+import {
+  useApiMutation,
+  useApiQuery,
+  useMerchantQueryScope,
+} from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import { QUERY_POLICIES } from "@/lib/query/policies"
 
 type WithCall<T> = T & CallFields
 
 export function useStore(storeId?: string, scope?: ReadScope) {
-  const session = scope?.impersonationSessionId ?? ""
-  return useServerQuery({
-    key: `store:${storeId ?? ""}:${session}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  return useApiQuery({
+    queryKey: queryKeys.store(merchantScope),
+    enabled,
+    staleTime: QUERY_POLICIES.storeSettings.staleTime,
+    gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
         ? getStoreRecord(
@@ -29,10 +42,47 @@ export function useStore(storeId?: string, scope?: ReadScope) {
 }
 
 export function useCreateStore() {
-  return useServerMutation(
+  return useApiMutation(
     (input: WithCall<Parameters<typeof createStore>[0]>) => {
       const { body, call } = splitCall(input)
       return createStore(body, call)
+    }
+  )
+}
+
+export function useConnectStoreBot() {
+  return useApiMutation(
+    (input: { storeId: string; botToken: string } & CallFields) => {
+      const { body, call } = splitCall(input)
+      return connectStoreBot(
+        body.storeId,
+        { botToken: body.botToken },
+        call
+      )
+    }
+  )
+}
+
+export function useCreateOwnerTelegramLink() {
+  return useApiMutation((input: string | ({ storeId: string } & CallFields)) => {
+    if (typeof input === "string") {
+      return createOwnerTelegramLink(input)
+    }
+    const { body, call } = splitCall(input)
+    return createOwnerTelegramLink(body.storeId, call)
+  })
+}
+
+export function useUpdatePaymentConfig() {
+  return useApiMutation(
+    (
+      input: {
+        storeId: string
+        config: Parameters<typeof updatePaymentConfig>[1]
+      } & CallFields
+    ) => {
+      const { body, call } = splitCall(input)
+      return updatePaymentConfig(body.storeId, body.config, call)
     }
   )
 }

@@ -27,10 +27,11 @@ export default async function AdminLayout({
   }
   return (
     <AdminProvider
+      principalId={session.user.id}
       role={session.user.platformRole}
       email={session.user.email ?? session.user.displayName}
     >
-      <NotificationsProvider>
+      <NotificationsProvider principalId={session.user.id}>
         <AdminShell>
           <AdminRouteGuard>{children}</AdminRouteGuard>
         </AdminShell>

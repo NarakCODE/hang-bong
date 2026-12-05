@@ -90,7 +90,7 @@ export function useInboxSocket({
     lastSeenStoreSeqRef.current = 0
     hasConnectedInboxRef.current = false
     prevConnectionRef.current = null
-  }, [storeId])
+  }, [impersonationSessionId, storeId])
 
   React.useEffect(() => {
     if (!activeConversationId || activeMessages.length === 0) return
