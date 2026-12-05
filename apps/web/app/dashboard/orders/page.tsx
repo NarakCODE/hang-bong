@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils"
 type StatusFilter =
   | "all"
   | "awaiting_verification"
-  | "pending_qr"
+  | "pending_payment"
   | "to_prepare"
   | "shipped"
   | "completed"
@@ -89,7 +89,9 @@ export default function OrdersPage() {
       awaiting_verification: scopedOrders.filter(
         (o) => o.status === "awaiting_verification"
       ).length,
-      pending_qr: scopedOrders.filter((o) => o.status === "pending_qr").length,
+      pending_payment: scopedOrders.filter(
+        (o) => o.status === "pending_payment"
+      ).length,
       to_prepare: scopedOrders.filter(
         (o) => o.status === "paid" || o.status === "preparing"
       ).length,
@@ -143,9 +145,9 @@ export default function OrdersPage() {
             count: counts.awaiting_verification,
           },
           {
-            id: "pending_qr" as const,
-            label: "Pending QR",
-            count: counts.pending_qr,
+            id: "pending_payment" as const,
+            label: "Pending payment",
+            count: counts.pending_payment,
           },
         ]
       : []),

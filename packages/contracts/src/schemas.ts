@@ -321,22 +321,53 @@ export type StockAdjustmentListQuery = z.infer<
   typeof stockAdjustmentListQuerySchema
 >
 
+export const ORDER_PAYMENT_STATUSES = [
+  "unpaid",
+  "awaiting_verification",
+  "partially_paid",
+  "paid",
+  "partially_refunded",
+  "refunded",
+  "failed",
+  "expired",
+  "rejected",
+] as const
+export const orderPaymentStatusSchema = z.enum(ORDER_PAYMENT_STATUSES)
+export type OrderPaymentStatus = z.infer<typeof orderPaymentStatusSchema>
+
+export const ORDER_FULFILLMENT_STATUSES = [
+  "pending",
+  "preparing",
+  "shipped",
+  "completed",
+  "cancelled",
+] as const
+export const orderFulfillmentStatusSchema = z.enum(ORDER_FULFILLMENT_STATUSES)
+export type OrderFulfillmentStatus = z.infer<typeof orderFulfillmentStatusSchema>
+
+export const ORDER_ORIGINS = ["telegram", "storefront", "inbox", "pos"] as const
+export const orderOriginSchema = z.enum(ORDER_ORIGINS)
+export type OrderOrigin = z.infer<typeof orderOriginSchema>
+
+export const orderStatusFilterSchema = z.enum([
+  "pending_payment",
+  "awaiting_verification",
+  "partially_paid",
+  "paid",
+  "preparing",
+  "shipped",
+  "completed",
+  "rejected",
+  "expired",
+  "cancelled",
+  "refunded",
+  "partially_refunded",
+])
+export type OrderStatusFilter = z.infer<typeof orderStatusFilterSchema>
+
 export const orderListQuerySchema = cursorQuerySchema.omit({ q: true }).extend({
-  status: z
-    .enum([
-      "pending_payment",
-      "pending_qr",
-      "awaiting_verification",
-      "partially_paid",
-      "paid",
-      "preparing",
-      "shipped",
-      "completed",
-      "rejected",
-      "expired",
-      "cancelled",
-      "refunded",
-      "partially_refunded",
-    ])
-    .optional(),
+  status: orderStatusFilterSchema.optional(),
+  paymentStatus: orderPaymentStatusSchema.optional(),
+  fulfillmentStatus: orderFulfillmentStatusSchema.optional(),
+  origin: orderOriginSchema.optional(),
 })

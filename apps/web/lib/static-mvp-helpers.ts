@@ -127,7 +127,7 @@ export interface PosOrderRecord {
   storeId: string
   source: "pos"
   createdAt: string
-  status: "paid" | "pending_qr"
+  status: "paid" | "pending_payment"
   customerId: string | null
   customerName: string
   paymentMethod: "cash" | "aba_payway"

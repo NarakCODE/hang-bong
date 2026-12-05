@@ -137,7 +137,7 @@ export async function showProfile(
   const username = ctx.from?.username?.trim()
   const firstName = ctx.from?.first_name?.trim()
   const userDisplay = username ? `@${username}` : firstName || "Guest"
-  const telegramId = String(ctx.from?.id ?? customer.telegramUserId)
+  const telegramId = String(ctx.from?.id ?? ctx.chat?.id ?? "")
   const balanceLabel = wallet
     ? wallet.balanceLabel
     : formatMinor(0, store.currency)

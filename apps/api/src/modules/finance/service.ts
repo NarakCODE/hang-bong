@@ -21,6 +21,7 @@ import {
   createDeliveryZone,
   createPaywayTransaction,
   deleteDeliveryZone,
+  deriveUnifiedOrderStatus,
   getDb,
   getStorePaywayConfigDto,
   getStorePaywayCredentials,
@@ -180,16 +181,20 @@ export async function initiatePaywayCheckout(
     if (!found) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
     }
+    const unified = deriveUnifiedOrderStatus(
+      found.paymentStatus,
+      found.fulfillmentStatus
+    )
     if (
-      found.status === "cancelled" ||
-      found.status === "expired" ||
-      found.status === "rejected" ||
-      found.status === "refunded"
+      unified === "cancelled" ||
+      unified === "expired" ||
+      unified === "rejected" ||
+      unified === "refunded"
     ) {
       throw new AppError(
         ERROR_CODES.CONFLICT,
         409,
-        `Order cannot accept payment in status ${found.status}`
+        `Order cannot accept payment in status ${unified}`
       )
     }
     order = found
@@ -274,13 +279,6 @@ export async function initiatePaywayCheckout(
         : {}),
     },
   })
-
-  if (order && checkout.khqrString) {
-    await db
-      .update(orders)
-      .set({ khqrString: checkout.khqrString, updatedAt: new Date() })
-      .where(eq(orders.id, order.id))
-  }
 
   return {
     transactionId: txRow.id,
@@ -517,7 +515,10 @@ export async function refundStoreOrder(
     type: "updated",
     orderId: result.order.id,
     orderNumber: result.order.orderNumber,
-    status: result.order.status,
+    status: deriveUnifiedOrderStatus(
+      result.order.paymentStatus,
+      result.order.fulfillmentStatus
+    ),
   })
 
   return {
@@ -555,7 +556,10 @@ export async function patchOrderCodStatus(
       type: "updated",
       orderId: result.order.id,
       orderNumber: result.order.orderNumber,
-      status: result.order.status,
+      status: deriveUnifiedOrderStatus(
+        result.order.paymentStatus,
+        result.order.fulfillmentStatus
+      ),
     })
   }
 

@@ -26,6 +26,8 @@ import {
 } from "@/lib/inbox-thread-items"
 
 const STORE_ID = "00000000-0000-4000-8000-0000000000a1"
+const CONN_A = "00000000-0000-4000-8000-0000000000b1"
+const CONTACT_A = "00000000-0000-4000-8000-0000000000c1"
 const CONV_A = "00000000-0000-4000-8000-000000000101"
 const CONV_B = "00000000-0000-4000-8000-000000000102"
 const CUST_A = "00000000-0000-4000-8000-000000000201"
@@ -63,7 +65,9 @@ function makeConversation(
     storeId: STORE_ID,
     customerId: CUST_A,
     channel: "telegram",
-    externalChatId: 123456,
+    connectionId: CONN_A,
+    contactId: CONTACT_A,
+    externalThreadId: "123456",
     status: "open",
     automationPausedAt: null,
     automationPausedBy: null,

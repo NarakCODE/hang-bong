@@ -8,14 +8,18 @@ import {
   productVariants,
   products,
   stockAdjustmentLogs,
-  stores,
   users,
 } from "@hangbong/db"
 import { inArray } from "drizzle-orm"
 
 import { buildApp } from "../src/app.js"
 import { redis } from "../src/lib/redis.js"
-import { telegramOutboundQueue } from "../src/queues.js"
+import {
+  channelInboundQueue,
+  channelOutboundQueue,
+  telegramOutboundQueue,
+} from "../src/queues.js"
+import { cleanupTestStores } from "./helpers/cleanup.js"
 
 const db = getDb()
 const runId = randomUUID().slice(0, 8)
@@ -266,15 +270,7 @@ describe("Catalog & stock adjustments server-side pagination API", () => {
 
   after(async () => {
     if (createdStoreIds.size > 0) {
-      const storeIds = [...createdStoreIds]
-      await db
-        .delete(stockAdjustmentLogs)
-        .where(inArray(stockAdjustmentLogs.storeId, storeIds))
-        .catch(() => undefined)
-      await db
-        .delete(stores)
-        .where(inArray(stores.id, storeIds))
-        .catch(() => undefined)
+      await cleanupTestStores(db, [...createdStoreIds])
     }
     if (createdUserIds.size > 0) {
       await db
@@ -283,7 +279,11 @@ describe("Catalog & stock adjustments server-side pagination API", () => {
         .catch(() => undefined)
     }
     await app?.close().catch(() => undefined)
-    await telegramOutboundQueue.close().catch(() => undefined)
+    await Promise.allSettled([
+      telegramOutboundQueue.close(),
+      channelInboundQueue.close(),
+      channelOutboundQueue.close(),
+    ])
     await redis.quit().catch(() => undefined)
     await closeDb().catch(() => undefined)
   })

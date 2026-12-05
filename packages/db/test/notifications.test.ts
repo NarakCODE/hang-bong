@@ -272,23 +272,22 @@ describe("notification db helpers & migration", () => {
     assert.doesNotMatch(unfiltered.sql, /not in/i)
   })
 
-  it("registers 0007_notifications idempotent migration in journal", () => {
+  it("registers notifications schema and indexes in v2.0 0000_init", () => {
     const testDir = dirname(fileURLToPath(import.meta.url))
     const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
-    const sqlPath = resolve(testDir, "../drizzle/0007_notifications.sql")
+    const sqlPath = resolve(testDir, "../drizzle/0000_init.sql")
 
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number; tag: string; when: number }>
     }
-    const entry = journal.entries.find((e) => e.idx === 7)
+    const entry = journal.entries.find((e) => e.idx === 0)
     assert.ok(entry)
-    assert.equal(entry.tag, "0007_notifications")
-    assert.equal(entry.when, 1795920000000)
+    assert.equal(entry.tag, "0000_init")
 
     const migrationSql = readFileSync(sqlPath, "utf8")
     assert.match(migrationSql, /CREATE TYPE "public"\."notification_severity"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "notifications"/)
-    assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "notifications_seq_uidx"/)
-    assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "notifications_user_dedupe_uidx"/)
+    assert.match(migrationSql, /CREATE TABLE "notifications"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "notifications_seq_uidx"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "notifications_user_dedupe_uidx"/)
   })
 })

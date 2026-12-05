@@ -81,7 +81,7 @@ export const ORDER_STATUS_BADGE: Record<
   { label: string; type: BadgeType }
 > = {
   awaiting_verification: { label: "Awaiting verification", type: "amber" },
-  pending_qr: { label: "Pending QR", type: "gray" },
+  pending_payment: { label: "Pending payment", type: "gray" },
   partially_paid: { label: "Partially paid", type: "amber" },
   paid: { label: "Paid", type: "green" },
   preparing: { label: "Preparing", type: "blue" },
@@ -530,7 +530,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
   const canCollectPayWay =
     !["rejected", "expired", "refunded"].includes(order.status) &&
     (order.status === "partially_paid" ||
-      order.status === "pending_qr" ||
+      order.status === "pending_payment" ||
       order.status === "awaiting_verification" ||
       remainingBalanceMinor > 0)
 

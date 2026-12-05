@@ -288,7 +288,9 @@ describe("inbox contracts", () => {
       storeId: TEST_UUID_1,
       customerId: TEST_UUID_3,
       channel: "telegram",
-      externalChatId: 123456789,
+      connectionId: TEST_UUID_1,
+      contactId: TEST_UUID_3,
+      externalThreadId: "123456789",
       status: "open",
       automationPausedAt: "2026-12-02T00:00:00.000Z",
       automationPauseExpiresAt: "2026-12-02T00:45:00.000Z",
@@ -416,22 +418,27 @@ describe("inbox db serializers & migration", () => {
     const customerRow = {
       id: TEST_UUID_3,
       storeId: TEST_UUID_1,
-      telegramUserId: 987654321,
-      telegramUsername: "sokha",
       firstName: "Sokha",
       lastName: null,
       phone: "+85512345678",
       avatarUrl: null,
       languageCode: "km",
+      archivedAt: null,
       createdAt: now,
       updatedAt: now,
+    }
+    const contactRow = {
+      externalUserId: "987654321",
+      username: "sokha",
     }
     const convRow = {
       id: TEST_UUID_2,
       storeId: TEST_UUID_1,
       customerId: TEST_UUID_3,
       channel: "telegram" as const,
-      externalChatId: 987654321,
+      connectionId: TEST_UUID_1,
+      contactId: TEST_UUID_3,
+      externalThreadId: "987654321",
       status: "open" as const,
       automationPausedAt: null,
       automationPauseExpiresAt: null,
@@ -439,10 +446,12 @@ describe("inbox db serializers & migration", () => {
       lastMessageSeq: 11,
       lastMessagePreview: "Receipt",
       lastMessageAt: now,
+      lastInboundAt: now,
+      policyWindowExpiresAt: null,
       createdAt: now,
       updatedAt: now,
     }
-    const conv = toInboxConversation(convRow, customerRow)
+    const conv = toInboxConversation(convRow, customerRow, { contact: contactRow })
     assert.equal(conv.customer.telegramUsername, "sokha")
     assert.equal(conv.automationPauseExpiresAt, null)
 
@@ -457,7 +466,8 @@ describe("inbox db serializers & migration", () => {
         automationPausedAt: now,
         automationPauseExpiresAt: expiresAt,
       },
-      customerRow
+      customerRow,
+      { contact: contactRow }
     )
     assert.equal(pausedConv.automationPauseExpiresAt, expiresAt.toISOString())
     assert.equal(
@@ -468,7 +478,13 @@ describe("inbox db serializers & migration", () => {
       true
     )
 
-    const convItem = toInboxConversationItem(convRow, customerRow, 3, 8)
+    const convItem = toInboxConversationItem(
+      convRow,
+      customerRow,
+      3,
+      8,
+      contactRow
+    )
     assert.equal(convItem.unreadCount, 3)
     assert.equal(convItem.lastReadSeq, 8)
 
@@ -485,33 +501,32 @@ describe("inbox db serializers & migration", () => {
     assert.equal(inboxQuickReplySchema.safeParse(qr).success, true)
   })
 
-  it("registers 0008_inbox idempotent migration in journal", () => {
+  it("registers inbox tables and indexes in v2.0 0000_init", () => {
     const testDir = dirname(fileURLToPath(import.meta.url))
     const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
-    const sqlPath = resolve(testDir, "../drizzle/0008_inbox.sql")
+    const sqlPath = resolve(testDir, "../drizzle/0000_init.sql")
 
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number; tag: string; when: number }>
     }
-    const entry = journal.entries.find((e) => e.idx === 8)
+    const entry = journal.entries.find((e) => e.idx === 0)
     assert.ok(entry)
-    assert.equal(entry.tag, "0008_inbox")
-    assert.equal(entry.when, 1795930000000)
+    assert.equal(entry.tag, "0000_init")
 
     const migrationSql = readFileSync(sqlPath, "utf8")
-    assert.match(migrationSql, /CREATE TYPE "public"\."conversation_channel"/)
+    assert.match(migrationSql, /CREATE TYPE "public"\."channel_provider"/)
     assert.match(migrationSql, /CREATE TYPE "public"\."conversation_status"/)
     assert.match(migrationSql, /CREATE TYPE "public"\."message_direction"/)
     assert.match(migrationSql, /CREATE TYPE "public"\."message_type"/)
     assert.match(migrationSql, /CREATE TYPE "public"\."message_delivery_status"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "conversations"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "messages"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "message_attachments"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "conversation_reads"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "quick_replies"/)
-    assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "conversations_store_channel_chat_uidx"/)
-    assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "messages_conv_dir_provider_uidx"/)
-    assert.match(migrationSql, /CREATE UNIQUE INDEX IF NOT EXISTS "quick_replies_store_shortcut_uidx"/)
+    assert.match(migrationSql, /CREATE TABLE "conversations"/)
+    assert.match(migrationSql, /CREATE TABLE "messages"/)
+    assert.match(migrationSql, /CREATE TABLE "message_attachments"/)
+    assert.match(migrationSql, /CREATE TABLE "conversation_reads"/)
+    assert.match(migrationSql, /CREATE TABLE "quick_replies"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "conversations_conn_thread_uidx"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "messages_conv_dir_provider_uidx"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "quick_replies_store_shortcut_uidx"/)
   })
 
   it("computes handover expiry and tier-based retention cutoffs", () => {
@@ -548,27 +563,17 @@ describe("inbox db serializers & migration", () => {
     ])
   })
 
-  it("registers 0010_inbox_handover_expiry idempotent migration in journal", () => {
+  it("preserves handover expiry column and store_created_at index in v2.0 0000_init", () => {
     const testDir = dirname(fileURLToPath(import.meta.url))
-    const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
-    const sqlPath = resolve(testDir, "../drizzle/0010_inbox_handover_expiry.sql")
-
-    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
-      entries: Array<{ idx: number; tag: string; when: number }>
-    }
-    const entry = journal.entries.find((e) => e.idx === 10)
-    assert.ok(entry)
-    assert.equal(entry.tag, "0010_inbox_handover_expiry")
-    assert.equal(entry.when, 1795950000000)
-
+    const sqlPath = resolve(testDir, "../drizzle/0000_init.sql")
     const migrationSql = readFileSync(sqlPath, "utf8")
     assert.match(
       migrationSql,
-      /ALTER TABLE "conversations" ADD COLUMN IF NOT EXISTS "automation_pause_expires_at" timestamp with time zone/
+      /"automation_pause_expires_at" timestamp with time zone/
     )
     assert.match(
       migrationSql,
-      /CREATE INDEX IF NOT EXISTS "messages_store_created_at_idx" ON "messages" USING btree \("store_id", "created_at"\)/
+      /CREATE INDEX "messages_store_created_at_idx" ON "messages" USING btree \("store_id","created_at"\)/
     )
   })
 })

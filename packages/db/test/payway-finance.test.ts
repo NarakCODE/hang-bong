@@ -75,7 +75,12 @@ describe("payway & finance contracts + RBAC", () => {
       "wallet",
     ])
     assert.deepEqual(PAYWAY_ENVIRONMENTS, ["sandbox", "production"])
-    assert.deepEqual(PAYMENT_PROVIDERS, ["aba_payway", "cod", "wallet"])
+    assert.deepEqual(PAYMENT_PROVIDERS, [
+      "khqr_direct",
+      "aba_payway",
+      "cod",
+      "wallet",
+    ])
     assert.deepEqual(PAYMENT_TX_TYPES, ["full", "deposit", "balance", "refund"])
     assert.deepEqual(COD_STATUSES, ["unpaid", "collected", "failed"])
     assert.equal(QUEUE_NAMES.paywayReconcile, "payway-reconcile")
@@ -270,7 +275,7 @@ describe("ABA PayWay signing, mock client & migrations", () => {
     assert.equal(resolved.mode, "mock")
   })
 
-  it("registers 0012 and 0013 idempotent migrations in journal and schema", () => {
+  it("registers finance and settlement tables in v2.0 0000_init", () => {
     assert.ok(organizations.slug)
     assert.ok(organizationMembers.organizationId)
     assert.ok(storePaymentConfigs.usdToKhrRate)
@@ -279,37 +284,27 @@ describe("ABA PayWay signing, mock client & migrations", () => {
 
     const testDir = dirname(fileURLToPath(import.meta.url))
     const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
-    const sql12Path = resolve(
-      testDir,
-      "../drizzle/0012_organizations_and_payway_core.sql"
-    )
-    const sql13Path = resolve(
-      testDir,
-      "../drizzle/0013_delivery_zones_and_settlements.sql"
-    )
+    const sqlPath = resolve(testDir, "../drizzle/0000_init.sql")
 
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number; tag: string; when: number }>
     }
-    const entry12 = journal.entries.find((e) => e.idx === 12)
-    const entry13 = journal.entries.find((e) => e.idx === 13)
-    assert.equal(entry12?.tag, "0012_organizations_and_payway_core")
-    assert.equal(entry13?.tag, "0013_delivery_zones_and_settlements")
+    const entry0 = journal.entries.find((e) => e.idx === 0)
+    assert.equal(entry0?.tag, "0000_init")
 
-    const sql12 = readFileSync(sql12Path, "utf8")
-    assert.match(sql12, /CREATE TYPE "public"\."organization_role"/)
-    assert.match(sql12, /ALTER TYPE "public"\."order_status" ADD VALUE IF NOT EXISTS 'partially_paid'/)
-    assert.match(sql12, /ALTER TYPE "public"\."payment_method" ADD VALUE IF NOT EXISTS 'aba_payway'/)
-    assert.match(sql12, /CREATE TABLE IF NOT EXISTS "organizations"/)
-    assert.match(sql12, /CREATE TABLE IF NOT EXISTS "organization_members"/)
-    assert.match(sql12, /CREATE TABLE IF NOT EXISTS "store_payment_configs"/)
-    assert.match(sql12, /CREATE UNIQUE INDEX IF NOT EXISTS "organizations_slug_active_uidx"/)
-    assert.match(sql12, /CREATE UNIQUE INDEX IF NOT EXISTS "payment_transactions_provider_tran_uidx"/)
-
-    const sql13 = readFileSync(sql13Path, "utf8")
-    assert.match(sql13, /CREATE TABLE IF NOT EXISTS "delivery_zones"/)
-    assert.match(sql13, /CREATE TABLE IF NOT EXISTS "settlement_logs"/)
-    assert.match(sql13, /CREATE INDEX IF NOT EXISTS "delivery_zones_store_active_sort_idx"/)
-    assert.match(sql13, /CREATE UNIQUE INDEX IF NOT EXISTS "settlement_logs_store_date_cur_method_uidx"/)
+    const migrationSql = readFileSync(sqlPath, "utf8")
+    assert.match(migrationSql, /CREATE TYPE "public"\."organization_role"/)
+    assert.match(migrationSql, /CREATE TYPE "public"\."order_payment_status"/)
+    assert.match(migrationSql, /CREATE TYPE "public"\."order_fulfillment_status"/)
+    assert.match(migrationSql, /CREATE TYPE "public"\."payment_method"/)
+    assert.match(migrationSql, /CREATE TABLE "organizations"/)
+    assert.match(migrationSql, /CREATE TABLE "organization_members"/)
+    assert.match(migrationSql, /CREATE TABLE "store_payment_configs"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "organizations_slug_active_uidx"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "payment_tx_store_prov_env_tran_uidx"/)
+    assert.match(migrationSql, /CREATE TABLE "delivery_zones"/)
+    assert.match(migrationSql, /CREATE TABLE "settlement_logs"/)
+    assert.match(migrationSql, /CREATE INDEX "delivery_zones_store_active_sort_idx"/)
+    assert.match(migrationSql, /CREATE UNIQUE INDEX "settlement_logs_store_date_cur_method_uidx"/)
   })
 })

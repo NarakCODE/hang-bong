@@ -18,6 +18,7 @@ import {
   scheduleDailyOpsSummary,
   startDailyOpsWorker,
 } from "./daily-ops-summary.js"
+import { startOutboxDispatcherLoop } from "./outbox-dispatcher.js"
 import {
   scheduleKhqrPoller,
   startKhqrWorker,
@@ -161,6 +162,7 @@ const outboxMonitorTimer = setInterval(() => {
 outboxMonitorTimer.unref()
 
 let shuttingDown = false
+const outboxDispatcher = startOutboxDispatcherLoop(() => shuttingDown)
 
 async function probeDependency<T>(promise: Promise<T>, label: string): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -260,6 +262,7 @@ async function shutdown(signal: string): Promise<void> {
   try {
     console.log(JSON.stringify({ scope: "worker", event: "shutdown", signal }))
     clearInterval(outboxMonitorTimer)
+    await outboxDispatcher.stop()
     await telegramWorker.close()
     await channelOutboundWorker.close()
     await channelInboundWorker.close()

@@ -156,9 +156,7 @@ export async function showHome(
   const userMention = username
     ? `@${username}`
     : firstName || "Guest"
-  const telegramId = String(
-    ctx.from?.id ?? customer?.telegramUserId ?? chatId ?? ""
-  )
+  const telegramId = String(ctx.from?.id ?? chatId ?? "")
   const balanceLabel = wallet
     ? wallet.balanceLabel
     : formatMinor(0, store.currency)

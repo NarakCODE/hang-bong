@@ -44,6 +44,8 @@ import {
 } from "./channels.js"
 import { getDb, type Database, type Transaction } from "./client.js"
 import {
+  channelConnections,
+  channelContacts,
   conversationReads,
   conversations,
   customers,
@@ -196,17 +198,19 @@ export function toInboxConversationCustomer(
   row: Customer,
   contact?: Pick<ChannelContact, "externalUserId" | "username"> | null
 ): InboxConversationCustomer {
-  const externalUserId =
-    contact?.externalUserId ??
-    (row.telegramUserId !== null && row.telegramUserId !== undefined
-      ? String(row.telegramUserId)
-      : null)
+  const externalUserId = contact?.externalUserId ?? null
+  const parsedTg =
+    externalUserId && /^\d+$/.test(externalUserId)
+      ? Number(externalUserId)
+      : null
+  const telegramUserId =
+    parsedTg !== null && Number.isSafeInteger(parsedTg) ? parsedTg : null
   return {
     id: row.id,
-    telegramUserId: row.telegramUserId ?? null,
-    telegramUsername: row.telegramUsername,
+    telegramUserId,
+    telegramUsername: contact?.username ?? null,
     externalUserId,
-    handle: contact?.username ?? row.telegramUsername ?? null,
+    handle: contact?.username ?? null,
     firstName: row.firstName,
     lastName: row.lastName,
     phone: row.phone,
@@ -245,24 +249,7 @@ export function getInboxRetentionCutoff(
   return new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
 }
 
-export type InboxConversationRowLike = Omit<
-  Conversation,
-  | "connectionId"
-  | "contactId"
-  | "externalThreadId"
-  | "lastInboundAt"
-  | "policyWindowExpiresAt"
-> &
-  Partial<
-    Pick<
-      Conversation,
-      | "connectionId"
-      | "contactId"
-      | "externalThreadId"
-      | "lastInboundAt"
-      | "policyWindowExpiresAt"
-    >
-  >
+export type InboxConversationRowLike = Conversation
 
 export function toInboxConversation(
   row: InboxConversationRowLike,
@@ -273,20 +260,23 @@ export function toInboxConversation(
   }
 ): InboxConversation {
   const channel = row.channel as ConversationChannel
-  const externalThreadId =
-    row.externalThreadId ??
-    (row.externalChatId !== null && row.externalChatId !== undefined
-      ? String(row.externalChatId)
-      : null)
+  const externalThreadId = row.externalThreadId
+  const numericChatId =
+    channel === "telegram" && /^-?\d+$/.test(externalThreadId)
+      ? Number(externalThreadId)
+      : null
   const policyWindowExpiresAt = row.policyWindowExpiresAt ?? null
   return {
     id: row.id,
     storeId: row.storeId,
     customerId: row.customerId,
     channel,
-    externalChatId: row.externalChatId ?? null,
-    connectionId: row.connectionId ?? null,
-    contactId: row.contactId ?? null,
+    externalChatId:
+      numericChatId !== null && Number.isSafeInteger(numericChatId)
+        ? numericChatId
+        : null,
+    connectionId: row.connectionId,
+    contactId: row.contactId,
     externalThreadId,
     lastInboundAt: row.lastInboundAt ? row.lastInboundAt.toISOString() : null,
     policyWindowExpiresAt: policyWindowExpiresAt
@@ -316,10 +306,11 @@ export function toInboxConversationItem(
   row: InboxConversationRowLike,
   customer: Customer,
   unreadCount: number,
-  lastReadSeq?: number
+  lastReadSeq?: number,
+  contact?: Pick<ChannelContact, "externalUserId" | "username"> | null
 ): InboxConversationItem {
   return {
-    ...toInboxConversation(row, customer),
+    ...toInboxConversation(row, customer, { contact }),
     unreadCount,
     ...(lastReadSeq !== undefined ? { lastReadSeq } : {}),
   }
@@ -386,125 +377,105 @@ async function findOrCreateConversationRow(
   options?: { forUpdate?: boolean }
 ): Promise<Conversation> {
   const channel = input.channel ?? "telegram"
-  const connectionId = input.connectionId ?? null
+  let connectionId = input.connectionId ?? null
+  let contactId = input.contactId ?? null
   const externalThreadId =
     input.externalThreadId ??
     (input.externalChatId !== null && input.externalChatId !== undefined
       ? String(input.externalChatId)
       : null)
 
-  if (connectionId && externalThreadId) {
-    const selectByConn = () => {
-      const query = tx
-        .select()
-        .from(conversations)
-        .where(
-          and(
-            eq(conversations.connectionId, connectionId),
-            eq(conversations.externalThreadId, externalThreadId)
-          )
-        )
-        .limit(1)
-      return options?.forUpdate ? query.for("update") : query
-    }
-
-    const [existing] = await selectByConn()
-    if (existing) return existing
-
-    if (input.externalChatId !== null && input.externalChatId !== undefined) {
-      const legacyQuery = tx
-        .select()
-        .from(conversations)
-        .where(
-          and(
-            eq(conversations.storeId, input.storeId),
-            eq(conversations.channel, channel),
-            eq(conversations.externalChatId, input.externalChatId)
-          )
-        )
-        .limit(1)
-      const [legacyRow] = await (options?.forUpdate
-        ? legacyQuery.for("update")
-        : legacyQuery)
-      if (legacyRow) {
-        if (!legacyRow.connectionId) {
-          const [adopted] = await tx
-            .update(conversations)
-            .set({
-              connectionId,
-              contactId: legacyRow.contactId ?? input.contactId ?? null,
-              externalThreadId: legacyRow.externalThreadId ?? externalThreadId,
-            })
-            .where(eq(conversations.id, legacyRow.id))
-            .returning()
-          return adopted ?? legacyRow
-        }
-        return legacyRow
-      }
-    }
-
-    const [inserted] = await tx
-      .insert(conversations)
-      .values({
-        storeId: input.storeId,
-        customerId: input.customerId,
-        channel,
-        externalChatId: input.externalChatId ?? null,
-        connectionId,
-        contactId: input.contactId ?? null,
-        externalThreadId,
-        policyWindowExpiresAt: input.policyWindowExpiresAt ?? null,
-      })
-      .onConflictDoNothing()
-      .returning()
-
-    if (inserted) return inserted
-    const [raced] = await selectByConn()
-    if (raced) return raced
-    if (input.externalChatId !== null && input.externalChatId !== undefined) {
-      const [racedLegacy] = await tx
-        .select()
-        .from(conversations)
-        .where(
-          and(
-            eq(conversations.storeId, input.storeId),
-            eq(conversations.channel, channel),
-            eq(conversations.externalChatId, input.externalChatId)
-          )
-        )
-        .limit(1)
-      if (racedLegacy) return racedLegacy
-    }
-    throw new InboxError(
-      "INTERNAL_ERROR",
-      "Failed to find or create conversation"
-    )
-  }
-
-  if (input.externalChatId === null || input.externalChatId === undefined) {
+  if (!externalThreadId) {
     throw new InboxError(
       "BAD_REQUEST",
       "externalChatId or (connectionId, externalThreadId) is required"
     )
   }
 
-  const externalChatId = input.externalChatId
-  const selectExisting = () => {
+  if (!connectionId) {
+    const [conn] = await tx
+      .select({ id: channelConnections.id })
+      .from(channelConnections)
+      .where(
+        and(
+          eq(channelConnections.storeId, input.storeId),
+          eq(channelConnections.provider, channel),
+          isNull(channelConnections.deletedAt)
+        )
+      )
+      .orderBy(asc(channelConnections.createdAt), asc(channelConnections.id))
+      .limit(1)
+    connectionId = conn?.id ?? null
+  }
+  if (!connectionId) {
+    throw new InboxError(
+      "CONFLICT",
+      `No ${channel} channel connection configured for store`
+    )
+  }
+
+  if (!contactId) {
+    const [existingContact] = await tx
+      .select({ id: channelContacts.id })
+      .from(channelContacts)
+      .where(
+        and(
+          eq(channelContacts.storeId, input.storeId),
+          eq(channelContacts.connectionId, connectionId),
+          eq(channelContacts.customerId, input.customerId)
+        )
+      )
+      .limit(1)
+    contactId = existingContact?.id ?? null
+    if (!contactId) {
+      const [insertedContact] = await tx
+        .insert(channelContacts)
+        .values({
+          storeId: input.storeId,
+          connectionId,
+          customerId: input.customerId,
+          externalUserId: externalThreadId,
+        })
+        .onConflictDoNothing({
+          target: [channelContacts.connectionId, channelContacts.externalUserId],
+        })
+        .returning({ id: channelContacts.id })
+      contactId = insertedContact?.id ?? null
+      if (!contactId) {
+        const [racedContact] = await tx
+          .select({ id: channelContacts.id })
+          .from(channelContacts)
+          .where(
+            and(
+              eq(channelContacts.connectionId, connectionId),
+              eq(channelContacts.externalUserId, externalThreadId),
+              eq(channelContacts.storeId, input.storeId)
+            )
+          )
+          .limit(1)
+        contactId = racedContact?.id ?? null
+      }
+    }
+  }
+  if (!contactId) {
+    throw new InboxError("INTERNAL_ERROR", "Failed to resolve channel contact")
+  }
+
+  const selectByConn = () => {
     const query = tx
       .select()
       .from(conversations)
       .where(
         and(
-          eq(conversations.storeId, input.storeId),
-          eq(conversations.channel, channel),
-          eq(conversations.externalChatId, externalChatId)
+          eq(conversations.connectionId, connectionId),
+          eq(conversations.externalThreadId, externalThreadId)
         )
       )
       .limit(1)
     return options?.forUpdate ? query.for("update") : query
   }
 
-  const [existing] = await selectExisting()
+  const [existing] = await selectByConn()
   if (existing) return existing
 
   const [inserted] = await tx
@@ -513,29 +484,20 @@ async function findOrCreateConversationRow(
       storeId: input.storeId,
       customerId: input.customerId,
       channel,
-      externalChatId,
+      connectionId,
+      contactId,
       externalThreadId,
+      policyWindowExpiresAt: input.policyWindowExpiresAt ?? null,
     })
     .onConflictDoNothing({
-      target: [
-        conversations.storeId,
-        conversations.channel,
-        conversations.externalChatId,
-      ],
-      where: sql`${conversations.externalChatId} IS NOT NULL`,
+      target: [conversations.connectionId, conversations.externalThreadId],
     })
     .returning()
 
   if (inserted) return inserted
-
-  const [raced] = await selectExisting()
-  if (!raced) {
-    throw new InboxError(
-      "INTERNAL_ERROR",
-      "Failed to find or create conversation"
-    )
-  }
-  return raced
+  const [raced] = await selectByConn()
+  if (raced) return raced
+  throw new InboxError("INTERNAL_ERROR", "Failed to find or create conversation")
 }
 
 async function requireStoreCustomer(
@@ -584,6 +546,7 @@ export async function findStoreConversationByChat(
     .select({
       conversation: conversations,
       customer: customers,
+      contact: channelContacts,
     })
     .from(conversations)
     .innerJoin(
@@ -593,16 +556,25 @@ export async function findStoreConversationByChat(
         eq(customers.storeId, storeId)
       )
     )
+    .leftJoin(
+      channelContacts,
+      and(
+        eq(channelContacts.id, conversations.contactId),
+        eq(channelContacts.storeId, storeId)
+      )
+    )
     .where(
       and(
         eq(conversations.storeId, storeId),
         eq(conversations.channel, channel),
-        eq(conversations.externalChatId, externalChatId)
+        eq(conversations.externalThreadId, String(externalChatId))
       )
     )
     .limit(1)
 
-  return row ? toInboxConversation(row.conversation, row.customer) : null
+  return row
+    ? toInboxConversation(row.conversation, row.customer, { contact: row.contact })
+    : null
 }
 
 export interface RecordInboundMessageInput {
@@ -666,7 +638,7 @@ export async function recordInboundMessage(
       .values({
         storeId: input.storeId,
         conversationId: conv.id,
-        connectionId: input.connectionId ?? conv.connectionId ?? null,
+        connectionId: input.connectionId ?? conv.connectionId,
         direction: "inbound",
         type,
         body,
@@ -846,7 +818,7 @@ export async function createOutboundMessage(
       .values({
         storeId: input.storeId,
         conversationId: conv.id,
-        connectionId: input.connectionId ?? conv.connectionId ?? null,
+        connectionId: input.connectionId ?? conv.connectionId,
         direction: "outbound",
         type,
         body,
@@ -1207,7 +1179,7 @@ export async function listStoreConversations(input: {
       or(
         sql`${customers.firstName} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${customers.lastName} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${customers.telegramUsername} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${channelContacts.username} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${customers.phone} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${conversations.lastMessagePreview} ILIKE ${pattern} ESCAPE '\\'`
       )!
@@ -1238,6 +1210,7 @@ export async function listStoreConversations(input: {
       .select({
         conversation: conversations,
         customer: customers,
+        contact: channelContacts,
         unreadCount: unreadCountExpr,
         lastReadSeq: sql<number>`COALESCE(${conversationReads.lastReadSeq}, 0)`,
       })
@@ -1250,8 +1223,16 @@ export async function listStoreConversations(input: {
         )
       )
       .leftJoin(
+        channelContacts,
+        and(
+          eq(channelContacts.id, conversations.contactId),
+          eq(channelContacts.storeId, input.storeId)
+        )
+      )
+      .leftJoin(
         conversationReads,
         and(
+          eq(conversationReads.storeId, input.storeId),
           eq(conversationReads.conversationId, conversations.id),
           eq(conversationReads.userId, input.userId)
         )
@@ -1269,7 +1250,8 @@ export async function listStoreConversations(input: {
       row.conversation,
       row.customer,
       Number(row.unreadCount ?? 0),
-      Number(row.lastReadSeq ?? 0)
+      Number(row.lastReadSeq ?? 0),
+      row.contact
     )
   )
 
@@ -1306,6 +1288,7 @@ export async function getStoreConversation(input: {
       .select({
         conversation: conversations,
         customer: customers,
+        contact: channelContacts,
       })
       .from(conversations)
       .innerJoin(
@@ -1313,6 +1296,13 @@ export async function getStoreConversation(input: {
         and(
           eq(customers.id, conversations.customerId),
           eq(customers.storeId, input.storeId)
+        )
+      )
+      .leftJoin(
+        channelContacts,
+        and(
+          eq(channelContacts.id, conversations.contactId),
+          eq(channelContacts.storeId, input.storeId)
         )
       )
       .where(
@@ -1323,7 +1313,9 @@ export async function getStoreConversation(input: {
       )
       .limit(1)
 
-    return row ? toInboxConversationItem(row.conversation, row.customer, 0) : null
+    return row
+      ? toInboxConversationItem(row.conversation, row.customer, 0, undefined, row.contact)
+      : null
   }
 
   const unreadCountExpr = sql<number>`(
@@ -1339,6 +1331,7 @@ export async function getStoreConversation(input: {
     .select({
       conversation: conversations,
       customer: customers,
+      contact: channelContacts,
       unreadCount: unreadCountExpr,
       lastReadSeq: sql<number>`COALESCE(${conversationReads.lastReadSeq}, 0)`,
     })
@@ -1351,8 +1344,16 @@ export async function getStoreConversation(input: {
       )
     )
     .leftJoin(
+      channelContacts,
+      and(
+        eq(channelContacts.id, conversations.contactId),
+        eq(channelContacts.storeId, input.storeId)
+      )
+    )
+    .leftJoin(
       conversationReads,
       and(
+        eq(conversationReads.storeId, input.storeId),
         eq(conversationReads.conversationId, conversations.id),
         eq(conversationReads.userId, input.userId)
       )
@@ -1370,7 +1371,8 @@ export async function getStoreConversation(input: {
         row.conversation,
         row.customer,
         Number(row.unreadCount ?? 0),
-        Number(row.lastReadSeq ?? 0)
+        Number(row.lastReadSeq ?? 0),
+        row.contact
       )
     : null
 }
@@ -1549,13 +1551,18 @@ export async function markConversationRead(input: {
   const [row] = await db
     .insert(conversationReads)
     .values({
+      storeId: input.storeId,
       conversationId: input.conversationId,
       userId: input.userId,
       lastReadSeq: targetSeq,
       updatedAt: now,
     })
     .onConflictDoUpdate({
-      target: [conversationReads.conversationId, conversationReads.userId],
+      target: [
+        conversationReads.storeId,
+        conversationReads.conversationId,
+        conversationReads.userId,
+      ],
       set: {
         lastReadSeq: sql`GREATEST(${conversationReads.lastReadSeq}, EXCLUDED.last_read_seq)`,
         updatedAt: now,

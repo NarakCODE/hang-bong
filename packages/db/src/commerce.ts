@@ -1,6 +1,11 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 
-import type { Currency } from "@hangbong/contracts"
+import type {
+  Currency,
+  OrderFulfillmentStatus,
+  OrderPaymentStatus,
+  OrderStatusFilter,
+} from "@hangbong/contracts"
 
 import type { Transaction } from "./client.js"
 import { getDb } from "./client.js"
@@ -8,8 +13,10 @@ import {
   adminImpersonationSessions,
   customerWallets,
   digitalStockItems,
+  idempotencyKeys,
   notifications,
   orderItems,
+  orderStatusEvents,
   orders,
   passwordResetTokens,
   paymentTransactions,
@@ -23,7 +30,66 @@ import {
   type PaymentTransaction,
 } from "./schema.js"
 
-const PAID_STATUSES = new Set(["paid", "preparing", "shipped", "completed"])
+const PAID_PAYMENT_STATUSES = new Set<OrderPaymentStatus>([
+  "paid",
+  "partially_refunded",
+  "refunded",
+])
+const PAYABLE_PAYMENT_STATUSES = new Set<OrderPaymentStatus>([
+  "unpaid",
+  "awaiting_verification",
+  "partially_paid",
+])
+
+export function deriveUnifiedOrderStatus(
+  paymentStatus: OrderPaymentStatus,
+  fulfillmentStatus: OrderFulfillmentStatus
+): OrderStatusFilter {
+  if (paymentStatus === "refunded") return "refunded"
+  if (paymentStatus === "partially_refunded") return "partially_refunded"
+  if (paymentStatus === "expired") return "expired"
+  if (paymentStatus === "rejected") return "rejected"
+  if (paymentStatus === "failed") return "cancelled"
+  if (fulfillmentStatus === "cancelled") return "cancelled"
+  if (paymentStatus === "awaiting_verification") return "awaiting_verification"
+  if (paymentStatus === "partially_paid") return "partially_paid"
+  if (paymentStatus === "unpaid") return "pending_payment"
+  if (
+    fulfillmentStatus === "preparing" ||
+    fulfillmentStatus === "shipped" ||
+    fulfillmentStatus === "completed"
+  ) {
+    return fulfillmentStatus
+  }
+  return "paid"
+}
+
+export async function recordOrderStatusEvent(
+  tx: Transaction,
+  input: {
+    storeId: string
+    orderId: string
+    fromPaymentStatus: OrderPaymentStatus | null
+    toPaymentStatus: OrderPaymentStatus
+    fromFulfillmentStatus: OrderFulfillmentStatus | null
+    toFulfillmentStatus: OrderFulfillmentStatus
+    actorUserId?: string | null
+    reason?: string | null
+    metadata?: Record<string, unknown>
+  }
+): Promise<void> {
+  await tx.insert(orderStatusEvents).values({
+    storeId: input.storeId,
+    orderId: input.orderId,
+    fromPaymentStatus: input.fromPaymentStatus,
+    toPaymentStatus: input.toPaymentStatus,
+    fromFulfillmentStatus: input.fromFulfillmentStatus,
+    toFulfillmentStatus: input.toFulfillmentStatus,
+    actorUserId: input.actorUserId ?? null,
+    reason: input.reason ?? null,
+    metadataJson: input.metadata ?? {},
+  })
+}
 
 export class CommerceError extends Error {
   constructor(
@@ -187,14 +253,6 @@ export async function reserveLines(
     if (!variant) {
       throw new CommerceError("NOT_FOUND", "Variant not found", { variantId })
     }
-    const available = variant.stockQty - variant.reservedQty
-    if (available < qty) {
-      throw new CommerceError("INSUFFICIENT_STOCK", "Not enough stock", {
-        variantId,
-        available,
-        requested: qty,
-      })
-    }
     const [product] = await tx
       .select()
       .from(products)
@@ -207,6 +265,14 @@ export async function reserveLines(
     if (!product || !product.active) {
       throw new CommerceError("NOT_FOUND", "Product is not available", {
         variantId,
+      })
+    }
+    const available = variant.stockQty - variant.reservedQty
+    if (product.fulfillmentType !== "service" && available < qty) {
+      throw new CommerceError("INSUFFICIENT_STOCK", "Not enough stock", {
+        variantId,
+        available,
+        requested: qty,
       })
     }
     const digitalItemIds: string[] = []
@@ -237,13 +303,30 @@ export async function reserveLines(
       }
       digitalItemIds.push(...keys.map((key) => key.id))
     }
-    await tx
-      .update(productVariants)
-      .set({
-        reservedQty: variant.reservedQty + qty,
-        updatedAt: new Date(),
-      })
-      .where(eq(productVariants.id, variant.id))
+    const now = new Date()
+    if (product.fulfillmentType !== "service") {
+      const [reservedVariant] = await tx
+        .update(productVariants)
+        .set({
+          reservedQty: sql`${productVariants.reservedQty} + ${qty}`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(productVariants.storeId, input.storeId),
+            eq(productVariants.id, variant.id),
+            sql`${productVariants.stockQty} - ${productVariants.reservedQty} >= ${qty}`
+          )
+        )
+        .returning({ id: productVariants.id })
+      if (!reservedVariant) {
+        throw new CommerceError("INSUFFICIENT_STOCK", "Not enough stock", {
+          variantId: variant.id,
+          available: variant.stockQty - variant.reservedQty,
+          requested: qty,
+        })
+      }
+    }
     locked.push({
       variantId: variant.id,
       productId: product.id,
@@ -278,6 +361,7 @@ export async function insertReservations(
     expiresAt: Date
   }> = []
   for (const line of input.lines) {
+    if (line.fulfillmentType === "service") continue
     if (line.fulfillmentType === "digital_key") {
       for (const digitalStockItemId of line.digitalItemIds) {
         rows.push({
@@ -415,20 +499,40 @@ export async function commitOrderReservations(
 export async function commitOrderPayment(
   tx: Transaction,
   orderId: string,
-  source: { externalRef?: string }
+  source: {
+    externalRef?: string
+    expectedAmountMinor?: number
+    expectedCurrency?: Currency
+    actorUserId?: string | null
+  }
 ): Promise<{ alreadyPaid: boolean; order: Order }> {
   const order = await lockOrder(tx, orderId)
   if (!order) throw new CommerceError("NOT_FOUND", "Order not found")
-  if (PAID_STATUSES.has(order.status)) {
-    return { alreadyPaid: true, order }
+  if (
+    source.expectedCurrency !== undefined &&
+    source.expectedCurrency !== order.currency
+  ) {
+    throw new CommerceError("PAYMENT_CURRENCY_MISMATCH", "Currency mismatch", {
+      expected: order.currency,
+      actual: source.expectedCurrency,
+    })
   }
   if (
-    order.status !== "pending_payment" &&
-    order.status !== "awaiting_verification" &&
-    order.status !== "partially_paid"
+    source.expectedAmountMinor !== undefined &&
+    source.expectedAmountMinor < order.totalMinor - order.paidMinor
   ) {
+    throw new CommerceError("PAYMENT_AMOUNT_MISMATCH", "Amount mismatch", {
+      expectedMinor: order.totalMinor - order.paidMinor,
+      actualMinor: source.expectedAmountMinor,
+    })
+  }
+  if (PAID_PAYMENT_STATUSES.has(order.paymentStatus)) {
+    return { alreadyPaid: true, order }
+  }
+  if (!PAYABLE_PAYMENT_STATUSES.has(order.paymentStatus)) {
     throw new CommerceError("ORDER_NOT_PAYABLE", "Order cannot be paid", {
-      status: order.status,
+      paymentStatus: order.paymentStatus,
+      fulfillmentStatus: order.fulfillmentStatus,
     })
   }
   const now = new Date()
@@ -436,17 +540,28 @@ export async function commitOrderPayment(
   const [updated] = await tx
     .update(orders)
     .set({
-      status: "paid",
-      paidAt: now,
+      paymentStatus: "paid",
+      paidAt: order.paidAt ?? now,
       paidMinor: Math.max(order.paidMinor, order.totalMinor),
       updatedAt: now,
     })
     .where(eq(orders.id, orderId))
     .returning()
+  await recordOrderStatusEvent(tx, {
+    storeId: order.storeId,
+    orderId: order.id,
+    fromPaymentStatus: order.paymentStatus,
+    toPaymentStatus: "paid",
+    fromFulfillmentStatus: order.fulfillmentStatus,
+    toFulfillmentStatus: order.fulfillmentStatus,
+    actorUserId: source.actorUserId ?? null,
+    reason: "payment_settled",
+  })
   await tx
     .update(paymentTransactions)
     .set({
       status: "succeeded",
+      settledAt: now,
       externalRef: source.externalRef,
       updatedAt: now,
     })
@@ -469,13 +584,14 @@ export async function releaseOrder(
 ): Promise<{ released: boolean; order: Order | null }> {
   const order = await lockOrder(tx, orderId)
   if (!order) return { released: false, order: null }
-  if (PAID_STATUSES.has(order.status)) {
+  if (PAID_PAYMENT_STATUSES.has(order.paymentStatus)) {
     return { released: false, order }
   }
   if (
-    order.status === "expired" ||
-    order.status === "rejected" ||
-    order.status === "cancelled"
+    order.paymentStatus === "expired" ||
+    order.paymentStatus === "rejected" ||
+    order.paymentStatus === "failed" ||
+    order.fulfillmentStatus === "cancelled"
   ) {
     return { released: false, order }
   }
@@ -541,15 +657,31 @@ export async function releaseOrder(
       .set({ status: "released" })
       .where(inArray(stockReservations.id, reservationIds))
   }
+  const nextPaymentStatus: OrderPaymentStatus =
+    nextStatus === "expired"
+      ? "expired"
+      : nextStatus === "rejected"
+        ? "rejected"
+        : "failed"
   const [updated] = await tx
     .update(orders)
     .set({
-      status: nextStatus,
+      paymentStatus: nextPaymentStatus,
+      fulfillmentStatus: "cancelled",
       rejectionReason: reason,
       updatedAt: now,
     })
     .where(eq(orders.id, orderId))
     .returning()
+  await recordOrderStatusEvent(tx, {
+    storeId: order.storeId,
+    orderId: order.id,
+    fromPaymentStatus: order.paymentStatus,
+    toPaymentStatus: nextPaymentStatus,
+    fromFulfillmentStatus: order.fulfillmentStatus,
+    toFulfillmentStatus: "cancelled",
+    reason: reason ?? nextStatus,
+  })
   await tx
     .update(paymentTransactions)
     .set({
@@ -574,6 +706,8 @@ export async function debitWallet(
     currency: Currency
     amountMinor: number
     orderId: string
+    dedupeKey?: string
+    actorUserId?: string | null
   }
 ) {
   const [wallet] = await tx
@@ -587,12 +721,36 @@ export async function debitWallet(
       )
     )
     .for("update")
-  if (!wallet || wallet.balanceMinor < input.amountMinor) {
+  if (!wallet) {
+    throw new CommerceError("INSUFFICIENT_WALLET", "Wallet balance is too low", {
+      balanceMinor: 0,
+      amountMinor: input.amountMinor,
+    })
+  }
+  const effectiveDedupe = input.dedupeKey ?? `order_purchase:${input.orderId}`
+  const [existingTx] = await tx
+    .select({ balanceAfterMinor: walletTransactions.balanceAfterMinor })
+    .from(walletTransactions)
+    .where(
+      and(
+        eq(walletTransactions.storeId, input.storeId),
+        eq(walletTransactions.dedupeKey, effectiveDedupe)
+      )
+    )
+    .limit(1)
+  if (existingTx) {
+    return {
+      walletId: wallet.id,
+      balanceAfterMinor: existingTx.balanceAfterMinor,
+      deduplicated: true,
+    }
+  }
+  if (wallet.balanceMinor < input.amountMinor) {
     throw new CommerceError(
       "INSUFFICIENT_WALLET",
       "Wallet balance is too low",
       {
-        balanceMinor: wallet?.balanceMinor ?? 0,
+        balanceMinor: wallet.balanceMinor,
         amountMinor: input.amountMinor,
       }
     )
@@ -611,9 +769,11 @@ export async function debitWallet(
     balanceAfterMinor: balanceAfter,
     currency: input.currency,
     orderId: input.orderId,
+    dedupeKey: effectiveDedupe,
+    actorUserId: input.actorUserId ?? null,
     note: "Order payment",
   })
-  return { walletId: wallet.id, balanceAfterMinor: balanceAfter }
+  return { walletId: wallet.id, balanceAfterMinor: balanceAfter, deduplicated: false }
 }
 
 export async function creditWallet(
@@ -623,6 +783,8 @@ export async function creditWallet(
     amountMinor: number
     paymentTransactionId: string
     note: string
+    dedupeKey?: string
+    actorUserId?: string | null
   }
 ) {
   const [wallet] = await tx
@@ -631,6 +793,26 @@ export async function creditWallet(
     .where(eq(customerWallets.id, input.walletId))
     .for("update")
   if (!wallet) throw new CommerceError("NOT_FOUND", "Wallet not found")
+  const effectiveDedupe =
+    input.dedupeKey ?? `payment_topup:${input.paymentTransactionId}`
+  const [existingTx] = await tx
+    .select({ balanceAfterMinor: walletTransactions.balanceAfterMinor })
+    .from(walletTransactions)
+    .where(
+      and(
+        eq(walletTransactions.storeId, wallet.storeId),
+        eq(walletTransactions.dedupeKey, effectiveDedupe)
+      )
+    )
+    .limit(1)
+  if (existingTx) {
+    return {
+      balanceAfterMinor: existingTx.balanceAfterMinor,
+      customerId: wallet.customerId,
+      storeId: wallet.storeId,
+      deduplicated: true,
+    }
+  }
   const balanceAfter = wallet.balanceMinor + input.amountMinor
   await tx
     .update(customerWallets)
@@ -645,12 +827,15 @@ export async function creditWallet(
     balanceAfterMinor: balanceAfter,
     currency: wallet.currency,
     paymentTransactionId: input.paymentTransactionId,
+    dedupeKey: effectiveDedupe,
+    actorUserId: input.actorUserId ?? null,
     note: input.note,
   })
   return {
     balanceAfterMinor: balanceAfter,
     customerId: wallet.customerId,
     storeId: wallet.storeId,
+    deduplicated: false,
   }
 }
 
@@ -773,6 +958,7 @@ export async function pruneOperationalRecords(options?: {
     deletedImpersonations,
     deletedInvitations,
     deletedNotifications,
+    deletedIdempotencyKeys,
   ] = await Promise.all([
     db
       .delete(stockReservations)
@@ -855,7 +1041,22 @@ export async function pruneOperationalRecords(options?: {
         )
       )
       .returning({ id: notifications.id }),
+    db
+      .delete(idempotencyKeys)
+      .where(
+        inArray(
+          idempotencyKeys.id,
+          db
+            .select({ id: idempotencyKeys.id })
+            .from(idempotencyKeys)
+            .where(lt(idempotencyKeys.expiresAt, new Date()))
+            .limit(batchSize)
+        )
+      )
+      .returning({ id: idempotencyKeys.id }),
   ])
+
+  void deletedIdempotencyKeys
 
   return {
     stockReservations: deletedReservations.length,
@@ -932,12 +1133,14 @@ export async function settleTier2Payment(
       const result = await commitOrderPayment(tx, orderId, {
         externalRef: source.externalRef,
       })
-      if (source.raw) {
-        await tx
-          .update(paymentTransactions)
-          .set({ rawJson: source.raw, updatedAt: new Date() })
-          .where(eq(paymentTransactions.id, paymentId))
-      }
+      await tx
+        .update(paymentTransactions)
+        .set({
+          ...(source.raw ? { rawJson: source.raw } : {}),
+          settledAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(paymentTransactions.id, paymentId))
       return {
         applied: !result.alreadyPaid,
         purpose: "order" as const,
@@ -982,6 +1185,7 @@ export async function settleTier2Payment(
       .update(paymentTransactions)
       .set({
         status: "succeeded",
+        settledAt: new Date(),
         externalRef: source.externalRef,
         rawJson: source.raw,
         updatedAt: new Date(),

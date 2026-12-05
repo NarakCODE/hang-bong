@@ -18,10 +18,11 @@ import {
 import {
   decryptSecret,
   disconnectTelegramBotChannelConnection,
-  encryptSecret,
   ensureDefaultOrganizationForStore,
   findActiveChannelConnectionByExternalAccount,
+  getActiveTelegramConnection,
   getDb,
+  getTelegramSummaryByStoreIds,
   hashWebhookSecret,
   sha256Hex,
   storeEntitlements,
@@ -193,7 +194,11 @@ export async function createStore(
         })
         .returning()
       if (!entitlement) throw new Error("entitlement insert failed")
-      return toStoreDto(store, entitlement)
+      return toStoreDto(store, entitlement, {
+        botConnected: false,
+        botId: null,
+        botUsername: null,
+      })
     })
   } catch (error) {
     if (pgErrorCode(error) === "23505") {
@@ -219,9 +224,12 @@ export async function listMyStores(userId: string) {
     .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
     .where(and(eq(storeMembers.userId, userId), isNull(stores.deletedAt)))
     .orderBy(desc(stores.createdAt))
+  const tgMap = await getTelegramSummaryByStoreIds(
+    rows.map((row) => row.store.id)
+  )
   return Promise.all(
     rows.map(async (row) => ({
-      ...(await toStoreDto(row.store, row.entitlement)),
+      ...(await toStoreDto(row.store, row.entitlement, tgMap.get(row.store.id))),
       role: row.role,
     }))
   )
@@ -296,9 +304,10 @@ export async function updateStoreBasics(
 
 export async function disconnectBot(storeId: string) {
   const { store, entitlement } = await loadStore(storeId)
-  if (store.botTokenEncrypted) {
+  const activeTelegram = await getActiveTelegramConnection(storeId)
+  if (activeTelegram) {
     try {
-      const api = new Api(decryptSecret(store.botTokenEncrypted))
+      const api = new Api(decryptSecret(activeTelegram.encryptedToken))
       await api.deleteWebhook()
     } catch {
       // Best-effort Telegram webhook removal
@@ -307,8 +316,6 @@ export async function disconnectBot(storeId: string) {
   const [updated] = await db
     .update(stores)
     .set({
-      botTokenEncrypted: null,
-      webhookSecretHash: null,
       updatedAt: new Date(),
     })
     .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
@@ -316,11 +323,18 @@ export async function disconnectBot(storeId: string) {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
-  await disconnectTelegramBotChannelConnection(storeId, store.botId)
+  await disconnectTelegramBotChannelConnection(
+    storeId,
+    activeTelegram?.connection.externalAccountId ?? null
+  )
   invalidateStoreCache(storeId, store.slug)
   await invalidateStoreAccess(storeId)
   await clearStoreTelegramFileCache(storeId)
-  return toStoreDto(updated, entitlement)
+  return toStoreDto(updated, entitlement, {
+    botConnected: false,
+    botId: activeTelegram?.connection.externalAccountId ?? null,
+    botUsername: activeTelegram?.connection.handle ?? null,
+  })
 }
 
 export async function deleteStore(
@@ -328,9 +342,10 @@ export async function deleteStore(
   actorUserId?: string
 ): Promise<{ id: string; deleted: true }> {
   const { store } = await loadStore(storeId)
-  if (store.botTokenEncrypted) {
+  const activeTelegram = await getActiveTelegramConnection(storeId)
+  if (activeTelegram) {
     try {
-      const api = new Api(decryptSecret(store.botTokenEncrypted))
+      const api = new Api(decryptSecret(activeTelegram.encryptedToken))
       await api.deleteWebhook()
     } catch {
       // Best-effort Telegram webhook removal
@@ -344,7 +359,10 @@ export async function deleteStore(
   if (!deleted) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
-  await disconnectTelegramBotChannelConnection(storeId, store.botId)
+  await disconnectTelegramBotChannelConnection(
+    storeId,
+    activeTelegram?.connection.externalAccountId ?? null
+  )
   invalidateStoreCache(storeId, store.slug)
   await invalidateStoreAccess(storeId)
   await clearStoreTelegramFileCache(storeId)
@@ -468,15 +486,12 @@ async function configureBotWebhookAndStore(
     botToken,
     api
   )
+  const webhookSecretHash = webhookRegistered
+    ? hashWebhookSecret(webhookSecret)
+    : null
   const [updated] = await db
     .update(stores)
     .set({
-      botId: String(me.id),
-      botUsername: me.username ?? null,
-      botTokenEncrypted: encryptSecret(botToken),
-      webhookSecretHash: webhookRegistered
-        ? hashWebhookSecret(webhookSecret)
-        : null,
       ...(syncedLogoUrl ? { logoUrl: syncedLogoUrl } : {}),
       status: store.status === "draft" ? "active" : store.status,
       updatedAt: new Date(),
@@ -492,7 +507,7 @@ async function configureBotWebhookAndStore(
     botUsername: me.username ?? null,
     displayName: updated.name,
     botToken,
-    webhookSecretHash: updated.webhookSecretHash,
+    webhookSecretHash,
     telegramChannelId: updated.telegramChannelId,
   })
   publishInboxEvent(updated.id, {
@@ -520,7 +535,8 @@ export async function connectBot(storeId: string, botToken: string) {
 
 export async function reconnectBot(storeId: string) {
   const { store } = await loadStore(storeId)
-  if (!store.botTokenEncrypted) {
+  const activeTelegram = await getActiveTelegramConnection(storeId)
+  if (!activeTelegram) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -529,14 +545,16 @@ export async function reconnectBot(storeId: string) {
   }
   return configureBotWebhookAndStore(
     store,
-    decryptSecret(store.botTokenEncrypted),
+    decryptSecret(activeTelegram.encryptedToken),
     { requireHttpsWebhook: true }
   )
 }
 
 export async function createOwnerLink(storeId: string, userId: string) {
-  const { store } = await loadStore(storeId)
-  if (!store.botUsername) {
+  await loadStore(storeId)
+  const activeTelegram = await getActiveTelegramConnection(storeId)
+  const botUsername = activeTelegram?.connection.handle?.trim()
+  if (!botUsername) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -551,7 +569,7 @@ export async function createOwnerLink(storeId: string, userId: string) {
     600
   )
   return {
-    url: `https://t.me/${store.botUsername}?start=link_${token}`,
+    url: `https://t.me/${botUsername}?start=link_${token}`,
     expiresInSeconds: 600,
   }
 }
@@ -622,7 +640,6 @@ export async function updateBotUi(storeId: string, config: BotUiConfig) {
   if (!updated) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
-  await disconnectTelegramBotChannelConnection(storeId, store.botId)
   invalidateStoreCache(storeId, store.slug)
   const telegramSynced = await syncTelegram(updated)
   return {
@@ -930,9 +947,10 @@ export async function loadStoreBySlugCached(slug: string): Promise<LoadedStore> 
 }
 
 async function syncTelegram(store: Store): Promise<boolean> {
-  if (!store.botTokenEncrypted) return false
+  const activeTelegram = await getActiveTelegramConnection(store.id)
+  if (!activeTelegram) return false
   try {
-    const api = new Api(decryptSecret(store.botTokenEncrypted))
+    const api = new Api(decryptSecret(activeTelegram.encryptedToken))
     await api.setMyCommands(store.botUiConfigJson.commands)
     const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${store.slug}`
     await api.setChatMenuButton({
@@ -958,10 +976,28 @@ function assertCanAssign(actor: StoreRole, target: StoreRole): void {
   throw new AppError(ERROR_CODES.FORBIDDEN, 403, "You cannot assign that role")
 }
 
-export async function toStoreDto(store: Store, entitlement: StoreEntitlement) {
-  const [logoUrl, staticQrImageUrl] = await Promise.all([
+export async function toStoreDto(
+  store: Store,
+  entitlement: StoreEntitlement,
+  telegramSummary?: {
+    botConnected: boolean
+    botId: string | null
+    botUsername: string | null
+  }
+) {
+  const [logoUrl, staticQrImageUrl, resolvedTelegram] = await Promise.all([
     resolveMediaUrl(store.logoUrl),
     resolveMediaUrl(store.paymentConfigJson.staticQrImageUrl ?? null),
+    telegramSummary
+      ? Promise.resolve(telegramSummary)
+      : getTelegramSummaryByStoreIds([store.id]).then(
+          (map) =>
+            map.get(store.id) ?? {
+              botConnected: false,
+              botId: null,
+              botUsername: null,
+            }
+        ),
   ])
   const paymentConfig = staticQrImageUrl
     ? { ...store.paymentConfigJson, staticQrImageUrl }
@@ -976,10 +1012,10 @@ export async function toStoreDto(store: Store, entitlement: StoreEntitlement) {
     logoUrl,
     supportHandle: store.supportHandle,
     telegramChannelId: store.telegramChannelId,
-    botId: store.botId,
-    botUsername: store.botUsername,
-    botConnected: Boolean(store.botTokenEncrypted),
-    webhookConfigured: Boolean(store.webhookSecretHash),
+    botId: resolvedTelegram.botId,
+    botUsername: resolvedTelegram.botUsername,
+    botConnected: resolvedTelegram.botConnected,
+    webhookConfigured: resolvedTelegram.botConnected,
     botUiConfig: store.botUiConfigJson,
     uiConfig: store.uiConfigJson,
     paymentConfig,

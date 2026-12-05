@@ -1,14 +1,26 @@
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import { ERROR_CODES } from "@hangbong/contracts"
-import { customers, getDb, type Customer } from "@hangbong/db"
+import {
+  customers,
+  findCustomerChannelContact,
+  getActiveTelegramConnection,
+  getDb,
+  upsertChannelContact,
+  type Customer,
+} from "@hangbong/db"
 
 import { AppError } from "../../lib/errors.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
 
 const db = getDb()
 
-const customerCache = new TtlCache<Customer>({
+export type CustomerWithTelegram = Customer & {
+  telegramUserId: number | null
+  telegramUsername: string | null
+}
+
+const customerCache = new TtlCache<CustomerWithTelegram>({
   maxEntries: 10_000,
   ttlMs: 60_000,
 })
@@ -19,12 +31,13 @@ function customerKey(storeId: string, telegramUserId: number): string {
 
 export async function upsertTelegramCustomer(input: {
   storeId: string
+  connectionId?: string
   telegramUserId: number
   username: string | null
   firstName: string | null
   lastName: string | null
   languageCode: string | null
-}): Promise<Customer> {
+}): Promise<CustomerWithTelegram> {
   const key = customerKey(input.storeId, input.telegramUserId)
   const cached = customerCache.get(key)
   if (
@@ -37,45 +50,40 @@ export async function upsertTelegramCustomer(input: {
     return cached
   }
 
-  const [customer] = await db
-    .insert(customers)
-    .values({
-      storeId: input.storeId,
-      telegramUserId: input.telegramUserId,
-      telegramUsername: input.username,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      languageCode: input.languageCode,
-    })
-    .onConflictDoUpdate({
-      target: [customers.storeId, customers.telegramUserId],
-      targetWhere: sql`${customers.telegramUserId} IS NOT NULL`,
-      set: {
-        telegramUsername: input.username,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        languageCode: input.languageCode,
-        updatedAt: new Date(),
-      },
-    })
-    .returning()
-  if (!customer) {
-    const [existing] = await db
-      .select()
-      .from(customers)
-      .where(
-        and(
-          eq(customers.storeId, input.storeId),
-          eq(customers.telegramUserId, input.telegramUserId)
-        )
+  let connectionId = input.connectionId
+  if (!connectionId) {
+    const active = await getActiveTelegramConnection(input.storeId)
+    if (!active) {
+      throw new AppError(
+        ERROR_CODES.BOT_TOKEN_INVALID,
+        409,
+        "Telegram bot is not connected for this store"
       )
-      .limit(1)
-    if (!existing) throw new Error("Customer upsert failed")
-    customerCache.set(key, existing)
-    return existing
+    }
+    connectionId = active.connection.id
   }
-  customerCache.set(key, customer)
-  return customer
+
+  const { customer, contact } = await upsertChannelContact({
+    storeId: input.storeId,
+    connectionId,
+    provider: "telegram",
+    externalUserId: String(input.telegramUserId),
+    username: input.username,
+    firstName: input.firstName,
+    lastName: input.lastName,
+    locale: input.languageCode,
+  })
+
+  const numericId = Number(contact.externalUserId)
+  const hydrated: CustomerWithTelegram = {
+    ...customer,
+    telegramUserId: Number.isSafeInteger(numericId)
+      ? numericId
+      : input.telegramUserId,
+    telegramUsername: contact.username ?? input.username,
+  }
+  customerCache.set(key, hydrated)
+  return hydrated
 }
 
 export async function updateCustomerAvatar(
@@ -87,11 +95,19 @@ export async function updateCustomerAvatar(
     .set({ avatarUrl, updatedAt: new Date() })
     .where(eq(customers.id, customerId))
     .returning()
-  if (updated && updated.telegramUserId !== null) {
-    customerCache.set(
-      customerKey(updated.storeId, updated.telegramUserId),
-      updated
-    )
+  if (!updated) return
+  const tgContact = await findCustomerChannelContact(
+    updated.storeId,
+    updated.id,
+    "telegram"
+  )
+  const tgId = tgContact ? Number(tgContact.externalUserId) : Number.NaN
+  if (Number.isSafeInteger(tgId)) {
+    customerCache.set(customerKey(updated.storeId, tgId), {
+      ...updated,
+      telegramUserId: tgId,
+      telegramUsername: tgContact?.username ?? null,
+    })
   }
 }
 

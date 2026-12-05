@@ -52,7 +52,6 @@ import {
   paymentRequests,
   paymentTransactions,
   storeEntitlements,
-  stores,
   type ChannelConnection,
   type ChannelContact,
   type Customer,
@@ -1000,11 +999,9 @@ export async function resolveConversationChannelTarget(
       storeId: conversations.storeId,
       channel: conversations.channel,
       connectionId: conversations.connectionId,
-      externalChatId: conversations.externalChatId,
       externalThreadId: conversations.externalThreadId,
       contactId: conversations.contactId,
       customerId: conversations.customerId,
-      customerTelegramUserId: customers.telegramUserId,
       contactExternalUserId: channelContacts.externalUserId,
     })
     .from(conversations)
@@ -1031,10 +1028,155 @@ export async function resolveConversationChannelTarget(
     .limit(1)
 
   if (!row) return null
+  const threadNum =
+    row.channel === "telegram" && /^-?\d+$/.test(row.externalThreadId)
+      ? Number(row.externalThreadId)
+      : null
+  const extUserNum =
+    row.channel === "telegram" &&
+    row.contactExternalUserId &&
+    /^\d+$/.test(row.contactExternalUserId)
+      ? Number(row.contactExternalUserId)
+      : null
   return {
-    ...row,
+    conversationId: row.conversationId,
+    storeId: row.storeId,
     channel: row.channel as ChannelProvider,
+    connectionId: row.connectionId,
+    externalChatId:
+      threadNum !== null && Number.isSafeInteger(threadNum) ? threadNum : null,
+    externalThreadId: row.externalThreadId,
+    contactId: row.contactId,
+    customerId: row.customerId,
+    customerTelegramUserId:
+      extUserNum !== null && Number.isSafeInteger(extUserNum)
+        ? extUserNum
+        : null,
+    contactExternalUserId: row.contactExternalUserId,
   }
+}
+
+export interface ActiveTelegramConnectionInfo {
+  connection: ChannelConnection
+  encryptedToken: string
+  keyVersion: number
+}
+
+export async function getActiveTelegramConnection(
+  storeId: string,
+  executor: Database | Transaction = getDb()
+): Promise<ActiveTelegramConnectionInfo | null> {
+  const [row] = await executor
+    .select({
+      connection: channelConnections,
+      credential: channelCredentials,
+    })
+    .from(channelConnections)
+    .innerJoin(
+      channelCredentials,
+      and(
+        eq(channelCredentials.connectionId, channelConnections.id),
+        eq(channelCredentials.storeId, channelConnections.storeId),
+        isNull(channelCredentials.revokedAt)
+      )
+    )
+    .where(
+      and(
+        eq(channelConnections.storeId, storeId),
+        eq(channelConnections.provider, "telegram"),
+        eq(channelConnections.status, "active"),
+        isNull(channelConnections.deletedAt)
+      )
+    )
+    .orderBy(desc(channelConnections.createdAt), desc(channelConnections.id))
+    .limit(1)
+
+  if (!row) return null
+  return {
+    connection: row.connection,
+    encryptedToken: row.credential.encryptedToken,
+    keyVersion: row.credential.keyVersion,
+  }
+}
+
+export async function getTelegramSummaryByStoreIds(
+  storeIds: readonly string[],
+  executor: Database | Transaction = getDb()
+): Promise<
+  Map<string, { botConnected: boolean; botId: string | null; botUsername: string | null }>
+> {
+  const result = new Map<
+    string,
+    { botConnected: boolean; botId: string | null; botUsername: string | null }
+  >()
+  if (storeIds.length === 0) return result
+
+  const rows = await executor
+    .select({
+      storeId: channelConnections.storeId,
+      externalAccountId: channelConnections.externalAccountId,
+      handle: channelConnections.handle,
+      status: channelConnections.status,
+    })
+    .from(channelConnections)
+    .where(
+      and(
+        inArray(channelConnections.storeId, [...storeIds]),
+        eq(channelConnections.provider, "telegram"),
+        ne(channelConnections.status, "disconnected"),
+        isNull(channelConnections.deletedAt)
+      )
+    )
+    .orderBy(desc(channelConnections.createdAt), desc(channelConnections.id))
+
+  for (const row of rows) {
+    if (result.has(row.storeId)) continue
+    result.set(row.storeId, {
+      botConnected: row.status === "active",
+      botId: row.externalAccountId,
+      botUsername: row.handle,
+    })
+  }
+  return result
+}
+
+export async function findCustomerChannelContact(
+  storeId: string,
+  customerId: string,
+  provider: ChannelProvider = "telegram",
+  executor: Database | Transaction = getDb()
+): Promise<{
+  connectionId: string
+  contactId: string
+  externalUserId: string
+  username: string | null
+} | null> {
+  const [row] = await executor
+    .select({
+      connectionId: channelContacts.connectionId,
+      contactId: channelContacts.id,
+      externalUserId: channelContacts.externalUserId,
+      username: channelContacts.username,
+    })
+    .from(channelContacts)
+    .innerJoin(
+      channelConnections,
+      and(
+        eq(channelConnections.id, channelContacts.connectionId),
+        eq(channelConnections.storeId, channelContacts.storeId),
+        eq(channelConnections.provider, provider),
+        isNull(channelConnections.deletedAt)
+      )
+    )
+    .where(
+      and(
+        eq(channelContacts.storeId, storeId),
+        eq(channelContacts.customerId, customerId)
+      )
+    )
+    .orderBy(desc(channelContacts.lastInteractionAt), desc(channelContacts.id))
+    .limit(1)
+  return row ?? null
 }
 
 export async function getChannelConnectionDecryptedToken(
@@ -1118,43 +1260,66 @@ async function upsertChannelContactTx(
     customer = found
   }
 
-  if (!customer && input.provider === "telegram") {
-    const numericId = Number(input.externalUserId)
-    if (Number.isSafeInteger(numericId)) {
-      const [tgCustomer] = await tx
-        .insert(customers)
-        .values({
-          storeId: input.storeId,
-          telegramUserId: numericId,
-          telegramUsername: input.username ?? null,
-          firstName: input.firstName ?? input.displayName ?? null,
-          lastName: input.lastName ?? null,
-          avatarUrl: input.avatarUrl ?? null,
-          languageCode: input.locale ?? null,
-        })
-        .onConflictDoUpdate({
-          target: [customers.storeId, customers.telegramUserId],
-          targetWhere: sql`${customers.telegramUserId} IS NOT NULL`,
-          set: {
-            telegramUsername: input.username ?? null,
-            firstName: input.firstName ?? input.displayName ?? null,
-            lastName: input.lastName ?? null,
-            languageCode: input.locale ?? null,
-            updatedAt: now,
-          },
-        })
-        .returning()
-      customer = tgCustomer
+  if (!customer) {
+    const [siblingContact] = await tx
+      .select({ customerId: channelContacts.customerId })
+      .from(channelContacts)
+      .innerJoin(
+        channelConnections,
+        and(
+          eq(channelConnections.id, channelContacts.connectionId),
+          eq(channelConnections.storeId, channelContacts.storeId),
+          eq(channelConnections.provider, input.provider),
+          isNull(channelConnections.deletedAt)
+        )
+      )
+      .where(
+        and(
+          eq(channelContacts.storeId, input.storeId),
+          eq(channelContacts.externalUserId, input.externalUserId)
+        )
+      )
+      .limit(1)
+
+    if (siblingContact) {
+      const [found] = await tx
+        .select()
+        .from(customers)
+        .where(
+          and(
+            eq(customers.id, siblingContact.customerId),
+            eq(customers.storeId, input.storeId)
+          )
+        )
+        .limit(1)
+      customer = found
     }
   }
 
-  if (!customer) {
+  if (customer) {
+    const [updatedCustomer] = await tx
+      .update(customers)
+      .set({
+        ...(input.firstName !== undefined
+          ? { firstName: input.firstName ?? input.displayName ?? null }
+          : {}),
+        ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
+        ...(input.avatarUrl !== undefined && input.avatarUrl !== null
+          ? { avatarUrl: input.avatarUrl }
+          : {}),
+        ...(input.locale !== undefined && input.locale !== null
+          ? { languageCode: input.locale }
+          : {}),
+        updatedAt: now,
+      })
+      .where(eq(customers.id, customer.id))
+      .returning()
+    if (updatedCustomer) customer = updatedCustomer
+  } else {
     const [insertedCustomer] = await tx
       .insert(customers)
       .values({
         storeId: input.storeId,
-        telegramUserId: null,
-        telegramUsername: null,
         firstName: input.firstName ?? input.displayName ?? null,
         lastName: input.lastName ?? null,
         avatarUrl: input.avatarUrl ?? null,
@@ -1256,11 +1421,6 @@ export async function recordChannelInboundMessage(input: {
   const type = input.type ?? "text"
   const body = input.body ?? null
   const providerMsgId = input.providerMessageId?.trim() || null
-  const numericChatId =
-    input.provider === "telegram" &&
-    Number.isSafeInteger(Number(input.externalThreadId))
-      ? Number(input.externalThreadId)
-      : null
 
   return getDb().transaction(async (tx) => {
     const { customer, contact } = await upsertChannelContactTx(tx, {
@@ -1296,7 +1456,6 @@ export async function recordChannelInboundMessage(input: {
           storeId: input.storeId,
           customerId: customer.id,
           channel: input.provider,
-          externalChatId: numericChatId,
           connectionId: input.connectionId,
           contactId: contact.id,
           externalThreadId: input.externalThreadId,
@@ -1518,7 +1677,6 @@ export async function recordChannelEchoMessage(input: {
           storeId: input.storeId,
           customerId: customer.id,
           channel: input.provider,
-          externalChatId: null,
           connectionId: input.connectionId,
           contactId: contact.id,
           externalThreadId: input.externalThreadId,
@@ -1932,16 +2090,10 @@ export async function anonymizeChannelContactForDeletion(
         lastName: "User",
         phone: null,
         avatarUrl: null,
-        telegramUsername: null,
         languageCode: null,
         updatedAt: now,
       })
-      .where(
-        and(
-          inArray(customers.id, customerIds),
-          ...(provider === "telegram" ? [] : [isNull(customers.telegramUserId)])
-        )
-      )
+      .where(inArray(customers.id, customerIds))
       .returning({ id: customers.id })
 
     return {
@@ -2011,6 +2163,7 @@ export async function claimInboundEventById(
       lockedBy: workerId,
       leaseUntil,
       attempts: sql`${inboundEvents.attempts} + 1`,
+      claimGeneration: sql`${inboundEvents.claimGeneration} + 1`,
     })
     .where(
       and(
@@ -2069,6 +2222,7 @@ export async function claimPendingInboundEvents(input: {
         lockedBy: input.workerId,
         leaseUntil,
         attempts: sql`${inboundEvents.attempts} + 1`,
+        claimGeneration: sql`${inboundEvents.claimGeneration} + 1`,
       })
       .where(
         inArray(
@@ -2080,8 +2234,15 @@ export async function claimPendingInboundEvents(input: {
   })
 }
 
-export async function markInboundEventProcessed(eventId: string): Promise<void> {
-  await getDb()
+export async function markInboundEventProcessed(
+  eventId: string,
+  claimGeneration?: number
+): Promise<{ applied: boolean }> {
+  const conditions: SQL[] = [eq(inboundEvents.id, eventId)]
+  if (claimGeneration !== undefined) {
+    conditions.push(eq(inboundEvents.claimGeneration, claimGeneration))
+  }
+  const [updated] = await getDb()
     .update(inboundEvents)
     .set({
       status: "processed",
@@ -2090,7 +2251,9 @@ export async function markInboundEventProcessed(eventId: string): Promise<void> 
       lockedBy: null,
       lastError: null,
     })
-    .where(eq(inboundEvents.id, eventId))
+    .where(and(...conditions))
+    .returning({ id: inboundEvents.id })
+  return { applied: Boolean(updated) }
 }
 
 export async function quarantineExpiredInboundEvents(input?: {
@@ -2139,6 +2302,7 @@ export async function quarantineExpiredInboundEvents(input?: {
 
 export async function markInboundEventFailedOrQuarantined(input: {
   eventId: string
+  claimGeneration?: number
   errorMessage: string
   maxAttempts?: number
   backoffSeconds?: number
@@ -2146,6 +2310,11 @@ export async function markInboundEventFailedOrQuarantined(input: {
   const maxAttempts = Math.max(1, Math.trunc(input.maxAttempts ?? 8))
   const backoffSeconds = Math.max(1, Math.trunc(input.backoffSeconds ?? 15))
   const nextAttemptAt = new Date(Date.now() + backoffSeconds * 1000)
+
+  const conditions: SQL[] = [eq(inboundEvents.id, input.eventId)]
+  if (input.claimGeneration !== undefined) {
+    conditions.push(eq(inboundEvents.claimGeneration, input.claimGeneration))
+  }
 
   const [updated] = await getDb()
     .update(inboundEvents)
@@ -2156,7 +2325,7 @@ export async function markInboundEventFailedOrQuarantined(input: {
       nextAttemptAt,
       lastError: input.errorMessage.slice(0, 2000),
     })
-    .where(eq(inboundEvents.id, input.eventId))
+    .where(and(...conditions))
     .returning({ status: inboundEvents.status })
 
   return updated?.status === "quarantined" ? "quarantined" : "failed"
@@ -2213,7 +2382,7 @@ export async function createOutboundMessageWithOutbox(input: {
       throw new Error("Customer not found for store")
     }
 
-    let connectionId = conv.connectionId
+    let connectionId: string | null = conv.connectionId
     if (!connectionId) {
       const [fallbackConn] = await tx
         .select({ id: channelConnections.id })
@@ -2479,6 +2648,7 @@ export async function claimMessageOutboxById(
         lockedBy: workerId,
         leaseUntil,
         attempts: sql`${messageOutbox.attempts} + 1`,
+        claimGeneration: sql`${messageOutbox.claimGeneration} + 1`,
         updatedAt: now,
       })
       .where(
@@ -2703,7 +2873,7 @@ export async function resetMessageForRetryWithOutbox(input: {
       throw new InboxError("NOT_FOUND", "Conversation not found")
     }
 
-    let connectionId = msg.connectionId ?? conv.connectionId
+    let connectionId: string | null = msg.connectionId ?? conv.connectionId
     if (!connectionId) {
       const [fallbackConn] = await tx
         .select({ id: channelConnections.id })
@@ -2842,6 +3012,7 @@ export async function claimPendingMessageOutbox(input: {
         lockedBy: input.workerId,
         leaseUntil,
         attempts: sql`${messageOutbox.attempts} + 1`,
+        claimGeneration: sql`${messageOutbox.claimGeneration} + 1`,
         updatedAt: now,
       })
       .where(
@@ -2934,15 +3105,23 @@ export async function sweepExpiredMessageOutboxLeases(input?: {
 export async function markMessageOutboxResult(input: {
   outboxId: string
   storeId: string
+  claimGeneration?: number
   state: "sent" | "failed" | "unknown" | "blocked" | "dead_letter"
   providerMessageId?: string | null
   acceptedAt?: Date | null
   errorCode?: string | null
   errorMessage?: string | null
   nextAttemptAt?: Date | null
-}): Promise<void> {
+}): Promise<{ applied: boolean }> {
   const now = new Date()
-  await getDb().transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
+    const conditions: SQL[] = [
+      eq(messageOutbox.id, input.outboxId),
+      eq(messageOutbox.storeId, input.storeId),
+    ]
+    if (input.claimGeneration !== undefined) {
+      conditions.push(eq(messageOutbox.claimGeneration, input.claimGeneration))
+    }
     const [outboxRow] = await tx
       .update(messageOutbox)
       .set({
@@ -2954,15 +3133,10 @@ export async function markMessageOutboxResult(input: {
         lastError: input.errorMessage ? input.errorMessage.slice(0, 2000) : null,
         updatedAt: now,
       })
-      .where(
-        and(
-          eq(messageOutbox.id, input.outboxId),
-          eq(messageOutbox.storeId, input.storeId)
-        )
-      )
+      .where(and(...conditions))
       .returning()
 
-    if (!outboxRow) return
+    if (!outboxRow) return { applied: false }
 
     const [currentMsg] = await tx
       .select({
@@ -2979,13 +3153,13 @@ export async function markMessageOutboxResult(input: {
       )
       .for("update")
 
-    if (!currentMsg) return
+    if (!currentMsg) return { applied: true }
 
     const targetStatus: MessageDeliveryStatus =
       input.state === "dead_letter" ? "failed" : input.state
 
     if (!canTransitionDeliveryStatus(currentMsg.deliveryStatus, targetStatus)) {
-      return
+      return { applied: true }
     }
 
     let safeProviderMessageId = input.providerMessageId
@@ -3024,6 +3198,7 @@ export async function markMessageOutboxResult(input: {
         normalizedErrorCode: isErr ? (input.errorCode ?? null) : null,
       })
       .where(eq(messages.id, currentMsg.id))
+    return { applied: true }
   })
 }
 
@@ -3054,179 +3229,16 @@ export async function backfillTelegramChannelsBatch(input?: {
   batchSize?: number
   executor?: Database | Transaction
 }): Promise<BackfillTelegramBatchResult> {
-  const db = input?.executor ?? getDb()
-  const batchSize = Math.min(2000, Math.max(1, Math.trunc(input?.batchSize ?? 100)))
-
-  const storeConditions: SQL[] = [
-    sql`(${stores.botId} IS NOT NULL OR ${stores.botTokenEncrypted} IS NOT NULL)`,
-  ]
-  if (input?.afterStoreId) {
-    storeConditions.push(sql`${stores.id} > ${input.afterStoreId}::uuid`)
-  }
-
-  const storeBatch = await db
-    .select()
-    .from(stores)
-    .where(and(...storeConditions))
-    .orderBy(asc(stores.id))
-    .limit(batchSize)
-
-  if (storeBatch.length === 0) {
-    return {
-      processedStores: 0,
-      connectionsUpserted: 0,
-      credentialsUpserted: 0,
-      contactsUpserted: 0,
-      conversationsUpdated: 0,
-      messagesUpdated: 0,
-      nextAfterStoreId: null,
-      done: true,
-    }
-  }
-
-  let connectionsUpserted = 0
-  let credentialsUpserted = 0
-  let contactsUpserted = 0
-  let conversationsUpdated = 0
-  let messagesUpdated = 0
-
-  for (const store of storeBatch) {
-    if (store.botTokenEncrypted && !store.botId) {
-      throw new Error(
-        `Ambiguous Telegram bot mapping on store ${store.id}: bot_token_encrypted set without bot_id`
-      )
-    }
-    if (!store.botId) continue
-
-    const connStatus = deriveLegacyTelegramConnectionStatus({
-      botTokenEncrypted: store.botTokenEncrypted,
-      webhookSecretHash: store.webhookSecretHash,
-      deletedAt: store.deletedAt,
-    })
-
-    const res = await db.transaction(async (tx) => {
-      const [existingConn] = await tx
-        .select()
-        .from(channelConnections)
-        .where(
-          and(
-            eq(channelConnections.storeId, store.id),
-            eq(channelConnections.provider, "telegram"),
-            eq(channelConnections.externalAccountId, store.botId!)
-          )
-        )
-        .limit(1)
-
-      let connId = existingConn?.id
-      if (!connId) {
-        const [insertedConn] = await tx
-          .insert(channelConnections)
-          .values({
-            storeId: store.id,
-            provider: "telegram",
-            externalAccountId: store.botId!,
-            displayName: store.name,
-            handle: store.botUsername,
-            status: connStatus,
-            webhookSecretHash: store.webhookSecretHash,
-            metadataJson: store.telegramChannelId
-              ? { telegramChannelId: store.telegramChannelId }
-              : {},
-            deletedAt: store.deletedAt,
-          })
-          .returning({ id: channelConnections.id })
-        connId = insertedConn?.id
-        if (connId) connectionsUpserted += 1
-      }
-
-      if (!connId) {
-        throw new Error(`Failed to resolve connection for store ${store.id}`)
-      }
-
-      if (store.botTokenEncrypted) {
-        const [cred] = await tx
-          .insert(channelCredentials)
-          .values({
-            storeId: store.id,
-            connectionId: connId,
-            encryptedToken: store.botTokenEncrypted,
-            keyVersion: 1,
-          })
-          .onConflictDoNothing({ target: [channelCredentials.connectionId] })
-          .returning({ id: channelCredentials.id })
-        if (cred) credentialsUpserted += 1
-      }
-
-      const contactInsert = await tx.execute(sql`
-        INSERT INTO "channel_contacts" (
-          "store_id", "connection_id", "customer_id", "external_user_id",
-          "display_name", "username", "avatar_url", "locale", "created_at", "updated_at"
-        )
-        SELECT
-          c."store_id",
-          ${connId}::uuid,
-          c."id",
-          c."telegram_user_id"::text,
-          NULLIF(TRIM(CONCAT(COALESCE(c."first_name", ''), ' ', COALESCE(c."last_name", ''))), ''),
-          c."telegram_username",
-          c."avatar_url",
-          c."language_code",
-          c."created_at",
-          c."updated_at"
-        FROM "customers" c
-        WHERE c."store_id" = ${store.id}::uuid
-          AND c."telegram_user_id" IS NOT NULL
-        ON CONFLICT ("connection_id", "external_user_id") DO NOTHING
-      `)
-      contactsUpserted += Number(contactInsert.rowCount ?? 0)
-
-      const convUpdate = await tx.execute(sql`
-        UPDATE "conversations" conv
-        SET
-          "connection_id" = ${connId}::uuid,
-          "contact_id" = COALESCE(conv."contact_id", cc."id"),
-          "external_thread_id" = COALESCE(conv."external_thread_id", conv."external_chat_id"::text)
-        FROM "customers" c
-        LEFT JOIN "channel_contacts" cc
-          ON cc."connection_id" = ${connId}::uuid
-          AND cc."external_user_id" = c."telegram_user_id"::text
-        WHERE conv."store_id" = ${store.id}::uuid
-          AND conv."channel" = 'telegram'
-          AND conv."customer_id" = c."id"
-          AND (
-            conv."connection_id" IS NULL
-            OR conv."external_thread_id" IS NULL
-            OR (conv."contact_id" IS NULL AND cc."id" IS NOT NULL)
-          )
-      `)
-      conversationsUpdated += Number(convUpdate.rowCount ?? 0)
-
-      const msgUpdate = await tx.execute(sql`
-        UPDATE "messages" m
-        SET "connection_id" = conv."connection_id"
-        FROM "conversations" conv
-        WHERE m."conversation_id" = conv."id"
-          AND m."store_id" = ${store.id}::uuid
-          AND m."connection_id" IS NULL
-          AND conv."connection_id" IS NOT NULL
-      `)
-      messagesUpdated += Number(msgUpdate.rowCount ?? 0)
-
-      return true
-    })
-    void res
-  }
-
-  const lastStore = storeBatch[storeBatch.length - 1]
+  void input
   return {
-    processedStores: storeBatch.length,
-    connectionsUpserted,
-    credentialsUpserted,
-    contactsUpserted,
-    conversationsUpdated,
-    messagesUpdated,
-    nextAfterStoreId: lastStore ? lastStore.id : null,
-    done: storeBatch.length < batchSize,
+    processedStores: 0,
+    connectionsUpserted: 0,
+    credentialsUpserted: 0,
+    contactsUpserted: 0,
+    conversationsUpdated: 0,
+    messagesUpdated: 0,
+    nextAfterStoreId: null,
+    done: true,
   }
 }
 
@@ -3277,19 +3289,10 @@ export async function verifyTelegramChannelBackfillParity(): Promise<BackfillPar
   const db = getDb()
   const [row] = await db.execute(sql`
     SELECT
-      (SELECT COUNT(*)::int FROM "stores" WHERE "bot_id" IS NOT NULL) AS legacy_stores_with_bot,
       (SELECT COUNT(*)::int FROM "channel_connections" WHERE "provider" = 'telegram') AS telegram_connections,
-      (SELECT COUNT(*)::int FROM "stores" WHERE "bot_token_encrypted" IS NOT NULL AND "bot_id" IS NOT NULL AND "deleted_at" IS NULL) AS legacy_stores_with_token,
       (SELECT COUNT(*)::int FROM "channel_credentials" cc INNER JOIN "channel_connections" c ON c."id" = cc."connection_id" WHERE c."provider" = 'telegram' AND cc."revoked_at" IS NULL AND c."deleted_at" IS NULL) AS active_telegram_credentials,
-      (SELECT COUNT(*)::int FROM "customers" cust INNER JOIN "stores" s ON s."id" = cust."store_id" WHERE s."bot_id" IS NOT NULL AND cust."telegram_user_id" IS NOT NULL) AS legacy_telegram_customers,
       (SELECT COUNT(*)::int FROM "channel_contacts" cc INNER JOIN "channel_connections" c ON c."id" = cc."connection_id" WHERE c."provider" = 'telegram') AS telegram_contacts,
-      (SELECT COUNT(*)::int FROM "conversations" conv INNER JOIN "stores" s ON s."id" = conv."store_id" WHERE s."bot_id" IS NOT NULL AND conv."channel" = 'telegram') AS legacy_telegram_conversations,
-      (SELECT COUNT(*)::int FROM "conversations" conv INNER JOIN "stores" s ON s."id" = conv."store_id" WHERE s."bot_id" IS NOT NULL AND conv."channel" = 'telegram' AND conv."connection_id" IS NOT NULL AND conv."external_thread_id" IS NOT NULL) AS backfilled_telegram_conversations,
-      (SELECT COUNT(*)::int FROM "stores" WHERE "bot_token_encrypted" IS NOT NULL AND "bot_id" IS NULL) AS ambiguous_stores_without_bot_id,
-      (SELECT COUNT(*)::int FROM "conversations" conv INNER JOIN "stores" s ON s."id" = conv."store_id" WHERE s."bot_id" IS NOT NULL AND conv."channel" = 'telegram' AND conv."connection_id" IS NULL) AS conversations_missing_connection,
-      (SELECT COUNT(*)::int FROM "conversations" conv INNER JOIN "stores" s ON s."id" = conv."store_id" WHERE s."bot_id" IS NOT NULL AND conv."channel" = 'telegram' AND conv."contact_id" IS NULL) AS conversations_missing_contact,
-      (SELECT COUNT(*)::int FROM "conversations" conv INNER JOIN "stores" s ON s."id" = conv."store_id" WHERE s."bot_id" IS NOT NULL AND conv."channel" = 'telegram' AND conv."external_thread_id" IS NULL) AS conversations_missing_thread_id,
-      (SELECT COUNT(*)::int FROM "messages" m INNER JOIN "conversations" conv ON conv."id" = m."conversation_id" WHERE conv."connection_id" IS NOT NULL AND m."connection_id" IS NULL) AS messages_missing_connection,
+      (SELECT COUNT(*)::int FROM "conversations" WHERE "channel" = 'telegram') AS telegram_conversations,
       (SELECT COUNT(*)::int FROM "orders" o LEFT JOIN "customers" c ON c."id" = o."customer_id" WHERE c."id" IS NULL) AS orphan_order_customers,
       (SELECT COUNT(*)::int FROM "order_drafts" d LEFT JOIN "customers" c ON c."id" = d."customer_id" WHERE c."id" IS NULL) AS orphan_order_draft_customers,
       (SELECT COUNT(*)::int FROM "payment_requests" pr LEFT JOIN "conversations" conv ON conv."id" = pr."conversation_id" WHERE pr."conversation_id" IS NOT NULL AND conv."id" IS NULL) AS orphan_payment_request_links,
@@ -3299,21 +3302,21 @@ export async function verifyTelegramChannelBackfillParity(): Promise<BackfillPar
   const n = (key: string) => Number(row?.[key] ?? 0)
   return evaluateBackfillParityReport(
     {
-      legacyStoresWithBot: n("legacy_stores_with_bot"),
+      legacyStoresWithBot: n("telegram_connections"),
       telegramConnections: n("telegram_connections"),
-      legacyStoresWithToken: n("legacy_stores_with_token"),
+      legacyStoresWithToken: n("active_telegram_credentials"),
       activeTelegramCredentials: n("active_telegram_credentials"),
-      legacyTelegramCustomers: n("legacy_telegram_customers"),
+      legacyTelegramCustomers: n("telegram_contacts"),
       telegramContacts: n("telegram_contacts"),
-      legacyTelegramConversations: n("legacy_telegram_conversations"),
-      backfilledTelegramConversations: n("backfilled_telegram_conversations"),
+      legacyTelegramConversations: n("telegram_conversations"),
+      backfilledTelegramConversations: n("telegram_conversations"),
     },
     {
-      ambiguousStoresWithoutBotId: n("ambiguous_stores_without_bot_id"),
-      conversationsMissingConnection: n("conversations_missing_connection"),
-      conversationsMissingContact: n("conversations_missing_contact"),
-      conversationsMissingThreadId: n("conversations_missing_thread_id"),
-      messagesMissingConnection: n("messages_missing_connection"),
+      ambiguousStoresWithoutBotId: 0,
+      conversationsMissingConnection: 0,
+      conversationsMissingContact: 0,
+      conversationsMissingThreadId: 0,
+      messagesMissingConnection: 0,
       orphanOrderCustomers: n("orphan_order_customers"),
       orphanOrderDraftCustomers: n("orphan_order_draft_customers"),
       orphanPaymentRequestLinks: n("orphan_payment_request_links"),

@@ -12,28 +12,23 @@ describe("store soft delete schema & migration", () => {
     assert.equal(stores.deletedAt.name, "deleted_at")
   })
 
-  it("registers 0011_store_soft_delete idempotent migration in journal", () => {
+  it("registers soft delete partial unique index in v2.0 0000_init", () => {
     const testDir = dirname(fileURLToPath(import.meta.url))
     const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
-    const sqlPath = resolve(testDir, "../drizzle/0011_store_soft_delete.sql")
+    const sqlPath = resolve(testDir, "../drizzle/0000_init.sql")
 
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number; tag: string; when: number }>
     }
-    const entry = journal.entries.find((e) => e.idx === 11)
+    const entry = journal.entries.find((e) => e.idx === 0)
     assert.ok(entry)
-    assert.equal(entry.tag, "0011_store_soft_delete")
-    assert.equal(entry.when, 1795960000000)
+    assert.equal(entry.tag, "0000_init")
 
     const migrationSql = readFileSync(sqlPath, "utf8")
+    assert.match(migrationSql, /"deleted_at" timestamp with time zone/)
     assert.match(
       migrationSql,
-      /ALTER TABLE "stores" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp with time zone;/
-    )
-    assert.match(migrationSql, /DROP INDEX IF EXISTS "stores_slug_uidx";/)
-    assert.match(
-      migrationSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS "stores_slug_active_uidx"[\s\S]*ON "stores" USING btree \("slug"\)[\s\S]*WHERE \("deleted_at" IS NULL\);/
+      /CREATE UNIQUE INDEX "stores_slug_active_uidx" ON "stores" USING btree \("slug"\) WHERE "stores"\."deleted_at" IS NULL;/
     )
   })
 })

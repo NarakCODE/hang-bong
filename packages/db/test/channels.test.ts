@@ -448,39 +448,34 @@ describe("delivery status monotonicity, messaging window & backfill helpers", ()
     assert.equal(brokenParity.ok, false)
   })
 
-  it("registers 0015_omnichannel_foundation idempotent migration in journal", () => {
+  it("registers clean v2.0 baseline migration 0000_init in journal", () => {
     const testDir = dirname(fileURLToPath(import.meta.url))
     const journalPath = resolve(testDir, "../drizzle/meta/_journal.json")
-    const sqlPath = resolve(
-      testDir,
-      "../drizzle/0015_omnichannel_foundation.sql"
-    )
+    const sqlPath = resolve(testDir, "../drizzle/0000_init.sql")
 
     const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
       entries: Array<{ idx: number; tag: string; when: number }>
     }
-    const entry = journal.entries.find((e) => e.idx === 15)
+    const entry = journal.entries.find((e) => e.idx === 0)
     assert.ok(entry)
-    assert.equal(entry.tag, "0015_omnichannel_foundation")
-    assert.ok(entry.when > 1795990000000)
+    assert.equal(entry.tag, "0000_init")
 
     const migrationSql = readFileSync(sqlPath, "utf8")
     assert.match(migrationSql, /CREATE TYPE "public"\."channel_provider"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "channel_connections"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "channel_credentials"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "channel_contacts"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "inbound_events"/)
-    assert.match(migrationSql, /CREATE TABLE IF NOT EXISTS "message_outbox"/)
+    assert.match(migrationSql, /CREATE TABLE "channel_connections"/)
+    assert.match(migrationSql, /CREATE TABLE "channel_credentials"/)
+    assert.match(migrationSql, /CREATE TABLE "channel_contacts"/)
+    assert.match(migrationSql, /CREATE TABLE "inbound_events"/)
+    assert.match(migrationSql, /CREATE TABLE "message_outbox"/)
     assert.match(
       migrationSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS "messages_conv_outbound_client_key_uidx"/
+      /CREATE UNIQUE INDEX "messages_conv_outbound_client_key_uidx"/
     )
     assert.match(
       migrationSql,
-      /CREATE UNIQUE INDEX IF NOT EXISTS "conversations_store_channel_chat_uidx" ON "conversations" USING btree \("store_id", "channel", "external_chat_id"\) WHERE "conversations"\."external_chat_id" IS NOT NULL;/
+      /CREATE UNIQUE INDEX "conversations_conn_thread_uidx"/
     )
-    assert.match(migrationSql, /ON DELETE SET NULL \("connection_id"\)/)
-    assert.match(migrationSql, /ON DELETE SET NULL \("contact_id"\)/)
+    assert.match(migrationSql, /ON DELETE restrict/)
 
     const inboxTsPath = resolve(testDir, "../src/inbox.ts")
     const inboxTs = readFileSync(inboxTsPath, "utf8")

@@ -2,13 +2,13 @@ import { z } from "zod"
 
 import { ERROR_CODES } from "@hangbong/contracts"
 import {
+  getActiveTelegramConnection,
   hashWebhookSecret,
   timingSafeEqualHex,
   touchChannelConnectionWebhook,
 } from "@hangbong/db"
 
 import { AppError } from "../lib/errors.js"
-import { resolveTelegramWebhookConnection } from "../modules/channels/service.js"
 import { loadStoreCached } from "../modules/stores/service.js"
 import type { ZodApp } from "../types.js"
 
@@ -41,18 +41,16 @@ export async function registerWebhookRoutes(app: ZodApp): Promise<void> {
         throw error
       }
       const { store, entitlement } = loaded
-      const connection = await resolveTelegramWebhookConnection(
-        store.id,
-        store.botId
-      ).catch(() => null)
-      const expectedSecretHash =
-        connection?.webhookSecretHash ?? store.webhookSecretHash
+      const activeTelegram = await getActiveTelegramConnection(store.id).catch(
+        () => null
+      )
+      const expectedSecretHash = activeTelegram?.connection.webhookSecretHash
       const header = request.headers["x-telegram-bot-api-secret-token"]
       const presented = typeof header === "string" ? header : ""
       const authorized = expectedSecretHash
         ? timingSafeEqualHex(hashWebhookSecret(presented), expectedSecretHash)
         : false
-      if (!authorized) {
+      if (!authorized || !activeTelegram) {
         return reply.code(401).send({
           error: {
             code: ERROR_CODES.WEBHOOK_UNAUTHORIZED,
@@ -62,13 +60,13 @@ export async function registerWebhookRoutes(app: ZodApp): Promise<void> {
           },
         })
       }
-      if (connection) {
-        void touchChannelConnectionWebhook(connection.id).catch(() => {})
-      }
+      void touchChannelConnectionWebhook(activeTelegram.connection.id).catch(
+        () => {}
+      )
       const { webhookHandler } = botWebhookForStore(
         store,
         entitlement,
-        connection?.id ?? null
+        activeTelegram
       )
       await webhookHandler(request, reply)
       return reply

@@ -484,6 +484,7 @@ export function startChannelOutboundWorker(options?: {
         await markMessageOutboxResult({
           outboxId: data.outboxId,
           storeId: data.storeId,
+          claimGeneration: claimed.claimGeneration,
           state: "failed",
           errorCode: "CHANNEL_DISCONNECTED",
           errorMessage: msg,
@@ -510,6 +511,7 @@ export function startChannelOutboundWorker(options?: {
         await markMessageOutboxResult({
           outboxId: data.outboxId,
           storeId: data.storeId,
+          claimGeneration: claimed.claimGeneration,
           state: "blocked",
           errorCode:
             context.connection.status === "reauth_required"
@@ -537,6 +539,7 @@ export function startChannelOutboundWorker(options?: {
         await markMessageOutboxResult({
           outboxId: data.outboxId,
           storeId: data.storeId,
+          claimGeneration: claimed.claimGeneration,
           state: "blocked",
           errorCode: windowState.blockCode ?? "CHANNEL_WINDOW_CLOSED",
           errorMessage: msg,
@@ -564,6 +567,7 @@ export function startChannelOutboundWorker(options?: {
         await markMessageOutboxResult({
           outboxId: data.outboxId,
           storeId: data.storeId,
+          claimGeneration: claimed.claimGeneration,
           state: "sent",
           providerMessageId: sent.providerMessageId,
           acceptedAt: sent.acceptedAt,
@@ -589,6 +593,7 @@ export function startChannelOutboundWorker(options?: {
           await markMessageOutboxResult({
             outboxId: data.outboxId,
             storeId: data.storeId,
+            claimGeneration: claimed.claimGeneration,
             state: "failed",
             errorCode: classified.errorCode,
             errorMessage: classified.errorMessage,
@@ -608,6 +613,7 @@ export function startChannelOutboundWorker(options?: {
           await markMessageOutboxResult({
             outboxId: data.outboxId,
             storeId: data.storeId,
+            claimGeneration: claimed.claimGeneration,
             state: "failed",
             errorCode: classified.errorCode,
             errorMessage: classified.errorMessage,
@@ -634,6 +640,7 @@ export function startChannelOutboundWorker(options?: {
           await markMessageOutboxResult({
             outboxId: data.outboxId,
             storeId: data.storeId,
+            claimGeneration: claimed.claimGeneration,
             state: "blocked",
             errorCode: classified.errorCode,
             errorMessage: classified.errorMessage,
@@ -653,6 +660,7 @@ export function startChannelOutboundWorker(options?: {
           await markMessageOutboxResult({
             outboxId: data.outboxId,
             storeId: data.storeId,
+            claimGeneration: claimed.claimGeneration,
             state: "unknown",
             errorCode: classified.errorCode,
             errorMessage: classified.errorMessage,
@@ -677,6 +685,7 @@ export function startChannelOutboundWorker(options?: {
           await markMessageOutboxResult({
             outboxId: data.outboxId,
             storeId: data.storeId,
+            claimGeneration: claimed.claimGeneration,
             state: "failed",
             errorCode: classified.errorCode,
             errorMessage: classified.errorMessage,
@@ -688,6 +697,7 @@ export function startChannelOutboundWorker(options?: {
         await markMessageOutboxResult({
           outboxId: data.outboxId,
           storeId: data.storeId,
+          claimGeneration: claimed.claimGeneration,
           state: "dead_letter",
           errorCode: classified.errorCode,
           errorMessage: classified.errorMessage,

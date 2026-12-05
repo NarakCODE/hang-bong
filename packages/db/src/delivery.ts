@@ -2,9 +2,10 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm"
 
 import { getDb } from "./client.js"
 import {
+  channelConnections,
+  channelContacts,
   channelCredentials,
   conversations,
-  customers,
   digitalStockItems,
   orderItems,
   productVariants,
@@ -49,11 +50,22 @@ export async function customerChatId(
   customerId: string
 ): Promise<number | null> {
   const [row] = await getDb()
-    .select({ telegramUserId: customers.telegramUserId })
-    .from(customers)
-    .where(eq(customers.id, customerId))
+    .select({ externalUserId: channelContacts.externalUserId })
+    .from(channelContacts)
+    .innerJoin(
+      channelConnections,
+      and(
+        eq(channelConnections.id, channelContacts.connectionId),
+        eq(channelConnections.storeId, channelContacts.storeId),
+        eq(channelConnections.provider, "telegram"),
+        isNull(channelConnections.deletedAt)
+      )
+    )
+    .where(eq(channelContacts.customerId, customerId))
     .limit(1)
-  return row?.telegramUserId ?? null
+  if (!row) return null
+  const parsed = Number(row.externalUserId)
+  return Number.isSafeInteger(parsed) ? parsed : null
 }
 
 export async function staffAlertChats(
@@ -81,11 +93,30 @@ export async function storeBotTokenCiphertext(
   storeId: string
 ): Promise<string | null> {
   const [row] = await getDb()
-    .select({ botTokenEncrypted: stores.botTokenEncrypted })
-    .from(stores)
-    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
+    .select({ encryptedToken: channelCredentials.encryptedToken })
+    .from(channelConnections)
+    .innerJoin(
+      channelCredentials,
+      and(
+        eq(channelCredentials.connectionId, channelConnections.id),
+        eq(channelCredentials.storeId, channelConnections.storeId),
+        isNull(channelCredentials.revokedAt)
+      )
+    )
+    .innerJoin(
+      stores,
+      and(eq(stores.id, channelConnections.storeId), isNull(stores.deletedAt))
+    )
+    .where(
+      and(
+        eq(channelConnections.storeId, storeId),
+        eq(channelConnections.provider, "telegram"),
+        eq(channelConnections.status, "active"),
+        isNull(channelConnections.deletedAt)
+      )
+    )
     .limit(1)
-  return row?.botTokenEncrypted ?? null
+  return row?.encryptedToken ?? null
 }
 
 export async function storeChannelCredentialCiphertext(
@@ -123,7 +154,6 @@ export async function conversationChannelTarget(
       channel: conversations.channel,
       connectionId: conversations.connectionId,
       externalThreadId: conversations.externalThreadId,
-      externalChatId: conversations.externalChatId,
     })
     .from(conversations)
     .where(
@@ -133,7 +163,17 @@ export async function conversationChannelTarget(
       )
     )
     .limit(1)
-  return row ?? null
+  if (!row) return null
+  const numeric =
+    row.channel === "telegram" && /^\d+$/.test(row.externalThreadId)
+      ? Number(row.externalThreadId)
+      : null
+  return {
+    channel: row.channel,
+    connectionId: row.connectionId,
+    externalThreadId: row.externalThreadId,
+    externalChatId: Number.isSafeInteger(numeric) ? numeric : null,
+  }
 }
 
 export async function orderProductIdsForChannelSync(
@@ -158,11 +198,9 @@ export async function productChannelSyncSnapshot(
   productId: string
 ) {
   const db = getDb()
-  const [productRows, variants] = await Promise.all([
+  const [productRows, connRows, variants] = await Promise.all([
     db
       .select({
-        botUsername: stores.botUsername,
-        botTokenEncrypted: stores.botTokenEncrypted,
         id: products.id,
         name: products.name,
         nameKm: products.nameKm,
@@ -184,6 +222,29 @@ export async function productChannelSyncSnapshot(
       .limit(1),
     db
       .select({
+        handle: channelConnections.handle,
+        encryptedToken: channelCredentials.encryptedToken,
+      })
+      .from(channelConnections)
+      .innerJoin(
+        channelCredentials,
+        and(
+          eq(channelCredentials.connectionId, channelConnections.id),
+          eq(channelCredentials.storeId, channelConnections.storeId),
+          isNull(channelCredentials.revokedAt)
+        )
+      )
+      .where(
+        and(
+          eq(channelConnections.storeId, storeId),
+          eq(channelConnections.provider, "telegram"),
+          eq(channelConnections.status, "active"),
+          isNull(channelConnections.deletedAt)
+        )
+      )
+      .limit(1),
+    db
+      .select({
         title: productVariants.title,
         priceMinor: productVariants.priceMinor,
         currency: productVariants.currency,
@@ -200,9 +261,11 @@ export async function productChannelSyncSnapshot(
   ])
 
   const row = productRows[0]
+  const conn = connRows[0]
   if (
-    !row?.botTokenEncrypted ||
-    !row.botUsername ||
+    !row ||
+    !conn?.encryptedToken ||
+    !conn.handle ||
     !row.telegramChannelChatId ||
     row.telegramChannelMessageId === null
   ) {
@@ -210,8 +273,8 @@ export async function productChannelSyncSnapshot(
   }
 
   return {
-    botUsername: row.botUsername,
-    botTokenEncrypted: row.botTokenEncrypted,
+    botUsername: conn.handle,
+    botTokenEncrypted: conn.encryptedToken,
     product: {
       id: row.id,
       name: row.name,

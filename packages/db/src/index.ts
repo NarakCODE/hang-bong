@@ -14,12 +14,15 @@ export {
   disconnectTelegramBotChannelConnection,
   evaluateBackfillParityReport,
   findActiveChannelConnectionByExternalAccount,
+  findCustomerChannelContact,
   findLatestCustomerChannelConversation,
   findOrCreateChannelCustomerAndContact,
+  getActiveTelegramConnection,
   getChannelConnectionDecryptedToken,
   getChannelConnectionWithCredential,
   getStoreChannelConnection,
   getStoreChannelConnections,
+  getTelegramSummaryByStoreIds,
   isErrorDeliveryStatus,
   listChannelContactsForCustomer,
   listStoreChannelConnections,
@@ -57,12 +60,19 @@ export {
   type BakongErrorCode,
 } from "./bakong.js"
 export {
+  buildPoolConfig,
   closeDb,
+  getCurrentTenantStoreId,
   getDb,
   pingDb,
+  withTenantTx,
   type Database,
   type Transaction,
 } from "./client.js"
+export {
+  applyRuntimeTableGrants,
+  provisionDatabaseRoles,
+} from "./provision-roles.js"
 export {
   listActiveStoreCategories,
   searchPublicCatalogItems,
@@ -114,6 +124,7 @@ export {
   commitOrderReservations,
   creditWallet,
   debitWallet,
+  deriveUnifiedOrderStatus,
   ensureWallet,
   expireDueReservations,
   expireStalePayments,
@@ -122,6 +133,7 @@ export {
   listPendingTier2Payments,
   markPaymentRaw,
   pruneOperationalRecords,
+  recordOrderStatusEvent,
   releaseOrder,
   reserveLines,
   settleTier2Payment,

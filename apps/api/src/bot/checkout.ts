@@ -308,7 +308,11 @@ export async function ingestSlip(
     preloaded && "order" in preloaded
       ? preloaded.order
       : await latestKhqrOrder(store.id, customer.id)
-  if (!order || order.status !== "pending_payment") {
+  if (
+    !order ||
+    order.paymentStatus !== "unpaid" ||
+    order.fulfillmentStatus !== "pending"
+  ) {
     await renderText(
       ctx,
       "There is no order waiting for a transfer slip.",

@@ -38,6 +38,8 @@ import {
   customerChatId,
   customers,
   deliveryZones,
+  deriveUnifiedOrderStatus,
+  getActiveTelegramConnection,
   getDb,
   getPublicPaymentRequestByToken,
   getStoreConversation,
@@ -203,8 +205,13 @@ export async function searchInboxProducts(
   storeId: string,
   query: InboxProductSearchQuery
 ): Promise<InboxProductItem[]> {
-  const { store } = await loadStore(storeId)
-  const botUsername = normalizeEntryKitBotUsername(store.botUsername)
+  const [{ store }, activeTelegram] = await Promise.all([
+    loadStore(storeId),
+    getActiveTelegramConnection(storeId),
+  ])
+  const botUsername = normalizeEntryKitBotUsername(
+    activeTelegram?.connection.handle ?? null
+  )
   const trimmedSearch = query.search?.trim()
   const pattern = trimmedSearch ? likeContains(trimmedSearch) : null
 
@@ -341,12 +348,18 @@ export async function sendInboxProductCard(
     : null
 
   const isTelegram = existingConv.channel === "telegram"
+  const activeTelegram =
+    isTelegram && !authorizedConn
+      ? await getActiveTelegramConnection(storeId)
+      : null
   const botUsername = isTelegram
     ? normalizeEntryKitBotUsername(
-        authorizedConn?.connection.handle ?? store.botUsername
+        authorizedConn?.connection.handle ??
+          activeTelegram?.connection.handle ??
+          null
       )
     : null
-  if (isTelegram && !adapterEnabled && (!store.botTokenEncrypted || !botUsername)) {
+  if (isTelegram && !adapterEnabled && (!activeTelegram || !botUsername)) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -489,7 +502,8 @@ export async function sendInboxProductCard(
     throw error
   })
 
-  if (created.conversation.externalChatId === null) {
+  const productCardChatId = Number(created.conversation.externalThreadId)
+  if (!Number.isSafeInteger(productCardChatId)) {
     await updateMessageDeliveryStatus({
       storeId,
       messageId: created.message.id,
@@ -512,7 +526,7 @@ export async function sendInboxProductCard(
   const job: TelegramOutboundJob = {
     groupKey: storeId,
     storeId,
-    chatId: created.conversation.externalChatId,
+    chatId: productCardChatId,
     ...photoPayload,
     text: card?.captionHtml ?? `${displayName} · ${priceLabel}`,
     productId: product.id,
@@ -902,14 +916,16 @@ export async function createInboxPaymentRequest(
     (conv.channel !== "telegram" || env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED)
 
   if (conv && !useChannelAdapter) {
-    if (!store.botTokenEncrypted) {
+    const activeTelegram = await getActiveTelegramConnection(storeId)
+    if (!activeTelegram) {
       throw new AppError(
         ERROR_CODES.CONFLICT,
         409,
         "Connect a Telegram bot before sending payment requests to chat"
       )
     }
-    if (conv.externalChatId === null) {
+    const convChatId = Number(conv.externalThreadId)
+    if (!Number.isSafeInteger(convChatId)) {
       throw new AppError(
         ERROR_CODES.CONFLICT,
         409,
@@ -935,7 +951,8 @@ export async function createInboxPaymentRequest(
       .select({
         id: orders.id,
         customerId: orders.customerId,
-        status: orders.status,
+        paymentStatus: orders.paymentStatus,
+        fulfillmentStatus: orders.fulfillmentStatus,
         totalMinor: orders.totalMinor,
         currency: orders.currency,
       })
@@ -945,7 +962,16 @@ export async function createInboxPaymentRequest(
     if (!foundOrder) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
     }
-    orderRow = foundOrder
+    orderRow = {
+      id: foundOrder.id,
+      customerId: foundOrder.customerId,
+      status: deriveUnifiedOrderStatus(
+        foundOrder.paymentStatus,
+        foundOrder.fulfillmentStatus
+      ),
+      totalMinor: foundOrder.totalMinor,
+      currency: foundOrder.currency,
+    }
 
     if (body.conversationId) {
       const items = await db
@@ -1130,8 +1156,8 @@ export async function createInboxPaymentRequest(
         conversation: updatedConversation,
       })
     }
-  } else if (conv && conv.externalChatId !== null) {
-    const externalChatId = conv.externalChatId
+  } else if (conv && Number.isSafeInteger(Number(conv.externalThreadId))) {
+    const externalChatId = Number(conv.externalThreadId)
     const createdMsg = await createOutboundMessage({
       storeId,
       conversationId: conv.id,
@@ -1278,7 +1304,10 @@ export async function dispatchOutboxEventsForPayment(
             type: "updated",
             orderId: order.id,
             orderNumber: order.orderNumber,
-            status: order.status,
+            status: deriveUnifiedOrderStatus(
+              order.paymentStatus,
+              order.fulfillmentStatus
+            ),
           })
           await invalidatePublicCatalog(storeId)
           await enqueueOrderChannelSync(storeId, order.id)

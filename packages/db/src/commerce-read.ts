@@ -7,7 +7,7 @@ import {
 } from "@hangbong/contracts"
 
 import { getDb } from "./client.js"
-import { categories, products, productVariants, stores, type ProductVariant } from "./schema.js"
+import { channelConnections, categories, products, productVariants, stores, type ProductVariant } from "./schema.js"
 
 const DEFAULT_LIMIT = 5
 const MAX_LIMIT = 10
@@ -66,13 +66,24 @@ export async function searchPublicCatalogItems(input: {
     .select({
       slug: stores.slug,
       currency: stores.currency,
-      botUsername: stores.botUsername,
     })
     .from(stores)
     .where(eq(stores.id, input.storeId))
     .limit(1)
 
   if (!store) return []
+
+  const [tgConn] = await db
+    .select({ handle: channelConnections.handle })
+    .from(channelConnections)
+    .where(
+      and(
+        eq(channelConnections.storeId, input.storeId),
+        eq(channelConnections.provider, "telegram"),
+        eq(channelConnections.status, "active")
+      )
+    )
+    .limit(1)
 
   const trimmedSearch = input.search?.trim()
   const pattern = trimmedSearch ? `%${escapeLike(trimmedSearch)}%` : null
@@ -140,7 +151,7 @@ export async function searchPublicCatalogItems(input: {
   }
 
   const baseUrl = input.storefrontBaseUrl?.trim().replace(/\/$/, "") || null
-  const botUsername = store.botUsername?.trim().replace(/^@+/, "") || null
+  const botUsername = tgConn?.handle?.trim().replace(/^@+/, "") || null
 
   return rows.map((product) => {
     const list = byProduct.get(product.id) ?? []

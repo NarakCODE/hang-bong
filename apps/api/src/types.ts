@@ -24,6 +24,12 @@ export type CustomerContext = {
   firstName: string | null
 }
 
+export type IdempotencyRecordContext = {
+  id: string
+  scopeKey: string
+  idempotencyKey: string
+}
+
 export type TmaStoreContext = {
   store: Store
   entitlement: StoreEntitlement
@@ -42,7 +48,7 @@ declare module "fastify" {
     customer?: CustomerContext
     tmaStore?: TmaStoreContext
     tmaCustomer?: Customer
-    idempotencyRedisKey?: string
+    idempotencyRecord?: IdempotencyRecordContext
     impersonation?: ImpersonationContext
   }
 }

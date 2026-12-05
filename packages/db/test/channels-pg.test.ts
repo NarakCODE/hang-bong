@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
 import { after, before, describe, it } from "node:test"
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 
 import {
   defaultBotUiConfig,
@@ -13,19 +13,19 @@ import {
   InboxError,
   anonymizeChannelContactForDeletion,
   applyChannelReceiptWatermark,
-  backfillTelegramChannelsBatch,
   channelConnections,
   channelContacts,
+  channelCredentials,
   claimInboundEventById,
   claimMessageOutboxById,
   closeDb,
+  conversationReads,
   conversations,
   createOutboundMessageWithOutbox,
   customers,
   decryptSecret,
   disconnectChannelConnection,
   disconnectTelegramBotChannelConnection,
-  encryptSecret,
   findActiveChannelConnectionByExternalAccount,
   getChannelConnectionWithCredential,
   getDb,
@@ -36,9 +36,13 @@ import {
   markChannelConnectionStatus,
   markInboundEventProcessed,
   markMessageOutboxResult,
+  messageAttachments,
   messageOutbox,
   messages,
+  orderItems,
+  orderStatusEvents,
   orders,
+  paymentTransactions,
   quarantineExpiredInboundEvents,
   recordChannelEchoMessage,
   recordChannelInboundMessage,
@@ -51,7 +55,6 @@ import {
   touchChannelConnectionWebhook,
   upsertChannelContact,
   upsertMessengerPageConnection,
-  verifyTelegramChannelBackfillParity,
 } from "../src/index.js"
 
 const HAS_DB = Boolean(process.env.DATABASE_URL?.trim())
@@ -91,10 +94,6 @@ describe("channels postgres integration", { skip: !HAS_DB }, () => {
         name: "PG Channel Store B",
         currency: "USD",
         status: "active",
-        botId: `999${Math.floor(100000 + Math.random() * 899999)}`,
-        botUsername: `legacy_b_${runSuffix}_bot`,
-        botTokenEncrypted: encryptSecret("999111:legacy-token-b"),
-        webhookSecretHash: hashWebhookSecret(`sec-${runSuffix}`),
         botUiConfigJson: defaultBotUiConfig("PG Channel Store B"),
         uiConfigJson: defaultUiConfig("PG Channel Store B"),
         paymentConfigJson: defaultPaymentConfig({
@@ -106,16 +105,42 @@ describe("channels postgres integration", { skip: !HAS_DB }, () => {
 
     storeAId = storeA!.id
     storeBId = storeB!.id
+
+    await syncTelegramBotChannelConnection({
+      storeId: storeBId,
+      botId: `999${Math.floor(100000 + Math.random() * 899999)}`,
+      botUsername: `chan_b_${runSuffix}_bot`,
+      displayName: "PG Channel Store B",
+      botToken: "999111:bot-token-b",
+      webhookSecretHash: hashWebhookSecret(`sec-${runSuffix}`),
+    })
   })
 
   after(async () => {
     if (HAS_DB) {
       const db = getDb()
-      if (storeAId) {
-        await db.delete(stores).where(eq(stores.id, storeAId)).catch(() => {})
-      }
-      if (storeBId) {
-        await db.delete(stores).where(eq(stores.id, storeBId)).catch(() => {})
+      const ids = [storeAId, storeBId].filter(Boolean)
+      if (ids.length > 0) {
+        const cleanupTables = [
+          orderStatusEvents,
+          messageAttachments,
+          messageOutbox,
+          inboundEvents,
+          conversationReads,
+          paymentTransactions,
+          orderItems,
+          orders,
+          messages,
+          conversations,
+          channelContacts,
+          channelCredentials,
+          channelConnections,
+          customers,
+        ] as const
+        for (const table of cleanupTables) {
+          await db.delete(table).where(inArray(table.storeId, ids)).catch(() => {})
+        }
+        await db.delete(stores).where(inArray(stores.id, ids)).catch(() => {})
       }
       await closeDb().catch(() => {})
     }
@@ -302,7 +327,6 @@ describe("channels postgres integration", { skip: !HAS_DB }, () => {
         storeId: storeAId,
         customerId: customer.id,
         channel: "telegram",
-        externalChatId: 555000111,
         connectionId: conn.id,
         contactId: contact.id,
         externalThreadId: "555000111",
@@ -453,82 +477,6 @@ describe("channels postgres integration", { skip: !HAS_DB }, () => {
     }
   })
 
-  it("backfills legacy Telegram store/customer/conversation/message rows and verifies parity", async () => {
-    const db = getDb()
-    const [custB] = await db
-      .insert(customers)
-      .values({
-        storeId: storeBId,
-        telegramUserId: 777000222,
-        telegramUsername: `cust_b_${runSuffix}`,
-        firstName: "Bora",
-      })
-      .returning()
-    assert.ok(custB)
-
-    const [convB] = await db
-      .insert(conversations)
-      .values({
-        storeId: storeBId,
-        customerId: custB.id,
-        channel: "telegram",
-        externalChatId: 777000222,
-      })
-      .returning()
-    assert.ok(convB)
-
-    const [msgB] = await db
-      .insert(messages)
-      .values({
-        storeId: storeBId,
-        conversationId: convB.id,
-        direction: "inbound",
-        type: "text",
-        body: "Legacy message before backfill",
-        deliveryStatus: "sent",
-      })
-      .returning()
-    assert.ok(msgB)
-
-    let afterStoreId: string | null = null
-    for (;;) {
-      const batch = await backfillTelegramChannelsBatch({
-        afterStoreId,
-        batchSize: 50,
-      })
-      afterStoreId = batch.nextAfterStoreId
-      if (batch.done) break
-    }
-
-    const [reloadedConvB] = await db
-      .select()
-      .from(conversations)
-      .where(eq(conversations.id, convB.id))
-      .limit(1)
-    assert.ok(reloadedConvB?.connectionId)
-    assert.ok(reloadedConvB?.contactId)
-    assert.equal(reloadedConvB?.externalThreadId, "777000222")
-
-    const [reloadedMsgB] = await db
-      .select()
-      .from(messages)
-      .where(eq(messages.id, msgB.id))
-      .limit(1)
-    assert.equal(reloadedMsgB?.connectionId, reloadedConvB?.connectionId)
-
-    const contactsB = await db
-      .select()
-      .from(channelContacts)
-      .where(eq(channelContacts.storeId, storeBId))
-    assert.equal(contactsB.length, 1)
-
-    const parity = await verifyTelegramChannelBackfillParity()
-    assert.equal(parity.anomalies.conversationsMissingConnection, 0)
-    assert.equal(parity.anomalies.conversationsMissingContact, 0)
-    assert.equal(parity.anomalies.conversationsMissingThreadId, 0)
-    assert.equal(parity.anomalies.messagesMissingConnection, 0)
-  })
-
   it("handles Messenger Page conflict/cap, 24h inbound window, echo, monotonic receipts, and deletion anonymization", async () => {
     const db = getDb()
     const pageId = `fbpage_${runSuffix}`
@@ -594,7 +542,7 @@ describe("channels postgres integration", { skip: !HAS_DB }, () => {
       },
     })
     assert.equal(inboundRes.inserted, true)
-    assert.equal(inboundRes.customer.telegramUserId, null)
+    assert.equal(inboundRes.customer.firstName, "Vanna")
     assert.ok(inboundRes.conversation.policyWindowExpiresAt)
     assert.equal(inboundRes.conversation.messagingWindow?.canSend, true)
 
@@ -742,7 +690,8 @@ describe("channels postgres integration", { skip: !HAS_DB }, () => {
         storeId: storeAId,
         customerId: inboundRes.customer.id,
         orderNumber: `HB-MSG-${runSuffix}`,
-        status: "paid",
+        paymentStatus: "paid",
+        fulfillmentStatus: "pending",
         paymentMethod: "khqr_direct",
         currency: "USD",
         subtotalMinor: 350,
