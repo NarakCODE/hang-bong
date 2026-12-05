@@ -3,14 +3,14 @@
 import { updateMyProfile, uploadMyAvatar } from "@/lib/api/profile"
 import {
   splitCall,
-  useServerMutation,
   type CallFields,
 } from "@/hooks/use-server-call"
+import { useApiMutation } from "@/lib/query/hooks"
 
 type WithCall<T> = T & CallFields
 
 export function useUpdateMyProfile() {
-  return useServerMutation(
+  return useApiMutation(
     (input: WithCall<Parameters<typeof updateMyProfile>[0]>) => {
       const { body, call } = splitCall(input)
       return updateMyProfile(body, call)
@@ -19,7 +19,7 @@ export function useUpdateMyProfile() {
 }
 
 export function useUploadMyAvatar() {
-  return useServerMutation(
+  return useApiMutation(
     (input: WithCall<Parameters<typeof uploadMyAvatar>[0]>) => {
       const { body, call } = splitCall(input)
       return uploadMyAvatar(body, call)

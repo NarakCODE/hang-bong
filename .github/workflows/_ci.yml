@@ -69,7 +69,9 @@ jobs:
             docker:
               - 'Dockerfile.api'
               - 'Dockerfile.worker'
+              - 'Dockerfile.runtime'
               - '.dockerignore'
+              - 'deploy/**'
               - 'scripts/api-entrypoint.sh'
             root:
               - 'package.json'
@@ -261,10 +263,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - service: api
-            dockerfile: ./Dockerfile.api
-          - service: worker
-            dockerfile: ./Dockerfile.worker
+          - service: runtime
+            dockerfile: ./Dockerfile.runtime
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

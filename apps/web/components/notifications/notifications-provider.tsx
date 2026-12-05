@@ -9,23 +9,27 @@ import {
   type RealtimeSseEvent,
 } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
-import { runServerAction } from "@/hooks"
+import { useAccess } from "@/components/auth/access-provider"
+import { runServerAction, useNotificationsFeed } from "@/hooks"
 import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
 } from "@/lib/api/notifications"
+import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
-  appendNotificationsPage,
   applyInitialSnapshot,
   applyLiveNotification,
   applyReadAllEvent,
   applyReadEvent,
   computeBackoffMs,
-  EMPTY_NOTIFICATIONS_STATE,
   mergeBackfillNotifications,
   type NotificationsState,
 } from "@/lib/notifications-state"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { useAppQueryClient } from "@/lib/query/hooks"
+import { resetPrivateQueries } from "@/lib/query/invalidation"
+import { updateNotificationsCache } from "@/lib/realtime/query-cache-sync"
 
 export type NotificationsConnectionState =
   | "connecting"
@@ -190,24 +194,28 @@ function pickFirstStoreSubscription<T extends { impersonationSessionId?: string 
 }
 
 export function NotificationsProvider({
+  principalId: principalIdProp,
   children,
 }: {
+  principalId?: string
   children: React.ReactNode
 }) {
   const router = useRouter()
-  const [state, setState] = React.useState<NotificationsState>(
-    EMPTY_NOTIFICATIONS_STATE
-  )
-  const [loading, setLoading] = React.useState(true)
-  const [loadingMore, setLoadingMore] = React.useState(false)
+  const access = useAccess()
+  const impersonation = useImpersonationSession()
+  const queryClient = useAppQueryClient()
+  const effectivePrincipalId = principalIdProp ?? access?.user.id ?? ""
+  const feed = useNotificationsFeed({
+    principalId: effectivePrincipalId,
+    impersonationSessionId: impersonation?.id ?? null,
+  })
   const [connectionState, setConnectionState] =
     React.useState<NotificationsConnectionState>("connecting")
 
-  const stateRef = React.useRef<NotificationsState>(EMPTY_NOTIFICATIONS_STATE)
-  const lastSeenSeqRef = React.useRef(0)
+  const queryKeyRef = React.useRef(feed.queryKey)
+  const lastSeenSeqRef = React.useRef(feed.state.lastSeenSeq)
   const lastInboxSeqRef = React.useRef(0)
   const lastEventIdRef = React.useRef<string | null>(null)
-  const loadingMoreRef = React.useRef(false)
   const esRef = React.useRef<EventSource | null>(null)
   const activeStreamKeyRef = React.useRef<string | null>(null)
   const connectSeqRef = React.useRef(0)
@@ -226,16 +234,20 @@ export function NotificationsProvider({
     Map<string, Set<InboxSubscriptionEntry>>
   >(new Map())
 
+  React.useEffect(() => {
+    queryKeyRef.current = feed.queryKey
+    lastSeenSeqRef.current = feed.state.lastSeenSeq
+  }, [feed.queryKey, feed.state.lastSeenSeq])
+
   const commitState = React.useCallback(
     (updater: (prev: NotificationsState) => NotificationsState) => {
-      setState((prev) => {
+      updateNotificationsCache(queryClient, queryKeyRef.current, (prev) => {
         const next = updater(prev)
-        stateRef.current = next
         lastSeenSeqRef.current = next.lastSeenSeq
         return next
       })
     },
-    []
+    [queryClient]
   )
 
   const clearTimers = React.useCallback(() => {
@@ -559,6 +571,7 @@ export function NotificationsProvider({
             clearTimers()
             es.close()
             if (esRef.current === es) esRef.current = null
+            resetPrivateQueries(getBrowserQueryClient())
             router.replace("/session/end")
             break
           }
@@ -608,6 +621,7 @@ export function NotificationsProvider({
             if (!res.ok && res.code === "UNAUTHENTICATED") {
               stoppedRef.current = true
               clearTimers()
+              resetPrivateQueries(getBrowserQueryClient())
               router.replace("/session/end")
               return
             }
@@ -714,35 +728,10 @@ export function NotificationsProvider({
     }, SSE_STREAM_SYNC_DEBOUNCE_MS)
   }, [computeSubscriptionDescriptor])
 
-  const refresh = React.useCallback(async () => {
-    const res = await runServerAction(() => listNotifications({ limit: 20 }))
-    if (res.ok && !unmountedRef.current) {
-      commitState(() => applyInitialSnapshot(res.data.data, res.data.meta))
-    }
-  }, [commitState])
-
   React.useEffect(() => {
     unmountedRef.current = false
     stoppedRef.current = false
-
-    let active = true
-    void (async () => {
-      setLoading(true)
-      try {
-        const res = await runServerAction(() =>
-          listNotifications({ limit: 20 })
-        )
-        if (!active || unmountedRef.current) return
-        if (res.ok) {
-          commitState(() => applyInitialSnapshot(res.data.data, res.data.meta))
-        }
-      } finally {
-        if (active && !unmountedRef.current) {
-          setLoading(false)
-          connectSseRef.current()
-        }
-      }
-    })()
+    connectSseRef.current()
 
     const onOnline = () => {
       if (unmountedRef.current || stoppedRef.current) return
@@ -786,7 +775,6 @@ export function NotificationsProvider({
     document.addEventListener("visibilitychange", onVisibilityChange)
 
     return () => {
-      active = false
       unmountedRef.current = true
       clearTimers()
       window.removeEventListener("online", onOnline)
@@ -798,7 +786,7 @@ export function NotificationsProvider({
         es.close()
       }
     }
-  }, [clearTimers, commitState])
+  }, [clearTimers])
 
   const markAllRead = React.useCallback(
     async (storeId?: string): Promise<boolean> => {
@@ -822,32 +810,8 @@ export function NotificationsProvider({
     [commitState]
   )
 
-  const loadMore = React.useCallback(async () => {
-    const snapshot = stateRef.current
-    if (loadingMoreRef.current || !snapshot.hasMore || !snapshot.nextCursor) {
-      return
-    }
-    const beforeSeq = Number(snapshot.nextCursor)
-    if (!Number.isInteger(beforeSeq) || beforeSeq <= 0) return
-
-    loadingMoreRef.current = true
-    setLoadingMore(true)
-    try {
-      const res = await runServerAction(() =>
-        listNotifications({ beforeSeq, limit: 20 })
-      )
-      if (res.ok && !unmountedRef.current) {
-        commitState((prev) =>
-          appendNotificationsPage(prev, res.data.data, res.data.meta)
-        )
-      }
-    } finally {
-      loadingMoreRef.current = false
-      if (!unmountedRef.current) {
-        setLoadingMore(false)
-      }
-    }
-  }, [commitState])
+  const refresh = feed.refresh
+  const loadMore = feed.loadMore
 
   const subscribeStore = React.useCallback(
     (
@@ -923,12 +887,12 @@ export function NotificationsProvider({
 
   const value = React.useMemo<NotificationsContextValue>(
     () => ({
-      items: state.items,
-      unreadCount: state.unreadCount,
-      lastSeenSeq: state.lastSeenSeq,
-      hasMore: state.hasMore,
-      loading,
-      loadingMore,
+      items: feed.state.items,
+      unreadCount: feed.state.unreadCount,
+      lastSeenSeq: feed.state.lastSeenSeq,
+      hasMore: feed.state.hasMore,
+      loading: feed.loading,
+      loadingMore: feed.loadingMore,
       connectionState,
       markRead,
       markAllRead,
@@ -939,16 +903,16 @@ export function NotificationsProvider({
     }),
     [
       connectionState,
+      feed.loading,
+      feed.loadingMore,
+      feed.state.hasMore,
+      feed.state.items,
+      feed.state.lastSeenSeq,
+      feed.state.unreadCount,
       loadMore,
-      loading,
-      loadingMore,
       markAllRead,
       markRead,
       refresh,
-      state.hasMore,
-      state.items,
-      state.lastSeenSeq,
-      state.unreadCount,
       subscribeInbox,
       subscribeStore,
     ]

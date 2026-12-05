@@ -14,6 +14,7 @@ export {
   disconnectTelegramBotChannelConnection,
   evaluateBackfillParityReport,
   findActiveChannelConnectionByExternalAccount,
+  findLatestCustomerChannelConversation,
   findOrCreateChannelCustomerAndContact,
   getChannelConnectionDecryptedToken,
   getChannelConnectionWithCredential,
@@ -33,6 +34,7 @@ export {
   recordInboundEvent,
   resetMessageForRetryWithOutbox,
   resolveConversationChannelTarget,
+  resolveOrderPaymentToken,
   sanitizeChannelMetadata,
   sweepExpiredMessageOutboxLeases,
   syncTelegramBotChannelConnection,
@@ -61,6 +63,17 @@ export {
   type Database,
   type Transaction,
 } from "./client.js"
+export {
+  listActiveStoreCategories,
+  searchPublicCatalogItems,
+  shouldAutomateChannelConversation,
+} from "./commerce-read.js"
+export {
+  createChannelCheckoutWithPaymentRequest,
+  listCustomerChannelOrders,
+  priceChannelCart,
+  type ChannelCheckoutResult,
+} from "./channel-commerce.js"
 export {
   ChatCommerceError,
   MAX_OUTBOX_ATTEMPTS,

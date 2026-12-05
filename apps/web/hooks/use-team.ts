@@ -4,15 +4,19 @@ import { listMembers } from "@/lib/api/team"
 import {
   impersonationCall,
   missingId,
-  useServerQuery,
   type ReadScope,
 } from "@/hooks/use-server-call"
+import { useApiQuery, useMerchantQueryScope } from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import { QUERY_POLICIES } from "@/lib/query/policies"
 
 export function useMembers(storeId?: string, scope?: ReadScope) {
-  const session = scope?.impersonationSessionId ?? ""
-  return useServerQuery({
-    key: `members:${storeId ?? ""}:${session}`,
-    enabled: (scope?.enabled ?? true) && Boolean(storeId),
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  return useApiQuery({
+    queryKey: queryKeys.members(merchantScope),
+    enabled,
+    staleTime: QUERY_POLICIES.team.staleTime,
+    gcTime: QUERY_POLICIES.team.gcTime,
     query: () =>
       storeId
         ? listMembers(storeId, impersonationCall(scope?.impersonationSessionId))

@@ -1,11 +1,13 @@
 import {
   and,
   asc,
+  desc,
   eq,
   inArray,
   isNotNull,
   isNull,
   ne,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -2163,7 +2165,8 @@ export async function markInboundEventFailedOrQuarantined(input: {
 export async function createOutboundMessageWithOutbox(input: {
   storeId: string
   conversationId: string
-  senderUserId: string
+  senderUserId: string | null
+  pauseAutomation?: boolean
   type?: MessageType
   body?: string | null
   metadata?: Record<string, unknown>
@@ -2361,12 +2364,14 @@ export async function createOutboundMessageWithOutbox(input: {
     }
 
     const now = new Date()
-    const pauseExpiresAt = computeHandoverPauseExpiry(now)
+    const pauseAutomation = input.pauseAutomation !== false
+    const pauseExpiresAt = pauseAutomation ? computeHandoverPauseExpiry(now) : null
     const preview = buildMessagePreview(type, body)
     const pauseExpired =
       conv.automationPauseExpiresAt !== null &&
       conv.automationPauseExpiresAt.getTime() <= now.getTime()
-    const shouldStartPause = conv.automationPausedAt === null || pauseExpired
+    const shouldStartPause =
+      pauseAutomation && (conv.automationPausedAt === null || pauseExpired)
 
     const [updatedConv] = await tx
       .update(conversations)
@@ -2377,7 +2382,7 @@ export async function createOutboundMessageWithOutbox(input: {
               automationPausedBy: input.senderUserId,
             }
           : {}),
-        automationPauseExpiresAt: pauseExpiresAt,
+        ...(pauseAutomation ? { automationPauseExpiresAt: pauseExpiresAt } : {}),
         lastMessageSeq: insertedMsg.seq,
         lastMessagePreview: preview,
         lastMessageAt: insertedMsg.createdAt,
@@ -2395,6 +2400,66 @@ export async function createOutboundMessageWithOutbox(input: {
       deduplicated: false,
     }
   })
+}
+
+export async function findLatestCustomerChannelConversation(
+  storeId: string,
+  customerId: string,
+  excludeProviders: readonly ChannelProvider[] = ["telegram"]
+): Promise<{
+  conversationId: string
+  connectionId: string
+  provider: ChannelProvider
+} | null> {
+  const filters: SQL[] = [
+    eq(conversations.storeId, storeId),
+    eq(conversations.customerId, customerId),
+    eq(conversations.status, "open"),
+    ne(channelConnections.status, "disconnected"),
+    isNull(channelConnections.deletedAt),
+  ]
+  if (excludeProviders.length > 0) {
+    filters.push(notInArray(conversations.channel, [...excludeProviders]))
+  }
+
+  const [row] = await getDb()
+    .select({
+      conversationId: conversations.id,
+      connectionId: channelConnections.id,
+      provider: conversations.channel,
+    })
+    .from(conversations)
+    .innerJoin(
+      channelConnections,
+      and(
+        eq(channelConnections.storeId, conversations.storeId),
+        eq(channelConnections.provider, conversations.channel)
+      )
+    )
+    .where(and(...filters))
+    .orderBy(desc(conversations.lastMessageAt), desc(conversations.createdAt))
+    .limit(1)
+
+  if (!row) return null
+  return row
+}
+
+export async function resolveOrderPaymentToken(
+  storeId: string,
+  orderId: string
+): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ publicToken: paymentRequests.publicToken })
+    .from(paymentRequests)
+    .where(
+      and(
+        eq(paymentRequests.storeId, storeId),
+        eq(paymentRequests.orderId, orderId)
+      )
+    )
+    .orderBy(desc(paymentRequests.createdAt))
+    .limit(1)
+  return row?.publicToken ?? null
 }
 
 export async function claimMessageOutboxById(

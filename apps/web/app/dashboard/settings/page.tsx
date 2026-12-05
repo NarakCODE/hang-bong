@@ -29,12 +29,13 @@ import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-grou
 import { SettingsPaywaySection } from "@/components/dashboard/settings-payway-section"
 import { SettingsProfileSection } from "@/components/dashboard/settings-profile-section"
 import {
-  clearQueryCache,
   runServerAction,
   useUploadProductImage,
 } from "@/hooks"
 import { deleteStore } from "@/lib/api/stores"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { resetPrivateQueries } from "@/lib/query/invalidation"
 import {
   hasStorePermission,
   PAYMENT_MODE_LABELS,
@@ -345,7 +346,7 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
       )
       document.cookie = "hb_active_store=; Path=/; Max-Age=0; SameSite=Lax"
       access?.removeStore(activeStore.id)
-      clearQueryCache()
+      resetPrivateQueries(getBrowserQueryClient())
       setDeleteOpen(false)
       toast.success({ heading: `Deleted ${activeStore.name}` })
       router.push(remainingStores.length > 0 ? "/dashboard" : "/onboarding")

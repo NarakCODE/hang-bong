@@ -74,56 +74,50 @@ jobs:
           OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           INPUT_REF="${{ inputs.target_sha }}"
           if [[ "$INPUT_REF" == sha256:* ]]; then
-            echo "api_image_ref=ghcr.io/${OWNER_LC}/hang-bong-api@${INPUT_REF}" >> "$GITHUB_OUTPUT"
-            echo "worker_image_ref=ghcr.io/${OWNER_LC}/hang-bong-worker@${INPUT_REF}" >> "$GITHUB_OUTPUT"
+            RUNTIME_REF="ghcr.io/${OWNER_LC}/hang-bong-runtime@${INPUT_REF}"
           else
             CLEAN_SHA="${INPUT_REF#sha-}"
             SHORT_SHA="${CLEAN_SHA::12}"
-            API_DIGEST=$(docker buildx imagetools inspect "ghcr.io/${OWNER_LC}/hang-bong-api:sha-${SHORT_SHA}" --format '{{.Manifest.Digest}}')
-            WORKER_DIGEST=$(docker buildx imagetools inspect "ghcr.io/${OWNER_LC}/hang-bong-worker:sha-${SHORT_SHA}" --format '{{.Manifest.Digest}}')
-            echo "api_image_ref=ghcr.io/${OWNER_LC}/hang-bong-api@${API_DIGEST}" >> "$GITHUB_OUTPUT"
-            echo "worker_image_ref=ghcr.io/${OWNER_LC}/hang-bong-worker@${WORKER_DIGEST}" >> "$GITHUB_OUTPUT"
+            RUNTIME_DIGEST=$(docker buildx imagetools inspect "ghcr.io/${OWNER_LC}/hang-bong-runtime:sha-${SHORT_SHA}" --format '{{.Manifest.Digest}}')
+            RUNTIME_REF="ghcr.io/${OWNER_LC}/hang-bong-runtime@${RUNTIME_DIGEST}"
           fi
+          echo "runtime_image_ref=${RUNTIME_REF}" >> "$GITHUB_OUTPUT"
+          echo "api_image_ref=${RUNTIME_REF}" >> "$GITHUB_OUTPUT"
+          echo "worker_image_ref=${RUNTIME_REF}" >> "$GITHUB_OUTPUT"
 
-      - name: Roll back API & Worker via Dokploy (re-tag GHCR + webhook)
-        id: dokploy_rollback
+      - name: Roll back VPS Compose over SSH
+        id: vps_rollback
         if: inputs.rollback_api == true || inputs.rollback_worker == true
         env:
-          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
-          API_IMAGE_REF: ${{ steps.resolve.outputs.api_image_ref }}
-          WORKER_IMAGE_REF: ${{ steps.resolve.outputs.worker_image_ref }}
-          ROLLBACK_API: ${{ inputs.rollback_api }}
-          ROLLBACK_WORKER: ${{ inputs.rollback_worker }}
-          ENV_TAG: ${{ inputs.environment }}
-          REASON: ${{ inputs.reason }}
-          TARGET_SHA: ${{ inputs.target_sha }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER || 'root' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          RUNTIME_IMAGE_REF: ${{ steps.resolve.outputs.runtime_image_ref }}
         run: |
-          if [[ -z "${DOKPLOY_WEBHOOK_URL:-}" ]]; then
+          if [[ -z "${VPS_HOST:-}" || -z "${VPS_SSH_KEY:-}" ]]; then
             echo "used=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          if [[ "$ROLLBACK_API" == "true" ]]; then
-            docker buildx imagetools create -t "ghcr.io/${OWNER_LC}/hang-bong-api:${ENV_TAG}" "$API_IMAGE_REF"
-          fi
-          if [[ "$ROLLBACK_WORKER" == "true" ]]; then
-            docker buildx imagetools create -t "ghcr.io/${OWNER_LC}/hang-bong-worker:${ENV_TAG}" "$WORKER_IMAGE_REF"
-          fi
-          PAYLOAD=$(jq -n --arg msg "Rollback ${ENV_TAG} to ${TARGET_SHA}: ${REASON}" --arg sha "$TARGET_SHA" \
-            '{head_commit:{message:$msg,id:$sha}}')
-          HTTP_CODE=$(curl -sS -o /tmp/dokploy-rb.txt -w "%{http_code}" --max-time 30 \
-            -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$DOKPLOY_WEBHOOK_URL")
-          echo "Dokploy rollback webhook HTTP ${HTTP_CODE}"
-          if [[ "$HTTP_CODE" -lt 200 || "$HTTP_CODE" -ge 300 ]]; then
-            cat /tmp/dokploy-rb.txt
-            echo "::error::Dokploy rollback webhook failed with HTTP ${HTTP_CODE}"
-            exit 1
-          fi
-          sleep 15
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          SSH_OPTS="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "bash -s" <<EOF
+          set -euo pipefail
+          cd /opt/hangbong
+          grep -v -E '^(API_IMAGE|WORKER_IMAGE|IMAGE_TAG)=' .env > .env.tmp || true
+          mv .env.tmp .env
+          chmod 600 .env
+          echo "API_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
+          echo "WORKER_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
+          docker compose pull
+          docker compose up -d --remove-orphans
+          EOF
           echo "used=true" >> "$GITHUB_OUTPUT"
 
       - name: Roll back API on Northflank
-        if: inputs.rollback_api == true && steps.dokploy_rollback.outputs.used != 'true'
+        if: inputs.rollback_api == true && steps.vps_rollback.outputs.used != 'true'
         env:
           NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
@@ -133,7 +127,7 @@ jobs:
         run: node scripts/ci/deploy-northflank.mjs deploy
 
       - name: Roll back Worker on Northflank
-        if: inputs.rollback_worker == true && steps.dokploy_rollback.outputs.used != 'true'
+        if: inputs.rollback_worker == true && steps.vps_rollback.outputs.used != 'true'
         env:
           NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}

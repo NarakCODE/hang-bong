@@ -7,6 +7,10 @@ import type {
 } from "@hangbong/db"
 
 import type { downloadAndStoreMetaImage } from "./media-fetch.js"
+import {
+  maybeHandleMessengerCommerceTrigger,
+  type MessengerCommerceDeps,
+} from "./messenger-commerce.js"
 import type { publishWorkerInboxFrame } from "./realtime-publish.js"
 
 export type MessengerInboundDeps = {
@@ -16,6 +20,8 @@ export type MessengerInboundDeps = {
   applyReceipt: typeof applyChannelReceiptWatermark
   markProcessed: typeof markInboundEventProcessed
   publishFrame: typeof publishWorkerInboxFrame
+  commerceDeps?: MessengerCommerceDeps
+  handleCommerce?: typeof maybeHandleMessengerCommerceTrigger
 }
 
 export async function processNormalizedMessengerEvents(
@@ -82,6 +88,15 @@ export async function processNormalizedMessengerEvents(
           storeId: event.storeId,
           conversation: recorded.conversation,
         }).catch(() => {})
+        if (deps.handleCommerce || deps.commerceDeps) {
+          await (deps.handleCommerce ?? maybeHandleMessengerCommerceTrigger)({
+            storeId: event.storeId,
+            text: event.text,
+            conversation: recorded.conversation,
+            message: recorded.message,
+            deps: deps.commerceDeps!,
+          }).catch(() => {})
+        }
       }
       continue
     }
@@ -124,6 +139,16 @@ export async function processNormalizedMessengerEvents(
           storeId: event.storeId,
           conversation: recorded.conversation,
         }).catch(() => {})
+        if (deps.handleCommerce || deps.commerceDeps) {
+          await (deps.handleCommerce ?? maybeHandleMessengerCommerceTrigger)({
+            storeId: event.storeId,
+            text: event.title?.trim() || null,
+            postbackPayload: event.payload?.trim() || null,
+            conversation: recorded.conversation,
+            message: recorded.message,
+            deps: deps.commerceDeps!,
+          }).catch(() => {})
+        }
       }
       continue
     }

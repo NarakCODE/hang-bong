@@ -2,7 +2,8 @@
 
 import * as React from "react"
 
-import { clearQueryCache } from "@/hooks/query-cache"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { resetImpersonationQueries } from "@/lib/query/invalidation"
 import type { ImpersonationSession } from "@/lib/admin-types"
 
 const STORAGE_KEY = "hb_admin_impersonation"
@@ -74,7 +75,7 @@ export function setImpersonationSession(session: ImpersonationSession): void {
       // Ignore storage quota/privacy errors
     }
   }
-  clearQueryCache()
+  resetImpersonationQueries(getBrowserQueryClient())
   notify()
 }
 
@@ -88,7 +89,7 @@ export function clearImpersonationSession(): void {
       // Ignore storage errors
     }
   }
-  clearQueryCache()
+  resetImpersonationQueries(getBrowserQueryClient())
   notify()
 }
 

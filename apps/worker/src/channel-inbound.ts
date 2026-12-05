@@ -13,15 +13,21 @@ import {
   applyChannelReceiptWatermark,
   claimInboundEventById,
   claimPendingInboundEvents,
+  createChannelCheckoutWithPaymentRequest,
+  createOutboundMessageWithOutbox,
   decryptSecret,
   getChannelConnectionWithCredential,
   getDb,
+  listActiveStoreCategories,
+  listCustomerChannelOrders,
   markInboundEventFailedOrQuarantined,
   markInboundEventProcessed,
+  priceChannelCart,
   quarantineExpiredInboundEvents,
   recordChannelEchoMessage,
   recordChannelInboundMessage,
   recordInboundMessage,
+  searchPublicCatalogItems,
   upsertChannelContact,
   type InboundEvent,
 } from "@hangbong/db"
@@ -33,13 +39,17 @@ import {
   normalizeTelegramInboundUpdate,
   type InboundStoredPhoto,
 } from "./channel-inbound-pure.js"
+import {
+  createRedisCommerceSessionDriver,
+  type RedisLikeForCas,
+} from "./commerce-session-store.js"
 import { env } from "./env.js"
 import { sniffImageMimeType, uploadPrivateMedia } from "./media.js"
 import { downloadAndStoreMetaImage } from "./media-fetch.js"
 import { normalizeMessengerInboundPayload } from "./messenger-inbound-pure.js"
-import { channelInboundQueue } from "./queues.js"
+import { channelInboundQueue, channelOutboundQueue } from "./queues.js"
 import { publishWorkerInboxFrame } from "./realtime-publish.js"
-import { bullConnection } from "./redis.js"
+import { bullConnection, redis } from "./redis.js"
 import { redactOutboundSecrets } from "./telegram-outbound-pure.js"
 
 const INBOUND_RECOVERY_JOB_NAME = "inbound-recovery"
@@ -76,6 +86,25 @@ const DEFAULT_MESSENGER_INBOUND_DEPS: MessengerInboundDeps = {
   applyReceipt: applyChannelReceiptWatermark,
   markProcessed: markInboundEventProcessed,
   publishFrame: publishWorkerInboxFrame,
+  commerceDeps: {
+    isEnabled: () => env.MESSENGER_COMMERCE_ENABLED,
+    searchCatalog: searchPublicCatalogItems,
+    listCategories: listActiveStoreCategories,
+    priceCart: priceChannelCart,
+    createCheckout: createChannelCheckoutWithPaymentRequest,
+    listCustomerOrders: listCustomerChannelOrders,
+    sessionDriver: createRedisCommerceSessionDriver(
+      redis as unknown as RedisLikeForCas
+    ),
+    createReply: createOutboundMessageWithOutbox,
+    enqueueOutbound: async (job) => {
+      await channelOutboundQueue.add("send", job, {
+        jobId: `outbox:${job.outboxId}`,
+      })
+    },
+    publishFrame: publishWorkerInboxFrame,
+    storefrontBaseUrl: env.MINI_APP_BASE_URL,
+  },
 }
 
 export async function processClaimedMessengerInboundEvent(

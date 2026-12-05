@@ -5,12 +5,14 @@ import {
   listAdminStores,
   listAuditLogs,
 } from "@/lib/api/admin"
+import { impersonationCall, type ReadScope } from "@/hooks/use-server-call"
 import {
-  impersonationCall,
-  useCursorQuery,
-  useServerQuery,
-  type ReadScope,
-} from "@/hooks/use-server-call"
+  useAdminQueryScope,
+  useApiCursorQuery,
+  useApiQuery,
+} from "@/lib/query/hooks"
+import { queryKeys } from "@/lib/query/keys"
+import { QUERY_POLICIES } from "@/lib/query/policies"
 
 type AdminStoreScope = ReadScope & {
   q?: string
@@ -19,16 +21,18 @@ type AdminStoreScope = ReadScope & {
 }
 
 export function useAdminStores(scope?: AdminStoreScope) {
-  const session = scope?.impersonationSessionId ?? ""
-  const q = scope?.q ?? ""
-  const status = scope?.status ?? ""
+  const { scope: adminScope, enabled } = useAdminQueryScope(scope)
+  const q = scope?.q
+  const status = scope?.status
   const limit = scope?.limit
-  return useCursorQuery({
-    key: `admin-stores:${q}:${status}:${limit ?? ""}:${session}`,
-    enabled: scope?.enabled ?? true,
+  return useApiCursorQuery({
+    queryKey: queryKeys.adminStores(adminScope, { q, status, limit }),
+    enabled,
+    staleTime: QUERY_POLICIES.admin.staleTime,
+    gcTime: QUERY_POLICIES.admin.gcTime,
     load: (cursor) =>
       listAdminStores(
-        { cursor, limit, q: scope?.q, status: scope?.status },
+        { cursor, limit, q, status },
         impersonationCall(scope?.impersonationSessionId)
       ),
   })
@@ -37,25 +41,29 @@ export function useAdminStores(scope?: AdminStoreScope) {
 export function useAuditLogs(
   scope?: ReadScope & { storeId?: string; limit?: number }
 ) {
-  const session = scope?.impersonationSessionId ?? ""
-  const storeId = scope?.storeId ?? ""
+  const { scope: adminScope, enabled } = useAdminQueryScope(scope)
+  const storeId = scope?.storeId
   const limit = scope?.limit
-  return useCursorQuery({
-    key: `audit:${storeId}:${limit ?? ""}:${session}`,
-    enabled: scope?.enabled ?? true,
+  return useApiCursorQuery({
+    queryKey: queryKeys.adminAuditLogs(adminScope, { storeId, limit }),
+    enabled,
+    staleTime: QUERY_POLICIES.admin.staleTime,
+    gcTime: QUERY_POLICIES.admin.gcTime,
     load: (cursor) =>
       listAuditLogs(
-        { cursor, limit, storeId: scope?.storeId },
+        { cursor, limit, storeId },
         impersonationCall(scope?.impersonationSessionId)
       ),
   })
 }
 
 export function useAdminKyc(scope?: ReadScope) {
-  const session = scope?.impersonationSessionId ?? ""
-  return useServerQuery({
-    key: `admin-kyc:${session}`,
-    enabled: scope?.enabled ?? true,
+  const { scope: adminScope, enabled } = useAdminQueryScope(scope)
+  return useApiQuery({
+    queryKey: queryKeys.adminKyc(adminScope),
+    enabled,
+    staleTime: QUERY_POLICIES.adminKyc.staleTime,
+    gcTime: QUERY_POLICIES.adminKyc.gcTime,
     query: () => listAdminKyc(impersonationCall(scope?.impersonationSessionId)),
   })
 }

@@ -15,12 +15,9 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
-import { runServerAction, useQueryStatus, useServerQuery } from "@/hooks"
+import { runServerAction, useQueryStatus, useStorePaywayConfig } from "@/hooks"
 import { impersonationCall } from "@/hooks/use-server-call"
-import {
-  getStorePaywayConfig,
-  upsertStorePaywayConfig,
-} from "@/lib/api/finance"
+import { upsertStorePaywayConfig } from "@/lib/api/finance"
 
 const PAYWAY_METHOD_OPTIONS: ReadonlyArray<{
   value: PaywayMethod
@@ -42,14 +39,9 @@ export function SettingsPaywaySection({
   impersonationSessionId?: string
   readOnly?: boolean
 }) {
-  const paywayQuery = useServerQuery({
-    key: `payway-config:${storeId}:${impersonationSessionId ?? ""}`,
+  const paywayQuery = useStorePaywayConfig(storeId, {
     enabled: Boolean(storeId),
-    query: () =>
-      getStorePaywayConfig(
-        storeId,
-        impersonationCall(impersonationSessionId)
-      ),
+    impersonationSessionId,
   })
   const status = useQueryStatus(paywayQuery)
   const config = paywayQuery.data
