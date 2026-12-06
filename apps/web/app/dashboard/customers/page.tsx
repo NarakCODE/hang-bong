@@ -26,17 +26,11 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@workspace/ui/components/ui/sheet"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -78,6 +72,7 @@ function formatShortDate(iso: string | null): string {
 }
 
 function isRepeatCustomer(customer: CrmCustomerRecord): boolean {
+
   return (
     !customer.isBlacklisted &&
     (customer.orderCount >= 2 || customer.tags.includes("Repeat"))
@@ -396,430 +391,13 @@ export default function CustomersPage() {
     searchQuery.trim().length > 0 ||
     selectedTag !== "all"
 
-  return (
-    <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1
-            className={cn(
-              "text-title-mini-medium text-text-primary",
-              locale === "km" && "leading-relaxed"
-            )}
-          >
-            {locale === "km"
-              ? "អតិថិជន និងកម្មវិធីភក្ដីភាព"
-              : "Customers & loyalty"}
-          </h1>
-          <Button
-            type="button"
-            mode="secondary"
-            size="small"
-            iconStart={<SlidersHorizontalIcon aria-hidden="true" />}
-            onClick={openLoyaltyDialog}
-          >
-            Loyalty rules
-          </Button>
-        </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              Total customers
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.total.toLocaleString("en-US")}
-            </span>
-          </Card>
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              VIP buyers
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.vipCount.toLocaleString("en-US")}
-            </span>
-          </Card>
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              Active loyalty points
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.totalPoints.toLocaleString("en-US")} pts
-            </span>
-          </Card>
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              Store credit liability
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {formatMoney(kpis.walletLiabilityMinor, currency)}
-            </span>
-          </Card>
-        </div>
+  const CUSTOMER_DETAILS_DRAWER_ID = "dashboard-customer-details"
+  const drawerWasOpenRef = React.useRef(false)
+  const drawerProgrammaticCloseRef = React.useRef(false)
 
-        <div className="flex flex-col gap-3 border-b border-border-gray pb-3 md:flex-row md:items-center md:justify-between">
-          <Tabs.Root
-            value={segmentTab}
-            onValueChange={(value) =>
-              setSegmentTab(value as CustomerSegmentTab)
-            }
-          >
-            <Tabs.List aria-label="Customer segments" className="gap-4">
-              {(
-                [
-                  { id: "all", label: "All", count: segmentCounts.all },
-                  { id: "vip", label: "VIP", count: segmentCounts.vip },
-                  {
-                    id: "repeat",
-                    label: "Repeat",
-                    count: segmentCounts.repeat,
-                  },
-                  {
-                    id: "blacklisted",
-                    label: "Blacklisted",
-                    count: segmentCounts.blacklisted,
-                  },
-                ] as const
-              ).map((tab) => (
-                <Tabs.Trigger
-                  key={tab.id}
-                  value={tab.id}
-                  className="h-9 gap-1.5"
-                >
-                  <span>{tab.label}</span>
-                  <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-bg-tertiary px-1.5 py-0.5 text-body-micro-medium text-text-secondary tabular-nums">
-                    {tab.count}
-                  </span>
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-          </Tabs.Root>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <SearchField
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              size="small"
-              placeholder="Search name, @handle, phone"
-              clearLabel="Clear customer search"
-              className="sm:w-60"
-            />
-            <Dropdown>
-              <Dropdown.Trigger
-                buttonWithChevron
-                size="small"
-                iconStart="tag"
-                className="min-w-36"
-              >
-                {selectedTag === "all" ? "All tags" : selectedTag}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={200}>
-                <Dropdown.RadioGroup
-                  value={selectedTag}
-                  onValueChange={setSelectedTag}
-                >
-                  <Dropdown.RadioItem value="all">All tags</Dropdown.RadioItem>
-                  {allTags.map((tag) => (
-                    <Dropdown.RadioItem key={tag} value={tag}>
-                      {tag}
-                    </Dropdown.RadioItem>
-                  ))}
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown>
-          </div>
-        </div>
-
-        {filteredCustomers.length === 0 ? (
-          <Card className="border border-border-gray p-6 shadow-none">
-            <EmptyState
-              size="section"
-              icon="user-plus"
-              title="No customers match these filters"
-              description="Try clearing the search query, tag filter, or segment tab."
-              action={
-                hasFilters ? (
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="small"
-                    onClick={() => {
-                      setSegmentTab("all")
-                      setSearchQuery("")
-                      setSelectedTag("all")
-                    }}
-                  >
-                    Reset filters
-                  </Button>
-                ) : undefined
-              }
-            />
-          </Card>
-        ) : (
-          <>
-            <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary md:hidden">
-              {filteredCustomers.map((customer) => {
-                const name = fullCustomerName(customer)
-                return (
-                  <button
-                    key={customer.id}
-                    type="button"
-                    onClick={() => openCustomerSheet(customer)}
-                    className="flex w-full cursor-pointer flex-col gap-3 p-3.5 text-left transition-none hover:bg-control-hover/40 focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar
-                          src={getUserAvatarUrl(
-                            customer.telegramUserId
-                              ? String(customer.telegramUserId)
-                              : customer.telegramUsername || name
-                          )}
-                          fallbackText={name}
-                          imageAlt={name}
-                          size={36}
-                          textSize="small"
-                          className="rounded-full"
-                        />
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span
-                            className={cn(
-                              "truncate text-body-small-medium text-text-primary",
-                              containsKhmer(name) && "leading-relaxed"
-                            )}
-                          >
-                            {name}
-                          </span>
-                          <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
-                            {customer.telegramUsername}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {customer.isBlacklisted ? (
-                          <Badge
-                            title="Blacklisted"
-                            type="red"
-                            size="small"
-                          />
-                        ) : customer.isVip ? (
-                          <Badge title="VIP" type="purple" size="small" />
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {customer.phone ? (
-                        <span className="font-mono text-body-mini-regular text-text-secondary tabular-nums">
-                          {customer.phone}
-                        </span>
-                      ) : null}
-                      {customer.tags.slice(0, 3).map((tag) => (
-                        <Badge
-                          key={tag}
-                          title={tag}
-                          type="gray"
-                          size="micro"
-                        />
-                      ))}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-bg-secondary p-2.5">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-body-micro-regular text-text-tertiary">
-                          Orders & spend
-                        </span>
-                        <span className="text-body-small-medium text-text-primary tabular-nums">
-                          {formatMoney(customer.lifetimeSpendMinor, currency)}
-                        </span>
-                        <span className="text-body-micro-regular text-text-secondary tabular-nums">
-                          {customer.orderCount}{" "}
-                          {customer.orderCount === 1 ? "order" : "orders"}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-0.5 text-right">
-                        <span className="text-body-micro-regular text-text-tertiary">
-                          Points & wallet
-                        </span>
-                        <span className="text-body-small-medium text-text-primary tabular-nums">
-                          {customer.loyaltyPoints.toLocaleString("en-US")} pts
-                        </span>
-                        <span className="text-body-micro-regular text-text-secondary tabular-nums">
-                          {formatMoney(customer.walletBalanceMinor, currency)}{" "}
-                          credit
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary md:block">
-              <table className="w-full table-fixed border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                    <th className="w-[28%] px-4 py-2.5 font-medium">
-                      Customer
-                    </th>
-                    <th className="w-[28%] px-4 py-2.5 font-medium">
-                      Contact & tags
-                    </th>
-                    <th className="w-[22%] px-4 py-2.5 text-right font-medium">
-                      Orders & spend
-                    </th>
-                    <th className="w-[22%] px-4 py-2.5 text-right font-medium">
-                      Points & wallet
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-gray">
-                  {filteredCustomers.map((customer) => {
-                    const name = fullCustomerName(customer)
-                    return (
-                      <tr
-                        key={customer.id}
-                        tabIndex={0}
-                        role="button"
-                        onClick={() => openCustomerSheet(customer)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault()
-                            openCustomerSheet(customer)
-                          }
-                        }}
-                        className="cursor-pointer transition-none hover:bg-control-hover/40 focus-visible:bg-control-hover/60 focus-visible:outline-none"
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <Avatar
-                              src={getUserAvatarUrl(
-                                customer.telegramUserId
-                                  ? String(customer.telegramUserId)
-                                  : customer.telegramUsername || name
-                              )}
-                              fallbackText={name}
-                              imageAlt={name}
-                              size={36}
-                              textSize="small"
-                              className="rounded-full"
-                            />
-                            <div className="flex min-w-0 flex-col gap-0.5">
-                              <span
-                                className={cn(
-                                  "truncate text-body-small-medium text-text-primary",
-                                  containsKhmer(name) && "leading-relaxed"
-                                )}
-                              >
-                                {name}
-                              </span>
-                              <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
-                                {customer.telegramUsername}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-col gap-1.5">
-                            <span className="truncate font-mono text-body-mini-regular text-text-secondary tabular-nums">
-                              {customer.phone || "No phone"}
-                            </span>
-                            <div className="flex flex-wrap items-center gap-1">
-                              {customer.isBlacklisted ? (
-                                <Badge
-                                  title="Blacklisted"
-                                  type="red"
-                                  size="micro"
-                                />
-                              ) : null}
-                              {customer.isVip ? (
-                                <Badge
-                                  title="VIP"
-                                  type="purple"
-                                  size="micro"
-                                />
-                              ) : null}
-                              {customer.tags
-                                .filter((t) => t !== "VIP")
-                                .slice(0, 2)
-                                .map((tag) => (
-                                  <Badge
-                                    key={tag}
-                                    title={tag}
-                                    type="gray"
-                                    size="micro"
-                                  />
-                                ))}
-                              {customer.tags.filter((t) => t !== "VIP").length >
-                              2 ? (
-                                <span className="text-body-micro-regular text-text-tertiary tabular-nums">
-                                  +
-                                  {customer.tags.filter((t) => t !== "VIP")
-                                    .length - 2}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex flex-col items-end gap-0.5">
-                            <span className="text-body-small-medium text-text-primary tabular-nums">
-                              {formatMoney(
-                                customer.lifetimeSpendMinor,
-                                currency
-                              )}
-                            </span>
-                            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                              {customer.orderCount}{" "}
-                              {customer.orderCount === 1 ? "order" : "orders"}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex flex-col items-end gap-0.5">
-                            <span className="text-body-small-medium text-text-primary tabular-nums">
-                              {customer.loyaltyPoints.toLocaleString("en-US")}{" "}
-                              pts
-                            </span>
-                            <span className="text-body-mini-regular text-text-secondary tabular-nums">
-                              {formatMoney(
-                                customer.walletBalanceMinor,
-                                currency
-                              )}{" "}
-                              credit
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </div>
-
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent
-          side="right"
-          className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
-        >
-          <SheetHeader className="shrink-0 border-b border-border-gray px-5 py-4">
-            <SheetTitle className="text-title-mini-medium text-text-primary">
-              {activeCustomer
-                ? fullCustomerName(activeCustomer)
-                : "Customer details"}
-            </SheetTitle>
-            <SheetDescription className="text-body-mini-regular text-text-secondary">
-              {activeCustomer
-                ? `${activeCustomer.telegramUsername} · Last order ${formatShortDate(activeCustomer.lastOrderAt)}`
-                : "Customer profile, addresses, and loyalty ledger."}
-            </SheetDescription>
-          </SheetHeader>
-
-          {activeCustomer ? (
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-              <div className="flex flex-col gap-6">
+  const customerDrawerContent = activeCustomer ? (
+    <div className="flex flex-col gap-6">
                 <section className="flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
@@ -1424,11 +1002,481 @@ export default function CustomersPage() {
                     </div>
                   )}
                 </section>
-              </div>
+    </div>
+  ) : null
+
+  React.useEffect(() => {
+    if (!sheetOpen || !activeCustomer) {
+      if (drawerWasOpenRef.current) {
+        drawerWasOpenRef.current = false
+        drawerProgrammaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(CUSTOMER_DETAILS_DRAWER_ID)
+        drawerProgrammaticCloseRef.current = false
+      }
+      return
+    }
+
+    const header = {
+      title: fullCustomerName(activeCustomer),
+      headerEnd: (
+        <span className="hidden text-body-mini-regular text-text-secondary sm:inline">
+          {activeCustomer.telegramUsername} · Last order{" "}
+          {formatShortDate(activeCustomer.lastOrderAt)}
+        </span>
+      ),
+      showCloseButton: true,
+    }
+
+    const footer = {
+      customRenderer: ({ closeDrawer }: { closeDrawer: () => void }) => (
+        <div className="flex justify-end gap-2 border-t border-fill-quaternary p-4">
+          <Button type="button" mode="secondary" onClick={closeDrawer}>
+            Close
+          </Button>
+        </div>
+      ),
+    }
+
+    if (!drawerWasOpenRef.current) {
+      drawerWasOpenRef.current = true
+      useDrawerStore.getState().openDrawer({
+        id: CUSTOMER_DETAILS_DRAWER_ID,
+        placement: "right",
+        width: 800,
+        header,
+        content: customerDrawerContent,
+        footer,
+        onClose: () => {
+          drawerWasOpenRef.current = false
+          if (!drawerProgrammaticCloseRef.current) {
+            setSheetOpen(false)
+          }
+        },
+      })
+    } else {
+      useDrawerStore.getState().updateDrawer(CUSTOMER_DETAILS_DRAWER_ID, {
+        width: 800,
+        header,
+        content: customerDrawerContent,
+        footer,
+      })
+    }
+  })
+
+  React.useEffect(() => {
+    return () => {
+      if (drawerWasOpenRef.current) {
+        drawerWasOpenRef.current = false
+        drawerProgrammaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(CUSTOMER_DETAILS_DRAWER_ID)
+        drawerProgrammaticCloseRef.current = false
+      }
+    }
+  }, [])
+
+  return (
+    <>
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h1
+            className={cn(
+              "text-title-mini-medium text-text-primary",
+              locale === "km" && "leading-relaxed"
+            )}
+          >
+            {locale === "km"
+              ? "អតិថិជន និងកម្មវិធីភក្ដីភាព"
+              : "Customers & loyalty"}
+          </h1>
+          <Button
+            type="button"
+            mode="secondary"
+            size="small"
+            iconStart={<SlidersHorizontalIcon aria-hidden="true" />}
+            onClick={openLoyaltyDialog}
+          >
+            Loyalty rules
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
+            <span className="text-body-mini-regular text-text-secondary">
+              Total customers
+            </span>
+            <span className="text-title-small-medium text-text-primary tabular-nums">
+              {kpis.total.toLocaleString("en-US")}
+            </span>
+          </Card>
+          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
+            <span className="text-body-mini-regular text-text-secondary">
+              VIP buyers
+            </span>
+            <span className="text-title-small-medium text-text-primary tabular-nums">
+              {kpis.vipCount.toLocaleString("en-US")}
+            </span>
+          </Card>
+          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
+            <span className="text-body-mini-regular text-text-secondary">
+              Active loyalty points
+            </span>
+            <span className="text-title-small-medium text-text-primary tabular-nums">
+              {kpis.totalPoints.toLocaleString("en-US")} pts
+            </span>
+          </Card>
+          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
+            <span className="text-body-mini-regular text-text-secondary">
+              Store credit liability
+            </span>
+            <span className="text-title-small-medium text-text-primary tabular-nums">
+              {formatMoney(kpis.walletLiabilityMinor, currency)}
+            </span>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-3 border-b border-border-gray pb-3 md:flex-row md:items-center md:justify-between">
+          <Tabs.Root
+            value={segmentTab}
+            onValueChange={(value) =>
+              setSegmentTab(value as CustomerSegmentTab)
+            }
+          >
+            <Tabs.List aria-label="Customer segments" className="gap-4">
+              {(
+                [
+                  { id: "all", label: "All", count: segmentCounts.all },
+                  { id: "vip", label: "VIP", count: segmentCounts.vip },
+                  {
+                    id: "repeat",
+                    label: "Repeat",
+                    count: segmentCounts.repeat,
+                  },
+                  {
+                    id: "blacklisted",
+                    label: "Blacklisted",
+                    count: segmentCounts.blacklisted,
+                  },
+                ] as const
+              ).map((tab) => (
+                <Tabs.Trigger
+                  key={tab.id}
+                  value={tab.id}
+                  className="h-9 gap-1.5"
+                >
+                  <span>{tab.label}</span>
+                  <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-bg-tertiary px-1.5 py-0.5 text-body-micro-medium text-text-secondary tabular-nums">
+                    {tab.count}
+                  </span>
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+          </Tabs.Root>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <SearchField
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              size="small"
+              placeholder="Search name, @handle, phone"
+              clearLabel="Clear customer search"
+              className="sm:w-60"
+            />
+            <Dropdown>
+              <Dropdown.Trigger
+                buttonWithChevron
+                size="small"
+                iconStart="tag"
+                className="min-w-36"
+              >
+                {selectedTag === "all" ? "All tags" : selectedTag}
+              </Dropdown.Trigger>
+              <Dropdown.Content align="end" size={200}>
+                <Dropdown.RadioGroup
+                  value={selectedTag}
+                  onValueChange={setSelectedTag}
+                >
+                  <Dropdown.RadioItem value="all">All tags</Dropdown.RadioItem>
+                  {allTags.map((tag) => (
+                    <Dropdown.RadioItem key={tag} value={tag}>
+                      {tag}
+                    </Dropdown.RadioItem>
+                  ))}
+                </Dropdown.RadioGroup>
+              </Dropdown.Content>
+            </Dropdown>
+          </div>
+        </div>
+
+        {filteredCustomers.length === 0 ? (
+          <Card className="border border-border-gray p-6 shadow-none">
+            <EmptyState
+              size="section"
+              icon="user-plus"
+              title="No customers match these filters"
+              description="Try clearing the search query, tag filter, or segment tab."
+              action={
+                hasFilters ? (
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    onClick={() => {
+                      setSegmentTab("all")
+                      setSearchQuery("")
+                      setSelectedTag("all")
+                    }}
+                  >
+                    Reset filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Card>
+        ) : (
+          <>
+            <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary md:hidden">
+              {filteredCustomers.map((customer) => {
+                const name = fullCustomerName(customer)
+                return (
+                  <button
+                    key={customer.id}
+                    type="button"
+                    onClick={() => openCustomerSheet(customer)}
+                    className="flex w-full cursor-pointer flex-col gap-3 p-3.5 text-left transition-none hover:bg-control-hover/40 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar
+                          src={getUserAvatarUrl(
+                            customer.telegramUserId
+                              ? String(customer.telegramUserId)
+                              : customer.telegramUsername || name
+                          )}
+                          fallbackText={name}
+                          imageAlt={name}
+                          size={36}
+                          textSize="small"
+                          className="rounded-full"
+                        />
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span
+                            className={cn(
+                              "truncate text-body-small-medium text-text-primary",
+                              containsKhmer(name) && "leading-relaxed"
+                            )}
+                          >
+                            {name}
+                          </span>
+                          <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                            {customer.telegramUsername}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {customer.isBlacklisted ? (
+                          <Badge
+                            title="Blacklisted"
+                            type="red"
+                            size="small"
+                          />
+                        ) : customer.isVip ? (
+                          <Badge title="VIP" type="purple" size="small" />
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {customer.phone ? (
+                        <span className="font-mono text-body-mini-regular text-text-secondary tabular-nums">
+                          {customer.phone}
+                        </span>
+                      ) : null}
+                      {customer.tags.slice(0, 3).map((tag) => (
+                        <Badge
+                          key={tag}
+                          title={tag}
+                          type="gray"
+                          size="micro"
+                        />
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-bg-secondary p-2.5">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-body-micro-regular text-text-tertiary">
+                          Orders & spend
+                        </span>
+                        <span className="text-body-small-medium text-text-primary tabular-nums">
+                          {formatMoney(customer.lifetimeSpendMinor, currency)}
+                        </span>
+                        <span className="text-body-micro-regular text-text-secondary tabular-nums">
+                          {customer.orderCount}{" "}
+                          {customer.orderCount === 1 ? "order" : "orders"}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-0.5 text-right">
+                        <span className="text-body-micro-regular text-text-tertiary">
+                          Points & wallet
+                        </span>
+                        <span className="text-body-small-medium text-text-primary tabular-nums">
+                          {customer.loyaltyPoints.toLocaleString("en-US")} pts
+                        </span>
+                        <span className="text-body-micro-regular text-text-secondary tabular-nums">
+                          {formatMoney(customer.walletBalanceMinor, currency)}{" "}
+                          credit
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
             </div>
-          ) : null}
-        </SheetContent>
-      </Sheet>
+
+            <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary md:block">
+              <table className="w-full table-fixed border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
+                    <th className="w-[28%] px-4 py-2.5 font-medium">
+                      Customer
+                    </th>
+                    <th className="w-[28%] px-4 py-2.5 font-medium">
+                      Contact & tags
+                    </th>
+                    <th className="w-[22%] px-4 py-2.5 text-right font-medium">
+                      Orders & spend
+                    </th>
+                    <th className="w-[22%] px-4 py-2.5 text-right font-medium">
+                      Points & wallet
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-gray">
+                  {filteredCustomers.map((customer) => {
+                    const name = fullCustomerName(customer)
+                    return (
+                      <tr
+                        key={customer.id}
+                        tabIndex={0}
+                        role="button"
+                        onClick={() => openCustomerSheet(customer)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault()
+                            openCustomerSheet(customer)
+                          }
+                        }}
+                        className="cursor-pointer transition-none hover:bg-control-hover/40 focus-visible:bg-control-hover/60 focus-visible:outline-none"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <Avatar
+                              src={getUserAvatarUrl(
+                                customer.telegramUserId
+                                  ? String(customer.telegramUserId)
+                                  : customer.telegramUsername || name
+                              )}
+                              fallbackText={name}
+                              imageAlt={name}
+                              size={36}
+                              textSize="small"
+                              className="rounded-full"
+                            />
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <span
+                                className={cn(
+                                  "truncate text-body-small-medium text-text-primary",
+                                  containsKhmer(name) && "leading-relaxed"
+                                )}
+                              >
+                                {name}
+                              </span>
+                              <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                                {customer.telegramUsername}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col gap-1.5">
+                            <span className="truncate font-mono text-body-mini-regular text-text-secondary tabular-nums">
+                              {customer.phone || "No phone"}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1">
+                              {customer.isBlacklisted ? (
+                                <Badge
+                                  title="Blacklisted"
+                                  type="red"
+                                  size="micro"
+                                />
+                              ) : null}
+                              {customer.isVip ? (
+                                <Badge
+                                  title="VIP"
+                                  type="purple"
+                                  size="micro"
+                                />
+                              ) : null}
+                              {customer.tags
+                                .filter((t) => t !== "VIP")
+                                .slice(0, 2)
+                                .map((tag) => (
+                                  <Badge
+                                    key={tag}
+                                    title={tag}
+                                    type="gray"
+                                    size="micro"
+                                  />
+                                ))}
+                              {customer.tags.filter((t) => t !== "VIP").length >
+                              2 ? (
+                                <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                                  +
+                                  {customer.tags.filter((t) => t !== "VIP")
+                                    .length - 2}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span className="text-body-small-medium text-text-primary tabular-nums">
+                              {formatMoney(
+                                customer.lifetimeSpendMinor,
+                                currency
+                              )}
+                            </span>
+                            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                              {customer.orderCount}{" "}
+                              {customer.orderCount === 1 ? "order" : "orders"}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span className="text-body-small-medium text-text-primary tabular-nums">
+                              {customer.loyaltyPoints.toLocaleString("en-US")}{" "}
+                              pts
+                            </span>
+                            <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                              {formatMoney(
+                                customer.walletBalanceMinor,
+                                currency
+                              )}{" "}
+                              credit
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
 
       <ConfirmDialog
         open={blacklistDialogOpen}

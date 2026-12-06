@@ -5,8 +5,6 @@ import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
   MapPinIcon,
@@ -37,15 +35,9 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@workspace/ui/components/ui/sheet"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -256,6 +248,8 @@ function PayWayQrGraphic({ payload, label }: { payload: string; label: string })
   )
 }
 
+const ORDER_DETAILS_DRAWER_ID = "dashboard-order-details"
+
 export function OrderDetailsDrawer({
   orderId,
   orderIds,
@@ -291,113 +285,139 @@ export function OrderDetailsDrawer({
     )
   }, [activeStore, assignments, currency, order, orderEdits])
 
+  const onCloseRef = React.useRef(onClose)
+  const onSelectOrderRef = React.useRef(onSelectOrder)
+  const onRequestRejectRef = React.useRef(onRequestReject)
+  const wasOpenRef = React.useRef(false)
+  const programmaticCloseRef = React.useRef(false)
+
+  React.useEffect(() => {
+    onCloseRef.current = onClose
+    onSelectOrderRef.current = onSelectOrder
+    onRequestRejectRef.current = onRequestReject
+  }, [onClose, onSelectOrder, onRequestReject])
+
+  React.useEffect(() => {
+    if (!order) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(ORDER_DETAILS_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+      return
+    }
+
+    const drawerHeader = {
+      title: (
+        <span className="font-mono tabular-nums">
+          Order #{order.orderNumber}
+        </span>
+      ),
+      headerEnd: (
+        <div className="flex items-center gap-2">
+          <OrderDrawerStatusBadge orderId={order.id} />
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              buttonWithChevron
+              size="micro"
+              iconStart={<PrinterIcon aria-hidden="true" />}
+              aria-label="Print order"
+            >
+              Print
+            </Dropdown.Trigger>
+            <Dropdown.Content align="end" size={220}>
+              {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
+                <Dropdown.Item
+                  key={tpl.id}
+                  onSelect={() => {
+                    setPrintTemplate(tpl.id)
+                    setPrintOpen(true)
+                  }}
+                >
+                  {tpl.label}
+                </Dropdown.Item>
+              ))}
+            </Dropdown.Content>
+          </Dropdown.Root>
+        </div>
+      ),
+      showNavigation: orderIds.length > 1 && currentIndex >= 0,
+      currentIndex: currentIndex >= 0 ? currentIndex : undefined,
+      totalItems: orderIds.length > 1 ? orderIds.length : undefined,
+      onPrevious: hasPrev
+        ? () => {
+            const prevId = orderIds[currentIndex - 1]
+            if (prevId) onSelectOrderRef.current(prevId)
+          }
+        : undefined,
+      onNext: hasNext
+        ? () => {
+            const nextId = orderIds[currentIndex + 1]
+            if (nextId) onSelectOrderRef.current(nextId)
+          }
+        : undefined,
+      showCloseButton: true,
+    }
+
+    const drawerContent = <OrderDrawerBody key={order.id} orderId={order.id} />
+    const drawerFooter = {
+      customRenderer: () => (
+        <div className="border-t border-fill-quaternary p-4">
+          <OrderDrawerFooter
+            key={order.id}
+            orderId={order.id}
+            onRequestReject={(id) => onRequestRejectRef.current(id)}
+          />
+        </div>
+      ),
+    }
+
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true
+      useDrawerStore.getState().openDrawer({
+        id: ORDER_DETAILS_DRAWER_ID,
+        placement: "right",
+        width: 800,
+        header: drawerHeader,
+        content: drawerContent,
+        footer: drawerFooter,
+        onClose: () => {
+          wasOpenRef.current = false
+          if (!programmaticCloseRef.current) {
+            onCloseRef.current()
+          }
+        },
+      })
+    } else {
+      useDrawerStore.getState().updateDrawer(ORDER_DETAILS_DRAWER_ID, {
+        width: 800,
+        header: drawerHeader,
+        content: drawerContent,
+        footer: drawerFooter,
+      })
+    }
+  }, [currentIndex, hasNext, hasPrev, order, orderIds])
+
+  React.useEffect(() => {
+    return () => {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(ORDER_DETAILS_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+    }
+  }, [])
+
   return (
-    <>
-      <Sheet open={Boolean(order)} onOpenChange={(open) => !open && onClose()}>
-        <SheetContent
-          side="right"
-          className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
-        >
-          {order ? (
-            <>
-              <SheetHeader className="shrink-0 border-b border-border-gray px-6 py-4">
-                <div className="flex items-center justify-between gap-2 pr-8">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <SheetTitle className="truncate font-mono text-title-mini-medium text-text-primary tabular-nums">
-                      Order #{order.orderNumber}
-                    </SheetTitle>
-                    <OrderDrawerStatusBadge orderId={order.id} />
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Dropdown.Root>
-                      <Dropdown.Trigger
-                        buttonWithChevron
-                        size="micro"
-                        iconStart={<PrinterIcon aria-hidden="true" />}
-                        aria-label="Print order"
-                      >
-                        Print
-                      </Dropdown.Trigger>
-                      <Dropdown.Content align="end" size={220}>
-                        {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
-                          <Dropdown.Item
-                            key={tpl.id}
-                            onSelect={() => {
-                              setPrintTemplate(tpl.id)
-                              setPrintOpen(true)
-                            }}
-                          >
-                            {tpl.label}
-                          </Dropdown.Item>
-                        ))}
-                      </Dropdown.Content>
-                    </Dropdown.Root>
-
-                    {orderIds.length > 1 && currentIndex >= 0 ? (
-                      <div className="flex shrink-0 items-center gap-1">
-                        <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                          {currentIndex + 1} / {orderIds.length}
-                        </span>
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="micro"
-                          disabled={!hasPrev}
-                          aria-label="Previous order"
-                          onClick={() => {
-                            const prevId = orderIds[currentIndex - 1]
-                            if (prevId) onSelectOrder(prevId)
-                          }}
-                        >
-                          <ChevronLeftIcon aria-hidden="true" className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="micro"
-                          disabled={!hasNext}
-                          aria-label="Next order"
-                          onClick={() => {
-                            const nextId = orderIds[currentIndex + 1]
-                            if (nextId) onSelectOrder(nextId)
-                          }}
-                        >
-                          <ChevronRightIcon aria-hidden="true" className="size-4" />
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-                <SheetDescription className="sr-only">
-                  Order details, line items, customer info, and payment status for{" "}
-                  {order.orderNumber}.
-                </SheetDescription>
-              </SheetHeader>
-
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-                <OrderDrawerBody key={order.id} orderId={order.id} />
-              </div>
-
-              <div className="shrink-0 border-t border-border-gray bg-bg-primary px-6 py-4">
-                <OrderDrawerFooter
-                  key={order.id}
-                  orderId={order.id}
-                  onRequestReject={onRequestReject}
-                />
-              </div>
-            </>
-          ) : null}
-        </SheetContent>
-      </Sheet>
-
-      <OrderPrintDialog
-        open={printOpen}
-        onOpenChange={setPrintOpen}
-        order={printableOrder}
-        defaultTemplate={printTemplate}
-        overlayZIndex="drawer"
-      />
-    </>
+    <OrderPrintDialog
+      open={printOpen}
+      onOpenChange={setPrintOpen}
+      order={printableOrder}
+      defaultTemplate={printTemplate}
+      overlayZIndex="drawer"
+    />
   )
 }
 

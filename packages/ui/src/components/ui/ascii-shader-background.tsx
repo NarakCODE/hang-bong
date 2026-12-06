@@ -15,6 +15,7 @@ import {
 import {
   ASCII_SHADER_DARK_PALETTE,
   ASCII_SHADER_DEFAULTS,
+  ASCII_SHADER_HANGBONG_PALETTE,
   ASCII_SHADER_LIGHT_PALETTE,
   DEFAULT_ASCII_CHARSET,
   resolveShaderConfig,
@@ -73,7 +74,7 @@ function ASCIIShaderBackground({
 }: ASCIIShaderBackgroundProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const gridPatternId = useId()
+  const fallbackId = useId().replace(/:/g, "")
   const onFallbackRef = useRef(onWebGLFallback)
   onFallbackRef.current = onWebGLFallback
   const imageSrcRef = useRef(imageSrc)
@@ -257,7 +258,11 @@ function ASCIIShaderBackground({
       rt.gl = gl
       rt.pipeline = pipeline
 
-      const silhouetteCanvas = createDefaultSilhouetteCanvas(768, 512)
+      const silhouetteCanvas = createDefaultSilhouetteCanvas(
+        768,
+        512,
+        configRef.current.palette
+      )
       if (silhouetteCanvas) {
         rt.imageTexture = uploadCanvasTexture(gl, silhouetteCanvas, null, true)
         rt.imageWidth = silhouetteCanvas.width
@@ -590,6 +595,8 @@ function ASCIIShaderBackground({
     rt.scheduleLoop()
   }, [resolvedConfig])
 
+  const paletteSignature = `${resolvedConfig.palette.deepNavy}|${resolvedConfig.palette.midnightBlue}|${resolvedConfig.palette.steelBlue}|${resolvedConfig.palette.luminousLime}|${resolvedConfig.palette.mutedAmber}|${resolvedConfig.palette.softWhite}`
+
   // Load or reset source image texture independently
   useEffect(() => {
     const rt = runtimeRef.current
@@ -597,7 +604,11 @@ function ASCIIShaderBackground({
     if (!gl || gl.isContextLost()) return
 
     if (!imageSrc) {
-      const silhouetteCanvas = createDefaultSilhouetteCanvas(768, 512)
+      const silhouetteCanvas = createDefaultSilhouetteCanvas(
+        768,
+        512,
+        configRef.current.palette
+      )
       if (silhouetteCanvas) {
         rt.imageTexture = uploadCanvasTexture(
           gl,
@@ -632,7 +643,11 @@ function ASCIIShaderBackground({
         if (controller.signal.aborted) return
         const currentGl = runtimeRef.current.gl
         if (!currentGl || currentGl.isContextLost()) return
-        const fallbackCanvas = createDefaultSilhouetteCanvas(768, 512)
+        const fallbackCanvas = createDefaultSilhouetteCanvas(
+          768,
+          512,
+          configRef.current.palette
+        )
         if (fallbackCanvas) {
           runtimeRef.current.imageTexture = uploadCanvasTexture(
             currentGl,
@@ -649,10 +664,12 @@ function ASCIIShaderBackground({
     return () => {
       controller.abort()
     }
-  }, [imageSrc])
+  }, [imageSrc, paletteSignature])
 
-  const showStaticFallback = webglFallback || !webglReady
   const blurRadiusPx = Math.round(resolvedConfig.imageBlur * 18)
+  const mistGradId = `${fallbackId}-mist`
+  const glowGradId = `${fallbackId}-glow`
+  const blurFilterId = `${fallbackId}-blur`
 
   return (
     <div
@@ -670,13 +687,15 @@ function ASCIIShaderBackground({
         className
       )}
     >
-      {showStaticFallback ? (
-        <div
-          aria-hidden="true"
-          data-slot="ascii-shader-fallback"
-          className="pointer-events-none absolute inset-0 select-none overflow-hidden"
-        >
-          {imageSrc ? (
+      <div
+        aria-hidden="true"
+        data-slot="ascii-shader-fallback"
+        className={cn(
+          "pointer-events-none absolute inset-0 select-none overflow-hidden transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          webglReady && !webglFallback ? "opacity-0" : "opacity-100"
+        )}
+      >
+          {webglFallback && imageSrc ? (
             <img
               src={imageSrc}
               alt={imageAlt}
@@ -688,85 +707,118 @@ function ASCIIShaderBackground({
             />
           ) : (
             <svg
-              viewBox="0 0 800 500"
+              viewBox="0 0 1000 625"
               preserveAspectRatio="xMidYMid slice"
               className="h-full w-full"
             >
+              <defs>
+                <radialGradient id={mistGradId} cx="24%" cy="52%" r="62%">
+                  <stop
+                    offset="0%"
+                    stopColor={resolvedConfig.palette.steelBlue}
+                    stopOpacity={resolvedConfig.appearance === "dark" ? 0.32 : 0.22}
+                  />
+                  <stop
+                    offset="55%"
+                    stopColor={resolvedConfig.palette.midnightBlue}
+                    stopOpacity={resolvedConfig.appearance === "dark" ? 0.52 : 0.35}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={resolvedConfig.palette.deepNavy}
+                    stopOpacity="0"
+                  />
+                </radialGradient>
+                {webglFallback ? (
+                  <>
+                    <radialGradient id={glowGradId} cx="48%" cy="36%" r="22%">
+                      <stop
+                        offset="0%"
+                        stopColor={resolvedConfig.palette.luminousLime}
+                        stopOpacity="0.48"
+                      />
+                      <stop
+                        offset="55%"
+                        stopColor={resolvedConfig.palette.mutedAmber}
+                        stopOpacity="0.24"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor={resolvedConfig.palette.deepNavy}
+                        stopOpacity="0"
+                      />
+                    </radialGradient>
+                    <filter id={blurFilterId} x="-25%" y="-25%" width="150%" height="150%">
+                      <feGaussianBlur stdDeviation="28" />
+                    </filter>
+                  </>
+                ) : null}
+              </defs>
               <rect
-                width="800"
-                height="500"
+                width="1000"
+                height="625"
                 fill={resolvedConfig.palette.deepNavy}
               />
-              <circle
-                cx="400"
-                cy="205"
-                r="170"
-                fill={resolvedConfig.palette.midnightBlue}
-                opacity="0.9"
-              />
-              <circle
-                cx="470"
-                cy="195"
-                r="110"
-                fill={resolvedConfig.palette.steelBlue}
-                opacity="0.45"
-              />
-              <circle
-                cx="340"
-                cy="240"
-                r="85"
-                fill={resolvedConfig.palette.luminousLime}
-                opacity="0.16"
-              />
-              <circle
-                cx="470"
-                cy="290"
-                r="95"
-                fill={resolvedConfig.palette.mutedAmber}
-                opacity="0.18"
-              />
-              <ellipse
-                cx="400"
-                cy="185"
-                rx="46"
-                ry="58"
-                fill={resolvedConfig.palette.deepNavy}
-                opacity="0.88"
-              />
-              <path
-                d="M270 500 C282 355 335 288 380 278 L420 278 C465 288 518 355 530 500 Z"
-                fill={resolvedConfig.palette.deepNavy}
-                opacity="0.92"
-              />
+              <rect width="1000" height="625" fill={`url(#${mistGradId})`} />
+              {webglFallback ? (
+                <>
+                  <path
+                    d="M410 130 C440 44 600 50 645 150 C670 212 650 280 605 330 C670 392 740 486 760 650 L455 650 C465 530 455 430 425 362 C395 324 385 280 405 244 C380 212 385 168 410 130 Z"
+                    fill={resolvedConfig.palette.deepNavy}
+                    filter={`url(#${blurFilterId})`}
+                    opacity="0.92"
+                  />
+                  <rect width="1000" height="625" fill={`url(#${glowGradId})`} />
+                </>
+              ) : null}
             </svg>
           )}
           {resolvedConfig.showGrid ? (
             <svg
-              viewBox="0 0 800 500"
+              viewBox="0 0 1000 1000"
               preserveAspectRatio="none"
               className="absolute inset-0 h-full w-full"
-              style={{ opacity: resolvedConfig.gridOpacity * 0.7 }}
+              style={{ opacity: resolvedConfig.gridOpacity * 0.72 }}
             >
-              <defs>
-                <pattern
-                  id={gridPatternId}
-                  width="48"
-                  height="48"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <path
-                    d="M 48 0 L 0 0 0 48"
-                    fill="none"
-                    stroke={resolvedConfig.palette.softWhite}
-                    strokeWidth="0.75"
-                  />
-                </pattern>
-              </defs>
-              <rect width="800" height="500" fill={`url(#${gridPatternId})`} />
+              <line
+                x1="302"
+                y1="0"
+                x2="302"
+                y2="1000"
+                stroke={resolvedConfig.palette.softWhite}
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1="698"
+                y1="0"
+                x2="698"
+                y2="1000"
+                stroke={resolvedConfig.palette.softWhite}
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1="0"
+                y1="98"
+                x2="1000"
+                y2="98"
+                stroke={resolvedConfig.palette.softWhite}
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1="0"
+                y1="912"
+                x2="1000"
+                y2="912"
+                stroke={resolvedConfig.palette.softWhite}
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
             </svg>
           ) : null}
-        </div>
-      ) : null}
+      </div>
 
       {!webglFallback ? (
         <canvas
@@ -797,6 +849,7 @@ export {
   ASCIIShaderBackground,
   ASCII_SHADER_DARK_PALETTE,
   ASCII_SHADER_DEFAULTS,
+  ASCII_SHADER_HANGBONG_PALETTE,
   ASCII_SHADER_LIGHT_PALETTE,
   DEFAULT_ASCII_CHARSET,
 }

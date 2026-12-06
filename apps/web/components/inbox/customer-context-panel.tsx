@@ -7,15 +7,10 @@ import { ArrowUpRightIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
+import { Button } from "@workspace/ui/components/ui/button"
+import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@workspace/ui/components/ui/sheet"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import {
   containsKhmer,
@@ -262,6 +257,8 @@ export function CustomerContextBody({
   )
 }
 
+const CUSTOMER_CONTEXT_DRAWER_ID = "inbox-customer-context"
+
 export function CustomerContextSheet({
   open,
   onOpenChange,
@@ -270,27 +267,84 @@ export function CustomerContextSheet({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right">
-        <SheetHeader>
-          <SheetTitle>
-            {props.locale === "km" ? "ព័ត៌មានអតិថិជន" : "Customer details"}
-          </SheetTitle>
-          <SheetDescription>
-            {props.locale === "km"
-              ? "ព័ត៌មានអតិថិជន និងការបញ្ជាទិញថ្មីៗ"
-              : "Channel profile and recent store orders."}
-          </SheetDescription>
-        </SheetHeader>
-        <Separator />
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <CustomerContextBody
-            {...props}
-            onNavigateOrder={() => onOpenChange(false)}
-          />
-        </div>
-      </SheetContent>
-    </Sheet>
+  const onOpenChangeRef = React.useRef(onOpenChange)
+  const wasOpenRef = React.useRef(false)
+  const programmaticCloseRef = React.useRef(false)
+
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
+
+  const header = {
+    title: props.locale === "km" ? "ព័ត៌មានអតិថិជន" : "Customer details",
+    showCloseButton: true,
+  }
+
+  const content = (
+    <CustomerContextBody
+      {...props}
+      onNavigateOrder={() => onOpenChangeRef.current(false)}
+    />
   )
+
+  const footer = {
+    customRenderer: ({ closeDrawer }: { closeDrawer: () => void }) => (
+      <div className="flex justify-end gap-2 border-t border-fill-quaternary p-4">
+        <Button type="button" mode="secondary" onClick={closeDrawer}>
+          Close
+        </Button>
+      </div>
+    ),
+  }
+
+  React.useEffect(() => {
+    if (!open) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(CUSTOMER_CONTEXT_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+      return
+    }
+
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true
+      useDrawerStore.getState().openDrawer({
+        id: CUSTOMER_CONTEXT_DRAWER_ID,
+        placement: "right",
+        width: 800,
+        header,
+        content,
+        footer,
+        contentClassName: "p-0",
+        onClose: () => {
+          wasOpenRef.current = false
+          if (!programmaticCloseRef.current) {
+            onOpenChangeRef.current(false)
+          }
+        },
+      })
+    } else {
+      useDrawerStore.getState().updateDrawer(CUSTOMER_CONTEXT_DRAWER_ID, {
+        width: 800,
+        header,
+        content,
+        footer,
+      })
+    }
+  })
+
+  React.useEffect(() => {
+    return () => {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(CUSTOMER_CONTEXT_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+    }
+  }, [])
+
+  return null
 }

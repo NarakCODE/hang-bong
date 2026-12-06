@@ -1,7 +1,28 @@
+import {
+  ASCII_SHADER_DARK_PALETTE,
+  hexToNormalizedRgb,
+  type ASCIIShaderPalette,
+} from "@workspace/ui/lib/ascii-shader-types"
+
 export interface LoadedTextureInfo {
   texture: WebGLTexture
   width: number
   height: number
+}
+
+function hexToRgba(hex: string, alpha: number, fallbackHex = "#030617"): string {
+  const fallback = hexToNormalizedRgb(fallbackHex, [0.012, 0.024, 0.09])
+  const [r, g, b] = hexToNormalizedRgb(hex, fallback)
+  return `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${alpha})`
+}
+
+function blendHex(hexA: string, hexB: string, t: number): string {
+  const a = hexToNormalizedRgb(hexA, [0.05, 0.1, 0.2])
+  const b = hexToNormalizedRgb(hexB, [0.9, 0.92, 0.96])
+  const r = Math.round((a[0] + (b[0] - a[0]) * t) * 255)
+  const g = Math.round((a[1] + (b[1] - a[1]) * t) * 255)
+  const bl = Math.round((a[2] + (b[2] - a[2]) * t) * 255)
+  return `rgb(${r}, ${g}, ${bl})`
 }
 
 export function createAsciiAtlasCanvas(
@@ -36,15 +57,10 @@ export function createAsciiAtlasCanvas(
   return canvas
 }
 
-/**
- * Generates a cinematic, heavily defocused side-profile human silhouette with
- * an atmospheric midnight/steel-blue backdrop and dual luminous clouds:
- *   - R/G/B encodes the soft atmospheric scene + dark human silhouette + glowing clouds
- *   - Alpha encodes the silhouette shadow mask (0 = pure dark silhouette body, 1 = open atmosphere/glow)
- */
 export function createDefaultSilhouetteCanvas(
   width = 768,
-  height = 512
+  height = 512,
+  palette: ASCIIShaderPalette = ASCII_SHADER_DARK_PALETTE
 ): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null
   const canvas = document.createElement("canvas")
@@ -53,17 +69,26 @@ export function createDefaultSilhouetteCanvas(
   const ctx = canvas.getContext("2d")
   if (!ctx) return null
 
-  // 1. Asymmetric atmospheric backdrop: misty midnight-steel left fading to deep navy right
+  const {
+    deepNavy,
+    midnightBlue,
+    steelBlue,
+    luminousLime,
+    mutedAmber,
+    softWhite,
+  } = palette
+
+  // Asymmetric atmospheric backdrop: misty left atmosphere fading to deep void on right
   const bg = ctx.createLinearGradient(0, height * 0.25, width, height * 0.65)
-  bg.addColorStop(0, "#102845")
-  bg.addColorStop(0.32, "#193A5C")
-  bg.addColorStop(0.58, "#0B1E36")
-  bg.addColorStop(0.84, "#040A1E")
-  bg.addColorStop(1, "#020512")
+  bg.addColorStop(0, blendHex(midnightBlue, steelBlue, 0.28))
+  bg.addColorStop(0.32, blendHex(midnightBlue, steelBlue, 0.52))
+  bg.addColorStop(0.58, midnightBlue)
+  bg.addColorStop(0.84, blendHex(deepNavy, midnightBlue, 0.25))
+  bg.addColorStop(1, deepNavy)
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, width, height)
 
-  // Soft lower-left cool atmospheric mist sweep (matches the bright photographic haze on left)
+  // Soft lower-left cool atmospheric mist sweep
   const lowerLeftMist = ctx.createRadialGradient(
     width * 0.24,
     height * 0.92,
@@ -72,13 +97,13 @@ export function createDefaultSilhouetteCanvas(
     height * 0.85,
     width * 0.42
   )
-  lowerLeftMist.addColorStop(0, "rgba(150, 184, 206, 0.58)")
-  lowerLeftMist.addColorStop(0.42, "rgba(68, 108, 142, 0.36)")
-  lowerLeftMist.addColorStop(1, "rgba(11, 33, 59, 0)")
+  lowerLeftMist.addColorStop(0, hexToRgba(softWhite, 0.44))
+  lowerLeftMist.addColorStop(0.42, hexToRgba(steelBlue, 0.38))
+  lowerLeftMist.addColorStop(1, hexToRgba(midnightBlue, 0))
   ctx.fillStyle = lowerLeftMist
   ctx.fillRect(0, 0, width, height)
 
-  // Upper-left soft steel-blue wash
+  // Upper-left soft steel wash
   const upperMist = ctx.createRadialGradient(
     width * 0.26,
     height * 0.22,
@@ -87,17 +112,16 @@ export function createDefaultSilhouetteCanvas(
     height * 0.28,
     width * 0.44
   )
-  upperMist.addColorStop(0, "rgba(56, 98, 134, 0.34)")
-  upperMist.addColorStop(1, "rgba(3, 6, 23, 0)")
+  upperMist.addColorStop(0, hexToRgba(steelBlue, 0.36))
+  upperMist.addColorStop(1, hexToRgba(deepNavy, 0))
   ctx.fillStyle = upperMist
   ctx.fillRect(0, 0, width, height)
 
-  // 2. Bold, heavily defocused dark side-profile human silhouette (clearly darker than mist!)
+  // Heavily defocused dark side-profile human silhouette
   ctx.save()
   ctx.filter = `blur(${Math.round(width * 0.024)}px)`
-  ctx.fillStyle = "#01030B"
+  ctx.fillStyle = blendHex(deepNavy, "#000000", 0.68)
   ctx.beginPath()
-  // Start at top-left brow/hairline arching over cranium to back of head
   ctx.moveTo(width * 0.41, height * 0.21)
   ctx.bezierCurveTo(
     width * 0.44,
@@ -107,7 +131,6 @@ export function createDefaultSilhouetteCanvas(
     width * 0.645,
     height * 0.24
   )
-  // Back of skull & nape of neck
   ctx.bezierCurveTo(
     width * 0.67,
     height * 0.34,
@@ -116,7 +139,6 @@ export function createDefaultSilhouetteCanvas(
     width * 0.605,
     height * 0.53
   )
-  // Bold sloping back & right shoulder sweeping down to bottom-right
   ctx.bezierCurveTo(
     width * 0.67,
     height * 0.63,
@@ -126,7 +148,6 @@ export function createDefaultSilhouetteCanvas(
     height * 1.05
   )
   ctx.lineTo(width * 0.455, height * 1.05)
-  // Front chest contour curving inward below the collar
   ctx.bezierCurveTo(
     width * 0.465,
     height * 0.85,
@@ -135,7 +156,6 @@ export function createDefaultSilhouetteCanvas(
     width * 0.425,
     height * 0.58
   )
-  // Chin / jaw / face profile facing left-upward
   ctx.bezierCurveTo(
     width * 0.395,
     height * 0.52,
@@ -156,58 +176,54 @@ export function createDefaultSilhouetteCanvas(
   ctx.fill()
   ctx.restore()
 
-  // 3. Primary luminous prismatic face/visor cloud (warm amber -> lime -> icy steel-white)
-  // Drawn with soft blur & screen-like glow across the face interior & spilling softly forward-left
+  // Primary luminous prismatic face/visor cloud tinted cleanly from active palette
   ctx.save()
   ctx.globalCompositeOperation = "screen"
 
-  // Warm muted-amber forward plume on the left side of the face
-  const amberCloud = ctx.createRadialGradient(
+  const warmPlume = ctx.createRadialGradient(
     width * 0.415,
     height * 0.365,
     width * 0.008,
     width * 0.42,
     height * 0.365,
-    width * 0.105
+    width * 0.108
   )
-  amberCloud.addColorStop(0, "rgba(218, 152, 102, 0.92)")
-  amberCloud.addColorStop(0.45, "rgba(202, 134, 86, 0.54)")
-  amberCloud.addColorStop(1, "rgba(0, 0, 0, 0)")
-  ctx.fillStyle = amberCloud
+  warmPlume.addColorStop(0, hexToRgba(mutedAmber, 0.90))
+  warmPlume.addColorStop(0.45, hexToRgba(mutedAmber, 0.48))
+  warmPlume.addColorStop(1, "rgba(0, 0, 0, 0)")
+  ctx.fillStyle = warmPlume
   ctx.fillRect(0, 0, width, height)
 
-  // Luminous lime-chartreuse core centered across the face/visor
-  const limeCloud = ctx.createRadialGradient(
+  const coreCloud = ctx.createRadialGradient(
     width * 0.485,
     height * 0.345,
     width * 0.012,
     width * 0.485,
     height * 0.35,
-    width * 0.125
+    width * 0.128
   )
-  limeCloud.addColorStop(0, "rgba(210, 238, 128, 0.94)")
-  limeCloud.addColorStop(0.42, "rgba(188, 224, 106, 0.68)")
-  limeCloud.addColorStop(0.76, "rgba(88, 138, 146, 0.28)")
-  limeCloud.addColorStop(1, "rgba(0, 0, 0, 0)")
-  ctx.fillStyle = limeCloud
+  coreCloud.addColorStop(0, hexToRgba(luminousLime, 0.92))
+  coreCloud.addColorStop(0.42, hexToRgba(luminousLime, 0.62))
+  coreCloud.addColorStop(0.76, hexToRgba(steelBlue, 0.30))
+  coreCloud.addColorStop(1, "rgba(0, 0, 0, 0)")
+  ctx.fillStyle = coreCloud
   ctx.fillRect(0, 0, width, height)
 
-  // Soft icy steel-white highlight on the right edge of the visor cloud
-  const iceCloud = ctx.createRadialGradient(
+  const rimCloud = ctx.createRadialGradient(
     width * 0.545,
     height * 0.34,
     width * 0.006,
     width * 0.545,
     height * 0.34,
-    width * 0.088
+    width * 0.09
   )
-  iceCloud.addColorStop(0, "rgba(224, 234, 246, 0.86)")
-  iceCloud.addColorStop(0.5, "rgba(104, 152, 192, 0.42)")
-  iceCloud.addColorStop(1, "rgba(0, 0, 0, 0)")
-  ctx.fillStyle = iceCloud
+  rimCloud.addColorStop(0, hexToRgba(softWhite, 0.84))
+  rimCloud.addColorStop(0.5, hexToRgba(steelBlue, 0.42))
+  rimCloud.addColorStop(1, "rgba(0, 0, 0, 0)")
+  ctx.fillStyle = rimCloud
   ctx.fillRect(0, 0, width, height)
 
-  // Secondary lower-left luminous mint/white cloud rising along the front chest edge
+  // Secondary lower-left luminous mist cloud rising along the front chest edge
   const chestCloud = ctx.createRadialGradient(
     width * 0.365,
     height * 0.89,
@@ -216,9 +232,9 @@ export function createDefaultSilhouetteCanvas(
     height * 0.88,
     width * 0.145
   )
-  chestCloud.addColorStop(0, "rgba(218, 234, 222, 0.88)")
-  chestCloud.addColorStop(0.42, "rgba(164, 202, 186, 0.52)")
-  chestCloud.addColorStop(0.75, "rgba(74, 118, 148, 0.24)")
+  chestCloud.addColorStop(0, hexToRgba(softWhite, 0.84))
+  chestCloud.addColorStop(0.42, hexToRgba(luminousLime, 0.46))
+  chestCloud.addColorStop(0.75, hexToRgba(steelBlue, 0.26))
   chestCloud.addColorStop(1, "rgba(0, 0, 0, 0)")
   ctx.fillStyle = chestCloud
   ctx.fillRect(0, 0, width, height)

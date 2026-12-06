@@ -2,7 +2,10 @@
 
 import { ArrowRight } from "lucide-react"
 
-import { ASCIIShaderBackground } from "@workspace/ui/components/ui/ascii-shader-background"
+import {
+  ASCIIShaderBackground,
+  ASCII_SHADER_HANGBONG_PALETTE,
+} from "@workspace/ui/components/ui/ascii-shader-background"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { TRUSTED_MERCHANTS } from "@/components/marketing/demo-data"
@@ -35,6 +38,7 @@ export function Hero31({ signedIn, dashboardHref }: Hero31Props) {
     <section className="bg-bg-base text-text-primary">
       <ASCIIShaderBackground
         appearance="dark"
+        palette={ASCII_SHADER_HANGBONG_PALETTE}
         characterSize={16}
         asciiIntensity={0.86}
         imageBlur={0.65}
