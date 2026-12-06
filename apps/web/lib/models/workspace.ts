@@ -1,9 +1,11 @@
-import type {
-  BusinessType,
-  OnboardingMeta,
-  PaymentMode as ApiPaymentMode,
-  StoreRole,
-  UiConfig,
+import {
+  defaultAiAutoReplyConfig,
+  type AiAutoReplyConfig,
+  type BusinessType,
+  type OnboardingMeta,
+  type PaymentMode as ApiPaymentMode,
+  type StoreRole,
+  type UiConfig,
 } from "@hangbong/contracts"
 
 import {
@@ -28,6 +30,7 @@ export type StoreMembership = {
   botConnected: boolean
   webhookConfigured: boolean
   uiConfig: UiConfig
+  aiAutoReplyConfig?: AiAutoReplyConfig
   bakongAccountId: string
   paymentMode: ApiPaymentMode
   staticQrImageUrl?: string | null
@@ -82,5 +85,7 @@ export function membershipToWorkspace(
         dismissed || Boolean(membership.onboardingMeta?.dismissedAt),
     },
     uiConfig: membership.uiConfig,
+    aiAutoReplyConfig:
+      membership.aiAutoReplyConfig ?? defaultAiAutoReplyConfig(),
   }
 }

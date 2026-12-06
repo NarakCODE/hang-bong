@@ -13,6 +13,7 @@ import {
   paymentRequestListMetaSchema,
   paymentRequestListQuerySchema,
   paymentRequestSchema,
+  rejectPaymentRequestStaffBodySchema,
   sendProductCardBodySchema,
   updateOrderDraftBodySchema,
   type ConfirmOrderDraftBody,
@@ -21,6 +22,7 @@ import {
   type CreatePaymentRequestBody,
   type InboxProductSearchQuery,
   type PaymentRequestListQuery,
+  type RejectPaymentRequestStaffBody,
   type SendProductCardBody,
   type UpdateOrderDraftBody,
 } from "@hangbong/contracts"
@@ -55,6 +57,12 @@ const createPaymentRequestResponseSchema = z.object({
 const confirmPaymentRequestStaffResponseSchema = z.object({
   applied: z.boolean(),
   alreadyVerified: z.boolean(),
+  paymentRequest: paymentRequestSchema,
+})
+
+const rejectPaymentRequestStaffResponseSchema = z.object({
+  applied: z.boolean(),
+  alreadyRejected: z.boolean(),
   paymentRequest: paymentRequestSchema,
 })
 
@@ -365,6 +373,34 @@ export async function confirmPaymentRequestStaff(
   })
 }
 
+export async function rejectPaymentRequestStaff(
+  storeId: string,
+  paymentRequestId: string,
+  body: z.input<typeof rejectPaymentRequestStaffBodySchema>,
+  impersonationSessionId?: string,
+  idempotencyKey?: string
+) {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
+    const validId = requireUuid(paymentRequestId, "Payment request id")
+    const parsed = rejectPaymentRequestStaffBodySchema.safeParse(body)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      inboxPath(
+        validStoreId,
+        `/payment-requests/${encodeURIComponent(validId)}/reject-staff`
+      ),
+      rejectPaymentRequestStaffResponseSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        idempotencyKey: keyFor({ idempotencyKey }),
+        impersonationSessionId,
+      }
+    )
+  })
+}
+
 export async function checkStorePaymentRequest(
   storeId: string,
   paymentRequestId: string,
@@ -392,5 +428,6 @@ export type {
   ConfirmPaymentRequestStaffBody,
   CreateOrderDraftBody,
   CreatePaymentRequestBody,
+  RejectPaymentRequestStaffBody,
   SendProductCardBody,
 }

@@ -22,6 +22,11 @@ export type InboxMessageStatusChangedFrame = Extract<
   { type: "inbox.message.status_changed" }
 >
 
+export type InboxMessageUpdatedFrame = Extract<
+  WsServerFrame,
+  { type: "inbox.message.updated" }
+>
+
 export type InboxConversationUpdatedFrame = Extract<
   WsServerFrame,
   { type: "inbox.conversation.updated" }
@@ -310,6 +315,26 @@ export function applyInboxMessageStatusChanged(
       deliveryStatus: frame.deliveryStatus,
       providerMessageId: frame.providerMessageId,
       deliveryError: frame.deliveryError,
+    }
+  })
+  return changed ? next : [...messages]
+}
+
+export function applyInboxMessageUpdated(
+  messages: readonly InboxMessage[],
+  frame: InboxMessageUpdatedFrame
+): InboxMessage[] {
+  let changed = false
+  const next = messages.map((msg) => {
+    if (msg.id !== frame.message.id) return msg
+    changed = true
+    return {
+      ...msg,
+      ...frame.message,
+      attachments:
+        frame.message.attachments.length > 0
+          ? frame.message.attachments
+          : msg.attachments,
     }
   })
   return changed ? next : [...messages]

@@ -1,15 +1,22 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import type {
-  InboxConversationItem,
-  InboxMessage,
-  InboxQuickReply,
+import {
+  mergeMessageReactionsMetadata,
+  type InboxConversationItem,
+  type InboxMessage,
+  type InboxQuickReply,
 } from "@hangbong/contracts"
+import {
+  QUICK_INBOX_REACTIONS,
+  aggregateMessageReactions,
+  resolveNextStaffReaction,
+} from "@/lib/inbox-reactions"
 import {
   applyInboxConversationUpdated,
   applyInboxMessageCreated,
   applyInboxMessageStatusChanged,
+  applyInboxMessageUpdated,
   applyInboxUnreadCount,
   applyOptimisticMessageToConversation,
   createOptimisticOutboundMessage,
@@ -516,4 +523,39 @@ test("reconciles optimistic outbound messages with SSE/HTTP responses without du
   })
   assert.equal(cleared.find((c) => c.id === CONV_A)?.unreadCount, 0)
   assert.equal(cleared.find((c) => c.id === CONV_A)?.lastReadSeq, 6)
+})
+
+test("applyInboxMessageUpdated and aggregateMessageReactions merge customer & staff emojis", () => {
+  const like = QUICK_INBOX_REACTIONS[0]!.emoji
+  const heart = QUICK_INBOX_REACTIONS[1]!.emoji
+  const base = makeMessage(10, {
+    providerMessageId: "42",
+    metadata: mergeMessageReactionsMetadata({}, "customer", [heart], "2026-12-06T10:00:00.000Z"),
+  })
+  const updated = {
+    ...base,
+    metadata: mergeMessageReactionsMetadata(
+      base.metadata,
+      "staff",
+      [heart],
+      "2026-12-06T10:01:00.000Z"
+    ),
+  }
+
+  const next = applyInboxMessageUpdated([base], {
+    type: "inbox.message.updated",
+    storeId: STORE_ID,
+    conversationId: CONV_A,
+    message: updated,
+  })
+  assert.equal(next.length, 1)
+
+  const grouped = aggregateMessageReactions(next[0]!.metadata, "en")
+  assert.equal(grouped.length, 1)
+  assert.equal(grouped[0]?.emoji, heart)
+  assert.equal(grouped[0]?.count, 2)
+  assert.equal(grouped[0]?.customerReacted, true)
+  assert.equal(grouped[0]?.staffReacted, true)
+  assert.equal(resolveNextStaffReaction(next[0]!.metadata, heart), null)
+  assert.equal(resolveNextStaffReaction(next[0]!.metadata, like), like)
 })

@@ -263,7 +263,7 @@ export function SignupForm({
               loading={{ isLoading: pending }}
               className="w-full"
             >
-              {pending ? "Verifying code" : "Verify code"}
+              Verify code
             </Button>
           </form>
 
@@ -278,11 +278,9 @@ export function SignupForm({
               loading={{ isLoading: resending }}
               className="w-full tabular-nums"
             >
-              {resending
-                ? "Sending code"
-                : cooldownSeconds > 0
-                  ? `Resend code in ${cooldownSeconds}s`
-                  : "Resend code"}
+              {cooldownSeconds > 0
+                ? `Resend code in ${cooldownSeconds}s`
+                : "Resend code"}
             </Button>
 
             <Button
@@ -397,7 +395,7 @@ export function SignupForm({
               loading={{ isLoading: pending }}
               className="w-full"
             >
-              {pending ? "Creating account" : "Create account"}
+              Create account
             </Button>
           </form>
 
@@ -472,7 +470,7 @@ export function SignupForm({
             loading={{ isLoading: pending }}
             className="w-full"
           >
-            {pending ? "Sending code" : "Send verification code"}
+            Send verification code
           </Button>
         </form>
       )}

@@ -54,6 +54,14 @@ function replayStoredResponse(
   return reply.code(row.statusCode ?? 200).send(row.responseBody ?? "")
 }
 
+export async function optionalIdempotency(
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<void> {
+  if (request.headers["idempotency-key"] === undefined) return
+  return requireIdempotency(request, reply)
+}
+
 export async function requireIdempotency(
   request: FastifyRequest,
   reply: FastifyReply

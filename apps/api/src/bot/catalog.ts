@@ -13,6 +13,7 @@ import { walletSummary } from "../modules/wallet/service.js"
 import {
   buildCatalogImagePageKeyboard,
   buildCatalogImagePageText,
+  buildCatalogListKeyboard,
   CATALOG_IMAGE_MAX_PAGE_SIZE,
   CATALOG_PAGE_SIZE,
   formatProductPriceSummary,
@@ -25,8 +26,8 @@ import { getBotCopy, localizedName, resolveBotLocale, type BotCopy } from "./i18
 import {
   inlineRows,
   renderBotIcon,
-  resolveButtonIcon,
   welcomeText,
+  type BotButtonSpec,
 } from "./renderer.js"
 import {
   patchScreen,
@@ -39,6 +40,7 @@ import {
 import {
   cacheTelegramPhotoId,
   clearCachedTelegramFileId,
+  editMarkupSafe,
   photoSource,
   renderAlbum,
   renderPhoto,
@@ -201,7 +203,10 @@ export async function showHome(
 
   const keyboard =
     chatId && count > 0
-      ? inlineRows([[{ text: `${copy.viewCart} (${count})`, data: "m:cart" }]])
+      ? inlineRows(
+          [[{ text: `${copy.viewCart} (${count})`, data: "m:cart", icon: "cart" }]],
+          { config: cfg }
+        )
       : undefined
   await renderText(ctx, bodyLines.join("\n"), keyboard)
 }
@@ -224,7 +229,7 @@ export async function showSearchPrompt(
     ctx.from?.language_code
   )
   const copy = getBotCopy(locale)
-  const rows: Array<Array<{ text: string; data: string }>> = []
+  const rows: Array<Array<BotButtonSpec>> = []
   const topCats = catalog.categories.slice(0, 4)
   if (topCats.length > 0) {
     for (let i = 0; i < topCats.length; i += 2) {
@@ -232,16 +237,17 @@ export async function showSearchPrompt(
         topCats.slice(i, i + 2).map((category) => ({
           text: `🏷 ${localizedName(category, locale)}`.slice(0, 26),
           data: `g:${category.id}`,
+          icon: "tag" as const,
         }))
       )
     }
   }
-  rows.push([{ text: copy.showAllProducts, data: "sc:clear" }])
-  rows.push([{ text: copy.menuButton, data: "m:home" }])
+  rows.push([{ text: copy.showAllProducts, data: "sc:clear", icon: "catalog" }])
+  rows.push([{ text: copy.menuButton, data: "m:home", icon: "home" }])
   await renderText(
     ctx,
     `<b>🔍 ${copy.searchHeading} ${escapeHtml(store.name)}</b>\n\n${copy.searchPrompt}`,
-    inlineRows(rows)
+    inlineRows(rows, { config: store.botUiConfigJson })
   )
 }
 
@@ -268,6 +274,7 @@ export async function showCatalog(
 
   if (products.length === 0) {
     const emptyFooter = buildCatalogFooterKeyboard({
+      config: store.botUiConfigJson,
       categories: catalog.categories,
       activeCategoryId: currentScreen.categoryId,
       searchQuery: currentScreen.searchQuery,
@@ -402,7 +409,13 @@ export async function showProduct(
     await renderText(
       ctx,
       copy.productUnlisted,
-      inlineRows([[{ text: copy.shopButton, data: "b:0" }], [{ text: copy.menuButton, data: "m:home" }]])
+      inlineRows(
+        [
+          [{ text: copy.shopButton, data: "b:0", icon: "catalog" }],
+          [{ text: copy.menuButton, data: "m:home", icon: "home" }],
+        ],
+        { config: store.botUiConfigJson }
+      )
     )
     return
   }
@@ -450,6 +463,7 @@ export async function showProduct(
     )
     .join("\n")
   const keyboard = buildProductKeyboard({
+    config: store.botUiConfigJson,
     variants: product.variants,
     selectedVariantId: firstInStock?.id ?? null,
     qty: 1,
@@ -580,6 +594,7 @@ export async function updateProductSelection(
     ctx.from?.language_code
   )
   const keyboard = buildProductKeyboard({
+    config: store.botUiConfigJson,
     variants: product.variants,
     selectedVariantId: nextVariant.id,
     qty: nextQty,
@@ -587,11 +602,7 @@ export async function updateProductSelection(
     cartQty: totalCartQty(screen.cart),
     locale,
   })
-  try {
-    await ctx.editMessageReplyMarkup({ reply_markup: keyboard })
-  } catch {
-    // Message markup already matches
-  }
+  await editMarkupSafe(ctx, keyboard)
   await ctx.answerCallbackQuery({
     text:
       rawQty > maxQty
@@ -601,6 +612,9 @@ export async function updateProductSelection(
 }
 
 export function buildProductKeyboard(input: {
+  config?: CatalogSnapshot extends never
+    ? never
+    : BotStoreContext["store"]["botUiConfigJson"]
   variants: Array<{
     id: string
     title: string
@@ -618,7 +632,7 @@ export function buildProductKeyboard(input: {
   const inStock = input.variants.filter((v) => v.availableQty > 0)
   const selected =
     inStock.find((v) => v.id === input.selectedVariantId) ?? inStock[0] ?? null
-  const rows: Array<Array<{ text: string; data: string }>> = []
+  const rows: Array<Array<BotButtonSpec>> = []
 
   if (inStock.length > 1) {
     for (let i = 0; i < Math.min(inStock.length, 6); i += 2) {
@@ -628,6 +642,7 @@ export function buildProductKeyboard(input: {
           return {
             text: `${isSelected ? "✓ " : "🏷 "}${variant.title}`.slice(0, 28),
             data: `v:${variant.id}`,
+            icon: isSelected ? ("check" as const) : ("tag" as const),
           }
         })
       )
@@ -637,39 +652,43 @@ export function buildProductKeyboard(input: {
   if (selected) {
     const safeQty = Math.max(1, Math.min(selected.availableQty, input.qty))
     rows.push([
-      { text: "➖", data: "q:-" },
-      { text: `📦 ${copy.qtyLabel}: ${safeQty}`, data: "q:noop" },
-      { text: "➕", data: "q:+" },
+      { text: "➖", data: "q:-", icon: "minus" },
+      { text: `📦 ${copy.qtyLabel}: ${safeQty}`, data: "q:noop", icon: "qty" },
+      { text: "➕", data: "q:+", icon: "plus" },
     ])
-    const cartRow: Array<{ text: string; data: string }> = [
+    const cartRow: Array<BotButtonSpec> = [
       {
         text: copy.addToCart,
         data: `pa:${selected.id}:${safeQty}`,
+        icon: "cart",
       },
     ]
     if ((input.cartQty ?? 0) > 0) {
-      cartRow.push({ text: copy.viewCart, data: "m:cart" })
+      cartRow.push({ text: copy.viewCart, data: "m:cart", icon: "cart" })
     }
     rows.push(cartRow)
-    const payRow: Array<{ text: string; data: string }> = []
+    const payRow: Array<BotButtonSpec> = []
     if (input.walletEnabled) {
       payRow.push({
         text: copy.payWithWallet,
         data: `w:${selected.id}:${safeQty}`,
+        icon: "wallet",
+        fallbackEmoji: "👛",
       })
     }
     payRow.push({
       text: copy.payWithKhqr,
       data: `k:${selected.id}:${safeQty}`,
+      icon: "khqr",
     })
     rows.push(payRow)
   }
 
   rows.push([
-    { text: copy.shopButton, data: "b:0" },
-    { text: copy.menuButton, data: "m:home" },
+    { text: copy.shopButton, data: "b:0", icon: "catalog" },
+    { text: copy.menuButton, data: "m:home", icon: "home" },
   ])
-  return inlineRows(rows)
+  return inlineRows(rows, { config: input.config })
 }
 
 function buildCatalogListText(input: {
@@ -695,113 +714,6 @@ function buildCatalogListText(input: {
     `${iconCatalog} <b>${input.copy.availableProducts}</b>${pageSuffix}`,
     input.copy.chooseOption,
   ].join("\n")
-}
-
-function buildCatalogListKeyboard(input: {
-  config: BotStoreContext["store"]["botUiConfigJson"]
-  items: CatalogProduct[]
-  catalog: CatalogSnapshot
-  screen: {
-    categoryId: string | null
-    searchQuery: string | null
-    cart: readonly CartEntry[]
-  }
-  page: number
-  pageCount: number
-  locale: BotLanguage
-  copy: BotCopy
-}): InlineKeyboard {
-  const rows: Array<
-    Array<{
-      text: string
-      data: string
-      iconCustomEmojiId?: string
-      style?: "primary" | "success" | "danger"
-    }>
-  > = []
-
-  const categories = input.catalog.categories.slice(0, 6)
-  if (categories.length > 0) {
-    for (let i = 0; i < categories.length; i += 2) {
-      rows.push(
-        categories.slice(i, i + 2).map((category) => ({
-          text: `${input.screen.categoryId === category.id ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
-            0,
-            26
-          ),
-          data: `g:${category.id}`,
-        }))
-      )
-    }
-    if (input.screen.categoryId !== null) {
-      rows.push([{ text: input.copy.showAllCategories, data: "g:all" }])
-    }
-  }
-
-  const crossIconId = resolveButtonIcon(input.config, "cross")
-  const productIconId = resolveButtonIcon(input.config, "catalog")
-  for (const product of input.items) {
-    const totalAvailable = product.variants.reduce(
-      (sum, v) => sum + Math.max(0, v.availableQty),
-      0
-    )
-    const price = formatProductPriceSummary(product)
-    const isOos = totalAvailable <= 0
-    const displayName = localizedName(product, input.locale)
-    const label = isOos
-      ? `❌ ${displayName}`
-      : price
-        ? `🛍 ${displayName} - ${price}`
-        : `🛍 ${displayName}`
-    rows.push([
-      {
-        text: label.slice(0, 60),
-        data: `p:${product.id}`,
-        iconCustomEmojiId: isOos ? crossIconId : productIconId,
-      },
-    ])
-  }
-
-  if (input.pageCount > 1) {
-    const prevPage = input.page > 0 ? input.page - 1 : input.pageCount - 1
-    const nextPage = input.page + 1 < input.pageCount ? input.page + 1 : 0
-    rows.push([
-      { text: input.copy.prevButton, data: `n:${prevPage}` },
-      { text: `📄 ${input.page + 1} / ${input.pageCount}`, data: "q:page" },
-      { text: input.copy.nextButton, data: `n:${nextPage}` },
-    ])
-  } else if (input.items.length > 0) {
-    rows.push([{ text: `📄 1 / 1`, data: "q:page" }])
-  }
-
-  const refreshIconId = resolveButtonIcon(input.config, "refresh")
-  const footerRow: Array<{
-    text: string
-    data: string
-    iconCustomEmojiId?: string
-  }> = [
-    {
-      text: input.copy.refresh,
-      data: `b:${input.page}`,
-      iconCustomEmojiId: refreshIconId,
-    },
-    { text: input.copy.imageView, data: "cv:image" },
-  ]
-  rows.push(footerRow)
-
-  const navRow: Array<{ text: string; data: string }> = []
-  const cartQty = totalCartQty(input.screen.cart)
-  if (cartQty > 0) {
-    navRow.push({ text: `${input.copy.viewCart} (${cartQty})`, data: "m:cart" })
-  }
-  navRow.push({ text: input.copy.menuButton, data: "m:home" })
-  rows.push(navRow)
-
-  if (input.screen.searchQuery) {
-    rows.push([{ text: input.copy.clearSearch, data: "sc:clear" }])
-  }
-
-  return inlineRows(rows)
 }
 
 async function showCatalogImageView(
@@ -862,6 +774,7 @@ async function showCatalogImageView(
       : `${headerLine}\n${metaLine}`
 
     const keyboard = buildCatalogImageKeyboard({
+      config: store.botUiConfigJson,
       catalog,
       product,
       firstInStock,
@@ -1156,6 +1069,7 @@ async function showCatalogImageView(
 }
 
 function buildCatalogImageKeyboard(input: {
+  config?: BotStoreContext["store"]["botUiConfigJson"]
   catalog: CatalogSnapshot
   product: CatalogProduct
   firstInStock: CatalogVariant | null
@@ -1169,35 +1083,45 @@ function buildCatalogImageKeyboard(input: {
   locale: BotLanguage
   copy: BotCopy
 }): InlineKeyboard {
-  const rows: Array<Array<{ text: string; data: string }>> = []
+  const rows: Array<Array<BotButtonSpec>> = []
 
   const categories = input.catalog.categories.slice(0, 6)
   if (categories.length > 0) {
     for (let i = 0; i < categories.length; i += 2) {
       rows.push(
-        categories.slice(i, i + 2).map((category) => ({
-          text: `${input.screen.categoryId === category.id ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
-            0,
-            26
-          ),
-          data: `g:${category.id}`,
-        }))
+        categories.slice(i, i + 2).map((category) => {
+          const active = input.screen.categoryId === category.id
+          return {
+            text: `${active ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
+              0,
+              26
+            ),
+            data: `g:${category.id}`,
+            icon: active ? ("check" as const) : ("tag" as const),
+          }
+        })
       )
     }
     if (input.screen.categoryId !== null) {
-      rows.push([{ text: input.copy.showAllCategories, data: "g:all" }])
+      rows.push([
+        {
+          text: input.copy.showAllCategories,
+          data: "g:all",
+          icon: "allCategories",
+        },
+      ])
     }
   }
 
   if (input.firstInStock) {
     rows.push([
-      { text: input.copy.viewOptions, data: `p:${input.product.id}` },
-      { text: input.copy.addToCart, data: `pa:${input.firstInStock.id}:1` },
+      { text: input.copy.viewOptions, data: `p:${input.product.id}`, icon: "search" },
+      { text: input.copy.addToCart, data: `pa:${input.firstInStock.id}:1`, icon: "cart" },
     ])
   } else {
     rows.push([
-      { text: input.copy.viewDetails, data: `p:${input.product.id}` },
-      { text: input.copy.outOfStock, data: "q:oos" },
+      { text: input.copy.viewDetails, data: `p:${input.product.id}`, icon: "search" },
+      { text: input.copy.outOfStock, data: "q:oos", icon: "cross" },
     ])
   }
 
@@ -1205,33 +1129,41 @@ function buildCatalogImageKeyboard(input: {
     const prevPage = input.page > 0 ? input.page - 1 : input.pageCount - 1
     const nextPage = input.page + 1 < input.pageCount ? input.page + 1 : 0
     rows.push([
-      { text: input.copy.prevButton, data: `n:${prevPage}` },
-      { text: `🖼 ${input.page + 1} / ${input.pageCount}`, data: "q:imgpage" },
-      { text: input.copy.nextButton, data: `n:${nextPage}` },
+      { text: input.copy.prevButton, data: `n:${prevPage}`, icon: "prev" },
+      {
+        text: `🖼 ${input.page + 1} / ${input.pageCount}`,
+        data: "q:imgpage",
+        icon: "imageView",
+      },
+      { text: input.copy.nextButton, data: `n:${nextPage}`, icon: "next" },
     ])
   }
 
-  const footerRow: Array<{ text: string; data: string }> = [
-    { text: input.copy.listView, data: "cv:list" },
+  const footerRow: Array<BotButtonSpec> = [
+    { text: input.copy.listView, data: "cv:list", icon: "listView" },
   ]
   const cartQty = totalCartQty(input.screen.cart)
   if (cartQty > 0) {
     footerRow.push({
       text: `${input.copy.viewCart} (${cartQty})`,
       data: "m:cart",
+      icon: "cart",
     })
   }
-  footerRow.push({ text: input.copy.menuButton, data: "m:home" })
+  footerRow.push({ text: input.copy.menuButton, data: "m:home", icon: "home" })
   rows.push(footerRow)
 
   if (input.screen.searchQuery) {
-    rows.push([{ text: input.copy.clearSearch, data: "sc:clear" }])
+    rows.push([
+      { text: input.copy.clearSearch, data: "sc:clear", icon: "cross" },
+    ])
   }
 
-  return inlineRows(rows)
+  return inlineRows(rows, { config: input.config })
 }
 
 function buildCatalogFooterKeyboard(input: {
+  config?: BotStoreContext["store"]["botUiConfigJson"]
   categories: CatalogSnapshot["categories"]
   activeCategoryId: string | null
   searchQuery: string | null
@@ -1241,55 +1173,61 @@ function buildCatalogFooterKeyboard(input: {
   locale: BotLanguage
   copy: BotCopy
 }): InlineKeyboard {
-  const rows: Array<Array<{ text: string; data: string }>> = []
+  const rows: Array<Array<BotButtonSpec>> = []
   if (input.cartQty > 0) {
     rows.push([
-      { text: `${input.copy.viewCart} (${input.cartQty})`, data: "m:cart" },
+      { text: `${input.copy.viewCart} (${input.cartQty})`, data: "m:cart", icon: "cart" },
     ])
   }
   if (input.pageCount > 1) {
-    const nav: Array<{ text: string; data: string }> = []
+    const nav: Array<BotButtonSpec> = []
     if (input.page > 0) {
-      nav.push({ text: input.copy.prevButton, data: `n:${input.page - 1}` })
+      nav.push({ text: input.copy.prevButton, data: `n:${input.page - 1}`, icon: "prev" })
     }
     nav.push({
       text: `📄 ${input.page + 1} / ${input.pageCount}`,
       data: "q:page",
+      icon: "page",
     })
     if (input.page + 1 < input.pageCount) {
-      nav.push({ text: input.copy.nextButton, data: `n:${input.page + 1}` })
+      nav.push({ text: input.copy.nextButton, data: `n:${input.page + 1}`, icon: "next" })
     }
     rows.push(nav)
   }
 
   if (input.searchQuery) {
     rows.push([
-      { text: input.copy.clearSearch, data: "sc:clear" },
-      { text: input.copy.searchAgain, data: "m:search" },
+      { text: input.copy.clearSearch, data: "sc:clear", icon: "cross" },
+      { text: input.copy.searchAgain, data: "m:search", icon: "search" },
     ])
   } else {
-    rows.push([{ text: input.copy.searchProducts, data: "m:search" }])
+    rows.push([{ text: input.copy.searchProducts, data: "m:search", icon: "search" }])
   }
 
-  const cats = input.categories.slice(0, 3).map((category) => ({
-    text: `${input.activeCategoryId === category.id ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
-      0,
-      20
-    ),
-    data: `g:${category.id}`,
-  }))
+  const cats = input.categories.slice(0, 3).map((category) => {
+    const active = input.activeCategoryId === category.id
+    return {
+      text: `${active ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
+        0,
+        20
+      ),
+      data: `g:${category.id}`,
+      icon: active ? ("check" as const) : ("tag" as const),
+    }
+  })
   if (cats.length > 0) {
+    const allActive = input.activeCategoryId === null
     rows.push([
       ...cats,
       {
-        text:
-          input.activeCategoryId === null
-            ? `✓ ${input.copy.allCategories}`
-            : `🏷 ${input.copy.allCategories}`,
+        text: allActive
+          ? `✓ ${input.copy.allCategories}`
+          : `🏷 ${input.copy.allCategories}`,
         data: "g:all",
+        icon: allActive ? "check" : "allCategories",
       },
     ])
   }
-  rows.push([{ text: input.copy.menuButton, data: "m:home" }])
-  return inlineRows(rows)
+  rows.push([{ text: input.copy.menuButton, data: "m:home", icon: "home" }])
+  return inlineRows(rows, { config: input.config })
 }

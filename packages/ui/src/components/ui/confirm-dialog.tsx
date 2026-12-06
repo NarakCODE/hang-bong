@@ -138,7 +138,7 @@ function ConfirmDialog({
                     {titleIcon}
                   </span>
                 ) : null}
-                <DialogPrimitive.Title className="text-title-mini-semibold text-text-primary">
+                <DialogPrimitive.Title className="text-title-mini-medium text-text-primary">
                   {title}
                 </DialogPrimitive.Title>
               </div>

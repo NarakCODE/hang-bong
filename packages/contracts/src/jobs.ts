@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { botIconKeySchema } from "./bot-icons.js"
 import { channelProviderSchema } from "./channels.js"
 
 export const QUEUE_NAMES = {
@@ -15,11 +16,17 @@ export const QUEUE_NAMES = {
 const replyButtonSchema = z.object({
   text: z.string().min(1).max(64),
   callbackData: z.string().min(1).max(64),
+  iconKey: botIconKeySchema.optional(),
+  iconCustomEmojiId: z.string().trim().regex(/^\d+$/).max(32).optional(),
+  style: z.enum(["primary", "success", "danger"]).optional(),
 })
 
 const replyUrlButtonSchema = z.object({
   text: z.string().min(1).max(64),
   url: z.string().url().max(2000),
+  iconKey: botIconKeySchema.optional(),
+  iconCustomEmojiId: z.string().trim().regex(/^\d+$/).max(32).optional(),
+  style: z.enum(["primary", "success", "danger"]).optional(),
 })
 
 export const telegramOutboundJobSchema = z.object({

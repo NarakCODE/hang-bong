@@ -10,8 +10,10 @@ import {
 } from "@hangbong/contracts"
 import {
   getActiveTelegramConnection,
+  getPublicStoreDelivery,
   getStorePaywayConfigDto,
-  listDeliveryZones,
+  listStoreQrAccounts,
+  toPublicStoreQrAccountDto,
 } from "@hangbong/db"
 
 import { isTestWalletTopupEnabled } from "../../env.js"
@@ -51,12 +53,23 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       "This store is not accepting orders"
     )
   }
-  const [logoUrl, deliveryZones, paywayConfig, activeTelegram] = await Promise.all([
-    resolveMediaUrl(store.logoUrl),
-    listDeliveryZones(store.id, { activeOnly: true }),
-    getStorePaywayConfigDto(store.id),
-    getActiveTelegramConnection(store.id),
-  ])
+  const [logoUrl, delivery, paywayConfig, activeTelegram, qrRows] =
+    await Promise.all([
+      resolveMediaUrl(store.logoUrl),
+      getPublicStoreDelivery(store.id),
+      getStorePaywayConfigDto(store.id),
+      getActiveTelegramConnection(store.id),
+      listStoreQrAccounts(store.id, { activeOnly: true }),
+    ])
+  const qrAccounts = await Promise.all(
+    qrRows.map(async (row) => {
+      const dto = toPublicStoreQrAccountDto(row)
+      return {
+        ...dto,
+        qrImageUrl: (await resolveMediaUrl(dto.qrImageUrl)) ?? dto.qrImageUrl,
+      }
+    })
+  )
   const payway = {
     enabledMethods: paywayConfig.enabledMethods,
     usdToKhrRate: paywayConfig.usdToKhrRate,
@@ -75,10 +88,12 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       supportHandle: store.supportHandle,
       uiConfig: store.uiConfigJson,
       walletEnabled: entitlement.walletEnabled,
-      deliveryFeeMinor: store.paymentConfigJson.deliveryFeeMinor,
+      deliveryFeeMinor: delivery.settings.fallbackFlatFeeMinor,
       payway,
     },
-    deliveryZones,
+    deliveryZones: delivery.zones,
+    delivery,
+    qrAccounts,
     payway,
   }
 }
@@ -93,6 +108,8 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         data: {
           store: ctx.store,
           deliveryZones: ctx.deliveryZones,
+          delivery: ctx.delivery,
+          qrAccounts: ctx.qrAccounts,
           payway: ctx.payway,
         },
       }
@@ -109,6 +126,8 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         data: {
           store: ctx.store,
           deliveryZones: ctx.deliveryZones,
+          delivery: ctx.delivery,
+          qrAccounts: ctx.qrAccounts,
           payway: ctx.payway,
           ...catalog,
         },
@@ -130,7 +149,13 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         customer: loaded.customer,
         items: request.body.items,
         paymentMethod: request.body.paymentMethod,
+        qrAccountId: request.body.qrAccountId,
+        fulfillmentMode: request.body.fulfillmentMode,
+        deliveryProviderId: request.body.deliveryProviderId,
+        deliveryRateId: request.body.deliveryRateId,
         deliveryZoneId: request.body.deliveryZoneId,
+        deliveryQuote: request.body.deliveryQuote,
+        canOverrideDeliveryFee: false,
         channel: "telegram_mini_app",
         phone: request.body.phone,
         address: request.body.address,
@@ -185,11 +210,23 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
     }
   )
 
+  const storefrontSlipBodySchema = slipBodySchema.extend({
+    transactionRef: z.string().trim().min(2).max(120).optional(),
+    senderBankName: z.string().trim().min(1).max(80).optional(),
+    claimedAmountMinor: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(100_000_000_000)
+      .optional(),
+    transferredAt: z.iso.datetime({ offset: true }).optional(),
+  })
+
   app.post(
     "/api/v1/storefront/:storeSlug/orders/:orderId/slip",
     {
       preHandler: requireTma,
-      schema: { params: orderParams, body: slipBodySchema },
+      schema: { params: orderParams, body: storefrontSlipBodySchema },
     },
     async (request) => {
       const loaded = requireShopperContext(request)
@@ -208,6 +245,10 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
           customerId: loaded.customer.id,
           image,
           contentType: request.body.contentType,
+          transactionRef: request.body.transactionRef,
+          senderBankName: request.body.senderBankName,
+          claimedAmountMinor: request.body.claimedAmountMinor,
+          transferredAt: request.body.transferredAt,
         }),
       }
     }

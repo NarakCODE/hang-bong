@@ -1,5 +1,6 @@
 import {
   STORE_ROLES,
+  aiAutoReplyConfigSchema,
   businessTypeSchema,
   onboardingMetaSchema,
   paymentConfigSchema,
@@ -25,6 +26,7 @@ export const rawMembershipSchema = z.object({
   botConnected: z.boolean(),
   webhookConfigured: z.boolean(),
   uiConfig: uiConfigSchema,
+  aiAutoReplyConfig: aiAutoReplyConfigSchema.optional(),
   paymentConfig: paymentConfigSchema,
   entitlement: z.object({
     plan: z.enum(["free", "starter", "growth", "pro"]),
@@ -57,6 +59,7 @@ export function parseMembershipList(payload: unknown): StoreMembership[] {
     botConnected: row.botConnected,
     webhookConfigured: row.webhookConfigured,
     uiConfig: row.uiConfig,
+    aiAutoReplyConfig: row.aiAutoReplyConfig,
     bakongAccountId: row.paymentConfig.bakongAccountId,
     paymentMode: row.paymentConfig.mode,
     staticQrImageUrl: row.paymentConfig.staticQrImageUrl ?? null,

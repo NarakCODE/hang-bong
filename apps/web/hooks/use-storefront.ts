@@ -10,6 +10,7 @@ import {
   getStorefrontWallet,
   loadPublicStorefront,
   staticTopupStorefrontWallet,
+  uploadStorefrontOrderSlip,
   type PublicStorefrontData,
   type StorefrontPaymentMethod,
   type WalletSummary,
@@ -40,6 +41,7 @@ export function useStorefrontCatalog(initialData: PublicStorefrontData) {
   return {
     data: query.data ?? initialData,
     queryKey,
+    refresh: () => query.refetch(),
   }
 }
 
@@ -114,14 +116,7 @@ export function useCreateStorefrontOrder() {
     (input: {
       slug: string
       initData: string
-      payload: {
-        items: Array<{ variantId: string; qty: number }>
-        paymentMethod: StorefrontPaymentMethod
-        deliveryZoneId?: string
-        phone?: string
-        address?: string
-        note?: string
-      }
+      payload: Parameters<typeof createStorefrontOrder>[2]
     }) => createStorefrontOrder(input.slug, input.initData, input.payload)
   )
 }
@@ -137,5 +132,22 @@ export function useCancelStorefrontOrder() {
   return useApiMutation(
     (input: { slug: string; initData: string; orderId: string }) =>
       cancelStorefrontOrder(input.slug, input.initData, input.orderId)
+  )
+}
+
+export function useUploadStorefrontOrderSlip() {
+  return useApiMutation(
+    (input: {
+      slug: string
+      initData: string
+      orderId: string
+      payload: Parameters<typeof uploadStorefrontOrderSlip>[3]
+    }) =>
+      uploadStorefrontOrderSlip(
+        input.slug,
+        input.initData,
+        input.orderId,
+        input.payload
+      )
   )
 }

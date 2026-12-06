@@ -31,7 +31,7 @@ import { getDb, type Database, type Transaction } from "./client.js"
 import { decryptSecret, encryptSecretWithVersion } from "./crypto.js"
 import {
   buildMessagePreview,
-  computeHandoverPauseExpiry,
+  buildOutboundConversationPausePatch,
   InboxError,
   toInboxAttachment,
   toInboxConversation,
@@ -976,6 +976,28 @@ export async function listChannelContactsForCustomer(
       )
     )
     .orderBy(asc(channelContacts.createdAt), asc(channelContacts.id))
+}
+
+export async function setCustomerAvatarUrl(
+  storeId: string,
+  customerId: string,
+  avatarUrl: string | null
+): Promise<void> {
+  const now = new Date()
+  const db = getDb()
+  await db
+    .update(customers)
+    .set({ avatarUrl, updatedAt: now })
+    .where(and(eq(customers.id, customerId), eq(customers.storeId, storeId)))
+  await db
+    .update(channelContacts)
+    .set({ avatarUrl, updatedAt: now })
+    .where(
+      and(
+        eq(channelContacts.storeId, storeId),
+        eq(channelContacts.customerId, customerId)
+      )
+    )
 }
 
 export async function resolveConversationChannelTarget(
@@ -2533,25 +2555,19 @@ export async function createOutboundMessageWithOutbox(input: {
     }
 
     const now = new Date()
-    const pauseAutomation = input.pauseAutomation !== false
-    const pauseExpiresAt = pauseAutomation ? computeHandoverPauseExpiry(now) : null
     const preview = buildMessagePreview(type, body)
-    const pauseExpired =
-      conv.automationPauseExpiresAt !== null &&
-      conv.automationPauseExpiresAt.getTime() <= now.getTime()
-    const shouldStartPause =
-      pauseAutomation && (conv.automationPausedAt === null || pauseExpired)
+    const pausePatch = buildOutboundConversationPausePatch({
+      automationPausedAt: conv.automationPausedAt,
+      automationPauseExpiresAt: conv.automationPauseExpiresAt,
+      senderUserId: input.senderUserId,
+      pauseAutomation: input.pauseAutomation,
+      now,
+    })
 
     const [updatedConv] = await tx
       .update(conversations)
       .set({
-        ...(shouldStartPause
-          ? {
-              automationPausedAt: now,
-              automationPausedBy: input.senderUserId,
-            }
-          : {}),
-        ...(pauseAutomation ? { automationPauseExpiresAt: pauseExpiresAt } : {}),
+        ...pausePatch,
         lastMessageSeq: insertedMsg.seq,
         lastMessagePreview: preview,
         lastMessageAt: insertedMsg.createdAt,

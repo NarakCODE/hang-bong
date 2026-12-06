@@ -5,6 +5,15 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { Trash2Icon, UploadIcon } from "lucide-react"
 
+const STORE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const TELEGRAM_CHANNEL_ID_RE = /^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,20})$/
+
+function parseStoreSlug(raw: string): string | null {
+  const normalized = raw.trim().toLowerCase()
+  if (normalized.length < 2 || normalized.length > 48) return null
+  return STORE_SLUG_RE.test(normalized) ? normalized : null
+}
+
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
@@ -23,15 +32,19 @@ import {
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
+import { SettingsAiAutoReplySection } from "@/components/dashboard/settings-ai-auto-reply-section"
+import { SettingsAppearanceSection } from "@/components/dashboard/settings-appearance-section"
 import { SettingsChannelsSection } from "@/components/dashboard/settings-channels-section"
-import { SettingsDeliveryZonesSection } from "@/components/dashboard/settings-delivery-zones-section"
+import { SettingsDeliverySection } from "@/components/dashboard/settings-delivery-section"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
 import { SettingsPaywaySection } from "@/components/dashboard/settings-payway-section"
+import { SettingsQrAccountsSection } from "@/components/dashboard/settings-qr-accounts-section"
 import { SettingsProfileSection } from "@/components/dashboard/settings-profile-section"
 import {
   runServerAction,
   useUploadProductImage,
 } from "@/hooks"
+import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { deleteStore } from "@/lib/api/stores"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { getBrowserQueryClient } from "@/lib/query/client"
@@ -41,6 +54,7 @@ import {
   PAYMENT_MODE_LABELS,
   type Currency,
   type PaymentMode,
+  type StoreWorkspace,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { uploadValidatedImages } from "@/lib/upload-image"
@@ -54,36 +68,80 @@ const PAYMENT_MODES: PaymentMode[] = [
   "dynamic_khqr_pro",
 ]
 
-type SettingsTab = "store" | "channels" | "payments" | "delivery" | "profile"
+interface StoreSettingsDraft {
+  name: string
+  slug: string
+  location: string
+  currency: Currency
+  supportHandle: string
+  telegramChannelId: string
+  paymentMode: PaymentMode
+  bakongAccountId: string
+  accountInformation: string
+  acquiringBank: string
+  staticQrImageUrl: string
+}
+
+function storeToSettingsDraft(store: StoreWorkspace): StoreSettingsDraft {
+  return {
+    name: store.name,
+    slug: store.slug,
+    location: store.location ?? "",
+    currency: store.currency,
+    supportHandle: store.supportHandle.trim().replace(/^@/, ""),
+    telegramChannelId: store.telegramChannelId ?? "",
+    paymentMode: store.paymentMode,
+    bakongAccountId: store.bakongAccountId,
+    accountInformation: store.accountInformation ?? "",
+    acquiringBank: store.acquiringBank ?? "",
+    staticQrImageUrl: store.staticQrImageUrl ?? "",
+  }
+}
+
+type SettingsTab =
+  | "store"
+  | "channels"
+  | "payments"
+  | "delivery"
+  | "appearance"
+  | "profile"
 
 const OWNER_TABS: ReadonlyArray<readonly [SettingsTab, string]> = [
-  ["store", "Store"],
+  ["store", "General"],
   ["channels", "Channels"],
   ["payments", "Payments"],
   ["delivery", "Delivery"],
-  ["profile", "Profile"],
-]
-
-const STAFF_TABS: ReadonlyArray<readonly [SettingsTab, string]> = [
-  ["profile", "Profile"],
+  ["appearance", "Appearance"],
+  ["profile", "Account"],
 ]
 
 function resolveSettingsTab(
   requested: string | null,
-  canManageSettings: boolean
+  access: {
+    store: boolean
+    channels: boolean
+    delivery: boolean
+  }
 ): SettingsTab {
-  if (requested === "profile" || !canManageSettings) return "profile"
-  if (requested === "telegram" || requested === "channels") {
-    return "channels"
+  if (requested === "account" || requested === "profile") return "profile"
+  if (requested === "appearance") return "appearance"
+  if ((requested === "general" || requested === "store") && access.store) {
+    return "store"
   }
   if (
-    requested === "store" ||
-    requested === "payments" ||
-    requested === "delivery"
+    (requested === "telegram" ||
+      requested === "channels" ||
+      requested === "ai") &&
+    access.channels
   ) {
-    return requested
+    return "channels"
   }
-  return "store"
+  if (requested === "payments" && access.store) return "payments"
+  if (requested === "delivery" && access.delivery) return "delivery"
+  if (access.store) return "store"
+  if (access.delivery) return "delivery"
+  if (access.channels) return "channels"
+  return "profile"
 }
 
 export default function SettingsPage() {
@@ -98,7 +156,11 @@ function SettingsPageRoute() {
   const searchParams = useSearchParams()
   const requestedTab = searchParams.get("tab")
   const { activeStore, storeStatus, role } = useHangBong()
-  const canManageSettings = hasStorePermission(role, "settings:payment")
+  const canManageSettings =
+    hasStorePermission(role, "settings:payment") ||
+    hasStorePermission(role, "settings:delivery") ||
+    hasStorePermission(role, "settings:channels") ||
+    hasStorePermission(role, "settings:bot")
 
   if (storeStatus.loading) {
     return <DashboardCardsSkeleton label="Loading settings" />
@@ -107,7 +169,9 @@ function SettingsPageRoute() {
     storeStatus.error &&
     !activeStore.id &&
     canManageSettings &&
-    requestedTab !== "profile"
+    requestedTab !== "profile" &&
+    requestedTab !== "account" &&
+    requestedTab !== "appearance"
   ) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col p-4 md:p-6">
@@ -138,6 +202,8 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
     storeStatus,
     role,
     locale,
+    aiAutoReplyConfig,
+    updateStoreAiAutoReplyConfig,
     updateStoreSettings,
     connectStoreBotToken,
     isActionPending,
@@ -183,49 +249,174 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
   const [deleting, setDeleting] = React.useState(false)
   const deletingRef = React.useRef(false)
   const [pendingAction, setPendingAction] = React.useState<
-    "save" | "reconnect" | "disconnect" | null
+    "reconnect" | "disconnect" | null
   >(null)
-  const pendingActionRef = React.useRef<
-    "save" | "reconnect" | "disconnect" | null
+  const pendingActionRef = React.useRef<"reconnect" | "disconnect" | null>(null)
+  const [nameError, setNameError] = React.useState<string | null>(null)
+  const [slugError, setSlugError] = React.useState<string | null>(null)
+  const [locationError, setLocationError] = React.useState<string | null>(null)
+  const [supportHandleError, setSupportHandleError] = React.useState<string | null>(
+    null
+  )
+  const [telegramChannelError, setTelegramChannelError] = React.useState<
+    string | null
   >(null)
+  const [bakongError, setBakongError] = React.useState<string | null>(null)
+  const [accountInfoError, setAccountInfoError] = React.useState<string | null>(
+    null
+  )
+  const [acquiringBankError, setAcquiringBankError] = React.useState<
+    string | null
+  >(null)
+  const prevStoreRef = React.useRef(activeStore)
+  const lastAttemptedRef = React.useRef<StoreSettingsDraft>(
+    storeToSettingsDraft(activeStore)
+  )
+  const autoSave = useSerializedAutoSave(550)
   const settingsBusy =
-    pendingAction !== null || isActionPending("store:settings")
+    pendingAction !== null || isActionPending("store:bot")
 
+  const canManageBot = hasStorePermission(role, "settings:bot")
+  const canManageStore = hasStorePermission(role, "settings:payment")
+  const canManageChannels =
+    hasStorePermission(role, "settings:channels") || canManageBot
+  const canManageDelivery = hasStorePermission(role, "settings:delivery")
   const canManageSettings =
-    hasStorePermission(role, "settings:payment") ||
-    hasStorePermission(role, "settings:channels")
+    canManageStore || canManageChannels || canManageDelivery
+
+  React.useEffect(() => {
+    const prevStore = prevStoreRef.current
+    if (prevStore === activeStore) return
+    prevStoreRef.current = activeStore
+    const prevNormalized = storeToSettingsDraft(prevStore)
+    const nextNormalized = storeToSettingsDraft(activeStore)
+    setName((cur) => (cur === prevStore.name ? activeStore.name : cur))
+    setSlug((cur) => (cur === prevStore.slug ? activeStore.slug : cur))
+    setLocation((cur) =>
+      cur === (prevStore.location ?? "") ? (activeStore.location ?? "") : cur
+    )
+    setStoreCurrency((cur) =>
+      cur === prevStore.currency ? activeStore.currency : cur
+    )
+    setSupportHandle((cur) =>
+      cur === prevStore.supportHandle ? activeStore.supportHandle : cur
+    )
+    setTelegramChannelId((cur) =>
+      cur === (prevStore.telegramChannelId ?? "")
+        ? (activeStore.telegramChannelId ?? "")
+        : cur
+    )
+    setPaymentMode((cur) =>
+      cur === prevStore.paymentMode ? activeStore.paymentMode : cur
+    )
+    setBakongAccountId((cur) =>
+      cur === prevStore.bakongAccountId ? activeStore.bakongAccountId : cur
+    )
+    setAccountInformation((cur) =>
+      cur === (prevStore.accountInformation ?? "")
+        ? (activeStore.accountInformation ?? "")
+        : cur
+    )
+    setAcquiringBank((cur) =>
+      cur === (prevStore.acquiringBank ?? "")
+        ? (activeStore.acquiringBank ?? "")
+        : cur
+    )
+    setStaticQrImageUrl((cur) =>
+      cur === (prevStore.staticQrImageUrl ?? "")
+        ? (activeStore.staticQrImageUrl ?? "")
+        : cur
+    )
+    const attempted = lastAttemptedRef.current
+    lastAttemptedRef.current = {
+      name:
+        attempted.name === prevNormalized.name
+          ? nextNormalized.name
+          : attempted.name,
+      slug:
+        attempted.slug === prevNormalized.slug
+          ? nextNormalized.slug
+          : attempted.slug,
+      location:
+        attempted.location === prevNormalized.location
+          ? nextNormalized.location
+          : attempted.location,
+      currency:
+        attempted.currency === prevNormalized.currency
+          ? nextNormalized.currency
+          : attempted.currency,
+      supportHandle:
+        attempted.supportHandle === prevNormalized.supportHandle
+          ? nextNormalized.supportHandle
+          : attempted.supportHandle,
+      telegramChannelId:
+        attempted.telegramChannelId === prevNormalized.telegramChannelId
+          ? nextNormalized.telegramChannelId
+          : attempted.telegramChannelId,
+      paymentMode:
+        attempted.paymentMode === prevNormalized.paymentMode
+          ? nextNormalized.paymentMode
+          : attempted.paymentMode,
+      bakongAccountId:
+        attempted.bakongAccountId === prevNormalized.bakongAccountId
+          ? nextNormalized.bakongAccountId
+          : attempted.bakongAccountId,
+      accountInformation:
+        attempted.accountInformation === prevNormalized.accountInformation
+          ? nextNormalized.accountInformation
+          : attempted.accountInformation,
+      acquiringBank:
+        attempted.acquiringBank === prevNormalized.acquiringBank
+          ? nextNormalized.acquiringBank
+          : attempted.acquiringBank,
+      staticQrImageUrl:
+        attempted.staticQrImageUrl === prevNormalized.staticQrImageUrl
+          ? nextNormalized.staticQrImageUrl
+          : attempted.staticQrImageUrl,
+    }
+  }, [activeStore])
+  const tabAccess = React.useMemo(
+    () => ({
+      store: canManageStore,
+      channels: canManageChannels,
+      delivery: canManageDelivery,
+    }),
+    [canManageStore, canManageChannels, canManageDelivery]
+  )
   const [activeTab, setActiveTab] = React.useState<SettingsTab>(() =>
-    resolveSettingsTab(requestedTab, canManageSettings)
+    resolveSettingsTab(requestedTab, tabAccess)
   )
 
   React.useEffect(() => {
-    if (requestedTab === "profile") {
-      setActiveTab("profile")
-      return
-    }
-    if (
-      canManageSettings &&
-      (requestedTab === "store" ||
-        requestedTab === "telegram" ||
-        requestedTab === "channels" ||
-        requestedTab === "payments" ||
-        requestedTab === "delivery")
-    ) {
-      setActiveTab(
-        requestedTab === "telegram" ? "channels" : requestedTab
-      )
-    }
-  }, [requestedTab, canManageSettings])
+    if (!requestedTab) return
+    setActiveTab(resolveSettingsTab(requestedTab, tabAccess))
+  }, [requestedTab, tabAccess])
 
-  const currentTab: SettingsTab = canManageSettings ? activeTab : "profile"
-  const availableTabs = canManageSettings ? OWNER_TABS : STAFF_TABS
+  const availableTabs = React.useMemo(
+    () =>
+      OWNER_TABS.filter(([tab]) => {
+        if (tab === "store" || tab === "payments") return canManageStore
+        if (tab === "channels") return canManageChannels
+        if (tab === "delivery") return canManageDelivery
+        return true
+      }),
+    [canManageStore, canManageChannels, canManageDelivery]
+  )
+  const allowedTabSet = React.useMemo(
+    () => new Set<SettingsTab>(availableTabs.map(([tab]) => tab)),
+    [availableTabs]
+  )
+  const currentTab: SettingsTab = allowedTabSet.has(activeTab)
+    ? activeTab
+    : resolveSettingsTab(null, tabAccess)
 
   const handleTabChange = (nextValue: string) => {
-    const nextTab = resolveSettingsTab(nextValue, canManageSettings)
+    const nextTab = resolveSettingsTab(nextValue, tabAccess)
     setActiveTab(nextTab)
+    const defaultTab = resolveSettingsTab(null, tabAccess)
     if (requestedTab && nextTab !== requestedTab) {
       router.replace(
-        nextTab === "store"
+        nextTab === defaultTab
           ? "/dashboard/settings"
           : `/dashboard/settings?tab=${nextTab}`,
         { scroll: false }
@@ -233,31 +424,172 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
     }
   }
 
-  const isDirty =
-    name !== activeStore.name ||
-    slug !== activeStore.slug ||
-    location !== (activeStore.location ?? "") ||
-    storeCurrency !== activeStore.currency ||
-    supportHandle !== activeStore.supportHandle ||
-    telegramChannelId !== (activeStore.telegramChannelId ?? "") ||
-    paymentMode !== activeStore.paymentMode ||
-    bakongAccountId !== activeStore.bakongAccountId ||
-    accountInformation !== (activeStore.accountInformation ?? "") ||
-    acquiringBank !== (activeStore.acquiringBank ?? "") ||
-    staticQrImageUrl !== (activeStore.staticQrImageUrl ?? "")
+  const buildCurrentDraft = (
+    overrides?: Partial<StoreSettingsDraft>
+  ): StoreSettingsDraft => ({
+    name: overrides?.name ?? name,
+    slug: overrides?.slug ?? slug,
+    location: overrides?.location ?? location,
+    currency: overrides?.currency ?? storeCurrency,
+    supportHandle: overrides?.supportHandle ?? supportHandle,
+    telegramChannelId: overrides?.telegramChannelId ?? telegramChannelId,
+    paymentMode: overrides?.paymentMode ?? paymentMode,
+    bakongAccountId: overrides?.bakongAccountId ?? bakongAccountId,
+    accountInformation: overrides?.accountInformation ?? accountInformation,
+    acquiringBank: overrides?.acquiringBank ?? acquiringBank,
+    staticQrImageUrl: overrides?.staticQrImageUrl ?? staticQrImageUrl,
+  })
 
-  const handleDiscard = () => {
-    setName(activeStore.name)
-    setSlug(activeStore.slug)
-    setLocation(activeStore.location ?? "")
-    setStoreCurrency(activeStore.currency)
-    setSupportHandle(activeStore.supportHandle)
-    setTelegramChannelId(activeStore.telegramChannelId ?? "")
-    setPaymentMode(activeStore.paymentMode)
-    setBakongAccountId(activeStore.bakongAccountId)
-    setAccountInformation(activeStore.accountInformation ?? "")
-    setAcquiringBank(activeStore.acquiringBank ?? "")
-    setStaticQrImageUrl(activeStore.staticQrImageUrl ?? "")
+  const commitStoreDraft = async (
+    rawDraft: StoreSettingsDraft,
+    showErrors = false
+  ) => {
+    if (!canManageStore || impersonation) return
+    const prevAttempted = lastAttemptedRef.current
+    const patch: Parameters<typeof updateStoreSettings>[0] = {}
+    const nextAttempted: StoreSettingsDraft = { ...prevAttempted }
+
+    const trimmedName = rawDraft.name.trim()
+    const nameValid = trimmedName.length >= 1 && trimmedName.length <= 80
+    if (nameValid) {
+      setNameError(null)
+      if (trimmedName !== prevAttempted.name) {
+        patch.name = trimmedName
+        nextAttempted.name = trimmedName
+      }
+    } else if (showErrors) {
+      setNameError("Enter a store name (1–80 characters).")
+    }
+
+    const normalizedSlug = parseStoreSlug(rawDraft.slug)
+    if (normalizedSlug) {
+      setSlugError(null)
+      if (normalizedSlug !== prevAttempted.slug) {
+        patch.slug = normalizedSlug
+        nextAttempted.slug = normalizedSlug
+      }
+    } else if (showErrors) {
+      setSlugError("Use 2–48 lowercase letters, numbers, or hyphens.")
+    }
+
+    const trimmedLocation = rawDraft.location.trim()
+    if (trimmedLocation.length <= 120) {
+      setLocationError(null)
+      if (trimmedLocation !== prevAttempted.location) {
+        patch.location = trimmedLocation
+        nextAttempted.location = trimmedLocation
+      }
+    } else if (showErrors) {
+      setLocationError("Use 120 characters or fewer.")
+    }
+
+    const normalizedHandle = rawDraft.supportHandle.trim().replace(/^@/, "")
+    if (normalizedHandle.length <= 64) {
+      setSupportHandleError(null)
+      if (normalizedHandle !== prevAttempted.supportHandle) {
+        patch.supportHandle = normalizedHandle
+        nextAttempted.supportHandle = normalizedHandle
+      }
+    } else if (showErrors) {
+      setSupportHandleError("Use 64 characters or fewer.")
+    }
+
+    const trimmedChannel = rawDraft.telegramChannelId.trim()
+    const channelValid =
+      trimmedChannel === "" || TELEGRAM_CHANNEL_ID_RE.test(trimmedChannel)
+    if (channelValid) {
+      setTelegramChannelError(null)
+      if (trimmedChannel !== prevAttempted.telegramChannelId) {
+        patch.telegramChannelId = trimmedChannel
+        nextAttempted.telegramChannelId = trimmedChannel
+      }
+    } else if (showErrors) {
+      setTelegramChannelError("Use @channelusername or numeric channel ID (-100...).")
+    }
+
+    if (rawDraft.currency !== prevAttempted.currency) {
+      patch.currency = rawDraft.currency
+      nextAttempted.currency = rawDraft.currency
+    }
+
+    const trimmedBakong = rawDraft.bakongAccountId.trim()
+    const bakongValid = trimmedBakong.length <= 32
+    if (bakongValid) {
+      setBakongError(null)
+    } else if (showErrors) {
+      setBakongError("Use 32 characters or fewer.")
+    }
+
+    const trimmedAccountInfo = rawDraft.accountInformation.trim()
+    const accountInfoValid = trimmedAccountInfo.length <= 32
+    if (accountInfoValid) {
+      setAccountInfoError(null)
+    } else if (showErrors) {
+      setAccountInfoError("Use 32 characters or fewer.")
+    }
+
+    const trimmedAcquiring = rawDraft.acquiringBank.trim()
+    const acquiringValid = trimmedAcquiring.length <= 32
+    if (acquiringValid) {
+      setAcquiringBankError(null)
+    } else if (showErrors) {
+      setAcquiringBankError("Use 32 characters or fewer.")
+    }
+
+    const trimmedStaticQr = rawDraft.staticQrImageUrl.trim()
+    const paymentChanged =
+      rawDraft.paymentMode !== prevAttempted.paymentMode ||
+      rawDraft.currency !== prevAttempted.currency ||
+      (bakongValid && trimmedBakong !== prevAttempted.bakongAccountId) ||
+      (accountInfoValid && trimmedAccountInfo !== prevAttempted.accountInformation) ||
+      (acquiringValid && trimmedAcquiring !== prevAttempted.acquiringBank) ||
+      trimmedStaticQr !== prevAttempted.staticQrImageUrl
+
+    if (paymentChanged) {
+      patch.currency = rawDraft.currency
+      patch.paymentMode = rawDraft.paymentMode
+      patch.staticQrImageUrl = trimmedStaticQr
+      nextAttempted.currency = rawDraft.currency
+      nextAttempted.paymentMode = rawDraft.paymentMode
+      nextAttempted.staticQrImageUrl = trimmedStaticQr
+      if (bakongValid) {
+        patch.bakongAccountId = trimmedBakong
+        nextAttempted.bakongAccountId = trimmedBakong
+      }
+      if (accountInfoValid) {
+        patch.accountInformation = trimmedAccountInfo
+        nextAttempted.accountInformation = trimmedAccountInfo
+      }
+      if (acquiringValid) {
+        patch.acquiringBank = trimmedAcquiring
+        nextAttempted.acquiringBank = trimmedAcquiring
+      }
+    }
+
+    if (Object.keys(patch).length === 0) return
+
+    lastAttemptedRef.current = nextAttempted
+    await updateStoreSettings(patch, { quiet: true })
+  }
+
+  const scheduleStoreSave = (overrides?: Partial<StoreSettingsDraft>) => {
+    const draft = buildCurrentDraft(overrides)
+    autoSave.schedule(() => commitStoreDraft(draft, true))
+  }
+
+  const flushStoreSave = (
+    overrides?: Partial<StoreSettingsDraft>,
+    showErrors = true
+  ) => {
+    const draft = buildCurrentDraft(overrides)
+    autoSave.flush(() => commitStoreDraft(draft, showErrors))
+  }
+
+  const handleFieldKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault()
+      flushStoreSave()
+    }
   }
 
   const handleConnectSubmit = async (event: React.FormEvent) => {
@@ -297,10 +629,10 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
   }
 
   const runSettingsAction = async (
-    action: "save" | "reconnect" | "disconnect",
+    action: "reconnect" | "disconnect",
     patch: Parameters<typeof updateStoreSettings>[0]
   ) => {
-    if (pendingActionRef.current || isActionPending("store:settings")) return
+    if (pendingActionRef.current || isActionPending("store:bot")) return
     pendingActionRef.current = action
     setPendingAction(action)
     try {
@@ -309,23 +641,6 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
       pendingActionRef.current = null
       setPendingAction(null)
     }
-  }
-
-  const handleSave = (event: React.FormEvent) => {
-    event.preventDefault()
-    void runSettingsAction("save", {
-      name: name.trim() || activeStore.name,
-      slug: slug.trim() || activeStore.slug,
-      location: location.trim(),
-      currency: storeCurrency,
-      supportHandle: supportHandle.trim().replace(/^@/, ""),
-      telegramChannelId: telegramChannelId.trim(),
-      paymentMode,
-      bakongAccountId: bakongAccountId.trim(),
-      accountInformation: accountInformation.trim(),
-      acquiringBank: acquiringBank.trim(),
-      staticQrImageUrl: staticQrImageUrl.trim(),
-    })
   }
 
   const handleConfirmDeleteStore = async () => {
@@ -374,11 +689,9 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
       })
       const url = uploaded[0]
       if (url) {
+        setPaymentMode("static_qr")
         setStaticQrImageUrl(url)
-        await updateStoreSettings({
-          paymentMode: "static_qr",
-          staticQrImageUrl: url,
-        })
+        flushStoreSave({ paymentMode: "static_qr", staticQrImageUrl: url }, false)
       }
     } finally {
       uploadingQrRef.current = false
@@ -389,12 +702,13 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
   const botHealthy = activeStore.botConnected && activeStore.webhookHealthy
 
   const fieldClass = "w-full sm:w-72"
-  const showStoreSaveActions =
-    canManageSettings && currentTab !== "profile"
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-6">
-      {storeStatus.error && canManageSettings && currentTab !== "profile" ? (
+      {storeStatus.error &&
+      canManageSettings &&
+      currentTab !== "profile" &&
+      currentTab !== "appearance" ? (
         <DashboardInlineError
           message={storeStatus.error}
           onRetry={() => void storeStatus.retry()}
@@ -419,39 +733,17 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                 locale === "km" && "leading-relaxed"
               )}
             >
-              {currentTab === "profile"
-                ? "Account profile, photo, and connected sign-in methods."
-                : locale === "km"
-                  ? "ហាង ប៉ុស្តិ៍ភ្ជាប់ និងការទូទាត់។"
-                  : "Store, messaging channels, and checkout."}
+              {currentTab === "appearance"
+                ? locale === "km"
+                  ? "រូបរាង និងបែបផែនកញ្ចក់។"
+                  : "Theme mode and glass effects interface."
+                : currentTab === "profile"
+                  ? "Account profile, photo, and connected sign-in methods."
+                  : locale === "km"
+                    ? "ហាង ប៉ុស្តិ៍ភ្ជាប់ និងការទូទាត់។"
+                    : "Store, messaging channels, and checkout."}
             </p>
           </div>
-          {showStoreSaveActions ? (
-            <div className="flex items-center gap-2">
-              {isDirty ? (
-                <Button
-                  type="button"
-                  mode="ghost"
-                  size="small"
-                  disabled={settingsBusy}
-                  onClick={handleDiscard}
-                >
-                  Discard
-                </Button>
-              ) : null}
-              <Button
-                mode="primary"
-                size="small"
-                type="submit"
-                form="store-settings-form"
-                iconStart="check"
-                disabled={settingsBusy && pendingAction !== "save"}
-                loading={{ isLoading: pendingAction === "save" }}
-              >
-                Save settings
-              </Button>
-            </div>
-          ) : null}
         </div>
 
         <Tabs value={currentTab} onValueChange={handleTabChange}>
@@ -463,9 +755,7 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
             ))}
           </TabsList>
 
-          {canManageSettings ? (
-            <form id="store-settings-form" onSubmit={handleSave}>
-
+          {canManageStore ? (
           <TabsContent value="store" className="pt-2">
             <SettingsGroup>
               <div className="flex items-center gap-3 py-4">
@@ -493,8 +783,19 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                     aria-label="Store name"
                     placeholder="Roast & Co. Coffee"
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    onChange={(event) => {
+                      const nextName = event.target.value
+                      if (nameError && nextName.trim().length > 0 && nextName.trim().length <= 80) {
+                        setNameError(null)
+                      }
+                      setName(nextName)
+                      scheduleStoreSave({ name: nextName })
+                    }}
+                    onBlur={() => flushStoreSave()}
+                    onKeyDown={handleFieldKeyDown}
                     required
+                    error={Boolean(nameError)}
+                    errorMessage={nameError ?? undefined}
                     className={fieldClass}
                   />
                 }
@@ -509,9 +810,20 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                     aria-label="Storefront slug"
                     placeholder="your-store"
                     value={slug}
-                    onChange={(event) => setSlug(event.target.value)}
+                    onChange={(event) => {
+                      const nextSlug = event.target.value
+                      if (slugError && parseStoreSlug(nextSlug)) {
+                        setSlugError(null)
+                      }
+                      setSlug(nextSlug)
+                      scheduleStoreSave({ slug: nextSlug })
+                    }}
+                    onBlur={() => flushStoreSave()}
+                    onKeyDown={handleFieldKeyDown}
                     inputClassName="font-mono"
                     required
+                    error={Boolean(slugError)}
+                    errorMessage={slugError ?? undefined}
                     className={fieldClass}
                   />
                 }
@@ -526,7 +838,18 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                     aria-label="Location"
                     placeholder="Phnom Penh, Cambodia"
                     value={location}
-                    onChange={(event) => setLocation(event.target.value)}
+                    onChange={(event) => {
+                      const nextLocation = event.target.value
+                      if (locationError && nextLocation.trim().length <= 120) {
+                        setLocationError(null)
+                      }
+                      setLocation(nextLocation)
+                      scheduleStoreSave({ location: nextLocation })
+                    }}
+                    onBlur={() => flushStoreSave()}
+                    onKeyDown={handleFieldKeyDown}
+                    error={Boolean(locationError)}
+                    errorMessage={locationError ?? undefined}
                     className={fieldClass}
                   />
                 }
@@ -541,8 +864,22 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                     aria-label="Support handle"
                     placeholder="@yourstore"
                     value={supportHandle}
-                    onChange={(event) => setSupportHandle(event.target.value)}
+                    onChange={(event) => {
+                      const nextHandle = event.target.value
+                      if (
+                        supportHandleError &&
+                        nextHandle.trim().replace(/^@/, "").length <= 64
+                      ) {
+                        setSupportHandleError(null)
+                      }
+                      setSupportHandle(nextHandle)
+                      scheduleStoreSave({ supportHandle: nextHandle })
+                    }}
+                    onBlur={() => flushStoreSave()}
+                    onKeyDown={handleFieldKeyDown}
                     inputClassName="font-mono"
+                    error={Boolean(supportHandleError)}
+                    errorMessage={supportHandleError ?? undefined}
                     className={fieldClass}
                   />
                 }
@@ -563,9 +900,11 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                     <Dropdown.Content align="end" size={160}>
                       <Dropdown.RadioGroup
                         value={storeCurrency}
-                        onValueChange={(next) =>
-                          setStoreCurrency(next as Currency)
-                        }
+                        onValueChange={(next) => {
+                          const nextCurrency = next as Currency
+                          setStoreCurrency(nextCurrency)
+                          flushStoreSave({ currency: nextCurrency }, false)
+                        }}
                       >
                         <Dropdown.RadioItem value="USD">
                           USD ($)
@@ -599,17 +938,32 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
               ) : null}
             </SettingsGroup>
           </TabsContent>
+          ) : null}
 
-          <TabsContent value="channels" className="pt-2">
+          {canManageChannels ? (
+          <TabsContent value="channels" className="flex flex-col gap-2 pt-2">
             <SettingsChannelsSection
               storeId={activeStore.id}
               activeStore={activeStore}
               locale={locale}
               impersonationSessionId={impersonation?.id}
-              readOnly={!canManageSettings || Boolean(impersonation)}
+              readOnly={!canManageChannels || Boolean(impersonation)}
               botHealthy={botHealthy}
               telegramChannelId={telegramChannelId}
-              onTelegramChannelIdChange={setTelegramChannelId}
+              telegramChannelError={telegramChannelError}
+              onTelegramChannelIdChange={(nextChannel) => {
+                if (
+                  telegramChannelError &&
+                  (nextChannel.trim() === "" ||
+                    TELEGRAM_CHANNEL_ID_RE.test(nextChannel.trim()))
+                ) {
+                  setTelegramChannelError(null)
+                }
+                setTelegramChannelId(nextChannel)
+                scheduleStoreSave({ telegramChannelId: nextChannel })
+              }}
+              onTelegramChannelBlur={() => flushStoreSave()}
+              onTelegramChannelKeyDown={handleFieldKeyDown}
               settingsBusy={settingsBusy}
               pendingAction={pendingAction}
               botConnecting={botConnecting}
@@ -631,8 +985,17 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
               }
               fieldClass={fieldClass}
             />
+            <SettingsAiAutoReplySection
+              key={activeStore.id}
+              config={aiAutoReplyConfig}
+              locale={locale}
+              readOnly={!canManageBot || Boolean(impersonation)}
+              onSave={updateStoreAiAutoReplyConfig}
+            />
           </TabsContent>
+          ) : null}
 
+          {canManageStore ? (
           <TabsContent value="payments" className="flex flex-col gap-2 pt-2">
             <SettingsGroup>
               <SettingsRow
@@ -670,9 +1033,11 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                     <Dropdown.Content align="end" size={280}>
                       <Dropdown.RadioGroup
                         value={paymentMode}
-                        onValueChange={(next) =>
-                          setPaymentMode(next as PaymentMode)
-                        }
+                        onValueChange={(next) => {
+                          const nextMode = next as PaymentMode
+                          setPaymentMode(nextMode)
+                          flushStoreSave({ paymentMode: nextMode }, false)
+                        }}
                       >
                         {PAYMENT_MODES.map((mode) => (
                           <Dropdown.RadioItem key={mode} value={mode}>
@@ -722,7 +1087,10 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                             size="small"
                             disabled={uploadingQr || settingsBusy}
                             iconStart={<Trash2Icon aria-hidden="true" />}
-                            onClick={() => setStaticQrImageUrl("")}
+                            onClick={() => {
+                              setStaticQrImageUrl("")
+                              flushStoreSave({ staticQrImageUrl: "" }, false)
+                            }}
                           >
                             Remove
                           </Button>
@@ -763,10 +1131,19 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                         aria-label="Bakong account ID"
                         placeholder="yourshop@aclb"
                         value={bakongAccountId}
-                        onChange={(event) =>
-                          setBakongAccountId(event.target.value)
-                        }
+                        onChange={(event) => {
+                          const nextBakong = event.target.value
+                          if (bakongError && nextBakong.trim().length <= 32) {
+                            setBakongError(null)
+                          }
+                          setBakongAccountId(nextBakong)
+                          scheduleStoreSave({ bakongAccountId: nextBakong })
+                        }}
+                        onBlur={() => flushStoreSave()}
+                        onKeyDown={handleFieldKeyDown}
                         inputClassName="font-mono"
+                        error={Boolean(bakongError)}
+                        errorMessage={bakongError ?? undefined}
                         className={fieldClass}
                       />
                     }
@@ -781,10 +1158,19 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                         aria-label="Account info"
                         placeholder="0964104230"
                         value={accountInformation}
-                        onChange={(event) =>
-                          setAccountInformation(event.target.value)
-                        }
+                        onChange={(event) => {
+                          const nextInfo = event.target.value
+                          if (accountInfoError && nextInfo.trim().length <= 32) {
+                            setAccountInfoError(null)
+                          }
+                          setAccountInformation(nextInfo)
+                          scheduleStoreSave({ accountInformation: nextInfo })
+                        }}
+                        onBlur={() => flushStoreSave()}
+                        onKeyDown={handleFieldKeyDown}
                         inputClassName="font-mono"
+                        error={Boolean(accountInfoError)}
+                        errorMessage={accountInfoError ?? undefined}
                         className={fieldClass}
                       />
                     }
@@ -799,9 +1185,18 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                         aria-label="Acquiring bank"
                         placeholder="ACLEDA"
                         value={acquiringBank}
-                        onChange={(event) =>
-                          setAcquiringBank(event.target.value)
-                        }
+                        onChange={(event) => {
+                          const nextBank = event.target.value
+                          if (acquiringBankError && nextBank.trim().length <= 32) {
+                            setAcquiringBankError(null)
+                          }
+                          setAcquiringBank(nextBank)
+                          scheduleStoreSave({ acquiringBank: nextBank })
+                        }}
+                        onBlur={() => flushStoreSave()}
+                        onKeyDown={handleFieldKeyDown}
+                        error={Boolean(acquiringBankError)}
+                        errorMessage={acquiringBankError ?? undefined}
                         className={fieldClass}
                       />
                     }
@@ -821,25 +1216,35 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
               )}
             </div>
 
+            <SettingsQrAccountsSection
+              storeId={activeStore.id}
+              defaultCurrency={storeCurrency}
+              impersonationSessionId={impersonation?.id}
+              readOnly={!canManageStore || Boolean(impersonation)}
+            />
+
             <SettingsPaywaySection
               storeId={activeStore.id}
               impersonationSessionId={impersonation?.id}
-              readOnly={!canManageSettings || Boolean(impersonation)}
+              readOnly={!canManageStore || Boolean(impersonation)}
             />
           </TabsContent>
-            </form>
           ) : null}
 
-          {canManageSettings ? (
+          {canManageDelivery ? (
             <TabsContent value="delivery" className="pt-2">
-              <SettingsDeliveryZonesSection
+              <SettingsDeliverySection
                 storeId={activeStore.id}
                 currency={storeCurrency}
                 impersonationSessionId={impersonation?.id}
-                readOnly={!canManageSettings || Boolean(impersonation)}
+                readOnly={!canManageDelivery || Boolean(impersonation)}
               />
             </TabsContent>
           ) : null}
+
+          <TabsContent value="appearance" className="pt-2">
+            <SettingsAppearanceSection locale={locale} />
+          </TabsContent>
 
           <TabsContent value="profile" className="pt-2">
             <SettingsProfileSection readOnly={Boolean(impersonation)} />

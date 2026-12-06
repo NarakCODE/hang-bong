@@ -29,20 +29,18 @@ export type SearchFieldSize = 'mini' | 'micro' | 'small' | 'regular' | 'large';
 export type SearchFieldVariant = 'control' | 'chromeless';
 
 const SEARCH_FIELD_SIZE_CLASSES: Record<SearchFieldSize, string> = {
-  mini: 'min-h-6 px-1.5 py-0.5 text-body-mini-regular',
-  micro: 'min-h-6 px-1.5 py-0.5 text-body-mini-regular',
-  small:
-    'min-h-7 px-1.5 py-0.5 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:py-1 max-md:text-body-regular',
-  regular:
-    'min-h-9.5 px-1.5 py-1 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:text-body-regular',
-  large: 'min-h-10 px-2 py-1 text-body-regular',
+  mini: 'min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular',
+  micro: 'min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular',
+  small: 'min-h-7 rounded-sm px-2 py-0.5 text-body-small-regular',
+  regular: 'min-h-8 rounded-md px-2.5 py-1 text-body-small-regular',
+  large: 'min-h-9 rounded-md px-3 py-1 text-body-regular',
 };
 
 const CLEAR_BUTTON_SIZE_CLASSES: Record<SearchFieldSize, string> = {
   mini: 'size-4 rounded-[4px] [&_svg]:size-3',
   micro: 'size-4 rounded-[4px] [&_svg]:size-3',
-  small: 'size-5 rounded-sm [&_svg]:size-3.5 max-md:size-6 max-md:[&_svg]:size-4',
-  regular: 'size-5 rounded-sm [&_svg]:size-3.5 max-md:size-6 max-md:[&_svg]:size-4',
+  small: 'size-5 rounded-sm [&_svg]:size-3.5',
+  regular: 'size-5 rounded-sm [&_svg]:size-3.5',
   large: 'size-6 rounded-sm [&_svg]:size-4',
 };
 
@@ -82,17 +80,18 @@ function SearchFieldGroup({
             ? 'text-body-mini-regular'
             : resolvedSize === 'large'
               ? 'text-body-regular'
-              : 'text-body-small-regular max-md:text-body-regular',
+              : 'text-body-small-regular',
           'data-disabled:cursor-not-allowed data-disabled:text-text-quaternary data-readonly:not-data-disabled:cursor-default',
         )
       : cn(
-          'relative flex w-full min-w-0 items-center gap-1 rounded-md border-[1.5px] border-transparent bg-bg-primary text-text-primary shadow-low outline-none transition-[background-color,border-color] duration-150 ease-out motion-reduce:transition-none dark:bg-bg-secondary',
+          'relative flex w-full min-w-0 items-center gap-1 border-[1.5px] border-transparent bg-bg-primary text-text-primary shadow-low outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none dark:bg-bg-secondary',
           SEARCH_FIELD_SIZE_CLASSES[resolvedSize],
-          'has-[input:focus-visible]:shadow-low-focus not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-hover dark:not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-bg',
-          'data-readonly:not-data-disabled:cursor-default',
+          'has-[input:focus-visible]:border-ring/70 has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/20 not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-hover dark:not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-bg',
+          'data-readonly:not-data-disabled:cursor-default data-readonly:not-data-disabled:has-[input:focus-visible]:border-border-gray data-readonly:not-data-disabled:has-[input:focus-visible]:ring-ring/10',
           'data-disabled:cursor-not-allowed data-disabled:bg-bg-tertiary data-disabled:text-text-quaternary data-disabled:shadow-none dark:data-disabled:bg-bg-secondary',
-          'not-data-disabled:in-data-invalid:border-fill-red not-data-disabled:has-[[aria-invalid=true]]:border-fill-red',
-          error && 'not-data-disabled:border-fill-red',
+          'not-data-disabled:in-data-invalid:border-fill-red not-data-disabled:has-[[aria-invalid=true]]:border-fill-red not-data-disabled:has-[[aria-invalid=true]]:has-[input:focus-visible]:ring-fill-red/20',
+          error &&
+            'not-data-disabled:border-fill-red not-data-disabled:has-[input:focus-visible]:border-fill-red not-data-disabled:has-[input:focus-visible]:ring-fill-red/20',
         );
 
   return (

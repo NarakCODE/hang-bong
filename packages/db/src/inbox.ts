@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
@@ -17,6 +18,7 @@ import {
   INBOX_HANDOVER_TTL_MS,
   PLAN_INBOX_RETENTION_DAYS,
   getDefaultChannelCapabilities,
+  mergeMessageReactionsMetadata,
   type AttachmentProcessingState,
   type ConnectionStatus,
   type ConversationChannel,
@@ -30,6 +32,7 @@ import {
   type InboxMessage,
   type InboxMessageListMeta,
   type InboxQuickReply,
+  type InboxReactionActor,
   type InboxRetentionPlan,
   type MessageDeliveryStatus,
   type MessageDirection,
@@ -227,6 +230,37 @@ export const PRESERVED_INBOX_MESSAGE_TYPES = [
 
 export function computeHandoverPauseExpiry(now: Date = new Date()): Date {
   return new Date(now.getTime() + INBOX_HANDOVER_TTL_MS)
+}
+
+/** Computes conversation automation-pause fields for an outbound message, or `{}` when `pauseAutomation` is false. */
+export function buildOutboundConversationPausePatch(input: {
+  automationPausedAt: Date | null
+  automationPauseExpiresAt: Date | null
+  senderUserId: string | null
+  pauseAutomation?: boolean
+  now?: Date
+}): {
+  automationPausedAt?: Date
+  automationPausedBy?: string | null
+  automationPauseExpiresAt?: Date
+} {
+  if (input.pauseAutomation === false) return {}
+  const now = input.now ?? new Date()
+  const pauseExpiresAt = computeHandoverPauseExpiry(now)
+  const pauseExpired =
+    input.automationPauseExpiresAt !== null &&
+    input.automationPauseExpiresAt.getTime() <= now.getTime()
+  const shouldStartPause = input.automationPausedAt === null || pauseExpired
+
+  return {
+    ...(shouldStartPause
+      ? {
+          automationPausedAt: now,
+          automationPausedBy: input.senderUserId,
+        }
+      : {}),
+    automationPauseExpiresAt: pauseExpiresAt,
+  }
 }
 
 export function getInboxRetentionDaysForPlan(
@@ -745,7 +779,9 @@ export async function recordInboundMessage(
 export interface CreateOutboundMessageInput {
   storeId: string
   conversationId: string
-  senderUserId: string
+  senderUserId: string | null
+  pauseAutomation?: boolean
+  deliveryStatus?: MessageDeliveryStatus
   connectionId?: string | null
   clientIdempotencyKey?: string | null
   type?: MessageType
@@ -759,6 +795,7 @@ export async function createOutboundMessage(
 ): Promise<{ conversation: InboxConversation; message: InboxMessage }> {
   const type = input.type ?? "text"
   const body = input.body ?? null
+  const deliveryStatus = input.deliveryStatus ?? "pending"
   const uniqueAttachmentIds = Array.from(new Set(input.attachmentIds ?? []))
   const idempotencyKey = input.clientIdempotencyKey?.trim() || null
 
@@ -825,7 +862,7 @@ export async function createOutboundMessage(
         metadata: input.metadata ?? {},
         senderUserId: input.senderUserId,
         clientIdempotencyKey: idempotencyKey,
-        deliveryStatus: "pending",
+        deliveryStatus,
       })
       .returning()
 
@@ -862,23 +899,19 @@ export async function createOutboundMessage(
     }
 
     const now = new Date()
-    const pauseExpiresAt = computeHandoverPauseExpiry(now)
     const preview = buildMessagePreview(type, body)
-    const pauseExpired =
-      conv.automationPauseExpiresAt !== null &&
-      conv.automationPauseExpiresAt.getTime() <= now.getTime()
-    const shouldStartPause = conv.automationPausedAt === null || pauseExpired
+    const pausePatch = buildOutboundConversationPausePatch({
+      automationPausedAt: conv.automationPausedAt,
+      automationPauseExpiresAt: conv.automationPauseExpiresAt,
+      senderUserId: input.senderUserId,
+      pauseAutomation: input.pauseAutomation,
+      now,
+    })
 
     const [updatedConv] = await tx
       .update(conversations)
       .set({
-        ...(shouldStartPause
-          ? {
-              automationPausedAt: now,
-              automationPausedBy: input.senderUserId,
-            }
-          : {}),
-        automationPauseExpiresAt: pauseExpiresAt,
+        ...pausePatch,
         lastMessageSeq: insertedMsg.seq,
         lastMessagePreview: preview,
         lastMessageAt: insertedMsg.createdAt,
@@ -973,6 +1006,123 @@ export async function updateMessageDeliveryStatus(input: {
     input.storeId,
     [updated.id]
   )
+  return toInboxMessage(updated, attachmentsMap.get(updated.id) ?? [])
+}
+
+async function persistMessageReactionsInTx(
+  tx: Transaction,
+  input: {
+    storeId: string
+    messageId: string
+    actor: InboxReactionActor
+    emojis: readonly string[]
+    reactedAt?: string
+  }
+) {
+  const [current] = await tx
+    .select()
+    .from(messages)
+    .where(
+      and(eq(messages.id, input.messageId), eq(messages.storeId, input.storeId))
+    )
+    .for("update")
+  if (!current) return null
+  const nextMetadata = mergeMessageReactionsMetadata(
+    current.metadata,
+    input.actor,
+    input.emojis,
+    input.reactedAt
+  )
+  const [saved] = await tx
+    .update(messages)
+    .set({ metadata: nextMetadata })
+    .where(
+      and(eq(messages.id, input.messageId), eq(messages.storeId, input.storeId))
+    )
+    .returning()
+  return saved ?? current
+}
+
+export async function updateMessageReactionsByMessageId(input: {
+  storeId: string
+  conversationId: string
+  messageId: string
+  actor: InboxReactionActor
+  emojis: readonly string[]
+  reactedAt?: string
+}): Promise<InboxMessage | null> {
+  const db = getDb()
+  const updated = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.id, input.messageId),
+          eq(messages.conversationId, input.conversationId),
+          eq(messages.storeId, input.storeId)
+        )
+      )
+      .limit(1)
+    if (!existing) return null
+    return persistMessageReactionsInTx(tx, {
+      storeId: input.storeId,
+      messageId: existing.id,
+      actor: input.actor,
+      emojis: input.emojis,
+      reactedAt: input.reactedAt,
+    })
+  })
+  if (!updated) return null
+  const attachmentsMap = await fetchAttachmentsByMessageIds(db, input.storeId, [
+    updated.id,
+  ])
+  return toInboxMessage(updated, attachmentsMap.get(updated.id) ?? [])
+}
+
+export async function updateMessageReactionsByProviderId(input: {
+  storeId: string
+  externalChatId: number
+  providerMessageId: string
+  actor: InboxReactionActor
+  emojis: readonly string[]
+  reactedAt?: string
+}): Promise<InboxMessage | null> {
+  const db = getDb()
+  const updated = await db.transaction(async (tx) => {
+    const [hit] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .innerJoin(
+        conversations,
+        and(
+          eq(conversations.id, messages.conversationId),
+          eq(conversations.storeId, input.storeId)
+        )
+      )
+      .where(
+        and(
+          eq(messages.storeId, input.storeId),
+          eq(conversations.channel, "telegram"),
+          eq(conversations.externalThreadId, String(input.externalChatId)),
+          eq(messages.providerMessageId, input.providerMessageId)
+        )
+      )
+      .orderBy(desc(messages.seq))
+      .limit(1)
+    if (!hit) return null
+    return persistMessageReactionsInTx(tx, {
+      storeId: input.storeId,
+      messageId: hit.id,
+      actor: input.actor,
+      emojis: input.emojis,
+      reactedAt: input.reactedAt,
+    })
+  })
+  if (!updated) return null
+  const attachmentsMap = await fetchAttachmentsByMessageIds(db, input.storeId, [
+    updated.id,
+  ])
   return toInboxMessage(updated, attachmentsMap.get(updated.id) ?? [])
 }
 
@@ -1778,4 +1928,32 @@ export async function pruneExpiredInboxMessages(options?: {
       ),
     }
   })
+}
+
+export function buildStoreAiRepliesSinceCondition(
+  storeId: string,
+  since: Date
+): SQL {
+  return and(
+    eq(messages.storeId, storeId),
+    eq(messages.direction, "outbound"),
+    gte(messages.createdAt, since),
+    sql`${messages.metadata}->>'senderType' = 'ai'`
+  )!
+}
+
+/** Counts AI-authored outbound messages for a store created at or after `since`. */
+export async function countStoreAiRepliesSince(
+  storeId: string,
+  since: Date,
+  executor: Database | Transaction = getDb()
+): Promise<number> {
+  const [row] = await executor
+    .select({
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(messages)
+    .where(buildStoreAiRepliesSinceCondition(storeId, since))
+
+  return Number(row?.count ?? 0)
 }

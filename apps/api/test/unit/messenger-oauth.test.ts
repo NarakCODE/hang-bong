@@ -394,7 +394,20 @@ describe("messenger OAuth, page binding, disconnect, deletion & registry flag", 
     assert.equal(enabled.get("messenger").provider, "messenger")
   })
 
-  after(() => {
-    redis.disconnect()
+  after(async () => {
+    if (redis.status === "end") return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        redis.quit().catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 1000)
+          timer.unref?.()
+        }),
+      ])
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      redis.disconnect()
+    }
   })
 })

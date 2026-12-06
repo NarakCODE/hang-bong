@@ -197,36 +197,8 @@ export function ConversationList({
       aria-label="Conversations"
       className="flex h-full min-h-0 flex-col bg-bg-primary"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <h1
-            className={cn(
-              "truncate text-body-regular-medium text-text-primary",
-              locale === "km" && "leading-relaxed"
-            )}
-          >
-            {locale === "km" ? "ប្រអប់សារ" : "Inbox"}
-          </h1>
-          {unreadTotal > 0 ? (
-            <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
-              {unreadTotal > 99 ? "99+" : unreadTotal}
-            </span>
-          ) : null}
-        </div>
-        <Button
-          type="button"
-          mode="secondary"
-          size="small"
-          iconStart={<QrCodeIcon aria-hidden="true" />}
-          onClick={onOpenEntryKit}
-          className={cn(locale === "km" && "leading-relaxed")}
-        >
-          {locale === "km" ? "តំណហាង" : "Entry kit"}
-        </Button>
-      </div>
-
       <div
-        className="flex shrink-0 items-center gap-2 px-3 pb-2"
+        className="flex h-13 shrink-0 items-center gap-2 px-3"
         onKeyDown={(event) => handleListKeyDown(event, false)}
       >
         <SearchField
@@ -302,14 +274,14 @@ export function ConversationList({
       >
         <Tabs.List
           aria-label="Conversation status filters"
-          className="w-full gap-0 border-b border-border-gray pb-px"
+          className="w-full gap-0 border-b border-border-gray px-1.5 pb-px"
         >
           {STATUS_TABS.map((tab) => (
             <Tabs.Trigger
               key={tab.id}
               value={tab.id}
               className={cn(
-                "h-10 min-w-0 flex-1 px-1 text-body-mini-medium",
+                "h-9 min-w-0 flex-1 px-1 text-body-mini-medium",
                 locale === "km" && "leading-relaxed"
               )}
             >
@@ -483,19 +455,24 @@ export function ConversationList({
                           size="micro"
                         />
                         {isPaused ? (
-                          <span className="text-body-micro-medium text-amber-emphasis">
-                            {locale === "km" ? "ផ្អាក" : "Paused"}
-                          </span>
-                        ) : conv.status !== "open" ? (
-                          <span className="text-body-micro-medium text-text-tertiary">
-                            {conv.status === "pending"
-                              ? locale === "km"
-                                ? "រង់ចាំ"
-                                : "Pending"
-                              : locale === "km"
-                                ? "ដោះស្រាយ"
-                                : "Resolved"}
-                          </span>
+                          <Badge
+                            title={locale === "km" ? "ផ្អាក" : "Paused"}
+                            variant="warning"
+                            iconStart="warning"
+                            size="micro"
+                          />
+                        ) : conv.status === "pending" ? (
+                          <Badge
+                            title={locale === "km" ? "រង់ចាំ" : "Pending"}
+                            variant="warning"
+                            size="micro"
+                          />
+                        ) : conv.status === "resolved" ? (
+                          <Badge
+                            title={locale === "km" ? "ដោះស្រាយ" : "Resolved"}
+                            type="gray"
+                            size="micro"
+                          />
                         ) : null}
 
                         {hasUnread ? (

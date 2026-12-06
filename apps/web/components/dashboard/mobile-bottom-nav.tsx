@@ -68,7 +68,11 @@ export function MobileBottomNav() {
       href: "/dashboard/settings",
       label: labels.settings,
       icon: SettingsIcon,
-      visible: hasStorePermission(role, "settings:payment"),
+      visible:
+        hasStorePermission(role, "settings:payment") ||
+        hasStorePermission(role, "settings:delivery") ||
+        hasStorePermission(role, "settings:channels") ||
+        hasStorePermission(role, "settings:bot"),
       badge: 0,
       tone: "amber" as const,
     },

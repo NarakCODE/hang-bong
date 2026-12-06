@@ -429,7 +429,38 @@ test("OnboardingPage verifies session, locks incomplete users to onboarding, and
       await OnboardingPage({ searchParams: Promise.resolve({}) })
     )
     assert.match(lockedHtml, /aria-label="Onboarding steps"/)
+    assert.match(lockedHtml, /Create your account password/)
     assert.doesNotMatch(lockedHtml, /Back to dashboard/)
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      if (String(input).endsWith("/api/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              userId,
+              email: "owner@hangbong.test",
+              displayName: "Owner",
+              hasPassword: true,
+              platformRole: "user",
+              mfaEnabled: false,
+              amr: ["pwd"],
+              onboardingComplete: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch
+
+    const hasPasswordHtml = renderToStaticMarkup(
+      await OnboardingPage({ searchParams: Promise.resolve({}) })
+    )
+    assert.match(hasPasswordHtml, /What does your store sell\?/)
+    assert.doesNotMatch(hasPasswordHtml, /Create your account password/)
 
     const storeMembership = {
       id: storeId,

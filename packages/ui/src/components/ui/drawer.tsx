@@ -639,7 +639,7 @@ function DrawerTitle({
   return (
     <DrawerPrimitive.Title
       data-slot="drawer-title"
-      className={cn('text-title-mini-semibold text-text-primary', className)}
+      className={cn('text-title-mini-medium text-text-primary', className)}
       {...props}
     />
   );

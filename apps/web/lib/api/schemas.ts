@@ -1,10 +1,12 @@
 import {
   STORE_ROLES,
+  aiAutoReplyConfigSchema,
   botUiConfigSchema,
   businessTypeSchema,
   fulfillmentTypeSchema,
   numberedPageMetaSchema,
   onboardingMetaSchema,
+  orderPaymentProofSchema,
   pageMetaSchema,
   paymentConfigSchema,
   productListMetaSchema,
@@ -63,6 +65,7 @@ export const storeRecordSchema = z.object({
   botConnected: z.boolean(),
   webhookConfigured: z.boolean(),
   botUiConfig: botUiConfigSchema,
+  aiAutoReplyConfig: aiAutoReplyConfigSchema.optional(),
   uiConfig: uiConfigSchema,
   paymentConfig: paymentConfigSchema,
   entitlement: entitlementSchema,
@@ -322,10 +325,43 @@ export const orderSchema = z.object({
   exchangeRateKhr: z.number().int().positive().optional(),
   codStatus: z.enum(["unpaid", "collected", "failed"]).nullable().optional(),
   deliveryZoneId: z.uuid().nullable().optional(),
+  deliveryZoneName: z.string().nullable().optional(),
+  fulfillmentMode: z.enum(["delivery", "pickup"]).optional(),
+  deliveryProviderId: z.uuid().nullable().optional(),
+  deliveryProviderCode: z.string().nullable().optional(),
+  deliveryProviderName: z.string().nullable().optional(),
+  deliveryProviderNameKm: z.string().nullable().optional(),
+  deliveryRateId: z.uuid().nullable().optional(),
+  deliveryRateName: z.string().nullable().optional(),
+  deliveryRateNameKm: z.string().nullable().optional(),
+  deliveryRateVersion: z.number().int().positive().nullable().optional(),
+  deliveryQuoteVersion: z.number().int().positive().nullable().optional(),
+  deliveryRateCurrency: z.enum(["USD", "KHR"]).nullable().optional(),
+  deliveryRateAmountMinor: z.number().int().nonnegative().nullable().optional(),
+  deliveryFreeShippingThresholdMinor: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .optional(),
+  deliveryFeeCollectionMode: z
+    .enum(["included_in_order", "pay_to_courier"])
+    .optional(),
+  deliveryFeeSource: z.string().optional(),
+  courierPayableFeeMinor: z.number().int().nonnegative().optional(),
+  trackingNumber: z.string().nullable().optional(),
+  trackingUrl: z.string().nullable().optional(),
   totalLabel: z.string(),
   khqrString: z.string().nullable(),
   khqrImageUrl: z.string().nullable(),
   slipImageUrl: z.string().nullable(),
+  qrAccountId: z.uuid().nullable().optional(),
+  qrBankName: z.string().nullable().optional(),
+  qrAccountName: z.string().nullable().optional(),
+  qrCurrency: z.enum(["USD", "KHR"]).nullable().optional(),
+  qrInstructions: z.string().nullable().optional(),
+  paymentReference: z.string().nullable().optional(),
+  latestProof: orderPaymentProofSchema.nullable().optional(),
   checkoutPhone: z.string().nullable(),
   checkoutAddress: z.string().nullable(),
   checkoutNote: z.string().nullable(),
@@ -333,6 +369,7 @@ export const orderSchema = z.object({
   expiresAt: z.string().nullable(),
   paidAt: z.string().nullable(),
   createdAt: z.string(),
+  updatedAt: z.string().optional(),
   customer: orderCustomerSchema.nullable().optional(),
   items: z.array(
     z.object({

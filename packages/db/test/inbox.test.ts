@@ -4,12 +4,15 @@ import { dirname, resolve } from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
 
+import { PgDialect } from "drizzle-orm/pg-core"
+
 import {
   CONVERSATION_CHANNELS,
   CONVERSATION_STATUSES,
   INBOX_HANDOVER_TTL_MS,
   MESSAGE_DELIVERY_STATUSES,
   MESSAGE_DIRECTIONS,
+  MESSAGE_SENDER_TYPES,
   MESSAGE_TYPES,
   PLAN_INBOX_RETENTION_DAYS,
   RESERVED_INBOX_SLASH_COMMANDS,
@@ -19,10 +22,12 @@ import {
   inboxAttachmentSchema,
   inboxConversationItemSchema,
   inboxEntryKitSchema,
+  inboxMessageAiMetadataSchema,
   inboxMessageSchema,
   inboxQuickReplySchema,
   markConversationReadBodySchema,
   messageListQuerySchema,
+  messageSenderTypeSchema,
   patchConversationBodySchema,
   quickReplyBodySchema,
   quickReplyPatchSchema,
@@ -36,7 +41,10 @@ import {
   DEFAULT_INBOX_RETENTION_DAYS,
   PRESERVED_INBOX_MESSAGE_TYPES,
   buildMessagePreview,
+  buildOutboundConversationPausePatch,
+  buildStoreAiRepliesSinceCondition,
   computeHandoverPauseExpiry,
+  countStoreAiRepliesSince,
   decodeConversationCursor,
   encodeConversationCursor,
   getInboxRetentionCutoff,
@@ -46,6 +54,7 @@ import {
   toInboxConversationItem,
   toInboxMessage,
   toInboxQuickReply,
+  type CreateOutboundMessageInput,
 } from "../src/inbox.js"
 
 const TEST_UUID_1 = "11111111-1111-4111-8111-111111111111"
@@ -76,6 +85,31 @@ describe("inbox contracts", () => {
     ])
     assert.deepEqual(CONVERSATION_STATUSES, ["open", "pending", "resolved"])
     assert.deepEqual(MESSAGE_DIRECTIONS, ["inbound", "outbound", "system"])
+    assert.deepEqual(MESSAGE_SENDER_TYPES, ["human", "ai", "system"])
+    assert.equal(messageSenderTypeSchema.parse("ai"), "ai")
+    assert.equal(messageSenderTypeSchema.safeParse("bot").success, false)
+    assert.deepEqual(
+      inboxMessageAiMetadataSchema.parse({
+        senderType: "ai",
+        model: "gemini-3.5-flash-lite",
+        needsHuman: false,
+        matchedProductIds: [TEST_UUID_1],
+      }),
+      {
+        senderType: "ai",
+        model: "gemini-3.5-flash-lite",
+        needsHuman: false,
+        matchedProductIds: [TEST_UUID_1],
+      }
+    )
+    assert.equal(
+      inboxMessageAiMetadataSchema.safeParse({
+        senderType: "human",
+        model: "gemini-3.5-flash-lite",
+        needsHuman: false,
+      }).success,
+      false
+    )
     assert.deepEqual(MESSAGE_TYPES, [
       "text",
       "image",
@@ -575,5 +609,95 @@ describe("inbox db serializers & migration", () => {
       migrationSql,
       /CREATE INDEX "messages_store_created_at_idx" ON "messages" USING btree \("store_id","created_at"\)/
     )
+  })
+
+  it("computes outbound handover pause patches and supports AI reply non-pausing sends", () => {
+    const now = new Date("2026-12-06T12:00:00.000Z")
+    const skipped = buildOutboundConversationPausePatch({
+      automationPausedAt: null,
+      automationPauseExpiresAt: null,
+      senderUserId: null,
+      pauseAutomation: false,
+      now,
+    })
+    assert.deepEqual(skipped, {})
+
+    const started = buildOutboundConversationPausePatch({
+      automationPausedAt: null,
+      automationPauseExpiresAt: null,
+      senderUserId: TEST_UUID_4,
+      now,
+    })
+    assert.deepEqual(started, {
+      automationPausedAt: now,
+      automationPausedBy: TEST_UUID_4,
+      automationPauseExpiresAt: computeHandoverPauseExpiry(now),
+    })
+
+    const existingPauseAt = new Date("2026-12-06T11:30:00.000Z")
+    const extended = buildOutboundConversationPausePatch({
+      automationPausedAt: existingPauseAt,
+      automationPauseExpiresAt: new Date("2026-12-06T12:15:00.000Z"),
+      senderUserId: TEST_UUID_4,
+      pauseAutomation: true,
+      now,
+    })
+    assert.deepEqual(extended, {
+      automationPauseExpiresAt: computeHandoverPauseExpiry(now),
+    })
+
+    const expiredRestart = buildOutboundConversationPausePatch({
+      automationPausedAt: existingPauseAt,
+      automationPauseExpiresAt: new Date("2026-12-06T11:59:00.000Z"),
+      senderUserId: null,
+      now,
+    })
+    assert.deepEqual(expiredRestart, {
+      automationPausedAt: now,
+      automationPausedBy: null,
+      automationPauseExpiresAt: computeHandoverPauseExpiry(now),
+    })
+
+    const aiInput: CreateOutboundMessageInput = {
+      storeId: TEST_UUID_1,
+      conversationId: TEST_UUID_2,
+      senderUserId: null,
+      pauseAutomation: false,
+      deliveryStatus: "sent",
+      body: "Hello from AI",
+      metadata: {
+        senderType: "ai",
+        model: "gemini-3.5-flash-lite",
+        needsHuman: false,
+        matchedProductIds: [TEST_UUID_3],
+      },
+    }
+    assert.equal(aiInput.senderUserId, null)
+    assert.equal(aiInput.pauseAutomation, false)
+    assert.equal(aiInput.deliveryStatus, "sent")
+  })
+
+  it("builds countStoreAiRepliesSince SQL condition and reads scalar count", async () => {
+    const since = new Date("2026-12-06T00:00:00.000Z")
+    const dialect = new PgDialect()
+    const query = dialect.sqlToQuery(
+      buildStoreAiRepliesSinceCondition(TEST_UUID_1, since)
+    )
+
+    assert.match(query.sql, /"messages"\."store_id" = \$1/)
+    assert.match(query.sql, /"messages"\."direction" = \$2/)
+    assert.match(query.sql, /"messages"\."created_at" >= \$3/)
+    assert.match(query.sql, /"messages"\."metadata"->>'senderType' = 'ai'/)
+    assert.deepEqual(query.params, [TEST_UUID_1, "outbound", since.toISOString()])
+
+    const fakeDb = {
+      select: () => ({
+        from: () => ({
+          where: async () => [{ count: 7 }],
+        }),
+      }),
+    } as unknown as Parameters<typeof countStoreAiRepliesSince>[2]
+
+    assert.equal(await countStoreAiRepliesSince(TEST_UUID_1, since, fakeDb), 7)
   })
 })

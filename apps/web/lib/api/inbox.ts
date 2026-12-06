@@ -2,6 +2,7 @@
 
 import {
   conversationListQuerySchema,
+  draftAiReplyResponseSchema,
   inboxAttachmentSchema,
   inboxConversationItemSchema,
   inboxConversationListMetaSchema,
@@ -16,6 +17,7 @@ import {
   quickReplyBodySchema,
   quickReplyPatchSchema,
   sendInboxMessageBodySchema,
+  setMessageReactionBodySchema,
   type ConversationListQuery,
   type MarkConversationReadBody,
   type MessageListQuery,
@@ -23,6 +25,7 @@ import {
   type QuickReplyBody,
   type QuickReplyPatch,
   type SendInboxMessageBody,
+  type SetMessageReactionBody,
 } from "@hangbong/contracts"
 import { z } from "zod"
 
@@ -221,6 +224,65 @@ export async function sendInboxMessage(
         method: "POST",
         body: parsed.data,
         idempotencyKey: key,
+        impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function draftInboxAiReply(
+  storeId: string,
+  conversationId: string,
+  impersonationSessionId?: string
+) {
+  return settle(async () => {
+    const validStoreId = requireUuid(storeId, "Store id")
+    const validConversationId = requireUuid(conversationId, "Conversation id")
+    if (await beginInboxMock()) {
+      return inboxMock.draftAiReply(validStoreId, validConversationId)
+    }
+    return apiData(
+      conversationPath(validStoreId, validConversationId, "/draft-reply"),
+      draftAiReplyResponseSchema,
+      {
+        method: "POST",
+        impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function reactInboxMessage(
+  storeId: string,
+  conversationId: string,
+  messageId: string,
+  body: SetMessageReactionBody,
+  impersonationSessionId?: string
+) {
+  return settle(async () => {
+    const parsed = setMessageReactionBodySchema.safeParse(body)
+    if (!parsed.success) invalidInput(parsed.error)
+    const validStoreId = requireUuid(storeId, "Store id")
+    const validConversationId = requireUuid(conversationId, "Conversation id")
+    const validMessageId = requireUuid(messageId, "Message id")
+    if (await beginInboxMock()) {
+      return inboxMock.reactMessage(
+        validStoreId,
+        validConversationId,
+        validMessageId,
+        parsed.data
+      )
+    }
+    return apiData(
+      conversationPath(
+        validStoreId,
+        validConversationId,
+        `/messages/${encodeURIComponent(validMessageId)}/reaction`
+      ),
+      inboxMessageSchema,
+      {
+        method: "POST",
+        body: parsed.data,
         impersonationSessionId,
       }
     )

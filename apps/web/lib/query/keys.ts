@@ -20,6 +20,25 @@ export const queryKeys = {
   store: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "store"] as const,
 
+  deliverySettings: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "delivery-settings"] as const,
+
+  storeQrAccounts: (
+    scope: MerchantScope,
+    filters: { activeOnly?: boolean; currency?: "USD" | "KHR" } = {}
+  ) =>
+    [
+      ...queryKeys.merchantStore(scope),
+      "qr-accounts",
+      canonicalFilters(filters),
+    ] as const,
+
+  orderProofs: (scope: MerchantScope, orderId: string) =>
+    [...queryKeys.orders(scope), "proofs", orderId] as const,
+
+  storeBilling: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "billing"] as const,
+
   categories: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "categories"] as const,
 
@@ -173,6 +192,28 @@ export const queryKeys = {
     ] as const,
   adminKyc: (scope: AdminScope) =>
     [...queryKeys.adminScope(scope), "kyc"] as const,
+  adminPlatformQrs: (scope: AdminScope) =>
+    [...queryKeys.adminScope(scope), "platform-qrs"] as const,
+  adminPlans: (scope: AdminScope) =>
+    [...queryKeys.adminScope(scope), "plans"] as const,
+  adminBillingSubmissions: (
+    scope: AdminScope,
+    filters: { status?: string; storeId?: string; limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.adminScope(scope),
+      "billing-submissions",
+      canonicalFilters(filters),
+    ] as const,
+  adminPlatformRevenue: (
+    scope: AdminScope,
+    filters: { from?: string; to?: string } = {}
+  ) =>
+    [
+      ...queryKeys.adminScope(scope),
+      "platform-revenue",
+      canonicalFilters(filters),
+    ] as const,
   adminAuditLogs: (
     scope: AdminScope,
     filters: { storeId?: string; limit?: number } = {}

@@ -15,6 +15,27 @@
       "when": 1796482942359,
       "tag": "0001_store_business_type_and_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796526401570,
+      "tag": "0002_store_ai_auto_reply",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796539321704,
+      "tag": "0003_delivery_providers",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796544000000,
+      "tag": "0004_manual_qr_and_billing",
+      "breakpoints": true
     }
   ]
 }

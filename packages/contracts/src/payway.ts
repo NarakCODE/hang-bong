@@ -137,10 +137,12 @@ export const deliveryZoneSchema = z.object({
   storeId: z.uuid(),
   name: z.string(),
   nameKm: z.string(),
+  currency: z.enum(CURRENCIES).nullable().optional(),
   feeMinor: z.number().int().nonnegative(),
   freeShippingThresholdMinor: z.number().int().nonnegative().nullable(),
   sortOrder: z.number().int(),
   active: z.boolean(),
+  archivedAt: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 })

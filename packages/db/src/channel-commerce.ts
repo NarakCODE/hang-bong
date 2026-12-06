@@ -1,11 +1,16 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto"
 import { and, desc, eq, inArray } from "drizzle-orm"
 
-import type {
-  CommerceCartLine,
-  CommerceQuoteItem,
-  CommerceSessionQuote,
-  Currency,
+import {
+  calculateOrderDeliveryFee,
+  validateDeliveryQuoteMatch,
+  type CommerceCartLine,
+  type CommerceQuoteItem,
+  type CommerceSessionQuote,
+  type Currency,
+  type DeliveryFeeCollectionMode,
+  type DeliveryQuoteExpectation,
+  type OrderFulfillmentMode,
 } from "@hangbong/contracts"
 
 import { ChatCommerceError } from "./chat-commerce.js"
@@ -18,7 +23,9 @@ import {
   recordOrderStatusEvent,
   reserveLines,
 } from "./commerce.js"
+import { loadDeliveryCalculationEntities } from "./delivery-settings.js"
 import { getStorePaywayCredentials } from "./finance.js"
+import { resolveStoreQrAccount } from "./manual-qr.js"
 import {
   orders,
   outboxEvents,
@@ -146,14 +153,89 @@ export async function priceChannelCart(input: {
     })
   }
 
-  const deliveryFeeMinor = store.paymentConfigJson.deliveryFeeMinor ?? 0
+  const [paywayCreds, entities] = await Promise.all([
+    getStorePaywayCredentials(input.storeId),
+    loadDeliveryCalculationEntities(db, {
+      storeId: input.storeId,
+      useStoreDefaultRate: true,
+    }),
+  ])
+
+  const quoteResult = calculateOrderDeliveryFee({
+    orderCurrency: store.currency as Currency,
+    subtotalMinor,
+    usdToKhrRate: paywayCreds.usdToKhrRate,
+    fulfillmentMode: "delivery",
+    settings: {
+      pickupEnabled: entities.settings.pickupEnabled,
+      allowStaffManualOverride: entities.settings.allowStaffManualOverride,
+      fallbackFlatFeeMinor: entities.settings.fallbackFlatFeeMinor,
+      fallbackCurrency: entities.settings.fallbackCurrency as Currency,
+      quoteVersion: entities.settings.quoteVersion,
+    },
+    provider: entities.provider
+      ? {
+          id: entities.provider.id,
+          code: entities.provider.code,
+          name: entities.provider.name,
+          nameKm: entities.provider.nameKm,
+          supportsCod: entities.provider.supportsCod,
+          active: entities.provider.active,
+          archivedAt: entities.provider.archivedAt
+            ? entities.provider.archivedAt.toISOString()
+            : null,
+        }
+      : null,
+    rate: entities.rate
+      ? {
+          id: entities.rate.id,
+          providerId: entities.rate.providerId,
+          zoneId: entities.rate.zoneId,
+          name: entities.rate.name,
+          nameKm: entities.rate.nameKm,
+          currency: entities.rate.currency as Currency,
+          feeMinor: entities.rate.feeMinor,
+          freeShippingThresholdMinor: entities.rate.freeShippingThresholdMinor,
+          feeCollectionMode: entities.rate.feeCollectionMode,
+          version: entities.rate.version,
+          active: entities.rate.active,
+          archivedAt: entities.rate.archivedAt
+            ? entities.rate.archivedAt.toISOString()
+            : null,
+        }
+      : null,
+    zone: entities.zone
+      ? {
+          id: entities.zone.id,
+          name: entities.zone.name,
+          nameKm: entities.zone.nameKm,
+          currency: (entities.zone.currency as Currency | null) ?? null,
+          feeMinor: entities.zone.feeMinor,
+          freeShippingThresholdMinor: entities.zone.freeShippingThresholdMinor,
+          active: entities.zone.active,
+          archivedAt: entities.zone.archivedAt
+            ? entities.zone.archivedAt.toISOString()
+            : null,
+        }
+      : null,
+  })
+
   return {
     ok: true,
     quote: {
       quoteId: randomBytes(12).toString("base64url"),
       subtotalMinor,
-      deliveryFeeMinor,
-      totalMinor: subtotalMinor + deliveryFeeMinor,
+      deliveryFeeMinor: quoteResult.chargedFeeMinor,
+      courierPayableFeeMinor: quoteResult.courierPayableFeeMinor,
+      fulfillmentMode: quoteResult.fulfillmentMode,
+      feeCollectionMode: quoteResult.feeCollectionMode,
+      deliveryProviderId: quoteResult.providerId,
+      deliveryProviderName: quoteResult.providerName,
+      deliveryRateId: quoteResult.rateId,
+      deliveryRateName: quoteResult.rateName,
+      deliveryRateVersion: quoteResult.rateVersion,
+      deliveryQuoteVersion: quoteResult.quoteVersion,
+      totalMinor: subtotalMinor + quoteResult.chargedFeeMinor,
       currency: store.currency as Currency,
       cartRevision: 0,
       expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -169,6 +251,10 @@ export type ChannelCheckoutResult = {
   publicToken: string
   subtotalMinor: number
   deliveryFeeMinor: number
+  courierPayableFeeMinor: number
+  deliveryFeeCollectionMode: DeliveryFeeCollectionMode
+  deliveryProviderName: string | null
+  deliveryRateName: string | null
   totalMinor: number
   currency: Currency
   expiresAt: string
@@ -181,6 +267,10 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
   conversationId?: string | null
   items: readonly CommerceCartLine[]
   idempotencyKey: string
+  fulfillmentMode?: OrderFulfillmentMode
+  deliveryRateId?: string | null
+  deliveryZoneId?: string | null
+  expectedQuote?: DeliveryQuoteExpectation | null
   note?: string | null
 }): Promise<ChannelCheckoutResult> {
   if (input.items.length === 0) {
@@ -206,6 +296,12 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
         publicToken: p.publicToken,
         subtotalMinor: Number(p.subtotalMinor ?? 0),
         deliveryFeeMinor: Number(p.deliveryFeeMinor ?? 0),
+        courierPayableFeeMinor: Number(p.courierPayableFeeMinor ?? 0),
+        deliveryFeeCollectionMode:
+          (p.deliveryFeeCollectionMode as DeliveryFeeCollectionMode) ??
+          "included_in_order",
+        deliveryProviderName: p.deliveryProviderName ?? null,
+        deliveryRateName: p.deliveryRateName ?? null,
         totalMinor: Number(p.totalMinor ?? 0),
         currency: (p.currency as Currency) ?? "USD",
         expiresAt: p.expiresAt ?? new Date(Date.now() + RESERVATION_TTL_MS).toISOString(),
@@ -230,10 +326,14 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
 
   const paymentConfig = store.paymentConfigJson
   const paywayCreds = await getStorePaywayCredentials(input.storeId)
+  const storeQr = await resolveStoreQrAccount(db, input.storeId, {
+    currency: store.currency as Currency,
+  })
   const staticQrImageUrl =
-    paymentConfig.mode === "static_qr"
+    storeQr?.qrImageUrl ??
+    (paymentConfig.mode === "static_qr"
       ? paymentConfig.staticQrImageUrl?.trim() || null
-      : null
+      : null)
   const paywayReady =
     paywayCreds.environment !== "production" ||
     Boolean(paywayCreds.merchantId && paywayCreds.apiKey)
@@ -266,6 +366,12 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
           publicToken: p.publicToken,
           subtotalMinor: Number(p.subtotalMinor ?? 0),
           deliveryFeeMinor: Number(p.deliveryFeeMinor ?? 0),
+          courierPayableFeeMinor: Number(p.courierPayableFeeMinor ?? 0),
+          deliveryFeeCollectionMode:
+            (p.deliveryFeeCollectionMode as DeliveryFeeCollectionMode) ??
+            "included_in_order",
+          deliveryProviderName: p.deliveryProviderName ?? null,
+          deliveryRateName: p.deliveryRateName ?? null,
           totalMinor: Number(p.totalMinor ?? 0),
           currency: (p.currency as Currency) ?? "USD",
           expiresAt: p.expiresAt ?? new Date(Date.now() + RESERVATION_TTL_MS).toISOString(),
@@ -290,8 +396,103 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
       (sum, line) => sum + line.unitPriceMinor * line.qty,
       0
     )
-    const deliveryFeeMinor = paymentConfig.deliveryFeeMinor ?? 0
+    const fulfillmentMode = input.fulfillmentMode ?? "delivery"
+    const entities = await loadDeliveryCalculationEntities(tx, {
+      storeId: input.storeId,
+      rateId: fulfillmentMode === "pickup" ? null : input.deliveryRateId,
+      zoneId: fulfillmentMode === "pickup" ? null : input.deliveryZoneId,
+      useStoreDefaultRate:
+        fulfillmentMode === "delivery" &&
+        !input.deliveryRateId &&
+        !input.deliveryZoneId,
+    })
+    if (
+      fulfillmentMode === "delivery" &&
+      (entities.requestedRateUnavailable ||
+        entities.requestedProviderUnavailable ||
+        entities.requestedZoneUnavailable)
+    ) {
+      throw new ChatCommerceError(
+        "DELIVERY_RATE_UNAVAILABLE",
+        "Selected delivery rate is unavailable",
+        409
+      )
+    }
+    const deliveryQuote = calculateOrderDeliveryFee({
+      orderCurrency: store.currency as Currency,
+      subtotalMinor,
+      usdToKhrRate: paywayCreds.usdToKhrRate,
+      fulfillmentMode,
+      settings: {
+        pickupEnabled: entities.settings.pickupEnabled,
+        allowStaffManualOverride: entities.settings.allowStaffManualOverride,
+        fallbackFlatFeeMinor: entities.settings.fallbackFlatFeeMinor,
+        fallbackCurrency: entities.settings.fallbackCurrency as Currency,
+        quoteVersion: entities.settings.quoteVersion,
+      },
+      provider: entities.provider
+        ? {
+            id: entities.provider.id,
+            code: entities.provider.code,
+            name: entities.provider.name,
+            nameKm: entities.provider.nameKm,
+            supportsCod: entities.provider.supportsCod,
+            active: entities.provider.active,
+            archivedAt: entities.provider.archivedAt
+              ? entities.provider.archivedAt.toISOString()
+              : null,
+          }
+        : null,
+      rate: entities.rate
+        ? {
+            id: entities.rate.id,
+            providerId: entities.rate.providerId,
+            zoneId: entities.rate.zoneId,
+            name: entities.rate.name,
+            nameKm: entities.rate.nameKm,
+            currency: entities.rate.currency as Currency,
+            feeMinor: entities.rate.feeMinor,
+            freeShippingThresholdMinor: entities.rate.freeShippingThresholdMinor,
+            feeCollectionMode: entities.rate.feeCollectionMode,
+            version: entities.rate.version,
+            active: entities.rate.active,
+            archivedAt: entities.rate.archivedAt
+              ? entities.rate.archivedAt.toISOString()
+              : null,
+          }
+        : null,
+      zone: entities.zone
+        ? {
+            id: entities.zone.id,
+            name: entities.zone.name,
+            nameKm: entities.zone.nameKm,
+            currency: (entities.zone.currency as Currency | null) ?? null,
+            feeMinor: entities.zone.feeMinor,
+            freeShippingThresholdMinor: entities.zone.freeShippingThresholdMinor,
+            active: entities.zone.active,
+            archivedAt: entities.zone.archivedAt
+              ? entities.zone.archivedAt.toISOString()
+              : null,
+          }
+        : null,
+    })
+    const freshness = validateDeliveryQuoteMatch(
+      deliveryQuote,
+      input.expectedQuote
+    )
+    if (!freshness.ok) {
+      throw new ChatCommerceError("DELIVERY_QUOTE_STALE", freshness.reason, 409)
+    }
+
+    const deliveryFeeMinor = deliveryQuote.chargedFeeMinor
     const totalMinor = subtotalMinor + deliveryFeeMinor
+    if (paymentMethod === "aba_payway" && totalMinor <= 0) {
+      throw new ChatCommerceError(
+        "VALIDATION_ERROR",
+        "ABA PayWay requires an order total greater than zero",
+        400
+      )
+    }
     const orderId = randomUUID()
     const orderNumber = generateOrderNumber()
     const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
@@ -310,8 +511,27 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
         currency: store.currency,
         subtotalMinor,
         deliveryFeeMinor,
+        courierPayableFeeMinor: deliveryQuote.courierPayableFeeMinor,
+        fulfillmentMode: deliveryQuote.fulfillmentMode,
+        deliveryZoneId: deliveryQuote.zoneId,
+        deliveryZoneName: deliveryQuote.zoneName,
+        deliveryProviderId: deliveryQuote.providerId,
+        deliveryProviderCode: deliveryQuote.providerCode,
+        deliveryProviderName: deliveryQuote.providerName,
+        deliveryProviderNameKm: deliveryQuote.providerNameKm,
+        deliveryRateId: deliveryQuote.rateId,
+        deliveryRateName: deliveryQuote.rateName,
+        deliveryRateNameKm: deliveryQuote.rateNameKm,
+        deliveryRateVersion: deliveryQuote.rateVersion,
+        deliveryQuoteVersion: deliveryQuote.quoteVersion,
+        deliveryRateCurrency: deliveryQuote.rateCurrency,
+        deliveryRateAmountMinor: deliveryQuote.rateAmountMinor,
+        deliveryFreeShippingThresholdMinor:
+          deliveryQuote.freeShippingThresholdMinor,
+        deliveryFeeCollectionMode: deliveryQuote.feeCollectionMode,
+        deliveryFeeSource: deliveryQuote.feeSource,
         totalMinor,
-        exchangeRateKhr: paywayCreds.usdToKhrRate,
+        exchangeRateKhr: deliveryQuote.exchangeRateKhr,
         checkoutNote: input.note?.trim() || null,
         expiresAt,
       })
@@ -359,6 +579,11 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
         recipientMerchantName: paymentConfig.merchantName.trim() || store.name,
         recipientMerchantCity: paymentConfig.merchantCity.trim() || "Phnom Penh",
         khqrImageUrl: paymentMethod === "khqr_direct" ? staticQrImageUrl : null,
+        qrAccountId: storeQr?.id ?? null,
+        qrBankName: storeQr?.bankName ?? null,
+        qrAccountName: storeQr?.accountName ?? null,
+        qrAccountNumberMasked: storeQr?.accountNumberMasked ?? null,
+        qrInstructions: storeQr?.instructions ?? null,
         expiresAt,
       })
       .returning({ id: paymentRequests.id, publicToken: paymentRequests.publicToken })
@@ -399,6 +624,10 @@ export async function createChannelCheckoutWithPaymentRequest(input: {
       publicToken: pr.publicToken,
       subtotalMinor,
       deliveryFeeMinor,
+      courierPayableFeeMinor: deliveryQuote.courierPayableFeeMinor,
+      deliveryFeeCollectionMode: deliveryQuote.feeCollectionMode,
+      deliveryProviderName: deliveryQuote.providerName,
+      deliveryRateName: deliveryQuote.rateName,
       totalMinor,
       currency: store.currency as Currency,
       expiresAt: expiresAt.toISOString(),

@@ -115,7 +115,7 @@ export function SaasLandingPage({
             aria-label="HangBong home"
             className="flex shrink-0 items-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <HangBongLogo className="h-5 w-auto text-brand-cobalt dark:text-text-primary" />
+            <HangBongLogo className="h-5 w-auto dark:text-text-primary" />
           </Link>
 
           <nav

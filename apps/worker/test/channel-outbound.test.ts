@@ -10,6 +10,7 @@ import {
   WorkerOutboundRegistry,
   buildStatusChangedFrame,
   buildSweepOutboundJobId,
+  buildTelegramReplyMarkup,
   classifyTelegramOutboundError,
   computeOutboundBackoffMs,
   extractMediaKeyFromStoredUrl,
@@ -209,5 +210,32 @@ describe("worker channel-outbound pure helpers", () => {
     assert.equal(bucket1, `outbox:${outboxId}:sweep:2`)
     assert.equal(bucket2, `outbox:${outboxId}:sweep:3`)
     assert.notEqual(bucket1, bucket2)
+  })
+
+  it("builds Telegram inline keyboard markup for callback rows and URL buttons", () => {
+    assert.equal(buildTelegramReplyMarkup({}), undefined)
+    assert.deepEqual(
+      buildTelegramReplyMarkup({
+        replyCallbackRows: [[{ text: "🛍 Iced Latte", data: "p:prod-1" }]],
+        replyUrlButtons: [{ text: "Open", url: "https://t.me/shop?start=1" }],
+      }),
+      {
+        inline_keyboard: [
+          [{ text: "🛍 Iced Latte", callback_data: "p:prod-1" }],
+          [{ text: "Open", url: "https://t.me/shop?start=1" }],
+        ],
+      }
+    )
+
+    const withIcon = buildTelegramReplyMarkup({
+      replyUrlButtons: [
+        { text: "View item", url: "https://t.me/shop?start=1", iconKey: "catalog" },
+      ],
+    })
+    assert.equal(withIcon?.inline_keyboard[0]?.[0]?.text, "View item")
+    assert.ok(
+      typeof (withIcon?.inline_keyboard[0]?.[0] as { icon_custom_emoji_id?: string })
+        ?.icon_custom_emoji_id === "string"
+    )
   })
 })

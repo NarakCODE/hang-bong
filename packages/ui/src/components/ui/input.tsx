@@ -148,13 +148,11 @@ function renderInputIcon(value: InputIconValue | undefined): ReactNode {
 }
 
 const INPUT_SIZE_CLASSES: Record<InputSize, string> = {
-  mini: "min-h-6 px-1.5 py-0.5 text-body-mini-regular",
-  micro: "min-h-6 px-1.5 py-0.5 text-body-mini-regular",
-  small:
-    "min-h-7 px-1.5 py-0.5 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:py-1 max-md:text-body-regular",
-  regular:
-    "min-h-9.5 px-1.5 py-1 text-body-small-regular max-md:min-h-10 max-md:px-2 max-md:text-body-regular",
-  large: "min-h-10 px-2 py-1 text-body-regular",
+  mini: "min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular",
+  micro: "min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular",
+  small: "min-h-7 rounded-sm px-2 py-0.5 text-body-small-regular",
+  regular: "min-h-8 rounded-md px-2.5 py-1 text-body-small-regular",
+  large: "min-h-9 rounded-md px-3 py-1 text-body-regular",
 }
 
 export interface InputProps extends Omit<
@@ -278,19 +276,21 @@ function Input({
             ? "text-body-mini-regular"
             : resolvedSize === "large"
               ? "text-body-regular"
-              : "text-body-small-regular max-md:text-body-regular",
+              : "text-body-small-regular",
           disabled && "cursor-not-allowed text-text-quaternary",
           readOnly && !disabled && "cursor-default"
         )
       : cn(
-          "relative w-full rounded-md border-[1.5px] border-transparent transition-[background-color,border-color] duration-150 ease-out outline-none motion-reduce:transition-none",
+          "relative w-full border-[1.5px] border-transparent transition-[background-color,border-color,box-shadow] duration-150 ease-out outline-none motion-reduce:transition-none",
           sizeClass,
           disabled
             ? "cursor-not-allowed bg-bg-tertiary text-text-quaternary dark:bg-bg-secondary"
             : readOnly
-              ? "cursor-default bg-bg-primary text-text-primary shadow-low focus-visible:shadow-low-focus has-focus-visible:shadow-low-focus dark:bg-bg-secondary"
-              : "bg-bg-primary text-text-primary shadow-low not-has-focus-visible:hover:bg-control-hover focus-visible:shadow-low-focus has-focus-visible:shadow-low-focus dark:bg-bg-secondary not-has-focus-visible:dark:hover:bg-control-bg",
-          error && !disabled && "border-fill-red"
+              ? "cursor-default bg-bg-primary text-text-primary shadow-low focus-visible:border-border-gray focus-visible:ring-[3px] focus-visible:ring-ring/10 has-focus-visible:border-border-gray has-focus-visible:ring-[3px] has-focus-visible:ring-ring/10 dark:bg-bg-secondary"
+              : "bg-bg-primary text-text-primary shadow-low not-has-focus-visible:hover:bg-control-hover focus-visible:border-ring/70 focus-visible:ring-[3px] focus-visible:ring-ring/20 has-focus-visible:border-ring/70 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/20 dark:bg-bg-secondary not-has-focus-visible:dark:hover:bg-control-bg",
+          error &&
+            !disabled &&
+            "border-fill-red focus-visible:border-fill-red focus-visible:ring-fill-red/20 has-focus-visible:border-fill-red has-focus-visible:ring-fill-red/20"
         )
 
   const sharedInputProps: ComponentProps<"input"> = {

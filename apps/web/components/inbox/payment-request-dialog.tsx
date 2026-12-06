@@ -28,7 +28,7 @@ import {
   buildPublicPayUrl,
   parseMinorAmountInput,
 } from "@/lib/chat-commerce-state"
-import { runServerAction } from "@/hooks"
+import { runServerAction, useStoreQrAccounts } from "@/hooks"
 import { createStorePaymentRequest } from "@/lib/api/chat-commerce"
 import type { InboxCustomerOrderSummary } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
@@ -159,6 +159,37 @@ function PaymentRequestDialogBody({
     [payableOrders, selectedOrderId]
   )
 
+  const qrAccountsQuery = useStoreQrAccounts(storeId, {
+    activeOnly: true,
+    impersonationSessionId,
+  })
+  const activeQrAccounts = React.useMemo(
+    () => qrAccountsQuery.data ?? [],
+    [qrAccountsQuery.data]
+  )
+  const [selectedQrId, setSelectedQrId] = React.useState<string>("auto")
+
+  const matchingQrAccounts = React.useMemo(() => {
+    const targetCurrency =
+      mode === "order" && selectedOrder
+        ? selectedOrder.currency === "KHR"
+          ? "KHR"
+          : "USD"
+        : currency
+    const exact = activeQrAccounts.filter(
+      (qr) => qr.currency === targetCurrency
+    )
+    return exact.length > 0 ? exact : activeQrAccounts
+  }, [activeQrAccounts, currency, mode, selectedOrder])
+
+  const selectedQrAccount = React.useMemo(
+    () =>
+      selectedQrId === "auto"
+        ? null
+        : (activeQrAccounts.find((qr) => qr.id === selectedQrId) ?? null),
+    [activeQrAccounts, selectedQrId]
+  )
+
   const handleModeChange = (nextMode: "custom" | "order") => {
     setMode(nextMode)
     setFormError(null)
@@ -232,6 +263,7 @@ function PaymentRequestDialogBody({
             currency: mode === "custom" ? currency : undefined,
             expiresInMinutes: Number(expiryMinutes) || 15,
             note: note.trim() || undefined,
+            qrAccountId: selectedQrAccount?.id,
           },
           impersonationSessionId
         )
@@ -473,6 +505,48 @@ function PaymentRequestDialogBody({
                   required
                   reserveFeedbackSpace
                 />
+              </div>
+            ) : null}
+
+            {matchingQrAccounts.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-body-mini-medium text-text-secondary">
+                  Bank QR account
+                </span>
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    fullSizeAndButtonWithChevronToTheRight
+                    size="small"
+                    aria-label="Bank QR account"
+                  >
+                    {selectedQrAccount
+                      ? `${selectedQrAccount.bankName} · ${selectedQrAccount.accountName} (${selectedQrAccount.currency})`
+                      : "Default store QR / KHQR"}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content align="start" fullWidth>
+                    <Dropdown.RadioGroup
+                      value={selectedQrId}
+                      onValueChange={setSelectedQrId}
+                    >
+                      <Dropdown.RadioItem
+                        value="auto"
+                        className="transition-none"
+                      >
+                        Default store QR / KHQR
+                      </Dropdown.RadioItem>
+                      {matchingQrAccounts.map((qr) => (
+                        <Dropdown.RadioItem
+                          key={qr.id}
+                          value={qr.id}
+                          className="transition-none"
+                        >
+                          {qr.bankName} · {qr.accountName} ({qr.currency})
+                          {qr.isDefault ? " · Default" : ""}
+                        </Dropdown.RadioItem>
+                      ))}
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Content>
+                </Dropdown.Root>
               </div>
             ) : null}
 

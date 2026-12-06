@@ -201,6 +201,11 @@ function buildPrintableOrderData(
     subtotalMinor: orderEdit?.subtotalMinor ?? order.subtotalMinor,
     discountMinor: orderEdit?.discountMinor ?? 0,
     deliveryFeeMinor: orderEdit?.deliveryFeeMinor ?? order.deliveryFeeMinor,
+    courierPayableFeeMinor: order.courierPayableFeeMinor ?? 0,
+    fulfillmentMode: order.fulfillmentMode,
+    deliveryProviderName: order.deliveryProviderName ?? null,
+    deliveryRateName: order.deliveryRateName ?? null,
+    trackingNumber: order.trackingNumber ?? null,
     totalMinor: orderEdit?.totalMinor ?? order.totalMinor,
     paidMinor: order.paidMinor,
     items,
@@ -461,7 +466,16 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
     return map
   }, [products])
 
-  const safeSlipImageUrl = toSafeMediaUrl(order?.slipImageUrl)
+  const rawSlipUrl = order?.slipImageUrl ?? null
+  const safeSlipImageUrl = React.useMemo(() => {
+    if (!rawSlipUrl) return null
+    if (rawSlipUrl.startsWith("/api/stores/")) {
+      return impersonation?.id
+        ? `${rawSlipUrl}?impersonationSessionId=${encodeURIComponent(impersonation.id)}`
+        : rawSlipUrl
+    }
+    return toSafeMediaUrl(rawSlipUrl)
+  }, [impersonation?.id, rawSlipUrl])
   const safeCustomerAvatarUrl = toSafeMediaUrl(order?.customerAvatarUrl)
   const [failedAvatarUrl, setFailedAvatarUrl] = React.useState<string | null>(
     null
@@ -682,7 +696,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           <button
             type="button"
             onClick={handleCopyOrderNumber}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-bg-primary px-2.5 font-mono text-body-mini-medium text-text-secondary transition-[transform,background-color,color] duration-150 ease-out hover:bg-control-hover hover:text-text-primary active:scale-[0.97] motion-reduce:transition-none"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-bg-primary px-2.5 font-mono text-body-mini-medium text-text-secondary transition-[background-color,color] duration-150 ease-out hover:bg-control-hover hover:text-text-primary active:bg-control-selected motion-reduce:transition-none"
           >
             <span
               key={copiedRef ? "copied" : "copy"}
@@ -1053,14 +1067,41 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                   </span>
                 </div>
               ) : null}
+              {order.fulfillmentMode ||
+              order.deliveryProviderName ||
+              order.deliveryZoneName ? (
+                <div className="flex items-baseline justify-between gap-2 text-body-mini-regular text-text-secondary">
+                  <span>Shipping method</span>
+                  <span className="truncate text-right">
+                    {order.fulfillmentMode === "pickup"
+                      ? "Store pickup"
+                      : order.deliveryProviderName
+                        ? `${order.deliveryProviderName}${order.deliveryRateName ? ` — ${order.deliveryRateName}` : ""}`
+                        : order.deliveryZoneName
+                          ? `Zone: ${order.deliveryZoneName}`
+                          : "Standard delivery"}
+                  </span>
+                </div>
+              ) : null}
               <div className="flex items-baseline justify-between text-body-mini-regular text-text-secondary">
                 <span>Delivery</span>
                 <span className="tabular-nums">
-                  {effectiveDeliveryFeeMinor === 0
-                    ? "Free"
-                    : formatMoney(effectiveDeliveryFeeMinor, currency)}
+                  {order.deliveryFeeCollectionMode === "pay_to_courier" &&
+                  (order.courierPayableFeeMinor ?? 0) > 0
+                    ? "Pay to courier"
+                    : effectiveDeliveryFeeMinor === 0
+                      ? "Free"
+                      : formatMoney(effectiveDeliveryFeeMinor, currency)}
                 </span>
               </div>
+              {(order.courierPayableFeeMinor ?? 0) > 0 ? (
+                <div className="flex items-baseline justify-between text-body-mini-regular text-text-secondary">
+                  <span>Courier-payable fee</span>
+                  <span className="tabular-nums">
+                    {formatMoney(order.courierPayableFeeMinor ?? 0, currency)}
+                  </span>
+                </div>
+              ) : null}
               <div className="mt-1 flex items-baseline justify-between text-body-regular-medium text-text-primary">
                 <span>Total</span>
                 <span className="tabular-nums">
@@ -1212,6 +1253,27 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
             </p>
           ) : null}
 
+          {order.trackingNumber ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3 py-2 text-body-mini-regular">
+              <span className="text-text-secondary">Tracking number</span>
+              {order.trackingUrl ? (
+                <a
+                  href={order.trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-blue-emphasis hover:underline"
+                >
+                  <span>{order.trackingNumber}</span>
+                  <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                </a>
+              ) : (
+                <span className="font-mono text-text-primary">
+                  {order.trackingNumber}
+                </span>
+              )}
+            </div>
+          ) : null}
+
           {!hasCustomerContact ? (
             <p className="text-body-mini-regular text-text-tertiary">
               Ordered directly in Telegram chat — no separate delivery address
@@ -1296,19 +1358,28 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
               <span className="text-body-small-medium text-text-primary">
                 {order.slip.bankName}
               </span>
-              <Badge
-                title={
-                  order.slip.transferredMinor === order.totalMinor
-                    ? "Exact match"
-                    : "Amount mismatch"
-                }
-                type={
-                  order.slip.transferredMinor === order.totalMinor
-                    ? "green"
-                    : "red"
-                }
-                size="small"
-              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(order.slip.duplicateSlipCount ?? 0) > 0 ? (
+                  <Badge
+                    title={`Duplicate slip (${order.slip.duplicateSlipCount})`}
+                    type="amber"
+                    size="small"
+                  />
+                ) : null}
+                <Badge
+                  title={
+                    order.slip.transferredMinor === order.totalMinor
+                      ? "Exact match"
+                      : "Amount mismatch"
+                  }
+                  type={
+                    order.slip.transferredMinor === order.totalMinor
+                      ? "green"
+                      : "red"
+                  }
+                  size="small"
+                />
+              </div>
             </div>
             <div className="flex flex-col gap-0.5">
               <span className="text-title-mini-medium text-text-primary tabular-nums">
@@ -1317,6 +1388,14 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
               <span className="font-mono text-body-mini-regular text-text-tertiary">
                 {order.slip.reference} · {order.slip.transferredAt}
               </span>
+              {order.qrBankName || order.qrAccountName ? (
+                <span className="text-body-micro-regular text-text-secondary">
+                  Store QR:{" "}
+                  {[order.qrBankName, order.qrAccountName]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : null}
             </div>
             {order.slip.verifiedAt ? (
               <p className="text-body-mini-medium text-green-emphasis">
@@ -1721,9 +1800,13 @@ export function OrderDrawerFooter({
     | "refund"
     | null
   >(null)
+  const [trackingInput, setTrackingInput] = React.useState("")
   const actionRef = React.useRef(false)
 
   const order = orders.find((o) => o.id === orderId)
+  React.useEffect(() => {
+    setTrackingInput(order?.trackingNumber ?? "")
+  }, [order?.id, order?.trackingNumber])
   if (!order) return null
 
   const canVerifyPayment = hasStorePermission(role, "orders:verify_payment")
@@ -1885,21 +1968,43 @@ export function OrderDrawerFooter({
       ) : null}
 
       {canFulfill && nextStep ? (
-        <Button
-          type="button"
-          mode="primary"
-          iconStart="arrow-right"
-          className="w-full"
-          disabled={isOrderBusy && pendingAction !== "fulfill"}
-          loading={{ isLoading: pendingAction === "fulfill" }}
-          onClick={() =>
-            void runFooterAction("fulfill", () =>
-              advanceOrderStatus(order.id, nextStep.next)
-            )
-          }
-        >
-          {nextStep.label}
-        </Button>
+        <div className="flex w-full flex-col gap-2">
+          {nextStep.next === "shipped" ? (
+            <Input
+              size="small"
+              aria-label="Tracking number (optional)"
+              placeholder="Tracking # (optional, e.g. VET12345)"
+              value={trackingInput}
+              onChange={(event) => setTrackingInput(event.target.value)}
+              inputClassName="font-mono"
+            />
+          ) : null}
+          <Button
+            type="button"
+            mode="primary"
+            iconStart="arrow-right"
+            className="w-full"
+            disabled={isOrderBusy && pendingAction !== "fulfill"}
+            loading={{ isLoading: pendingAction === "fulfill" }}
+            onClick={() =>
+              void runFooterAction("fulfill", () =>
+                advanceOrderStatus(
+                  order.id,
+                  nextStep.next,
+                  nextStep.next === "shipped" && trackingInput.trim()
+                    ? {
+                        deliveryProviderId:
+                          order.deliveryProviderId ?? undefined,
+                        trackingNumber: trackingInput.trim(),
+                      }
+                    : undefined
+                )
+              )
+            }
+          >
+            {nextStep.label}
+          </Button>
+        </div>
       ) : null}
 
       {showRefundTrigger ? (

@@ -56,7 +56,8 @@ export async function createCategory(
     return apiData(storePath(storeId, "/categories"), categorySchema, {
       method: "POST",
       body: parsed.data,
-      ...call,
+      idempotencyKey: keyFor(call),
+      impersonationSessionId: call?.impersonationSessionId,
     })
   })
 }
@@ -101,7 +102,7 @@ export async function listProducts(
   return settle(() => {
     const parsed = productListQuerySchema.safeParse(query ?? {})
     if (!parsed.success) invalidInput(parsed.error)
-    const { cursor, limit, q, page, status } = parsed.data
+    const { cursor, limit, q, page, status, updatedAfter } = parsed.data
     return apiPage(storePath(storeId, "/products"), productSchema, {
       ...call,
       metaSchema: productListMetaSchema,
@@ -111,6 +112,7 @@ export async function listProducts(
         q: q || undefined,
         page,
         status: status === "all" ? undefined : status,
+        updatedAfter,
       },
     })
   })
@@ -141,7 +143,8 @@ export async function createProduct(
     return apiData(storePath(storeId, "/products"), productSchema, {
       method: "POST",
       body: parsed.data,
-      ...call,
+      idempotencyKey: keyFor(call),
+      impersonationSessionId: call?.impersonationSessionId,
     })
   })
 }

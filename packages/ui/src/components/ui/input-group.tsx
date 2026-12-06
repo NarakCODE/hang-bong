@@ -8,20 +8,35 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 
-function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
+export type InputGroupSize = "micro" | "small" | "regular" | "large"
+
+const INPUT_GROUP_SIZE_CLASSES: Record<InputGroupSize, string> = {
+  micro: "min-h-6 rounded-sm text-body-mini-regular",
+  small: "min-h-7 rounded-sm text-body-small-regular",
+  regular: "min-h-8 rounded-md text-body-small-regular",
+  large: "min-h-9 rounded-md text-body-regular",
+}
+
+function InputGroup({
+  size = "regular",
+  className,
+  ...props
+}: React.ComponentProps<"div"> & { size?: InputGroupSize }) {
   return (
     <div
       data-slot="input-group"
+      data-size={size}
       role="group"
       className={cn(
-        "group/input-group relative flex min-h-9 w-full min-w-0 items-center rounded-xl border border-border-gray bg-bg-primary text-text-primary transition-[border-color,box-shadow] duration-150 ease-out outline-none motion-reduce:transition-none",
+        "group/input-group relative flex w-full min-w-0 items-center border-[1.5px] border-transparent bg-bg-primary text-text-primary shadow-low transition-[background-color,border-color,box-shadow] duration-150 ease-out outline-none motion-reduce:transition-none dark:bg-bg-secondary",
+        INPUT_GROUP_SIZE_CLASSES[size],
         "has-[>textarea]:h-auto",
         "has-[>[data-align=inline-start]]:[&>input]:pl-2",
         "has-[>[data-align=inline-end]]:[&>input]:pr-2",
         "has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:items-stretch",
         "has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:items-stretch",
-        "has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/30",
-        "has-[[data-slot][aria-invalid=true]]:border-red-border has-[[data-slot][aria-invalid=true]]:ring-2 has-[[data-slot][aria-invalid=true]]:ring-red-border/40",
+        "has-[[data-slot=input-group-control]:focus-visible]:border-ring/75 has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
+        "has-[[data-slot][aria-invalid=true]]:border-fill-red has-[[data-slot][aria-invalid=true]]:ring-[3px] has-[[data-slot][aria-invalid=true]]:ring-fill-red/20",
         className
       )}
       {...props}
@@ -105,7 +120,6 @@ function InputGroupButton({
       type={type}
       mode={mode}
       size={size ?? "xs"}
-      data-size={size}
       className={cn(inputGroupButtonVariants({ size }), className)}
       {...props}
     />

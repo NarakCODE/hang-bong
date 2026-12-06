@@ -1,7 +1,16 @@
 import type { Context } from "grammy"
 
-import { formatMinor } from "@hangbong/contracts"
-import type { Customer } from "@hangbong/db"
+import {
+  calculateOrderDeliveryFee,
+  formatMinor,
+  type Currency,
+} from "@hangbong/contracts"
+import {
+  getDb,
+  getStorePaywayCredentials,
+  loadDeliveryCalculationEntities,
+  type Customer,
+} from "@hangbong/db"
 
 import { escapeHtml } from "../lib/html.js"
 import { publicCatalog } from "../modules/catalog/service.js"
@@ -14,7 +23,7 @@ import {
   type CatalogVariant,
 } from "./catalog.js"
 import { getBotCopy, localizedName, resolveBotLocale } from "./i18n.js"
-import { inlineRows } from "./renderer.js"
+import { inlineRows, type BotButtonSpec } from "./renderer.js"
 import {
   patchScreen,
   readScreen,
@@ -23,7 +32,7 @@ import {
   type BotScreen,
   type CartEntry,
 } from "./state.js"
-import { renderText, type BotStoreContext } from "./telegram-ui.js"
+import { editMarkupSafe, renderText, type BotStoreContext } from "./telegram-ui.js"
 
 export type ResolvedCartLine = {
   product: CatalogProduct
@@ -87,12 +96,18 @@ export async function showCart(
   const { store, entitlement } = botCtx
   const chatId = ctx.chat?.id
   if (!chatId) return
-  const [{ lines, subtotalMinor, pruned }, wallet] = await Promise.all([
-    resolveLiveCart(store.id, chatId, screen),
-    entitlement.walletEnabled
-      ? walletSummary(store.id, customer.id, store.currency).catch(() => null)
-      : Promise.resolve(null),
-  ])
+  const [{ lines, subtotalMinor, pruned }, wallet, paywayCreds, deliveryEntities] =
+    await Promise.all([
+      resolveLiveCart(store.id, chatId, screen),
+      entitlement.walletEnabled
+        ? walletSummary(store.id, customer.id, store.currency).catch(() => null)
+        : Promise.resolve(null),
+      getStorePaywayCredentials(store.id).catch(() => null),
+      loadDeliveryCalculationEntities(getDb(), {
+        storeId: store.id,
+        useStoreDefaultRate: true,
+      }).catch(() => null),
+    ])
   const locale = resolveBotLocale(
     store.botUiConfigJson,
     screen,
@@ -104,19 +119,90 @@ export async function showCart(
     await renderText(
       ctx,
       `<b>${copy.yourCart}</b>\n\n<i>${copy.emptyCart}</i>`,
-      inlineRows([
+      inlineRows(
         [
-          { text: copy.browseShop, data: "m:catalog" },
-          { text: copy.searchButton, data: "m:search" },
+          [
+            { text: copy.browseShop, data: "m:catalog", icon: "catalog" },
+            { text: copy.searchButton, data: "m:search", icon: "search" },
+          ],
+          [{ text: copy.menuButton, data: "m:home", icon: "home" }],
         ],
-        [{ text: copy.menuButton, data: "m:home" }],
-      ]),
+        { config: store.botUiConfigJson }
+      ),
       { inPlace }
     )
     return
   }
 
-  const deliveryFeeMinor = store.paymentConfigJson.deliveryFeeMinor
+  const deliveryQuote = deliveryEntities
+    ? calculateOrderDeliveryFee({
+        orderCurrency: store.currency as Currency,
+        subtotalMinor,
+        usdToKhrRate: paywayCreds?.usdToKhrRate ?? 4100,
+        fulfillmentMode: "delivery",
+        settings: {
+          pickupEnabled: deliveryEntities.settings.pickupEnabled,
+          allowStaffManualOverride:
+            deliveryEntities.settings.allowStaffManualOverride,
+          fallbackFlatFeeMinor: deliveryEntities.settings.fallbackFlatFeeMinor,
+          fallbackCurrency:
+            deliveryEntities.settings.fallbackCurrency as Currency,
+          quoteVersion: deliveryEntities.settings.quoteVersion,
+        },
+        provider: deliveryEntities.provider
+          ? {
+              id: deliveryEntities.provider.id,
+              code: deliveryEntities.provider.code,
+              name: deliveryEntities.provider.name,
+              nameKm: deliveryEntities.provider.nameKm,
+              supportsCod: deliveryEntities.provider.supportsCod,
+              active: deliveryEntities.provider.active,
+              archivedAt: deliveryEntities.provider.archivedAt
+                ? deliveryEntities.provider.archivedAt.toISOString()
+                : null,
+            }
+          : null,
+        rate: deliveryEntities.rate
+          ? {
+              id: deliveryEntities.rate.id,
+              providerId: deliveryEntities.rate.providerId,
+              zoneId: deliveryEntities.rate.zoneId,
+              name: deliveryEntities.rate.name,
+              nameKm: deliveryEntities.rate.nameKm,
+              currency: deliveryEntities.rate.currency as Currency,
+              feeMinor: deliveryEntities.rate.feeMinor,
+              freeShippingThresholdMinor:
+                deliveryEntities.rate.freeShippingThresholdMinor,
+              feeCollectionMode: deliveryEntities.rate.feeCollectionMode,
+              version: deliveryEntities.rate.version,
+              active: deliveryEntities.rate.active,
+              archivedAt: deliveryEntities.rate.archivedAt
+                ? deliveryEntities.rate.archivedAt.toISOString()
+                : null,
+            }
+          : null,
+        zone: deliveryEntities.zone
+          ? {
+              id: deliveryEntities.zone.id,
+              name: deliveryEntities.zone.name,
+              nameKm: deliveryEntities.zone.nameKm,
+              currency:
+                (deliveryEntities.zone.currency as Currency | null) ?? null,
+              feeMinor: deliveryEntities.zone.feeMinor,
+              freeShippingThresholdMinor:
+                deliveryEntities.zone.freeShippingThresholdMinor,
+              active: deliveryEntities.zone.active,
+              archivedAt: deliveryEntities.zone.archivedAt
+                ? deliveryEntities.zone.archivedAt.toISOString()
+                : null,
+            }
+          : null,
+      })
+    : null
+
+  const deliveryFeeMinor =
+    deliveryQuote?.chargedFeeMinor ?? store.paymentConfigJson.deliveryFeeMinor
+  const courierPayableFeeMinor = deliveryQuote?.courierPayableFeeMinor ?? 0
   const totalMinor = subtotalMinor + deliveryFeeMinor
   const totalLabel = formatMinor(totalMinor, store.currency)
 
@@ -127,15 +213,53 @@ export async function showCart(
     return `${index + 1}. <b>${escapeHtml(name)}</b>${escapeHtml(variantSuffix)} × ${line.qty} — <b>${escapeHtml(formatMinor(line.lineTotalMinor, line.variant.currency))}</b>`
   })
   bodyLines.push("")
-  if (deliveryFeeMinor > 0) {
+  bodyLines.push(
+    `${copy.subtotal}: ${escapeHtml(formatMinor(subtotalMinor, store.currency))}`
+  )
+  const carrierLabel = deliveryQuote?.providerName
+    ? ` (${
+        locale === "km" && deliveryQuote.providerNameKm
+          ? deliveryQuote.providerNameKm
+          : deliveryQuote.providerName
+      }${deliveryQuote.rateName ? ` — ${deliveryQuote.rateName}` : ""})`
+    : ""
+  if (courierPayableFeeMinor > 0) {
     bodyLines.push(
-      `${copy.subtotal}: ${escapeHtml(formatMinor(subtotalMinor, store.currency))}`
+      `${copy.delivery}${escapeHtml(carrierLabel)}: ${escapeHtml(
+        formatMinor(courierPayableFeeMinor, store.currency)
+      )} (${locale === "km" ? "ទូទាត់ឱ្យអ្នកដឹក" : "pay to courier"})`
     )
+  } else if (deliveryFeeMinor > 0) {
     bodyLines.push(
-      `${copy.delivery}: ${escapeHtml(formatMinor(deliveryFeeMinor, store.currency))}`
+      `${copy.delivery}${escapeHtml(carrierLabel)}: ${escapeHtml(
+        formatMinor(deliveryFeeMinor, store.currency)
+      )}`
     )
   } else {
-    bodyLines.push(`${copy.delivery}: ${copy.free}`)
+    bodyLines.push(`${copy.delivery}${escapeHtml(carrierLabel)}: ${copy.free}`)
+  }
+  if (
+    deliveryQuote?.freeShippingRemainingMinor !== null &&
+    deliveryQuote?.freeShippingRemainingMinor !== undefined &&
+    deliveryQuote.freeShippingRemainingMinor > 0
+  ) {
+    bodyLines.push(
+      `<i>${
+        locale === "km"
+          ? `បន្ថែម ${escapeHtml(
+              formatMinor(
+                deliveryQuote.freeShippingRemainingMinor,
+                store.currency
+              )
+            )} ទៀតដើម្បីទទួលបានដឹកឥតគិតថ្លៃ`
+          : `Add ${escapeHtml(
+              formatMinor(
+                deliveryQuote.freeShippingRemainingMinor,
+                store.currency
+              )
+            )} more for free shipping`
+      }</i>`
+    )
   }
   bodyLines.push(`${copy.total}: <b>${escapeHtml(totalLabel)}</b>`)
   if (wallet) {
@@ -147,38 +271,41 @@ export async function showCart(
     bodyLines.push(`\n<i>${copy.cartAdjusted}</i>`)
   }
 
-  const rows: Array<Array<{ text: string; data: string }>> = []
+  const rows: Array<Array<BotButtonSpec>> = []
   lines.slice(0, 6).forEach((line, index) => {
     const label = localizedName(line.product, locale).slice(0, 18)
     rows.push([
-      { text: "➖", data: `ci:${index}:-` },
-      { text: `${label} (${line.qty})`, data: "q:noop" },
-      { text: "➕", data: `ci:${index}:+` },
+      { text: "➖", data: `ci:${index}:-`, icon: "minus" },
+      { text: `${label} (${line.qty})`, data: "q:noop", icon: "qty", fallbackEmoji: "" },
+      { text: "➕", data: `ci:${index}:+`, icon: "plus" },
     ])
   })
 
-  const checkoutRow: Array<{ text: string; data: string }> = []
+  const checkoutRow: Array<BotButtonSpec> = []
   if (entitlement.walletEnabled) {
     checkoutRow.push({
       text: copy.payWithWallet,
       data: "co:wallet",
+      icon: "wallet",
+      fallbackEmoji: "👛",
     })
   }
   checkoutRow.push({
     text: copy.payWithKhqr,
     data: "co:khqr",
+    icon: "khqr",
   })
   rows.push(checkoutRow)
   rows.push([
-    { text: copy.keepShopping, data: "m:catalog" },
-    { text: copy.clearCart, data: "co:clear" },
+    { text: copy.keepShopping, data: "m:catalog", icon: "catalog" },
+    { text: copy.clearCart, data: "co:clear", icon: "trash" },
   ])
-  rows.push([{ text: copy.menuButton, data: "m:home" }])
+  rows.push([{ text: copy.menuButton, data: "m:home", icon: "home" }])
 
   await renderText(
     ctx,
     `<b>${copy.yourCart}</b>\n\n${bodyLines.join("\n")}`,
-    inlineRows(rows),
+    inlineRows(rows, { config: store.botUiConfigJson }),
     { inPlace }
   )
 }
@@ -213,6 +340,7 @@ export async function handleProductAddToCart(
     ctx.from?.language_code
   )
   const keyboard = buildProductKeyboard({
+    config: store.botUiConfigJson,
     variants: match.product.variants,
     selectedVariantId: match.variant.id,
     qty: updated.screen.qty,
@@ -220,9 +348,7 @@ export async function handleProductAddToCart(
     cartQty: totalCartQty(updated.cart),
     locale,
   })
-  await ctx
-    .editMessageReplyMarkup({ reply_markup: keyboard })
-    .catch(() => undefined)
+  await editMarkupSafe(ctx, keyboard)
   await ctx.answerCallbackQuery({
     text: (updated.clamped
       ? `Max stock (${match.variant.availableQty}) in cart`

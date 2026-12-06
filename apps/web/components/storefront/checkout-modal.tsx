@@ -2,6 +2,13 @@
 
 import * as React from "react"
 import {
+  calculateOrderDeliveryFee,
+  type Currency,
+  type DeliveryFeeCollectionMode,
+  type OrderFulfillmentMode,
+  type PublicStoreQrAccountDto,
+} from "@hangbong/contracts"
+import {
   Badge,
   Banner,
   Button,
@@ -44,10 +51,30 @@ import type { CartSummary, TelegramPlatform } from "@/lib/storefront-helpers"
 
 export type AbaPaywaySubOption = "abapay_khqr" | "abapay_deeplink" | "cards"
 
+export interface StorefrontDeliveryRateOption {
+  providerId: string
+  providerCode: string
+  providerName: string
+  providerNameKm: string
+  supportsCod: boolean
+  rateId: string
+  rateVersion: number
+  name: string
+  nameKm: string
+  currency: Currency
+  feeMinor: number
+  freeShippingThresholdMinor: number | null
+  feeCollectionMode: DeliveryFeeCollectionMode
+  estimatedEta: string
+  zoneId: string | null
+  isDefault: boolean
+}
+
 export interface StorefrontDeliveryZoneOption {
   id: string
   name: string
   nameKm: string
+  currency?: Currency | null
   feeMinor: number
   freeShippingThresholdMinor: number | null
   isPersistedUuid: boolean
@@ -64,10 +91,20 @@ interface CheckoutModalProps {
   initData: string
   startBotUrl: string | null
   cartSummary: CartSummary
+  fulfillmentMode: OrderFulfillmentMode
+  pickupEnabled: boolean
+  pickupInstructions: string
+  onFulfillmentModeChange: (mode: OrderFulfillmentMode) => void
+  deliveryRates: readonly StorefrontDeliveryRateOption[]
+  selectedRateId: string
+  onSelectRateId: (rateId: string) => void
   deliveryZones: readonly StorefrontDeliveryZoneOption[]
   selectedZoneId: string
   onSelectZoneId: (zoneId: string) => void
+  courierPayableFeeMinor: number
+  freeShippingThresholdMinor: number | null
   freeShippingRemainingMinor: number | null
+  selectedRateSupportsCod: boolean
   promoInput: string
   onPromoInputChange: (next: string) => void
   appliedPromoCode: string | null
@@ -79,6 +116,9 @@ interface CheckoutModalProps {
   khrEquivalentMinor: number
   paymentMethod: StorefrontPaymentMethod
   onPaymentMethodChange: (method: StorefrontPaymentMethod) => void
+  qrAccounts?: readonly PublicStoreQrAccountDto[]
+  selectedQrAccountId?: string
+  onSelectQrAccountId?: (qrAccountId: string) => void
   abaSubOption: AbaPaywaySubOption
   onAbaSubOptionChange: (option: AbaPaywaySubOption) => void
   useDeposit: boolean
@@ -115,10 +155,20 @@ export function CheckoutModal({
   initData,
   startBotUrl,
   cartSummary,
+  fulfillmentMode,
+  pickupEnabled,
+  pickupInstructions,
+  onFulfillmentModeChange,
+  deliveryRates,
+  selectedRateId,
+  onSelectRateId,
   deliveryZones,
   selectedZoneId,
   onSelectZoneId,
+  courierPayableFeeMinor,
+  freeShippingThresholdMinor,
   freeShippingRemainingMinor,
+  selectedRateSupportsCod,
   promoInput,
   onPromoInputChange,
   appliedPromoCode,
@@ -130,6 +180,9 @@ export function CheckoutModal({
   khrEquivalentMinor,
   paymentMethod,
   onPaymentMethodChange,
+  qrAccounts = [],
+  selectedQrAccountId = "",
+  onSelectQrAccountId,
   abaSubOption,
   onAbaSubOptionChange,
   useDeposit,
@@ -188,7 +241,7 @@ export function CheckoutModal({
       subtitle: abaSubOptions.map((opt) => opt.label).join(" · "),
     })
   }
-  if (enabledMethodSet.has("cod")) {
+  if (enabledMethodSet.has("cod") && selectedRateSupportsCod) {
     availableMethods.push({
       id: "cod",
       title: "Cash on Delivery (COD)",
@@ -210,6 +263,10 @@ export function CheckoutModal({
     })
   }
 
+  const selectedRate =
+    deliveryRates.find((rate) => rate.rateId === selectedRateId) ??
+    deliveryRates[0] ??
+    null
   const selectedZone =
     deliveryZones.find((zone) => zone.id === selectedZoneId) ??
     deliveryZones[0] ??
@@ -218,7 +275,8 @@ export function CheckoutModal({
     0,
     cartSummary.subtotalMinor - discountMinor
   )
-  const freeShippingThreshold = selectedZone?.freeShippingThresholdMinor ?? null
+  const freeShippingThreshold =
+    freeShippingThresholdMinor ?? selectedZone?.freeShippingThresholdMinor ?? null
   const freeShippingProgress =
     freeShippingThreshold !== null && freeShippingThreshold > 0
       ? Math.min(
@@ -257,6 +315,41 @@ export function CheckoutModal({
       )
     }
   )
+
+  if (paymentMethod === "khqr_direct" && qrAccounts.length > 0 && onSelectQrAccountId) {
+    paymentChildren.push(
+      <div key="manual-qr-accounts" className="flex flex-col gap-1 py-1">
+        <Caption level="1" className="px-4 pt-1">
+          Select bank QR
+        </Caption>
+        {qrAccounts.map((qr) => {
+          const selected = qr.id === selectedQrAccountId
+          return (
+            <Cell
+              key={qr.id}
+              Component="button"
+              type="button"
+              subtitle={`${qr.accountName}${qr.accountNumberMasked ? ` · ${qr.accountNumberMasked}` : ""} (${qr.currency})`}
+              after={
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  {selected ? (
+                    <CheckIcon aria-hidden="true" className="size-4" />
+                  ) : null}
+                </span>
+              }
+              className="w-full text-left"
+              onClick={() => {
+                triggerHaptic("selection")
+                onSelectQrAccountId(qr.id)
+              }}
+            >
+              {qr.bankName}
+            </Cell>
+          )
+        })}
+      </div>
+    )
+  }
 
   if (paymentMethod === "aba_payway" && abaSubOptions.length > 0) {
     paymentChildren.push(
@@ -396,7 +489,7 @@ export function CheckoutModal({
       />
     )
   }
-  if (ui.checkoutFields.address) {
+  if (ui.checkoutFields.address && fulfillmentMode === "delivery") {
     deliveryChildren.push(
       <Input
         key="address"
@@ -462,9 +555,20 @@ export function CheckoutModal({
       key="delivery"
       Component="div"
       readOnly
-      subtitle={selectedZone?.name}
+      subtitle={
+        fulfillmentMode === "pickup"
+          ? "Store pickup"
+          : selectedRate
+            ? `${selectedRate.providerName} — ${selectedRate.name}`
+            : selectedZone?.name ??
+              (cartSummary.deliveryFeeMinor > 0 ? "Flat rate" : undefined)
+      }
       after={
-        cartSummary.deliveryFeeMinor === 0 && selectedZone ? (
+        courierPayableFeeMinor > 0 ? (
+          <Text className="tabular-nums">
+            {formatMoney(courierPayableFeeMinor, store.currency)} to courier
+          </Text>
+        ) : cartSummary.deliveryFeeMinor === 0 ? (
           <Badge type="number" mode="secondary" className="m-0 shrink-0">
             Free
           </Badge>
@@ -603,7 +707,158 @@ export function CheckoutModal({
             />
           ) : null}
 
-          {deliveryZones.length > 0 ? (
+          {pickupEnabled ? (
+            <Section header="Fulfillment method">
+              <div className="flex flex-col gap-2 px-4 py-3">
+                <SegmentedControl>
+                  <SegmentedControl.Item
+                    type="button"
+                    selected={fulfillmentMode === "delivery"}
+                    onClick={() => {
+                      triggerHaptic("selection")
+                      onFulfillmentModeChange("delivery")
+                    }}
+                  >
+                    Delivery
+                  </SegmentedControl.Item>
+                  <SegmentedControl.Item
+                    type="button"
+                    selected={fulfillmentMode === "pickup"}
+                    onClick={() => {
+                      triggerHaptic("selection")
+                      onFulfillmentModeChange("pickup")
+                    }}
+                  >
+                    Store pickup
+                  </SegmentedControl.Item>
+                </SegmentedControl>
+                {fulfillmentMode === "pickup" && pickupInstructions ? (
+                  <Caption level="1">{pickupInstructions}</Caption>
+                ) : null}
+              </div>
+            </Section>
+          ) : null}
+
+          {fulfillmentMode === "delivery" && deliveryRates.length > 0 ? (
+            <Section header="Delivery carrier & rate">
+              {deliveryRates.map((rate) => {
+                const selected = rate.rateId === selectedRate?.rateId
+                const rateQuote = calculateOrderDeliveryFee({
+                  orderCurrency: store.currency,
+                  subtotalMinor: discountedSubtotalMinor,
+                  usdToKhrRate: payway.usdToKhrRate,
+                  fulfillmentMode: "delivery",
+                  settings: {
+                    pickupEnabled,
+                    allowStaffManualOverride: false,
+                    fallbackFlatFeeMinor: store.deliveryFeeMinor,
+                    fallbackCurrency: store.currency,
+                    quoteVersion: 1,
+                  },
+                  provider: {
+                    id: rate.providerId,
+                    code: rate.providerCode,
+                    name: rate.providerName,
+                    nameKm: rate.providerNameKm,
+                    supportsCod: rate.supportsCod,
+                    active: true,
+                  },
+                  rate: {
+                    id: rate.rateId,
+                    providerId: rate.providerId,
+                    zoneId: rate.zoneId,
+                    name: rate.name,
+                    nameKm: rate.nameKm,
+                    currency: rate.currency,
+                    feeMinor: rate.feeMinor,
+                    freeShippingThresholdMinor:
+                      rate.freeShippingThresholdMinor,
+                    feeCollectionMode: rate.feeCollectionMode,
+                    version: rate.rateVersion,
+                    active: true,
+                  },
+                })
+                const hintParts: string[] = []
+                if (rate.nameKm) hintParts.push(rate.nameKm)
+                if (rate.estimatedEta) hintParts.push(rate.estimatedEta)
+                if (rate.feeCollectionMode === "pay_to_courier") {
+                  hintParts.push("Pay directly to courier")
+                } else if (rate.freeShippingThresholdMinor !== null) {
+                  hintParts.push(
+                    `Free over ${formatMoney(
+                      rate.freeShippingThresholdMinor,
+                      rate.currency
+                    )}`
+                  )
+                }
+                return (
+                  <Cell
+                    key={rate.rateId}
+                    Component="button"
+                    type="button"
+                    subtitle={
+                      hintParts.length > 0 ? hintParts.join(" · ") : undefined
+                    }
+                    after={
+                      <div className="flex items-center gap-2">
+                        {rateQuote.freeShippingApplied ? (
+                          <Badge
+                            type="number"
+                            mode="secondary"
+                            className="m-0 shrink-0"
+                          >
+                            Free
+                          </Badge>
+                        ) : (
+                          <Text className="tabular-nums">
+                            {formatMoney(rate.feeMinor, rate.currency)}
+                          </Text>
+                        )}
+                        <span className="flex size-4 shrink-0 items-center justify-center">
+                          {selected ? (
+                            <CheckIcon aria-hidden="true" className="size-4" />
+                          ) : null}
+                        </span>
+                      </div>
+                    }
+                    className="w-full text-left"
+                    onClick={() => {
+                      triggerHaptic("selection")
+                      onSelectRateId(rate.rateId)
+                    }}
+                  >
+                    {rate.providerName} — {rate.name}
+                  </Cell>
+                )
+              })}
+
+              {freeShippingThreshold !== null ? (
+                <div className="flex flex-col gap-1.5 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <TruckIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                      <Caption
+                        level="1"
+                        className={
+                          freeShippingRemainingMinor === 0
+                            ? "hangbong-tma-tone-success tabular-nums"
+                            : "tabular-nums"
+                        }
+                      >
+                        {freeShippingRemainingMinor === 0
+                          ? "Free shipping unlocked"
+                          : `Add ${formatMoney(freeShippingRemainingMinor ?? 0, store.currency)} more for free shipping`}
+                      </Caption>
+                    </div>
+                    <Caption level="1" className="tabular-nums">
+                      {freeShippingProgress}%
+                    </Caption>
+                  </div>
+                  <Progress value={freeShippingProgress} />
+                </div>
+              ) : null}
+            </Section>
+          ) : fulfillmentMode === "delivery" && deliveryZones.length > 0 ? (
             <Section header="Delivery zone">
               {deliveryZones.map((zone) => {
                 const selected = zone.id === selectedZone?.id

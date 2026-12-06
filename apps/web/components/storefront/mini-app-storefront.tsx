@@ -1,7 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { DEFAULT_USD_TO_KHR_RATE } from "@hangbong/contracts"
+import {
+  DEFAULT_USD_TO_KHR_RATE,
+  calculateOrderDeliveryFee,
+  type DeliveryQuoteExpectation,
+  type OrderFulfillmentMode,
+} from "@hangbong/contracts"
 import {
   AppRoot,
   Badge,
@@ -27,6 +32,7 @@ import { CartProductSections } from "@/components/storefront/cart-product-sectio
 import {
   CheckoutModal,
   type AbaPaywaySubOption,
+  type StorefrontDeliveryRateOption,
   type StorefrontDeliveryZoneOption,
 } from "@/components/storefront/checkout-modal"
 import { ProductCatalog } from "@/components/storefront/product-catalog"
@@ -47,6 +53,7 @@ import {
   useStaticTopupStorefrontWallet,
   useStorefrontCatalog,
   useStorefrontWallet,
+  useUploadStorefrontOrderSlip,
 } from "@/hooks"
 import type { OrderRecord } from "@/lib/api/schemas"
 import type {
@@ -139,41 +146,6 @@ const DEFAULT_STOREFRONT_PROMOTIONS: readonly PromotionRule[] = [
   },
 ]
 
-function buildFallbackDeliveryZones(
-  currency: "USD" | "KHR",
-  baseDeliveryFeeMinor: number
-): StorefrontDeliveryZoneOption[] {
-  const isKhr = currency === "KHR"
-  const innerFee =
-    baseDeliveryFeeMinor > 0 ? baseDeliveryFeeMinor : isKhr ? 6000 : 150
-  return [
-    {
-      id: "preview-pp-central",
-      name: "Phnom Penh central",
-      nameKm: "ភ្នំពេញកណ្តាល",
-      feeMinor: innerFee,
-      freeShippingThresholdMinor: isKhr ? 100_000 : 2500,
-      isPersistedUuid: false,
-    },
-    {
-      id: "preview-pp-outer",
-      name: "Phnom Penh outer districts",
-      nameKm: "ជាយក្រុងភ្នំពេញ",
-      feeMinor: isKhr ? 10_000 : 250,
-      freeShippingThresholdMinor: isKhr ? 160_000 : 4000,
-      isPersistedUuid: false,
-    },
-    {
-      id: "preview-provincial",
-      name: "Provincial express",
-      nameKm: "តាមខេត្ត",
-      feeMinor: isKhr ? 12_000 : 300,
-      freeShippingThresholdMinor: isKhr ? 200_000 : 5000,
-      isPersistedUuid: false,
-    },
-  ]
-}
-
 function resolveInitialPaymentMethod(
   walletEnabled: boolean,
   payway: StorefrontPaywayConfig
@@ -232,7 +204,7 @@ function readStoredPromotionsSnapshot(
 }
 
 export function MiniAppStorefront({ data: initialData }: { data: PublicStorefrontData }) {
-  const { data } = useStorefrontCatalog(initialData)
+  const { data, refresh: refreshStorefront } = useStorefrontCatalog(initialData)
   const { store, categories, products } = data
   const ui = store.uiConfig
   const logoUrl = toSafeMediaUrl(store.logoUrl) || getStoreLogoUrl(store.slug)
@@ -253,21 +225,59 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     }
   }, [data.payway, store.walletEnabled])
 
-  const deliveryZoneOptions = React.useMemo<StorefrontDeliveryZoneOption[]>(() => {
-    const activeApiZones = (data.deliveryZones ?? [])
-      .filter((zone) => zone.active)
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((zone) => ({
-        id: zone.id,
-        name: zone.name,
-        nameKm: zone.nameKm,
-        feeMinor: zone.feeMinor,
-        freeShippingThresholdMinor: zone.freeShippingThresholdMinor,
-        isPersistedUuid: UUID_RE.test(zone.id),
-      }))
-    if (activeApiZones.length > 0) return activeApiZones
-    return buildFallbackDeliveryZones(store.currency, store.deliveryFeeMinor)
-  }, [data.deliveryZones, store.currency, store.deliveryFeeMinor])
+  const deliveryConfig = data.delivery ?? null
+  const pickupEnabled = deliveryConfig?.settings.pickupEnabled ?? true
+  const pickupInstructions = deliveryConfig?.settings.pickupInstructions ?? ""
+
+  const deliveryRateOptions = React.useMemo<StorefrontDeliveryRateOption[]>(
+    () =>
+      (deliveryConfig?.providers ?? [])
+        .filter((provider) => provider.active && !provider.archivedAt)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .flatMap((provider) =>
+          provider.rates
+            .filter((rate) => rate.active && !rate.archivedAt)
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((rate) => ({
+              providerId: provider.id,
+              providerCode: provider.code,
+              providerName: provider.name,
+              providerNameKm: provider.nameKm,
+              supportsCod: provider.supportsCod,
+              rateId: rate.id,
+              rateVersion: rate.version,
+              name: rate.name,
+              nameKm: rate.nameKm,
+              currency: rate.currency,
+              feeMinor: rate.feeMinor,
+              freeShippingThresholdMinor: rate.freeShippingThresholdMinor,
+              feeCollectionMode: rate.feeCollectionMode,
+              estimatedEta: rate.estimatedEta,
+              zoneId: rate.zoneId,
+              isDefault:
+                deliveryConfig?.settings.defaultRateId === rate.id ||
+                rate.isDefault,
+            }))
+        ),
+    [deliveryConfig]
+  )
+
+  const deliveryZoneOptions = React.useMemo<StorefrontDeliveryZoneOption[]>(
+    () =>
+      (deliveryConfig?.zones ?? data.deliveryZones ?? [])
+        .filter((zone) => zone.active && !zone.archivedAt)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((zone) => ({
+          id: zone.id,
+          name: zone.name,
+          nameKm: zone.nameKm,
+          currency: zone.currency ?? store.currency,
+          feeMinor: zone.feeMinor,
+          freeShippingThresholdMinor: zone.freeShippingThresholdMinor,
+          isPersistedUuid: UUID_RE.test(zone.id),
+        })),
+    [data.deliveryZones, deliveryConfig?.zones, store.currency]
+  )
 
   const tg = useTelegramWebApp()
 
@@ -288,6 +298,12 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   )
   const [detailImageIdx, setDetailImageIdx] = React.useState(0)
   const [checkoutOpen, setCheckoutOpen] = React.useState(false)
+  const [fulfillmentMode, setFulfillmentMode] =
+    React.useState<OrderFulfillmentMode>("delivery")
+  const [selectedRateId, setSelectedRateId] = React.useState<string>(() => {
+    const def = deliveryRateOptions.find((r) => r.isDefault)
+    return def?.rateId ?? deliveryRateOptions[0]?.rateId ?? ""
+  })
   const [selectedZoneId, setSelectedZoneId] = React.useState<string>(
     () => deliveryZoneOptions[0]?.id ?? ""
   )
@@ -309,6 +325,18 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     React.useState<StorefrontPaymentMethod>(() =>
       resolveInitialPaymentMethod(store.walletEnabled, effectivePayway)
     )
+  const storeQrAccounts = React.useMemo(
+    () => data.qrAccounts ?? [],
+    [data.qrAccounts]
+  )
+  const [selectedQrAccountId, setSelectedQrAccountId] = React.useState<string>(
+    () =>
+      storeQrAccounts.find(
+        (qr) => qr.isDefault && qr.currency === store.currency
+      )?.id ??
+      storeQrAccounts[0]?.id ??
+      ""
+  )
   const [abaSubOption, setAbaSubOption] = React.useState<AbaPaywaySubOption>(
     () => resolveInitialAbaSubOption(effectivePayway)
   )
@@ -320,6 +348,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const createOrderMutation = useCreateStorefrontOrder()
   const checkOrderPaymentMutation = useCheckStorefrontOrderPayment()
   const cancelOrderMutation = useCancelStorefrontOrder()
+  const uploadOrderSlipMutation = useUploadStorefrontOrderSlip()
   const wallet = walletQuery.wallet
   const walletLoading = walletQuery.loading
   const walletError = walletQuery.error
@@ -332,7 +361,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const [submitting, setSubmitting] = React.useState(false)
   const [activeOrder, setActiveOrder] = React.useState<OrderRecord | null>(null)
   const [orderAction, setOrderAction] = React.useState<
-    "check" | "cancel" | null
+    "check" | "cancel" | "slip" | null
   >(null)
   const [snackbar, setSnackbar] =
     React.useState<StorefrontSnackbarState | null>(null)
@@ -370,10 +399,21 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     [activeCategory, products, search, ui.outOfStockBehavior]
   )
 
-  const selectedZone =
-    deliveryZoneOptions.find((zone) => zone.id === selectedZoneId) ??
-    deliveryZoneOptions[0] ??
+  const effectiveFulfillmentMode: OrderFulfillmentMode = pickupEnabled
+    ? fulfillmentMode
+    : "delivery"
+  const selectedRate =
+    deliveryRateOptions.find((rate) => rate.rateId === selectedRateId) ??
+    deliveryRateOptions[0] ??
     null
+  const selectedZone =
+    selectedRate?.zoneId
+      ? deliveryZoneOptions.find((z) => z.id === selectedRate.zoneId) ?? null
+      : deliveryRateOptions.length === 0
+        ? deliveryZoneOptions.find((zone) => zone.id === selectedZoneId) ??
+          deliveryZoneOptions[0] ??
+          null
+        : null
 
   const pricing = React.useMemo(() => {
     const lines = Object.entries(cart)
@@ -398,41 +438,100 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       })
       .filter((line): line is NonNullable<typeof line> => line !== null)
 
-    if (lines.length === 0) {
-      return {
-        lines: [],
-        subtotalMinor: 0,
-        discountMinor: 0,
-        appliedPromotion: null,
-        promoError: null,
-        deliveryFeeMinor: 0,
-        freeShippingRemainingMinor:
-          selectedZone?.freeShippingThresholdMinor ?? null,
-        totalMinor: 0,
-        exchangeRateKhr: effectivePayway.usdToKhrRate,
-        khrEquivalentMinor: 0,
-      }
-    }
-
-    return calculateOrderPricing({
+    const promoBase = calculateOrderPricing({
       lines,
       promotions: storePromotions,
       promoCode: appliedPromoCode,
-      deliveryZone: selectedZone
-        ? {
-            feeMinor: selectedZone.feeMinor,
-            freeShippingThresholdMinor: selectedZone.freeShippingThresholdMinor,
-          }
-        : null,
-      fallbackDeliveryFeeMinor: store.deliveryFeeMinor,
+      deliveryZone: null,
+      fallbackDeliveryFeeMinor: 0,
       usdToKhrRate: effectivePayway.usdToKhrRate,
     })
+
+    const deliveryQuote = calculateOrderDeliveryFee({
+      orderCurrency: store.currency,
+      subtotalMinor: promoBase.subtotalMinor,
+      discountMinor: promoBase.discountMinor,
+      usdToKhrRate: effectivePayway.usdToKhrRate,
+      fulfillmentMode: effectiveFulfillmentMode,
+      settings: {
+        pickupEnabled,
+        allowStaffManualOverride: false,
+        fallbackFlatFeeMinor:
+          deliveryConfig?.settings.fallbackFlatFeeMinor ??
+          store.deliveryFeeMinor,
+        fallbackCurrency:
+          deliveryConfig?.settings.fallbackCurrency ?? store.currency,
+        quoteVersion: deliveryConfig?.settings.quoteVersion ?? 1,
+      },
+      provider: selectedRate
+        ? {
+            id: selectedRate.providerId,
+            code: selectedRate.providerCode,
+            name: selectedRate.providerName,
+            nameKm: selectedRate.providerNameKm,
+            supportsCod: selectedRate.supportsCod,
+            active: true,
+          }
+        : null,
+      rate: selectedRate
+        ? {
+            id: selectedRate.rateId,
+            providerId: selectedRate.providerId,
+            zoneId: selectedRate.zoneId,
+            name: selectedRate.name,
+            nameKm: selectedRate.nameKm,
+            currency: selectedRate.currency,
+            feeMinor: selectedRate.feeMinor,
+            freeShippingThresholdMinor:
+              selectedRate.freeShippingThresholdMinor,
+            feeCollectionMode: selectedRate.feeCollectionMode,
+            version: selectedRate.rateVersion,
+            active: true,
+          }
+        : null,
+      zone: selectedZone
+        ? {
+            id: selectedZone.id,
+            name: selectedZone.name,
+            nameKm: selectedZone.nameKm,
+            currency: selectedZone.currency,
+            feeMinor: selectedZone.feeMinor,
+            freeShippingThresholdMinor:
+              selectedZone.freeShippingThresholdMinor,
+            active: true,
+          }
+        : null,
+    })
+
+    const totalMinor = promoBase.subtotalMinor - promoBase.discountMinor + deliveryQuote.chargedFeeMinor
+    const khrEquivalentMinor =
+      store.currency === "USD"
+        ? Math.round((totalMinor * effectivePayway.usdToKhrRate) / 100)
+        : totalMinor
+
+    return {
+      lines: promoBase.lines,
+      subtotalMinor: promoBase.subtotalMinor,
+      discountMinor: promoBase.discountMinor,
+      appliedPromotion: promoBase.appliedPromotion,
+      promoError: promoBase.promoError,
+      deliveryFeeMinor: deliveryQuote.chargedFeeMinor,
+      freeShippingRemainingMinor: deliveryQuote.freeShippingRemainingMinor,
+      deliveryQuote,
+      totalMinor,
+      exchangeRateKhr: effectivePayway.usdToKhrRate,
+      khrEquivalentMinor,
+    }
   }, [
     appliedPromoCode,
     cart,
+    deliveryConfig,
+    effectiveFulfillmentMode,
     effectivePayway.usdToKhrRate,
     modifierSelectionByVariant,
+    pickupEnabled,
     productById,
+    selectedRate,
     selectedZone,
     store.currency,
     store.deliveryFeeMinor,
@@ -619,6 +718,18 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     }
     const combinedNote = noteParts.join(" | ").slice(0, 500) || undefined
 
+    const quoteExpectation: DeliveryQuoteExpectation = {
+      quoteVersion: pricing.deliveryQuote.quoteVersion,
+      rateId: pricing.deliveryQuote.rateId,
+      rateVersion: pricing.deliveryQuote.rateVersion,
+      zoneId: pricing.deliveryQuote.zoneId,
+      fulfillmentMode: pricing.deliveryQuote.fulfillmentMode,
+      feeCollectionMode: pricing.deliveryQuote.feeCollectionMode,
+      currency: pricing.deliveryQuote.orderCurrency,
+      chargedFeeMinor: pricing.deliveryQuote.chargedFeeMinor,
+      courierPayableFeeMinor: pricing.deliveryQuote.courierPayableFeeMinor,
+    }
+
     submittingRef.current = true
     setSubmitting(true)
     try {
@@ -628,16 +739,36 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         payload: {
           items,
           paymentMethod,
-          deliveryZoneId: selectedZone?.isPersistedUuid
-            ? selectedZone.id
-            : undefined,
+          qrAccountId:
+            paymentMethod === "khqr_direct" && selectedQrAccountId
+              ? selectedQrAccountId
+              : undefined,
+          fulfillmentMode: effectiveFulfillmentMode,
+          deliveryProviderId:
+            effectiveFulfillmentMode === "delivery" && selectedRate
+              ? selectedRate.providerId
+              : undefined,
+          deliveryRateId:
+            effectiveFulfillmentMode === "delivery" && selectedRate
+              ? selectedRate.rateId
+              : undefined,
+          deliveryZoneId:
+            effectiveFulfillmentMode === "delivery" &&
+            selectedZone?.isPersistedUuid
+              ? selectedZone.id
+              : undefined,
+          deliveryQuote: quoteExpectation,
           phone: phone.trim() || undefined,
-          address: address.trim() || undefined,
+          address:
+            effectiveFulfillmentMode === "pickup"
+              ? "Store pickup"
+              : address.trim() || undefined,
           note: combinedNote,
         },
       })
       if (!result.ok) {
         triggerHaptic("warning")
+        void refreshStorefront()
         showSnackbar("warning", result.message)
         return
       }
@@ -701,6 +832,36 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       setActiveOrder(null)
       triggerHaptic("warning")
       showSnackbar("warning", `Order ${result.data.orderNumber} cancelled`)
+    } finally {
+      orderActionRef.current = false
+      setOrderAction(null)
+    }
+  }
+
+  const handleUploadOrderSlip = async (input: {
+    imageBase64: string
+    contentType: "image/png" | "image/jpeg" | "image/webp"
+    transactionRef?: string
+    senderBankName?: string
+  }) => {
+    if (!activeOrder || orderActionRef.current) return
+    orderActionRef.current = true
+    setOrderAction("slip")
+    try {
+      const result = await uploadOrderSlipMutation.mutate({
+        slug: store.slug,
+        initData: tg.initData,
+        orderId: activeOrder.id,
+        payload: input,
+      })
+      if (!result.ok) {
+        triggerHaptic("warning")
+        showSnackbar("warning", result.message)
+        return
+      }
+      setActiveOrder(result.data)
+      triggerHaptic("success")
+      showSnackbar("success", "Transfer slip submitted for store verification")
     } finally {
       orderActionRef.current = false
       setOrderAction(null)
@@ -834,9 +995,28 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
                     <Cell
                       Component="div"
                       readOnly
-                      subtitle={selectedZone?.name}
+                      subtitle={
+                        effectiveFulfillmentMode === "pickup"
+                          ? "Store pickup"
+                          : selectedRate
+                            ? `${selectedRate.providerName} — ${selectedRate.name}`
+                            : selectedZone?.name
+                      }
                       after={
-                        cartSummary.deliveryFeeMinor === 0 && selectedZone ? (
+                        pricing.deliveryQuote.feeCollectionMode ===
+                          "pay_to_courier" &&
+                        pricing.deliveryQuote.courierPayableFeeMinor > 0 ? (
+                          <Text className="tabular-nums">
+                            {formatMoney(
+                              pricing.deliveryQuote.courierPayableFeeMinor,
+                              store.currency
+                            )}{" "}
+                            to courier
+                          </Text>
+                        ) : cartSummary.deliveryFeeMinor === 0 &&
+                          (effectiveFulfillmentMode === "pickup" ||
+                            selectedRate ||
+                            selectedZone) ? (
                           <Badge
                             type="number"
                             mode="secondary"
@@ -881,6 +1061,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
                   orderAction={orderAction}
                   onCheckPayment={() => void handleCheckPayment()}
                   onCancelOrder={() => void handleCancelOrder()}
+                  onUploadSlip={handleUploadOrderSlip}
                 />
               ) : (
                 <Section>
@@ -1029,10 +1210,26 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         initData={tg.initData}
         startBotUrl={startBotUrl}
         cartSummary={cartSummary}
+        fulfillmentMode={effectiveFulfillmentMode}
+        pickupEnabled={pickupEnabled}
+        pickupInstructions={pickupInstructions}
+        onFulfillmentModeChange={setFulfillmentMode}
+        deliveryRates={deliveryRateOptions}
+        selectedRateId={selectedRate?.rateId ?? ""}
+        onSelectRateId={setSelectedRateId}
         deliveryZones={deliveryZoneOptions}
         selectedZoneId={selectedZone?.id ?? ""}
         onSelectZoneId={setSelectedZoneId}
+        courierPayableFeeMinor={pricing.deliveryQuote.courierPayableFeeMinor}
+        freeShippingThresholdMinor={
+          pricing.deliveryQuote.freeShippingThresholdMinor
+        }
         freeShippingRemainingMinor={pricing.freeShippingRemainingMinor}
+        selectedRateSupportsCod={
+          effectiveFulfillmentMode === "pickup" ||
+          !selectedRate ||
+          selectedRate.supportsCod
+        }
         promoInput={promoInput}
         onPromoInputChange={setPromoInput}
         appliedPromoCode={appliedPromoCode}
@@ -1044,6 +1241,9 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         khrEquivalentMinor={pricing.khrEquivalentMinor}
         paymentMethod={paymentMethod}
         onPaymentMethodChange={setPaymentMethod}
+        qrAccounts={storeQrAccounts}
+        selectedQrAccountId={selectedQrAccountId}
+        onSelectQrAccountId={setSelectedQrAccountId}
         abaSubOption={abaSubOption}
         onAbaSubOptionChange={setAbaSubOption}
         useDeposit={useDeposit}

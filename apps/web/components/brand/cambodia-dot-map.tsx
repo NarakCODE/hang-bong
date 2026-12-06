@@ -692,7 +692,7 @@ export function CambodiaDotMap({
               top: `${(point.y / projection.height) * 100}%`,
             }}
             className={cn(
-              "group absolute flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:transition-none focus-visible:outline-none active:scale-[0.97] motion-reduce:transition-none",
+              "group absolute flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
               isActive ? "z-20" : isHovered ? "z-15" : "z-10"
             )}
           >

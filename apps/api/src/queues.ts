@@ -88,3 +88,29 @@ export async function enqueueTelegramBulk(
     }))
   )
 }
+
+async function closeQueueSafely(queue: {
+  waitUntilReady(): Promise<unknown>
+  close(): Promise<void>
+}): Promise<void> {
+  const ready = queue.waitUntilReady().catch(() => undefined)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    ready,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, 2000)
+      timer.unref?.()
+    }),
+  ])
+  if (timer !== undefined) clearTimeout(timer)
+  await queue.close().catch(() => undefined)
+  await ready
+}
+
+export async function closeQueues(): Promise<void> {
+  await Promise.allSettled([
+    closeQueueSafely(telegramOutboundQueue),
+    closeQueueSafely(channelInboundQueue),
+    closeQueueSafely(channelOutboundQueue),
+  ])
+}

@@ -9,6 +9,7 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   msw: false
+  protobufjs: false
 
 overrides:
   "axios@<0.35.0": "^0.35.0"

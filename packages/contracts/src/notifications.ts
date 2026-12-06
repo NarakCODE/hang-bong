@@ -13,11 +13,18 @@ export const NOTIFICATION_TYPES = [
   "order.awaiting_verification",
   "order.paid",
   "order.expired",
+  "payment_proof.submitted",
   "inventory.low_stock",
   "team.invite_accepted",
+  "inbox.needs_human",
   "kyc.submitted",
   "kyc.approved",
   "kyc.rejected",
+  "subscription.payment_submitted",
+  "subscription.approved",
+  "subscription.rejected",
+  "subscription.expiring_soon",
+  "subscription.expired",
   "store.suspended",
   "store.reactivated",
   "system.announcement",
@@ -159,6 +166,21 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({
+    type: z.literal("store.delivery_updated"),
+    storeId: z.string().uuid(),
+    quoteVersion: z.number().int().positive(),
+  }),
+  z.object({
+    type: z.literal("store.qr_updated"),
+    storeId: z.string().uuid(),
+  }),
+  z.object({
+    type: z.literal("store.billing_updated"),
+    storeId: z.string().uuid(),
+    planCode: z.string().optional(),
+    status: z.string().optional(),
+  }),
+  z.object({
     type: z.literal("store.subscribed"),
     storeId: z.string().uuid(),
   }),
@@ -190,6 +212,12 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     deliveryStatus: messageDeliveryStatusSchema,
     providerMessageId: z.string().nullable(),
     deliveryError: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.message.updated"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    message: inboxMessageSchema,
   }),
   z.object({
     type: z.literal("inbox.conversation.updated"),
@@ -290,6 +318,12 @@ export const inboxSseEventSchema = z.discriminatedUnion("type", [
     deliveryError: z.string().nullable(),
   }),
   z.object({
+    type: z.literal("inbox.message.updated"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    message: inboxMessageSchema,
+  }),
+  z.object({
     type: z.literal("inbox.conversation.updated"),
     storeId: z.string().uuid(),
     conversation: inboxConversationSchema.extend({
@@ -362,6 +396,21 @@ export const realtimeSseEventSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({
+    type: z.literal("store.delivery_updated"),
+    storeId: z.string().uuid(),
+    quoteVersion: z.number().int().positive(),
+  }),
+  z.object({
+    type: z.literal("store.qr_updated"),
+    storeId: z.string().uuid(),
+  }),
+  z.object({
+    type: z.literal("store.billing_updated"),
+    storeId: z.string().uuid(),
+    planCode: z.string().optional(),
+    status: z.string().optional(),
+  }),
+  z.object({
     type: z.literal("store.subscribed"),
     storeId: z.string().uuid(),
   }),
@@ -394,6 +443,12 @@ export const realtimeSseEventSchema = z.discriminatedUnion("type", [
     deliveryStatus: messageDeliveryStatusSchema,
     providerMessageId: z.string().nullable(),
     deliveryError: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("inbox.message.updated"),
+    storeId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    message: inboxMessageSchema,
   }),
   z.object({
     type: z.literal("inbox.conversation.updated"),
