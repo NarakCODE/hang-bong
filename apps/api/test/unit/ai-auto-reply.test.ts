@@ -57,20 +57,24 @@ const {
 } = await import("../../src/lib/ws-hub-pure.js")
 const { draftInboxAiReply } = await import("../../src/modules/inbox/service.js")
 const { toStoreDto } = await import("../../src/modules/stores/service.js")
-const {
-  channelInboundQueue,
-  channelOutboundQueue,
-  telegramOutboundQueue,
-} = await import("../../src/queues.js")
+const { closeQueues } = await import("../../src/queues.js")
 
-after(async () => {
-  await Promise.allSettled([
-    telegramOutboundQueue.close(),
-    channelInboundQueue.close(),
-    channelOutboundQueue.close(),
-  ])
-  redis.disconnect()
-})
+async function closeRedisSafely(): Promise<void> {
+  if (redis.status === "end") return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      redis.quit().catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 1000)
+        timer.unref?.()
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+    redis.disconnect()
+  }
+}
 
 const STORE_ID = "11111111-1111-4111-8111-111111111111"
 const CONV_ID = "22222222-2222-4222-8222-222222222222"
@@ -1169,5 +1173,10 @@ describe("AI Auto-Reply backend", () => {
     assert.equal(hasStorePermission("cashier", "inbox:reply"), true)
     assert.equal(hasStorePermission("fulfillment", "inbox:reply"), true)
     assert.equal(hasStorePermission("catalog_editor", "inbox:reply"), false)
+  })
+
+  after(async () => {
+    await closeQueues()
+    await closeRedisSafely()
   })
 })
