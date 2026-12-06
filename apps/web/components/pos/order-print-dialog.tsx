@@ -56,6 +56,11 @@ export interface PrintableOrderData {
   subtotalMinor: number
   discountMinor: number
   deliveryFeeMinor: number
+  courierPayableFeeMinor?: number
+  fulfillmentMode?: "delivery" | "pickup"
+  deliveryProviderName?: string | null
+  deliveryRateName?: string | null
+  trackingNumber?: string | null
   totalMinor: number
   tenderedMinor?: number
   changeMinor?: number
@@ -324,8 +329,27 @@ function buildIsolatedPrintHtml(
           : ""
       }
       ${
+        order.deliveryProviderName || order.fulfillmentMode === "pickup"
+          ? `<div class="row"><span>Shipping</span><span>${escapeHtml(
+              order.fulfillmentMode === "pickup"
+                ? "Store pickup"
+                : `${order.deliveryProviderName}${order.deliveryRateName ? ` (${order.deliveryRateName})` : ""}`
+            )}</span></div>`
+          : ""
+      }
+      ${
         order.deliveryFeeMinor > 0
           ? `<div class="row"><span>Delivery</span><span class="num">${escapeHtml(fmt(order.deliveryFeeMinor))}</span></div>`
+          : ""
+      }
+      ${
+        (order.courierPayableFeeMinor ?? 0) > 0
+          ? `<div class="row"><span>Pay to courier</span><span class="num">${escapeHtml(fmt(order.courierPayableFeeMinor ?? 0))}</span></div>`
+          : ""
+      }
+      ${
+        order.trackingNumber
+          ? `<div class="row"><span>Tracking</span><span>${escapeHtml(order.trackingNumber)}</span></div>`
           : ""
       }
       <div class="rule"></div>
@@ -882,9 +906,22 @@ export function OrderPrintDialog({
                       ) : null}
                       {activeOrder.deliveryFeeMinor > 0 ? (
                         <div className="flex justify-between gap-2">
-                          <span>Delivery</span>
+                          <span>
+                            Delivery
+                            {activeOrder.deliveryProviderName
+                              ? ` (${activeOrder.deliveryProviderName})`
+                              : ""}
+                          </span>
                           <span className="tabular-nums">
                             {fmt(activeOrder.deliveryFeeMinor)}
+                          </span>
+                        </div>
+                      ) : null}
+                      {(activeOrder.courierPayableFeeMinor ?? 0) > 0 ? (
+                        <div className="flex justify-between gap-2">
+                          <span>Pay to courier</span>
+                          <span className="tabular-nums">
+                            {fmt(activeOrder.courierPayableFeeMinor ?? 0)}
                           </span>
                         </div>
                       ) : null}

@@ -429,7 +429,7 @@ function DialogTitle({ className, ...props }: DialogTitleProps) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-title-mini-semibold text-text-primary', className)}
+      className={cn('text-title-mini-medium text-text-primary', className)}
       {...props}
     />
   );

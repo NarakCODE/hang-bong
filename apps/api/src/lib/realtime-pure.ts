@@ -232,6 +232,7 @@ function isInboxRealtimeFrame(parsed: unknown): parsed is InboxRealtimeFrame {
   return (
     type === "inbox.message.created" ||
     type === "inbox.message.status_changed" ||
+    type === "inbox.message.updated" ||
     type === "inbox.conversation.updated" ||
     type === "inbox.unread_count" ||
     type === "payment.verified" ||
@@ -1312,12 +1313,25 @@ export class RealtimeHub {
 
     if (channel.startsWith("orders:events:")) {
       const storeId = channel.slice("orders:events:".length)
-      let event: {
-        type: "created" | "updated"
-        orderId: string
-        orderNumber: string
-        status: string
-      }
+      let event:
+        | {
+            type: "created" | "updated"
+            orderId: string
+            orderNumber: string
+            status: string
+          }
+        | {
+            type: "delivery_updated"
+            quoteVersion: number
+          }
+        | {
+            type: "qr_updated"
+          }
+        | {
+            type: "billing_updated"
+            planCode?: string
+            status?: string
+          }
       try {
         event = JSON.parse(rawMessage)
       } catch {
@@ -1325,6 +1339,39 @@ export class RealtimeHub {
       }
       const clients = this.orderClientsByStore.get(storeId)
       if (!clients || clients.size === 0) return
+      if (event.type === "delivery_updated") {
+        const frame = {
+          type: "store.delivery_updated" as const,
+          storeId,
+          quoteVersion: event.quoteVersion,
+        }
+        for (const client of clients) {
+          this.queueSend(client, { event: "store.delivery_updated", data: frame })
+        }
+        return
+      }
+      if (event.type === "qr_updated") {
+        const frame = {
+          type: "store.qr_updated" as const,
+          storeId,
+        }
+        for (const client of clients) {
+          this.queueSend(client, { event: "store.qr_updated", data: frame })
+        }
+        return
+      }
+      if (event.type === "billing_updated") {
+        const frame = {
+          type: "store.billing_updated" as const,
+          storeId,
+          ...(event.planCode ? { planCode: event.planCode } : {}),
+          ...(event.status ? { status: event.status } : {}),
+        }
+        for (const client of clients) {
+          this.queueSend(client, { event: "store.billing_updated", data: frame })
+        }
+        return
+      }
       const frame = {
         type: "order.changed" as const,
         storeId,

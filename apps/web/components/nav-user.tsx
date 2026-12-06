@@ -60,7 +60,11 @@ export function NavUser({
   const [isLoggingOut, startLogoutTransition] = React.useTransition()
   const logoutLockRef = React.useRef(false)
   const linkingTelegram = isActionPending("staff:telegram-link")
-  const canOpenSettings = hasStorePermission(role, "settings:payment")
+  const canOpenSettings =
+    hasStorePermission(role, "settings:payment") ||
+    hasStorePermission(role, "settings:delivery") ||
+    hasStorePermission(role, "settings:channels") ||
+    hasStorePermission(role, "settings:bot")
   const canOpenTeam = hasStorePermission(role, "team:view")
   const canOpenAdmin = access
     ? hasPlatformPermission(access.user.platformRole, "stores:read") &&
@@ -175,7 +179,7 @@ export function NavUser({
                   void linkCurrentStaffTelegram()
                 }}
               >
-                {linkingTelegram ? "Opening Telegram..." : "Link Telegram alerts"}
+                Link Telegram alerts
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="transition-none"
@@ -269,7 +273,7 @@ export function NavUser({
                   })
                 }}
               >
-                {isLoggingOut ? "Logging out..." : "Log out"}
+                Log out
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

@@ -52,6 +52,7 @@ import { prefetchDashboardRoute } from "@/lib/query/prefetch"
 import { createMerchantScope } from "@/lib/query/scope"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { StoreSetupCard } from "@/components/dashboard/store-setup-card"
+import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
 import { NavUser } from "@/components/nav-user"
 import { StoreSwitcher } from "@/components/store-switcher"
 import {
@@ -67,6 +68,7 @@ interface NavItemConfig {
   href: string
   icon: React.ReactNode
   permission?: StorePermission
+  anyOfPermissions?: readonly StorePermission[]
   badgeCount?: number
   section: SidebarSectionId
   keywords?: string
@@ -274,7 +276,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       key: "billing",
       href: "/dashboard/billing",
       icon: <CreditCardIcon aria-hidden="true" />,
-      permission: "settings:payment",
+      permission: "settings:billing",
       section: "store",
       keywords: "plan subscription usage",
     },
@@ -282,17 +284,29 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       key: "settings",
       href: "/dashboard/settings",
       icon: <SettingsIcon aria-hidden="true" />,
-      permission: "settings:payment",
+      anyOfPermissions: [
+        "settings:payment",
+        "settings:delivery",
+        "settings:channels",
+        "settings:bot",
+      ],
       section: "store",
-      keywords: "bakong khqr telegram bot payment",
+      keywords: "bakong khqr telegram bot payment delivery carriers shipping",
     },
   ]
 
-  const visibleItems = navItems.filter(
-    (item) => !item.permission || hasStorePermission(role, item.permission)
-  )
+  const visibleItems = navItems.filter((item) => {
+    if (item.anyOfPermissions) {
+      return item.anyOfPermissions.some((perm) => hasStorePermission(role, perm))
+    }
+    return !item.permission || hasStorePermission(role, item.permission)
+  })
 
-  const canOpenSettings = hasStorePermission(role, "settings:payment")
+  const canOpenSettings =
+    hasStorePermission(role, "settings:payment") ||
+    hasStorePermission(role, "settings:delivery") ||
+    hasStorePermission(role, "settings:channels") ||
+    hasStorePermission(role, "settings:bot")
   const canInvite = hasStorePermission(role, "team:invite_below_manager")
 
   const matchedRouteHref = matchRouteHref(pathname, visibleItems)
@@ -432,36 +446,39 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     <Sidebar variant="sidebar" {...props}>
       <SidebarHeader className="gap-2">
         <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">
-            <StoreSwitcher
-              stores={storeOptions}
-              value={activeStore.id}
-              onValueChange={setActiveStoreId}
-              settingsHref={canOpenSettings ? "/dashboard/settings" : undefined}
-              inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
-              onSettingsClick={
-                canOpenSettings
-                  ? undefined
-                  : () =>
-                      toast.warning({
-                        heading:
-                          "Store settings require the owner role in HangBong",
-                      })
-              }
-              onInviteClick={
-                canInvite
-                  ? undefined
-                  : () =>
-                      toast.warning({
-                        heading: "Staff invitations require owner or manager role",
-                      })
-              }
-              createStoreHref="/onboarding?mode=new-store"
-              onLogout={() => {
-                resetPrivateQueries(getBrowserQueryClient())
-                void logoutAction()
-              }}
-            />
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <StoreSwitcher
+                stores={storeOptions}
+                value={activeStore.id}
+                onValueChange={setActiveStoreId}
+                settingsHref={canOpenSettings ? "/dashboard/settings" : undefined}
+                inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
+                onSettingsClick={
+                  canOpenSettings
+                    ? undefined
+                    : () =>
+                        toast.warning({
+                          heading:
+                            "Store settings require the owner role in HangBong",
+                        })
+                }
+                onInviteClick={
+                  canInvite
+                    ? undefined
+                    : () =>
+                        toast.warning({
+                          heading: "Staff invitations require owner or manager role",
+                        })
+                }
+                createStoreHref="/onboarding?mode=new-store"
+                onLogout={() => {
+                  resetPrivateQueries(getBrowserQueryClient())
+                  void logoutAction()
+                }}
+              />
+            </div>
+            <WorkspaceSyncIndicator compact className="group-data-[collapsible=icon]:hidden" />
           </div>
           <Tooltip
             content={

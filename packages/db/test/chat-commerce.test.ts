@@ -51,6 +51,7 @@ describe("chat-commerce contracts", () => {
     assert.deepEqual(PAYMENT_REQUEST_STATUSES, [
       "pending",
       "verified",
+      "rejected",
       "expired",
       "review_required",
       "cancelled",

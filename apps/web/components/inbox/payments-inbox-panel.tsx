@@ -13,6 +13,7 @@ import {
   CopyIcon,
   MessageSquareIcon,
   RefreshCwIcon,
+  XIcon,
 } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -29,6 +30,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { Input } from "@workspace/ui/components/ui/input"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -43,6 +45,7 @@ import { runServerAction } from "@/hooks"
 import {
   checkStorePaymentRequest,
   confirmPaymentRequestStaff,
+  rejectPaymentRequestStaff,
 } from "@/lib/api/chat-commerce"
 import type { Locale } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
@@ -56,6 +59,7 @@ const STATUS_BADGE: Record<
 > = {
   pending: { label: "Pending", labelKm: "រង់ចាំ", type: "amber" },
   verified: { label: "Verified", labelKm: "បានផ្ទៀងផ្ទាត់", type: "green" },
+  rejected: { label: "Rejected", labelKm: "បានបដិសេធ", type: "red" },
   expired: { label: "Expired", labelKm: "ផុតកំណត់", type: "gray" },
   review_required: {
     label: "Review required",
@@ -73,6 +77,7 @@ const FILTER_TABS: readonly {
   { id: "all", label: "All", labelKm: "ទាំងអស់" },
   { id: "pending", label: "Pending", labelKm: "រង់ចាំ" },
   { id: "verified", label: "Verified", labelKm: "បានផ្ទៀងផ្ទាត់" },
+  { id: "rejected", label: "Rejected", labelKm: "បានបដិសេធ" },
   { id: "expired", label: "Expired", labelKm: "ផុតកំណត់" },
   { id: "review_required", label: "Review required", labelKm: "ត្រូវពិនិត្យ" },
 ]
@@ -139,9 +144,17 @@ export function PaymentsInboxPanel({
     null
   )
   const [auditNote, setAuditNote] = React.useState("")
+  const [transactionRef, setTransactionRef] = React.useState("")
   const [confirmError, setConfirmError] = React.useState<string | null>(null)
   const [confirming, setConfirming] = React.useState(false)
   const confirmingRef = React.useRef(false)
+  const [rejectTarget, setRejectTarget] = React.useState<PaymentRequest | null>(
+    null
+  )
+  const [rejectReason, setRejectReason] = React.useState("")
+  const [rejectError, setRejectError] = React.useState<string | null>(null)
+  const [rejecting, setRejecting] = React.useState(false)
+  const rejectingRef = React.useRef(false)
 
   const separatedTotals = React.useMemo(
     () => formatSeparateCurrencyTotals(totalsByCurrency),
@@ -196,7 +209,14 @@ export function PaymentsInboxPanel({
   const openConfirmModal = (req: PaymentRequest) => {
     setConfirmTarget(req)
     setAuditNote("")
+    setTransactionRef("")
     setConfirmError(null)
+  }
+
+  const openRejectModal = (req: PaymentRequest) => {
+    setRejectTarget(req)
+    setRejectReason("")
+    setRejectError(null)
   }
 
   const handleConfirmStaff = async (event: React.FormEvent) => {
@@ -215,7 +235,10 @@ export function PaymentsInboxPanel({
         confirmPaymentRequestStaff(
           storeId,
           confirmTarget.id,
-          { auditNote: trimmed },
+          {
+            auditNote: trimmed,
+            transactionRef: transactionRef.trim() || undefined,
+          },
           impersonationSessionId
         )
       )
@@ -231,9 +254,48 @@ export function PaymentsInboxPanel({
       })
       setConfirmTarget(null)
       setAuditNote("")
+      setTransactionRef("")
     } finally {
       confirmingRef.current = false
       setConfirming(false)
+    }
+  }
+
+  const handleRejectStaff = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!rejectTarget || rejectingRef.current) return
+    const trimmed = rejectReason.trim()
+    if (trimmed.length < 3) {
+      setRejectError("Enter a rejection reason (at least 3 characters).")
+      return
+    }
+    setRejectError(null)
+    rejectingRef.current = true
+    setRejecting(true)
+    try {
+      const res = await runServerAction(() =>
+        rejectPaymentRequestStaff(
+          storeId,
+          rejectTarget.id,
+          { reason: trimmed },
+          impersonationSessionId
+        )
+      )
+      if (!res.ok) {
+        setRejectError(res.message)
+        return
+      }
+      onPaymentUpdated(res.data.paymentRequest)
+      toast.success({
+        heading: res.data.alreadyRejected
+          ? "Payment was already rejected"
+          : "Payment proof rejected",
+      })
+      setRejectTarget(null)
+      setRejectReason("")
+    } finally {
+      rejectingRef.current = false
+      setRejecting(false)
     }
   }
 
@@ -725,13 +787,22 @@ export function PaymentsInboxPanel({
                                   </Dropdown.Item>
                                 ) : null}
                                 {canConfirm ? (
-                                  <Dropdown.Item
-                                    start="check"
-                                    onSelect={() => openConfirmModal(req)}
-                                    className="transition-none"
-                                  >
-                                    Confirm paid
-                                  </Dropdown.Item>
+                                  <>
+                                    <Dropdown.Item
+                                      start="check"
+                                      onSelect={() => openConfirmModal(req)}
+                                      className="transition-none"
+                                    >
+                                      Confirm paid
+                                    </Dropdown.Item>
+                                    <Dropdown.Item
+                                      start="x"
+                                      onSelect={() => openRejectModal(req)}
+                                      className="text-red-emphasis transition-none"
+                                    >
+                                      Reject payment
+                                    </Dropdown.Item>
+                                  </>
                                 ) : null}
                               </Dropdown.Content>
                             </Dropdown.Root>
@@ -795,6 +866,14 @@ export function PaymentsInboxPanel({
 
           <form onSubmit={handleConfirmStaff}>
             <DialogBody className="flex flex-col gap-3">
+              <Input
+                label="Bank transaction reference (optional)"
+                placeholder="ABA-20261206-99812"
+                value={transactionRef}
+                onChange={(event) => setTransactionRef(event.target.value)}
+                inputClassName="font-mono"
+                reserveFeedbackSpace
+              />
               <Textarea
                 label="Audit note"
                 placeholder="Verified ABA transfer slip #12345 matching exact total"
@@ -824,6 +903,73 @@ export function PaymentsInboxPanel({
                 disabled={confirming}
               >
                 Confirm paid
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(rejectTarget)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !rejecting) {
+            setRejectTarget(null)
+            setRejectError(null)
+          }
+        }}
+      >
+        <DialogContent
+          variant="structured"
+          size="md"
+          contentPadding="regions"
+          hasAccessibleTitle
+          hasAccessibleDescription
+        >
+          <DialogHeader divider>
+            <div className="flex items-start justify-between gap-3">
+              <DialogTitle>Reject payment proof</DialogTitle>
+              <DialogCloseButton disabled={rejecting} />
+            </div>
+            <DialogDescription>
+              {rejectTarget
+                ? `Reject "${rejectTarget.title}" (${formatMinor(
+                    rejectTarget.amountMinor,
+                    rejectTarget.currency
+                  )}). The customer will be notified to resubmit.`
+                : "Explain why this payment proof was rejected."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleRejectStaff}>
+            <DialogBody className="flex flex-col gap-3">
+              <Textarea
+                label="Rejection reason"
+                placeholder="Transferred amount does not match order total or slip is unreadable"
+                value={rejectReason}
+                onChange={(event) => setRejectReason(event.target.value)}
+                rows={3}
+                required
+                error={Boolean(rejectError)}
+                errorMessage={rejectError ?? undefined}
+              />
+            </DialogBody>
+            <DialogFooter divider>
+              <Button
+                type="button"
+                mode="ghost"
+                disabled={rejecting}
+                onClick={() => setRejectTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                mode="destructive"
+                iconStart={<XIcon aria-hidden="true" />}
+                loading={{ isLoading: rejecting }}
+                disabled={rejecting}
+              >
+                Reject payment
               </Button>
             </DialogFooter>
           </form>

@@ -164,15 +164,11 @@ export function LoginForm({
           mode="primary"
           size="large"
           type="submit"
-          iconStart="arrow-right"
+          iconStart={pending ? "refresh" : undefined}
           loading={{ isLoading: pending }}
           className="w-full"
         >
-          {pending
-            ? "Signing in"
-            : state.mfaRequired
-              ? "Verify"
-              : "Continue"}
+          {state.mfaRequired ? "Verify" : "Sign in"}
         </Button>
       </form>
 

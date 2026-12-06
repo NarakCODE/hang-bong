@@ -26,13 +26,14 @@ export type BadgeType =
   | 'green'
   | 'amber'
   | 'yellow'
+  | 'warning'
   | 'purple'
   | 'orange'
   | 'gray'
   | 'cyan';
 
 export type BadgeSize = 'micro' | 'small' | 'default' | 'large';
-export type BadgeVariant = 'default' | 'agent-builder';
+export type BadgeVariant = 'default' | 'agent-builder' | 'warning';
 export type BadgeFontWeight = 'medium' | 'regular';
 
 const BADGE_ICONS = {
@@ -59,6 +60,7 @@ const badgeVariants = cva(
       variant: {
         default: 'rounded-full border',
         'agent-builder': 'rounded-sm border border-transparent',
+        warning: 'rounded-full border border-orange-border bg-orange-muted-fill text-orange-emphasis',
       },
       size: {
         micro: 'gap-1 px-1.5 py-0.5 [&_svg]:size-2.5',
@@ -100,6 +102,7 @@ const DEFAULT_TYPE_CLASSES: Record<BadgeType, string> = {
   green: 'border-green-border bg-green-muted-fill text-green-emphasis',
   amber: 'border-amber-border bg-amber-muted-fill text-amber-emphasis',
   yellow: 'border-amber-border bg-bg-amber text-amber-emphasis',
+  warning: 'border-orange-border bg-orange-muted-fill text-orange-emphasis',
   purple: 'border-purple-border bg-purple-muted-fill text-purple-emphasis',
   orange: 'border-orange-border bg-orange-muted-fill text-orange-emphasis',
   gray: 'border-border-gray bg-bg-tertiary text-text-secondary',
@@ -114,6 +117,7 @@ const AGENT_BUILDER_TYPE_CLASSES: Record<BadgeType, string> = {
   amber: 'bg-amber-muted-fill text-amber-emphasis',
   // Agent Builder intentionally omits a yellow style so yellow renders unstyled.
   yellow: '',
+  warning: 'bg-orange-muted-fill text-orange-emphasis',
   purple: 'bg-purple-muted-fill text-purple-emphasis',
   orange: 'bg-orange-muted-fill text-orange-emphasis',
   gray: 'bg-bg-tertiary text-text-secondary',
@@ -127,6 +131,7 @@ const ICON_TINT_CLASSES: Record<BadgeType, string> = {
   green: 'text-green-base',
   amber: 'text-amber-base',
   yellow: 'text-text-yellow',
+  warning: 'text-orange-emphasis',
   purple: 'text-purple-base',
   orange: 'text-orange-base',
   gray: 'text-text-tertiary',
@@ -181,8 +186,17 @@ function Badge({
   ...props
 }: BadgeProps) {
   const typeClasses =
-    variant === 'agent-builder' ? AGENT_BUILDER_TYPE_CLASSES[type] : DEFAULT_TYPE_CLASSES[type];
-  const iconTint = variant === 'agent-builder' && type === 'yellow' ? '' : ICON_TINT_CLASSES[type];
+    variant === 'warning'
+      ? DEFAULT_TYPE_CLASSES.warning
+      : variant === 'agent-builder'
+        ? AGENT_BUILDER_TYPE_CLASSES[type]
+        : DEFAULT_TYPE_CLASSES[type];
+  const iconTint =
+    variant === 'warning'
+      ? ICON_TINT_CLASSES.warning
+      : variant === 'agent-builder' && type === 'yellow'
+        ? ''
+        : ICON_TINT_CLASSES[type];
   const iconNode = iconStart !== undefined ? renderBadgeIcon(iconStart) : null;
 
   const badge = (

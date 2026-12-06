@@ -28,8 +28,10 @@ const SCOPE_IMP = createMerchantScope({
   impersonationSessionId: "imp-1",
 })
 
-test("persistence allowlist permits only catalog/category read keys for active scope and excludes sensitive or wallet keys", () => {
+test("persistence allowlist permits only catalog/category/delivery settings read keys for active scope and excludes sensitive or wallet keys", () => {
   assert.equal(isPersistableCatalogKey(queryKeys.categories(SCOPE_A), SCOPE_A), true)
+  assert.equal(isPersistableCatalogKey(queryKeys.deliverySettings(SCOPE_A), SCOPE_A), true)
+  assert.equal(isPersistableCatalogKey(queryKeys.deliverySettings(SCOPE_B), SCOPE_A), false)
   assert.equal(
     isPersistableCatalogKey(queryKeys.productInfinite(SCOPE_A, { limit: 100 }), SCOPE_A),
     true

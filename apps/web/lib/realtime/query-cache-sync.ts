@@ -15,6 +15,11 @@ import type {
 
 import type { InboxWsFrame } from "@/components/notifications/notifications-provider"
 import type { StoreChannelsOverview } from "@/lib/api/channels"
+import type {
+  OrderRecord,
+  ProductListMeta,
+  ProductRecord,
+} from "@/lib/api/schemas"
 import type { Page } from "@/lib/api/schemas"
 import {
   applyPaymentVerifiedFrame,
@@ -26,6 +31,7 @@ import {
   applyInboxConversationUpdated,
   applyInboxMessageCreated,
   applyInboxMessageStatusChanged,
+  applyInboxMessageUpdated,
   applyInboxUnreadCount,
   applyOptimisticMessageToConversation,
   getClientMessageId,
@@ -624,6 +630,17 @@ export function applyInboxFrameToQueryCache(options: {
     return {}
   }
 
+  if (frame.type === "inbox.message.updated") {
+    patchMessagesInCache(queryClient, scope, frame.conversationId, (data) => ({
+      ...data,
+      pages: data.pages.map((page) => ({
+        ...page,
+        data: applyInboxMessageUpdated(page.data, frame),
+      })),
+    }))
+    return {}
+  }
+
   if (frame.type === "inbox.conversation.updated") {
     patchConversationsInCache(queryClient, scope, (data) => ({
       ...data,
@@ -734,4 +751,138 @@ export function applyChannelConnectionUpdatedInCache(
           }
         : existing
   )
+}
+
+type OrdersInfinite = InfiniteData<Page<OrderRecord>, string | undefined>
+type ProductsInfinite = InfiniteData<
+  Page<ProductRecord, ProductListMeta>,
+  string | undefined
+>
+
+function sortByCreatedDesc<T extends { createdAt: string; id: string }>(
+  items: readonly T[]
+): T[] {
+  return [...items].sort((a, b) => {
+    const diff = Date.parse(b.createdAt) - Date.parse(a.createdAt)
+    if (diff !== 0) return diff
+    return b.id.localeCompare(a.id)
+  })
+}
+
+export function mergeOrdersDeltaInCache(options: {
+  queryClient: QueryClient
+  scope: MerchantScope
+  items: readonly OrderRecord[]
+}): void {
+  const { queryClient, scope, items } = options
+  if (items.length === 0) return
+  const byId = new Map(items.map((item) => [item.id, item]))
+  let needsFilteredInvalidate = false
+
+  const matches = queryClient.getQueriesData<OrdersInfinite>({
+    queryKey: queryKeys.orders(scope),
+  })
+  for (const [key, data] of matches) {
+    if (!data || data.pages.length === 0 || key[5] !== "infinite") continue
+    const filters = (key[6] ?? {}) as { status?: string }
+    const hasStatusFilter = typeof filters.status === "string" && filters.status.length > 0
+    if (hasStatusFilter) {
+      needsFilteredInvalidate = true
+    }
+
+    const updatedPages = data.pages.map((page, index) => {
+      if (index === 0 && !hasStatusFilter) {
+        const merged = new Map(page.data.map((row) => [row.id, row]))
+        for (const item of items) merged.set(item.id, item)
+        return {
+          ...page,
+          data: sortByCreatedDesc(Array.from(merged.values())),
+        }
+      }
+      return {
+        ...page,
+        data: page.data.map((row) => byId.get(row.id) ?? row),
+      }
+    })
+    queryClient.setQueryData<OrdersInfinite>(key, { ...data, pages: updatedPages })
+  }
+
+  for (const order of items) {
+    queryClient.setQueryData<OrderRecord>(
+      queryKeys.orderDetail(scope, order.id),
+      (existing) => (existing ? order : existing)
+    )
+  }
+
+  if (needsFilteredInvalidate) {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.orders(scope),
+      predicate: (query) => {
+        const filters = query.queryKey[6] as { status?: string } | undefined
+        return Boolean(filters?.status)
+      },
+    })
+  }
+}
+
+export function mergeProductsDeltaInCache(options: {
+  queryClient: QueryClient
+  scope: MerchantScope
+  items: readonly ProductRecord[]
+}): void {
+  const { queryClient, scope, items } = options
+  if (items.length === 0) return
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const matches = queryClient.getQueriesData<unknown>({
+    queryKey: queryKeys.products(scope),
+  })
+
+  for (const [key, rawData] of matches) {
+    if (!rawData) continue
+    const kind = key[5]
+    if (kind === "infinite") {
+      const data = rawData as ProductsInfinite
+      if (!Array.isArray(data.pages) || data.pages.length === 0) continue
+      const nextPages = data.pages.map((page, index) => {
+        if (index === 0) {
+          const merged = new Map(page.data.map((row) => [row.id, row]))
+          for (const item of items) merged.set(item.id, item)
+          return {
+            ...page,
+            data: sortByCreatedDesc(Array.from(merged.values())),
+          }
+        }
+        return {
+          ...page,
+          data: page.data.map((row) => byId.get(row.id) ?? row),
+        }
+      })
+      queryClient.setQueryData<ProductsInfinite>(key, { ...data, pages: nextPages })
+      continue
+    }
+    if (kind === "page") {
+      const data = rawData as Page<ProductRecord, ProductListMeta>
+      const filters = (key[6] ?? {}) as { q?: string; status?: string }
+      const isDefaultPage = !filters.q && (!filters.status || filters.status === "all")
+      if (!isDefaultPage) {
+        queryClient.setQueryData<Page<ProductRecord, ProductListMeta>>(key, {
+          ...data,
+          data: data.data.map((row) => byId.get(row.id) ?? row),
+        })
+      } else {
+        const nextRows = data.data.map((row) => byId.get(row.id) ?? row)
+        queryClient.setQueryData<Page<ProductRecord, ProductListMeta>>(key, {
+          ...data,
+          data: nextRows,
+        })
+      }
+    }
+  }
+
+  for (const product of items) {
+    queryClient.setQueryData<ProductRecord>(
+      queryKeys.productDetail(scope, product.id),
+      (existing) => (existing ? product : existing)
+    )
+  }
 }

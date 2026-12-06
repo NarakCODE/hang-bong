@@ -9,6 +9,7 @@ import { AppToaster } from "@/components/app-toaster"
 import { BrowserTabController } from "@/components/browser-tab-controller"
 import { QueryProvider } from "@/components/providers/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
+import { APPEARANCE_INIT_SCRIPT } from "@/lib/appearance"
 import { isLocalRuntime, resolveBrowserTabIcons } from "@/lib/browser-tab"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -99,7 +100,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("theme")||"system";var r=t==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):t;var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;}catch(e){}})()`,
+            __html: APPEARANCE_INIT_SCRIPT,
           }}
         />
       </head>

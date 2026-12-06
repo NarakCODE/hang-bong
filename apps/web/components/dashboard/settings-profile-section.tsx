@@ -14,6 +14,7 @@ import {
   SettingsRow,
 } from "@/components/dashboard/settings-group"
 import { useUpdateMyProfile, useUploadMyAvatar } from "@/hooks"
+import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import type { SessionUser } from "@/lib/models/session"
 import { uploadValidatedImages } from "@/lib/upload-image"
@@ -48,25 +49,31 @@ export function SettingsProfileSection({
   const uploadAvatarMutation = useUploadMyAvatar()
 
   const [displayName, setDisplayName] = React.useState(user?.displayName ?? "")
+  const [nameError, setNameError] = React.useState<string | null>(null)
   const [busyAction, setBusyAction] = React.useState<
-    "save" | "upload" | "google" | "remove" | null
+    "upload" | "google" | "remove" | null
   >(null)
   const busyRef = React.useRef(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const lastSyncedNameRef = React.useRef(user?.displayName ?? "")
+  const lastAttemptedNameRef = React.useRef(user?.displayName.trim() ?? "")
+  const autoSave = useSerializedAutoSave(550)
 
   React.useEffect(() => {
     if (!user) return
     if (lastSyncedNameRef.current !== user.displayName) {
+      const prevSynced = lastSyncedNameRef.current
       lastSyncedNameRef.current = user.displayName
-      setDisplayName(user.displayName)
+      lastAttemptedNameRef.current = user.displayName.trim()
+      setDisplayName((prev) =>
+        prev === prevSynced ? user.displayName : prev
+      )
     }
   }, [user])
 
   if (!user) return null
 
   const trimmedName = displayName.trim()
-  const isDirty = trimmedName.length > 0 && trimmedName !== user.displayName.trim()
   const busy = busyAction !== null
   const previewSrc = toSafeMediaUrl(user.avatarUrl) ?? undefined
   const providers = user.linkedProviders ?? []
@@ -152,29 +159,40 @@ export function SettingsProfileSection({
     })
   }
 
-  const handleSaveProfile = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!trimmedName || !isDirty) return
-    void runAction("save", async () => {
-      const result = await updateProfileMutation.mutate({
-        displayName: trimmedName,
-      })
-      if (!result.ok) {
-        toast.error({
-          heading: "Could not save profile",
-          description: result.message,
-        })
-        return
+  const commitDisplayName = async (rawName: string, showEmptyError = false) => {
+    if (readOnly) return
+    const nextName = rawName.trim()
+    if (!nextName) {
+      if (showEmptyError) {
+        setNameError("Display name is required.")
       }
-      lastSyncedNameRef.current = result.data.displayName
-      setDisplayName(result.data.displayName)
-      applyUpdatedUser?.(result.data)
-      toast.success({ heading: "Profile saved" })
+      return
+    }
+    setNameError(null)
+    if (nextName === lastAttemptedNameRef.current) return
+    const prevAttempted = lastAttemptedNameRef.current
+    lastAttemptedNameRef.current = nextName
+    const result = await updateProfileMutation.mutate({
+      displayName: nextName,
     })
+    if (!result.ok) {
+      lastAttemptedNameRef.current = prevAttempted
+      toast.error({
+        heading: "Could not save profile",
+        description: result.message,
+      })
+      return
+    }
+    lastSyncedNameRef.current = result.data.displayName
+    lastAttemptedNameRef.current = result.data.displayName.trim()
+    setDisplayName((prev) =>
+      prev.trim() === nextName ? result.data.displayName : prev
+    )
+    applyUpdatedUser?.(result.data)
   }
 
   return (
-    <form onSubmit={handleSaveProfile} className="flex flex-col">
+    <div className="flex flex-col">
       <SettingsGroup>
         <input
           ref={fileInputRef}
@@ -263,10 +281,28 @@ export function SettingsProfileSection({
               aria-label="Display name"
               placeholder="Your name"
               value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value
+                setDisplayName(next)
+                if (nameError && next.trim().length > 0) {
+                  setNameError(null)
+                }
+                autoSave.schedule(() => commitDisplayName(next, false))
+              }}
+              onBlur={() =>
+                autoSave.flush(() => commitDisplayName(displayName, true))
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  autoSave.flush(() => commitDisplayName(displayName, true))
+                }
+              }}
               maxLength={80}
               required
               disabled={busy || readOnly}
+              error={Boolean(nameError)}
+              errorMessage={nameError ?? undefined}
               className="w-full sm:w-72"
             />
           }
@@ -312,30 +348,6 @@ export function SettingsProfileSection({
           }
         />
       </SettingsGroup>
-
-      <div className="flex items-center justify-end gap-2 pt-4">
-        {isDirty ? (
-          <Button
-            type="button"
-            mode="ghost"
-            size="small"
-            disabled={busy || readOnly}
-            onClick={() => setDisplayName(user.displayName)}
-          >
-            Discard
-          </Button>
-        ) : null}
-        <Button
-          type="submit"
-          mode="primary"
-          size="small"
-          iconStart="check"
-          disabled={!isDirty || busy || readOnly}
-          loading={{ isLoading: busyAction === "save" }}
-        >
-          Save profile
-        </Button>
-      </div>
-    </form>
+    </div>
   )
 }

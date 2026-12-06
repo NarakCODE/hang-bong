@@ -364,6 +364,13 @@ export const designRulesPlugin = {
       message:
         "Avoid animating layout geometry properties (width, height, top/left/right/bottom, margin, padding); use transition-none or transform/opacity (DESIGN.md).",
     }),
+    "no-active-scale": createPatternRule({
+      description:
+        "Disallow active:scale-* hold-shrink transforms on interactive controls.",
+      regex: /\bactive:scale-(?!100\b)[a-z0-9-[\].]+\b/,
+      message:
+        "Do not shrink controls while held (active:scale-*); use active background, border, or opacity instead (DESIGN.md).",
+    }),
     "table-requires-fixed-layout": {
       meta: {
         type: "problem",

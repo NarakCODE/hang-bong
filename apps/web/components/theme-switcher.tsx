@@ -59,9 +59,9 @@ export function ThemeDropdown({ className }: { className?: string } = {}) {
       <DropdownMenuTrigger asChild>
         <Button
           mode="ghost"
-          size="icon-sm"
+          size="icon"
           aria-label="Select theme"
-          className={cn("relative", className)}
+          className={cn("relative size-7", className)}
         >
           <ThemeIcons />
           <span className="sr-only">Select theme</span>
@@ -74,21 +74,21 @@ export function ThemeDropdown({ className }: { className?: string } = {}) {
         >
           <DropdownMenuRadioItem
             value="light"
-            start={<SunIcon aria-hidden="true" />}
+            start={<SunIcon aria-hidden="true" className="size-4" />}
             className="transition-none"
           >
             Light
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="dark"
-            start={<MoonIcon aria-hidden="true" />}
+            start={<MoonIcon aria-hidden="true" className="size-4" />}
             className="transition-none"
           >
             Dark
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="system"
-            start={<MonitorIcon aria-hidden="true" />}
+            start={<MonitorIcon aria-hidden="true" className="size-4" />}
             className="transition-none"
           >
             System

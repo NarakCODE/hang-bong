@@ -2,7 +2,7 @@
 
 Binding UI rules for **HangBong** (`hang-bong` — Next.js App Router + Tailwind CSS v4 + NarakUI / `@workspace/ui`). Read this before building or changing any UI.
 
-Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) and the standalone design linter `scripts/design-lint.mjs` (`pnpm lint:design`).
+Automated checks live in `packages/eslint-config/design-rules.js` (`error` severity on `apps/web` excluding `components/panelo-ui/**`, plus motion/weight/uppercase/active-scale/emoji checks in `packages/ui/eslint.config.js`) and the standalone design linter `scripts/design-lint.mjs` (`pnpm lint:design`, plus `--strict` for dark-mode `text-brand-cobalt` contrast advisories and `--css` for `apps/web` non-prototype CSS color/gradient checks). Note: `packages/ui/**` internals (e.g. `avatar.tsx` gradients, `emoji-picker.tsx`) and `apps/web/components/panelo-ui/**` remain exempt from raw-color/arbitrary-scale checks — never treat `panelo-ui` as a reference pattern for new `apps/web` code.
 
 ---
 
@@ -10,7 +10,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 
 - **No raw colors:** Never use hex, RGB/RGBA, HSL, `color-mix()`, or raw Tailwind palette utilities (`bg-blue-500`, `text-slate-600`, `text-white/70`) in `apps/**` UI code.
 - **No gradients or glows:** Never use `bg-gradient-*`, `bg-linear-*`, `bg-radial-*`, `linear-gradient()`, `radial-gradient()`, or ambient glow effects.
-- **No non-floating shadows:** Never leave drop shadows on flat cards, stat tiles, tables, or inline containers. NarakUI `<Card>` defaults to `shadow-medium`; always pass `shadow-none border border-border-gray` on non-floating cards or use a flat bordered container.
+- **No non-floating shadows:** Never leave drop shadows on flat cards, stat tiles, tables, or inline containers. NarakUI `<Card>` defaults to `shadow-none`; always pass `border border-border-gray` (and `shadow-none` explicitly on `<Card>` so `design-lint` verifies flat intent) or use a flat bordered container.
 - **No nested cards:** Never put bordered rounded boxes inside an already bordered card, dialog body, or drawer section. Separate inner groups with whitespace, hairline `<Separator />`, `divide-y divide-border-gray`, or a flat borderless surface tint (`bg-bg-secondary`).
 - **No all-caps, eyebrows, or Title Case:** Never use `uppercase`, eyebrow kickers, or Title Case headings (`"Paid / To prepare"`, `"Confirm Paid"`, `"Chat with Store"`, `"7D"`/`"30D"`). Use sentence case everywhere (proper nouns and acronyms like `KHQR`, `Telegram`, `Bakong`, `USD`, `KHR`, `KYC`, `SKU`, `RBAC`, `Mini App` excepted).
 - **No weights outside 400 and 500:** Never use `font-thin`, `font-light`, `font-semibold`, `font-bold`, `font-extrabold`, or `font-black` — and never use NarakUI `-semibold` or `text-title-regular` (600) utilities.
@@ -21,7 +21,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 
 ## Always
 
-- **Use exact NarakUI tokens from `packages/ui/src/styles/globals.css`:**
+- **Use exact NarakUI tokens from `packages/ui/src/styles/globals.css`** (canonical `bg-bg-*`, `text-text-*`, `border-border-gray`, `bg-control-*`, and adaptive `*-muted-fill`/`*-border`/`*-emphasis` tokens; legacy `--tone-*`, `--workflow-*`, `--ai-from`/`--ai-to`, and weight-600 `-semibold` utilities have been pruned and must not be reintroduced):
   - **Neutral surfaces:** `bg-bg-base`, `bg-bg-primary`, `bg-bg-secondary`, `bg-bg-tertiary`, `bg-bg-sidebar`, `border-border-gray`.
   - **Interactive controls:** `bg-control-bg`, `hover:bg-control-hover`, `bg-control-selected`, `focus-visible:ring-ring`.
   - **Text hierarchy (max 3 colors per view):** `text-text-primary`, `text-text-secondary`, `text-text-tertiary` (plus one semantic or accent color when active/status-bearing).
@@ -51,7 +51,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   - Floating overlays (dialogs, drawers/sheets, popovers): enter `180ms–200ms` (`duration-200`, `ease-out`), exit faster than entry at `100ms–150ms` (`duration-150` or `duration-100`).
   - Keyboard-driven focus, tab, sidebar, combobox, and table row highlights: `0ms` (`transition-none`); pointer-triggered vertical nav `<ActiveBar>` glides at `200ms ease-in-out`; never animate layout-geometry properties (`transition-[width]`, `transition-[left,right,width]`) on persistent shells such as `Sidebar`.
   - Respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
-- **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`). When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
+- **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`), passing `shadow-none border border-border-gray` on flat `<Card>` containers. When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
 - **Keep KHQR payment cards scannable in both themes:** Render the QR matrix dark-on-light (`bg-text-white text-text-black`) even when `.dark` is active, and verify high contrast on the KHQR header bar.
 - **Design for `375px` mobile intentionally:** Every table or toolbar must remain legible and actionable at `375px` without horizontal clipping; keep mobile bottom navigation labels concise (1 word per tab), and keep interactive primitives (`Button`, `Input`, `SuggestionInput`, `SearchField`, `Switch`) at their declared or default `size` across breakpoints.
 
@@ -165,8 +165,8 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
   Why: animating keyboard selection lags behind rapid arrow-key navigation and makes interactive lists feel sluggish.
   <!-- 2026-11-25: unslop-ui-design.md "keyboard-driven highlights move instantly — only the mouse gets the glide" -->
 
-- **Do not scale NarakUI `Button` while it is held (`packages/ui/src/components/ui/button.tsx`). Pressed feedback stays on the mode's active color and opacity. Do not stack press transforms on `Button` in `apps/**`.**
-  Why: a hold would otherwise leave the control shrunk until release. Color and opacity already mark the pressed state.
+- **Do not scale NarakUI `Button` or standard interactive controls while held (`packages/ui/src/components/ui/button.tsx` applies `active:scale-100`). Pressed feedback stays on active background, border, or opacity; do not add `active:scale-[0.97]` or `active:scale-[0.985]` to `Button` or standard action links/buttons in `apps/web`.**
+  Why: a hold would otherwise leave the control shrunk until release, and mixed scale/non-scale buttons feel inconsistent across screens.
   <!-- 2026-12-03: hold no longer applies active:scale-[0.97]; pressed feedback is the mode active color and opacity -->
 
 - **Vertical navigation lists (such as `AppSidebar`) use `@workspace/ui/components/ui/active-bar` (`ActiveBar` with `bg-fill-quinary`, `duration-200 ease-in-out` on pointer clicks, `transition-none` on keyboard activation, and fixed `--item-height` matching collapsed icon size) behind transparent nav buttons instead of static per-item active fills.**
@@ -216,3 +216,13 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`pnpm lint`) 
 - **Write short, specific UI copy: never use vague marketing filler ("Seamlessly", "Unlock", "Supercharge"), emojis in UI copy, decorative `01`/`02`/`03` or `Step 1:` numbered lists, subtitles that restate the heading, decorative icons on static labels or repeated table cells, or redundant `label: value` prefixes where context already implies the label.**
   Why: filler copy, repetitive subtitles, and decorative icons clutter operational screens without adding information.
   <!-- 2026-11-25: unslop-ui-design.md "Vague marketing copy in UI text ('Seamlessly', 'Unlock', 'Supercharge')", "no emojis in UI copy", "No numbered list styling", "Subtitles that restate the heading... An icon next to every label"; refactor-ui-design.md "label: value pairs that could be dropped, merged, or demoted?" -->
+
+## Audit, Visual Verification & Cut Protocol
+
+When auditing or cleaning up UI (an unslop pass), work in this order without changing product behavior or functionality:
+
+1. **Scope by route group:** Audit one route group or feature surface per pass (e.g., `/dashboard/orders`, `/s/[slug]`, or auth shells) rather than sweeping the entire app in one unbounded diff.
+2. **Inventory & update rules first:** Check both rendered UI and source for raw colors/Tailwind palettes, gradients/glows, non-floating shadows, nested cards, `uppercase`/Title Case/eyebrows, weights outside `400`/`500`, `active:scale-*` hold shrink, `>= 300ms`/bouncy/staggered motion, layout-geometry transitions, icon boxes/check-circles/emojis/fake logos, and marketing filler. If a newly discovered pattern is binding, update this `DESIGN.md` rather than creating a second rules file (`DESIGN_RULES.md`).
+3. **Run static & lint gates before screenshots:** Pass `pnpm --filter web --filter @workspace/ui typecheck`, `pnpm --filter web --filter @workspace/ui lint`, `pnpm lint:design`, `node scripts/design-lint.mjs --strict --css`, and `pnpm --filter web test`. Remember `apps/web/components/panelo-ui/**` and `apps/web/app/prototypes/**/*.css` are excluded from automated checks.
+4. **Verify rendered screens with headless screenshots:** Capture every changed screen in light mode, `.dark` mode, and `375px` mobile width. Fail and fix any clipped text, horizontal overflow, broken `.dark` contrast (including `text-brand-cobalt` and KHQR cards), load/interaction layout shift, or leaked gradient/glow. Keep ephemeral before/after screenshots and scratch reports out of git unless the user explicitly asks to commit them.
+5. **Run a final Cut pass:** Delete subtitles that restate the heading, unrequested badges or decorations, redundant borders/second shadows, and decorative icons next to static labels — remove rather than restyle.

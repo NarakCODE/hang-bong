@@ -13,12 +13,14 @@ import {
   findStoreConversationByChat,
   recordInboundEvent,
   recordInboundMessage,
+  updateMessageReactionsByProviderId,
   type Customer,
   type Store,
   type StoreEntitlement,
 } from "@hangbong/db"
 
 import { env } from "../env.js"
+import { handleTelegramAiAutoReply } from "../lib/ai-reply.js"
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
 import { redactTelegramSecrets, uploadPrivateMedia } from "../lib/media.js"
@@ -59,6 +61,7 @@ import {
   showSearchPrompt,
   updateProductSelection,
 } from "./catalog.js"
+import { extractTelegramEmojiReactions } from "./handlers-pure.js"
 import {
   checkoutCart,
   handleCancelOrder,
@@ -72,7 +75,12 @@ import {
   resolveBotLocale,
   resolvePersistentActionFromText,
 } from "./i18n.js"
-import { inlineRows, miniAppKeyboard, persistentKeyboard } from "./renderer.js"
+import {
+  inlineRows,
+  miniAppKeyboard,
+  persistentKeyboard,
+  type BotButtonSpec,
+} from "./renderer.js"
 import {
   clearCart,
   patchScreen,
@@ -435,32 +443,55 @@ export function registerBotHandlers(
       { isCommand: false }
     )
     if (!automationAllowed) return
-    const screen = await requireStarted(ctx, store.id)
-    if (!screen) return
     const customer = inbound?.customer ?? (await ensureCustomer(ctx, store.id))
     if (!customer) return
+
     const action = resolvePersistentActionFromText(store.botUiConfigJson, text)
     if (action) {
-      await openAction(ctx, botCtx, action, customer, screen)
+      const startedScreen = await requireStarted(ctx, store.id)
+      if (!startedScreen) return
+      await openAction(ctx, botCtx, action, customer, startedScreen)
       return
     }
-    if (screen.awaitingTopupAmount) {
-      await handleTopupAmountText(ctx, botCtx, customer, text, screen)
-      return
+
+    const screen = await readScreen(store.id, ctx.chat.id)
+    if (screen.started) {
+      if (screen.awaitingTopupAmount) {
+        await handleTopupAmountText(ctx, botCtx, customer, text, screen)
+        return
+      }
+      if (screen.awaitingSearch) {
+        const nextScreen = await patchScreen(
+          store.id,
+          ctx.chat.id,
+          {
+            searchQuery: text.slice(0, 80),
+            awaitingSearch: false,
+            categoryId: null,
+            imageIndex: 0,
+            page: 0,
+          },
+          screen
+        )
+        await showCatalog(ctx, botCtx, false, nextScreen)
+        return
+      }
     }
-    const nextScreen = await patchScreen(
-      store.id,
-      ctx.chat.id,
-      {
-        searchQuery: text.slice(0, 80),
-        awaitingSearch: false,
-        categoryId: null,
-        imageIndex: 0,
-        page: 0,
-      },
-      screen
+
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen,
+      customer.languageCode ?? ctx.from?.language_code
     )
-    await showCatalog(ctx, botCtx, false, nextScreen)
+    await handleTelegramAiAutoReply({
+      ctx,
+      store,
+      customer,
+      conversation: inbound?.conversation ?? null,
+      connectionId: options?.connectionId ?? null,
+      text,
+      locale,
+    })
   })
 
   bot.on("message:photo", async (ctx) => {
@@ -499,6 +530,49 @@ export function registerBotHandlers(
       return
     }
     await onCallback(ctx, botCtx)
+  })
+
+  bot.on("message_reaction", async (ctx) => {
+    const reactionUpdate = ctx.messageReaction
+    if (
+      !reactionUpdate ||
+      reactionUpdate.chat.type !== "private" ||
+      reactionUpdate.user?.is_bot ||
+      reactionUpdate.actor_chat
+    ) {
+      return
+    }
+    const emojis = extractTelegramEmojiReactions(reactionUpdate.new_reaction)
+    const reactedAt = reactionUpdate.date
+      ? new Date(reactionUpdate.date * 1000).toISOString()
+      : undefined
+    const updated = await updateMessageReactionsByProviderId({
+      storeId: store.id,
+      externalChatId: reactionUpdate.chat.id,
+      providerMessageId: String(reactionUpdate.message_id),
+      actor: "customer",
+      emojis,
+      reactedAt,
+    }).catch((error) => {
+      console.error(
+        JSON.stringify({
+          scope: "bot-inbox",
+          event: "message_reaction_update_failed",
+          storeId: store.id,
+          message: redactTelegramSecrets(
+            error instanceof Error ? error.message : "Unknown error"
+          ),
+        })
+      )
+      return null
+    })
+    if (!updated) return
+    publishInboxEvent(store.id, {
+      type: "inbox.message.updated",
+      storeId: store.id,
+      conversationId: updated.conversationId,
+      message: updated,
+    })
   })
 }
 
@@ -647,7 +721,9 @@ async function openAction(
       await renderText(
         ctx,
         "Open the shop.",
-        miniAppKeyboard(store.botUiConfigJson.menuButtonText, miniAppUrl)
+        miniAppKeyboard(store.botUiConfigJson.menuButtonText, miniAppUrl, {
+          config: store.botUiConfigJson,
+        })
       )
     } else {
       const nextScreen = await patchScreen(
@@ -684,10 +760,13 @@ async function openAction(
   await renderText(
     ctx,
     supportLines.join("\n"),
-    inlineRows([
-      [{ text: copy.browseShop, data: "m:catalog" }],
-      [{ text: copy.menuButton, data: "m:home" }],
-    ])
+    inlineRows(
+      [
+        [{ text: copy.browseShop, data: "m:catalog", icon: "catalog" }],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
+      ],
+      { config: store.botUiConfigJson }
+    )
   )
 }
 
@@ -980,16 +1059,16 @@ async function onCallback(
         customer.languageCode
       )
       const copy = getBotCopy(locale)
-      const actionRows: Array<Array<{ text: string; data: string }>> = []
+      const actionRows: Array<Array<BotButtonSpec>> = []
       if (fallbackKhqrData) {
         actionRows.push([
-          { text: copy.payKhqrShort, data: fallbackKhqrData },
+          { text: copy.payKhqrShort, data: fallbackKhqrData, icon: "khqr" },
         ])
       }
-      actionRows.push([{ text: copy.topUpWallet, data: "m:wallet" }])
+      actionRows.push([{ text: copy.topUpWallet, data: "m:wallet", icon: "wallet" }])
       actionRows.push([
-        { text: copy.shopButton, data: "m:catalog" },
-        { text: copy.menuButton, data: "m:home" },
+        { text: copy.shopButton, data: "m:catalog", icon: "catalog" },
+        { text: copy.menuButton, data: "m:home", icon: "home" },
       ])
       await answerOnce({ text: copy.notEnoughWalletTitle })
       await renderText(
@@ -997,7 +1076,7 @@ async function onCallback(
         neededLabel
           ? `<b>${copy.notEnoughWalletTitle}</b>\n${copy.walletBalance}: <b>${escapeHtml(balanceLabel)}</b> · ${copy.total}: <b>${escapeHtml(neededLabel)}</b>`
           : `<b>${copy.notEnoughWalletTitle}</b>\n${copy.walletBalance}: <b>${escapeHtml(balanceLabel)}</b>`,
-        inlineRows(actionRows)
+        inlineRows(actionRows, { config: store.botUiConfigJson })
       )
       return
     }

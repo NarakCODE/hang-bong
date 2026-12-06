@@ -52,7 +52,10 @@ export function isPersistableCatalogKey(
   ) {
     return false
   }
-  if (queryKey.length === 5 && queryKey[4] === "categories") {
+  if (
+    queryKey.length === 5 &&
+    (queryKey[4] === "categories" || queryKey[4] === "delivery-settings")
+  ) {
     return true
   }
   if (queryKey.length !== 7 || queryKey[4] !== "products") {

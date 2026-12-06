@@ -8,6 +8,7 @@
  *   pnpm lint:design
  *   node scripts/design-lint.mjs [paths...]
  *   node scripts/design-lint.mjs --strict [paths...]
+ *   node scripts/design-lint.mjs --css [paths...]
  *   node scripts/design-lint.mjs --stdin [--filename=apps/web/test.tsx]
  */
 
@@ -294,6 +295,26 @@ const STYLE_RULES = [
     message:
       "Avoid animating layout geometry properties (width, height, top/left/right/bottom, margin, padding); use transition-none or transform/opacity.",
   },
+  {
+    id: "design/no-active-scale",
+    regex: /\bactive:scale-(?!100\b)[a-z0-9-[\].]+\b/g,
+    message:
+      "Do not shrink controls while held (active:scale-*); use active background, border, or opacity instead.",
+  },
+]
+
+const CSS_RULES = [
+  {
+    id: "design/css-no-raw-colors",
+    regex: /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(/g,
+    message:
+      "Use semantic CSS variables from packages/ui/src/styles/globals.css instead of raw color literals.",
+  },
+  {
+    id: "design/css-no-gradients",
+    regex: /\b(?:linear|radial|conic|repeating-(?:linear|radial))-gradient\(/g,
+    message: "Gradients are banned by DESIGN.md.",
+  },
 ]
 
 const SHADOW_RE = /\bshadow-(?!none\b)[a-z0-9-[\]]+\b/g
@@ -509,8 +530,40 @@ function lintSource(filePath, rawSource, { strict = false } = {}) {
   return violations
 }
 
-function collectFiles(targetPaths) {
+function lintCssSource(filePath, rawSource) {
+  const clean = stripCommentsPreserveLines(rawSource).replace(
+    /url\((["'])?data:[^)]*\1?\)/gi,
+    (m) => m.replace(/[^\n]/g, " ")
+  )
+  const violations = []
+  const seen = new Set()
+
+  for (const rule of CSS_RULES) {
+    rule.regex.lastIndex = 0
+    let match
+    while ((match = rule.regex.exec(clean)) !== null) {
+      const { line, col } = offsetToLineCol(rawSource, match.index)
+      const key = `${rule.id}:${line}:${col}:${match[0]}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      violations.push({
+        filePath,
+        line,
+        col,
+        ruleId: rule.id,
+        found: match[0],
+        message: rule.message,
+      })
+    }
+  }
+
+  return violations.sort((a, b) => a.line - b.line || a.col - b.col)
+}
+
+function collectFiles(targetPaths, { includeCss = false } = {}) {
   const files = []
+  const allowedExts = new Set(SOURCE_EXTENSIONS)
+  if (includeCss) allowedExts.add(".css")
 
   function walk(absPath) {
     if (!fs.existsSync(absPath)) {
@@ -522,7 +575,7 @@ function collectFiles(targetPaths) {
     if (stat.isFile()) {
       const rel = path.relative(ROOT_DIR, absPath)
       if (
-        SOURCE_EXTENSIONS.has(path.extname(absPath)) &&
+        allowedExts.has(path.extname(absPath)) &&
         !rel.startsWith(`packages${path.sep}ui${path.sep}`)
       ) {
         files.push(absPath)
@@ -537,8 +590,16 @@ function collectFiles(targetPaths) {
       if (rel === `packages${path.sep}ui` || rel.startsWith(`packages${path.sep}ui${path.sep}`)) {
         continue
       }
+      if (
+        includeCss &&
+        entry.isFile() &&
+        path.extname(entry.name) === ".css" &&
+        rel.includes(`${path.sep}prototypes${path.sep}`)
+      ) {
+        continue
+      }
       if (entry.isDirectory()) walk(child)
-      else if (entry.isFile() && SOURCE_EXTENSIONS.has(path.extname(entry.name))) {
+      else if (entry.isFile() && allowedExts.has(path.extname(entry.name))) {
         files.push(child)
       }
     }
@@ -590,6 +651,7 @@ async function readStdin() {
 async function main() {
   const args = process.argv.slice(2)
   let strict = false
+  let includeCss = false
   let useStdin = false
   let stdinFilename = "<stdin>"
   const targets = []
@@ -597,13 +659,15 @@ async function main() {
   for (const arg of args) {
     if (arg === "--strict") {
       strict = true
+    } else if (arg === "--css") {
+      includeCss = true
     } else if (arg === "--stdin") {
       useStdin = true
     } else if (arg.startsWith("--filename=")) {
       stdinFilename = arg.slice("--filename=".length) || "<stdin>"
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node scripts/design-lint.mjs [--strict] [--stdin [--filename=<path>]] [paths...]"
+        "Usage: node scripts/design-lint.mjs [--strict] [--css] [--stdin [--filename=<path>]] [paths...]"
       )
       process.exit(0)
     } else {
@@ -613,12 +677,17 @@ async function main() {
 
   if (useStdin) {
     const content = await readStdin()
-    const violations = lintSource(stdinFilename, content, { strict })
+    const violations =
+      path.extname(stdinFilename) === ".css"
+        ? lintCssSource(stdinFilename, content)
+        : lintSource(stdinFilename, content, { strict })
     printReport(violations, 1)
     process.exit(violations.length > 0 ? 1 : 0)
   }
 
-  const files = collectFiles(targets.length > 0 ? targets : [DEFAULT_TARGET])
+  const files = collectFiles(targets.length > 0 ? targets : [DEFAULT_TARGET], {
+    includeCss,
+  })
   if (process.exitCode === 1) {
     process.exit(1)
   }
@@ -626,7 +695,11 @@ async function main() {
   const allViolations = []
   for (const file of files) {
     const source = fs.readFileSync(file, "utf8")
-    allViolations.push(...lintSource(file, source, { strict }))
+    allViolations.push(
+      ...(path.extname(file) === ".css"
+        ? lintCssSource(file, source)
+        : lintSource(file, source, { strict }))
+    )
   }
 
   printReport(allViolations, files.length)

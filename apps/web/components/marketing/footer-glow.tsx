@@ -45,7 +45,7 @@ export function FooterGlow({ onBookDemo }: { onBookDemo?: () => void }) {
 
   return (
     <footer id="footer" className="dh-footer">
-      <div className="dh-footer-panel">
+      <div className="dh-footer-panel dark">
         <div className="dh-footer-pitch">
           <h2>Launch your Telegram store in minutes.</h2>
           <form onSubmit={handleSubmit}>

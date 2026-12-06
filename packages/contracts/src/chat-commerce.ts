@@ -1,5 +1,11 @@
 import { z } from "zod"
 
+import {
+  deliveryFeeCollectionModeSchema,
+  deliveryFeeSourceSchema,
+  deliveryQuoteExpectationSchema,
+  orderFulfillmentModeSchema,
+} from "./delivery.js"
 import { CURRENCIES } from "./money.js"
 
 export const ORDER_DRAFT_STATUSES = [
@@ -14,6 +20,7 @@ export type OrderDraftStatus = z.infer<typeof orderDraftStatusSchema>
 export const PAYMENT_REQUEST_STATUSES = [
   "pending",
   "verified",
+  "rejected",
   "expired",
   "review_required",
   "cancelled",
@@ -58,6 +65,18 @@ export const orderDraftSchema = z.object({
   items: z.array(orderDraftItemSchema),
   subtotalMinor: z.number().int().nonnegative(),
   deliveryFeeMinor: z.number().int().nonnegative(),
+  courierPayableFeeMinor: z.number().int().nonnegative().default(0),
+  fulfillmentMode: orderFulfillmentModeSchema.default("delivery"),
+  deliveryProviderId: z.string().uuid().nullable().default(null),
+  deliveryRateId: z.string().uuid().nullable().default(null),
+  deliveryZoneId: z.string().uuid().nullable().default(null),
+  deliveryRateVersion: z.number().int().positive().nullable().default(null),
+  deliveryQuoteVersion: z.number().int().positive().nullable().default(null),
+  deliveryFeeCollectionMode:
+    deliveryFeeCollectionModeSchema.default("included_in_order"),
+  deliveryFeeSource: deliveryFeeSourceSchema.default("store_fallback"),
+  freeShippingOverride: z.boolean().default(false),
+  manualDeliveryFeeMinor: z.number().int().nonnegative().nullable().default(null),
   totalMinor: z.number().int().nonnegative(),
   note: z.string().nullable(),
   confirmedOrderId: z.string().uuid().nullable(),
@@ -88,6 +107,19 @@ export type CreateOrderDraftItemInput = z.infer<
 export const createOrderDraftBodySchema = z.object({
   items: z.array(createOrderDraftItemInputSchema).min(1).max(50),
   currency: z.enum(CURRENCIES).optional(),
+  fulfillmentMode: orderFulfillmentModeSchema.default("delivery"),
+  deliveryProviderId: z.string().uuid().nullable().optional(),
+  deliveryRateId: z.string().uuid().nullable().optional(),
+  deliveryZoneId: z.string().uuid().nullable().optional(),
+  freeShipping: z.boolean().optional(),
+  manualDeliveryFeeMinor: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(100_000_000_000)
+    .nullable()
+    .optional(),
+  deliveryQuote: deliveryQuoteExpectationSchema.optional(),
   deliveryFeeMinor: z
     .number()
     .int()
@@ -105,7 +137,19 @@ export const confirmOrderDraftBodySchema = z.object({
   paymentMethod: z
     .enum(["khqr_direct", "aba_payway", "cod", "wallet"])
     .default("khqr_direct"),
+  fulfillmentMode: orderFulfillmentModeSchema.optional(),
+  deliveryProviderId: z.string().uuid().nullable().optional(),
+  deliveryRateId: z.string().uuid().nullable().optional(),
   deliveryZoneId: z.string().uuid().optional(),
+  freeShipping: z.boolean().optional(),
+  manualDeliveryFeeMinor: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(100_000_000_000)
+    .nullable()
+    .optional(),
+  deliveryQuote: deliveryQuoteExpectationSchema.optional(),
   phone: z.string().trim().max(32).optional(),
   address: z.string().trim().max(300).optional(),
   note: z.string().trim().max(500).optional(),
@@ -135,6 +179,13 @@ export const paymentRequestSchema = z.object({
   khqrString: z.string().nullable(),
   khqrMd5: z.string().nullable(),
   khqrImageUrl: z.string().nullable(),
+  qrAccountId: z.string().uuid().nullable().optional(),
+  qrBankName: z.string().nullable().optional(),
+  qrAccountName: z.string().nullable().optional(),
+  qrAccountNumberMasked: z.string().nullable().optional(),
+  qrInstructions: z.string().nullable().optional(),
+  submittedTxRef: z.string().nullable().optional(),
+  hasSlipProof: z.boolean().optional(),
   verificationSource: paymentVerificationSourceSchema.nullable(),
   providerTxRef: z.string().nullable(),
   providerRaw: z.record(z.string(), z.unknown()).nullable(),
@@ -175,6 +226,13 @@ export const publicPaymentRequestSchema = z.object({
   recipientMerchantCity: z.string(),
   khqrString: z.string().nullable(),
   khqrImageUrl: z.string().nullable(),
+  qrBankName: z.string().nullable().optional(),
+  qrAccountName: z.string().nullable().optional(),
+  qrAccountNumberMasked: z.string().nullable().optional(),
+  qrInstructions: z.string().nullable().optional(),
+  submittedTxRef: z.string().nullable().optional(),
+  hasSlipProof: z.boolean().optional(),
+  rejectionReason: z.string().nullable().optional(),
   verificationSource: paymentVerificationSourceSchema.nullable(),
   verifiedAt: z.string().nullable(),
   expiresAt: z.string(),
@@ -224,6 +282,7 @@ export const createPaymentRequestBodySchema = z
   .object({
     conversationId: z.string().uuid().optional(),
     orderId: z.string().uuid().optional(),
+    qrAccountId: z.string().uuid().optional(),
     title: z.string().trim().min(1).max(160),
     amountMinor: z.number().int().positive().max(100_000_000_000).optional(),
     currency: z.enum(CURRENCIES).optional(),
@@ -243,6 +302,7 @@ export type CreatePaymentRequestBody = z.infer<
 export const confirmPaymentRequestStaffBodySchema = z.object({
   auditNote: z.string().trim().min(3).max(500),
   slipAttachmentId: z.string().uuid().optional(),
+  transactionRef: z.string().trim().min(2).max(120).optional(),
 })
 export type ConfirmPaymentRequestStaffBody = z.infer<
   typeof confirmPaymentRequestStaffBodySchema

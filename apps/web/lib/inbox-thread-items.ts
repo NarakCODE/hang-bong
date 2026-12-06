@@ -5,6 +5,28 @@ import type { Locale } from "@/lib/hangbong-types"
 const GROUP_GAP_MS = 5 * 60 * 1000
 
 export type ThreadEventTone = "neutral" | "amber" | "green"
+export type ThreadMessageSenderType = "human" | "ai" | "system"
+
+export function getMessageSenderType(
+  msg: Pick<InboxMessage, "direction" | "metadata">
+): ThreadMessageSenderType {
+  const raw = msg.metadata?.senderType
+  if (raw === "ai") return "ai"
+  if (raw === "system" || msg.direction === "system") return "system"
+  return "human"
+}
+
+export function isAiAuthoredMessage(
+  msg: Pick<InboxMessage, "metadata">
+): boolean {
+  return msg.metadata?.senderType === "ai"
+}
+
+export function isAiNeedsHumanMessage(
+  msg: Pick<InboxMessage, "metadata">
+): boolean {
+  return msg.metadata?.needsHuman === true
+}
 
 export type ThreadRenderItem =
   | {
@@ -28,6 +50,7 @@ export type ThreadRenderItem =
       key: string
       direction: "inbound" | "outbound" | "system"
       senderUserId: string | null
+      senderType: ThreadMessageSenderType
       messages: InboxMessage[]
     }
 
@@ -202,6 +225,7 @@ export function buildThreadRenderItems(input: {
     }
 
     const msgSenderId = msg.senderUserId ?? null
+    const msgSenderType = getMessageSenderType(msg)
     const canJoinCurrent =
       !richCard &&
       currentGroup !== null &&
@@ -209,6 +233,7 @@ export function buildThreadRenderItems(input: {
       !isRichCardMessage(currentGroup.messages[currentGroup.messages.length - 1]!) &&
       currentGroup.direction === msg.direction &&
       currentGroup.senderUserId === msgSenderId &&
+      currentGroup.senderType === msgSenderType &&
       lastGroupMsgMs !== null &&
       !Number.isNaN(msgMs) &&
       msgMs - lastGroupMsgMs <= GROUP_GAP_MS
@@ -225,6 +250,7 @@ export function buildThreadRenderItems(input: {
       key: `group-${msg.id}`,
       direction: msg.direction,
       senderUserId: msgSenderId,
+      senderType: msgSenderType,
       messages: [msg],
     }
     lastGroupMsgMs = Number.isNaN(msgMs) ? null : msgMs

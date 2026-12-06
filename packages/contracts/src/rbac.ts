@@ -13,6 +13,9 @@ export const PLATFORM_PERMISSIONS = [
   "impersonate:create",
   "audit:read",
   "users:manage",
+  "billing:read",
+  "billing:verify",
+  "platform_qr:write",
 ] as const
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number]
 
@@ -25,6 +28,7 @@ export const PLATFORM_ROLE_PERMISSIONS = {
     "entitlements:write",
     "impersonate:create",
     "audit:read",
+    "billing:read",
   ],
   super_admin: [
     "stores:read",
@@ -33,6 +37,9 @@ export const PLATFORM_ROLE_PERMISSIONS = {
     "impersonate:create",
     "audit:read",
     "users:manage",
+    "billing:read",
+    "billing:verify",
+    "platform_qr:write",
   ],
 } as const satisfies Record<PlatformRole, readonly PlatformPermission[]>
 
@@ -64,8 +71,10 @@ export const STORE_PERMISSIONS = [
   "team:invite_below_manager",
   "settings:bot",
   "settings:channels",
+  "settings:delivery",
   "settings:payment",
   "settings:billing",
+  "orders:override_delivery_fee",
   "finance:view",
   "finance:refund",
   "finance:export",
@@ -92,8 +101,10 @@ export const ROLE_PERMISSIONS = {
     "team:invite_below_manager",
     "settings:bot",
     "settings:channels",
+    "settings:delivery",
     "settings:payment",
     "settings:billing",
+    "orders:override_delivery_fee",
     "finance:view",
     "finance:refund",
     "finance:export",
@@ -114,6 +125,8 @@ export const ROLE_PERMISSIONS = {
     "builder:edit",
     "team:view",
     "team:invite_below_manager",
+    "settings:delivery",
+    "orders:override_delivery_fee",
     "finance:view",
     "finance:refund",
     "finance:export",
@@ -169,8 +182,10 @@ export const WRITE_STORE_PERMISSIONS: ReadonlySet<StorePermission> =
     "team:invite_below_manager",
     "settings:bot",
     "settings:channels",
+    "settings:delivery",
     "settings:payment",
     "settings:billing",
+    "orders:override_delivery_fee",
     "finance:refund",
   ])
 

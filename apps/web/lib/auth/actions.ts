@@ -765,7 +765,13 @@ export async function setupInitialPasswordAction(input: {
   }
   const parsed = setupPasswordBodySchema.safeParse(input)
   if (!parsed.success) {
-    return { ok: false, message: "Password must be at least 10 characters." }
+    return {
+      ok: false,
+      message:
+        input.password.length > 200
+          ? "Password must be 200 characters or fewer."
+          : "Password must be at least 10 characters.",
+    }
   }
   const res = await setupInitialPassword(token, parsed.data.password)
   if (!res.ok) {

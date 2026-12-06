@@ -7,7 +7,11 @@ export interface PersistenceDriver {
 
 const DEFAULT_DB_NAME = "hangbong_query_cache"
 const DEFAULT_STORE_NAME = "scopes"
-const SCOPE_KEY_PREFIX = "hb_qcache_"
+const ALLOWED_KEY_PREFIXES = ["hb_qcache_", "hb_mqueue_"] as const
+
+function isAllowedPersistenceKey(key: string): boolean {
+  return ALLOWED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))
+}
 
 function isIndexedDbSupported(): boolean {
   return typeof window !== "undefined" && "indexedDB" in window && Boolean(window.indexedDB)
@@ -64,7 +68,7 @@ export function createIndexedDbDriver(
 
   return {
     async getItem(key) {
-      if (!key.startsWith(SCOPE_KEY_PREFIX)) return null
+      if (!isAllowedPersistenceKey(key)) return null
       const db = await openDb()
       if (!db) return null
       try {
@@ -77,7 +81,7 @@ export function createIndexedDbDriver(
     },
 
     async setItem(key, value) {
-      if (!key.startsWith(SCOPE_KEY_PREFIX)) return
+      if (!isAllowedPersistenceKey(key)) return
       const db = await openDb()
       if (!db) return
       try {

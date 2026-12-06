@@ -56,16 +56,39 @@ export function formatPaymentRequestTelegramHtml(input: {
   amountMinor: number
   currency: Currency
   note?: string | null
+  bankName?: string | null
+  accountName?: string | null
+  accountNumberMasked?: string | null
+  instructions?: string | null
 }): string {
   const lines = [
     `<b>${escapeTelegramHtml(input.title)}</b>`,
     `Amount: <b>${escapeTelegramHtml(formatMinor(input.amountMinor, input.currency))}</b>`,
   ]
+  if (input.bankName?.trim()) {
+    const acct = [
+      input.accountName?.trim(),
+      input.accountNumberMasked?.trim(),
+    ]
+      .filter(Boolean)
+      .join(" · ")
+    lines.push(
+      `Bank: <b>${escapeTelegramHtml(input.bankName.trim())}</b>${acct ? ` (${escapeTelegramHtml(acct)})` : ""}`
+    )
+  }
+  const trimmedInstructions = input.instructions?.trim()
+  if (trimmedInstructions) {
+    lines.push(escapeTelegramHtml(trimmedInstructions))
+  }
   const trimmedNote = input.note?.trim()
   if (trimmedNote) {
     lines.push(escapeTelegramHtml(trimmedNote))
   }
-  lines.push("Scan the KHQR above or open the payment link below.")
+  lines.push(
+    input.bankName?.trim()
+      ? "Scan the QR above, pay the exact amount, and upload your transfer slip via the link below or reply with a screenshot."
+      : "Scan the KHQR above or open the payment link below."
+  )
   return lines.join("\n")
 }
 

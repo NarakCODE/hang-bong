@@ -514,7 +514,7 @@ function ThreadBubble({
                 key={reaction.id}
                 aria-pressed={selected}
                 className={cn(
-                  "size-8 shrink-0 justify-center rounded-full p-0 transition-transform duration-150 ease-out motion-reduce:transition-none active:scale-[0.97] motion-reduce:active:scale-100",
+                  "size-8 shrink-0 justify-center rounded-full p-0 transition-colors duration-150 ease-out active:opacity-85 motion-reduce:transition-none",
                   selected && "bg-control-selected"
                 )}
                 onSelect={() => onToggleReaction?.(message.id, reaction.id)}
@@ -526,7 +526,7 @@ function ThreadBubble({
           })}
           <ContextMenuItem
             aria-label="Close reactions"
-            className="size-8 shrink-0 justify-center rounded-full bg-text-primary p-0 text-bg-primary transition-transform duration-150 ease-out focus:bg-text-primary focus:text-bg-primary motion-reduce:transition-none active:scale-[0.97] motion-reduce:active:scale-100"
+            className="size-8 shrink-0 justify-center rounded-full bg-text-primary p-0 text-bg-primary transition-opacity duration-150 ease-out focus:bg-text-primary focus:text-bg-primary active:opacity-85 motion-reduce:transition-none"
           >
             <CheckIcon aria-hidden="true" className="size-4" />
           </ContextMenuItem>

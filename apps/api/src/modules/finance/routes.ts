@@ -2,10 +2,8 @@ import { z } from "zod"
 
 import {
   codStatusPatchBodySchema,
-  createDeliveryZoneBodySchema,
   financeExportQuerySchema,
   orderRefundBodySchema,
-  patchDeliveryZoneBodySchema,
   paywayCallbackBodySchema,
   paywayCheckoutBodySchema,
   reconciliationQuerySchema,
@@ -13,28 +11,23 @@ import {
 } from "@hangbong/contracts"
 
 import { requireUser } from "../../middleware/auth-merchant.js"
-import { requireIdempotency } from "../../middleware/idempotency.js"
+import { optionalIdempotency, requireIdempotency } from "../../middleware/idempotency.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
 import type { ZodApp } from "../../types.js"
 
 import {
-  createStoreDeliveryZone,
-  deleteStoreDeliveryZone,
   getStoreFinanceReconciliation,
   getStorePaywayConfig,
   handlePaywayCallback,
   initiatePaywayCheckout,
   listOrderPaymentTransactions,
-  listStoreDeliveryZones,
   patchOrderCodStatus,
   prepareFinanceExport,
   refundStoreOrder,
   saveStorePaywayConfig,
-  updateStoreDeliveryZone,
 } from "./service.js"
 
 const storeParams = z.object({ storeId: z.uuid() })
-const zoneParams = z.object({ storeId: z.uuid(), zoneId: z.uuid() })
 const orderParams = z.object({ storeId: z.uuid(), orderId: z.uuid() })
 
 export async function registerFinanceRoutes(app: ZodApp): Promise<void> {
@@ -69,79 +62,6 @@ export async function registerFinanceRoutes(app: ZodApp): Promise<void> {
     },
     async (request) => ({
       data: await saveStorePaywayConfig(request.params.storeId, request.body),
-    })
-  )
-
-  app.get(
-    "/api/v1/stores/:storeId/delivery-zones",
-    {
-      preHandler: [requireUser, requireStoreAccess(null, { isWrite: false })],
-      schema: { params: storeParams },
-    },
-    async (request, reply) => {
-      reply.header("cache-control", "no-store")
-      return {
-        data: await listStoreDeliveryZones(request.params.storeId),
-      }
-    }
-  )
-
-  app.post(
-    "/api/v1/stores/:storeId/delivery-zones",
-    {
-      preHandler: [
-        requireUser,
-        requireStoreAccess("settings:payment", { isWrite: true }),
-      ],
-      schema: {
-        params: storeParams,
-        body: createDeliveryZoneBodySchema,
-      },
-    },
-    async (request, reply) => {
-      const created = await createStoreDeliveryZone(
-        request.params.storeId,
-        request.body
-      )
-      return reply.code(201).send({ data: created })
-    }
-  )
-
-  app.patch(
-    "/api/v1/stores/:storeId/delivery-zones/:zoneId",
-    {
-      preHandler: [
-        requireUser,
-        requireStoreAccess("settings:payment", { isWrite: true }),
-      ],
-      schema: {
-        params: zoneParams,
-        body: patchDeliveryZoneBodySchema,
-      },
-    },
-    async (request) => ({
-      data: await updateStoreDeliveryZone(
-        request.params.storeId,
-        request.params.zoneId,
-        request.body
-      ),
-    })
-  )
-
-  app.delete(
-    "/api/v1/stores/:storeId/delivery-zones/:zoneId",
-    {
-      preHandler: [
-        requireUser,
-        requireStoreAccess("settings:payment", { isWrite: true }),
-      ],
-      schema: { params: zoneParams },
-    },
-    async (request) => ({
-      data: await deleteStoreDeliveryZone(
-        request.params.storeId,
-        request.params.zoneId
-      ),
     })
   )
 
@@ -207,6 +127,7 @@ export async function registerFinanceRoutes(app: ZodApp): Promise<void> {
       preHandler: [
         requireUser,
         requireStoreAccess("orders:verify_payment", { isWrite: true }),
+        optionalIdempotency,
       ],
       schema: {
         params: orderParams,

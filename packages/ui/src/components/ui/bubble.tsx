@@ -22,7 +22,7 @@ const bubbleVariants = cva(
     variants: {
       variant: {
         default:
-          "*:data-[slot=bubble-content]:border-transparent *:data-[slot=bubble-content]:bg-blue-emphasis *:data-[slot=bubble-content]:text-text-white",
+          "*:data-[slot=bubble-content]:border-transparent *:data-[slot=bubble-content]:bg-fill-primary *:data-[slot=bubble-content]:text-text-white",
         secondary:
           "*:data-[slot=bubble-content]:border-border-gray *:data-[slot=bubble-content]:bg-bg-secondary *:data-[slot=bubble-content]:text-text-primary",
         muted:
@@ -38,7 +38,7 @@ const bubbleVariants = cva(
       },
     },
     defaultVariants: {
-      variant: "muted",
+      variant: "default",
     },
   }
 )
@@ -46,7 +46,7 @@ const bubbleVariants = cva(
 export type BubblePosition = "single" | "first" | "middle" | "last"
 
 function Bubble({
-  variant = "muted",
+  variant = "default",
   align = "start",
   position = "single",
   className,

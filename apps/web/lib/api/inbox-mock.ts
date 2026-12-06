@@ -1,5 +1,6 @@
 import {
   channelConnectionDtoSchema,
+  draftAiReplyResponseSchema,
   getDefaultChannelCapabilities,
   inboxAttachmentSchema,
   inboxConversationItemSchema,
@@ -7,6 +8,7 @@ import {
   inboxMessageSchema,
   inboxProductItemSchema,
   inboxQuickReplySchema,
+  mergeMessageReactionsMetadata,
   orderDraftSchema,
   paymentRequestSchema,
   INBOX_HANDOVER_TTL_MS,
@@ -32,6 +34,7 @@ import {
   type QuickReplyPatch,
   type SendInboxMessageBody,
   type SendProductCardBody,
+  type SetMessageReactionBody,
 } from "@hangbong/contracts"
 
 import { ApiClientError } from "@/lib/api/result"
@@ -1223,6 +1226,32 @@ export const inboxMock = {
     return message
   },
 
+  reactMessage(
+    storeId: string,
+    conversationId: string,
+    messageId: string,
+    body: SetMessageReactionBody
+  ) {
+    const state = storeFor(storeId)
+    requireConversation(state, conversationId)
+    const index = state.messages.findIndex(
+      (item) => item.id === messageId && item.conversationId === conversationId
+    )
+    if (index < 0) fail(404, "NOT_FOUND", "Message not found.")
+    const message = state.messages[index]!
+    const emoji = body.emoji?.trim()
+    const next: InboxMessage = {
+      ...message,
+      metadata: mergeMessageReactionsMetadata(
+        message.metadata,
+        "staff",
+        emoji ? [emoji] : []
+      ),
+    }
+    state.messages[index] = next
+    return next
+  },
+
   patchConversation(storeId: string, conversationId: string, body: PatchConversationBody) {
     const state = storeFor(storeId)
     const current = requireConversation(state, conversationId)
@@ -1441,6 +1470,23 @@ export const inboxMock = {
         items,
         subtotalMinor,
         deliveryFeeMinor: body.deliveryFeeMinor,
+        courierPayableFeeMinor: 0,
+        fulfillmentMode: body.fulfillmentMode ?? "delivery",
+        deliveryProviderId: body.deliveryProviderId ?? null,
+        deliveryRateId: body.deliveryRateId ?? null,
+        deliveryZoneId: body.deliveryZoneId ?? null,
+        deliveryRateVersion: null,
+        deliveryQuoteVersion: null,
+        deliveryFeeCollectionMode: "included_in_order",
+        deliveryFeeSource: body.freeShipping
+          ? "manual_override"
+          : body.deliveryRateId
+            ? "rate"
+            : body.deliveryZoneId
+              ? "zone"
+              : "store_fallback",
+        freeShippingOverride: Boolean(body.freeShipping),
+        manualDeliveryFeeMinor: body.manualDeliveryFeeMinor ?? null,
         totalMinor: subtotalMinor + body.deliveryFeeMinor,
         note: body.note ?? null,
         confirmedOrderId: null,
@@ -1460,6 +1506,12 @@ export const inboxMock = {
     body: {
       items: CreateOrderDraftBody["items"]
       currency?: "USD" | "KHR"
+      fulfillmentMode?: "delivery" | "pickup"
+      deliveryProviderId?: string | null
+      deliveryRateId?: string | null
+      deliveryZoneId?: string | null
+      freeShipping?: boolean
+      manualDeliveryFeeMinor?: number | null
       deliveryFeeMinor: number
       note?: string
     }
@@ -1478,6 +1530,27 @@ export const inboxMock = {
       items,
       subtotalMinor,
       deliveryFeeMinor: body.deliveryFeeMinor,
+      fulfillmentMode: body.fulfillmentMode ?? draft.fulfillmentMode,
+      deliveryProviderId:
+        body.deliveryProviderId !== undefined
+          ? body.deliveryProviderId
+          : draft.deliveryProviderId,
+      deliveryRateId:
+        body.deliveryRateId !== undefined
+          ? body.deliveryRateId
+          : draft.deliveryRateId,
+      deliveryZoneId:
+        body.deliveryZoneId !== undefined
+          ? body.deliveryZoneId
+          : draft.deliveryZoneId,
+      freeShippingOverride:
+        body.freeShipping !== undefined
+          ? body.freeShipping
+          : draft.freeShippingOverride,
+      manualDeliveryFeeMinor:
+        body.manualDeliveryFeeMinor !== undefined
+          ? body.manualDeliveryFeeMinor
+          : draft.manualDeliveryFeeMinor,
       totalMinor: subtotalMinor + body.deliveryFeeMinor,
       note: body.note ?? null,
       updatedAt: new Date().toISOString(),
@@ -1641,5 +1714,78 @@ export const inboxMock = {
       status: current.status,
       applied: current.status === "verified",
     }
+  },
+
+  draftAiReply(storeId: string, conversationId: string) {
+    const state = storeFor(storeId)
+    const conv = requireConversation(state, conversationId)
+    const thread = state.messages
+      .filter((item) => item.conversationId === conversationId)
+      .sort((a, b) => a.seq - b.seq)
+    const recentWindow = thread.slice(-8)
+    const lastInbound = [...thread]
+      .reverse()
+      .find((item) => item.direction === "inbound" && item.body?.trim())
+    const text = lastInbound?.body?.trim() ?? ""
+    const lower = text.toLowerCase()
+    const contextText = recentWindow
+      .map((item) => item.body?.trim() ?? "")
+      .filter(Boolean)
+      .join(" ")
+    const contextLower = contextText.toLowerCase()
+    const isKm =
+      /[\u1780-\u17FF]/.test(text) || conv.customer.languageCode === "km"
+
+    const matchedProducts = state.products.filter((product) => {
+      if (contextLower.includes("latte") || contextText.includes("ឡាតេ")) {
+        return product.id === PROD_LATTE
+      }
+      if (contextLower.includes("croissant") || contextText.includes("ក្រូសង់")) {
+        return product.id === PROD_CROISSANT
+      }
+      if (contextLower.includes("matcha") || contextText.includes("ម៉ាត់ឆា")) {
+        return product.id === PROD_MATCHA
+      }
+      if (contextLower.includes("cold brew") || contextText.includes("ត្រជាក់")) {
+        return product.id === PROD_COLD
+      }
+      return false
+    })
+
+    const matchedIds = matchedProducts.map((item) => item.id).slice(0, 5)
+    const needsHuman =
+      lower.includes("aba") ||
+      lower.includes("khqr") ||
+      lower.includes("refund") ||
+      lower.includes("បង្ហាញ") ||
+      matchedProducts.some((item) => item.totalAvailableQty <= 0)
+
+    let draftText: string
+    if (needsHuman && (lower.includes("aba") || lower.includes("khqr"))) {
+      draftText = isKm
+        ? "សូមអភ័យទោសចំពោះភាពមិនស្រួលនេះ! បុគ្គលិករបស់យើងកំពុងពិនិត្យវិក្កយបត្រ KHQR របស់អ្នកភ្លាមៗ ហើយនឹងបញ្ជាក់ជូនវិញក្នុងពេលឆាប់ៗ។"
+        : "Thanks for flagging this. Our team is checking your KHQR payment details right now and will confirm with you shortly."
+    } else if (matchedProducts.length > 0) {
+      const top = matchedProducts[0]!
+      const price = `$${(top.minPriceMinor / 100).toFixed(2)}`
+      const inStock = top.totalAvailableQty > 0
+      draftText = isKm
+        ? inStock
+          ? `សួស្តី! ${top.nameKm || top.name} មានស្តុក (${top.totalAvailableQty}) តម្លៃ ${price}។ តើអ្នកចង់កុម្ម៉ង់ប៉ុន្មានដែរ?`
+          : `សូមអភ័យទោស! ${top.nameKm || top.name} អស់ស្តុកបណ្តោះអាសន្នហើយ។ តើអ្នកចង់ពិនិត្យមុខទំនិញផ្សេងទៀតទេ?`
+        : inStock
+          ? `Hi! ${top.name} is available (${top.totalAvailableQty} in stock) starting at ${price}. Would you like me to prepare an order for you?`
+          : `Sorry, ${top.name} is currently out of stock. Would you like to check another item from our menu?`
+    } else {
+      draftText = isKm
+        ? "សួស្តី! សូមអរគុណសម្រាប់សាររបស់អ្នក។ តើហាងអាចជួយណែនាំភេសជ្ជៈ ឬការដឹកជញ្ជូនអ្វីជូនអ្នកបានដែរ?"
+        : "Hi! Thanks for reaching out. How can we help with your order today?"
+    }
+
+    return draftAiReplyResponseSchema.parse({
+      draftText,
+      needsHuman,
+      matchedProductIds: matchedIds,
+    })
   },
 }

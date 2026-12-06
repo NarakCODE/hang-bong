@@ -9,7 +9,12 @@ import {
 import { escapeHtml } from "../lib/html.js"
 
 import { localizedName, type BotCopy } from "./i18n.js"
-import { inlineRows, renderBotIcon, resolveButtonIcon } from "./renderer.js"
+import {
+  inlineRows,
+  renderBotIcon,
+  resolveButtonIcon,
+  type BotButtonSpec,
+} from "./renderer.js"
 import { totalCartQty, type BotLanguage, type CartEntry } from "./state-pure.js"
 
 export const CATALOG_PAGE_SIZE = 10
@@ -157,30 +162,33 @@ export function buildCatalogImagePageKeyboard(input: {
   locale: BotLanguage
   copy: BotCopy
 }): InlineKeyboard {
-  const rows: Array<
-    Array<{
-      text: string
-      data: string
-      iconCustomEmojiId?: string
-      style?: "primary" | "success" | "danger"
-    }>
-  > = []
+  const rows: Array<Array<BotButtonSpec>> = []
 
   const categories = input.categories.slice(0, 6)
   if (categories.length > 0) {
     for (let i = 0; i < categories.length; i += 2) {
       rows.push(
-        categories.slice(i, i + 2).map((category) => ({
-          text: `${input.screen.categoryId === category.id ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
-            0,
-            26
-          ),
-          data: `g:${category.id}`,
-        }))
+        categories.slice(i, i + 2).map((category) => {
+          const active = input.screen.categoryId === category.id
+          return {
+            text: `${active ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
+              0,
+              26
+            ),
+            data: `g:${category.id}`,
+            icon: active ? ("check" as const) : ("tag" as const),
+          }
+        })
       )
     }
     if (input.screen.categoryId !== null) {
-      rows.push([{ text: input.copy.showAllCategories, data: "g:all" }])
+      rows.push([
+        {
+          text: input.copy.showAllCategories,
+          data: "g:all",
+          icon: "allCategories",
+        },
+      ])
     }
   }
 
@@ -204,6 +212,7 @@ export function buildCatalogImagePageKeyboard(input: {
       {
         text: label.slice(0, 60),
         data: `p:${product.id}`,
+        icon: isOos ? "cross" : "catalog",
         iconCustomEmojiId: isOos ? crossIconId : productIconId,
       },
     ])
@@ -213,12 +222,16 @@ export function buildCatalogImagePageKeyboard(input: {
     const prevPage = input.page > 0 ? input.page - 1 : input.pageCount - 1
     const nextPage = input.page + 1 < input.pageCount ? input.page + 1 : 0
     rows.push([
-      { text: input.copy.prevButton, data: `n:${prevPage}` },
-      { text: `🖼 ${input.page + 1} / ${input.pageCount}`, data: "q:imgpage" },
-      { text: input.copy.nextButton, data: `n:${nextPage}` },
+      { text: input.copy.prevButton, data: `n:${prevPage}`, icon: "prev" },
+      {
+        text: `🖼 ${input.page + 1} / ${input.pageCount}`,
+        data: "q:imgpage",
+        icon: "imageView",
+      },
+      { text: input.copy.nextButton, data: `n:${nextPage}`, icon: "next" },
     ])
   } else if (input.items.length > 0) {
-    rows.push([{ text: "🖼 1 / 1", data: "q:imgpage" }])
+    rows.push([{ text: "🖼 1 / 1", data: "q:imgpage", icon: "imageView" }])
   }
 
   const refreshIconId = resolveButtonIcon(input.config, "refresh")
@@ -226,22 +239,153 @@ export function buildCatalogImagePageKeyboard(input: {
     {
       text: input.copy.refresh,
       data: `b:${input.page}`,
+      icon: "refresh",
       iconCustomEmojiId: refreshIconId,
     },
-    { text: input.copy.listView, data: "cv:list" },
+    { text: input.copy.listView, data: "cv:list", icon: "listView" },
   ])
 
-  const navRow: Array<{ text: string; data: string }> = []
+  const navRow: Array<BotButtonSpec> = []
   const cartQty = totalCartQty(input.screen.cart)
   if (cartQty > 0) {
-    navRow.push({ text: `${input.copy.viewCart} (${cartQty})`, data: "m:cart" })
+    navRow.push({
+      text: `${input.copy.viewCart} (${cartQty})`,
+      data: "m:cart",
+      icon: "cart",
+    })
   }
-  navRow.push({ text: input.copy.menuButton, data: "m:home" })
+  navRow.push({ text: input.copy.menuButton, data: "m:home", icon: "home" })
   rows.push(navRow)
 
   if (input.screen.searchQuery) {
-    rows.push([{ text: input.copy.clearSearch, data: "sc:clear" }])
+    rows.push([
+      { text: input.copy.clearSearch, data: "sc:clear", icon: "cross" },
+    ])
   }
 
-  return inlineRows(rows)
+  return inlineRows(rows, { config: input.config })
+}
+
+export function buildCatalogListKeyboard(input: {
+  config: BotUiConfig
+  items: readonly CatalogPageProduct[]
+  catalog: { categories: readonly CatalogPageCategory[] }
+  screen: {
+    categoryId: string | null
+    searchQuery: string | null
+    cart: readonly CartEntry[]
+  }
+  page: number
+  pageCount: number
+  locale: BotLanguage
+  copy: BotCopy
+}): InlineKeyboard {
+  const rows: Array<Array<BotButtonSpec>> = []
+
+  const categories = input.catalog.categories.slice(0, 6)
+  if (categories.length > 0) {
+    for (let i = 0; i < categories.length; i += 2) {
+      rows.push(
+        categories.slice(i, i + 2).map((category) => {
+          const active = input.screen.categoryId === category.id
+          return {
+            text: `${active ? "✓ " : "🏷 "}${localizedName(category, input.locale)}`.slice(
+              0,
+              26
+            ),
+            data: `g:${category.id}`,
+            icon: active ? ("check" as const) : ("tag" as const),
+          }
+        })
+      )
+    }
+    if (input.screen.categoryId !== null) {
+      rows.push([
+        {
+          text: input.copy.showAllCategories,
+          data: "g:all",
+          icon: "allCategories",
+        },
+      ])
+    }
+  }
+
+  const crossIconId = resolveButtonIcon(input.config, "cross")
+  const productIconId = resolveButtonIcon(input.config, "catalog")
+  for (const product of input.items) {
+    const totalAvailable = product.variants.reduce(
+      (sum, v) => sum + Math.max(0, v.availableQty),
+      0
+    )
+    const price = formatProductPriceSummary(product)
+    const isOos = totalAvailable <= 0
+    const displayName = localizedName(product, input.locale)
+    const label = isOos
+      ? `❌ ${displayName}`
+      : price
+        ? `🛍 ${displayName} - ${price}`
+        : `🛍 ${displayName}`
+    rows.push([
+      {
+        text: label.slice(0, 60),
+        data: `p:${product.id}`,
+        icon: isOos ? "cross" : "catalog",
+        iconCustomEmojiId: isOos ? crossIconId : productIconId,
+      },
+    ])
+  }
+
+  if (input.pageCount > 1) {
+    const prevPage = input.page > 0 ? input.page - 1 : input.pageCount - 1
+    const nextPage = input.page + 1 < input.pageCount ? input.page + 1 : 0
+    rows.push([
+      { text: input.copy.prevButton, data: `n:${prevPage}`, icon: "prev" },
+      {
+        text: `📄 ${input.page + 1} / ${input.pageCount}`,
+        data: "q:page",
+        icon: "page",
+      },
+      { text: input.copy.nextButton, data: `n:${nextPage}`, icon: "next" },
+    ])
+  } else if (input.items.length > 0) {
+    rows.push([{ text: "📄 1 / 1", data: "q:page", icon: "page" }])
+  }
+
+  const refreshIconId = resolveButtonIcon(input.config, "refresh")
+  const footerRow: Array<BotButtonSpec> = [
+    {
+      text: input.copy.refresh,
+      data: `b:${input.page}`,
+      icon: "refresh",
+      iconCustomEmojiId: refreshIconId,
+    },
+    {
+      text: input.screen.searchQuery
+        ? input.copy.searchAgain
+        : input.copy.searchProducts,
+      data: "m:search",
+      icon: "search",
+    },
+  ]
+  rows.push(footerRow)
+
+  const navRow: Array<BotButtonSpec> = []
+  const cartQty = totalCartQty(input.screen.cart)
+  if (cartQty > 0) {
+    navRow.push({
+      text: `${input.copy.viewCart} (${cartQty})`,
+      data: "m:cart",
+      icon: "cart",
+    })
+  }
+  navRow.push({ text: input.copy.menuButton, data: "m:home", icon: "home" })
+  rows.push(navRow)
+
+  if (input.screen.searchQuery) {
+    rows.push([
+      { text: input.copy.clearSearch, data: "sc:clear", icon: "cross" },
+    ])
+  }
+
+  return inlineRows(rows, { config: input.config })
 }

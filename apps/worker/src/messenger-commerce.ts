@@ -94,10 +94,16 @@ function formatQuoteReviewText(quote: CommerceSessionQuote): string {
     (item, idx) =>
       `${idx + 1}. ${item.name} (${item.variantTitle}) x${item.qty} = ${formatMinor(item.lineTotalMinor, quote.currency)}`
   )
+  const carrierLabel = quote.deliveryProviderName
+    ? ` (${quote.deliveryProviderName}${quote.deliveryRateName ? ` — ${quote.deliveryRateName}` : ""})`
+    : ""
+  const courierPayable = quote.courierPayableFeeMinor ?? 0
   const deliveryLine =
-    quote.deliveryFeeMinor > 0
-      ? `Delivery: ${formatMinor(quote.deliveryFeeMinor, quote.currency)}\n`
-      : ""
+    quote.feeCollectionMode === "pay_to_courier" && courierPayable > 0
+      ? `Delivery${carrierLabel}: ${formatMinor(courierPayable, quote.currency)} (pay to courier)\n`
+      : quote.deliveryFeeMinor > 0
+        ? `Delivery${carrierLabel}: ${formatMinor(quote.deliveryFeeMinor, quote.currency)}\n`
+        : `Delivery${carrierLabel}: Free\n`
   return `Order review:\n${lines.join("\n")}\nSubtotal: ${formatMinor(quote.subtotalMinor, quote.currency)}\n${deliveryLine}Total: ${formatMinor(quote.totalMinor, quote.currency)}\n\nReply /confirm to place this order and receive your payment link.`
 }
 
@@ -402,6 +408,18 @@ async function resolveActionReply(input: {
         conversationId: conversation.id,
         items: session.cart,
         idempotencyKey: `msg:${message.id}`,
+        fulfillmentMode: quote.fulfillmentMode,
+        deliveryRateId: quote.deliveryRateId,
+        expectedQuote: {
+          quoteVersion: quote.deliveryQuoteVersion ?? undefined,
+          rateId: quote.deliveryRateId ?? undefined,
+          rateVersion: quote.deliveryRateVersion ?? undefined,
+          fulfillmentMode: quote.fulfillmentMode,
+          feeCollectionMode: quote.feeCollectionMode,
+          currency: quote.currency,
+          chargedFeeMinor: quote.deliveryFeeMinor,
+          courierPayableFeeMinor: quote.courierPayableFeeMinor,
+        },
       })
 
       await deps.sessionDriver.mutateCas(
@@ -414,6 +432,13 @@ async function resolveActionReply(input: {
         checkout.totalMinor,
         checkout.currency as Currency
       )
+      const courierNote =
+        checkout.courierPayableFeeMinor > 0
+          ? ` (+${formatMinor(
+              checkout.courierPayableFeeMinor,
+              checkout.currency as Currency
+            )} delivery due to ${checkout.deliveryProviderName ?? "courier"})`
+          : ""
       const base = deps.storefrontBaseUrl?.trim().replace(/\/$/, "")
       const payUrl = base
         ? `${base}/pay/${encodeURIComponent(checkout.publicToken)}`
@@ -422,7 +447,7 @@ async function resolveActionReply(input: {
       if (payUrl?.startsWith("https://")) {
         return {
           type: "payment_request",
-          body: `Order ${checkout.orderNumber} (${totalFormatted}) created. Complete payment via the link below:`,
+          body: `Order ${checkout.orderNumber} (${totalFormatted}${courierNote}) created. Complete payment via the link below:`,
           metadata: {
             orderId: checkout.orderId,
             orderNumber: checkout.orderNumber,
@@ -440,8 +465,8 @@ async function resolveActionReply(input: {
       return {
         type: "text",
         body: payUrl
-          ? `Order ${checkout.orderNumber} (${totalFormatted}) created. Pay here: ${payUrl}`
-          : `Order ${checkout.orderNumber} (${totalFormatted}) created. The store will send payment details shortly.`,
+          ? `Order ${checkout.orderNumber} (${totalFormatted}${courierNote}) created. Pay here: ${payUrl}`
+          : `Order ${checkout.orderNumber} (${totalFormatted}${courierNote}) created. The store will send payment details shortly.`,
         metadata: {
           orderId: checkout.orderId,
           orderNumber: checkout.orderNumber,

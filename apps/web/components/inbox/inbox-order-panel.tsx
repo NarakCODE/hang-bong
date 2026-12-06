@@ -3,14 +3,18 @@
 import * as React from "react"
 import Link from "next/link"
 import {
+  calculateOrderDeliveryFee,
   formatMinor,
+  hasStorePermission,
   type Currency,
+  type DeliveryQuoteExpectation,
   type DeliveryZoneDto,
   type InboxConversationItem,
   type InboxMessage,
   type InboxProductItem,
   type OrderDraft,
   type PaymentRequest,
+  type StoreDeliverySettingsBundle,
 } from "@hangbong/contracts"
 import {
   ArrowUpRightIcon,
@@ -32,7 +36,9 @@ import { Checkbox } from "@workspace/ui/components/ui/checkbox"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
+import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import {
   Sheet,
@@ -70,7 +76,6 @@ import type { Locale, ProductRecord } from "@/lib/hangbong-types"
 import {
   addVariantToDraftLines,
   buildInboxOrderChatSummary,
-  computeInboxDeliveryFee,
   computeInboxOrderTotals,
   firstAddableInboxVariant,
   getInboxOrderBlocker,
@@ -109,6 +114,8 @@ export interface InboxRightWorkspaceProps {
   customerStats: InboxCustomerStats | null
   customerContextLoading: boolean
   deliveryZones: readonly DeliveryZoneDto[]
+  deliveryBundle?: StoreDeliverySettingsBundle | null
+  onRefreshDeliverySettings?: () => void
   storeProducts: readonly ProductRecord[]
   onSendSummaryMessage: (text: string) => Promise<boolean>
   onDraftSaved: (draft: OrderDraft) => void
@@ -217,7 +224,7 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
             ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
             : "Order builder and customer panel"
         }
-        className="flex h-full min-h-0 w-[372px] shrink-0 flex-col border-l border-border-gray bg-bg-primary"
+        className="flex h-full min-h-0 w-96 shrink-0 flex-col border-l border-border-gray bg-bg-primary"
       >
         <InboxRightPaneContent
           key={paneKey}
@@ -230,10 +237,7 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-md"
-      >
+      <SheetContent side="right" showCloseButton={false}>
         <SheetHeader className="sr-only">
           <SheetTitle>
             {props.locale === "km"
@@ -278,13 +282,15 @@ function InboxRightPaneContent({
   customerStats,
   customerContextLoading,
   deliveryZones,
+  deliveryBundle,
+  onRefreshDeliverySettings,
   storeProducts,
   onSendSummaryMessage,
   onDraftSaved,
   onDraftCancelled,
   onDraftConfirmed,
 }: InboxRightWorkspaceProps & { onClose: () => void }) {
-  const { activeStore } = useHangBong()
+  const { activeStore, role } = useHangBong()
   const isKm = locale === "km"
   const loadedDraft =
     selectedDraftId && activeDrafts.length > 0
@@ -292,6 +298,136 @@ function InboxRightPaneContent({
       : null
 
   const activeCurrency = loadedDraft?.currency ?? storeCurrency
+  const deliverySettings = deliveryBundle?.settings ?? null
+  const activeProviders = React.useMemo(
+    () => (deliveryBundle?.providers ?? []).filter((p) => p.active),
+    [deliveryBundle]
+  )
+  const rateOptions = React.useMemo(
+    () =>
+      activeProviders.flatMap((provider) =>
+        provider.rates
+          .filter((rate) => rate.active)
+          .map((rate) => ({ provider, rate }))
+      ),
+    [activeProviders]
+  )
+  const effectiveZones = React.useMemo(
+    () =>
+      (deliveryBundle?.zones ?? deliveryZones).filter((zone) => zone.active),
+    [deliveryBundle?.zones, deliveryZones]
+  )
+  const canOverrideDeliveryFee =
+    hasStorePermission(role, "orders:override_delivery_fee") &&
+    Boolean(deliverySettings?.allowStaffManualOverride)
+
+  type DeliveryChoiceValue =
+    | `rate:${string}`
+    | `zone:${string}`
+    | "fallback"
+    | "manual"
+
+  const resolveDefaultDeliveryChoice = React.useCallback((): {
+    choice: DeliveryChoiceValue
+    fulfillmentMode: FulfillmentMode
+    freeShipping: boolean
+    feeInput: string
+  } => {
+    if (loadedDraft) {
+      const mode: FulfillmentMode = loadedDraft.fulfillmentMode ?? "delivery"
+      if (loadedDraft.deliveryRateId) {
+        return {
+          choice: `rate:${loadedDraft.deliveryRateId}`,
+          fulfillmentMode: mode,
+          freeShipping: Boolean(loadedDraft.freeShippingOverride),
+          feeInput:
+            loadedDraft.manualDeliveryFeeMinor !== null
+              ? formatMinorInputValue(
+                  loadedDraft.manualDeliveryFeeMinor,
+                  loadedDraft.currency
+                )
+              : "",
+        }
+      }
+      if (loadedDraft.deliveryZoneId) {
+        return {
+          choice: `zone:${loadedDraft.deliveryZoneId}`,
+          fulfillmentMode: mode,
+          freeShipping: Boolean(loadedDraft.freeShippingOverride),
+          feeInput:
+            loadedDraft.manualDeliveryFeeMinor !== null
+              ? formatMinorInputValue(
+                  loadedDraft.manualDeliveryFeeMinor,
+                  loadedDraft.currency
+                )
+              : "",
+        }
+      }
+      if (
+        loadedDraft.deliveryFeeSource === "manual_override" ||
+        loadedDraft.freeShippingOverride ||
+        loadedDraft.manualDeliveryFeeMinor !== null
+      ) {
+        return {
+          choice: "manual",
+          fulfillmentMode: mode,
+          freeShipping: Boolean(loadedDraft.freeShippingOverride),
+          feeInput:
+            loadedDraft.manualDeliveryFeeMinor !== null
+              ? formatMinorInputValue(
+                  loadedDraft.manualDeliveryFeeMinor,
+                  loadedDraft.currency
+                )
+              : formatMinorInputValue(
+                  loadedDraft.deliveryFeeMinor,
+                  loadedDraft.currency
+                ),
+        }
+      }
+      return {
+        choice: "fallback",
+        fulfillmentMode: mode,
+        freeShipping: false,
+        feeInput: "",
+      }
+    }
+
+    if (
+      deliverySettings?.defaultRateId &&
+      rateOptions.some((r) => r.rate.id === deliverySettings.defaultRateId)
+    ) {
+      return {
+        choice: `rate:${deliverySettings.defaultRateId}`,
+        fulfillmentMode: "delivery",
+        freeShipping: false,
+        feeInput: "",
+      }
+    }
+    if (rateOptions[0]) {
+      return {
+        choice: `rate:${rateOptions[0].rate.id}`,
+        fulfillmentMode: "delivery",
+        freeShipping: false,
+        feeInput: "",
+      }
+    }
+    if (effectiveZones[0]) {
+      return {
+        choice: `zone:${effectiveZones[0].id}`,
+        fulfillmentMode: "delivery",
+        freeShipping: false,
+        feeInput: "",
+      }
+    }
+    return {
+      choice: "fallback",
+      fulfillmentMode: "delivery",
+      freeShipping: false,
+      feeInput: "",
+    }
+  }, [deliverySettings?.defaultRateId, effectiveZones, loadedDraft, rateOptions])
+
+  const initialDelivery = resolveDefaultDeliveryChoice()
   const [catalogProducts, setCatalogProducts] = React.useState<
     InboxProductItem[]
   >([])
@@ -299,18 +435,17 @@ function InboxRightPaneContent({
   const [searchInput, setSearchInput] = React.useState("")
   const [debouncedSearch, setDebouncedSearch] = React.useState("")
 
-  const [fulfillmentMode, setFulfillmentMode] =
-    React.useState<FulfillmentMode>("delivery")
-  const [selectedZoneId, setSelectedZoneId] = React.useState<string>(() =>
-    loadedDraft ? "manual" : (deliveryZones[0]?.id ?? "manual")
+  const [fulfillmentMode, setFulfillmentMode] = React.useState<FulfillmentMode>(
+    initialDelivery.fulfillmentMode
+  )
+  const [deliveryChoice, setDeliveryChoice] = React.useState<string>(
+    initialDelivery.choice
   )
   const [freeShipping, setFreeShipping] = React.useState(
-    () => loadedDraft?.deliveryFeeMinor === 0
+    initialDelivery.freeShipping
   )
-  const [deliveryFeeInput, setDeliveryFeeInput] = React.useState(() =>
-    loadedDraft && loadedDraft.deliveryFeeMinor > 0
-      ? formatMinorInputValue(loadedDraft.deliveryFeeMinor, loadedDraft.currency)
-      : ""
+  const [deliveryFeeInput, setDeliveryFeeInput] = React.useState(
+    initialDelivery.feeInput
   )
   const [phone, setPhone] = React.useState(
     () => conversation?.customer.phone?.trim() ?? ""
@@ -320,6 +455,27 @@ function InboxRightPaneContent({
   const [paymentMethod, setPaymentMethod] =
     React.useState<DraftPaymentMethod>("khqr_direct")
   const [sendKhqrNow, setSendKhqrNow] = React.useState(true)
+
+  React.useEffect(() => {
+    if (!loadedDraft && deliveryChoice === "fallback") {
+      if (
+        deliverySettings?.defaultRateId &&
+        rateOptions.some((r) => r.rate.id === deliverySettings.defaultRateId)
+      ) {
+        setDeliveryChoice(`rate:${deliverySettings.defaultRateId}`)
+      } else if (rateOptions[0]) {
+        setDeliveryChoice(`rate:${rateOptions[0].rate.id}`)
+      } else if (effectiveZones[0]) {
+        setDeliveryChoice(`zone:${effectiveZones[0].id}`)
+      }
+    }
+  }, [
+    deliveryChoice,
+    deliverySettings?.defaultRateId,
+    effectiveZones,
+    loadedDraft,
+    rateOptions,
+  ])
 
   const [pastOrdersExpanded, setPastOrdersExpanded] = React.useState(false)
   const [customExpanded, setCustomExpanded] = React.useState(false)
@@ -405,10 +561,25 @@ function InboxRightPaneContent({
       .slice(0, 6)
   }, [mergedCatalog, searchInput])
 
-  const selectedZone =
-    selectedZoneId !== "manual"
-      ? deliveryZones.find((z) => z.id === selectedZoneId) ?? null
-      : null
+  const selectedRateEntry = React.useMemo(() => {
+    if (!deliveryChoice.startsWith("rate:")) return null
+    const rateId = deliveryChoice.slice("rate:".length)
+    return rateOptions.find((item) => item.rate.id === rateId) ?? null
+  }, [deliveryChoice, rateOptions])
+
+  const selectedZone = React.useMemo(() => {
+    if (deliveryChoice.startsWith("zone:")) {
+      const zoneId = deliveryChoice.slice("zone:".length)
+      return effectiveZones.find((z) => z.id === zoneId) ?? null
+    }
+    if (selectedRateEntry?.rate.zoneId) {
+      return (
+        effectiveZones.find((z) => z.id === selectedRateEntry.rate.zoneId) ??
+        null
+      )
+    }
+    return null
+  }, [deliveryChoice, effectiveZones, selectedRateEntry])
 
   const linesSubtotal = React.useMemo(
     () =>
@@ -421,16 +592,68 @@ function InboxRightPaneContent({
     return parseMinorAmountInput(deliveryFeeInput, activeCurrency) ?? 0
   }, [activeCurrency, deliveryFeeInput])
 
+  const deliveryQuote = React.useMemo(() => {
+    const manualRequested =
+      canOverrideDeliveryFee && (deliveryChoice === "manual" || freeShipping)
+    return calculateOrderDeliveryFee({
+      orderCurrency: activeCurrency,
+      subtotalMinor: linesSubtotal,
+      usdToKhrRate: 4100,
+      fulfillmentMode,
+      settings: {
+        pickupEnabled: deliverySettings?.pickupEnabled ?? true,
+        allowStaffManualOverride:
+          deliverySettings?.allowStaffManualOverride ?? false,
+        fallbackFlatFeeMinor: deliverySettings?.fallbackFlatFeeMinor ?? 0,
+        fallbackCurrency: deliverySettings?.fallbackCurrency ?? activeCurrency,
+        quoteVersion: deliverySettings?.quoteVersion ?? 1,
+      },
+      provider: selectedRateEntry
+        ? {
+            id: selectedRateEntry.provider.id,
+            code: selectedRateEntry.provider.code,
+            name: selectedRateEntry.provider.name,
+            nameKm: selectedRateEntry.provider.nameKm,
+            supportsCod: selectedRateEntry.provider.supportsCod,
+            active: selectedRateEntry.provider.active,
+            archivedAt: selectedRateEntry.provider.archivedAt,
+          }
+        : null,
+      rate: selectedRateEntry ? selectedRateEntry.rate : null,
+      zone: selectedZone,
+      staffOverride: manualRequested
+        ? {
+            freeShipping,
+            manualFeeMinor:
+              deliveryChoice === "manual" ? manualFeeMinor : null,
+            canOverridePermission: canOverrideDeliveryFee,
+          }
+        : null,
+    })
+  }, [
+    activeCurrency,
+    canOverrideDeliveryFee,
+    deliveryChoice,
+    deliverySettings,
+    freeShipping,
+    fulfillmentMode,
+    linesSubtotal,
+    manualFeeMinor,
+    selectedRateEntry,
+    selectedZone,
+  ])
+
   const deliveryCalc = React.useMemo(
-    () =>
-      computeInboxDeliveryFee({
-        fulfillmentMode,
-        freeShipping,
-        selectedZone,
-        manualFeeMinor,
-        subtotalMinor: linesSubtotal,
-      }),
-    [fulfillmentMode, freeShipping, selectedZone, manualFeeMinor, linesSubtotal]
+    () => ({
+      feeMinor: deliveryQuote.chargedFeeMinor,
+      courierPayableFeeMinor: deliveryQuote.courierPayableFeeMinor,
+      qualifiedFreeShipping: deliveryQuote.freeShippingApplied,
+    }),
+    [
+      deliveryQuote.chargedFeeMinor,
+      deliveryQuote.courierPayableFeeMinor,
+      deliveryQuote.freeShippingApplied,
+    ]
   )
 
   const totals = React.useMemo(
@@ -443,7 +666,7 @@ function InboxRightPaneContent({
     [deliveryCalc.feeMinor, lines, paymentMethod]
   )
 
-  const blocker = React.useMemo(
+  const baseBlocker = React.useMemo(
     () =>
       getInboxOrderBlocker({
         lines,
@@ -454,6 +677,17 @@ function InboxRightPaneContent({
       }),
     [activeStore.plan, khqrAvailable, lines, locale, paymentMethod]
   )
+
+  const blocker =
+    baseBlocker ??
+    (fulfillmentMode === "delivery" &&
+    paymentMethod === "cod" &&
+    selectedRateEntry &&
+    !selectedRateEntry.provider.supportsCod
+      ? isKm
+        ? `${selectedRateEntry.provider.name} មិនគាំទ្រការទូទាត់ COD ទេ`
+        : `${selectedRateEntry.provider.name} does not support Cash on Delivery`
+      : null)
 
   const handleAddCustom = () => {
     const cleanTitle = customTitle.trim()
@@ -510,11 +744,47 @@ function InboxRightPaneContent({
           }
     )
 
+  const buildDeliveryExpectation = (): DeliveryQuoteExpectation => ({
+    quoteVersion: deliveryQuote.quoteVersion,
+    rateId: deliveryQuote.rateId,
+    rateVersion: deliveryQuote.rateVersion,
+    zoneId: deliveryQuote.zoneId,
+    fulfillmentMode: deliveryQuote.fulfillmentMode,
+    feeCollectionMode: deliveryQuote.feeCollectionMode,
+    currency: deliveryQuote.orderCurrency,
+    chargedFeeMinor: deliveryQuote.chargedFeeMinor,
+    courierPayableFeeMinor: deliveryQuote.courierPayableFeeMinor,
+  })
+
+  const buildDraftDeliveryFields = () => {
+    const isManual = canOverrideDeliveryFee && deliveryChoice === "manual"
+    const freeOverride = canOverrideDeliveryFee && freeShipping
+    return {
+      fulfillmentMode,
+      deliveryProviderId:
+        fulfillmentMode === "delivery" && selectedRateEntry
+          ? selectedRateEntry.provider.id
+          : null,
+      deliveryRateId:
+        fulfillmentMode === "delivery" && selectedRateEntry
+          ? selectedRateEntry.rate.id
+          : null,
+      deliveryZoneId:
+        fulfillmentMode === "delivery" && selectedZone
+          ? selectedZone.id
+          : null,
+      freeShipping: freeOverride ? true : undefined,
+      manualDeliveryFeeMinor: isManual ? manualFeeMinor : null,
+      deliveryQuote: buildDeliveryExpectation(),
+    }
+  }
+
   const handleSaveOrUpdateDraft = async (): Promise<OrderDraft | null> => {
     if (!conversation || lines.length === 0) return null
     const body = {
       items: buildPayloadItems(),
       currency: activeCurrency,
+      ...buildDraftDeliveryFields(),
       deliveryFeeMinor: deliveryCalc.feeMinor,
       note: note.trim() || undefined,
     }
@@ -534,6 +804,12 @@ function InboxRightPaneContent({
           )
     )
     if (!res.ok) {
+      if (
+        res.code === "DELIVERY_QUOTE_STALE" ||
+        res.code === "DELIVERY_RATE_UNAVAILABLE"
+      ) {
+        onRefreshDeliverySettings?.()
+      }
       toast.warning({ heading: res.message })
       return null
     }
@@ -576,12 +852,15 @@ function InboxRightPaneContent({
         lines,
         subtotalMinor: totals.subtotalMinor,
         deliveryFeeMinor: totals.deliveryFeeMinor,
+        courierPayableFeeMinor: deliveryQuote.courierPayableFeeMinor,
         totalMinor: totals.totalMinor,
         currency: activeCurrency,
         fulfillmentMode,
         phone,
         address,
         zoneName: selectedZone?.name,
+        providerName: deliveryQuote.providerName,
+        rateName: deliveryQuote.rateName,
         note,
         locale,
       })
@@ -639,6 +918,7 @@ function InboxRightPaneContent({
           savedDraft.id,
           {
             paymentMethod,
+            ...buildDraftDeliveryFields(),
             deliveryZoneId:
               fulfillmentMode === "delivery" && selectedZone
                 ? selectedZone.id
@@ -654,6 +934,12 @@ function InboxRightPaneContent({
         )
       )
       if (!confirmRes.ok) {
+        if (
+          confirmRes.code === "DELIVERY_QUOTE_STALE" ||
+          confirmRes.code === "DELIVERY_RATE_UNAVAILABLE"
+        ) {
+          onRefreshDeliverySettings?.()
+        }
         toast.warning({ heading: confirmRes.message })
         return
       }
@@ -735,44 +1021,46 @@ function InboxRightPaneContent({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg-primary">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border-gray px-3">
+      <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray px-4">
         <Tabs.Root
           value={activeTab}
           onValueChange={(next) => onTabChange(next as RightPaneTab)}
-          className="min-w-0 flex-1"
         >
           <Tabs.List
             variant="default"
             aria-label="Conversation right pane view"
-            className="grid w-full grid-cols-2"
           >
-            <Tabs.Trigger
-              value="order"
-              className={cn(
-                "justify-center gap-1.5 transition-none",
-                isKm && "leading-relaxed"
-              )}
-            >
-              <span>{isKm ? "ការបញ្ជាទិញ" : "Order"}</span>
-              {totals.itemCount > 0 || activeDrafts.length > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1 text-body-micro-medium text-blue-emphasis tabular-nums">
-                  {totals.itemCount > 0 ? totals.itemCount : activeDrafts.length}
-                </span>
-              ) : null}
+            <Tabs.Trigger value="order">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                <span>{isKm ? "ការបញ្ជាទិញ" : "Order"}</span>
+                {totals.itemCount > 0 || activeDrafts.length > 0 ? (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                    {totals.itemCount > 0
+                      ? totals.itemCount
+                      : activeDrafts.length}
+                  </span>
+                ) : null}
+              </span>
             </Tabs.Trigger>
-            <Tabs.Trigger
-              value="customer"
-              className={cn(
-                "justify-center gap-1.5 transition-none",
-                isKm && "leading-relaxed"
-              )}
-            >
-              <span>{isKm ? "អតិថិជន" : "Customer"}</span>
-              {customerOrders.length > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-bg-tertiary px-1 text-body-micro-medium text-text-secondary tabular-nums">
-                  {customerOrders.length}
-                </span>
-              ) : null}
+            <Tabs.Trigger value="customer">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                <span>{isKm ? "អតិថិជន" : "Customer"}</span>
+                {customerOrders.length > 0 ? (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-bg-tertiary px-1.5 text-body-micro-medium text-text-secondary tabular-nums">
+                    {customerOrders.length}
+                  </span>
+                ) : null}
+              </span>
             </Tabs.Trigger>
           </Tabs.List>
         </Tabs.Root>
@@ -819,10 +1107,10 @@ function InboxRightPaneContent({
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="flex flex-col gap-3.5 p-3.5">
+          <div className="min-w-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-5 px-4 py-5">
               {activeDrafts.length > 0 ? (
-                <div className="flex flex-col gap-1.5 rounded-lg bg-bg-secondary p-2.5">
+                <div className="flex flex-col gap-2 rounded-xl bg-bg-secondary p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-body-mini-medium text-text-secondary">
                       {isKm ? "ព្រាងរក្សាទុក" : "Saved drafts"}
@@ -843,17 +1131,17 @@ function InboxRightPaneContent({
                       </Button>
                     ) : null}
                   </div>
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1.5">
                     {activeDrafts.map((draft) => {
                       const active = draft.id === loadedDraft?.id
                       return (
                         <div
                           key={draft.id}
                           className={cn(
-                            "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-body-mini-regular",
+                            "flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-body-mini-regular transition-none",
                             active
-                              ? "bg-control-selected text-text-primary"
-                              : "bg-bg-primary text-text-secondary"
+                              ? "bg-bg-primary text-text-primary ring-1 ring-inset ring-border"
+                              : "bg-transparent text-text-secondary hover:bg-control-hover/70"
                           )}
                         >
                           <button
@@ -879,7 +1167,7 @@ function InboxRightPaneContent({
                           >
                             <Trash2Icon
                               aria-hidden="true"
-                              className="size-3 text-text-tertiary"
+                              className="size-3.5"
                             />
                           </Button>
                         </div>
@@ -890,68 +1178,73 @@ function InboxRightPaneContent({
               ) : null}
 
               {customerOrders.length > 0 ? (
-                <div className="flex flex-col gap-1.5 border-b border-border-gray pb-3">
-                  <button
-                    type="button"
-                    aria-expanded={pastOrdersExpanded}
-                    onClick={() => setPastOrdersExpanded((v) => !v)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-body-mini-medium text-text-secondary hover:text-text-primary"
-                  >
-                    <span>
-                      {isKm ? "ការបញ្ជាទិញមុនៗ" : "Past orders"} (
-                      <span className="tabular-nums">{customerOrders.length}</span>
-                      )
-                    </span>
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className={cn(
-                        "size-3.5 transition-transform duration-150",
-                        !pastOrdersExpanded && "-rotate-90"
-                      )}
-                    />
-                  </button>
-                  {pastOrdersExpanded ? (
-                    <div className="flex flex-col divide-y divide-border-gray">
-                      {customerOrders.slice(0, 4).map((ord) => {
-                        const badge = PAST_ORDER_BADGE[ord.status] ?? {
-                          label: ord.status,
-                          type: "gray" as const,
-                        }
-                        return (
-                          <Link
-                            key={ord.id}
-                            href={`/dashboard/orders?order=${ord.id}`}
-                            className="flex items-center justify-between gap-2 py-1.5 text-body-mini-regular hover:bg-control-hover/50"
-                          >
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="font-mono text-text-primary tabular-nums">
-                                #{ord.orderNumber}
-                              </span>
-                              <Badge
-                                title={badge.label}
-                                type={badge.type}
-                                size="micro"
-                              />
-                            </div>
-                            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-text-primary tabular-nums">
-                              {formatMoneyOrFallback(
-                                ord.totalMinor,
-                                ord.currency as Currency
-                              )}
-                              <ArrowUpRightIcon
-                                aria-hidden="true"
-                                className="size-3 text-text-tertiary"
-                              />
-                            </span>
-                          </Link>
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <button
+                      type="button"
+                      aria-expanded={pastOrdersExpanded}
+                      onClick={() => setPastOrdersExpanded((v) => !v)}
+                      className="-mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-body-mini-medium text-text-secondary transition-none hover:bg-control-hover/50 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span>
+                        {isKm ? "ការបញ្ជាទិញមុនៗ" : "Past orders"} (
+                        <span className="tabular-nums">
+                          {customerOrders.length}
+                        </span>
                         )
-                      })}
-                    </div>
-                  ) : null}
-                </div>
+                      </span>
+                      <ChevronDownIcon
+                        aria-hidden="true"
+                        className={cn(
+                          "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+                          !pastOrdersExpanded && "-rotate-90"
+                        )}
+                      />
+                    </button>
+                    {pastOrdersExpanded ? (
+                      <div className="flex flex-col divide-y divide-border-gray">
+                        {customerOrders.slice(0, 4).map((ord) => {
+                          const badge = PAST_ORDER_BADGE[ord.status] ?? {
+                            label: ord.status,
+                            type: "gray" as const,
+                          }
+                          return (
+                            <Link
+                              key={ord.id}
+                              href={`/dashboard/orders?order=${ord.id}`}
+                              className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-body-mini-regular transition-none hover:bg-control-hover/60"
+                            >
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="font-mono text-text-primary tabular-nums">
+                                  #{ord.orderNumber}
+                                </span>
+                                <Badge
+                                  title={badge.label}
+                                  type={badge.type}
+                                  size="micro"
+                                />
+                              </div>
+                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-text-primary tabular-nums">
+                                {formatMoneyOrFallback(
+                                  ord.totalMinor,
+                                  ord.currency as Currency
+                                )}
+                                <ArrowUpRightIcon
+                                  aria-hidden="true"
+                                  className="size-3.5 text-text-tertiary"
+                                />
+                              </span>
+                            </Link>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                  <Separator />
+                </>
               ) : null}
 
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={cn(
@@ -962,29 +1255,28 @@ function InboxRightPaneContent({
                   >
                     {formatCustomerName(conversation.customer)}
                   </span>
-                  <div className="inline-flex rounded-md bg-bg-tertiary p-0.5 text-body-mini-medium">
-                    {(["delivery", "pickup"] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setFulfillmentMode(mode)}
-                        className={cn(
-                          "cursor-pointer rounded-sm px-2 py-1 transition-none",
-                          fulfillmentMode === mode
-                            ? "bg-control-bg text-text-primary"
-                            : "text-text-secondary hover:text-text-primary"
-                        )}
-                      >
-                        {mode === "delivery"
-                          ? isKm
-                            ? "ដឹកជញ្ជូន"
-                            : "Delivery"
-                          : isKm
-                            ? "ទទួលនៅហាង"
-                            : "Pickup"}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedTabs.Root
+                    size="micro"
+                    value={
+                      deliverySettings?.pickupEnabled === false
+                        ? "delivery"
+                        : fulfillmentMode
+                    }
+                    onValueChange={(next) =>
+                      setFulfillmentMode(next as FulfillmentMode)
+                    }
+                  >
+                    <SegmentedTabs.List aria-label="Fulfillment mode">
+                      <SegmentedTabs.Trigger value="delivery">
+                        {isKm ? "ដឹកជញ្ជូន" : "Delivery"}
+                      </SegmentedTabs.Trigger>
+                      {deliverySettings?.pickupEnabled !== false ? (
+                        <SegmentedTabs.Trigger value="pickup">
+                          {isKm ? "ទទួលនៅហាង" : "Pickup"}
+                        </SegmentedTabs.Trigger>
+                      ) : null}
+                    </SegmentedTabs.List>
+                  </SegmentedTabs.Root>
                 </div>
 
                 <Input
@@ -997,7 +1289,7 @@ function InboxRightPaneContent({
                 />
 
                 {fulfillmentMode === "delivery" ? (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-3">
                     <Input
                       label={isKm ? "អាសយដ្ឋានដឹកជញ្ជូន" : "Delivery address"}
                       placeholder="Street, sangkat, khan"
@@ -1005,105 +1297,141 @@ function InboxRightPaneContent({
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                     />
-                    {deliveryZones.length > 0 ? (
-                      <div className="flex flex-col gap-1">
-                        <span className="text-body-mini-medium text-text-secondary">
-                          {isKm ? "តំបន់ដឹកជញ្ជូន" : "Delivery zone"}
-                        </span>
-                        <Dropdown.Root>
-                          <Dropdown.Trigger
-                            fullSizeAndButtonWithChevronToTheRight
-                            size="small"
-                            aria-label="Delivery zone"
-                          >
-                            <span className="flex items-center gap-1.5 truncate">
-                              <TruckIcon
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-text-tertiary"
-                              />
-                              <span className="truncate">
-                                {selectedZone
-                                  ? `${selectedZone.name} · ${formatMinor(
-                                      selectedZone.feeMinor,
-                                      activeCurrency
-                                    )}`
-                                  : isKm
-                                    ? "កំណត់តម្លៃដឹកដោយដៃ"
-                                    : "Custom delivery fee"}
-                              </span>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-body-mini-medium text-text-secondary">
+                        {isKm ? "ក្រុមហ៊ុនដឹក និងតម្លៃ" : "Delivery carrier & rate"}
+                      </span>
+                      <Dropdown.Root>
+                        <Dropdown.Trigger
+                          fullSizeAndButtonWithChevronToTheRight
+                          size="small"
+                          aria-label="Delivery carrier and rate"
+                        >
+                          <span className="flex items-center gap-1.5 truncate">
+                            <TruckIcon
+                              aria-hidden="true"
+                              className="size-3.5 shrink-0 text-text-tertiary"
+                            />
+                            <span className="truncate">
+                              {selectedRateEntry
+                                ? `${selectedRateEntry.provider.name} — ${selectedRateEntry.rate.name}`
+                                : selectedZone
+                                  ? `Zone: ${selectedZone.name}`
+                                  : deliveryChoice === "manual" &&
+                                      canOverrideDeliveryFee
+                                    ? isKm
+                                      ? "កំណត់តម្លៃដឹកដោយដៃ"
+                                      : "Manual override"
+                                    : isKm
+                                      ? "ថ្លៃដឹកស្តង់ដារ"
+                                      : "Store flat delivery rate"}
                             </span>
-                          </Dropdown.Trigger>
-                          <Dropdown.Content align="start" fullWidth>
-                            <Dropdown.RadioGroup
-                              value={selectedZoneId}
-                              onValueChange={(next) => {
-                                setSelectedZoneId(next)
-                                setFreeShipping(false)
-                              }}
-                            >
-                              {deliveryZones.map((zone) => (
-                                <Dropdown.RadioItem
-                                  key={zone.id}
-                                  value={zone.id}
-                                  className="transition-none"
-                                >
-                                  <span className="flex w-full items-center justify-between gap-2">
-                                    <span className="truncate">{zone.name}</span>
-                                    <span className="shrink-0 text-text-tertiary tabular-nums">
-                                      {formatMinor(zone.feeMinor, activeCurrency)}
-                                    </span>
-                                  </span>
-                                </Dropdown.RadioItem>
-                              ))}
+                          </span>
+                        </Dropdown.Trigger>
+                        <Dropdown.Content align="start" fullWidth>
+                          <Dropdown.RadioGroup
+                            value={deliveryChoice}
+                            onValueChange={(next) => {
+                              setDeliveryChoice(next)
+                              setFreeShipping(false)
+                            }}
+                          >
+                            {rateOptions.map(({ provider, rate }) => (
                               <Dropdown.RadioItem
-                                value="manual"
-                                className="transition-none"
+                                key={rate.id}
+                                value={`rate:${rate.id}`}
                               >
+                                <span className="flex w-full items-center justify-between gap-2">
+                                  <span className="truncate">
+                                    {provider.name} — {rate.name}
+                                  </span>
+                                  <span className="shrink-0 text-text-tertiary tabular-nums">
+                                    {formatMinor(rate.feeMinor, rate.currency)}
+                                    {rate.feeCollectionMode === "pay_to_courier"
+                                      ? " (courier)"
+                                      : ""}
+                                  </span>
+                                </span>
+                              </Dropdown.RadioItem>
+                            ))}
+                            {effectiveZones.map((zone) => (
+                              <Dropdown.RadioItem
+                                key={zone.id}
+                                value={`zone:${zone.id}`}
+                              >
+                                <span className="flex w-full items-center justify-between gap-2">
+                                  <span className="truncate">Zone: {zone.name}</span>
+                                  <span className="shrink-0 text-text-tertiary tabular-nums">
+                                    {formatMinor(
+                                      zone.feeMinor,
+                                      zone.currency ?? activeCurrency
+                                    )}
+                                  </span>
+                                </span>
+                              </Dropdown.RadioItem>
+                            ))}
+                            <Dropdown.RadioItem value="fallback">
+                              <span className="flex w-full items-center justify-between gap-2">
+                                <span className="truncate">
+                                  Store flat rate
+                                </span>
+                                <span className="shrink-0 text-text-tertiary tabular-nums">
+                                  {formatMinor(
+                                    deliverySettings?.fallbackFlatFeeMinor ?? 0,
+                                    deliverySettings?.fallbackCurrency ??
+                                      activeCurrency
+                                  )}
+                                </span>
+                              </span>
+                            </Dropdown.RadioItem>
+                            {canOverrideDeliveryFee ? (
+                              <Dropdown.RadioItem value="manual">
                                 {isKm
                                   ? "កំណត់តម្លៃដឹកដោយដៃ"
-                                  : "Custom delivery fee"}
+                                  : "Custom manual fee"}
                               </Dropdown.RadioItem>
-                            </Dropdown.RadioGroup>
-                          </Dropdown.Content>
-                        </Dropdown.Root>
+                            ) : null}
+                          </Dropdown.RadioGroup>
+                        </Dropdown.Content>
+                      </Dropdown.Root>
+                    </div>
+
+                    {canOverrideDeliveryFee ? (
+                      <div className="flex items-end gap-2">
+                        {deliveryChoice === "manual" ? (
+                          <div className="min-w-0 flex-1">
+                            <Input
+                              label={
+                                isKm
+                                  ? `ថ្លៃដឹក (${activeCurrency})`
+                                  : `Manual fee (${activeCurrency})`
+                              }
+                              placeholder={activeCurrency === "KHR" ? "0" : "0.00"}
+                              inputMode="decimal"
+                              size="small"
+                              disabled={freeShipping}
+                              value={freeShipping ? "0" : deliveryFeeInput}
+                              onChange={(e) => setDeliveryFeeInput(e.target.value)}
+                            />
+                          </div>
+                        ) : null}
+                        <Button
+                          type="button"
+                          mode={freeShipping ? "secondary" : "ghost"}
+                          size="small"
+                          onClick={() => setFreeShipping((v) => !v)}
+                        >
+                          {isKm ? "ដឹកហ្វ្រី" : "Free shipping"}
+                        </Button>
                       </div>
                     ) : null}
-
-                    <div className="flex items-end gap-2">
-                      {!selectedZone ? (
-                        <div className="min-w-0 flex-1">
-                          <Input
-                            label={
-                              isKm
-                                ? `ថ្លៃដឹក (${activeCurrency})`
-                                : `Delivery fee (${activeCurrency})`
-                            }
-                            placeholder={activeCurrency === "KHR" ? "0" : "0.00"}
-                            inputMode="decimal"
-                            size="small"
-                            disabled={freeShipping}
-                            value={freeShipping ? "0" : deliveryFeeInput}
-                            onChange={(e) => setDeliveryFeeInput(e.target.value)}
-                          />
-                        </div>
-                      ) : null}
-                      <Button
-                        type="button"
-                        mode={freeShipping ? "secondary" : "ghost"}
-                        size="small"
-                        onClick={() => setFreeShipping((v) => !v)}
-                        className="shrink-0"
-                      >
-                        {isKm ? "ដឹកហ្វ្រី" : "Free shipping"}
-                      </Button>
-                    </div>
                   </div>
                 ) : null}
               </div>
 
               <Separator />
 
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-body-small-medium text-text-primary">
                     {isKm ? "ទំនិញ" : "Items"} (
@@ -1115,7 +1443,7 @@ function InboxRightPaneContent({
                     size="micro"
                     onClick={() => setCustomExpanded((v) => !v)}
                   >
-                    <PlusIcon aria-hidden="true" className="size-3" />
+                    <PlusIcon aria-hidden="true" className="size-3.5" />
                     <span>{isKm ? "ទំនិញផ្ទាល់ខ្លួន" : "Custom item"}</span>
                   </Button>
                 </div>
@@ -1147,13 +1475,13 @@ function InboxRightPaneContent({
                 />
 
                 {searchInput.trim() || lines.length === 0 ? (
-                  <div className="max-h-44 overflow-y-auto rounded-lg border border-border-gray bg-bg-secondary/60 divide-y divide-border-gray">
+                  <div className="max-h-48 divide-y divide-border-gray overflow-y-auto rounded-xl bg-bg-secondary">
                     {loadingCatalog && visibleSearchResults.length === 0 ? (
-                      <div className="px-3 py-2.5 text-body-mini-regular text-text-tertiary">
+                      <div className="px-3 py-3 text-body-mini-regular text-text-tertiary">
                         Loading store catalog...
                       </div>
                     ) : visibleSearchResults.length === 0 ? (
-                      <div className="px-3 py-2.5 text-body-mini-regular text-text-tertiary">
+                      <div className="px-3 py-3 text-body-mini-regular text-text-tertiary">
                         {isKm ? "រកមិនឃើញទំនិញទេ" : "No matching items"}
                       </div>
                     ) : (
@@ -1168,11 +1496,11 @@ function InboxRightPaneContent({
                         return (
                           <div
                             key={product.id}
-                            className="flex flex-col gap-1 px-2.5 py-2"
+                            className="flex flex-col gap-1.5 px-3 py-2.5"
                           >
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                               {thumbUrl ? (
-                                <div className="size-8 shrink-0 overflow-hidden rounded-md bg-bg-primary ring-1 ring-inset ring-border">
+                                <div className="size-9 shrink-0 overflow-hidden rounded-lg bg-bg-primary ring-1 ring-inset ring-border">
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
                                     src={thumbUrl}
@@ -1181,14 +1509,14 @@ function InboxRightPaneContent({
                                   />
                                 </div>
                               ) : (
-                                <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-bg-primary text-text-tertiary ring-1 ring-inset ring-border">
+                                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-bg-primary text-text-tertiary ring-1 ring-inset ring-border">
                                   <PackageIcon
                                     aria-hidden="true"
-                                    className="size-3.5"
+                                    className="size-4"
                                   />
                                 </div>
                               )}
-                              <div className="flex min-w-0 flex-1 flex-col">
+                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span
                                   className={cn(
                                     "truncate text-body-mini-medium text-text-primary",
@@ -1218,18 +1546,19 @@ function InboxRightPaneContent({
                                     handleAddVariant(product, primaryVariant)
                                     setSearchInput("")
                                   }}
-                                  className="tabular-nums"
                                 >
-                                  {formatMinor(
-                                    primaryVariant.priceMinor,
-                                    primaryVariant.currency
-                                  )}
+                                  <span className="tabular-nums">
+                                    {formatMinor(
+                                      primaryVariant.priceMinor,
+                                      primaryVariant.currency
+                                    )}
+                                  </span>
                                 </Button>
                               ) : null}
                             </div>
 
                             {product.variants.length > 1 ? (
-                              <div className="flex flex-wrap gap-1 pl-10">
+                              <div className="flex flex-wrap gap-1.5 pl-11">
                                 {product.variants.map((variant) => {
                                   const variantOos =
                                     product.fulfillmentType === "physical" &&
@@ -1245,9 +1574,8 @@ function InboxRightPaneContent({
                                         handleAddVariant(product, variant)
                                         setSearchInput("")
                                       }}
-                                      className="tabular-nums"
                                     >
-                                      <span>
+                                      <span className="tabular-nums">
                                         {variant.title} ·{" "}
                                         {formatMinor(
                                           variant.priceMinor,
@@ -1267,7 +1595,7 @@ function InboxRightPaneContent({
                 ) : null}
 
                 {customExpanded ? (
-                  <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary p-2.5">
+                  <div className="flex flex-col gap-2.5 rounded-xl bg-bg-secondary p-3">
                     <Input
                       placeholder={
                         isKm ? "ឈ្មោះសេវាកម្ម ឬទំនិញ" : "Custom item description"
@@ -1276,7 +1604,7 @@ function InboxRightPaneContent({
                       value={customTitle}
                       onChange={(e) => setCustomTitle(e.target.value)}
                     />
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 items-start gap-2.5">
                       <Input
                         placeholder="Qty"
                         inputMode="numeric"
@@ -1295,7 +1623,7 @@ function InboxRightPaneContent({
                       />
                     </div>
                     {customError ? (
-                      <span className="text-body-micro-regular text-text-red">
+                      <span className="text-body-micro-regular text-red-emphasis">
                         {customError}
                       </span>
                     ) : null}
@@ -1331,9 +1659,9 @@ function InboxRightPaneContent({
                     {lines.map((line) => (
                       <div
                         key={line.key}
-                        className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                        className="flex items-center justify-between gap-2.5 py-2.5 first:pt-0 last:pb-0"
                       >
-                        <div className="flex min-w-0 flex-1 flex-col">
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span
                             className={cn(
                               "truncate text-body-small-medium text-text-primary",
@@ -1347,42 +1675,44 @@ function InboxRightPaneContent({
                             {line.kind === "custom" ? "· custom" : "each"}
                           </span>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            type="button"
-                            mode="ghost"
-                            size="icon-xs"
-                            aria-label={`Decrease quantity for ${line.title}`}
-                            onClick={() =>
-                              onLinesChange((prev) =>
-                                updateDraftLineQty(prev, line.key, -1)
-                              )
-                            }
-                          >
-                            <MinusIcon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
-                          </Button>
-                          <span className="min-w-5 text-center text-body-small-medium text-text-primary tabular-nums">
-                            {line.qty}
-                          </span>
-                          <Button
-                            type="button"
-                            mode="ghost"
-                            size="icon-xs"
-                            aria-label={`Increase quantity for ${line.title}`}
-                            onClick={() =>
-                              onLinesChange((prev) =>
-                                updateDraftLineQty(prev, line.key, 1)
-                              )
-                            }
-                          >
-                            <PlusIcon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
-                          </Button>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <div className="inline-flex items-center rounded-lg bg-bg-secondary p-0.5">
+                            <Button
+                              type="button"
+                              mode="ghost"
+                              size="icon-xs"
+                              aria-label={`Decrease quantity for ${line.title}`}
+                              onClick={() =>
+                                onLinesChange((prev) =>
+                                  updateDraftLineQty(prev, line.key, -1)
+                                )
+                              }
+                            >
+                              <MinusIcon
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                            </Button>
+                            <span className="min-w-6 text-center text-body-mini-medium text-text-primary tabular-nums">
+                              {line.qty}
+                            </span>
+                            <Button
+                              type="button"
+                              mode="ghost"
+                              size="icon-xs"
+                              aria-label={`Increase quantity for ${line.title}`}
+                              onClick={() =>
+                                onLinesChange((prev) =>
+                                  updateDraftLineQty(prev, line.key, 1)
+                                )
+                              }
+                            >
+                              <PlusIcon
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                            </Button>
+                          </div>
                           <span className="min-w-14 text-right text-body-small-medium text-text-primary tabular-nums">
                             {formatMinor(
                               line.qty * line.unitPriceMinor,
@@ -1402,7 +1732,7 @@ function InboxRightPaneContent({
                           >
                             <Trash2Icon
                               aria-hidden="true"
-                              className="size-3.5 text-red-emphasis"
+                              className="size-3.5"
                             />
                           </Button>
                         </div>
@@ -1414,33 +1744,28 @@ function InboxRightPaneContent({
 
               <Separator />
 
-              <div className="flex flex-col gap-2">
-                <span className="text-body-mini-medium text-text-secondary">
+              <div className="flex flex-col gap-3">
+                <span className="text-body-small-medium text-text-primary">
                   {isKm ? "វិធីទូទាត់" : "Payment method"}
                 </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {PAYMENT_OPTIONS.map((option) => {
-                    const selected = paymentMethod === option.id
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(option.id)}
-                        className={cn(
-                          "cursor-pointer rounded-md border px-2.5 py-1.5 text-left text-body-mini-medium transition-none",
-                          selected
-                            ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                            : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover hover:text-text-primary"
-                        )}
-                      >
+                <RadioGroup
+                  aria-label={isKm ? "វិធីទូទាត់" : "Payment method"}
+                  value={paymentMethod}
+                  onValueChange={(next) =>
+                    setPaymentMethod(next as DraftPaymentMethod)
+                  }
+                >
+                  <div className="grid w-full grid-cols-2 gap-x-3 gap-y-2.5">
+                    {PAYMENT_OPTIONS.map((option) => (
+                      <RadioGroupItem key={option.id} value={option.id}>
                         {isKm ? option.labelKm : option.label}
-                      </button>
-                    )
-                  })}
-                </div>
+                      </RadioGroupItem>
+                    ))}
+                  </div>
+                </RadioGroup>
 
                 {paymentMethod === "khqr_direct" ? (
-                  <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-body-mini-regular text-text-primary select-none">
+                  <label className="flex cursor-pointer items-center gap-2.5 rounded-lg bg-bg-secondary px-3 py-2.5 text-body-mini-regular text-text-primary select-none">
                     <Checkbox
                       checked={sendKhqrNow}
                       onCheckedChange={(checked) =>
@@ -1470,8 +1795,8 @@ function InboxRightPaneContent({
             </div>
           </div>
 
-          <div className="shrink-0 border-t border-border-gray bg-bg-secondary/60 p-3.5">
-            <div className="flex flex-col gap-1 text-body-mini-regular">
+          <div className="shrink-0 border-t border-border-gray bg-bg-secondary px-4 py-4">
+            <div className="flex flex-col gap-1.5 text-body-mini-regular">
               <div className="flex items-baseline justify-between gap-2 text-text-secondary">
                 <span>{isKm ? "តម្លៃទំនិញ" : "Subtotal"}</span>
                 <span className="tabular-nums">
@@ -1479,17 +1804,38 @@ function InboxRightPaneContent({
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2 text-text-secondary">
-                <span>
+                <span className="truncate">
                   {isKm ? "ការដឹកជញ្ជូន" : "Delivery"}
+                  {deliveryQuote.providerName
+                    ? ` (${deliveryQuote.providerName})`
+                    : ""}
                   {deliveryCalc.qualifiedFreeShipping ? " · Free" : ""}
                 </span>
-                <span className="tabular-nums">
-                  {totals.deliveryFeeMinor === 0
-                    ? "Free"
-                    : formatMinor(totals.deliveryFeeMinor, activeCurrency)}
+                <span className="shrink-0 tabular-nums">
+                  {deliveryQuote.feeCollectionMode === "pay_to_courier" &&
+                  deliveryQuote.courierPayableFeeMinor > 0
+                    ? isKm
+                      ? "ទូទាត់ឱ្យអ្នកដឹក"
+                      : "Pay to courier"
+                    : totals.deliveryFeeMinor === 0
+                      ? "Free"
+                      : formatMinor(totals.deliveryFeeMinor, activeCurrency)}
                 </span>
               </div>
-              <div className="flex items-baseline justify-between gap-2 border-t border-border-gray pt-1.5 text-body-small-medium text-text-primary">
+              {deliveryQuote.courierPayableFeeMinor > 0 ? (
+                <div className="flex items-baseline justify-between gap-2 text-text-tertiary">
+                  <span>
+                    {isKm ? "ថ្លៃដឹកបង់ឱ្យអ្នកដឹក" : "Pay to courier"}
+                  </span>
+                  <span className="tabular-nums">
+                    {formatMinor(
+                      deliveryQuote.courierPayableFeeMinor,
+                      activeCurrency
+                    )}
+                  </span>
+                </div>
+              ) : null}
+              <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-border-gray pt-2 text-body-regular-medium text-text-primary">
                 <span>
                   {isKm ? "សរុប" : "Total"} ({activeCurrency})
                 </span>
@@ -1506,12 +1852,12 @@ function InboxRightPaneContent({
             </div>
 
             {blocker ? (
-              <p className="mt-2 text-body-micro-regular text-amber-emphasis">
+              <p className="mt-3 rounded-lg bg-amber-muted-fill px-3 py-2 text-body-micro-regular text-amber-emphasis">
                 {blocker}
               </p>
             ) : null}
 
-            <div className="mt-3 flex flex-col gap-2">
+            <div className="mt-3.5 flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
@@ -1550,7 +1896,6 @@ function InboxRightPaneContent({
                 loading={{ isLoading: submitting === "confirm" }}
                 disabled={submitting !== null || Boolean(blocker)}
                 onClick={() => void handleConfirmOrderClick()}
-                className="w-full justify-center"
               >
                 {paymentMethod === "khqr_direct" && sendKhqrNow
                   ? isKm

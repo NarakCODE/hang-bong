@@ -286,7 +286,7 @@ export function OnboardingWizard({
       primaryFieldRef.current?.focus({ preventScroll: true })
     })
     return () => window.cancelAnimationFrame(raf)
-  }, [activeStep])
+  }, [activeStep, emailBound, bindToken])
 
   const clearError = (field: string) => {
     setErrors((prev) => {
@@ -457,6 +457,7 @@ export function OnboardingWizard({
     }
     clearError("password")
     clearError("confirmPassword")
+    let saved = false
     submittingRef.current = true
     setSubmitting(true)
     try {
@@ -466,13 +467,16 @@ export function OnboardingWizard({
         toast.warning({ heading: res.message })
         return
       }
+      saved = true
       setPasswordReady(true)
       setCompletedSteps((prev) => new Set(prev).add("password"))
       toast.success({ heading: "Password saved" })
-      goToIndex(stepIndex + 1)
     } finally {
       submittingRef.current = false
       setSubmitting(false)
+    }
+    if (saved) {
+      goToIndex(stepIndex + 1)
     }
   }
 
@@ -789,7 +793,12 @@ export function OnboardingWizard({
               const isDone = completedSteps.has(stepId) && !isCurrent
               const blockedByPassword =
                 includePasswordStep && !passwordReady && stepId !== "password"
-              const canJump = !blockedByPassword && (isDone || idx < stepIndex)
+              const lockedCompletedPassword =
+                stepId === "password" && passwordReady
+              const canJump =
+                !blockedByPassword &&
+                !lockedCompletedPassword &&
+                (isDone || idx < stepIndex)
               const isLast = idx === steps.length - 1
               const summary = isDone ? getStepSummary(stepId) : null
 

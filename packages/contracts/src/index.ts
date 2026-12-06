@@ -1,10 +1,15 @@
 export { ERROR_CODES, type ErrorCode } from "./errors.js"
+export * from "./ai-auto-reply.js"
+export * from "./billing.js"
+export * from "./bot-icons.js"
 export * from "./business-presets.js"
 export * from "./channels.js"
 export * from "./commerce-actions.js"
 export * from "./commerce-session.js"
 export * from "./chat-commerce.js"
+export * from "./delivery.js"
 export * from "./inbox.js"
+export * from "./manual-qr.js"
 export * from "./payway.js"
 export {
   formatMinor,

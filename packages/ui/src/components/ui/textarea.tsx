@@ -9,8 +9,14 @@ import {
 } from 'react';
 import { cn } from '@workspace/ui/lib/utils';
 
-export type TextareaSize = 'small' | 'regular';
+export type TextareaSize = 'small' | 'regular' | 'large';
 export type TextareaVariant = 'control' | 'chromeless';
+
+const TEXTAREA_SIZE_CLASSES: Record<TextareaSize, string> = {
+  small: 'min-h-16 rounded-sm px-2 py-1.5 text-body-small-regular',
+  regular: 'min-h-20.5 rounded-md px-2.5 py-2 text-body-regular',
+  large: 'min-h-28 rounded-md px-3 py-2 text-body-regular',
+};
 
 export interface TextareaProps extends ComponentProps<'textarea'> {
   /** Label text for the textarea field. */
@@ -131,14 +137,16 @@ function Textarea({
           contentClassName,
         )
       : cn(
-          'h-full min-h-20.5 w-full resize-none rounded-md border-[1.5px] border-transparent p-2 outline-none transition-[background-color,border-color] duration-150 ease-out placeholder:select-none placeholder:font-normal motion-reduce:transition-none',
-          sizeClass,
+          'h-full w-full resize-none border-[1.5px] border-transparent outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-out placeholder:select-none placeholder:font-normal motion-reduce:transition-none',
+          TEXTAREA_SIZE_CLASSES[size],
           disabled
             ? 'cursor-not-allowed bg-bg-tertiary text-text-quaternary placeholder:text-text-quaternary dark:bg-bg-secondary'
             : readOnly
-              ? 'cursor-default bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:shadow-low-focus dark:bg-bg-secondary'
-              : 'bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:shadow-low-focus not-focus-visible:hover:bg-control-hover dark:bg-bg-secondary',
-          error && !disabled && 'border-fill-red',
+              ? 'cursor-default bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:border-border-gray focus-visible:ring-[3px] focus-visible:ring-ring/10 dark:bg-bg-secondary'
+              : 'bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:border-ring/70 focus-visible:ring-[3px] focus-visible:ring-ring/20 not-focus-visible:hover:bg-control-hover dark:bg-bg-secondary',
+          error &&
+            !disabled &&
+            'border-fill-red focus-visible:border-fill-red focus-visible:ring-fill-red/20',
           fieldSizing && 'field-sizing-content',
           contentClassName,
         );

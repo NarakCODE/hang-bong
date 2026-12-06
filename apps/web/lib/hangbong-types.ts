@@ -3,8 +3,10 @@ export type Currency = "USD" | "KHR"
 
 import {
   hasStorePermission,
+  type AiAutoReplyConfig,
   type BusinessType,
   type OnboardingMeta,
+  type OrderPaymentProofDto,
   type StorePermission,
   type StoreRole,
 } from "@hangbong/contracts"
@@ -77,6 +79,9 @@ interface OrderPaymentSlip {
   verifiedBy?: string
   verifiedAt?: string
   rejectionReason?: string
+  proofId?: string
+  duplicateSlipCount?: number
+  status?: OrderPaymentProofDto["status"]
 }
 
 export interface OrderRecord {
@@ -105,9 +110,30 @@ export interface OrderRecord {
   exchangeRateKhr?: number
   codStatus?: CodStatus | null
   deliveryZoneId?: string | null
+  deliveryZoneName?: string | null
+  fulfillmentMode?: "delivery" | "pickup"
+  deliveryProviderId?: string | null
+  deliveryProviderCode?: string | null
+  deliveryProviderName?: string | null
+  deliveryProviderNameKm?: string | null
+  deliveryRateId?: string | null
+  deliveryRateName?: string | null
+  deliveryRateNameKm?: string | null
+  deliveryFeeCollectionMode?: "included_in_order" | "pay_to_courier"
+  deliveryFeeSource?: string
+  courierPayableFeeMinor?: number
+  trackingNumber?: string | null
+  trackingUrl?: string | null
   paymentMethod: "khqr_slip" | "khqr_dynamic" | "aba_payway" | "cod" | "wallet"
   paidAt?: string
   slipImageUrl?: string | null
+  qrAccountId?: string | null
+  qrBankName?: string | null
+  qrAccountName?: string | null
+  qrCurrency?: Currency | null
+  qrInstructions?: string | null
+  paymentReference?: string | null
+  latestProof?: OrderPaymentProofDto | null
   slip?: OrderPaymentSlip
 }
 
@@ -258,6 +284,7 @@ export interface StoreWorkspace {
     dismissed: boolean
   }
   uiConfig: StorefrontUiConfig
+  aiAutoReplyConfig: AiAutoReplyConfig
 }
 
 export function getStoreLogoUrl(seed: string): string {

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Check, Copy, RotateCw } from "lucide-react"
+import { Check, Copy } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -186,10 +186,10 @@ export function ErrorBoundaryView({
           mode="primary"
           size="regular"
           loading={{ isLoading: retrying }}
-          iconStart={<RotateCw className="size-3.5" aria-hidden="true" />}
+          iconStart="refresh"
           onClick={handleRetry}
         >
-          {retrying ? "Retrying" : "Try again"}
+          Try again
         </Button>
       }
       secondaryAction={

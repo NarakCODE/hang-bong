@@ -4,7 +4,6 @@ import type {
 } from "@hangbong/contracts"
 
 import type { BadgeType } from "@workspace/ui/components/ui/badge"
-import { getUserAvatarUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
 export const CONVERSATION_STATUS_META: Record<
@@ -12,7 +11,7 @@ export const CONVERSATION_STATUS_META: Record<
   { label: string; labelKm: string; badgeType: BadgeType }
 > = {
   open: { label: "Open", labelKm: "បើក", badgeType: "blue" },
-  pending: { label: "Pending", labelKm: "រង់ចាំ", badgeType: "amber" },
+  pending: { label: "Pending", labelKm: "រង់ចាំ", badgeType: "warning" },
   resolved: { label: "Resolved", labelKm: "បានដោះស្រាយ", badgeType: "green" },
 }
 
@@ -44,13 +43,10 @@ export function formatTelegramHandle(username?: string | null): string | null {
 
 export function safeCustomerAvatar(
   url?: string | null,
-  seed?: string | number | null
+  _seed?: string | number | null
 ): string | undefined {
-  const safe = toSafeMediaUrl(url)
-  if (safe) return safe
-  if (seed === null || seed === undefined) return undefined
-  const normalized = String(seed).trim()
-  return normalized ? getUserAvatarUrl(normalized) : undefined
+  void _seed
+  return toSafeMediaUrl(url) ?? undefined
 }
 
 const KHMER_CHAR_RE = /[\u1780-\u17FF]/

@@ -1,7 +1,13 @@
 import { and, eq, isNull } from "drizzle-orm"
 import { Api, GrammyError } from "grammy"
 
-import { ERROR_CODES, buildChannelProductCard } from "@hangbong/contracts"
+import {
+  ERROR_CODES,
+  applyBotButtonIcon,
+  buildChannelProductCard,
+  isTelegramCustomEmojiError,
+  stripInlineKeyboardCustomEmojis,
+} from "@hangbong/contracts"
 import {
   decryptSecret,
   getActiveTelegramConnection,
@@ -88,9 +94,25 @@ export async function postProductToChannel(
   })
 
   const api = new Api(decryptSecret(activeTelegram.encryptedToken))
+  const channelButtonIcon = card.soldOut
+    ? product.active
+      ? ("cross" as const)
+      : ("catalog" as const)
+    : ("cart" as const)
   const replyMarkup = {
-    inline_keyboard: [[{ text: card.buttonText, url: card.buttonUrl }]],
+    inline_keyboard: [
+      [
+        applyBotButtonIcon(
+          { text: card.buttonText, url: card.buttonUrl },
+          {
+            icon: channelButtonIcon,
+            customEmojis: store.botUiConfigJson.customEmojis,
+          }
+        ),
+      ],
+    ],
   }
+  const fallbackReplyMarkup = stripInlineKeyboardCustomEmojis(replyMarkup)
   const channelPhotoUrl =
     product.imageUrl ?? product.galleryUrlsJson?.[0] ?? null
   const photo = await photoSource(channelPhotoUrl, storeId)
@@ -99,19 +121,38 @@ export async function postProductToChannel(
   let hasPhoto = false
   try {
     if (photo) {
-      const sent = await api.sendPhoto(channelId, photo, {
-        caption: card.captionHtml,
-        parse_mode: "HTML",
-        reply_markup: replyMarkup,
-      })
+      let sent
+      try {
+        sent = await api.sendPhoto(channelId, photo, {
+          caption: card.captionHtml,
+          parse_mode: "HTML",
+          reply_markup: replyMarkup as never,
+        })
+      } catch (error) {
+        if (!isTelegramCustomEmojiError(error)) throw error
+        sent = await api.sendPhoto(channelId, photo, {
+          caption: card.captionHtml,
+          parse_mode: "HTML",
+          reply_markup: fallbackReplyMarkup as never,
+        })
+      }
       await cacheTelegramPhotoId(storeId, channelPhotoUrl, sent.photo)
       sentMessageId = sent.message_id
       hasPhoto = true
     } else {
-      const sent = await api.sendMessage(channelId, card.captionHtml, {
-        parse_mode: "HTML",
-        reply_markup: replyMarkup,
-      })
+      let sent
+      try {
+        sent = await api.sendMessage(channelId, card.captionHtml, {
+          parse_mode: "HTML",
+          reply_markup: replyMarkup as never,
+        })
+      } catch (error) {
+        if (!isTelegramCustomEmojiError(error)) throw error
+        sent = await api.sendMessage(channelId, card.captionHtml, {
+          parse_mode: "HTML",
+          reply_markup: fallbackReplyMarkup as never,
+        })
+      }
       sentMessageId = sent.message_id
       hasPhoto = false
     }

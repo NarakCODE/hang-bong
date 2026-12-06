@@ -20,9 +20,13 @@ import {
 } from "drizzle-orm/pg-core"
 
 import type {
+  AiAutoReplyConfig,
   BotUiConfig,
+  DeliveryFeeCollectionMode,
+  DeliveryFeeSource,
   OnboardingMeta,
   OrderDraftItem,
+  OrderFulfillmentMode,
   PaymentConfig,
   UiConfig,
 } from "@hangbong/contracts"
@@ -246,13 +250,58 @@ export const orderDraftStatusEnum = pgEnum("order_draft_status", [
   "expired",
 ])
 
+export const deliveryFeeCollectionModeEnum = pgEnum(
+  "delivery_fee_collection_mode",
+  ["included_in_order", "pay_to_courier"]
+)
+
+export const orderFulfillmentModeEnum = pgEnum("order_fulfillment_mode", [
+  "delivery",
+  "pickup",
+])
+
 export const paymentRequestStatusEnum = pgEnum("payment_request_status", [
   "pending",
   "verified",
+  "rejected",
   "expired",
   "review_required",
   "cancelled",
 ])
+
+export const orderPaymentProofStatusEnum = pgEnum("order_payment_proof_status", [
+  "pending",
+  "approved",
+  "rejected",
+])
+
+export const orderPaymentProofSubmitterEnum = pgEnum(
+  "order_payment_proof_submitter",
+  ["customer", "staff"]
+)
+
+export const subscriptionBillingCycleEnum = pgEnum(
+  "subscription_billing_cycle",
+  ["monthly", "yearly"]
+)
+
+export const storeSubscriptionStatusEnum = pgEnum("store_subscription_status", [
+  "trialing",
+  "active",
+  "past_due",
+  "expired",
+  "cancelled",
+])
+
+export const subscriptionInvoiceStatusEnum = pgEnum(
+  "subscription_invoice_status",
+  ["open", "awaiting_verification", "paid", "rejected", "void", "expired"]
+)
+
+export const subscriptionSubmissionStatusEnum = pgEnum(
+  "subscription_submission_status",
+  ["pending", "approved", "rejected"]
+)
 
 export const paymentVerificationSourceEnum = pgEnum(
   "payment_verification_source",
@@ -456,6 +505,18 @@ export const stores = pgTable(
     paymentConfigJson: jsonb("payment_config_json")
       .$type<PaymentConfig>()
       .notNull(),
+    aiAutoReplyConfigJson: jsonb("ai_auto_reply_config_json")
+      .$type<AiAutoReplyConfig>()
+      .notNull()
+      .default({
+        enabled: false,
+        mode: "after_hours_only",
+        timezone: "Asia/Phnom_Penh",
+        activeStartTime: "18:00",
+        activeEndTime: "08:00",
+        customPolicyNote: "",
+        dailyReplyCap: 50,
+      }),
     suspendedReason: text("suspended_reason"),
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -580,6 +641,273 @@ export const storePaymentConfigs = pgTable(
     check(
       "store_payment_configs_deposit_pct_check",
       sql`${table.defaultDepositPercent} BETWEEN 1 AND 99`
+    ),
+  ]
+)
+
+export const storeQrAccounts = pgTable(
+  "store_qr_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    bankName: text("bank_name").notNull(),
+    accountName: text("account_name").notNull(),
+    accountNumberMasked: text("account_number_masked"),
+    currency: currencyEnum("currency").notNull(),
+    qrImageUrl: text("qr_image_url").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    isDefault: boolean("is_default").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("store_qr_accounts_store_id_id_uq").on(table.storeId, table.id),
+    uniqueIndex("store_qr_accounts_default_active_uidx")
+      .on(table.storeId)
+      .where(sql`${table.isDefault} = true AND ${table.archivedAt} IS NULL`),
+    index("store_qr_accounts_store_active_sort_idx").on(
+      table.storeId,
+      table.active,
+      table.sortOrder
+    ),
+    index("store_qr_accounts_store_archived_idx").on(
+      table.storeId,
+      table.archivedAt
+    ),
+    check("store_qr_accounts_sort_order_check", sql`${table.sortOrder} >= 0`),
+  ]
+)
+
+export const platformQrAccounts = pgTable(
+  "platform_qr_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bankName: text("bank_name").notNull(),
+    accountName: text("account_name").notNull(),
+    accountNumberMasked: text("account_number_masked"),
+    currency: currencyEnum("currency").notNull(),
+    qrImageUrl: text("qr_image_url").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    isDefault: boolean("is_default").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("platform_qr_accounts_default_active_uidx")
+      .on(table.isDefault)
+      .where(sql`${table.isDefault} = true AND ${table.archivedAt} IS NULL`),
+    index("platform_qr_accounts_active_sort_idx").on(
+      table.active,
+      table.sortOrder
+    ),
+    check("platform_qr_accounts_sort_order_check", sql`${table.sortOrder} >= 0`),
+  ]
+)
+
+export const subscriptionPlans = pgTable(
+  "subscription_plans",
+  {
+    code: planEnum("code").primaryKey(),
+    name: text("name").notNull(),
+    tagline: text("tagline").notNull().default(""),
+    monthlyPriceUsdMinor: bigint("monthly_price_usd_minor", {
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    yearlyPriceUsdMinor: bigint("yearly_price_usd_minor", {
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    maxStores: integer("max_stores").notNull().default(1),
+    maxProducts: integer("max_products").notNull().default(20),
+    maxStaff: integer("max_staff").notNull().default(3),
+    maxBroadcastsPerMonth: integer("max_broadcasts_per_month")
+      .notNull()
+      .default(0),
+    khqrTier: khqrTierEnum("khqr_tier").notNull().default("tier1"),
+    walletEnabled: boolean("wallet_enabled").notNull().default(true),
+    featuresJson: jsonb("features_json")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    check(
+      "subscription_plans_prices_check",
+      sql`${table.monthlyPriceUsdMinor} >= 0 AND ${table.yearlyPriceUsdMinor} >= 0`
+    ),
+    check(
+      "subscription_plans_limits_check",
+      sql`${table.maxStores} >= 1 AND ${table.maxProducts} >= 1 AND ${table.maxStaff} >= 1 AND ${table.maxBroadcastsPerMonth} >= 0`
+    ),
+  ]
+)
+
+export const storeSubscriptions = pgTable(
+  "store_subscriptions",
+  {
+    storeId: uuid("store_id")
+      .primaryKey()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    planCode: planEnum("plan_code")
+      .notNull()
+      .default("free")
+      .references(() => subscriptionPlans.code, { onDelete: "restrict" }),
+    billingCycle: subscriptionBillingCycleEnum("billing_cycle")
+      .notNull()
+      .default("monthly"),
+    status: storeSubscriptionStatusEnum("status").notNull().default("active"),
+    currentPeriodStart: timestamp("current_period_start", {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    graceEndsAt: timestamp("grace_ends_at", { withTimezone: true }),
+    lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("store_subscriptions_status_period_end_idx").on(
+      table.status,
+      table.currentPeriodEnd
+    ),
+  ]
+)
+
+export const subscriptionInvoices = pgTable(
+  "subscription_invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    invoiceNumber: text("invoice_number").notNull(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    planCode: planEnum("plan_code")
+      .notNull()
+      .references(() => subscriptionPlans.code, { onDelete: "restrict" }),
+    billingCycle: subscriptionBillingCycleEnum("billing_cycle")
+      .notNull()
+      .default("monthly"),
+    currency: currencyEnum("currency").notNull().default("USD"),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    usdToKhrRate: integer("usd_to_khr_rate").notNull().default(4100),
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    status: subscriptionInvoiceStatusEnum("status").notNull().default("open"),
+    platformQrAccountId: uuid("platform_qr_account_id").references(
+      () => platformQrAccounts.id,
+      { onDelete: "restrict" }
+    ),
+    qrBankName: text("qr_bank_name"),
+    qrAccountName: text("qr_account_name"),
+    qrAccountNumberMasked: text("qr_account_number_masked"),
+    qrImageUrl: text("qr_image_url"),
+    qrInstructions: text("qr_instructions"),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("subscription_invoices_number_uidx").on(table.invoiceNumber),
+    index("subscription_invoices_store_created_idx").on(
+      table.storeId,
+      table.createdAt.desc()
+    ),
+    index("subscription_invoices_status_due_idx").on(table.status, table.dueAt),
+    index("subscription_invoices_paid_at_idx").on(table.paidAt),
+    check(
+      "subscription_invoices_amount_check",
+      sql`${table.amountMinor} > 0 AND ${table.usdToKhrRate} > 0`
+    ),
+  ]
+)
+
+export const subscriptionPaymentSubmissions = pgTable(
+  "subscription_payment_submissions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => subscriptionInvoices.id, { onDelete: "restrict" }),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    platformQrAccountId: uuid("platform_qr_account_id").references(
+      () => platformQrAccounts.id,
+      { onDelete: "restrict" }
+    ),
+    submittedByUserId: uuid("submitted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    transactionRef: text("transaction_ref").notNull(),
+    normalizedTxRef: text("normalized_tx_ref").notNull(),
+    senderBankName: text("sender_bank_name").notNull(),
+    senderAccountName: text("sender_account_name"),
+    transferredAmountMinor: bigint("transferred_amount_minor", {
+      mode: "number",
+    }).notNull(),
+    currency: currencyEnum("currency").notNull(),
+    transferredAt: timestamp("transferred_at", { withTimezone: true }),
+    slipObjectKey: text("slip_object_key"),
+    slipHashSha256: text("slip_hash_sha256"),
+    status: subscriptionSubmissionStatusEnum("status")
+      .notNull()
+      .default("pending"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    bankStatementRef: text("bank_statement_ref"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("sub_pay_submissions_tx_ref_active_uidx")
+      .on(table.normalizedTxRef)
+      .where(sql`${table.status} IN ('pending', 'approved')`),
+    index("sub_pay_submissions_invoice_created_idx").on(
+      table.invoiceId,
+      table.createdAt.desc()
+    ),
+    index("sub_pay_submissions_status_created_idx").on(
+      table.status,
+      table.createdAt.desc(),
+      table.id.desc()
+    ),
+    index("sub_pay_submissions_store_created_idx").on(
+      table.storeId,
+      table.createdAt.desc()
+    ),
+    index("sub_pay_submissions_slip_hash_idx")
+      .on(table.slipHashSha256)
+      .where(sql`${table.slipHashSha256} IS NOT NULL`),
+    check(
+      "sub_pay_submissions_amount_check",
+      sql`${table.transferredAmountMinor} > 0`
     ),
   ]
 )
@@ -1029,12 +1357,14 @@ export const deliveryZones = pgTable(
       .references(() => stores.id, { onDelete: "restrict" }),
     name: text("name").notNull(),
     nameKm: text("name_km").notNull().default(""),
+    currency: currencyEnum("currency"),
     feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
     freeShippingThresholdMinor: bigint("free_shipping_threshold_minor", {
       mode: "number",
     }),
     sortOrder: integer("sort_order").notNull().default(0),
     active: boolean("active").notNull().default(true),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1045,10 +1375,159 @@ export const deliveryZones = pgTable(
       table.active,
       table.sortOrder
     ),
+    index("delivery_zones_store_archived_idx").on(
+      table.storeId,
+      table.archivedAt
+    ),
     check("delivery_zones_fee_check", sql`${table.feeMinor} >= 0`),
     check(
       "delivery_zones_threshold_check",
       sql`${table.freeShippingThresholdMinor} IS NULL OR ${table.freeShippingThresholdMinor} >= 0`
+    ),
+  ]
+)
+
+export const deliveryProviders = pgTable(
+  "delivery_providers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    nameKm: text("name_km").notNull().default(""),
+    description: text("description").notNull().default(""),
+    supportsCod: boolean("supports_cod").notNull().default(true),
+    trackingUrlTemplate: text("tracking_url_template"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("delivery_providers_store_id_id_uq").on(table.storeId, table.id),
+    uniqueIndex("delivery_providers_store_preset_active_uidx")
+      .on(table.storeId, table.code)
+      .where(sql`${table.code} <> 'custom' AND ${table.archivedAt} IS NULL`),
+    index("delivery_providers_store_active_sort_idx").on(
+      table.storeId,
+      table.active,
+      table.sortOrder
+    ),
+    index("delivery_providers_store_archived_idx").on(
+      table.storeId,
+      table.archivedAt
+    ),
+    check("delivery_providers_sort_order_check", sql`${table.sortOrder} >= 0`),
+  ]
+)
+
+export const deliveryRates = pgTable(
+  "delivery_rates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    providerId: uuid("provider_id").notNull(),
+    zoneId: uuid("zone_id"),
+    name: text("name").notNull(),
+    nameKm: text("name_km").notNull().default(""),
+    currency: currencyEnum("currency").notNull(),
+    feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
+    freeShippingThresholdMinor: bigint("free_shipping_threshold_minor", {
+      mode: "number",
+    }),
+    feeCollectionMode: deliveryFeeCollectionModeEnum("fee_collection_mode")
+      .notNull()
+      .default("included_in_order"),
+    estimatedEta: text("estimated_eta").notNull().default(""),
+    version: integer("version").notNull().default(1),
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("delivery_rates_store_id_id_uq").on(table.storeId, table.id),
+    foreignKey({
+      name: "delivery_rates_provider_store_fk",
+      columns: [table.storeId, table.providerId],
+      foreignColumns: [deliveryProviders.storeId, deliveryProviders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "delivery_rates_zone_store_fk",
+      columns: [table.storeId, table.zoneId],
+      foreignColumns: [deliveryZones.storeId, deliveryZones.id],
+    }).onDelete("restrict"),
+    index("delivery_rates_store_provider_sort_idx").on(
+      table.storeId,
+      table.providerId,
+      table.active,
+      table.sortOrder
+    ),
+    index("delivery_rates_store_zone_idx").on(table.storeId, table.zoneId),
+    index("delivery_rates_store_archived_idx").on(
+      table.storeId,
+      table.archivedAt
+    ),
+    check("delivery_rates_fee_check", sql`${table.feeMinor} >= 0`),
+    check(
+      "delivery_rates_threshold_check",
+      sql`${table.freeShippingThresholdMinor} IS NULL OR ${table.freeShippingThresholdMinor} >= 0`
+    ),
+    check("delivery_rates_version_check", sql`${table.version} >= 1`),
+  ]
+)
+
+export const storeDeliverySettings = pgTable(
+  "store_delivery_settings",
+  {
+    storeId: uuid("store_id")
+      .primaryKey()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    pickupEnabled: boolean("pickup_enabled").notNull().default(true),
+    pickupInstructions: text("pickup_instructions").notNull().default(""),
+    allowStaffManualOverride: boolean("allow_staff_manual_override")
+      .notNull()
+      .default(false),
+    fallbackFlatFeeMinor: bigint("fallback_flat_fee_minor", { mode: "number" })
+      .notNull()
+      .default(0),
+    fallbackCurrency: currencyEnum("fallback_currency")
+      .notNull()
+      .default("USD"),
+    defaultProviderId: uuid("default_provider_id"),
+    defaultRateId: uuid("default_rate_id"),
+    quoteVersion: integer("quote_version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: "store_delivery_settings_def_prov_fk",
+      columns: [table.storeId, table.defaultProviderId],
+      foreignColumns: [deliveryProviders.storeId, deliveryProviders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "store_delivery_settings_def_rate_fk",
+      columns: [table.storeId, table.defaultRateId],
+      foreignColumns: [deliveryRates.storeId, deliveryRates.id],
+    }).onDelete("restrict"),
+    check(
+      "store_delivery_settings_fallback_fee_check",
+      sql`${table.fallbackFlatFeeMinor} >= 0`
+    ),
+    check(
+      "store_delivery_settings_quote_version_check",
+      sql`${table.quoteVersion} >= 1`
+    ),
+    check(
+      "store_delivery_settings_default_pair_check",
+      sql`${table.defaultRateId} IS NULL OR ${table.defaultProviderId} IS NOT NULL`
     ),
   ]
 )
@@ -1080,6 +1559,52 @@ export const orders = pgTable(
       .default(0),
     totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
     deliveryZoneId: uuid("delivery_zone_id"),
+    fulfillmentMode: orderFulfillmentModeEnum("fulfillment_mode")
+      .$type<OrderFulfillmentMode>()
+      .notNull()
+      .default("delivery"),
+    deliveryProviderId: uuid("delivery_provider_id"),
+    deliveryRateId: uuid("delivery_rate_id"),
+    deliveryProviderCode: text("delivery_provider_code"),
+    deliveryProviderName: text("delivery_provider_name"),
+    deliveryProviderNameKm: text("delivery_provider_name_km"),
+    deliveryRateName: text("delivery_rate_name"),
+    deliveryRateNameKm: text("delivery_rate_name_km"),
+    deliveryZoneName: text("delivery_zone_name"),
+    deliveryRateVersion: integer("delivery_rate_version"),
+    deliveryQuoteVersion: integer("delivery_quote_version"),
+    deliveryRateCurrency: currencyEnum("delivery_rate_currency"),
+    deliveryRateAmountMinor: bigint("delivery_rate_amount_minor", {
+      mode: "number",
+    }),
+    deliveryFreeShippingThresholdMinor: bigint(
+      "delivery_free_shipping_threshold_minor",
+      { mode: "number" }
+    ),
+    deliveryFeeCollectionMode: deliveryFeeCollectionModeEnum(
+      "delivery_fee_collection_mode"
+    )
+      .$type<DeliveryFeeCollectionMode>()
+      .notNull()
+      .default("included_in_order"),
+    deliveryFeeSource: text("delivery_fee_source")
+      .$type<DeliveryFeeSource>()
+      .notNull()
+      .default("store_fallback"),
+    courierPayableFeeMinor: bigint("courier_payable_fee_minor", {
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    trackingNumber: text("tracking_number"),
+    trackingUrl: text("tracking_url"),
+    qrAccountId: uuid("qr_account_id"),
+    qrBankName: text("qr_bank_name"),
+    qrAccountName: text("qr_account_name"),
+    qrCurrency: currencyEnum("qr_currency"),
+    qrInstructions: text("qr_instructions"),
+    qrImageUrl: text("qr_image_url"),
+    paymentReference: text("payment_reference"),
     exchangeRateKhr: integer("exchange_rate_khr").notNull().default(4100),
     paidMinor: bigint("paid_minor", { mode: "number" }).notNull().default(0),
     refundedMinor: bigint("refunded_minor", { mode: "number" })
@@ -1132,9 +1657,24 @@ export const orders = pgTable(
       columns: [table.storeId, table.deliveryZoneId],
       foreignColumns: [deliveryZones.storeId, deliveryZones.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "orders_provider_store_fk",
+      columns: [table.storeId, table.deliveryProviderId],
+      foreignColumns: [deliveryProviders.storeId, deliveryProviders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "orders_rate_store_fk",
+      columns: [table.storeId, table.deliveryRateId],
+      foreignColumns: [deliveryRates.storeId, deliveryRates.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "orders_qr_account_store_fk",
+      columns: [table.storeId, table.qrAccountId],
+      foreignColumns: [storeQrAccounts.storeId, storeQrAccounts.id],
+    }).onDelete("restrict"),
     check(
       "orders_totals_check",
-      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.discountMinor} >= 0 AND ${table.totalMinor} >= 0`
+      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.discountMinor} >= 0 AND ${table.totalMinor} >= 0 AND ${table.courierPayableFeeMinor} >= 0 AND (${table.deliveryRateAmountMinor} IS NULL OR ${table.deliveryRateAmountMinor} >= 0)`
     ),
     check("orders_exchange_rate_check", sql`${table.exchangeRateKhr} > 0`),
     check(
@@ -1633,6 +2173,36 @@ export const orderDrafts = pgTable(
     deliveryFeeMinor: bigint("delivery_fee_minor", { mode: "number" })
       .notNull()
       .default(0),
+    courierPayableFeeMinor: bigint("courier_payable_fee_minor", {
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    fulfillmentMode: orderFulfillmentModeEnum("fulfillment_mode")
+      .$type<OrderFulfillmentMode>()
+      .notNull()
+      .default("delivery"),
+    deliveryProviderId: uuid("delivery_provider_id"),
+    deliveryRateId: uuid("delivery_rate_id"),
+    deliveryZoneId: uuid("delivery_zone_id"),
+    deliveryRateVersion: integer("delivery_rate_version"),
+    deliveryQuoteVersion: integer("delivery_quote_version"),
+    deliveryFeeCollectionMode: deliveryFeeCollectionModeEnum(
+      "delivery_fee_collection_mode"
+    )
+      .$type<DeliveryFeeCollectionMode>()
+      .notNull()
+      .default("included_in_order"),
+    deliveryFeeSource: text("delivery_fee_source")
+      .$type<DeliveryFeeSource>()
+      .notNull()
+      .default("store_fallback"),
+    freeShippingOverride: boolean("free_shipping_override")
+      .notNull()
+      .default(false),
+    manualDeliveryFeeMinor: bigint("manual_delivery_fee_minor", {
+      mode: "number",
+    }),
     totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
     note: text("note"),
     confirmedOrderId: uuid("confirmed_order_id"),
@@ -1672,9 +2242,24 @@ export const orderDrafts = pgTable(
       columns: [table.storeId, table.confirmedOrderId],
       foreignColumns: [orders.storeId, orders.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "order_drafts_provider_store_fk",
+      columns: [table.storeId, table.deliveryProviderId],
+      foreignColumns: [deliveryProviders.storeId, deliveryProviders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "order_drafts_rate_store_fk",
+      columns: [table.storeId, table.deliveryRateId],
+      foreignColumns: [deliveryRates.storeId, deliveryRates.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "order_drafts_zone_store_fk",
+      columns: [table.storeId, table.deliveryZoneId],
+      foreignColumns: [deliveryZones.storeId, deliveryZones.id],
+    }).onDelete("restrict"),
     check(
       "order_drafts_totals_check",
-      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.totalMinor} >= 0`
+      sql`${table.subtotalMinor} >= 0 AND ${table.deliveryFeeMinor} >= 0 AND ${table.courierPayableFeeMinor} >= 0 AND (${table.manualDeliveryFeeMinor} IS NULL OR ${table.manualDeliveryFeeMinor} >= 0) AND ${table.totalMinor} >= 0`
     ),
   ]
 )
@@ -1708,6 +2293,14 @@ export const paymentRequests = pgTable(
     khqrString: text("khqr_string"),
     khqrMd5: text("khqr_md5"),
     khqrImageUrl: text("khqr_image_url"),
+    qrAccountId: uuid("qr_account_id"),
+    qrBankName: text("qr_bank_name"),
+    qrAccountName: text("qr_account_name"),
+    qrAccountNumberMasked: text("qr_account_number_masked"),
+    qrInstructions: text("qr_instructions"),
+    submittedTxRef: text("submitted_tx_ref"),
+    slipObjectKey: text("slip_object_key"),
+    rejectionReason: text("rejection_reason"),
     verificationSource: paymentVerificationSourceEnum("verification_source"),
     providerTxRef: text("provider_tx_ref"),
     providerRaw: jsonb("provider_raw").$type<Record<string, unknown>>(),
@@ -1767,6 +2360,11 @@ export const paymentRequests = pgTable(
       columns: [table.storeId, table.receiptMessageId],
       foreignColumns: [messages.storeId, messages.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "pay_req_qr_store_fk",
+      columns: [table.storeId, table.qrAccountId],
+      foreignColumns: [storeQrAccounts.storeId, storeQrAccounts.id],
+    }).onDelete("restrict"),
     check("payment_requests_amount_check", sql`${table.amountMinor} > 0`),
     check(
       "pay_req_settlement_amount_check",
@@ -1775,6 +2373,84 @@ export const paymentRequests = pgTable(
     check(
       "pay_req_fx_rate_check",
       sql`${table.exchangeRateKhr} IS NULL OR ${table.exchangeRateKhr} > 0`
+    ),
+  ]
+)
+
+export const orderPaymentProofs = pgTable(
+  "order_payment_proofs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id"),
+    paymentRequestId: uuid("payment_request_id"),
+    qrAccountId: uuid("qr_account_id"),
+    submittedByType: orderPaymentProofSubmitterEnum("submitted_by_type")
+      .notNull()
+      .default("customer"),
+    submittedByUserId: uuid("submitted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    senderBankName: text("sender_bank_name"),
+    transactionRef: text("transaction_ref"),
+    normalizedTxRef: text("normalized_tx_ref"),
+    claimedAmountMinor: bigint("claimed_amount_minor", { mode: "number" }),
+    currency: currencyEnum("currency").notNull(),
+    transferredAt: timestamp("transferred_at", { withTimezone: true }),
+    slipObjectKey: text("slip_object_key"),
+    slipHashSha256: text("slip_hash_sha256"),
+    status: orderPaymentProofStatusEnum("status").notNull().default("pending"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("order_payment_proofs_store_tx_ref_active_uidx")
+      .on(table.storeId, table.normalizedTxRef)
+      .where(
+        sql`${table.normalizedTxRef} IS NOT NULL AND ${table.status} IN ('pending', 'approved')`
+      ),
+    index("order_payment_proofs_store_order_created_idx").on(
+      table.storeId,
+      table.orderId,
+      table.createdAt.desc()
+    ),
+    index("order_payment_proofs_store_req_created_idx").on(
+      table.storeId,
+      table.paymentRequestId,
+      table.createdAt.desc()
+    ),
+    index("order_payment_proofs_store_slip_hash_idx")
+      .on(table.storeId, table.slipHashSha256)
+      .where(sql`${table.slipHashSha256} IS NOT NULL`),
+    foreignKey({
+      name: "order_proofs_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "order_proofs_req_store_fk",
+      columns: [table.storeId, table.paymentRequestId],
+      foreignColumns: [paymentRequests.storeId, paymentRequests.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "order_proofs_qr_store_fk",
+      columns: [table.storeId, table.qrAccountId],
+      foreignColumns: [storeQrAccounts.storeId, storeQrAccounts.id],
+    }).onDelete("restrict"),
+    check(
+      "order_payment_proofs_target_check",
+      sql`${table.orderId} IS NOT NULL OR ${table.paymentRequestId} IS NOT NULL`
+    ),
+    check(
+      "order_payment_proofs_amount_check",
+      sql`${table.claimedAmountMinor} IS NULL OR ${table.claimedAmountMinor} >= 0`
     ),
   ]
 )
@@ -2137,7 +2813,18 @@ export type Store = typeof stores.$inferSelect
 export type StoreMember = typeof storeMembers.$inferSelect
 export type StoreEntitlement = typeof storeEntitlements.$inferSelect
 export type StorePaymentConfig = typeof storePaymentConfigs.$inferSelect
+export type StoreQrAccount = typeof storeQrAccounts.$inferSelect
+export type OrderPaymentProof = typeof orderPaymentProofs.$inferSelect
+export type PlatformQrAccount = typeof platformQrAccounts.$inferSelect
+export type SubscriptionPlan = typeof subscriptionPlans.$inferSelect
+export type StoreSubscription = typeof storeSubscriptions.$inferSelect
+export type SubscriptionInvoice = typeof subscriptionInvoices.$inferSelect
+export type SubscriptionPaymentSubmission =
+  typeof subscriptionPaymentSubmissions.$inferSelect
 export type DeliveryZone = typeof deliveryZones.$inferSelect
+export type DeliveryProvider = typeof deliveryProviders.$inferSelect
+export type DeliveryRate = typeof deliveryRates.$inferSelect
+export type StoreDeliverySettings = typeof storeDeliverySettings.$inferSelect
 export type SettlementLog = typeof settlementLogs.$inferSelect
 export type Category = typeof categories.$inferSelect
 export type Product = typeof products.$inferSelect

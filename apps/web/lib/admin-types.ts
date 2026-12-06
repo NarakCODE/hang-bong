@@ -102,6 +102,12 @@ export interface PlatformAuditLogRecord {
     | "store.logo_sync"
     | "kyc.approved"
     | "kyc.rejected"
+    | "platform_qr.create"
+    | "platform_qr.update"
+    | "platform_qr.archive"
+    | "subscription_plan.update"
+    | "subscription.payment_approved"
+    | "subscription.payment_rejected"
   actorEmail: string
   actorRole: PlatformRole
   storeId: string

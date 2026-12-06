@@ -108,6 +108,7 @@ export type InboxWsFrame = Extract<
     type:
       | "inbox.message.created"
       | "inbox.message.status_changed"
+      | "inbox.message.updated"
       | "inbox.conversation.updated"
       | "payment.verified"
       | "inbox.payment_request.updated"
@@ -771,29 +772,56 @@ export class WsHub {
 
     if (channel.startsWith("orders:events:")) {
       const storeId = channel.slice("orders:events:".length)
-      let event: {
-        type: "created" | "updated"
-        orderId: string
-        orderNumber: string
-        status: string
-      }
+      let event:
+        | {
+            type: "created" | "updated"
+            orderId: string
+            orderNumber: string
+            status: string
+          }
+        | {
+            type: "delivery_updated"
+            quoteVersion: number
+          }
+        | {
+            type: "qr_updated"
+          }
+        | {
+            type: "billing_updated"
+            planCode?: string
+            status?: string
+          }
       try {
-        event = JSON.parse(rawMessage) as {
-          type: "created" | "updated"
-          orderId: string
-          orderNumber: string
-          status: string
-        }
+        event = JSON.parse(rawMessage)
       } catch {
         return
       }
       const conns = this.socketsByStore.get(storeId)
       if (!conns || conns.size === 0) return
-      const payload = JSON.stringify({
-        type: "order.changed",
-        storeId,
-        event,
-      } satisfies WsServerFrame)
+      const payload =
+        event.type === "delivery_updated"
+          ? JSON.stringify({
+              type: "store.delivery_updated",
+              storeId,
+              quoteVersion: event.quoteVersion,
+            } satisfies WsServerFrame)
+          : event.type === "qr_updated"
+            ? JSON.stringify({
+                type: "store.qr_updated",
+                storeId,
+              } satisfies WsServerFrame)
+            : event.type === "billing_updated"
+              ? JSON.stringify({
+                  type: "store.billing_updated",
+                  storeId,
+                  ...(event.planCode ? { planCode: event.planCode } : {}),
+                  ...(event.status ? { status: event.status } : {}),
+                } satisfies WsServerFrame)
+              : JSON.stringify({
+                  type: "order.changed",
+                  storeId,
+                  event,
+                } satisfies WsServerFrame)
       for (const conn of conns) {
         this.sendRaw(conn.socket, payload)
       }
@@ -813,6 +841,7 @@ export class WsHub {
       if (
         frame.type !== "inbox.message.created" &&
         frame.type !== "inbox.message.status_changed" &&
+        frame.type !== "inbox.message.updated" &&
         frame.type !== "inbox.conversation.updated" &&
         frame.type !== "inbox.unread_count" &&
         frame.type !== "payment.verified" &&

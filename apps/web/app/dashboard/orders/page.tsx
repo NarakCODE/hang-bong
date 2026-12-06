@@ -230,7 +230,7 @@ export default function OrdersPage() {
             size="small"
             iconStart="refresh"
             loading={{ isLoading: ordersStatus.refreshing }}
-            disabled={ordersStatus.loading || ordersStatus.refreshing}
+            disabled={ordersStatus.loading}
             onClick={() => void ordersStatus.retry()}
             className="self-start sm:self-auto"
           >

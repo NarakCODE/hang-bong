@@ -245,6 +245,23 @@ export async function uploadPrivateMedia(
   return safeKey
 }
 
+export async function uploadPublicMedia(
+  key: string,
+  body: Buffer,
+  contentType: string,
+  options?: { localRoot?: string }
+): Promise<string> {
+  const safeKey = safeAnyMediaKey(key)
+  if (!safeKey || safeKey.startsWith("private/")) {
+    throw new Error("Invalid public media key")
+  }
+  const storedS3 = await putS3Object(safeKey, body, contentType)
+  if (!storedS3) {
+    await writeLocalMedia(safeKey, body, options?.localRoot)
+  }
+  return `/media/${safeKey}`
+}
+
 export async function readMediaObject(
   objectKey: string
 ): Promise<Buffer | null> {

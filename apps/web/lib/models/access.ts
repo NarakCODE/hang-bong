@@ -40,6 +40,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     anyOf: [
       "settings:bot",
       "settings:channels",
+      "settings:delivery",
       "settings:payment",
       "settings:billing",
     ],
@@ -67,6 +68,7 @@ type AdminRule = {
 
 export const ADMIN_ROUTE_RULES: readonly AdminRule[] = [
   { prefix: "/admin/audit-logs", permission: "audit:read" },
+  { prefix: "/admin/billing", permission: "billing:read" },
   { prefix: "/admin/stores", permission: "stores:read" },
   { prefix: "/admin/kyc", permission: "stores:read" },
   { prefix: "/admin", exact: true, permission: "stores:read" },

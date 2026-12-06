@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, ilike, inArray, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, exists, gte, ilike, inArray, lt, or, sql } from "drizzle-orm"
 
 import {
   ERROR_CODES,
@@ -162,7 +162,19 @@ export async function listProducts(storeId: string, query: ProductListQuery) {
       )
     : undefined
 
-  const baseWhere = and(eq(products.storeId, storeId), activeFilter, searchFilter)
+  const updatedAfterDate = query.updatedAfter
+    ? new Date(query.updatedAfter)
+    : null
+  const updatedAfterFilter =
+    updatedAfterDate && !Number.isNaN(updatedAfterDate.getTime())
+      ? gte(products.updatedAt, updatedAfterDate)
+      : undefined
+  const baseWhere = and(
+    eq(products.storeId, storeId),
+    activeFilter,
+    searchFilter,
+    updatedAfterFilter
+  )
   const pageWhere = cursorFilter ? and(baseWhere, cursorFilter) : baseWhere
 
   const [[countsRow], rows, filteredCountRows] = await Promise.all([
@@ -178,7 +190,10 @@ export async function listProducts(storeId: string, query: ProductListQuery) {
       .select()
       .from(products)
       .where(pageWhere)
-      .orderBy(desc(products.createdAt), desc(products.id))
+      .orderBy(
+        updatedAfterFilter ? desc(products.updatedAt) : desc(products.createdAt),
+        desc(products.id)
+      )
       .limit(resolved.limit + 1)
       .offset(resolved.offset),
     pattern

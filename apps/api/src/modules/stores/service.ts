@@ -1,18 +1,22 @@
 import { randomBytes } from "node:crypto"
 import { Api } from "grammy"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import sharp from "sharp"
 
 import {
   ERROR_CODES,
   buildPresetBotUiConfig,
   buildPresetUiConfig,
+  convertMinorWithRate,
+  defaultAiAutoReplyConfig,
   defaultPaymentConfig,
   getBusinessPreset,
   hasStorePermission,
   tierForMode,
+  type AiAutoReplyConfig,
   type BotUiConfig,
   type BusinessType,
+  type Currency,
   type OnboardingMeta,
   type PaymentConfig,
   type StoreRole,
@@ -21,14 +25,18 @@ import {
 import {
   categories,
   decryptSecret,
+  deliveryZones,
   disconnectTelegramBotChannelConnection,
   ensureDefaultOrganizationForStore,
+  ensureStoreDeliverySettings,
   findActiveChannelConnectionByExternalAccount,
   getActiveTelegramConnection,
   getDb,
+  getStorePaywayCredentials,
   getTelegramSummaryByStoreIds,
   hashWebhookSecret,
   sha256Hex,
+  storeDeliverySettings,
   storeEntitlements,
   storeInvitations,
   storeMembers,
@@ -50,6 +58,7 @@ import {
 import { createRedisSubscriber, redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
+import { publishStoreDeliveryUpdatedEvent } from "../../lib/order-events.js"
 import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { emitStoreNotifications } from "../notifications/service.js"
@@ -222,6 +231,7 @@ export async function createStore(
             onboardingMetaJson: onboardingMeta,
             botUiConfigJson: buildPresetBotUiConfig(input.name, preset.id),
             uiConfigJson: buildPresetUiConfig(input.name, preset.id),
+            aiAutoReplyConfigJson: defaultAiAutoReplyConfig(),
             paymentConfigJson: {
               ...payment,
               merchantCity: merchantCity.length > 0 ? merchantCity : "Phnom Penh",
@@ -247,6 +257,7 @@ export async function createStore(
           })
           .returning()
         if (!entitlement) throw new Error("entitlement insert failed")
+        await ensureStoreDeliverySettings(tx, store.id)
         if (categoryRows.length > 0) {
           await tx.insert(categories).values(
             categoryRows.map((cat, idx) => ({
@@ -349,10 +360,23 @@ export async function updateStoreBasics(
   if (input.slug !== undefined && RESERVED_SLUGS.has(input.slug)) {
     throw new AppError(ERROR_CODES.CONFLICT, 409, "That store slug is reserved")
   }
-  const nextPayment =
+  const currencyChanged = Boolean(
     input.currency && input.currency !== store.currency
-      ? { ...store.paymentConfigJson, currency: input.currency }
-      : store.paymentConfigJson
+  )
+  const paywayCreds = currencyChanged
+    ? await getStorePaywayCredentials(storeId)
+    : null
+  const nextPayment = currencyChanged && input.currency
+    ? {
+        ...store.paymentConfigJson,
+        currency: input.currency,
+        deliveryFeeMinor: convertMinorWithRate(
+          store.paymentConfigJson.deliveryFeeMinor ?? 0,
+          store.currency as Currency,
+          paywayCreds!.usdToKhrRate
+        ).amountMinor,
+      }
+    : store.paymentConfigJson
   const nextOnboardingMeta: OnboardingMeta = input.onboardingMeta
     ? {
         ...store.onboardingMetaJson,
@@ -366,34 +390,99 @@ export async function updateStoreBasics(
       }
     : store.onboardingMetaJson
   try {
-    const [updated] = await db
-      .update(stores)
-      .set({
-        name: input.name ?? store.name,
-        slug: input.slug ?? store.slug,
-        location: input.location !== undefined ? input.location : store.location,
-        currency: input.currency ?? store.currency,
-        supportHandle:
-          input.supportHandle !== undefined
-            ? input.supportHandle
-            : store.supportHandle,
-        telegramChannelId:
-          input.telegramChannelId !== undefined
-            ? input.telegramChannelId
-            : store.telegramChannelId,
-        businessType: input.businessType ?? store.businessType,
-        onboardingMetaJson: nextOnboardingMeta,
-        paymentConfigJson: nextPayment,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
-      .returning()
-    if (!updated) {
-      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
-    }
+    let nextQuoteVersion: number | null = null
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(stores)
+        .set({
+          name: input.name ?? store.name,
+          slug: input.slug ?? store.slug,
+          location: input.location !== undefined ? input.location : store.location,
+          currency: input.currency ?? store.currency,
+          supportHandle:
+            input.supportHandle !== undefined
+              ? input.supportHandle
+              : store.supportHandle,
+          telegramChannelId:
+            input.telegramChannelId !== undefined
+              ? input.telegramChannelId
+              : store.telegramChannelId,
+          businessType: input.businessType ?? store.businessType,
+          onboardingMetaJson: nextOnboardingMeta,
+          paymentConfigJson: nextPayment,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
+        .returning()
+      if (!row) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+      }
+      if (currencyChanged && input.currency && paywayCreds) {
+        const deliverySettings = await ensureStoreDeliverySettings(tx, storeId)
+        const nextFallbackFeeMinor = convertMinorWithRate(
+          deliverySettings.fallbackFlatFeeMinor,
+          deliverySettings.fallbackCurrency as Currency,
+          paywayCreds.usdToKhrRate
+        ).amountMinor
+        const [updatedDeliverySettings] = await tx
+          .update(storeDeliverySettings)
+          .set({
+            fallbackCurrency: input.currency,
+            fallbackFlatFeeMinor:
+              deliverySettings.fallbackCurrency !== input.currency
+                ? nextFallbackFeeMinor
+                : deliverySettings.fallbackFlatFeeMinor,
+            quoteVersion: sql`${storeDeliverySettings.quoteVersion} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(eq(storeDeliverySettings.storeId, storeId))
+          .returning({ quoteVersion: storeDeliverySettings.quoteVersion })
+        nextQuoteVersion = updatedDeliverySettings?.quoteVersion ?? null
+
+        const zones = await tx
+          .select()
+          .from(deliveryZones)
+          .where(
+            and(
+              eq(deliveryZones.storeId, storeId),
+              isNull(deliveryZones.archivedAt)
+            )
+          )
+        for (const zone of zones) {
+          const sourceCurrency = (zone.currency ?? store.currency) as Currency
+          if (sourceCurrency === input.currency) continue
+          const convertedFee = convertMinorWithRate(
+            zone.feeMinor,
+            sourceCurrency,
+            paywayCreds.usdToKhrRate
+          ).amountMinor
+          const convertedThreshold =
+            zone.freeShippingThresholdMinor !== null
+              ? convertMinorWithRate(
+                  zone.freeShippingThresholdMinor,
+                  sourceCurrency,
+                  paywayCreds.usdToKhrRate
+                ).amountMinor
+              : null
+          await tx
+            .update(deliveryZones)
+            .set({
+              currency: input.currency,
+              feeMinor: convertedFee,
+              freeShippingThresholdMinor: convertedThreshold,
+              updatedAt: new Date(),
+            })
+            .where(eq(deliveryZones.id, zone.id))
+        }
+      }
+      return row
+    })
     invalidateStoreCache(storeId, store.slug)
     invalidateStoreCache(storeId, updated.slug)
     await invalidateStoreAccess(storeId)
+    if (nextQuoteVersion !== null) {
+      publishStoreDeliveryUpdatedEvent(storeId, nextQuoteVersion)
+    }
     if (shouldSyncTelegramOnSlugChange(store.slug, input.slug)) {
       await syncTelegram(updated)
     }
@@ -564,7 +653,7 @@ async function configureBotWebhookAndStore(
     if (isHttpsApi) {
       await api.setWebhook(webhookUrl, {
         secret_token: webhookSecret,
-        allowed_updates: ["message", "callback_query"],
+        allowed_updates: ["message", "callback_query", "message_reaction"],
       })
       webhookRegistered = true
     }
@@ -769,6 +858,24 @@ export async function updateUi(storeId: string, config: UiConfig) {
   return toStoreDto(updated, entitlement)
 }
 
+/** Updates a store's AI auto-reply schedule, policy note, and daily cap configuration. */
+export async function updateAiAutoReplyConfig(
+  storeId: string,
+  config: AiAutoReplyConfig
+) {
+  const { store, entitlement } = await loadStore(storeId)
+  const [updated] = await db
+    .update(stores)
+    .set({ aiAutoReplyConfigJson: config, updatedAt: new Date() })
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  invalidateStoreCache(storeId, store.slug)
+  return toStoreDto(updated, entitlement)
+}
+
 export async function updatePayment(storeId: string, config: PaymentConfig) {
   const { store, entitlement } = await loadStore(storeId)
   if (config.currency !== store.currency) {
@@ -790,6 +897,22 @@ export async function updatePayment(storeId: string, config: PaymentConfig) {
     .update(storeEntitlements)
     .set({ khqrTier: next.tier, updatedAt: new Date() })
     .where(eq(storeEntitlements.storeId, storeId))
+  if (config.deliveryFeeMinor !== store.paymentConfigJson.deliveryFeeMinor) {
+    await ensureStoreDeliverySettings(db, storeId)
+    const [updatedSettings] = await db
+      .update(storeDeliverySettings)
+      .set({
+        fallbackFlatFeeMinor: config.deliveryFeeMinor,
+        fallbackCurrency: store.currency,
+        quoteVersion: sql`${storeDeliverySettings.quoteVersion} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(storeDeliverySettings.storeId, storeId))
+      .returning({ quoteVersion: storeDeliverySettings.quoteVersion })
+    if (updatedSettings) {
+      publishStoreDeliveryUpdatedEvent(storeId, updatedSettings.quoteVersion)
+    }
+  }
   invalidateStoreCache(storeId, store.slug)
   return toStoreDto(updated, { ...entitlement, khqrTier: next.tier })
 }
@@ -1020,6 +1143,20 @@ export async function alertRecipients(
   )
 }
 
+/** Lists store owners and managers who have linked a Telegram chat for alerts. */
+export async function ownerManagerTelegramAlertRecipients(storeId: string) {
+  return db
+    .select()
+    .from(storeMembers)
+    .where(
+      and(
+        eq(storeMembers.storeId, storeId),
+        inArray(storeMembers.role, ["owner", "manager"]),
+        sql`${storeMembers.telegramChatId} IS NOT NULL`
+      )
+    )
+}
+
 export async function loadStore(storeId: string): Promise<LoadedStore> {
   const [row] = await db
     .select({ store: stores, entitlement: storeEntitlements })
@@ -1128,6 +1265,8 @@ export async function toStoreDto(
     webhookConfigured: resolvedTelegram.botConnected,
     botUiConfig: store.botUiConfigJson,
     uiConfig: store.uiConfigJson,
+    aiAutoReplyConfig:
+      store.aiAutoReplyConfigJson ?? defaultAiAutoReplyConfig(),
     paymentConfig,
     entitlement: {
       plan: entitlement.plan,

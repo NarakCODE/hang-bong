@@ -5,6 +5,10 @@ import {
   onboardingMetaSchema,
 } from "./business-presets.js"
 import { botUiConfigSchema } from "./bot-ui.js"
+import {
+  deliveryQuoteExpectationSchema,
+  orderFulfillmentModeSchema,
+} from "./delivery.js"
 import { CURRENCIES } from "./money.js"
 import { cursorQuerySchema, pageMetaSchema } from "./pagination.js"
 import { paymentConfigSchema } from "./payment-config.js"
@@ -253,7 +257,12 @@ export const checkoutItemSchema = z.object({
 export const createOrderBodySchema = z.object({
   items: z.array(checkoutItemSchema).min(1).max(20),
   paymentMethod: z.enum(["khqr_direct", "aba_payway", "cod", "wallet"]),
+  qrAccountId: z.uuid().optional(),
+  fulfillmentMode: orderFulfillmentModeSchema.default("delivery"),
+  deliveryProviderId: z.uuid().optional(),
+  deliveryRateId: z.uuid().optional(),
   deliveryZoneId: z.uuid().optional(),
+  deliveryQuote: deliveryQuoteExpectationSchema.optional(),
   phone: z.string().trim().max(32).optional(),
   address: z.string().trim().max(300).optional(),
   note: z.string().trim().max(500).optional(),
@@ -262,6 +271,8 @@ export const createOrderBodySchema = z.object({
 export const verifyPaymentBodySchema = z.object({
   decision: z.enum(["approve", "reject"]),
   reason: z.string().trim().max(300).optional(),
+  transactionRef: z.string().trim().min(2).max(120).optional(),
+  proofId: z.uuid().optional(),
 })
 
 export const slipBodySchema = z.object({
@@ -279,6 +290,9 @@ export const slipBodySchema = z.object({
 
 export const fulfillBodySchema = z.object({
   status: z.enum(["preparing", "shipped", "completed"]),
+  deliveryProviderId: z.uuid().optional(),
+  trackingNumber: z.string().trim().max(120).optional(),
+  trackingUrl: z.string().url().max(500).optional(),
 })
 
 export const topupBodySchema = z.object({
@@ -319,6 +333,7 @@ export const productListQuerySchema = cursorQuerySchema.extend({
   limit: z.coerce.number().int().min(1).max(100).default(10),
   status: productStatusFilterSchema.optional(),
   page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  updatedAfter: z.iso.datetime({ offset: true }).optional(),
 })
 
 export type ProductListQuery = z.infer<typeof productListQuerySchema>
@@ -396,4 +411,5 @@ export const orderListQuerySchema = cursorQuerySchema.omit({ q: true }).extend({
   paymentStatus: orderPaymentStatusSchema.optional(),
   fulfillmentStatus: orderFulfillmentStatusSchema.optional(),
   origin: orderOriginSchema.optional(),
+  updatedAfter: z.iso.datetime({ offset: true }).optional(),
 })

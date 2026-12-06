@@ -2,11 +2,15 @@
 
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
-import type { PaywayOption } from "@hangbong/contracts"
+import type {
+  PaywayOption,
+  SubmitOrderPaymentProofBody,
+} from "@hangbong/contracts"
 
 import {
   checkPublicPaymentRequest,
   initiatePublicPaywayCheckout,
+  submitPublicPaymentProof,
   type PublicPaymentStatusRecord,
 } from "@/lib/api/pay-public"
 import { useApiMutation, useAppQueryClient } from "@/lib/query/hooks"
@@ -64,5 +68,14 @@ export function useInitiatePublicPaywayCheckout() {
   return useApiMutation(
     (input: { publicToken: string; option: PaywayOption }) =>
       initiatePublicPaywayCheckout(input.publicToken, input.option)
+  )
+}
+
+export function useSubmitPublicPaymentProof() {
+  return useApiMutation(
+    (input: {
+      publicToken: string
+      body: SubmitOrderPaymentProofBody
+    }) => submitPublicPaymentProof(input.publicToken, input.body)
   )
 }

@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from "node:crypto"
+import { randomBytes, randomInt, randomUUID } from "node:crypto"
 import { and, asc, desc, eq, exists, ilike, inArray, or, sql } from "drizzle-orm"
 
 import {
@@ -22,7 +22,9 @@ import {
   type PaywayCheckoutResponse,
   type PaywayMethod,
   type PublicPaymentRequest,
+  type RejectPaymentRequestStaffBody,
   type SendProductCardBody,
+  type SubmitOrderPaymentProofBody,
   type TelegramOutboundJob,
   type UpdateOrderDraftBody,
 } from "@hangbong/contracts"
@@ -32,12 +34,12 @@ import {
   checkTransactionByMd5,
   confirmOrderDraftWithOrder,
   createOrderDraft,
+  createOrderPaymentProof,
   createOutboundMessage,
   createOutboundMessageWithOutbox,
   createPaymentRequest,
   customerChatId,
   customers,
-  deliveryZones,
   deriveUnifiedOrderStatus,
   getActiveTelegramConnection,
   getDb,
@@ -59,6 +61,8 @@ import {
   productVariants,
   products,
   recordOutboxEventFailure,
+  rejectPaymentRequestAtomically,
+  resolveStoreQrAccount,
   storeBotTokenCiphertext,
   updateMessageDeliveryStatus,
   updateOrderDraft,
@@ -71,13 +75,14 @@ import { enqueueOrderChannelSync } from "../../bot/channel.js"
 import { getCachedTelegramPhotoId } from "../../bot/telegram-ui.js"
 import { env } from "../../env.js"
 import { likeContains } from "../../lib/cursor.js"
-import { AppError } from "../../lib/errors.js"
+import { AppError, toAppError } from "../../lib/errors.js"
 import { generateKhqr } from "../../lib/khqr.js"
-import { renderKhqrCard } from "../../lib/khqr-card.js"
+import { renderKhqrCard, renderManualQrCard } from "../../lib/khqr-card.js"
 import {
   resolveLocalMediaBuffer,
   resolveMediaUrlSync,
   uploadMedia,
+  uploadPrivateMedia,
 } from "../../lib/media.js"
 import { publishStoreOrderEvent } from "../../lib/order-events.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
@@ -88,7 +93,9 @@ import {
   safeEnqueueChannelOutbound,
 } from "../channels/service.js"
 import { defaultChannelRegistry } from "../channels/registry.js"
+import { calculateStoreDeliveryQuoteForOrder } from "../delivery/service.js"
 import { initiatePaywayCheckout } from "../finance/service.js"
+import { normalizeUploadedImage } from "../manual-qr/service.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import { isDigitalKeyKhqrBlocked, DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE } from "../orders/checkout-policy-pure.js"
 import {
@@ -445,7 +452,7 @@ export async function sendInboxProductCard(
         imageUrl,
         rawPhotoUrl,
         ...(card ? { captionHtml: card.captionHtml } : {}),
-        replyUrlButtons: [{ text: "View item", url: deepLink }],
+        replyUrlButtons: [{ text: "View item", url: deepLink, iconKey: "catalog" as const }],
       },
     }).catch((error) => {
       if (error instanceof Error && error.name === "InboxError") {
@@ -532,7 +539,7 @@ export async function sendInboxProductCard(
     productId: product.id,
     inboxMessageId: created.message.id,
     conversationId: created.conversation.id,
-    replyUrlButtons: [{ text: "View item", url: deepLink }],
+    replyUrlButtons: [{ text: "View item", url: deepLink, iconKey: "catalog" as const }],
   }
 
   try {
@@ -626,11 +633,13 @@ export async function createInboxOrderDraft(
   storeId: string,
   conversationId: string,
   createdByUserId: string,
-  body: CreateOrderDraftBody
+  body: CreateOrderDraftBody,
+  options?: { canOverrideDeliveryFee?: boolean }
 ): Promise<OrderDraft> {
-  const [{ store }, conv] = await Promise.all([
+  const [{ store }, conv, paywayCreds] = await Promise.all([
     loadStore(storeId),
     getStoreConversation({ storeId, conversationId }),
+    getStorePaywayCredentials(storeId),
   ])
   if (!conv) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
@@ -642,6 +651,36 @@ export async function createInboxOrderDraft(
     requestedCurrency: body.currency,
     items: body.items,
   })
+  const subtotalMinor = items.reduce((sum, item) => sum + item.lineTotalMinor, 0)
+  const hasManualOverrideRequest = Boolean(
+    body.freeShipping ||
+      (body.manualDeliveryFeeMinor !== undefined &&
+        body.manualDeliveryFeeMinor !== null)
+  )
+  const { quote } = await calculateStoreDeliveryQuoteForOrder(db, {
+    storeId,
+    orderCurrency: currency,
+    subtotalMinor,
+    usdToKhrRate: paywayCreds.usdToKhrRate,
+    fulfillmentMode: body.fulfillmentMode,
+    providerId: body.deliveryProviderId,
+    rateId: body.deliveryRateId,
+    zoneId: body.deliveryZoneId,
+    useStoreDefaultRate:
+      body.fulfillmentMode === "delivery" &&
+      !body.deliveryRateId &&
+      !body.deliveryZoneId &&
+      !body.deliveryProviderId &&
+      !hasManualOverrideRequest,
+    staffOverride: hasManualOverrideRequest
+      ? {
+          freeShipping: body.freeShipping,
+          manualFeeMinor: body.manualDeliveryFeeMinor,
+          canOverridePermission: Boolean(options?.canOverrideDeliveryFee),
+        }
+      : null,
+    expectedQuote: body.deliveryQuote,
+  })
 
   try {
     return await createOrderDraft({
@@ -651,7 +690,18 @@ export async function createInboxOrderDraft(
       createdByUserId,
       currency,
       items,
-      deliveryFeeMinor: body.deliveryFeeMinor,
+      deliveryFeeMinor: quote.chargedFeeMinor,
+      courierPayableFeeMinor: quote.courierPayableFeeMinor,
+      fulfillmentMode: quote.fulfillmentMode,
+      deliveryProviderId: quote.providerId,
+      deliveryRateId: quote.rateId,
+      deliveryZoneId: quote.zoneId,
+      deliveryRateVersion: quote.rateVersion,
+      deliveryQuoteVersion: quote.quoteVersion,
+      deliveryFeeCollectionMode: quote.feeCollectionMode,
+      deliveryFeeSource: quote.feeSource,
+      freeShippingOverride: Boolean(body.freeShipping),
+      manualDeliveryFeeMinor: body.manualDeliveryFeeMinor ?? null,
       note: body.note ?? null,
     })
   } catch (error) {
@@ -662,11 +712,13 @@ export async function createInboxOrderDraft(
 export async function updateInboxOrderDraft(
   storeId: string,
   draftId: string,
-  body: UpdateOrderDraftBody
+  body: UpdateOrderDraftBody,
+  options?: { canOverrideDeliveryFee?: boolean }
 ): Promise<OrderDraft> {
-  const [{ store }, existing] = await Promise.all([
+  const [{ store }, existing, paywayCreds] = await Promise.all([
     loadStore(storeId),
     getStoreOrderDraft({ storeId, draftId }),
+    getStorePaywayCredentials(storeId),
   ])
   if (!existing) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order draft not found")
@@ -678,6 +730,36 @@ export async function updateInboxOrderDraft(
     requestedCurrency: body.currency ?? existing.currency,
     items: body.items,
   })
+  const subtotalMinor = items.reduce((sum, item) => sum + item.lineTotalMinor, 0)
+  const hasManualOverrideRequest = Boolean(
+    body.freeShipping ||
+      (body.manualDeliveryFeeMinor !== undefined &&
+        body.manualDeliveryFeeMinor !== null)
+  )
+  const { quote } = await calculateStoreDeliveryQuoteForOrder(db, {
+    storeId,
+    orderCurrency: currency,
+    subtotalMinor,
+    usdToKhrRate: paywayCreds.usdToKhrRate,
+    fulfillmentMode: body.fulfillmentMode,
+    providerId: body.deliveryProviderId,
+    rateId: body.deliveryRateId,
+    zoneId: body.deliveryZoneId,
+    useStoreDefaultRate:
+      body.fulfillmentMode === "delivery" &&
+      !body.deliveryRateId &&
+      !body.deliveryZoneId &&
+      !body.deliveryProviderId &&
+      !hasManualOverrideRequest,
+    staffOverride: hasManualOverrideRequest
+      ? {
+          freeShipping: body.freeShipping,
+          manualFeeMinor: body.manualDeliveryFeeMinor,
+          canOverridePermission: Boolean(options?.canOverrideDeliveryFee),
+        }
+      : null,
+    expectedQuote: body.deliveryQuote,
+  })
 
   try {
     const updated = await updateOrderDraft({
@@ -685,7 +767,18 @@ export async function updateInboxOrderDraft(
       draftId,
       currency,
       items,
-      deliveryFeeMinor: body.deliveryFeeMinor,
+      deliveryFeeMinor: quote.chargedFeeMinor,
+      courierPayableFeeMinor: quote.courierPayableFeeMinor,
+      fulfillmentMode: quote.fulfillmentMode,
+      deliveryProviderId: quote.providerId,
+      deliveryRateId: quote.rateId,
+      deliveryZoneId: quote.zoneId,
+      deliveryRateVersion: quote.rateVersion,
+      deliveryQuoteVersion: quote.quoteVersion,
+      deliveryFeeCollectionMode: quote.feeCollectionMode,
+      deliveryFeeSource: quote.feeSource,
+      freeShippingOverride: Boolean(body.freeShipping),
+      manualDeliveryFeeMinor: body.manualDeliveryFeeMinor ?? null,
       note: body.note ?? null,
     })
     if (!updated) {
@@ -716,7 +809,8 @@ export async function confirmInboxOrderDraft(
   storeId: string,
   draftId: string,
   confirmedByUserId: string,
-  body: ConfirmOrderDraftBody
+  body: ConfirmOrderDraftBody,
+  options?: { canOverrideDeliveryFee?: boolean }
 ): Promise<{
   draft: OrderDraft
   orderId: string
@@ -736,32 +830,10 @@ export async function confirmInboxOrderDraft(
     }
   }
 
-  const [{ store, entitlement }, paywayCreds, deliveryZone] = await Promise.all([
+  const [{ store, entitlement }, paywayCreds] = await Promise.all([
     loadStore(storeId),
     getStorePaywayCredentials(storeId),
-    body.deliveryZoneId
-      ? db
-          .select({ id: deliveryZones.id })
-          .from(deliveryZones)
-          .where(
-            and(
-              eq(deliveryZones.id, body.deliveryZoneId),
-              eq(deliveryZones.storeId, storeId),
-              eq(deliveryZones.active, true)
-            )
-          )
-          .limit(1)
-          .then((rows) => rows[0] ?? null)
-      : Promise.resolve(null),
   ])
-
-  if (body.deliveryZoneId && !deliveryZone) {
-    throw new AppError(
-      ERROR_CODES.VALIDATION_ERROR,
-      400,
-      "Selected delivery zone is invalid or inactive"
-    )
-  }
 
   const catalogVariantIds = existing.items
     .filter(
@@ -814,7 +886,14 @@ export async function confirmInboxOrderDraft(
           entitlement,
           draft: lockedDraft,
           paymentMethod: body.paymentMethod,
-          deliveryZoneId: deliveryZone?.id,
+          fulfillmentMode: body.fulfillmentMode,
+          deliveryProviderId: body.deliveryProviderId,
+          deliveryRateId: body.deliveryRateId,
+          deliveryZoneId: body.deliveryZoneId,
+          freeShipping: body.freeShipping,
+          manualDeliveryFeeMinor: body.manualDeliveryFeeMinor,
+          deliveryQuote: body.deliveryQuote,
+          canOverrideDeliveryFee: Boolean(options?.canOverrideDeliveryFee),
           exchangeRateKhr: paywayCreds.usdToKhrRate,
           phone: body.phone,
           address: body.address,
@@ -892,16 +971,34 @@ export async function createInboxPaymentRequest(
   }
 
   const paymentConfig = store.paymentConfigJson
+  let selectedStoreQr = null
+  const wantsStoreQr =
+    Boolean(body.qrAccountId) ||
+    paymentConfig.mode === "static_qr" ||
+    paymentConfig.bakongAccountId.trim().length === 0
+  if (wantsStoreQr) {
+    try {
+      selectedStoreQr = await resolveStoreQrAccount(db, storeId, {
+        qrAccountId: body.qrAccountId ?? null,
+        currency: (body.currency ?? store.currency) as Currency,
+      })
+    } catch (error) {
+      const mapped = toAppError(error)
+      if (mapped) throw mapped
+      throw error
+    }
+  }
   const staticQrImageUrl =
-    paymentConfig.mode === "static_qr"
+    selectedStoreQr?.qrImageUrl ??
+    (paymentConfig.mode === "static_qr"
       ? paymentConfig.staticQrImageUrl?.trim() || null
-      : null
+      : null)
 
   if (!staticQrImageUrl && paymentConfig.bakongAccountId.trim().length === 0) {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Upload a static QR image or add a Bakong account before creating payment requests"
+      "Add a reusable bank QR account or configure Bakong before creating payment requests"
     )
   }
 
@@ -1010,7 +1107,28 @@ export async function createInboxPaymentRequest(
   let khqrMd5: string | null = null
   let rawKhqrImageUrl: string | null = staticQrImageUrl
 
-  if (!staticQrImageUrl) {
+  if (staticQrImageUrl && selectedStoreQr) {
+    try {
+      const qrMedia = await resolveLocalMediaBuffer(selectedStoreQr.qrImageUrl)
+      if (qrMedia) {
+        const cardPng = await renderManualQrCard({
+          qrImageBuffer: qrMedia.buffer,
+          bankName: selectedStoreQr.bankName,
+          accountName: selectedStoreQr.accountName,
+          accountNumberMasked: selectedStoreQr.accountNumberMasked,
+          amountLabel: formatMinor(amountMinor, currency),
+          subtitle: selectedStoreQr.instructions || body.title,
+        })
+        rawKhqrImageUrl = await uploadMedia(
+          `stores/${storeId}/payment-requests/${publicToken}.png`,
+          cardPng,
+          "image/png"
+        )
+      }
+    } catch {
+      rawKhqrImageUrl = selectedStoreQr.qrImageUrl
+    }
+  } else if (!staticQrImageUrl) {
     const billNumber = `PR-${randomInt(0, 36 ** 6)
       .toString(36)
       .toUpperCase()
@@ -1066,6 +1184,11 @@ export async function createInboxPaymentRequest(
       khqrString,
       khqrMd5,
       khqrImageUrl: rawKhqrImageUrl,
+      qrAccountId: selectedStoreQr?.id ?? null,
+      qrBankName: selectedStoreQr?.bankName ?? null,
+      qrAccountName: selectedStoreQr?.accountName ?? null,
+      qrAccountNumberMasked: selectedStoreQr?.accountNumberMasked ?? null,
+      qrInstructions: selectedStoreQr?.instructions ?? null,
       expiresAt,
     })
   } catch (error) {
@@ -1106,6 +1229,10 @@ export async function createInboxPaymentRequest(
         amountMinor: paymentRequest.amountMinor,
         currency: paymentRequest.currency,
         note: paymentRequest.note,
+        bankName: selectedStoreQr?.bankName ?? null,
+        accountName: selectedStoreQr?.accountName ?? null,
+        accountNumberMasked: selectedStoreQr?.accountNumberMasked ?? null,
+        instructions: selectedStoreQr?.instructions ?? null,
       })
       const createdMsg = await createOutboundMessageWithOutbox({
         storeId,
@@ -1125,10 +1252,15 @@ export async function createInboxPaymentRequest(
           khqrImageUrl: paymentRequest.khqrImageUrl,
           rawPhotoUrl: rawKhqrImageUrl,
           khqrString: paymentRequest.khqrString,
+          qrAccountId: selectedStoreQr?.id ?? null,
+          qrBankName: selectedStoreQr?.bankName ?? null,
+          qrAccountName: selectedStoreQr?.accountName ?? null,
+          qrAccountNumberMasked: selectedStoreQr?.accountNumberMasked ?? null,
+          qrInstructions: selectedStoreQr?.instructions ?? null,
           expiresAt: paymentRequest.expiresAt,
           payUrl,
           captionHtml,
-          replyUrlButtons: [{ text: "View payment status", url: payUrl }],
+          replyUrlButtons: [{ text: "Pay & upload slip", url: payUrl, iconKey: "khqr" as const }],
         },
       })
 
@@ -1199,10 +1331,14 @@ export async function createInboxPaymentRequest(
         amountMinor: paymentRequest.amountMinor,
         currency: paymentRequest.currency,
         note: paymentRequest.note,
+        bankName: selectedStoreQr?.bankName ?? null,
+        accountName: selectedStoreQr?.accountName ?? null,
+        accountNumberMasked: selectedStoreQr?.accountNumberMasked ?? null,
+        instructions: selectedStoreQr?.instructions ?? null,
       }),
       inboxMessageId: sentMessage.id,
       conversationId: conv.id,
-      replyUrlButtons: [{ text: "View payment status", url: payUrl }],
+      replyUrlButtons: [{ text: "Pay & upload slip", url: payUrl, iconKey: "khqr" as const }],
     }
 
     try {
@@ -1390,6 +1526,7 @@ export async function confirmPaymentRequestStaff(
       actorUserId,
       auditNote: body.auditNote,
       slipAttachmentId: body.slipAttachmentId,
+      providerTxRef: body.transactionRef,
     })
   } catch (error) {
     mapChatCommerceError(error)
@@ -1404,6 +1541,98 @@ export async function confirmPaymentRequestStaff(
     alreadyVerified: result.alreadyVerified,
     paymentRequest: presentPaymentRequest(result.paymentRequest),
   }
+}
+
+export async function rejectPaymentRequestStaff(
+  storeId: string,
+  paymentRequestId: string,
+  actorUserId: string,
+  body: RejectPaymentRequestStaffBody
+): Promise<{ paymentRequest: PaymentRequest }> {
+  let result: Awaited<ReturnType<typeof rejectPaymentRequestAtomically>>
+  try {
+    result = await rejectPaymentRequestAtomically({
+      storeId,
+      paymentRequestId,
+      actorUserId,
+      reason: body.reason,
+    })
+  } catch (error) {
+    mapChatCommerceError(error)
+  }
+
+  const presented = presentPaymentRequest(result.paymentRequest)
+  publishInboxEvent(storeId, {
+    type: "inbox.payment_request.updated",
+    storeId,
+    paymentRequest: presented,
+  })
+
+  if (result.orderId) {
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, result.orderId), eq(orders.storeId, storeId)))
+      .limit(1)
+    if (order) {
+      publishStoreOrderEvent(storeId, {
+        type: "updated",
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: deriveUnifiedOrderStatus(
+          order.paymentStatus,
+          order.fulfillmentStatus
+        ),
+      })
+    }
+  }
+
+  if (presented.conversationId) {
+    const conv = await getStoreConversation({
+      storeId,
+      conversationId: presented.conversationId,
+    })
+    if (conv) {
+      const text = `Payment proof for ${presented.title} (${formatMinor(presented.amountMinor, presented.currency)}) could not be confirmed. Reason: ${body.reason.trim()}. Please upload a clear transfer slip or reference.`
+      const useChannelAdapter =
+        conv.channel !== "telegram" || env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
+      if (useChannelAdapter) {
+        const created = await createOutboundMessageWithOutbox({
+          storeId,
+          conversationId: conv.id,
+          senderUserId: actorUserId,
+          type: "text",
+          body: text,
+        }).catch(() => null)
+        if (created) {
+          await safeEnqueueChannelOutbound({
+            outboxId: created.outbox.id,
+            messageId: created.message.id,
+            storeId,
+            connectionId: created.outbox.connectionId,
+            conversationId: conv.id,
+            provider: created.conversation.channel,
+          }).catch(() => undefined)
+          publishInboxEvent(storeId, {
+            type: "inbox.message.created",
+            storeId,
+            conversationId: conv.id,
+            message: created.message,
+          })
+        }
+      } else if (Number.isSafeInteger(Number(conv.externalThreadId))) {
+        await enqueueTelegram({
+          groupKey: storeId,
+          storeId,
+          chatId: Number(conv.externalThreadId),
+          kind: "text",
+          text,
+        }).catch(() => undefined)
+      }
+    }
+  }
+
+  return { paymentRequest: presented }
 }
 
 async function runTier2CheckAndVerify(
@@ -1630,6 +1859,128 @@ export async function checkPublicPaymentRequest(
       mapChatCommerceError(error)
     }
   }
+
+  return getPublicPaymentRequest(token)
+}
+
+export async function submitPublicPaymentRequestProof(
+  token: string,
+  body: SubmitOrderPaymentProofBody
+): Promise<EnrichedPublicPaymentRequest> {
+  const [row] = await db
+    .select()
+    .from(paymentRequests)
+    .where(eq(paymentRequests.publicToken, token))
+    .limit(1)
+
+  if (!row) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Payment request not found")
+  }
+  if (
+    row.status !== "pending" &&
+    row.status !== "review_required" &&
+    row.status !== "rejected"
+  ) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      `Payment request is ${row.status} and cannot accept proof`
+    )
+  }
+  if (row.expiresAt.getTime() <= Date.now()) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Payment request has expired"
+    )
+  }
+
+  let slipObjectKey: string | null = null
+  let slipHashSha256: string | null = null
+
+  if (body.imageBase64 && body.contentType) {
+    const normalized = await normalizeUploadedImage({
+      imageBase64: body.imageBase64,
+      contentType: body.contentType,
+    })
+    slipObjectKey = await uploadPrivateMedia(
+      `private/orders/${row.storeId}/slips/${randomUUID()}.${normalized.ext}`,
+      normalized.buffer,
+      normalized.contentType
+    )
+    slipHashSha256 = normalized.sha256
+  }
+
+  try {
+    await createOrderPaymentProof({
+      storeId: row.storeId,
+      orderId: row.orderId,
+      paymentRequestId: row.id,
+      qrAccountId: body.qrAccountId ?? row.qrAccountId ?? null,
+      submittedByType: "customer",
+      senderBankName: body.senderBankName ?? row.qrBankName ?? null,
+      transactionRef: body.transactionRef ?? null,
+      claimedAmountMinor: body.claimedAmountMinor ?? row.amountMinor,
+      currency: row.currency as Currency,
+      transferredAt: body.transferredAt ? new Date(body.transferredAt) : null,
+      slipObjectKey,
+      slipHashSha256,
+    })
+  } catch (error) {
+    const mapped = toAppError(error)
+    if (mapped) throw mapped
+    throw error
+  }
+
+  const updated = await getStorePaymentRequest({
+    storeId: row.storeId,
+    paymentRequestId: row.id,
+  })
+  if (updated) {
+    const presented = presentPaymentRequest(updated)
+    publishInboxEvent(row.storeId, {
+      type: "inbox.payment_request.updated",
+      storeId: row.storeId,
+      paymentRequest: presented,
+    })
+  }
+
+  if (row.orderId) {
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, row.orderId), eq(orders.storeId, row.storeId)))
+      .limit(1)
+    if (order) {
+      publishStoreOrderEvent(row.storeId, {
+        type: "updated",
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: deriveUnifiedOrderStatus(
+          order.paymentStatus,
+          order.fulfillmentStatus
+        ),
+      })
+    }
+  }
+
+  await emitStoreNotifications({
+    storeId: row.storeId,
+    permission: "orders:verify_payment",
+    type: "payment_proof.submitted",
+    severity: "warning",
+    title: `Payment proof received · ${row.title}`,
+    body: `${formatMinor(row.amountMinor, row.currency as Currency)}${body.transactionRef ? ` · Ref ${body.transactionRef.trim()}` : ""} awaiting review.`,
+    href: row.orderId ? "/dashboard/orders" : "/dashboard/inbox",
+    entityType: row.orderId ? "order" : "payment_request",
+    entityId: row.orderId ?? row.id,
+    metadata: {
+      paymentRequestId: row.id,
+      orderId: row.orderId,
+      transactionRef: body.transactionRef ?? null,
+    },
+    dedupeKey: `pr:proof:${row.id}:${Date.now()}`,
+  }).catch(() => undefined)
 
   return getPublicPaymentRequest(token)
 }

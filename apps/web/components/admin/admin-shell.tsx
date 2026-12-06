@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import {
   ActivityIcon,
   ArrowUpRightIcon,
+  CreditCardIcon,
   FileCheck2Icon,
   LogOutIcon,
   ScrollTextIcon,
@@ -37,7 +38,8 @@ import { cn } from "@/lib/utils"
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const { adminRole, adminEmail, pendingKycCount } = useAdmin()
+  const { adminRole, adminEmail, pendingKycCount, pendingBillingCount } =
+    useAdmin()
   const [loggingOut, setLoggingOut] = React.useState(false)
   const loggingOutRef = React.useRef(false)
 
@@ -92,6 +94,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       permission: "stores:read",
     },
     {
+      href: "/admin/billing",
+      label: "Billing",
+      icon: CreditCardIcon,
+      badge: pendingBillingCount,
+      reserveBadgeSlot: true,
+      permission: "billing:read",
+    },
+    {
       href: "/admin/audit-logs",
       label: "Audit logs",
       icon: ScrollTextIcon,
@@ -143,7 +153,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}
             >
-              {loggingOut ? "Logging out" : "Log out"}
+              Log out
             </Button>
 
             <NotificationBell />

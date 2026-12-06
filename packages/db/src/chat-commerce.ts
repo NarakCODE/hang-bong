@@ -18,10 +18,13 @@ import {
 import {
   formatMinor,
   type Currency,
+  type DeliveryFeeCollectionMode,
+  type DeliveryFeeSource,
   type InboxConversation,
   type InboxMessage,
   type OrderDraft as OrderDraftDto,
   type OrderDraftItem,
+  type OrderFulfillmentMode,
   type PaymentRequest as PaymentRequestDto,
   type PaymentRequestCurrencyTotals,
   type PaymentRequestListMeta,
@@ -33,7 +36,8 @@ import {
 } from "@hangbong/contracts"
 
 import { getDb, type Transaction } from "./client.js"
-import { commitOrderPayment } from "./commerce.js"
+import { commitOrderPayment, recordOrderStatusEvent } from "./commerce.js"
+import { markOrderPaymentProofsReviewed } from "./manual-qr.js"
 import {
   buildMessagePreview,
   decodeConversationCursor,
@@ -163,7 +167,38 @@ export function summarizePaymentTotalsByCurrency(
   return totals
 }
 
-export function toOrderDraft(row: OrderDraft): OrderDraftDto {
+export type OrderDraftRowLike = Omit<
+  OrderDraft,
+  | "fulfillmentMode"
+  | "deliveryProviderId"
+  | "deliveryRateId"
+  | "deliveryZoneId"
+  | "deliveryRateVersion"
+  | "deliveryQuoteVersion"
+  | "deliveryFeeCollectionMode"
+  | "deliveryFeeSource"
+  | "freeShippingOverride"
+  | "manualDeliveryFeeMinor"
+  | "courierPayableFeeMinor"
+> &
+  Partial<
+    Pick<
+      OrderDraft,
+      | "fulfillmentMode"
+      | "deliveryProviderId"
+      | "deliveryRateId"
+      | "deliveryZoneId"
+      | "deliveryRateVersion"
+      | "deliveryQuoteVersion"
+      | "deliveryFeeCollectionMode"
+      | "deliveryFeeSource"
+      | "freeShippingOverride"
+      | "manualDeliveryFeeMinor"
+      | "courierPayableFeeMinor"
+    >
+  >
+
+export function toOrderDraft(row: OrderDraftRowLike): OrderDraftDto {
   return {
     id: row.id,
     storeId: row.storeId,
@@ -175,6 +210,18 @@ export function toOrderDraft(row: OrderDraft): OrderDraftDto {
     items: row.itemsJson ?? [],
     subtotalMinor: row.subtotalMinor,
     deliveryFeeMinor: row.deliveryFeeMinor,
+    courierPayableFeeMinor: row.courierPayableFeeMinor ?? 0,
+    fulfillmentMode: row.fulfillmentMode ?? "delivery",
+    deliveryProviderId: row.deliveryProviderId ?? null,
+    deliveryRateId: row.deliveryRateId ?? null,
+    deliveryZoneId: row.deliveryZoneId ?? null,
+    deliveryRateVersion: row.deliveryRateVersion ?? null,
+    deliveryQuoteVersion: row.deliveryQuoteVersion ?? null,
+    deliveryFeeCollectionMode:
+      row.deliveryFeeCollectionMode ?? "included_in_order",
+    deliveryFeeSource: row.deliveryFeeSource ?? "store_fallback",
+    freeShippingOverride: row.freeShippingOverride ?? false,
+    manualDeliveryFeeMinor: row.manualDeliveryFeeMinor ?? null,
     totalMinor: row.totalMinor,
     note: row.note,
     confirmedOrderId: row.confirmedOrderId,
@@ -185,7 +232,28 @@ export function toOrderDraft(row: OrderDraft): OrderDraftDto {
   }
 }
 
-export function toPaymentRequest(row: PaymentRequest): PaymentRequestDto {
+type PaymentRequestRowLike = Omit<
+  PaymentRequest,
+  | "qrAccountId"
+  | "qrBankName"
+  | "qrAccountName"
+  | "qrAccountNumberMasked"
+  | "qrInstructions"
+  | "submittedTxRef"
+  | "slipObjectKey"
+  | "rejectionReason"
+> & {
+  qrAccountId?: string | null
+  qrBankName?: string | null
+  qrAccountName?: string | null
+  qrAccountNumberMasked?: string | null
+  qrInstructions?: string | null
+  submittedTxRef?: string | null
+  slipObjectKey?: string | null
+  rejectionReason?: string | null
+}
+
+export function toPaymentRequest(row: PaymentRequestRowLike): PaymentRequestDto {
   return {
     id: row.id,
     storeId: row.storeId,
@@ -206,6 +274,13 @@ export function toPaymentRequest(row: PaymentRequest): PaymentRequestDto {
     khqrString: row.khqrString,
     khqrMd5: row.khqrMd5,
     khqrImageUrl: row.khqrImageUrl,
+    qrAccountId: row.qrAccountId ?? null,
+    qrBankName: row.qrBankName ?? null,
+    qrAccountName: row.qrAccountName ?? null,
+    qrAccountNumberMasked: row.qrAccountNumberMasked ?? null,
+    qrInstructions: row.qrInstructions ?? null,
+    submittedTxRef: row.submittedTxRef ?? null,
+    hasSlipProof: Boolean(row.slipObjectKey || row.slipAttachmentId),
     verificationSource: row.verificationSource,
     providerTxRef: row.providerTxRef,
     providerRaw: row.providerRaw ?? null,
@@ -221,7 +296,7 @@ export function toPaymentRequest(row: PaymentRequest): PaymentRequestDto {
 }
 
 export function toPublicPaymentRequest(
-  row: PaymentRequest,
+  row: PaymentRequestRowLike,
   store: PublicPaymentRequestStore
 ): PublicPaymentRequest {
   return {
@@ -237,6 +312,13 @@ export function toPublicPaymentRequest(
     recipientMerchantCity: row.recipientMerchantCity,
     khqrString: row.khqrString,
     khqrImageUrl: row.khqrImageUrl,
+    qrBankName: row.qrBankName ?? null,
+    qrAccountName: row.qrAccountName ?? null,
+    qrAccountNumberMasked: row.qrAccountNumberMasked ?? null,
+    qrInstructions: row.qrInstructions ?? null,
+    submittedTxRef: row.submittedTxRef ?? null,
+    hasSlipProof: Boolean(row.slipObjectKey || row.slipAttachmentId),
+    rejectionReason: row.rejectionReason ?? null,
     verificationSource: row.verificationSource,
     verifiedAt: row.verifiedAt ? row.verifiedAt.toISOString() : null,
     expiresAt: row.expiresAt.toISOString(),
@@ -277,6 +359,17 @@ export async function createOrderDraft(input: {
   currency: Currency
   items: OrderDraftItem[]
   deliveryFeeMinor?: number
+  courierPayableFeeMinor?: number
+  fulfillmentMode?: OrderFulfillmentMode
+  deliveryProviderId?: string | null
+  deliveryRateId?: string | null
+  deliveryZoneId?: string | null
+  deliveryRateVersion?: number | null
+  deliveryQuoteVersion?: number | null
+  deliveryFeeCollectionMode?: DeliveryFeeCollectionMode
+  deliveryFeeSource?: DeliveryFeeSource
+  freeShippingOverride?: boolean
+  manualDeliveryFeeMinor?: number | null
   note?: string | null
 }): Promise<OrderDraftDto> {
   if (input.items.length === 0) {
@@ -330,6 +423,18 @@ export async function createOrderDraft(input: {
       itemsJson: normalizedItems,
       subtotalMinor: totals.subtotalMinor,
       deliveryFeeMinor: totals.deliveryFeeMinor,
+      courierPayableFeeMinor: input.courierPayableFeeMinor ?? 0,
+      fulfillmentMode: input.fulfillmentMode ?? "delivery",
+      deliveryProviderId: input.deliveryProviderId ?? null,
+      deliveryRateId: input.deliveryRateId ?? null,
+      deliveryZoneId: input.deliveryZoneId ?? null,
+      deliveryRateVersion: input.deliveryRateVersion ?? null,
+      deliveryQuoteVersion: input.deliveryQuoteVersion ?? null,
+      deliveryFeeCollectionMode:
+        input.deliveryFeeCollectionMode ?? "included_in_order",
+      deliveryFeeSource: input.deliveryFeeSource ?? "store_fallback",
+      freeShippingOverride: input.freeShippingOverride ?? false,
+      manualDeliveryFeeMinor: input.manualDeliveryFeeMinor ?? null,
       totalMinor: totals.totalMinor,
       note: input.note ?? null,
     })
@@ -427,6 +532,17 @@ export async function updateOrderDraft(input: {
   currency: Currency
   items: ReadonlyArray<OrderDraftItem>
   deliveryFeeMinor?: number
+  courierPayableFeeMinor?: number
+  fulfillmentMode?: OrderFulfillmentMode
+  deliveryProviderId?: string | null
+  deliveryRateId?: string | null
+  deliveryZoneId?: string | null
+  deliveryRateVersion?: number | null
+  deliveryQuoteVersion?: number | null
+  deliveryFeeCollectionMode?: DeliveryFeeCollectionMode
+  deliveryFeeSource?: DeliveryFeeSource
+  freeShippingOverride?: boolean
+  manualDeliveryFeeMinor?: number | null
   note?: string | null
 }): Promise<OrderDraftDto | null> {
   const normalizedItems: OrderDraftItem[] = input.items.map((item) => ({
@@ -467,6 +583,39 @@ export async function updateOrderDraft(input: {
         itemsJson: normalizedItems,
         subtotalMinor: totals.subtotalMinor,
         deliveryFeeMinor: totals.deliveryFeeMinor,
+        courierPayableFeeMinor:
+          input.courierPayableFeeMinor ?? locked.courierPayableFeeMinor,
+        fulfillmentMode: input.fulfillmentMode ?? locked.fulfillmentMode,
+        deliveryProviderId:
+          input.deliveryProviderId !== undefined
+            ? input.deliveryProviderId
+            : locked.deliveryProviderId,
+        deliveryRateId:
+          input.deliveryRateId !== undefined
+            ? input.deliveryRateId
+            : locked.deliveryRateId,
+        deliveryZoneId:
+          input.deliveryZoneId !== undefined
+            ? input.deliveryZoneId
+            : locked.deliveryZoneId,
+        deliveryRateVersion:
+          input.deliveryRateVersion !== undefined
+            ? input.deliveryRateVersion
+            : locked.deliveryRateVersion,
+        deliveryQuoteVersion:
+          input.deliveryQuoteVersion !== undefined
+            ? input.deliveryQuoteVersion
+            : locked.deliveryQuoteVersion,
+        deliveryFeeCollectionMode:
+          input.deliveryFeeCollectionMode ?? locked.deliveryFeeCollectionMode,
+        deliveryFeeSource:
+          input.deliveryFeeSource ?? locked.deliveryFeeSource,
+        freeShippingOverride:
+          input.freeShippingOverride ?? locked.freeShippingOverride,
+        manualDeliveryFeeMinor:
+          input.manualDeliveryFeeMinor !== undefined
+            ? input.manualDeliveryFeeMinor
+            : locked.manualDeliveryFeeMinor,
         totalMinor: totals.totalMinor,
         note: input.note === undefined ? locked.note : input.note,
         updatedAt: new Date(),
@@ -581,6 +730,11 @@ export async function createPaymentRequest(input: {
   khqrString?: string | null
   khqrMd5?: string | null
   khqrImageUrl?: string | null
+  qrAccountId?: string | null
+  qrBankName?: string | null
+  qrAccountName?: string | null
+  qrAccountNumberMasked?: string | null
+  qrInstructions?: string | null
   expiresAt: Date
 }): Promise<PaymentRequestDto> {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) {
@@ -658,6 +812,11 @@ export async function createPaymentRequest(input: {
       khqrString: input.khqrString ?? null,
       khqrMd5: input.khqrMd5 ?? null,
       khqrImageUrl: input.khqrImageUrl ?? null,
+      qrAccountId: input.qrAccountId ?? null,
+      qrBankName: input.qrBankName ?? null,
+      qrAccountName: input.qrAccountName ?? null,
+      qrAccountNumberMasked: input.qrAccountNumberMasked ?? null,
+      qrInstructions: input.qrInstructions ?? null,
       expiresAt: input.expiresAt,
     })
     .returning()
@@ -1082,9 +1241,19 @@ export async function verifyPaymentRequestAtomically(input: {
       )
     }
 
+    await markOrderPaymentProofsReviewed(tx, {
+      storeId: updatedPr.storeId,
+      paymentRequestId: updatedPr.id,
+      orderId: updatedPr.orderId,
+      decision: "approved",
+      actorUserId: input.actorUserId ?? null,
+      reviewNote: trimmedNote ?? null,
+    })
+
     if (updatedPr.orderId) {
       await commitOrderPayment(tx, updatedPr.orderId, {
         externalRef: trimmedTxRef ?? input.source,
+        actorUserId: input.actorUserId ?? null,
       })
     }
 
@@ -1211,6 +1380,110 @@ export async function verifyPaymentRequestAtomically(input: {
       receiptMessage,
       conversation,
       outboxEvents: outboxRow ? [toOutboxEvent(outboxRow)] : [],
+    }
+  })
+}
+
+export async function rejectPaymentRequestAtomically(input: {
+  paymentRequestId: string
+  storeId: string
+  actorUserId: string
+  reason: string
+}): Promise<{
+  paymentRequest: PaymentRequestDto
+  orderId: string | null
+}> {
+  const cleanReason = input.reason.trim()
+  if (cleanReason.length < 3) {
+    throw new ChatCommerceError(
+      "VALIDATION_ERROR",
+      "Rejection reason must be at least 3 characters",
+      400
+    )
+  }
+
+  return getDb().transaction(async (tx) => {
+    const [locked] = await tx
+      .select()
+      .from(paymentRequests)
+      .where(
+        and(
+          eq(paymentRequests.id, input.paymentRequestId),
+          eq(paymentRequests.storeId, input.storeId)
+        )
+      )
+      .for("update")
+
+    if (!locked) {
+      throw new ChatCommerceError("NOT_FOUND", "Payment request not found", 404)
+    }
+    if (
+      locked.status !== "pending" &&
+      locked.status !== "review_required"
+    ) {
+      throw new ChatCommerceError(
+        "CONFLICT",
+        `Payment request in status '${locked.status}' cannot be rejected`,
+        409
+      )
+    }
+
+    const now = new Date()
+    const [updated] = await tx
+      .update(paymentRequests)
+      .set({
+        status: "rejected",
+        rejectionReason: cleanReason,
+        auditNote: cleanReason,
+        verifiedByUserId: input.actorUserId,
+        verifiedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(paymentRequests.id, locked.id))
+      .returning()
+
+    await markOrderPaymentProofsReviewed(tx, {
+      storeId: locked.storeId,
+      paymentRequestId: locked.id,
+      orderId: locked.orderId,
+      decision: "rejected",
+      actorUserId: input.actorUserId,
+      reviewNote: cleanReason,
+    })
+
+    if (locked.orderId) {
+      const [ord] = await tx
+        .select()
+        .from(orders)
+        .where(
+          and(eq(orders.id, locked.orderId), eq(orders.storeId, locked.storeId))
+        )
+        .for("update")
+      if (ord && ord.paymentStatus === "awaiting_verification") {
+        await tx
+          .update(orders)
+          .set({
+            paymentStatus: "unpaid",
+            rejectionReason: cleanReason,
+            updatedAt: now,
+          })
+          .where(eq(orders.id, ord.id))
+        await recordOrderStatusEvent(tx, {
+          storeId: ord.storeId,
+          orderId: ord.id,
+          fromPaymentStatus: ord.paymentStatus,
+          toPaymentStatus: "unpaid",
+          fromFulfillmentStatus: ord.fulfillmentStatus,
+          toFulfillmentStatus: ord.fulfillmentStatus,
+          actorUserId: input.actorUserId,
+          reason: `payment_proof_rejected:${cleanReason.slice(0, 120)}`,
+        })
+      }
+    }
+
+    return {
+      paymentRequest: toPaymentRequest(updated ?? locked),
+      orderId: locked.orderId,
     }
   })
 }

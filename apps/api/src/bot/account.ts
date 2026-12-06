@@ -23,6 +23,7 @@ import {
   persistentKeyboard,
   renderBotIcon,
   resolveButtonIcon,
+  type BotButtonSpec,
 } from "./renderer.js"
 import { patchScreen, type BotLanguage, type BotScreen } from "./state.js"
 import {
@@ -91,7 +92,7 @@ export async function showOrders(
             return `<code>${escapeHtml(order.orderNumber)}</code> · ${formatOrderStatusLabel(order.status)} · <b>${escapeHtml(order.totalLabel)}</b>${itemLine}`
           })
           .join("\n\n")
-  const rows: Array<Array<{ text: string; data: string }>> = []
+  const rows: Array<Array<BotButtonSpec>> = []
   const pendingOrder = page.data.find(
     (order) => order.status === "pending_payment"
   )
@@ -100,24 +101,30 @@ export async function showOrders(
       {
         text: copy.checkPayment,
         data: `c:${pendingOrder.id}`,
+        icon: "refresh",
       },
-      { text: copy.sendSlip, data: `s:${pendingOrder.id}` },
+      { text: copy.sendSlip, data: `s:${pendingOrder.id}`, icon: "slip" },
     ])
     rows.push([
       {
         text: copy.cancelOrder,
         data: `x:${pendingOrder.id}`,
+        icon: "cross",
       },
     ])
   }
   if (keyGroups.length > 0) {
-    rows.push([{ text: copy.keysButton, data: "m:keys" }])
+    rows.push([{ text: copy.keysButton, data: "m:keys", icon: "keys" }])
   }
   rows.push([
-    { text: copy.shopButton, data: "m:catalog" },
-    { text: copy.menuButton, data: "m:home" },
+    { text: copy.shopButton, data: "m:catalog", icon: "catalog" },
+    { text: copy.menuButton, data: "m:home", icon: "home" },
   ])
-  await renderText(ctx, `<b>${copy.yourOrders}</b>\n\n${body}`, inlineRows(rows))
+  await renderText(
+    ctx,
+    `<b>${copy.yourOrders}</b>\n\n${body}`,
+    inlineRows(rows, { config: store.botUiConfigJson })
+  )
 }
 
 export async function showProfile(
@@ -167,25 +174,34 @@ export async function showProfile(
       "────────────────────",
       `<i>${copy.profileThanks}</i>`,
     ].join("\n"),
-    inlineRows([
+    inlineRows(
       [
-        {
-          text: copy.addFunds,
-          data: "m:wallet",
-          iconCustomEmojiId: resolveButtonIcon(cfg, "wallet"),
-        },
-        {
-          text: copy.orderHistory,
-          data: "m:orders",
-          iconCustomEmojiId: resolveButtonIcon(cfg, "orders"),
-        },
+        [
+          {
+            text: copy.addFunds,
+            data: "m:wallet",
+            icon: "wallet",
+            iconCustomEmojiId: resolveButtonIcon(cfg, "wallet"),
+          },
+          {
+            text: copy.orderHistory,
+            data: "m:orders",
+            icon: "orders",
+            iconCustomEmojiId: resolveButtonIcon(cfg, "orders"),
+          },
+        ],
+        [
+          {
+            text: switchLabel,
+            data: `cvp:${nextView}`,
+            icon: nextView === "image" ? "imageView" : "listView",
+          },
+          { text: `🌐 ${copy.languageLabel}`, data: "m:language", icon: "language" },
+        ],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
       ],
-      [
-        { text: switchLabel, data: `cvp:${nextView}` },
-        { text: `🌐 ${copy.languageLabel}`, data: "m:language" },
-      ],
-      [{ text: copy.menuButton, data: "m:home" }],
-    ]),
+      { config: cfg }
+    ),
     { inPlace }
   )
 }
@@ -214,19 +230,26 @@ export async function showLanguage(
       `${copy.languageCurrent}: <b>${currentLabel}</b>`,
       copy.languagePrompt,
     ].join("\n"),
-    inlineRows([
+    inlineRows(
       [
-        {
-          text: `${locale === "en" ? "✓ " : ""}🇺🇸 English`,
-          data: "lang:en",
-        },
-        {
-          text: `${locale === "km" ? "✓ " : ""}🇰🇭 ខ្មែរ`,
-          data: "lang:km",
-        },
+        [
+          {
+            text: `${locale === "en" ? "✓ " : ""}🇺🇸 English`,
+            data: "lang:en",
+            icon: locale === "en" ? "check" : "language",
+            fallbackEmoji: locale === "en" ? "✓" : "",
+          },
+          {
+            text: `${locale === "km" ? "✓ " : ""}🇰🇭 ខ្មែរ`,
+            data: "lang:km",
+            icon: locale === "km" ? "check" : "language",
+            fallbackEmoji: locale === "km" ? "✓" : "",
+          },
+        ],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
       ],
-      [{ text: copy.menuButton, data: "m:home" }],
-    ]),
+      { config: store.botUiConfigJson }
+    ),
     { inPlace }
   )
 }
@@ -279,7 +302,9 @@ export async function showWallet(
     await renderText(
       ctx,
       "The wallet is not enabled for this store.",
-      inlineRows([[{ text: copy.menuButton, data: "m:home" }]])
+      inlineRows([[{ text: copy.menuButton, data: "m:home", icon: "home" }]], {
+        config: store.botUiConfigJson,
+      })
     )
     return
   }
@@ -289,18 +314,12 @@ export async function showWallet(
   const testTopup = isTestWalletTopupEnabled()
   const testAmounts =
     store.currency === "KHR" ? [20_000, 50_000, 200_000] : [500, 1000, 5000]
-  const rows: Array<
-    Array<{
-      text: string
-      data: string
-      iconCustomEmojiId?: string
-      style?: "primary" | "success" | "danger"
-    }>
-  > = [
+  const rows: Array<Array<BotButtonSpec>> = [
     [
       {
         text: "💳 KHQR",
         data: "wpg:khqr",
+        icon: "khqr",
         iconCustomEmojiId: khqrIconId,
         style: khqrIconId ? "primary" : undefined,
       },
@@ -311,12 +330,13 @@ export async function showWallet(
       testAmounts.map((amount) => ({
         text: `➕ ${formatMinor(amount, store.currency)} (Test)`,
         data: `ft:${amount}`,
+        icon: "plus" as const,
       }))
     )
   }
   rows.push([
-    { text: copy.history, data: "m:transactions" },
-    { text: copy.menuButton, data: "m:home" },
+    { text: copy.history, data: "m:transactions", icon: "transactions" },
+    { text: copy.menuButton, data: "m:home", icon: "home" },
   ])
   await renderText(
     ctx,
@@ -326,7 +346,7 @@ export async function showWallet(
       `${copy.walletBalance}: <b>${escapeHtml(summary.balanceLabel)}</b>`,
       copy.selectGateway,
     ].join("\n"),
-    inlineRows(rows)
+    inlineRows(rows, { config: cfg })
   )
 }
 
@@ -348,7 +368,9 @@ export async function showTopupAmountPrompt(
     await renderText(
       ctx,
       "The wallet is not enabled for this store.",
-      inlineRows([[{ text: copy.menuButton, data: "m:home" }]])
+      inlineRows([[{ text: copy.menuButton, data: "m:home", icon: "home" }]], {
+        config: store.botUiConfigJson,
+      })
     )
     return
   }
@@ -367,10 +389,13 @@ export async function showTopupAmountPrompt(
       "",
       copy.minMaxDeposit(minLabel, maxLabel),
     ].join("\n"),
-    inlineRows([
-      [{ text: copy.backButton, data: "m:wallet" }],
-      [{ text: copy.menuButton, data: "m:home" }],
-    ])
+    inlineRows(
+      [
+        [{ text: copy.backButton, data: "m:wallet", icon: "back" }],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
+      ],
+      { config: store.botUiConfigJson }
+    )
   )
 }
 
@@ -402,7 +427,10 @@ export async function handleTopupAmountText(
     await renderText(
       ctx,
       `Please send a valid amount between <b>${escapeHtml(minLabel)}</b> and <b>${escapeHtml(maxLabel)}</b>.`,
-      inlineRows([[{ text: "◀ Back", data: "m:wallet" }], BACK_TO_MENU])
+      inlineRows(
+        [[{ text: "◀ Back", data: "m:wallet", icon: "back" }], BACK_TO_MENU],
+        { config: store.botUiConfigJson }
+      )
     )
     return
   }
@@ -429,14 +457,14 @@ export async function handleTopupAmountText(
     amountMinor,
   })
   const isStaticImageQr = !payment.khqrString
-  const qrRows: Array<Array<{ text: string; data: string }>> = isStaticImageQr
+  const qrRows: Array<Array<BotButtonSpec>> = isStaticImageQr
     ? [
-        [{ text: copy.sendSlip, data: `us:${payment.id}` }],
-        [{ text: copy.menuButton, data: "m:home" }],
+        [{ text: copy.sendSlip, data: `us:${payment.id}`, icon: "slip" }],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
       ]
     : [
-        [{ text: copy.checkPayment, data: `u:${payment.id}` }],
-        [{ text: copy.menuButton, data: "m:home" }],
+        [{ text: copy.checkPayment, data: `u:${payment.id}`, icon: "refresh" }],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
       ]
   const caption = [
     `${renderBotIcon(store.botUiConfigJson, "khqr", "🏦")} <b>${copy.khqrProcessing}</b>`,
@@ -487,13 +515,16 @@ export async function handleStaticTestTopup(
   await renderText(
     ctx,
     `<b>Top-up successful (+${escapeHtml(credited.amountLabel)})</b>\nWallet balance: <b>${escapeHtml(credited.wallet.balanceLabel)}</b>`,
-    inlineRows([
+    inlineRows(
       [
-        { text: "🛍 Products", data: "m:catalog" },
-        { text: "📜 Transactions", data: "m:transactions" },
+        [
+          { text: "🛍 Products", data: "m:catalog", icon: "catalog" },
+          { text: "📜 Transactions", data: "m:transactions", icon: "transactions" },
+        ],
+        BACK_TO_MENU,
       ],
-      BACK_TO_MENU,
-    ])
+      { config: botCtx.store.botUiConfigJson }
+    )
   )
 }
 
@@ -520,7 +551,7 @@ export async function handleKhqrTopup(
     payment.khqrImageUrl,
     payment.khqrString,
     [
-      [{ text: "🔄 Check payment", data: `u:${payment.id}` }],
+      [{ text: "🔄 Check payment", data: `u:${payment.id}`, icon: "refresh" }],
       BACK_TO_MENU,
     ],
     `Top up ${payment.amountLabel}`,
@@ -546,8 +577,8 @@ export async function handleCheckWalletTopup(
       `<b>Top-up successful (+${escapeHtml(result.payment.amountLabel)})</b>\nWallet balance: <b>${escapeHtml(result.wallet.balanceLabel)}</b>`,
       inlineRows([
         [
-          { text: "🛍 Products", data: "m:catalog" },
-          { text: "📜 Transactions", data: "m:transactions" },
+          { text: "🛍 Products", data: "m:catalog", icon: "catalog" },
+          { text: "📜 Transactions", data: "m:transactions", icon: "transactions" },
         ],
         BACK_TO_MENU,
       ])
@@ -585,12 +616,15 @@ export async function showTransactions(
   await renderText(
     ctx,
     `<b>${copy.walletHistory}</b>\n\n${body}`,
-    inlineRows([
+    inlineRows(
       [
-        { text: copy.walletButton, data: "m:wallet" },
-        { text: copy.menuButton, data: "m:home" },
+        [
+          { text: copy.walletButton, data: "m:wallet", icon: "wallet" },
+          { text: copy.menuButton, data: "m:home", icon: "home" },
+        ],
       ],
-    ])
+      { config: store.botUiConfigJson }
+    )
   )
 }
 
@@ -621,11 +655,14 @@ export async function showKeys(
   await renderText(
     ctx,
     `<b>${copy.deliveredKeys}</b>\n\n${body}`,
-    inlineRows([
+    inlineRows(
       [
-        { text: copy.ordersButton, data: "m:orders" },
-        { text: copy.menuButton, data: "m:home" },
+        [
+          { text: copy.ordersButton, data: "m:orders", icon: "orders" },
+          { text: copy.menuButton, data: "m:home", icon: "home" },
+        ],
       ],
-    ])
+      { config: store.botUiConfigJson }
+    )
   )
 }

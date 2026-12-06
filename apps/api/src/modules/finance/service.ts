@@ -5,11 +5,9 @@ import { and, desc, eq } from "drizzle-orm"
 import {
   ERROR_CODES,
   type CodStatusPatchBody,
-  type CreateDeliveryZoneBody,
   type Currency,
   type FinanceExportQuery,
   type OrderRefundBody,
-  type PatchDeliveryZoneBody,
   type PaywayCallbackBody,
   type PaywayCheckoutBody,
   type PaywayCheckoutResponse,
@@ -18,22 +16,18 @@ import {
 } from "@hangbong/contracts"
 import {
   CommerceError,
-  createDeliveryZone,
   createPaywayTransaction,
-  deleteDeliveryZone,
   deriveUnifiedOrderStatus,
   getDb,
   getStorePaywayConfigDto,
   getStorePaywayCredentials,
   getStoreReconciliation,
-  listDeliveryZones,
   listFinanceTransactionsChunk,
   orders,
   paymentTransactions,
   recordPaywayRefund,
   resolvePaywayClient,
   settlePaywayTransactionByTranId,
-  updateDeliveryZone,
   updateOrderCodStatus,
   upsertStorePaywayConfig,
   verifyPaymentRequestAtomically,
@@ -106,45 +100,6 @@ export async function saveStorePaywayConfig(
   const saved = await upsertStorePaywayConfig(storeId, body)
   publishStoreCacheInvalidation(storeId, store.slug)
   return saved
-}
-
-export async function listStoreDeliveryZones(storeId: string) {
-  await loadStore(storeId)
-  return listDeliveryZones(storeId)
-}
-
-export async function createStoreDeliveryZone(
-  storeId: string,
-  body: CreateDeliveryZoneBody
-) {
-  const { store } = await loadStore(storeId)
-  const created = await createDeliveryZone(storeId, body)
-  publishStoreCacheInvalidation(storeId, store.slug)
-  return created
-}
-
-export async function updateStoreDeliveryZone(
-  storeId: string,
-  zoneId: string,
-  body: PatchDeliveryZoneBody
-) {
-  const { store } = await loadStore(storeId)
-  const updated = await updateDeliveryZone(storeId, zoneId, body)
-  if (!updated) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Delivery zone not found")
-  }
-  publishStoreCacheInvalidation(storeId, store.slug)
-  return updated
-}
-
-export async function deleteStoreDeliveryZone(storeId: string, zoneId: string) {
-  const { store } = await loadStore(storeId)
-  const deleted = await deleteDeliveryZone(storeId, zoneId)
-  if (!deleted) {
-    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Delivery zone not found")
-  }
-  publishStoreCacheInvalidation(storeId, store.slug)
-  return { id: zoneId, deleted: true as const }
 }
 
 export async function initiatePaywayCheckout(

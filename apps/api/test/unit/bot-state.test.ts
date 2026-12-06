@@ -1,11 +1,18 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { defaultBotUiConfig } from "@hangbong/contracts"
+import {
+  BOT_ICON_REGISTRY,
+  cleanBotButtonLabel,
+  defaultBotUiConfig,
+  isTelegramCustomEmojiError,
+  stripInlineKeyboardCustomEmojis,
+} from "@hangbong/contracts"
 
 import {
   buildCatalogImagePageKeyboard,
   buildCatalogImagePageText,
+  buildCatalogListKeyboard,
   paginateCatalogItems,
   resolveCatalogPageSize,
   resolveCatalogViewPageSize,
@@ -16,7 +23,11 @@ import {
   resolveBotLocale,
   resolvePersistentActionFromText,
 } from "../../src/bot/i18n.js"
-import { persistentKeyboard } from "../../src/bot/renderer.js"
+import {
+  homeInlineKeyboard,
+  inlineRows,
+  persistentKeyboard,
+} from "../../src/bot/renderer.js"
 import {
   applyCartDelta,
   sanitizeCart,
@@ -199,7 +210,9 @@ describe("bot screen & cart state helpers", () => {
           "callback_data" in btn &&
           btn.callback_data === "q:imgpage" &&
           "text" in btn &&
-          btn.text === "🖼 1 / 2"
+          btn.text === "1 / 2" &&
+          "icon_custom_emoji_id" in btn &&
+          btn.icon_custom_emoji_id === BOT_ICON_REGISTRY.imageView.id
       ),
       true
     )
@@ -209,7 +222,9 @@ describe("bot screen & cart state helpers", () => {
           "callback_data" in btn &&
           btn.callback_data === "n:1" &&
           "text" in btn &&
-          btn.text === copy.nextButton
+          btn.text === cleanBotButtonLabel(copy.nextButton, "next") &&
+          "icon_custom_emoji_id" in btn &&
+          btn.icon_custom_emoji_id === BOT_ICON_REGISTRY.next.id
       ),
       true
     )
@@ -245,8 +260,107 @@ describe("bot screen & cart state helpers", () => {
           "callback_data" in btn &&
           btn.callback_data === "n:0" &&
           "text" in btn &&
-          btn.text === copy.nextButton
+          btn.text === cleanBotButtonLabel(copy.nextButton, "next") &&
+          "icon_custom_emoji_id" in btn &&
+          btn.icon_custom_emoji_id === BOT_ICON_REGISTRY.next.id
       ),
+      true
+    )
+  })
+
+  it("displays search option button and removes image view option in product list keyboard", () => {
+    const copy = getBotCopy("en")
+    const cfg = defaultBotUiConfig("Roast & Co")
+    const product = {
+      id: "prod-1",
+      name: "Latte",
+      nameKm: "",
+      variants: [
+        {
+          priceMinor: 250,
+          currency: "USD" as const,
+          availableQty: 5,
+        },
+      ],
+    }
+
+    const buttons = buildCatalogListKeyboard({
+      config: cfg,
+      items: [product],
+      catalog: { categories: [] },
+      screen: { categoryId: null, searchQuery: null, cart: [] },
+      page: 0,
+      pageCount: 1,
+      locale: "en",
+      copy,
+    })
+      .inline_keyboard
+      .flat()
+
+    assert.equal(
+      buttons.some(
+        (btn) =>
+          "callback_data" in btn &&
+          btn.callback_data === "m:search" &&
+          "text" in btn &&
+          btn.text === cleanBotButtonLabel(copy.searchProducts, "search") &&
+          "icon_custom_emoji_id" in btn &&
+          btn.icon_custom_emoji_id === BOT_ICON_REGISTRY.search.id
+      ),
+      true
+    )
+    assert.equal(
+      buttons.some(
+        (btn) =>
+          ("callback_data" in btn && btn.callback_data === "cv:image") ||
+          ("text" in btn && btn.text === copy.imageView)
+      ),
+      false
+    )
+  })
+
+  it("uses centralized adaptive outline icons and restores standard Unicode fallbacks when unavailable", () => {
+    for (const [key, entry] of Object.entries(BOT_ICON_REGISTRY)) {
+      assert.equal(/^\d+$/.test(entry.id), true, `invalid custom emoji id for ${key}`)
+      assert.equal(entry.adaptive, true)
+      assert.equal(entry.animated, true)
+      assert.ok(entry.fallback.length > 0)
+    }
+
+    const cfg = defaultBotUiConfig("Roast & Co")
+    const home = homeInlineKeyboard(cfg).inline_keyboard.flat()
+    const firstHome = home[0] as unknown as Record<string, unknown>
+    assert.equal(firstHome.text, "Products")
+    assert.equal(firstHome.icon_custom_emoji_id, BOT_ICON_REGISTRY.catalog.id)
+    assert.equal(firstHome.style, "primary")
+
+    const markupWithIcons = inlineRows([
+      [
+        { text: "➖", data: "q:-", icon: "minus" },
+        { text: "Next ▶", data: "n:1", icon: "next" },
+        { text: "1. 🛍 Iced Latte", data: "p:1", icon: "catalog" },
+      ],
+    ])
+    const builtRows = markupWithIcons.inline_keyboard[0] as unknown as Array<
+      Record<string, unknown> & { text: string; icon_custom_emoji_id?: string }
+    >
+    assert.equal(builtRows[0]?.text, "-")
+    assert.equal(builtRows[0]?.icon_custom_emoji_id, BOT_ICON_REGISTRY.minus.id)
+    assert.equal(builtRows[1]?.text, "Next")
+    assert.equal(builtRows[2]?.text, "1. Iced Latte")
+
+    const fallback = stripInlineKeyboardCustomEmojis({
+      inline_keyboard: [builtRows],
+    })
+    assert.equal(fallback.inline_keyboard[0]?.[0]?.text, "➖")
+    assert.equal(fallback.inline_keyboard[0]?.[0]?.icon_custom_emoji_id, undefined)
+    assert.equal(fallback.inline_keyboard[0]?.[1]?.text, "Next ▶")
+    assert.equal(fallback.inline_keyboard[0]?.[2]?.text, "1. 🛍 Iced Latte")
+    assert.equal(
+      isTelegramCustomEmojiError({
+        error_code: 400,
+        description: "Bad Request: BUTTON_CUSTOM_EMOJI_INVALID",
+      }),
       true
     )
   })

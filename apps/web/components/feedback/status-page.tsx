@@ -8,10 +8,10 @@ export type StatusTone = "neutral" | "amber" | "red"
 export type StatusVariant = "full" | "embedded"
 
 export const STATUS_LINK_PRIMARY =
-  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-body-small-medium text-primary-foreground transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-body-small-medium text-primary-foreground transition-opacity duration-150 ease-out hover:opacity-90 active:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
 
 export const STATUS_LINK_SECONDARY =
-  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border-gray bg-control-bg px-3 text-body-small-medium text-text-primary transition-[background-color,border-color,transform] duration-150 ease-out hover:bg-control-hover active:bg-control-selected active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border-gray bg-control-bg px-3 text-body-small-medium text-text-primary transition-[background-color,border-color] duration-150 ease-out hover:bg-control-hover active:bg-control-selected focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
 
 const TONE_DOT_CLASS: Record<StatusTone, string> = {
   neutral: "bg-text-tertiary",

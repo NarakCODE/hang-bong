@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod"
 
-import type { PlatformRole } from "@hangbong/contracts"
+import type { PlatformRole, StoreRole } from "@hangbong/contracts"
 import type { Customer, Store, StoreEntitlement } from "@hangbong/db"
 
 export type ZodApp = Parameters<FastifyPluginAsyncZod>[0]
@@ -50,5 +50,6 @@ declare module "fastify" {
     tmaCustomer?: Customer
     idempotencyRecord?: IdempotencyRecordContext
     impersonation?: ImpersonationContext
+    storeRole?: StoreRole
   }
 }

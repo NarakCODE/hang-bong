@@ -18,11 +18,7 @@ import {
 
 import { redis } from "../../src/lib/redis.js"
 import { resolveProductCardDeepLink } from "../../src/modules/inbox/chat-commerce-service.js"
-import {
-  channelInboundQueue,
-  channelOutboundQueue,
-  telegramOutboundQueue,
-} from "../../src/queues.js"
+import { closeQueues } from "../../src/queues.js"
 
 import {
   computeMetaSignature,
@@ -503,11 +499,21 @@ describe("encapsulated Fastify messenger webhook routes", () => {
   })
 
   after(async () => {
-    await Promise.allSettled([
-      telegramOutboundQueue.close(),
-      channelInboundQueue.close(),
-      channelOutboundQueue.close(),
-    ])
-    redis.disconnect()
+    await closeQueues()
+    if (redis.status !== "end") {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          redis.quit().catch(() => undefined),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 1000)
+            timer.unref?.()
+          }),
+        ])
+      } finally {
+        if (timer !== undefined) clearTimeout(timer)
+        redis.disconnect()
+      }
+    }
   })
 })

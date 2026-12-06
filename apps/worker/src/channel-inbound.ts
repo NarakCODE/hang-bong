@@ -28,6 +28,7 @@ import {
   recordChannelInboundMessage,
   recordInboundMessage,
   searchPublicCatalogItems,
+  setCustomerAvatarUrl,
   upsertChannelContact,
   type InboundEvent,
 } from "@hangbong/db"
@@ -44,7 +45,11 @@ import {
   type RedisLikeForCas,
 } from "./commerce-session-store.js"
 import { env } from "./env.js"
-import { sniffImageMimeType, uploadPrivateMedia } from "./media.js"
+import {
+  sniffImageMimeType,
+  uploadPrivateMedia,
+  uploadPublicMedia,
+} from "./media.js"
 import { downloadAndStoreMetaImage } from "./media-fetch.js"
 import { normalizeMessengerInboundPayload } from "./messenger-inbound-pure.js"
 import { channelInboundQueue, channelOutboundQueue } from "./queues.js"
@@ -53,6 +58,94 @@ import { bullConnection, redis } from "./redis.js"
 import { redactOutboundSecrets } from "./telegram-outbound-pure.js"
 
 const INBOUND_RECOVERY_JOB_NAME = "inbound-recovery"
+const AVATAR_SYNC_HIT_TTL_SECONDS = 86_400
+const AVATAR_SYNC_MISS_TTL_SECONDS = 300
+
+async function syncTelegramCustomerAvatarInWorker(input: {
+  storeId: string
+  customerId: string
+  currentAvatarUrl: string | null
+  telegramUserId: number
+  token: string
+}): Promise<string | null> {
+  const cacheKey = `custavatar:${input.storeId}:${input.telegramUserId}`
+  let acquired = false
+  try {
+    const lock = await redis.set(
+      cacheKey,
+      "1",
+      "EX",
+      AVATAR_SYNC_MISS_TTL_SECONDS,
+      "NX"
+    )
+    if (!lock) return input.currentAvatarUrl
+    acquired = true
+
+    const api = new Api(input.token)
+    let photo: { fileId: string; uniqueId: string } | null = null
+    const photos = await api
+      .getUserProfilePhotos(input.telegramUserId, { limit: 1 })
+      .catch(() => null)
+    const sizes = photos?.photos[0]
+    const chosen = sizes?.[1] ?? sizes?.[0]
+    if (chosen?.file_id) {
+      photo = { fileId: chosen.file_id, uniqueId: chosen.file_unique_id }
+    } else {
+      const chat = await api.getChat(input.telegramUserId).catch(() => null)
+      if (chat && "photo" in chat && chat.photo) {
+        if (chat.photo.big_file_id) {
+          photo = {
+            fileId: chat.photo.big_file_id,
+            uniqueId: chat.photo.big_file_unique_id,
+          }
+        } else if (chat.photo.small_file_id) {
+          photo = {
+            fileId: chat.photo.small_file_id,
+            uniqueId: chat.photo.small_file_unique_id,
+          }
+        }
+      }
+    }
+
+    if (!photo) {
+      if (input.currentAvatarUrl !== null) {
+        await setCustomerAvatarUrl(input.storeId, input.customerId, null)
+      }
+      return null
+    }
+
+    const safeTag =
+      photo.uniqueId.replace(/[^A-Za-z0-9_-]/g, "") || String(Date.now())
+    const objectKey = `stores/${input.storeId}/customers/${input.telegramUserId}-${safeTag}.jpg`
+    if (input.currentAvatarUrl?.includes(objectKey)) {
+      await redis
+        .expire(cacheKey, AVATAR_SYNC_HIT_TTL_SECONDS)
+        .catch(() => undefined)
+      return input.currentAvatarUrl
+    }
+
+    const file = await api.getFile(photo.fileId)
+    if (!file.file_path) return input.currentAvatarUrl
+    const response = await fetch(
+      `https://api.telegram.org/file/bot${input.token}/${file.file_path}`,
+      { signal: AbortSignal.timeout(15_000) }
+    )
+    if (!response.ok) return input.currentAvatarUrl
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (bytes.length === 0) return input.currentAvatarUrl
+    const storedUrl = await uploadPublicMedia(objectKey, bytes, "image/jpeg")
+    await setCustomerAvatarUrl(input.storeId, input.customerId, storedUrl)
+    await redis
+      .expire(cacheKey, AVATAR_SYNC_HIT_TTL_SECONDS)
+      .catch(() => undefined)
+    return storedUrl
+  } catch {
+    if (acquired) {
+      await redis.del(cacheKey).catch(() => undefined)
+    }
+    return input.currentAvatarUrl
+  }
+}
 
 async function downloadAndStoreTelegramPhoto(input: {
   storeId: string
@@ -184,6 +277,17 @@ async function processClaimedInboundEvent(
       locale: event.actor.locale,
     })
 
+    const tgUserId = Number(event.actor.externalUserId)
+    const syncedAvatarUrl = Number.isSafeInteger(tgUserId)
+      ? await syncTelegramCustomerAvatarInWorker({
+          storeId: event.storeId,
+          customerId: customer.id,
+          currentAvatarUrl: customer.avatarUrl,
+          telegramUserId: tgUserId,
+          token: accessToken,
+        })
+      : customer.avatarUrl
+
     let attachment:
       | {
           objectKey: string
@@ -223,18 +327,35 @@ async function processClaimedInboundEvent(
       ...(attachment ? { attachment } : {}),
     })
 
+    const emittedConversation =
+      syncedAvatarUrl !== recorded.conversation.customer.avatarUrl
+        ? {
+            ...recorded.conversation,
+            customer: {
+              ...recorded.conversation.customer,
+              avatarUrl: syncedAvatarUrl,
+            },
+          }
+        : recorded.conversation
+
     if (recorded.inserted) {
       insertedMessages += 1
       await publishWorkerInboxFrame(event.storeId, {
         type: "inbox.message.created",
         storeId: event.storeId,
-        conversationId: recorded.conversation.id,
+        conversationId: emittedConversation.id,
         message: recorded.message,
       }).catch(() => {})
       await publishWorkerInboxFrame(event.storeId, {
         type: "inbox.conversation.updated",
         storeId: event.storeId,
-        conversation: recorded.conversation,
+        conversation: emittedConversation,
+      }).catch(() => {})
+    } else if (syncedAvatarUrl !== recorded.conversation.customer.avatarUrl) {
+      await publishWorkerInboxFrame(event.storeId, {
+        type: "inbox.conversation.updated",
+        storeId: event.storeId,
+        conversation: emittedConversation,
       }).catch(() => {})
     }
   }

@@ -8,6 +8,7 @@ import {
   resendPasswordResetOtpAction,
   resendSignupOtpAction,
   resetPasswordAction,
+  setupInitialPasswordAction,
   signInAction,
   signUpAction,
 } from "@/lib/auth/actions"
@@ -837,6 +838,57 @@ test("resendSignupOtpAction handles cooldown/success/expiry and cancelSignupOtpA
     const cancelResult = await cancelSignupOtpAction()
     assert.deepEqual(cancelResult, { ok: true })
     assert.equal(__getCookie(SIGNUP_OTP_COOKIE), undefined)
+  } finally {
+    __resetCookies()
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("setupInitialPasswordAction validates length and updates session cookie on success", async () => {
+  const originalFetch = globalThis.fetch
+  const oldToken = "old-oauth-session-token-1234567890"
+  const newToken = "new-oauth-pwd-session-token-1234567890"
+
+  try {
+    __resetCookies()
+    assert.deepEqual(
+      await setupInitialPasswordAction({ password: "HybridLogin#2026" }),
+      { ok: false, message: "Session expired. Sign in again." }
+    )
+
+    __seedCookie(SESSION_COOKIE, oldToken)
+    assert.deepEqual(await setupInitialPasswordAction({ password: "short" }), {
+      ok: false,
+      message: "Password must be at least 10 characters.",
+    })
+    assert.deepEqual(
+      await setupInitialPasswordAction({ password: "x".repeat(201) }),
+      { ok: false, message: "Password must be 200 characters or fewer." }
+    )
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: {
+            accessToken: newToken,
+            user: {
+              id: "11111111-1111-4111-8111-111111111111",
+              email: "owner@hangbong.test",
+              displayName: "OAuth Owner",
+              platformRole: "user",
+              mfaEnabled: false,
+              onboardingComplete: false,
+            },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )) as typeof fetch
+
+    assert.deepEqual(
+      await setupInitialPasswordAction({ password: "HybridLogin#2026" }),
+      { ok: true, hasPassword: true }
+    )
+    assert.equal(__getCookie(SESSION_COOKIE)?.value, newToken)
   } finally {
     __resetCookies()
     globalThis.fetch = originalFetch

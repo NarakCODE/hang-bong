@@ -3,7 +3,10 @@ import { Api, GrammyError, InputFile } from "grammy"
 
 import {
   QUEUE_NAMES,
+  applyBotButtonIcon,
   buildChannelProductCard,
+  isTelegramCustomEmojiError,
+  stripInlineKeyboardCustomEmojis,
   telegramOutboundJobSchema,
   type InboxMessage,
   type TelegramOutboundJob,
@@ -163,8 +166,8 @@ async function takeToken(storeId: string): Promise<boolean> {
 const TG_FILE_CACHE_TTL_SECONDS = 2_592_000
 
 type InlineButton =
-  | { text: string; callback_data: string }
-  | { text: string; url: string }
+  | { text: string; callback_data: string; icon_custom_emoji_id?: string; style?: string }
+  | { text: string; url: string; icon_custom_emoji_id?: string; style?: string }
 
 function buildReplyMarkup(
   job: TelegramOutboundJob
@@ -174,19 +177,31 @@ function buildReplyMarkup(
     for (const row of job.replyRows) {
       if (row.length === 0) continue
       inlineKeyboard.push(
-        row.map((button) => ({
-          text: button.text,
-          callback_data: button.callbackData,
-        }))
+        row.map((button) =>
+          applyBotButtonIcon(
+            { text: button.text, callback_data: button.callbackData },
+            {
+              icon: button.iconKey,
+              iconCustomEmojiId: button.iconCustomEmojiId,
+              style: button.style,
+            }
+          )
+        )
       )
     }
   }
   if (job.replyUrlButtons && job.replyUrlButtons.length > 0) {
     inlineKeyboard.push(
-      job.replyUrlButtons.map((button) => ({
-        text: button.text,
-        url: button.url,
-      }))
+      job.replyUrlButtons.map((button) =>
+        applyBotButtonIcon(
+          { text: button.text, url: button.url },
+          {
+            icon: button.iconKey,
+            iconCustomEmojiId: button.iconCustomEmojiId,
+            style: button.style,
+          }
+        )
+      )
     )
   }
   return inlineKeyboard.length > 0
@@ -239,11 +254,21 @@ async function deliver(
   if (job.kind === "photo") {
     const photo = await resolvePhotoInput(job)
     if (!photo) throw new UnrecoverableError("photo job has no image")
-    const sent = await api.sendPhoto(job.chatId, photo, {
-      caption: job.text,
-      ...(parseMode ? { parse_mode: parseMode } : {}),
-      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-    })
+    let sent
+    try {
+      sent = await api.sendPhoto(job.chatId, photo, {
+        caption: job.text,
+        ...(parseMode ? { parse_mode: parseMode } : {}),
+        ...(replyMarkup ? { reply_markup: replyMarkup as never } : {}),
+      })
+    } catch (error) {
+      if (!replyMarkup || !isTelegramCustomEmojiError(error)) throw error
+      sent = await api.sendPhoto(job.chatId, photo, {
+        caption: job.text,
+        ...(parseMode ? { parse_mode: parseMode } : {}),
+        reply_markup: stripInlineKeyboardCustomEmojis(replyMarkup) as never,
+      })
+    }
     if (!job.photoFileId && job.photoCacheUrl) {
       await cachePhotoFileId(
         job.storeId,
@@ -253,14 +278,27 @@ async function deliver(
     }
     return { providerMessageId: String(sent.message_id) }
   }
-  const sent = await api.sendMessage(
-    job.chatId,
-    job.text ?? "Update from the store",
-    {
-      ...(parseMode ? { parse_mode: parseMode } : {}),
-      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-    }
-  )
+  let sent
+  try {
+    sent = await api.sendMessage(
+      job.chatId,
+      job.text ?? "Update from the store",
+      {
+        ...(parseMode ? { parse_mode: parseMode } : {}),
+        ...(replyMarkup ? { reply_markup: replyMarkup as never } : {}),
+      }
+    )
+  } catch (error) {
+    if (!replyMarkup || !isTelegramCustomEmojiError(error)) throw error
+    sent = await api.sendMessage(
+      job.chatId,
+      job.text ?? "Update from the store",
+      {
+        ...(parseMode ? { parse_mode: parseMode } : {}),
+        reply_markup: stripInlineKeyboardCustomEmojis(replyMarkup) as never,
+      }
+    )
+  }
   return { providerMessageId: String(sent.message_id) }
 }
 
@@ -289,22 +327,52 @@ async function syncChannelProduct(
     decryptSecret(botTokenEncrypted),
     apiRoot ? { apiRoot } : undefined
   )
+  const channelButtonIcon = card.soldOut
+    ? product.active
+      ? ("cross" as const)
+      : ("catalog" as const)
+    : ("cart" as const)
   const replyMarkup = {
-    inline_keyboard: [[{ text: card.buttonText, url: card.buttonUrl }]],
+    inline_keyboard: [
+      [
+        applyBotButtonIcon(
+          { text: card.buttonText, url: card.buttonUrl },
+          { icon: channelButtonIcon }
+        ),
+      ],
+    ],
   }
+  const fallbackReplyMarkup = stripInlineKeyboardCustomEmojis(replyMarkup)
 
   try {
     if (product.telegramChannelHasPhoto) {
-      await api.editMessageCaption(chatId, messageId, {
-        caption: card.captionHtml,
-        parse_mode: "HTML",
-        reply_markup: replyMarkup,
-      })
+      try {
+        await api.editMessageCaption(chatId, messageId, {
+          caption: card.captionHtml,
+          parse_mode: "HTML",
+          reply_markup: replyMarkup as never,
+        })
+      } catch (innerError) {
+        if (!isTelegramCustomEmojiError(innerError)) throw innerError
+        await api.editMessageCaption(chatId, messageId, {
+          caption: card.captionHtml,
+          parse_mode: "HTML",
+          reply_markup: fallbackReplyMarkup as never,
+        })
+      }
     } else {
-      await api.editMessageText(chatId, messageId, card.captionHtml, {
-        parse_mode: "HTML",
-        reply_markup: replyMarkup,
-      })
+      try {
+        await api.editMessageText(chatId, messageId, card.captionHtml, {
+          parse_mode: "HTML",
+          reply_markup: replyMarkup as never,
+        })
+      } catch (innerError) {
+        if (!isTelegramCustomEmojiError(innerError)) throw innerError
+        await api.editMessageText(chatId, messageId, card.captionHtml, {
+          parse_mode: "HTML",
+          reply_markup: fallbackReplyMarkup as never,
+        })
+      }
     }
   } catch (error) {
     if (error instanceof GrammyError && error.error_code === 400) {

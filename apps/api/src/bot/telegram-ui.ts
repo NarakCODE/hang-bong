@@ -5,24 +5,59 @@ import {
   type InlineKeyboard,
 } from "grammy"
 
-import { sha256Hex, type Customer, type Store, type StoreEntitlement } from "@hangbong/db"
+import {
+  isTelegramCustomEmojiError,
+  stripInlineKeyboardCustomEmojis,
+} from "@hangbong/contracts"
+import {
+  sha256Hex,
+  type Store,
+  type StoreEntitlement,
+} from "@hangbong/db"
 
 import {
   isTelegramBotFileUrl,
   resolveLocalMediaBuffer,
-  uploadMedia,
 } from "../lib/media.js"
 import { redis } from "../lib/redis.js"
+import { syncTelegramCustomerAvatar } from "../modules/customers/avatar-sync.js"
 import {
-  updateCustomerAvatar,
   upsertTelegramCustomer,
   type CustomerWithTelegram,
 } from "../modules/customers/service.js"
 
-import { inlineRows } from "./renderer.js"
+import { inlineRows, type BotButtonSpec } from "./renderer.js"
 import { patchScreen, readScreen, type BotScreen } from "./state.js"
 
-export const BACK_TO_MENU = [{ text: "🏠 Menu", data: "m:home" }]
+export const BACK_TO_MENU: BotButtonSpec[] = [
+  { text: "🏠 Menu", data: "m:home", icon: "home" },
+]
+
+function fallbackReplyMarkup(keyboard?: InlineKeyboard) {
+  if (!keyboard) return undefined
+  return stripInlineKeyboardCustomEmojis({
+    inline_keyboard: keyboard.inline_keyboard as unknown as Array<
+      Array<Record<string, unknown> & { text: string; icon_custom_emoji_id?: string }>
+    >,
+  }) as unknown as InlineKeyboard
+}
+
+export async function editMarkupSafe(
+  ctx: Context,
+  keyboard: InlineKeyboard
+): Promise<void> {
+  try {
+    await ctx.editMessageReplyMarkup({ reply_markup: keyboard })
+  } catch (error) {
+    if (isTelegramCustomEmojiError(error)) {
+      await ctx
+        .editMessageReplyMarkup({
+          reply_markup: fallbackReplyMarkup(keyboard),
+        })
+        .catch(() => undefined)
+    }
+  }
+}
 
 export type BotStoreContext = {
   store: Store
@@ -72,13 +107,35 @@ export async function renderText(
       ) {
         return
       }
+      if (keyboard && isTelegramCustomEmojiError(error)) {
+        try {
+          await ctx.api.editMessageText(chatId, callbackMsgId, text, {
+            parse_mode: "HTML",
+            reply_markup: fallbackReplyMarkup(keyboard),
+          })
+          return
+        } catch {
+          // Fall through to reply below
+        }
+      }
     }
   }
 
-  await ctx.reply(text, {
-    parse_mode: "HTML",
-    ...(keyboard ? { reply_markup: keyboard } : {}),
-  })
+  try {
+    await ctx.reply(text, {
+      parse_mode: "HTML",
+      ...(keyboard ? { reply_markup: keyboard } : {}),
+    })
+  } catch (error) {
+    if (keyboard && isTelegramCustomEmojiError(error)) {
+      await ctx.reply(text, {
+        parse_mode: "HTML",
+        reply_markup: fallbackReplyMarkup(keyboard),
+      })
+      return
+    }
+    throw error
+  }
 }
 
 export async function renderPhoto(
@@ -88,11 +145,22 @@ export async function renderPhoto(
   keyboard: InlineKeyboard
 ): Promise<Awaited<ReturnType<Context["replyWithPhoto"]>> | null> {
   if (!ctx.chat?.id) return null
-  return ctx.replyWithPhoto(source, {
-    caption,
-    parse_mode: "HTML",
-    reply_markup: keyboard,
-  })
+  try {
+    return await ctx.replyWithPhoto(source, {
+      caption,
+      parse_mode: "HTML",
+      reply_markup: keyboard,
+    })
+  } catch (error) {
+    if (isTelegramCustomEmojiError(error)) {
+      return ctx.replyWithPhoto(source, {
+        caption,
+        parse_mode: "HTML",
+        reply_markup: fallbackReplyMarkup(keyboard),
+      })
+    }
+    throw error
+  }
 }
 
 export async function renderAlbum(
@@ -109,10 +177,21 @@ export async function renderAlbum(
     ...(index === 0 ? { caption, parse_mode: "HTML" as const } : {}),
   }))
   const sent = await ctx.replyWithMediaGroup(media)
-  await ctx.reply(actionText, {
-    parse_mode: "HTML",
-    reply_markup: keyboard,
-  })
+  try {
+    await ctx.reply(actionText, {
+      parse_mode: "HTML",
+      reply_markup: keyboard,
+    })
+  } catch (error) {
+    if (isTelegramCustomEmojiError(error)) {
+      await ctx.reply(actionText, {
+        parse_mode: "HTML",
+        reply_markup: fallbackReplyMarkup(keyboard),
+      })
+    } else {
+      throw error
+    }
+  }
   return sent
 }
 
@@ -135,7 +214,7 @@ export async function sendQr(
   storeId: string,
   imageUrl: string | null,
   payload: string | null,
-  rows: Array<Array<{ text: string; data: string }>>,
+  rows: Array<Array<BotButtonSpec>>,
   caption: string,
   screen?: BotScreen
 ): Promise<void> {
@@ -145,20 +224,40 @@ export async function sendQr(
   const source = await photoSource(imageUrl)
   const markup = inlineRows(rows)
   if (source) {
-    const sent = await ctx.replyWithPhoto(source, {
-      caption,
-      parse_mode: "HTML",
-      reply_markup: markup,
-    })
+    let sent
+    try {
+      sent = await ctx.replyWithPhoto(source, {
+        caption,
+        parse_mode: "HTML",
+        reply_markup: markup,
+      })
+    } catch (error) {
+      if (!isTelegramCustomEmojiError(error)) throw error
+      sent = await ctx.replyWithPhoto(source, {
+        caption,
+        parse_mode: "HTML",
+        reply_markup: fallbackReplyMarkup(markup),
+      })
+    }
     await patchScreen(storeId, chatId, { khqrMessageId: sent.message_id }, cleared)
     return
   }
-  const sent = await ctx.reply(
-    payload
-      ? `${caption}\n\n${payload}`
-      : `${caption}\n\nThe QR image is not ready yet.`,
-    { parse_mode: "HTML", reply_markup: markup }
-  )
+  const fallbackText = payload
+    ? `${caption}\n\n${payload}`
+    : `${caption}\n\nThe QR image is not ready yet.`
+  let sent
+  try {
+    sent = await ctx.reply(fallbackText, {
+      parse_mode: "HTML",
+      reply_markup: markup,
+    })
+  } catch (error) {
+    if (!isTelegramCustomEmojiError(error)) throw error
+    sent = await ctx.reply(fallbackText, {
+      parse_mode: "HTML",
+      reply_markup: fallbackReplyMarkup(markup),
+    })
+  }
   await patchScreen(storeId, chatId, { khqrMessageId: sent.message_id }, cleared)
 }
 
@@ -176,44 +275,15 @@ export async function ensureCustomer(
     lastName: from.last_name ?? null,
     languageCode: from.language_code ?? null,
   })
-  void syncCustomerAvatar(ctx, storeId, customer, from.id)
+  void syncTelegramCustomerAvatar({
+    api: ctx.api,
+    storeId,
+    customerId: customer.id,
+    currentAvatarUrl: customer.avatarUrl,
+    telegramUserId: from.id,
+    chatId: ctx.chat?.id ?? from.id,
+  })
   return customer
-}
-
-async function syncCustomerAvatar(
-  ctx: Context,
-  storeId: string,
-  customer: Customer,
-  telegramUserId: number
-): Promise<void> {
-  const cacheKey = `custavatar:${storeId}:${telegramUserId}`
-  try {
-    const acquired = await redis.set(cacheKey, "1", "EX", 86_400, "NX")
-    if (!acquired) return
-    const result = await ctx.api.getUserProfilePhotos(telegramUserId, {
-      limit: 1,
-    })
-    const sizes = result.photos[0]
-    const chosen = sizes?.[1] ?? sizes?.[0]
-    if (!chosen?.file_id) {
-      if (customer.avatarUrl !== null) {
-        await updateCustomerAvatar(customer.id, null)
-      }
-      return
-    }
-    const bytes = await downloadTelegramFile(ctx, chosen.file_id)
-    const stored = await uploadMedia(
-      `stores/${storeId}/customers/${telegramUserId}.jpg`,
-      bytes,
-      "image/jpeg"
-    )
-    const normalized = stored.includes("/media/stores/")
-      ? `/media/${stored.slice(stored.indexOf("/media/") + "/media/".length)}`
-      : stored
-    await updateCustomerAvatar(customer.id, normalized)
-  } catch {
-    // Non-fatal: avatar falls back to initials when unavailable or private.
-  }
 }
 
 export async function downloadTelegramFile(
