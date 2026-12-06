@@ -126,6 +126,30 @@ describe("resolveEmailRecipients", () => {
       }
     )
   })
+
+  it("rewrites recipients in production when explicit redirectTo is set", () => {
+    assert.deepEqual(
+      resolveEmailRecipients("buyer@example.com", "Verify code", {
+        nodeEnv: "production",
+        redirectTo: " owner@gmail.com ",
+      }),
+      {
+        to: ["owner@gmail.com"],
+        subject: "[REDIRECT -> buyer@example.com] Verify code",
+      }
+    )
+
+    assert.deepEqual(
+      resolveEmailRecipients("owner@gmail.com", "Verify code", {
+        nodeEnv: "production",
+        redirectTo: "owner@gmail.com",
+      }),
+      {
+        to: ["owner@gmail.com"],
+        subject: "Verify code",
+      }
+    )
+  })
 })
 
 describe("assertHttpUrl", () => {

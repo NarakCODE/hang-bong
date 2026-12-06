@@ -60,6 +60,7 @@ export const env = {
   EMAIL_MODE: resolveEmailMode(nodeEnv, optional("EMAIL_MODE")),
   EMAIL_DEV_OVERRIDE:
     nodeEnv === "production" ? undefined : optional("EMAIL_DEV_OVERRIDE"),
+  EMAIL_REDIRECT_TO: optional("EMAIL_REDIRECT_TO"),
   RESEND_API_KEY: optional("RESEND_API_KEY"),
   EMAIL_FROM: optional("EMAIL_FROM") ?? "HangBong <onboarding@resend.dev>",
   EMAIL_REPLY_TO: optional("EMAIL_REPLY_TO"),

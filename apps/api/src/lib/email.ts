@@ -51,6 +51,7 @@ export async function sendEmail(
   const { to, subject } = resolveEmailRecipients(input.to, input.subject, {
     nodeEnv: env.NODE_ENV,
     devOverride: env.EMAIL_DEV_OVERRIDE,
+    redirectTo: env.EMAIL_REDIRECT_TO,
   })
 
   const replyTo = input.replyTo ?? env.EMAIL_REPLY_TO

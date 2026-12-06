@@ -59,6 +59,7 @@ app.log.info(
     emailMode: env.EMAIL_MODE,
     emailConfigured: isEmailConfigured(),
     emailDevOverrideActive: Boolean(env.EMAIL_DEV_OVERRIDE),
+    emailRedirectActive: Boolean(env.EMAIL_REDIRECT_TO),
     googleOAuthConfigured: Boolean(
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ),
