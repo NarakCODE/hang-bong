@@ -50,3 +50,85 @@ jobs:
       vercel_prod: false
       run_db_backup: false
     secrets: inherit
+
+  deploy-vps:
+    name: Deploy Staging Compose (VPS + Caddy)
+    needs: [images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+    permissions:
+      contents: read
+    outputs:
+      deployed: ${{ steps.deploy_vps.outputs.deployed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Deploy updated Compose stack over SSH
+        id: deploy_vps
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER || 'root' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
+          RUNTIME_IMAGE_REF: ${{ needs.images.outputs.runtime_image_ref }}
+        run: |
+          if [[ -z "${VPS_HOST:-}" || -z "${VPS_SSH_KEY:-}" ]]; then
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Skipped VPS deploy: secrets.VPS_HOST or secrets.VPS_SSH_KEY is not set on environment 'staging'."
+            exit 0
+          fi
+
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+          SSH_OPTS="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          scp $SSH_OPTS deploy/Caddyfile "${VPS_USER}@${VPS_HOST}:/opt/hangbong/Caddyfile"
+          scp $SSH_OPTS deploy/docker-compose.ghcr.yml "${VPS_USER}@${VPS_HOST}:/opt/hangbong/docker-compose.yml"
+
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "bash -s" <<EOF
+          set -euo pipefail
+          cd /opt/hangbong
+          grep -v -E '^(API_IMAGE|WORKER_IMAGE|IMAGE_TAG)=' .env > .env.tmp || true
+          mv .env.tmp .env
+          chmod 600 .env
+          echo "API_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
+          echo "WORKER_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
+          docker compose pull
+          docker compose rm -f provision-roles migrate || true
+          docker compose up -d --remove-orphans
+          docker image prune -a -f --filter "until=1h"
+          EOF
+
+          if [[ -n "${API_PUBLIC_URL:-}" ]]; then
+            READY_URL="${API_PUBLIC_URL%/}/ready"
+            for i in $(seq 1 24); do
+              if curl -fsS --max-time 10 "$READY_URL" | grep -q '"ok":true'; then
+                echo "API ready check passed on attempt ${i}"
+                echo "deployed=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "::error::Timed out waiting for ${READY_URL} after VPS deploy"
+            exit 1
+          fi
+
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Notify Telegram on VPS deployment
+        if: always() && (steps.deploy_vps.outputs.deployed == 'true' || failure())
+        uses: ./.github/actions/notify-telegram
+        with:
+          bot_token: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
+          status: ${{ job.status == 'success' && 'success' || 'failure' }}
+          title: "Staging VPS deployment ${{ job.status }}"
+          environment: staging
+          details: |
+            Runtime: ${{ needs.images.outputs.runtime_image_ref }}
+          url: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

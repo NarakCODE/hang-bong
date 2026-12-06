@@ -95,7 +95,7 @@ jobs:
         run: |
           if [[ -z "${VPS_HOST:-}" || -z "${VPS_SSH_KEY:-}" ]]; then
             echo "deployed=false" >> "$GITHUB_OUTPUT"
-            echo "Skipped VPS deploy: secrets.VPS_HOST or secrets.VPS_SSH_KEY is not set on environment 'production'."
+            echo "::warning::Skipped VPS deploy: secrets.VPS_HOST or secrets.VPS_SSH_KEY is not set on environment 'production'."
             exit 0
           fi
 
@@ -117,6 +117,7 @@ jobs:
           echo "API_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
           echo "WORKER_IMAGE=${RUNTIME_IMAGE_REF}" >> .env
           docker compose pull
+          docker compose rm -f provision-roles migrate || true
           docker compose up -d --remove-orphans
           docker image prune -a -f --filter "until=1h"
           EOF
