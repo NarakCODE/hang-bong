@@ -73,24 +73,27 @@ export default async function OnboardingPage({
   return (
     <React.Suspense
       fallback={
-        <div className="min-h-screen bg-bg-base p-4 md:p-8">
-          <SkeletonGroup
-            label="Loading store setup"
-            className="flex w-full max-w-4xl flex-col gap-8 md:flex-row md:items-start md:gap-12"
-          >
-            <div className="flex shrink-0 flex-col gap-3 md:w-56">
-              <Skeleton width="48px" height="14px" />
-              <Skeleton width="180px" height="20px" />
-              <Skeleton width="160px" height="20px" />
-              <Skeleton width="170px" height="20px" />
-            </div>
-            <div className="flex max-w-xl flex-1 flex-col gap-5">
-              <Skeleton width="240px" height="28px" />
-              <Skeleton width="360px" height="16px" />
-              <Skeleton width="100%" height="44px" />
-              <Skeleton width="100%" height="44px" />
-            </div>
-          </SkeletonGroup>
+        <div className="flex min-h-screen flex-col bg-bg-base">
+          <div className="h-14 border-b border-border-gray bg-bg-primary" />
+          <div className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 pb-12 sm:px-6 md:pt-10">
+            <SkeletonGroup
+              label="Loading store setup"
+              className="flex w-full flex-col gap-6 md:flex-row md:items-start md:gap-10"
+            >
+              <div className="flex shrink-0 flex-col gap-3 md:w-56">
+                <Skeleton width="48px" height="14px" />
+                <Skeleton width="180px" height="20px" />
+                <Skeleton width="160px" height="20px" />
+                <Skeleton width="170px" height="20px" />
+              </div>
+              <div className="flex max-w-xl flex-1 flex-col gap-5 md:border-l md:border-border-gray md:pl-10">
+                <Skeleton width="240px" height="28px" />
+                <Skeleton width="360px" height="16px" />
+                <Skeleton width="100%" height="44px" />
+                <Skeleton width="100%" height="44px" />
+              </div>
+            </SkeletonGroup>
+          </div>
         </div>
       }
     >
