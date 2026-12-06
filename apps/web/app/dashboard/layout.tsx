@@ -9,6 +9,7 @@ import { MerchantHangBongProvider } from "@/components/dashboard/hangbong-provid
 import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav"
 import { NotificationsProvider } from "@/components/notifications/notifications-provider"
 import { StaticMvpProvider } from "@/lib/static-mvp-store"
+import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 import {
   SidebarInset,
   SidebarProvider,
@@ -61,6 +62,7 @@ export default async function DashboardLayout({
               </SidebarInset>
               <MobileBottomNav />
             </SidebarProvider>
+            <DrawerProvider />
           </StaticMvpProvider>
         </MerchantHangBongProvider>
       </NotificationsProvider>

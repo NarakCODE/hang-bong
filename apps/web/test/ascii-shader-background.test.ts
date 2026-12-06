@@ -92,5 +92,6 @@ test("ASCIIShaderBackground renders non-blocking static fallback and independent
   assert.match(html, /data-slot="ascii-shader-fallback"/)
   assert.match(html, /data-slot="ascii-shader-canvas"/)
   assert.match(html, /pointer-events-none/)
+  assert.doesNotMatch(html, /<(?:circle|ellipse|path)\b/)
   assert.match(html, /Hero heading/)
 })

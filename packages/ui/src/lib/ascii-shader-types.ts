@@ -79,6 +79,15 @@ export const ASCII_SHADER_DARK_PALETTE: ASCIIShaderPalette = {
   softWhite: "#E8EDF5",
 }
 
+export const ASCII_SHADER_HANGBONG_PALETTE: ASCIIShaderPalette = {
+  deepNavy: "#050714",
+  midnightBlue: "#0E1B38",
+  steelBlue: "#2B467D",
+  luminousLime: "#7EA6F8",
+  mutedAmber: "#C4A48E",
+  softWhite: "#EBF0FA",
+}
+
 export const ASCII_SHADER_LIGHT_PALETTE: ASCIIShaderPalette = {
   deepNavy: "#EEF2F7",
   midnightBlue: "#DCE5F0",

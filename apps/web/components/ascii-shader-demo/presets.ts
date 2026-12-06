@@ -1,5 +1,6 @@
 import {
   ASCII_SHADER_DARK_PALETTE,
+  ASCII_SHADER_HANGBONG_PALETTE,
   ASCII_SHADER_LIGHT_PALETTE,
   DEFAULT_ASCII_CHARSET,
   type ASCIIShaderAppearance,
@@ -84,6 +85,12 @@ export const CHARSET_PRESETS: readonly CharsetPreset[] = [
 ]
 
 export const PALETTE_PRESETS: readonly PalettePreset[] = [
+  {
+    id: "hangbong",
+    label: "HangBong cobalt",
+    appearance: "dark",
+    palette: ASCII_SHADER_HANGBONG_PALETTE,
+  },
   {
     id: "atmospheric",
     label: "Atmospheric navy",

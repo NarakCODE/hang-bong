@@ -404,12 +404,21 @@ export default function ProductsPage() {
     useDrawerStore.getState().openDrawer({
       id: STOCK_HISTORY_DRAWER_ID,
       placement: "right",
-      width: 440,
+      width: 800,
       header: {
         title: "Stock audit history",
         showCloseButton: true,
       },
       content: <StockHistoryDrawerBody />,
+      footer: {
+        customRenderer: ({ closeDrawer }) => (
+          <div className="flex justify-end gap-2 border-t border-fill-quaternary p-4">
+            <Button mode="secondary" onClick={closeDrawer}>
+              Close
+            </Button>
+          </div>
+        ),
+      },
     })
   }, [])
 
