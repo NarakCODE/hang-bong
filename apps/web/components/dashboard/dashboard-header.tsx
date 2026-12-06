@@ -9,6 +9,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { SidebarTrigger, useSidebar } from "@workspace/ui/components/ui/sidebar"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import {
@@ -133,9 +134,6 @@ export function DashboardHeader() {
     currency,
     setCurrency,
     products,
-    isRefreshingData,
-    lastSyncedAt,
-    refreshWorkspace,
   } = useHangBong()
 
   const crumbs = resolveBreadcrumbItems(
@@ -171,12 +169,6 @@ export function DashboardHeader() {
         router.push(href)
       }
     }
-  const syncedLabel = lastSyncedAt
-    ? new Date(lastSyncedAt).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : null
 
   return (
     <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-4 backdrop-blur-xs">
@@ -207,24 +199,10 @@ export function DashboardHeader() {
             />
           ))}
         </Breadcrumb>
+        {showSidebarExpand ? <WorkspaceSyncIndicator compact /> : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <Button
-          mode="ghost"
-          size="small"
-          iconStart="refresh"
-          loading={{ isLoading: isRefreshingData }}
-          aria-label="Refresh workspace cache"
-          title={syncedLabel ? `Cached at ${syncedLabel}` : "Refresh workspace data"}
-          onClick={() => void refreshWorkspace()}
-          className="tabular-nums text-text-secondary"
-        >
-          <span className="hidden w-16 truncate text-left tabular-nums sm:inline-block">
-            {isRefreshingData ? "Syncing" : syncedLabel ?? "Refresh"}
-          </span>
-        </Button>
-
         <span className="inline-flex items-center gap-1.5 px-2 text-body-small-medium text-text-secondary">
           <ShieldCheckIcon aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="hidden sm:inline">{STORE_ROLE_META[role].label}</span>

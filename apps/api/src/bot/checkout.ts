@@ -1,6 +1,6 @@
 import type { Context } from "grammy"
 
-import { ERROR_CODES, hasStorePermission } from "@hangbong/contracts"
+import { ERROR_CODES, formatMinor, hasStorePermission, type Currency } from "@hangbong/contracts"
 import type { Customer, Store } from "@hangbong/db"
 
 import { env } from "../env.js"
@@ -24,7 +24,7 @@ import { walletSummary } from "../modules/wallet/service.js"
 
 import { resolveLiveCart, showCart } from "./cart.js"
 import { findVariantInCatalog } from "./catalog.js"
-import { inlineRows } from "./renderer.js"
+import { inlineRows, type BotButtonSpec } from "./renderer.js"
 import { clearCart, type BotScreen } from "./state.js"
 import {
   BACK_TO_MENU,
@@ -105,6 +105,16 @@ export async function checkoutItems(
       itemSummary,
       "",
       `Paid from wallet: <b>${escapeHtml(order.totalLabel)}</b>`,
+      ...(order.courierPayableFeeMinor > 0
+        ? [
+            `Delivery (pay to courier): <b>${escapeHtml(
+              `${order.deliveryProviderName ? `${order.deliveryProviderName} · ` : ""}${formatMinor(
+                order.courierPayableFeeMinor,
+                order.currency as Currency
+              )}`
+            )}</b>`,
+          ]
+        : []),
     ]
     if (wallet) {
       lines.push(`Remaining balance: <b>${escapeHtml(wallet.balanceLabel)}</b>`)
@@ -112,25 +122,38 @@ export async function checkoutItems(
     await renderText(
       ctx,
       lines.join("\n"),
-      inlineRows([
+      inlineRows(
         [
-          { text: "📦 My orders", data: "m:orders" },
-          { text: "🛍 Keep shopping", data: "m:catalog" },
+          [
+            { text: "📦 My orders", data: "m:orders", icon: "orders" },
+            { text: "🛍 Keep shopping", data: "m:catalog", icon: "catalog" },
+          ],
+          BACK_TO_MENU,
         ],
-        BACK_TO_MENU,
-      ])
+        { config: store.botUiConfigJson }
+      )
     )
     return
   }
 
   const isStaticImageQr =
-    store.paymentConfigJson.mode === "static_qr" &&
-    Boolean(store.paymentConfigJson.staticQrImageUrl?.trim())
+    Boolean(order.qrBankName) ||
+    (store.paymentConfigJson.mode === "static_qr" &&
+      Boolean(store.paymentConfigJson.staticQrImageUrl?.trim()))
   const supportTag = formatSupportTag(store.supportHandle)
+  const bankHeaderLines = order.qrBankName
+    ? [
+        `Bank: <b>${escapeHtml(order.qrBankName)}</b>${order.qrAccountName ? ` (${escapeHtml(order.qrAccountName)})` : ""}`,
+        ...(order.qrInstructions?.trim()
+          ? [escapeHtml(order.qrInstructions.trim())]
+          : []),
+      ]
+    : []
   const qrCaptionLines = isStaticImageQr
     ? [
         `<b>💳 Pay · ${escapeHtml(order.totalLabel)}</b>`,
         `Order: <code>${escapeHtml(order.orderNumber)}</code>`,
+        ...bankHeaderLines,
         "",
         `1. Scan this QR in your banking app and pay <b>${escapeHtml(order.totalLabel)}</b>.`,
         "2. Send your transfer slip photo in this chat so the shop can confirm.",
@@ -148,15 +171,15 @@ export async function checkoutItems(
       `💬 Payment issue? Contact ${escapeHtml(supportTag)}`
     )
   }
-  const qrRows: Array<Array<{ text: string; data: string }>> = [
-    [{ text: "📎 Send transfer slip", data: `s:${order.id}` }],
+  const qrRows: Array<Array<BotButtonSpec>> = [
+    [{ text: "📎 Send transfer slip", data: `s:${order.id}`, icon: "slip" }],
   ]
   if (!isStaticImageQr) {
-    qrRows.push([{ text: "🔄 Check payment", data: `c:${order.id}` }])
+    qrRows.push([{ text: "🔄 Check payment", data: `c:${order.id}`, icon: "refresh" }])
   }
   qrRows.push([
-    { text: "❌ Cancel order", data: `x:${order.id}` },
-    { text: "🏠 Menu", data: "m:home" },
+    { text: "❌ Cancel order", data: `x:${order.id}`, icon: "cross" },
+    { text: "🏠 Menu", data: "m:home", icon: "home" },
   ])
   await sendQr(
     ctx,
@@ -260,7 +283,7 @@ export async function handleCheckOrderPayment(
     await renderText(
       ctx,
       `<b>Payment confirmed</b>\n${escapeHtml(order.orderNumber)} · ${escapeHtml(order.totalLabel)}`,
-      inlineRows([[{ text: "📦 Orders", data: "m:orders" }], BACK_TO_MENU])
+      inlineRows([[{ text: "📦 Orders", data: "m:orders", icon: "orders" }], BACK_TO_MENU])
     )
     return
   }
@@ -288,7 +311,7 @@ export async function handleCancelOrder(
     order.status === "cancelled"
       ? `${order.orderNumber} was cancelled.`
       : `${order.orderNumber} can no longer be cancelled.`,
-    inlineRows([[{ text: "🛍 Products", data: "m:catalog" }], BACK_TO_MENU])
+    inlineRows([[{ text: "🛍 Products", data: "m:catalog", icon: "catalog" }], BACK_TO_MENU])
   )
 }
 
@@ -310,7 +333,9 @@ export async function ingestSlip(
       : await latestKhqrOrder(store.id, customer.id)
   if (
     !order ||
-    order.paymentStatus !== "unpaid" ||
+    (order.paymentStatus !== "unpaid" &&
+      order.paymentStatus !== "awaiting_verification" &&
+      order.paymentStatus !== "rejected") ||
     order.fulfillmentStatus !== "pending"
   ) {
     await renderText(
@@ -358,13 +383,16 @@ export async function ingestSlip(
   await renderText(
     ctx,
     slipReceivedText,
-    inlineRows([
+    inlineRows(
       [
-        { text: "📦 My orders", data: "m:orders" },
-        { text: "🛍 Shop", data: "m:catalog" },
+        [
+          { text: "📦 My orders", data: "m:orders", icon: "orders" },
+          { text: "🛍 Shop", data: "m:catalog", icon: "catalog" },
+        ],
+        BACK_TO_MENU,
       ],
-      BACK_TO_MENU,
-    ])
+      { config: store.botUiConfigJson }
+    )
   )
 }
 

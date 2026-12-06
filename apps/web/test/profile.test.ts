@@ -65,6 +65,7 @@ test("SettingsProfileSection renders Google avatar, upload controls, and Google 
   assert.match(googleHtml, /https:\/\/lh3\.googleusercontent\.com\/a\/photo/)
   assert.match(googleHtml, /Upload new/)
   assert.doesNotMatch(googleHtml, /Use Google photo/)
+  assert.doesNotMatch(googleHtml, /Save profile/)
   assert.match(googleHtml, /Google/)
 
   const customHtml = renderToStaticMarkup(

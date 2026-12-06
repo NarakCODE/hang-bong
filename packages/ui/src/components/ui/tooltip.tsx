@@ -74,7 +74,7 @@ const TOOLTIP_ROW_BASE =
 
 const TOOLTIP_ROW_SIZE: Record<'regular' | 'big', string> = {
   regular: cn(TOOLTIP_ROW_BASE, 'text-body-small-regular'),
-  big: cn(TOOLTIP_ROW_BASE, 'text-title-small-semibold'),
+  big: cn(TOOLTIP_ROW_BASE, 'text-title-small-medium'),
 };
 
 const TOOLTIP_ROW_TYPE: Record<'regular' | 'key-value' | 'key-date', string> = {

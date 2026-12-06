@@ -7,6 +7,21 @@ export type StoreOrderEvent = {
   status: string
 }
 
+export type StoreDeliveryUpdatedEvent = {
+  type: "delivery_updated"
+  quoteVersion: number
+}
+
+export type StoreQrUpdatedEvent = {
+  type: "qr_updated"
+}
+
+export type StoreBillingUpdatedEvent = {
+  type: "billing_updated"
+  planCode?: string
+  status?: string
+}
+
 export function orderEventsChannel(storeId: string): string {
   return `orders:events:${storeId}`
 }
@@ -17,5 +32,39 @@ export function publishStoreOrderEvent(
 ): void {
   void redis
     .publish(orderEventsChannel(storeId), JSON.stringify(event))
+    .catch(() => {})
+}
+
+export function publishStoreDeliveryUpdatedEvent(
+  storeId: string,
+  quoteVersion: number
+): void {
+  const payload: StoreDeliveryUpdatedEvent = {
+    type: "delivery_updated",
+    quoteVersion,
+  }
+  void redis
+    .publish(orderEventsChannel(storeId), JSON.stringify(payload))
+    .catch(() => {})
+}
+
+export function publishStoreQrUpdatedEvent(storeId: string): void {
+  const payload: StoreQrUpdatedEvent = { type: "qr_updated" }
+  void redis
+    .publish(orderEventsChannel(storeId), JSON.stringify(payload))
+    .catch(() => {})
+}
+
+export function publishStoreBillingUpdatedEvent(
+  storeId: string,
+  info?: { planCode?: string; status?: string }
+): void {
+  const payload: StoreBillingUpdatedEvent = {
+    type: "billing_updated",
+    ...(info?.planCode ? { planCode: info.planCode } : {}),
+    ...(info?.status ? { status: info.status } : {}),
+  }
+  void redis
+    .publish(orderEventsChannel(storeId), JSON.stringify(payload))
     .catch(() => {})
 }

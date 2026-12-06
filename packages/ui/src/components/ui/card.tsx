@@ -6,7 +6,7 @@ export type CardBackground = 'primary' | 'secondary' | 'tertiary' | 'quaternary'
 export type CardPadding = 'none' | 'sm' | 'md';
 
 const cardVariants = cva(
-  'group/card relative isolate overflow-hidden rounded-xl shadow-medium text-text-primary',
+  'group/card relative isolate overflow-hidden rounded-xl shadow-none text-text-primary',
   {
     variants: {
       background: {
@@ -97,7 +97,7 @@ function CardTitle({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-title"
-      className={cn('text-body-regular-semibold text-text-primary', className)}
+      className={cn('text-body-regular-medium text-text-primary', className)}
       {...props}
     />
   );

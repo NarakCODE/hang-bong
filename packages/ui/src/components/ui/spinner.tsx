@@ -1,4 +1,4 @@
-import { useId, type ComponentProps, type CSSProperties, type Ref } from 'react';
+import { type ComponentProps, type CSSProperties, type Ref } from 'react';
 import { Loader2Icon } from 'lucide-react';
 import { cn } from '@workspace/ui/lib/utils';
 
@@ -60,7 +60,7 @@ function BlueSpinner({
       {...props}
     >
       <path
-        fill="var(--color-workflow-fill-blue, #4894EE)"
+        fill="var(--color-blue-base)"
         d="M12,4a8,8,0,0,1,7.89,6.7A1.53,1.53,0,0,0,21.38,12h0a1.5,1.5,0,0,0,1.48-1.75,11,11,0,0,0-21.72,0A1.5,1.5,0,0,0,2.62,12h0a1.53,1.53,0,0,0,1.49-1.3A8,8,0,0,1,12,4Z"
         className="origin-center motion-safe:animate-[spin_0.75s_linear_infinite] motion-reduce:animate-pulse"
       />
@@ -147,7 +147,7 @@ export interface GraySpinner2Props extends BaseSpinnerProps {
   ref?: Ref<SVGSVGElement>;
 }
 
-/** Compact gradient-head ring spinner used across loading affordances. */
+/** Compact arc ring spinner used across loading affordances. */
 function GraySpinner2({
   size = 16,
   className,
@@ -158,7 +158,6 @@ function GraySpinner2({
   ref,
   ...props
 }: GraySpinner2Props) {
-  const gradientId = useId();
   const a11yProps = getSpinnerA11yProps(label, ariaLabel, ariaHidden);
 
   return (
@@ -175,12 +174,6 @@ function GraySpinner2({
       {...a11yProps}
       {...props}
     >
-      <defs>
-        <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="var(--color-fill-primary)" stopOpacity="0" />
-          <stop offset="100%" stopColor="var(--color-fill-primary)" stopOpacity="1" />
-        </linearGradient>
-      </defs>
       <g className="motion-reduce:animate-pulse motion-reduce:[animation-delay:inherit]">
         <circle
           cx="8"
@@ -193,7 +186,7 @@ function GraySpinner2({
         />
         <path
           d="M 8 1.75 A 6.25 6.25 0 0 1 14.25 8"
-          stroke={`url(#${gradientId})`}
+          stroke="var(--color-fill-primary)"
           strokeWidth="1.5"
           strokeLinecap="round"
           fill="none"

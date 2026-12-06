@@ -1,4 +1,5 @@
 import {
+  defaultAiAutoReplyConfig,
   defaultPaymentConfig,
   tierForMode,
   type PaymentConfig,
@@ -166,6 +167,7 @@ export function mapStoreRecordToWorkspace(
       dismissed: dismissed || Boolean(store.onboardingMeta?.dismissedAt),
     },
     uiConfig: store.uiConfig,
+    aiAutoReplyConfig: store.aiAutoReplyConfig ?? defaultAiAutoReplyConfig(),
   }
 }
 
@@ -205,6 +207,13 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     (order.customer?.telegramUserId
       ? `Telegram #${order.customer.telegramUserId}`
       : "Telegram customer")
+  const latestProof = order.latestProof ?? null
+  const rawSlipUrl = latestProof?.slipImageUrl ?? order.slipImageUrl
+  const proxiedSlipUrl =
+    rawSlipUrl && rawSlipUrl.startsWith("/api/v1/stores/")
+      ? rawSlipUrl.replace(/^\/api\/v1\/stores\//, "/api/stores/")
+      : toSafeMediaUrl(rawSlipUrl)
+  const hasRealProof = Boolean(latestProof || proxiedSlipUrl || order.paymentReference)
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -239,6 +248,20 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     exchangeRateKhr: order.exchangeRateKhr,
     codStatus: order.codStatus ?? null,
     deliveryZoneId: order.deliveryZoneId ?? null,
+    deliveryZoneName: order.deliveryZoneName ?? null,
+    fulfillmentMode: order.fulfillmentMode,
+    deliveryProviderId: order.deliveryProviderId ?? null,
+    deliveryProviderCode: order.deliveryProviderCode ?? null,
+    deliveryProviderName: order.deliveryProviderName ?? null,
+    deliveryProviderNameKm: order.deliveryProviderNameKm ?? null,
+    deliveryRateId: order.deliveryRateId ?? null,
+    deliveryRateName: order.deliveryRateName ?? null,
+    deliveryRateNameKm: order.deliveryRateNameKm ?? null,
+    deliveryFeeCollectionMode: order.deliveryFeeCollectionMode,
+    deliveryFeeSource: order.deliveryFeeSource,
+    courierPayableFeeMinor: order.courierPayableFeeMinor ?? 0,
+    trackingNumber: order.trackingNumber ?? null,
+    trackingUrl: order.trackingUrl ?? null,
     paymentMethod:
       order.paymentMethod === "wallet"
         ? "wallet"
@@ -250,25 +273,49 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
               ? "khqr_dynamic"
               : "khqr_slip",
     paidAt: order.paidAt ? formatShortTimestamp(order.paidAt) : undefined,
-    slipImageUrl: toSafeMediaUrl(order.slipImageUrl),
+    slipImageUrl: proxiedSlipUrl,
+    qrAccountId: order.qrAccountId ?? null,
+    qrBankName: order.qrBankName ?? null,
+    qrAccountName: order.qrAccountName ?? null,
+    qrCurrency: order.qrCurrency ?? null,
+    qrInstructions: order.qrInstructions ?? null,
+    paymentReference: order.paymentReference ?? latestProof?.transactionRef ?? null,
+    latestProof,
     slip:
       order.paymentMethod === "wallet" ||
       order.paymentMethod === "cod" ||
       order.paymentMethod === "aba_payway"
         ? undefined
-        : hasSlip
+        : hasSlip || hasRealProof
           ? {
-              bankName: "Bakong KHQR",
-              reference: order.orderNumber,
+              bankName:
+                latestProof?.senderBankName ||
+                order.qrBankName ||
+                "Manual bank QR",
+              reference:
+                latestProof?.transactionRef ||
+                order.paymentReference ||
+                order.orderNumber,
               transferredAt: formatShortTimestamp(
-                order.paidAt ?? order.createdAt
+                latestProof?.transferredAt ??
+                  latestProof?.createdAt ??
+                  order.paidAt ??
+                  order.createdAt
               ),
-              transferredMinor: order.totalMinor,
+              transferredMinor:
+                latestProof?.claimedAmountMinor ?? order.totalMinor,
               senderAccount: senderLabel,
-              verifiedAt: order.paidAt
-                ? formatShortTimestamp(order.paidAt)
-                : undefined,
-              rejectionReason: order.rejectionReason ?? undefined,
+              verifiedAt:
+                latestProof?.reviewedAt || order.paidAt
+                  ? formatShortTimestamp(
+                      (latestProof?.reviewedAt ?? order.paidAt) as string
+                    )
+                  : undefined,
+              rejectionReason:
+                latestProof?.reviewNote ?? order.rejectionReason ?? undefined,
+              proofId: latestProof?.id,
+              duplicateSlipCount: latestProof?.duplicateSlipCount ?? 0,
+              status: latestProof?.status,
             }
           : undefined,
   }
@@ -449,6 +496,12 @@ const KNOWN_AUDIT_ACTIONS = new Set<PlatformAuditLogRecord["action"]>([
   "store.logo_sync",
   "kyc.approved",
   "kyc.rejected",
+  "platform_qr.create",
+  "platform_qr.update",
+  "platform_qr.archive",
+  "subscription_plan.update",
+  "subscription.payment_approved",
+  "subscription.payment_rejected",
 ])
 
 export function mapApiAuditLogToAdmin(

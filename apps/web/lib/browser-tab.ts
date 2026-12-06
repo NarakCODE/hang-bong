@@ -129,6 +129,7 @@ export function resolveDashboardRouteTitle(
 export function resolveAdminRouteTitle(pathname: string): string {
   if (pathname.startsWith("/admin/stores")) return "Stores · Platform admin"
   if (pathname.startsWith("/admin/kyc")) return "KYC queue · Platform admin"
+  if (pathname.startsWith("/admin/billing")) return "Billing · Platform admin"
   if (pathname.startsWith("/admin/audit-logs"))
     return "Audit logs · Platform admin"
   return "Platform admin"

@@ -1,6 +1,10 @@
 import { z } from "zod"
 
 import { commerceLocaleSchema } from "./commerce-actions.js"
+import {
+  deliveryFeeCollectionModeSchema,
+  orderFulfillmentModeSchema,
+} from "./delivery.js"
 import { CURRENCIES } from "./money.js"
 
 const currencySchema = z.enum(CURRENCIES)
@@ -36,6 +40,15 @@ export const commerceSessionQuoteSchema = z.object({
   quoteId: z.string().min(1).max(128),
   subtotalMinor: z.number().int().nonnegative(),
   deliveryFeeMinor: z.number().int().nonnegative(),
+  courierPayableFeeMinor: z.number().int().nonnegative().optional(),
+  fulfillmentMode: orderFulfillmentModeSchema.optional(),
+  feeCollectionMode: deliveryFeeCollectionModeSchema.optional(),
+  deliveryProviderId: z.string().uuid().nullable().optional(),
+  deliveryProviderName: z.string().nullable().optional(),
+  deliveryRateId: z.string().uuid().nullable().optional(),
+  deliveryRateName: z.string().nullable().optional(),
+  deliveryRateVersion: z.number().int().positive().nullable().optional(),
+  deliveryQuoteVersion: z.number().int().positive().nullable().optional(),
   totalMinor: z.number().int().nonnegative(),
   currency: currencySchema,
   cartRevision: z.number().int().nonnegative(),

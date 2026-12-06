@@ -7,12 +7,6 @@ import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { PRICING_TIERS } from "@/components/marketing/demo-data"
 import "@/components/marketing/pricing.css"
 
-const ART_BY_ID: Record<string, "dots" | "rings" | "grid"> = {
-  starter: "dots",
-  pro: "rings",
-  "multi-branch": "grid",
-}
-
 export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
   const [period, setPeriod] = React.useState<"monthly" | "annual">("annual")
 
@@ -43,20 +37,15 @@ export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
       <div className="dh-pricing-plans">
         {PRICING_TIERS.map((tier) => {
           const price = period === "annual" ? tier.annualUsd : tier.monthlyUsd
-          const art = ART_BY_ID[tier.id] ?? "dots"
 
           return (
             <article key={tier.id}>
-              <div
-                className={`dh-pricing-art dh-pricing-art--${art}`}
-                aria-hidden="true"
-              />
-              {tier.recommended ? (
-                <span className="dh-pricing-flag">Popular</span>
-              ) : null}
               <div className="dh-pricing-body">
                 <div className="dh-pricing-title">
                   <h3>{tier.name}</h3>
+                  {tier.recommended ? (
+                    <span className="dh-pricing-flag">Popular</span>
+                  ) : null}
                   <p className="dh-pricing-price">
                     <b>${price}</b> a month
                   </p>

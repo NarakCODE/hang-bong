@@ -234,7 +234,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           loading={{ isLoading: pending }}
           className="w-full"
         >
-          {pending ? "Updating password" : "Update password"}
+          Update password
         </Button>
 
         {showBannerError ? (

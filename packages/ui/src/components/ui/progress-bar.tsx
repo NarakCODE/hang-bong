@@ -225,7 +225,7 @@ function CircularProgress({
               : undefined
           }
           className={cn(
-            'transition-[stroke-dashoffset] duration-300 ease-in-out motion-reduce:transition-none',
+            'transition-[stroke-dashoffset] duration-200 ease-in-out motion-reduce:transition-none',
             animated && 'motion-safe:animate-[rk-circular-progress-draw_280ms_var(--ease-out)]',
             fgClassName,
           )}

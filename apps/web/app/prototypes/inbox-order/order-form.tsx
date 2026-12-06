@@ -31,7 +31,7 @@ const SELECT_CLASS =
   "h-8 w-full rounded-md border border-border-gray bg-bg-primary px-2 text-body-small-regular text-text-primary transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 const PRESSABLE =
-  "transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none active:scale-[0.97]"
+  "transition-colors duration-150 ease-out active:opacity-85 motion-reduce:transition-none"
 
 export function PastOrders({ className }: { className?: string }) {
   return (

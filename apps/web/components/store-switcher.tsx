@@ -2,12 +2,11 @@
 
 import { useId, useRef, useState } from "react"
 import Image from "next/image"
-import { CheckIcon, StoreIcon } from "lucide-react"
+import { CheckIcon, LogOutIcon, StoreIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { HangBongMark } from "@/components/brand/hangbong-logo"
 import { getStoreLogoUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -355,24 +354,19 @@ export function StoreSwitcher({
             </div>
             <Combobox.Separator alwaysRender />
             <div className="p-1">
-              <Combobox.StandaloneButton
-                className="transition-none"
-                disabled={logoutPending}
-                aria-busy={logoutPending || undefined}
-                end={
-                  logoutPending ? (
-                    <Spinner
-                      aria-hidden="true"
-                      className="size-3.5 text-text-tertiary"
-                    />
-                  ) : undefined
-                }
+              <Button
+                type="button"
+                mode="ghost"
+                size="regular"
+                iconStart={<LogOutIcon aria-hidden="true" />}
+                loading={{ isLoading: logoutPending }}
                 onClick={() => {
                   void handleLogoutClick()
                 }}
+                className="w-full justify-start px-2 font-normal text-text-primary transition-none"
               >
-                {logoutPending ? "Logging out..." : "Log out"}
-              </Combobox.StandaloneButton>
+                Log out
+              </Button>
             </div>
           </Combobox.Command>
         </Combobox.Content>

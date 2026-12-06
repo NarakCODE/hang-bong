@@ -18,7 +18,7 @@ import {
 import type { ZodApp } from "../../types.js"
 import { AppError } from "../../lib/errors.js"
 import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
-import { requireIdempotency } from "../../middleware/idempotency.js"
+import { optionalIdempotency, requireIdempotency } from "../../middleware/idempotency.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
 
@@ -70,7 +70,7 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
   app.post(
     "/api/v1/stores/:storeId/categories",
     {
-      preHandler: edit,
+      preHandler: [...edit, optionalIdempotency],
       schema: {
         params: idParams.pick({ storeId: true }),
         body: categoryBodySchema,
@@ -135,7 +135,7 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
   app.post(
     "/api/v1/stores/:storeId/products",
     {
-      preHandler: edit,
+      preHandler: [...edit, optionalIdempotency],
       schema: {
         params: idParams.pick({ storeId: true }),
         body: productBodySchema,

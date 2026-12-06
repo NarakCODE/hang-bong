@@ -4,13 +4,14 @@ import {
   analyticsQuerySchema,
   createOrderBodySchema,
   fulfillBodySchema,
+  hasStorePermission,
   orderListQuerySchema,
   verifyPaymentBodySchema,
 } from "@hangbong/contracts"
 
 import type { ZodApp } from "../../types.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
-import { requireIdempotency } from "../../middleware/idempotency.js"
+import { optionalIdempotency, requireIdempotency } from "../../middleware/idempotency.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
 import { requireCustomer } from "../customers/service.js"
 import { loadStore } from "../stores/service.js"
@@ -28,7 +29,17 @@ import {
 
 const storeParams = z.object({ storeId: z.uuid() })
 const orderParams = z.object({ storeId: z.uuid(), orderId: z.uuid() })
-const staffOrderBody = createOrderBodySchema.extend({ customerId: z.uuid() })
+const staffOrderBody = createOrderBodySchema.extend({
+  customerId: z.uuid(),
+  freeShipping: z.boolean().optional(),
+  manualDeliveryFeeMinor: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(100_000_000_000)
+    .nullable()
+    .optional(),
+})
 
 export async function registerOrderRoutes(app: ZodApp): Promise<void> {
   const view = [
@@ -81,6 +92,7 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
         cursor: request.query.cursor,
         limit: request.query.limit,
         status: request.query.status,
+        updatedAfter: request.query.updatedAfter,
       })
     }
   )
@@ -100,7 +112,17 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
         customer,
         items: request.body.items,
         paymentMethod: request.body.paymentMethod,
+        qrAccountId: request.body.qrAccountId,
+        fulfillmentMode: request.body.fulfillmentMode,
+        deliveryProviderId: request.body.deliveryProviderId,
+        deliveryRateId: request.body.deliveryRateId,
         deliveryZoneId: request.body.deliveryZoneId,
+        deliveryQuote: request.body.deliveryQuote,
+        freeShipping: request.body.freeShipping,
+        manualDeliveryFeeMinor: request.body.manualDeliveryFeeMinor,
+        canOverrideDeliveryFee: request.storeRole
+          ? hasStorePermission(request.storeRole, "orders:override_delivery_fee")
+          : false,
         channel: "dashboard",
         phone: request.body.phone,
         address: request.body.address,
@@ -130,7 +152,11 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
         request.params.orderId,
         request.body.decision,
         request.body.reason,
-        request.auth?.userId
+        request.auth?.userId,
+        {
+          transactionRef: request.body.transactionRef,
+          proofId: request.body.proofId,
+        }
       ),
     })
   )
@@ -138,21 +164,21 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
   app.post(
     "/api/v1/stores/:storeId/orders/:orderId/fulfill",
     {
-      preHandler: fulfill,
+      preHandler: [...fulfill, optionalIdempotency],
       schema: { params: orderParams, body: fulfillBodySchema },
     },
     async (request) => ({
       data: await fulfillOrder(
         request.params.storeId,
         request.params.orderId,
-        request.body.status
+        request.body
       ),
     })
   )
 
   app.post(
     "/api/v1/stores/:storeId/orders/:orderId/cancel",
-    { preHandler: cancel, schema: { params: orderParams } },
+    { preHandler: [...cancel, optionalIdempotency], schema: { params: orderParams } },
     async (request) => ({
       data: await cancelOrder(request.params.storeId, request.params.orderId),
     })

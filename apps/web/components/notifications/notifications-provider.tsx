@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { onlineManager } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 
 import {
@@ -29,6 +30,7 @@ import {
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
+import { queryKeys } from "@/lib/query/keys"
 import { updateNotificationsCache } from "@/lib/realtime/query-cache-sync"
 
 export type NotificationsConnectionState =
@@ -52,6 +54,7 @@ export type InboxWsFrame = Extract<
       | "inbox.unsubscribed"
       | "inbox.message.created"
       | "inbox.message.status_changed"
+      | "inbox.message.updated"
       | "inbox.conversation.updated"
       | "inbox.unread_count"
       | "payment.verified"
@@ -62,13 +65,23 @@ export type InboxWsFrame = Extract<
   }
 >
 
+export type ReconnectReason = "sse_reconnected" | "online" | "manual"
+
+export type ReconnectEventInfo = {
+  reason: ReconnectReason
+  storeId?: string
+}
+
 type StoreOrderListener = (event?: OrderChangedEvent) => void
+type StoreDeliveryListener = (quoteVersion: number) => void
 type InboxFrameListener = (frame: InboxWsFrame) => void
+type ReconnectListener = (info: ReconnectEventInfo) => void
 
 type StoreSubscriptionEntry = {
   storeId: string
   impersonationSessionId?: string
   onOrderEvent: StoreOrderListener
+  onDeliveryUpdated?: StoreDeliveryListener
 }
 
 type InboxSubscriptionEntry = {
@@ -81,24 +94,34 @@ type NotificationsContextValue = {
   items: NotificationItem[]
   unreadCount: number
   lastSeenSeq: number
+  lastInboxSeq: number
   hasMore: boolean
   loading: boolean
   loadingMore: boolean
   connectionState: NotificationsConnectionState
+  isOnline: boolean
+  reconnectAttempt: number
+  nextReconnectAt: number | null
+  lastConnectedAt: number | null
+  lastDisconnectAt: number | null
+  lastError: string | null
   markRead: (id: string) => Promise<boolean>
   markAllRead: (storeId?: string) => Promise<boolean>
   loadMore: () => Promise<void>
   refresh: () => Promise<void>
+  reconnectNow: () => void
   subscribeStore: (
     storeId: string,
     impersonationSessionId: string | undefined,
-    onOrderEvent: StoreOrderListener
+    onOrderEvent: StoreOrderListener,
+    onDeliveryUpdated?: StoreDeliveryListener
   ) => () => void
   subscribeInbox: (
     storeId: string,
     impersonationSessionId: string | undefined,
     onInboxFrame: InboxFrameListener
   ) => () => void
+  subscribeReconnect: (listener: ReconnectListener) => () => void
 }
 
 const SSE_STREAM_SYNC_DEBOUNCE_MS = 25
@@ -108,6 +131,9 @@ const SSE_EVENT_NAMES = [
   "notification.read",
   "notification.read_all",
   "order.changed",
+  "store.delivery_updated",
+  "store.qr_updated",
+  "store.billing_updated",
   "store.subscribed",
   "store.unsubscribed",
   "inbox.connected",
@@ -115,6 +141,7 @@ const SSE_EVENT_NAMES = [
   "inbox.unsubscribed",
   "inbox.message.created",
   "inbox.message.status_changed",
+  "inbox.message.updated",
   "inbox.conversation.updated",
   "inbox.unread_count",
   "payment.verified",
@@ -211,6 +238,21 @@ export function NotificationsProvider({
   })
   const [connectionState, setConnectionState] =
     React.useState<NotificationsConnectionState>("connecting")
+  const [isOnline, setIsOnline] = React.useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine
+  )
+  const [reconnectAttempt, setReconnectAttempt] = React.useState(0)
+  const [nextReconnectAt, setNextReconnectAt] = React.useState<number | null>(
+    null
+  )
+  const [lastConnectedAt, setLastConnectedAt] = React.useState<number | null>(
+    null
+  )
+  const [lastDisconnectAt, setLastDisconnectAt] = React.useState<
+    number | null
+  >(null)
+  const [lastError, setLastError] = React.useState<string | null>(null)
+  const [lastInboxSeq, setLastInboxSeq] = React.useState(0)
 
   const queryKeyRef = React.useRef(feed.queryKey)
   const lastSeenSeqRef = React.useRef(feed.state.lastSeenSeq)
@@ -221,6 +263,10 @@ export function NotificationsProvider({
   const connectSeqRef = React.useRef(0)
   const forceProxyFallbackRef = React.useRef(false)
   const attemptRef = React.useRef(0)
+  const hasConnectedOnceRef = React.useRef(false)
+  const connectionStateRef =
+    React.useRef<NotificationsConnectionState>("connecting")
+  const reconnectOriginRef = React.useRef<ReconnectReason | null>(null)
   const stoppedRef = React.useRef(false)
   const unmountedRef = React.useRef(false)
   const backfillingRef = React.useRef(false)
@@ -233,6 +279,24 @@ export function NotificationsProvider({
   const inboxListenersRef = React.useRef<
     Map<string, Set<InboxSubscriptionEntry>>
   >(new Map())
+  const reconnectListenersRef = React.useRef<Set<ReconnectListener>>(new Set())
+
+  const setStreamConnectionState = React.useCallback(
+    (next: NotificationsConnectionState) => {
+      connectionStateRef.current = next
+      setConnectionState(next)
+    },
+    []
+  )
+
+  const notifyReconnectListeners = React.useCallback(
+    (info: ReconnectEventInfo) => {
+      for (const listener of reconnectListenersRef.current) {
+        listener(info)
+      }
+    },
+    []
+  )
 
   React.useEffect(() => {
     queryKeyRef.current = feed.queryKey
@@ -275,6 +339,17 @@ export function NotificationsProvider({
         for (const entry of entries) {
           entry.onOrderEvent(event)
         }
+      }
+    },
+    []
+  )
+
+  const notifyStoreDeliveryListeners = React.useCallback(
+    (storeId: string, quoteVersion: number) => {
+      const entries = storeListenersRef.current.get(storeId)
+      if (!entries) return
+      for (const entry of entries) {
+        entry.onDeliveryUpdated?.(quoteVersion)
       }
     },
     []
@@ -390,26 +465,36 @@ export function NotificationsProvider({
     if (unmountedRef.current || stoppedRef.current) return
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       clearTimers()
-      setConnectionState("offline")
+      setIsOnline(false)
+      onlineManager.setOnline(false)
+      setNextReconnectAt(null)
+      setStreamConnectionState("offline")
       return
     }
     attemptRef.current += 1
-    setConnectionState("reconnecting")
+    setReconnectAttempt(attemptRef.current)
+    setLastDisconnectAt((prev) => prev ?? Date.now())
+    setStreamConnectionState("reconnecting")
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current)
     }
     const delayMs = computeBackoffMs(attemptRef.current - 1)
+    setNextReconnectAt(Date.now() + delayMs)
     reconnectTimerRef.current = window.setTimeout(() => {
       reconnectTimerRef.current = null
+      setNextReconnectAt(null)
       connectSseRef.current()
     }, delayMs)
-  }, [clearTimers])
+  }, [clearTimers, setStreamConnectionState])
 
   const connectSse = React.useCallback(() => {
     if (unmountedRef.current || stoppedRef.current) return
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       clearTimers()
-      setConnectionState("offline")
+      setIsOnline(false)
+      onlineManager.setOnline(false)
+      setNextReconnectAt(null)
+      setStreamConnectionState("offline")
       return
     }
 
@@ -436,7 +521,7 @@ export function NotificationsProvider({
     connectSeqRef.current = attemptToken
 
     activeStreamKeyRef.current = desc.key
-    setConnectionState(attemptRef.current > 0 ? "reconnecting" : "connecting")
+    setStreamConnectionState(attemptRef.current > 0 ? "reconnecting" : "connecting")
 
     const params = new URLSearchParams()
     if (lastSeenSeqRef.current > 0) {
@@ -487,8 +572,17 @@ export function NotificationsProvider({
         const frame = parsed.data
         switch (frame.type) {
           case "auth.ok": {
+            const wasConnected = hasConnectedOnceRef.current
+            const prevState = connectionStateRef.current
+            const origin = reconnectOriginRef.current
+            hasConnectedOnceRef.current = true
+            reconnectOriginRef.current = null
             attemptRef.current = 0
-            setConnectionState("connected")
+            setReconnectAttempt(0)
+            setNextReconnectAt(null)
+            setLastError(null)
+            setLastConnectedAt(Date.now())
+            setStreamConnectionState("connected")
             if (frame.latestSeq > lastSeenSeqRef.current) {
               void runBackfill(lastSeenSeqRef.current)
             } else {
@@ -498,6 +592,15 @@ export function NotificationsProvider({
                   : { ...prev, unreadCount: frame.unreadCount }
               )
             }
+            if (
+              wasConnected &&
+              (origin !== null || prevState !== "connected")
+            ) {
+              notifyReconnectListeners({
+                reason: origin ?? "sse_reconnected",
+                storeId: desc.storeId ?? desc.inboxStoreId,
+              })
+            }
             break
           }
           case "notification.created": {
@@ -506,6 +609,34 @@ export function NotificationsProvider({
               break
             }
             commitState((prev) => applyLiveNotification(prev, frame.notification))
+            if (frame.notification.type === "subscription.payment_submitted") {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.adminRoot(),
+              })
+            } else if (
+              frame.notification.type === "subscription.approved" ||
+              frame.notification.type === "subscription.rejected" ||
+              frame.notification.type === "subscription.expiring_soon" ||
+              frame.notification.type === "subscription.expired"
+            ) {
+              const targetStoreId = frame.notification.storeId
+              void queryClient.invalidateQueries({
+                predicate: (q) =>
+                  Array.isArray(q.queryKey) &&
+                  q.queryKey[0] === "merchant" &&
+                  (!targetStoreId || q.queryKey[3] === targetStoreId) &&
+                  (q.queryKey[4] === "billing" || q.queryKey[4] === "store"),
+              })
+            } else if (frame.notification.type === "payment_proof.submitted") {
+              const targetStoreId = frame.notification.storeId
+              void queryClient.invalidateQueries({
+                predicate: (q) =>
+                  Array.isArray(q.queryKey) &&
+                  q.queryKey[0] === "merchant" &&
+                  (!targetStoreId || q.queryKey[3] === targetStoreId) &&
+                  (q.queryKey[4] === "orders" || q.queryKey[4] === "inbox"),
+              })
+            }
             maybeToastNotification(frame.notification, (item, href) => {
               if (item.readAt === null) {
                 void markRead(item.id)
@@ -534,11 +665,40 @@ export function NotificationsProvider({
             notifyStoreListeners(frame.storeId, frame.event)
             break
           }
+          case "store.delivery_updated": {
+            notifyStoreDeliveryListeners(frame.storeId, frame.quoteVersion)
+            break
+          }
+          case "store.qr_updated": {
+            void queryClient.invalidateQueries({
+              predicate: (q) =>
+                Array.isArray(q.queryKey) &&
+                q.queryKey[0] === "merchant" &&
+                q.queryKey[3] === frame.storeId &&
+                (q.queryKey[4] === "qr-accounts" || q.queryKey[4] === "store"),
+            })
+            break
+          }
+          case "store.billing_updated": {
+            void queryClient.invalidateQueries({
+              predicate: (q) =>
+                Array.isArray(q.queryKey) &&
+                q.queryKey[0] === "merchant" &&
+                q.queryKey[3] === frame.storeId &&
+                (q.queryKey[4] === "billing" || q.queryKey[4] === "store"),
+            })
+            break
+          }
           case "inbox.connected": {
             attemptRef.current = 0
-            setConnectionState("connected")
+            setReconnectAttempt(0)
+            setNextReconnectAt(null)
+            setLastError(null)
+            setLastConnectedAt(Date.now())
+            setStreamConnectionState("connected")
             if (frame.latestSeq > lastInboxSeqRef.current) {
               lastInboxSeqRef.current = frame.latestSeq
+              setLastInboxSeq(frame.latestSeq)
             }
             notifyInboxListeners(frame)
             break
@@ -546,6 +706,7 @@ export function NotificationsProvider({
           case "inbox.message.created": {
             if (frame.message.seq > lastInboxSeqRef.current) {
               lastInboxSeqRef.current = frame.message.seq
+              setLastInboxSeq(frame.message.seq)
             }
             notifyInboxListeners(frame)
             break
@@ -553,6 +714,7 @@ export function NotificationsProvider({
           case "inbox.subscribed":
           case "inbox.unsubscribed":
           case "inbox.message.status_changed":
+          case "inbox.message.updated":
           case "inbox.conversation.updated":
           case "inbox.unread_count":
           case "payment.verified":
@@ -594,7 +756,11 @@ export function NotificationsProvider({
           forceProxyFallbackRef.current = false
         }
         attemptRef.current = 0
-        setConnectionState("connected")
+        setReconnectAttempt(0)
+        setNextReconnectAt(null)
+        setLastError(null)
+        setLastConnectedAt(Date.now())
+        setStreamConnectionState("connected")
       })
 
       es.addEventListener("error", () => {
@@ -605,9 +771,15 @@ export function NotificationsProvider({
           es.close()
           esRef.current = null
           clearTimers()
-          setConnectionState("offline")
+          setIsOnline(false)
+          onlineManager.setOnline(false)
+          setNextReconnectAt(null)
+          setLastDisconnectAt((prev) => prev ?? Date.now())
+          setStreamConnectionState("offline")
           return
         }
+        setLastError("Realtime stream disconnected")
+        setLastDisconnectAt((prev) => prev ?? Date.now())
         if (usingDirectTicket) {
           es.close()
           esRef.current = null
@@ -625,13 +797,16 @@ export function NotificationsProvider({
               router.replace("/session/end")
               return
             }
+            if (!res.ok && res.message) {
+              setLastError(res.message)
+            }
             scheduleReconnect()
           })
           return
         }
         if (es.readyState === EventSource.CONNECTING) {
           // Browser EventSource is automatically reconnecting with Last-Event-ID.
-          setConnectionState("reconnecting")
+          setStreamConnectionState("reconnecting")
           return
         }
         es.close()
@@ -643,6 +818,9 @@ export function NotificationsProvider({
             clearTimers()
             router.replace("/session/end")
             return
+          }
+          if (!res.ok && res.message) {
+            setLastError(res.message)
           }
           scheduleReconnect()
         })
@@ -706,14 +884,48 @@ export function NotificationsProvider({
     markRead,
     notifyInboxListeners,
     notifyStoreListeners,
+    notifyReconnectListeners,
     router,
     runBackfill,
     scheduleReconnect,
+    setStreamConnectionState,
   ])
 
   React.useEffect(() => {
     connectSseRef.current = connectSse
   }, [connectSse])
+
+  const reconnectNow = React.useCallback(() => {
+    if (unmountedRef.current || stoppedRef.current) return
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOnline(false)
+      onlineManager.setOnline(false)
+      setStreamConnectionState("offline")
+      return
+    }
+    attemptRef.current = 0
+    setReconnectAttempt(0)
+    setNextReconnectAt(null)
+    clearTimers()
+    reconnectOriginRef.current = "manual"
+    const es = esRef.current
+    if (es && es.readyState !== EventSource.CLOSED) {
+      es.close()
+    }
+    esRef.current = null
+    activeStreamKeyRef.current = null
+    connectSseRef.current()
+    const desc = computeSubscriptionDescriptor()
+    notifyReconnectListeners({
+      reason: "manual",
+      storeId: desc.storeId ?? desc.inboxStoreId,
+    })
+  }, [
+    clearTimers,
+    computeSubscriptionDescriptor,
+    notifyReconnectListeners,
+    setStreamConnectionState,
+  ])
 
   const scheduleStreamSync = React.useCallback(() => {
     if (unmountedRef.current || stoppedRef.current) return
@@ -731,21 +943,38 @@ export function NotificationsProvider({
   React.useEffect(() => {
     unmountedRef.current = false
     stoppedRef.current = false
+    const initialOnline = typeof navigator === "undefined" ? true : navigator.onLine
+    setIsOnline(initialOnline)
+    onlineManager.setOnline(initialOnline)
     connectSseRef.current()
 
     const onOnline = () => {
       if (unmountedRef.current || stoppedRef.current) return
+      setIsOnline(true)
+      onlineManager.setOnline(true)
       attemptRef.current = 0
+      setReconnectAttempt(0)
+      setNextReconnectAt(null)
       clearTimers()
+      reconnectOriginRef.current = "online"
       const es = esRef.current
       if (!es || es.readyState === EventSource.CLOSED) {
         connectSseRef.current()
       }
+      const desc = computeSubscriptionDescriptor()
+      notifyReconnectListeners({
+        reason: "online",
+        storeId: desc.storeId ?? desc.inboxStoreId,
+      })
     }
 
     const onOffline = () => {
       clearTimers()
-      setConnectionState("offline")
+      setIsOnline(false)
+      onlineManager.setOnline(false)
+      setNextReconnectAt(null)
+      setLastDisconnectAt(Date.now())
+      setStreamConnectionState("offline")
       const es = esRef.current
       esRef.current = null
       if (es && es.readyState !== EventSource.CLOSED) {
@@ -766,6 +995,9 @@ export function NotificationsProvider({
       if (!es || es.readyState === EventSource.CLOSED) {
         clearTimers()
         attemptRef.current = 0
+        setReconnectAttempt(0)
+        setNextReconnectAt(null)
+        reconnectOriginRef.current = "sse_reconnected"
         connectSseRef.current()
       }
     }
@@ -786,7 +1018,12 @@ export function NotificationsProvider({
         es.close()
       }
     }
-  }, [clearTimers])
+  }, [
+    clearTimers,
+    computeSubscriptionDescriptor,
+    notifyReconnectListeners,
+    setStreamConnectionState,
+  ])
 
   const markAllRead = React.useCallback(
     async (storeId?: string): Promise<boolean> => {
@@ -817,12 +1054,14 @@ export function NotificationsProvider({
     (
       storeId: string,
       impersonationSessionId: string | undefined,
-      onOrderEvent: StoreOrderListener
+      onOrderEvent: StoreOrderListener,
+      onDeliveryUpdated?: StoreDeliveryListener
     ) => {
       const entry: StoreSubscriptionEntry = {
         storeId,
         impersonationSessionId,
         onOrderEvent,
+        onDeliveryUpdated,
       }
       let set = storeListenersRef.current.get(storeId)
       const isFirstForStore = !set || set.size === 0
@@ -869,6 +1108,7 @@ export function NotificationsProvider({
       if (isFirstForStore) {
         lastInboxSeqRef.current = 0
         lastEventIdRef.current = null
+        setLastInboxSeq(0)
         scheduleStreamSync()
       }
 
@@ -885,21 +1125,37 @@ export function NotificationsProvider({
     [scheduleStreamSync]
   )
 
+  const subscribeReconnect = React.useCallback((listener: ReconnectListener) => {
+    reconnectListenersRef.current.add(listener)
+    return () => {
+      reconnectListenersRef.current.delete(listener)
+    }
+  }, [])
+
   const value = React.useMemo<NotificationsContextValue>(
     () => ({
       items: feed.state.items,
       unreadCount: feed.state.unreadCount,
       lastSeenSeq: feed.state.lastSeenSeq,
+      lastInboxSeq,
       hasMore: feed.state.hasMore,
       loading: feed.loading,
       loadingMore: feed.loadingMore,
       connectionState,
+      isOnline,
+      reconnectAttempt,
+      nextReconnectAt,
+      lastConnectedAt,
+      lastDisconnectAt,
+      lastError,
       markRead,
       markAllRead,
       loadMore,
       refresh,
+      reconnectNow,
       subscribeStore,
       subscribeInbox,
+      subscribeReconnect,
     }),
     [
       connectionState,
@@ -909,11 +1165,20 @@ export function NotificationsProvider({
       feed.state.items,
       feed.state.lastSeenSeq,
       feed.state.unreadCount,
+      isOnline,
+      lastConnectedAt,
+      lastDisconnectAt,
+      lastError,
+      lastInboxSeq,
       loadMore,
       markAllRead,
       markRead,
+      nextReconnectAt,
+      reconnectAttempt,
+      reconnectNow,
       refresh,
       subscribeInbox,
+      subscribeReconnect,
       subscribeStore,
     ]
   )

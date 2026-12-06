@@ -41,6 +41,71 @@ export const MESSAGE_DIRECTIONS = ["inbound", "outbound", "system"] as const
 export const messageDirectionSchema = z.enum(MESSAGE_DIRECTIONS)
 export type MessageDirection = z.infer<typeof messageDirectionSchema>
 
+export const MESSAGE_SENDER_TYPES = ["human", "ai", "system"] as const
+export const messageSenderTypeSchema = z.enum(MESSAGE_SENDER_TYPES)
+export type MessageSenderType = z.infer<typeof messageSenderTypeSchema>
+
+export const inboxMessageAiMetadataSchema = z.object({
+  senderType: z.literal("ai"),
+  model: z.string().min(1),
+  needsHuman: z.boolean(),
+  matchedProductIds: z.array(z.string()).default([]),
+})
+export type InboxMessageAiMetadata = z.infer<
+  typeof inboxMessageAiMetadataSchema
+>
+
+export const INBOX_REACTION_ACTORS = ["customer", "staff"] as const
+export const inboxReactionActorSchema = z.enum(INBOX_REACTION_ACTORS)
+export type InboxReactionActor = z.infer<typeof inboxReactionActorSchema>
+
+export const inboxMessageReactionSchema = z.object({
+  emoji: z.string().min(1).max(32),
+  actor: inboxReactionActorSchema,
+  reactedAt: z.string().optional(),
+})
+export type InboxMessageReaction = z.infer<typeof inboxMessageReactionSchema>
+
+export function readMessageReactions(
+  metadata: Record<string, unknown> | null | undefined
+): InboxMessageReaction[] {
+  const raw = metadata?.reactions
+  if (!Array.isArray(raw)) return []
+  const parsed: InboxMessageReaction[] = []
+  for (const item of raw) {
+    const res = inboxMessageReactionSchema.safeParse(item)
+    if (res.success) parsed.push(res.data)
+  }
+  return parsed
+}
+
+export function mergeMessageReactionsMetadata(
+  metadata: Record<string, unknown> | null | undefined,
+  actor: InboxReactionActor,
+  emojis: readonly string[],
+  reactedAt: string = new Date().toISOString()
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(metadata ?? {}) }
+  const existing = readMessageReactions(metadata).filter(
+    (entry) => entry.actor !== actor
+  )
+  const seen = new Set<string>()
+  const added: InboxMessageReaction[] = []
+  for (const rawEmoji of emojis) {
+    const emoji = rawEmoji.trim()
+    if (!emoji || seen.has(emoji)) continue
+    seen.add(emoji)
+    added.push({ emoji, actor, reactedAt })
+  }
+  const combined = [...existing, ...added]
+  if (combined.length > 0) {
+    next.reactions = combined
+  } else {
+    delete next.reactions
+  }
+  return next
+}
+
 export const MESSAGE_TYPES = [
   "text",
   "image",
@@ -313,3 +378,10 @@ export const quickReplyPatchSchema = z
     }
   )
 export type QuickReplyPatch = z.infer<typeof quickReplyPatchSchema>
+
+export const setMessageReactionBodySchema = z.object({
+  emoji: z.string().trim().min(1).max(32).nullable(),
+})
+export type SetMessageReactionBody = z.infer<
+  typeof setMessageReactionBodySchema
+>

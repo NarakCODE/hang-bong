@@ -17,13 +17,15 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 
 - `pnpm typecheck` — TypeScript check across all apps and packages.
 - `pnpm lint` — ESLint across `apps/web` and `packages/ui`.
-- `pnpm lint:design` — Standalone zero-dep `DESIGN.md` rule check across `apps/web` (`scripts/design-lint.mjs`).
+- `pnpm lint:design` — Standalone zero-dep `DESIGN.md` rule check across `apps/web/**/*.{ts,tsx}` (`scripts/design-lint.mjs`; add `--strict` for dark-mode `text-brand-cobalt` contrast and `--css` for non-prototype CSS checks). Skips `packages/ui/**` and `panelo-ui`.
 - `pnpm test` — Unit test suites across workspaces (`apps/api`, `apps/web`).
 - `pnpm build` — Full production build across all workspaces.
 
 ## Conventions & Never
 
-- Follow `DESIGN.md` strictly for all `apps/web` UI changes (semantic tokens only, weights 400/500, sentence case, motion `< 300ms`, no gradients or non-floating shadows).
+- Follow `DESIGN.md` strictly for all `apps/web` UI changes (semantic tokens only, weights 400/500, sentence case, motion `< 300ms`, no gradients or non-floating shadows, no `active:scale-[0.97]` hold shrink). Never create a duplicate `DESIGN_RULES.md` — update `DESIGN.md` instead.
+- Do not treat `apps/web/components/panelo-ui/**` or `apps/web/app/prototypes/**/*.css` as compliant reference patterns (`panelo-ui` is exempt from `design-rules` and `pnpm lint:design`); always pass `shadow-none border border-border-gray` on flat `<Card>`s.
+- Scope UI audit/unslop passes to one route group at a time per `DESIGN.md` ("Audit, Visual Verification & Cut Protocol"): pass lint/typecheck/`--strict` gates, verify light/`.dark`/`375px` screenshots, run the Cut pass, and keep ephemeral screenshots out of git unless explicitly requested.
 - Keep shared UI primitives in `packages/ui` lean; do not add unused components or dependencies.
 - Never modify applied v2.0 Drizzle migrations starting from `packages/db/drizzle/0000_init.sql`; add new idempotent migrations after `0000_init`.
 - Never hardcode secrets, ask for API keys/secrets in chat, or bypass RBAC/auth checks.

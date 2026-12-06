@@ -35,11 +35,18 @@ describe("notification contracts", () => {
       "order.awaiting_verification",
       "order.paid",
       "order.expired",
+      "payment_proof.submitted",
       "inventory.low_stock",
       "team.invite_accepted",
+      "inbox.needs_human",
       "kyc.submitted",
       "kyc.approved",
       "kyc.rejected",
+      "subscription.payment_submitted",
+      "subscription.approved",
+      "subscription.rejected",
+      "subscription.expiring_soon",
+      "subscription.expired",
       "store.suspended",
       "store.reactivated",
       "system.announcement",
@@ -252,6 +259,7 @@ describe("notification db helpers & migration", () => {
   it("filters platform-only notifications when includePlatform is false", () => {
     assert.deepEqual(PLATFORM_NOTIFICATION_TYPES, [
       "kyc.submitted",
+      "subscription.payment_submitted",
       "system.announcement",
     ])
 

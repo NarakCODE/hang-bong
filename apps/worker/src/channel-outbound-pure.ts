@@ -1,10 +1,13 @@
 import { UnrecoverableError } from "bullmq"
 import { GrammyError } from "grammy"
 
-import type {
-  ChannelProvider,
-  MessageDeliveryStatus,
-  WsServerFrame,
+import {
+  BOT_ICON_REGISTRY,
+  applyBotButtonIcon,
+  type BotIconKey,
+  type ChannelProvider,
+  type MessageDeliveryStatus,
+  type WsServerFrame,
 } from "@hangbong/contracts"
 import type { OutboundDispatchContext } from "@hangbong/db"
 
@@ -226,4 +229,104 @@ export class WorkerOutboundRegistry {
     }
     return adapter
   }
+}
+
+export type TelegramInlineButton =
+  | { text: string; url: string; icon_custom_emoji_id?: string; style?: string }
+  | { text: string; callback_data: string; icon_custom_emoji_id?: string; style?: string }
+
+function parseBotIconKey(value: unknown): BotIconKey | undefined {
+  return typeof value === "string" && value in BOT_ICON_REGISTRY
+    ? (value as BotIconKey)
+    : undefined
+}
+
+function parseButtonStyle(value: unknown): "primary" | "success" | "danger" | undefined {
+  return value === "primary" || value === "success" || value === "danger"
+    ? value
+    : undefined
+}
+
+/** Builds Telegram inline_keyboard markup from outbox message callback rows and URL buttons. */
+export function buildTelegramReplyMarkup(
+  metadata: Record<string, unknown>
+): { inline_keyboard: Array<Array<TelegramInlineButton>> } | undefined {
+  const inlineKeyboard: Array<Array<TelegramInlineButton>> = []
+
+  const rawCallbackRows = metadata.replyCallbackRows
+  if (Array.isArray(rawCallbackRows)) {
+    for (const row of rawCallbackRows) {
+      if (!Array.isArray(row)) continue
+      const parsedRow: TelegramInlineButton[] = []
+      for (const item of row) {
+        if (
+          item &&
+          typeof item === "object" &&
+          "text" in item &&
+          "data" in item &&
+          typeof item.text === "string" &&
+          typeof item.data === "string"
+        ) {
+          const icon = "iconKey" in item ? parseBotIconKey(item.iconKey) : undefined
+          const iconCustomEmojiId =
+            "iconCustomEmojiId" in item && typeof item.iconCustomEmojiId === "string"
+              ? item.iconCustomEmojiId
+              : undefined
+          const style = "style" in item ? parseButtonStyle(item.style) : undefined
+          if (icon || iconCustomEmojiId || style) {
+            parsedRow.push(
+              applyBotButtonIcon(
+                { text: item.text, callback_data: item.data },
+                { icon, iconCustomEmojiId, style }
+              )
+            )
+          } else {
+            parsedRow.push({ text: item.text, callback_data: item.data })
+          }
+        }
+      }
+      if (parsedRow.length > 0) {
+        inlineKeyboard.push(parsedRow)
+      }
+    }
+  }
+
+  const rawButtons = metadata.replyUrlButtons
+  if (Array.isArray(rawButtons) && rawButtons.length > 0) {
+    const buttons: TelegramInlineButton[] = []
+    for (const item of rawButtons) {
+      if (
+        item &&
+        typeof item === "object" &&
+        "text" in item &&
+        "url" in item &&
+        typeof item.text === "string" &&
+        typeof item.url === "string"
+      ) {
+        const icon = "iconKey" in item ? parseBotIconKey(item.iconKey) : undefined
+        const iconCustomEmojiId =
+          "iconCustomEmojiId" in item && typeof item.iconCustomEmojiId === "string"
+            ? item.iconCustomEmojiId
+            : undefined
+        const style = "style" in item ? parseButtonStyle(item.style) : undefined
+        if (icon || iconCustomEmojiId || style) {
+          buttons.push(
+            applyBotButtonIcon(
+              { text: item.text, url: item.url },
+              { icon, iconCustomEmojiId, style }
+            )
+          )
+        } else {
+          buttons.push({ text: item.text, url: item.url })
+        }
+      }
+    }
+    if (buttons.length > 0) {
+      inlineKeyboard.push(buttons)
+    }
+  }
+
+  return inlineKeyboard.length > 0
+    ? { inline_keyboard: inlineKeyboard }
+    : undefined
 }

@@ -1,16 +1,32 @@
 import { InlineKeyboard, Keyboard } from "grammy"
 import type { InlineKeyboardButton, KeyboardButton } from "grammy/types"
 
-import type { BotUiConfig } from "@hangbong/contracts"
+import {
+  BOT_ICON_REGISTRY,
+  applyBotButtonIcon,
+  cleanBotButtonLabel,
+  resolveBotIconId,
+  type BotIconKey,
+  type BotUiConfig,
+} from "@hangbong/contracts"
 
 import { localizedPersistentLabel } from "./i18n.js"
 import type { BotLanguage } from "./state-pure.js"
 
 export type BotButtonSpec = {
   text: string
-  data: string
+  data?: string
+  url?: string
+  webAppUrl?: string
+  icon?: BotIconKey
   iconCustomEmojiId?: string
+  fallbackEmoji?: string
   style?: "primary" | "success" | "danger"
+}
+
+export type InlineRowsOptions = {
+  config?: BotUiConfig
+  allowCustomEmoji?: boolean
 }
 
 export function renderBotIcon(
@@ -28,12 +44,27 @@ export function resolveButtonIcon(
   key: string,
   explicitId?: string
 ): string | undefined {
+  const explicit = explicitId?.trim()
+  if (explicit) return explicit
+  const configured = config.customEmojis?.[key]?.trim()
+  if (configured) return configured
+  if (key in BOT_ICON_REGISTRY) {
+    return BOT_ICON_REGISTRY[key as BotIconKey].id
+  }
+  return undefined
+}
+
+export function resolveReplyButtonIcon(
+  config: BotUiConfig,
+  key: string,
+  explicitId?: string
+): string | undefined {
   const id = explicitId?.trim() || config.customEmojis?.[key]?.trim()
   return id || undefined
 }
 
-function stripLeadingEmoji(label: string): string {
-  return label.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/u, "").trim() || label
+function startsWithEmoji(label: string): boolean {
+  return /^[\p{Extended_Pictographic}\uFE0F\u200D]/u.test(label.trim())
 }
 
 const ACTION_FALLBACK_ICON: Record<BotUiConfig["persistentMenu"][number]["action"], string> = {
@@ -46,10 +77,6 @@ const ACTION_FALLBACK_ICON: Record<BotUiConfig["persistentMenu"][number]["action
   keys: "🔑",
   support: "💬",
   miniapp: "🛍",
-}
-
-function startsWithEmoji(label: string): boolean {
-  return /^[\p{Extended_Pictographic}\uFE0F\u200D]/u.test(label.trim())
 }
 
 function buildTextKeyboardButton(
@@ -65,23 +92,37 @@ function buildTextKeyboardButton(
     }
   }
   return {
-    text: stripLeadingEmoji(text),
+    text: cleanBotButtonLabel(text, action),
     icon_custom_emoji_id: iconCustomEmojiId,
   } as KeyboardButton
 }
 
-function buildInlineButton(spec: BotButtonSpec): InlineKeyboardButton {
-  const base: Record<string, unknown> = {
-    text: spec.iconCustomEmojiId ? stripLeadingEmoji(spec.text) : spec.text,
-    callback_data: spec.data,
+export function buildInlineButton(
+  spec: BotButtonSpec,
+  options?: InlineRowsOptions
+): InlineKeyboardButton {
+  const customEmojis = options?.config?.customEmojis
+  const iconCustomEmojiId =
+    spec.iconCustomEmojiId?.trim() ||
+    (spec.icon ? resolveBotIconId(spec.icon, customEmojis) : undefined)
+
+  let base: Record<string, unknown>
+  if (spec.webAppUrl) {
+    base = { text: spec.text, web_app: { url: spec.webAppUrl } }
+  } else if (spec.url) {
+    base = { text: spec.text, url: spec.url }
+  } else {
+    base = { text: spec.text, callback_data: spec.data ?? "q:noop" }
   }
-  if (spec.iconCustomEmojiId) {
-    base.icon_custom_emoji_id = spec.iconCustomEmojiId
-  }
-  if (spec.style) {
-    base.style = spec.style
-  }
-  return base as unknown as InlineKeyboardButton
+
+  return applyBotButtonIcon(base as { text: string } & Record<string, unknown>, {
+    icon: spec.icon,
+    iconCustomEmojiId,
+    fallbackEmoji: spec.fallbackEmoji,
+    style: spec.style,
+    customEmojis,
+    allowCustomEmoji: options?.allowCustomEmoji ?? true,
+  }) as unknown as InlineKeyboardButton
 }
 
 export function persistentKeyboard(
@@ -100,7 +141,7 @@ export function persistentKeyboard(
       ]
   items.forEach((item, index) => {
     if (index === 1 || (index > 1 && (index - 1) % 2 === 0)) keyboard.row()
-    const iconId = resolveButtonIcon(config, item.action, item.customEmojiId)
+    const iconId = resolveReplyButtonIcon(config, item.action, item.customEmojiId)
     const label = localizedPersistentLabel(item, locale)
     keyboard.add(buildTextKeyboardButton(label, item.action, iconId))
   })
@@ -111,20 +152,27 @@ export function persistentKeyboard(
 
 export function homeInlineKeyboard(
   config: BotUiConfig,
-  miniAppUrl?: string
+  miniAppUrl?: string,
+  options?: Pick<InlineRowsOptions, "allowCustomEmoji">
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard()
   const isHttpsMiniApp = Boolean(miniAppUrl?.startsWith("https://"))
   const primary = config.persistentMenu.find((item) => item.action === "catalog")
+  const iconOptions: InlineRowsOptions = { config, allowCustomEmoji: options?.allowCustomEmoji }
+
   if (primary) {
     const iconId = resolveButtonIcon(config, primary.action, primary.customEmojiId)
     keyboard.add(
-      buildInlineButton({
-        text: primary.label,
-        data: "m:catalog",
-        iconCustomEmojiId: iconId,
-        style: iconId ? "primary" : undefined,
-      })
+      buildInlineButton(
+        {
+          text: primary.label,
+          data: "m:catalog",
+          icon: primary.action,
+          iconCustomEmojiId: iconId,
+          style: iconId ? "primary" : undefined,
+        },
+        iconOptions
+      )
     )
     keyboard.row()
   }
@@ -135,48 +183,74 @@ export function homeInlineKeyboard(
     if (index > 0 && index % 2 === 0) keyboard.row()
     const iconId = resolveButtonIcon(config, item.action, item.customEmojiId)
     if (item.action === "miniapp" && isHttpsMiniApp && miniAppUrl) {
-      const btn: Record<string, unknown> = {
-        text: iconId ? stripLeadingEmoji(item.label) : item.label,
-        web_app: { url: miniAppUrl },
-      }
-      if (iconId) btn.icon_custom_emoji_id = iconId
-      keyboard.add(btn as unknown as InlineKeyboardButton)
+      keyboard.add(
+        buildInlineButton(
+          {
+            text: item.label,
+            webAppUrl: miniAppUrl,
+            icon: "miniapp",
+            iconCustomEmojiId: iconId,
+          },
+          iconOptions
+        )
+      )
     } else if (item.action === "miniapp") {
       keyboard.add(
-        buildInlineButton({
-          text: item.label,
-          data: "m:catalog",
-          iconCustomEmojiId: iconId,
-        })
+        buildInlineButton(
+          {
+            text: item.label,
+            data: "m:catalog",
+            icon: "catalog",
+            iconCustomEmojiId: iconId,
+          },
+          iconOptions
+        )
       )
     } else {
       keyboard.add(
-        buildInlineButton({
-          text: item.label,
-          data: `m:${item.action}`,
-          iconCustomEmojiId: iconId,
-        })
+        buildInlineButton(
+          {
+            text: item.label,
+            data: `m:${item.action}`,
+            icon: item.action,
+            iconCustomEmojiId: iconId,
+          },
+          iconOptions
+        )
       )
     }
   })
   return keyboard
 }
 
-export function inlineRows(rows: Array<Array<BotButtonSpec>>): InlineKeyboard {
+export function inlineRows(
+  rows: Array<Array<BotButtonSpec>>,
+  options?: InlineRowsOptions
+): InlineKeyboard {
   const keyboard = new InlineKeyboard()
   for (const row of rows) {
-    for (const button of row) keyboard.add(buildInlineButton(button))
+    if (row.length === 0) continue
+    for (const button of row) {
+      keyboard.add(buildInlineButton(button, options))
+    }
     keyboard.row()
   }
   return keyboard
 }
 
-export function miniAppKeyboard(text: string, url: string): InlineKeyboard {
+export function miniAppKeyboard(
+  text: string,
+  url: string,
+  options?: InlineRowsOptions
+): InlineKeyboard {
   const label = startsWithEmoji(text) ? text : `🛍 ${text}`
-  return new InlineKeyboard()
-    .webApp(label, url)
-    .row()
-    .text("🏠 Menu", "m:home")
+  return inlineRows(
+    [
+      [{ text: label, webAppUrl: url, icon: "miniapp" }],
+      [{ text: "🏠 Menu", data: "m:home", icon: "home" }],
+    ],
+    options
+  )
 }
 
 export function welcomeText(

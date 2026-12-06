@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { QrCodeIcon } from "lucide-react"
 import {
   formatMinor,
+  mergeMessageReactionsMetadata,
   type ConversationStatus,
   type Currency,
   type InboxConversation,
@@ -54,6 +56,7 @@ import type { InboxWsFrame } from "@/components/notifications/notifications-prov
 import {
   runServerAction,
   useConversationOrderDrafts,
+  useDeliverySettings,
   useDeliveryZones,
   useInboxConversationDetail,
   useInboxConversations,
@@ -67,10 +70,9 @@ import {
   checkStorePaymentRequest,
 } from "@/lib/api/chat-commerce"
 import {
+  draftInboxAiReply,
   markConversationRead,
-  patchConversation,
   retryInboxMessage,
-  sendInboxMessage,
   uploadInboxAttachment,
 } from "@/lib/api/inbox"
 import { countActionablePaymentRequests } from "@/lib/chat-commerce-state"
@@ -120,8 +122,16 @@ function InboxWorkspace() {
   const searchParams = useSearchParams()
   const impersonation = useImpersonationSession()
   const impersonationSessionId = impersonation?.id
-  const { activeStore, role, locale, currency, products, setInboxUnreadCount } =
-    useHangBong()
+  const {
+    activeStore,
+    aiAutoReplyConfig,
+    role,
+    locale,
+    currency,
+    products,
+    setInboxUnreadCount,
+    sync,
+  } = useHangBong()
   const { assignments, internalNotes } = useStaticMvp()
 
   const canViewInbox =
@@ -280,6 +290,10 @@ function InboxWorkspace() {
     enabled: Boolean(storeId) && hasConnectedChannel,
     impersonationSessionId,
   })
+  const deliverySettingsQuery = useDeliverySettings(storeId, {
+    enabled: Boolean(storeId) && hasConnectedChannel,
+    impersonationSessionId,
+  })
   const deliveryZones = React.useMemo(
     () => (zonesQuery.data ?? []).filter((zone) => zone.active),
     [zonesQuery.data]
@@ -313,6 +327,10 @@ function InboxWorkspace() {
   const [pendingAttachment, setPendingAttachment] =
     React.useState<PendingAttachmentPreview | null>(null)
   const [uploadingAttachment, setUploadingAttachment] = React.useState(false)
+  const [draftingConvId, setDraftingConvId] = React.useState<string | null>(
+    null
+  )
+  const draftingAiRef = React.useRef(false)
   const [togglingHandover, setTogglingHandover] = React.useState(false)
   const [updatingStatus, setUpdatingStatus] = React.useState(false)
   const [retryingMessageId, setRetryingMessageId] = React.useState<
@@ -544,11 +562,16 @@ function InboxWorkspace() {
     }
   }
 
-  const handleSend = async (bodyOverride?: string): Promise<boolean> => {
+  const handleSend = async (
+    bodyOverride?: string,
+    options?: { clearDraft?: boolean }
+  ): Promise<boolean> => {
     if (!effectiveSelectedConvId || !canReply) return false
     const targetConvId = effectiveSelectedConvId
-    const rawDraft = bodyOverride ?? draftText
+    const draftSnapshot = draftText
+    const rawDraft = bodyOverride ?? draftSnapshot
     const trimmed = rawDraft.trim()
+    const shouldClearDraft = options?.clearDraft ?? bodyOverride === undefined
     const attachmentSnapshot = pendingAttachment
     if (!trimmed && !attachmentSnapshot) return false
 
@@ -576,7 +599,7 @@ function InboxWorkspace() {
         : [],
     })
 
-    if (bodyOverride === undefined) {
+    if (shouldClearDraft) {
       setDraftText("")
     }
     setPendingAttachment(null)
@@ -591,11 +614,18 @@ function InboxWorkspace() {
       message: optimisticMsg,
     })
 
-    const res = await runServerAction(() =>
-      sendInboxMessage(
+    const outcome = await sync.runMutation({
+      kind: "inbox.send_message",
+      label: "Send inbox message",
+      dedupeKey: `inbox.send:${storeId}:${targetConvId}:${clientMessageId}`,
+      dedupeMode: "dedupe_identical",
+      critical: false,
+      idempotencyKey: clientMessageId,
+      entityRef: { entityType: "conversation", entityId: targetConvId },
+      payload: {
         storeId,
-        targetConvId,
-        {
+        conversationId: targetConvId,
+        body: {
           type: msgType,
           body: trimmed || undefined,
           attachmentIds: attachmentSnapshot
@@ -604,34 +634,61 @@ function InboxWorkspace() {
           clientMessageId,
         },
         impersonationSessionId,
-        clientMessageId
-      )
-    )
+      },
+    })
 
-    if (!res.ok) {
+    if (outcome.status === "rejected") {
       rollbackOptimisticInboxMessage({
         queryClient,
         scope: merchantScope,
         conversationId: targetConvId,
         clientMessageId,
       })
-      if (bodyOverride === undefined) {
-        setDraftText((prev) => (prev.length === 0 ? rawDraft : prev))
+      if (shouldClearDraft) {
+        setDraftText((prev) => (prev.length === 0 ? draftSnapshot : prev))
       }
       if (attachmentSnapshot) {
         setPendingAttachment((prev) => prev ?? attachmentSnapshot)
       }
-      toast.warning({ heading: res.message })
+      toast.warning({ heading: outcome.failure.message })
       return false
     }
 
-    syncConversationMessageInCache({
-      queryClient,
-      scope: merchantScope,
-      message: res.data.message,
-      conversation: res.data.conversation,
-    })
     return true
+  }
+
+  const handleDraftAiReply = async (): Promise<boolean> => {
+    const targetConvId = effectiveSelectedConvId
+    if (!storeId || !targetConvId || !canReply || draftingAiRef.current) {
+      return false
+    }
+    draftingAiRef.current = true
+    setDraftingConvId(targetConvId)
+    try {
+      const res = await runServerAction(() =>
+        draftInboxAiReply(storeId, targetConvId, impersonationSessionId)
+      )
+      if (!res.ok) {
+        toast.warning({ heading: res.message })
+        return false
+      }
+      if (selectedConvIdRef.current !== targetConvId) {
+        return false
+      }
+      setDraftText(res.data.draftText)
+      if (res.data.needsHuman) {
+        toast.info({
+          heading:
+            locale === "km"
+              ? "AI ណែនាំឱ្យបុគ្គលិកពិនិត្យបន្ថែម"
+              : "AI flagged this reply for human review",
+        })
+      }
+      return true
+    } finally {
+      draftingAiRef.current = false
+      setDraftingConvId(null)
+    }
   }
 
   const handleRetryMessage = async (
@@ -666,28 +723,86 @@ function InboxWorkspace() {
     }
   }
 
+  const handleReactMessage = async (
+    messageId: string,
+    emoji: string | null
+  ) => {
+    if (!storeId || !effectiveSelectedConvId || !canReply) return
+    const targetConvId = effectiveSelectedConvId
+    const previous =
+      messagesQuery.messages.find((item) => item.id === messageId) ?? null
+    if (previous) {
+      syncConversationMessageInCache({
+        queryClient,
+        scope: merchantScope,
+        message: {
+          ...previous,
+          metadata: mergeMessageReactionsMetadata(
+            previous.metadata,
+            "staff",
+            emoji ? [emoji] : []
+          ),
+        },
+        conversation: null,
+      })
+    }
+    const outcome = await sync.runMutation({
+      kind: "inbox.react_message",
+      label: "Update message reaction",
+      dedupeKey: `inbox.react:${storeId}:${targetConvId}:${messageId}`,
+      dedupeMode: "replace",
+      critical: false,
+      entityRef: { entityType: "conversation", entityId: targetConvId },
+      payload: {
+        storeId,
+        conversationId: targetConvId,
+        messageId,
+        body: { emoji },
+        impersonationSessionId,
+      },
+    })
+    if (outcome.status === "rejected") {
+      if (previous) {
+        syncConversationMessageInCache({
+          queryClient,
+          scope: merchantScope,
+          message: previous,
+          conversation: null,
+        })
+      }
+      toast.warning({ heading: outcome.failure.message })
+    }
+  }
+
   const handleChangeStatus = async (status: ConversationStatus) => {
     if (!effectiveSelectedConvId || !canReply || updatingStatus) return
     setUpdatingStatus(true)
     try {
-      const res = await runServerAction(() =>
-        patchConversation(
+      const outcome = await sync.runMutation({
+        kind: "inbox.patch_conversation",
+        label: `Mark conversation as ${status}`,
+        dedupeKey: `inbox.status:${storeId}:${effectiveSelectedConvId}`,
+        dedupeMode: "replace",
+        critical: false,
+        entityRef: {
+          entityType: "conversation",
+          entityId: effectiveSelectedConvId,
+        },
+        payload: {
           storeId,
-          effectiveSelectedConvId,
-          { status },
-          impersonationSessionId
-        )
-      )
-      if (!res.ok) {
-        toast.warning({ heading: res.message })
+          conversationId: effectiveSelectedConvId,
+          body: { status },
+          impersonationSessionId,
+        },
+      })
+      if (outcome.status === "rejected") {
+        toast.warning({ heading: outcome.failure.message })
         return
       }
-      syncConversationMessageInCache({
-        queryClient,
-        scope: merchantScope,
-        message: null,
-        conversation: res.data,
-      })
+      if (outcome.status === "queued") {
+        toast.info({ heading: `Queued status update (${status})` })
+        return
+      }
       toast.success({ heading: `Marked conversation as ${status}` })
     } finally {
       setUpdatingStatus(false)
@@ -698,24 +813,31 @@ function InboxWorkspace() {
     if (!effectiveSelectedConvId || !canReply || togglingHandover) return
     setTogglingHandover(true)
     try {
-      const res = await runServerAction(() =>
-        patchConversation(
+      const outcome = await sync.runMutation({
+        kind: "inbox.patch_conversation",
+        label: pause ? "Pause bot auto-replies" : "Resume bot auto-replies",
+        dedupeKey: `inbox.automation:${storeId}:${effectiveSelectedConvId}`,
+        dedupeMode: "replace",
+        critical: false,
+        entityRef: {
+          entityType: "conversation",
+          entityId: effectiveSelectedConvId,
+        },
+        payload: {
           storeId,
-          effectiveSelectedConvId,
-          { automationPaused: pause },
-          impersonationSessionId
-        )
-      )
-      if (!res.ok) {
-        toast.warning({ heading: res.message })
+          conversationId: effectiveSelectedConvId,
+          body: { automationPaused: pause },
+          impersonationSessionId,
+        },
+      })
+      if (outcome.status === "rejected") {
+        toast.warning({ heading: outcome.failure.message })
         return
       }
-      syncConversationMessageInCache({
-        queryClient,
-        scope: merchantScope,
-        message: null,
-        conversation: res.data,
-      })
+      if (outcome.status === "queued") {
+        toast.info({ heading: "Bot handover change queued offline" })
+        return
+      }
       toast.success({
         heading: pause
           ? "Bot paused for human handover"
@@ -815,17 +937,12 @@ function InboxWorkspace() {
         event.key.toLowerCase() === "i"
       ) {
         event.preventDefault()
-        if (!rightPaneOpen || rightPaneTab !== "customer") {
-          setRightPaneTab("customer")
-          setRightPaneOverride(true)
-        } else {
-          setRightPaneOverride(false)
-        }
+        setRightPaneOverride(!rightPaneOpen)
       }
     }
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [activeTab, rightPaneOpen, rightPaneTab])
+  }, [activeTab, rightPaneOpen])
 
   const activeCustomerContext = React.useMemo(
     () =>
@@ -910,34 +1027,58 @@ function InboxWorkspace() {
 
   return (
     <>
-      <div className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100svh-4.25rem)]">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-4">
+      <div className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100svh-3.25rem)]">
+        <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-3 sm:px-4">
           <Tabs.Root
             value={activeTab}
             onValueChange={(next) => handleTabChange(next as InboxTab)}
           >
-            <Tabs.List aria-label="Inbox sections" className="gap-5 pb-px">
+            <Tabs.List aria-label="Inbox sections" className="gap-4 pb-px sm:gap-5">
               <Tabs.Trigger
                 value="conversations"
-                className={cn("h-10", locale === "km" && "leading-relaxed")}
+                className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
               >
-                {locale === "km" ? "ការសន្ទនា" : "Conversations"}
+                <span>{locale === "km" ? "ការសន្ទនា" : "Conversations"}</span>
+                {listMeta.unreadTotal > 0 ? (
+                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                    {listMeta.unreadTotal > 99 ? "99+" : listMeta.unreadTotal}
+                  </span>
+                ) : null}
               </Tabs.Trigger>
               <Tabs.Trigger
                 value="payments"
-                className={cn("h-10 gap-2", locale === "km" && "leading-relaxed")}
+                className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
               >
                 <span>{locale === "km" ? "ការទូទាត់" : "Payments"}</span>
                 {actionablePaymentCount > 0 ? (
-                  <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-muted-fill px-1.5 py-0.5 text-body-micro-medium text-amber-emphasis tabular-nums">
-                    {actionablePaymentCount > 99 ? "99+" : actionablePaymentCount}
-                  </span>
+                  <Badge
+                    title={
+                      actionablePaymentCount > 99
+                        ? "99+"
+                        : String(actionablePaymentCount)
+                    }
+                    variant="warning"
+                    size="micro"
+                    className="min-w-5 tabular-nums"
+                  />
                 ) : null}
               </Tabs.Trigger>
             </Tabs.List>
           </Tabs.Root>
 
-          <div className="flex items-center gap-2 py-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 py-1.5">
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              iconStart={<QrCodeIcon aria-hidden="true" />}
+              aria-label={locale === "km" ? "តំណហាង" : "Entry kit"}
+              onClick={() => setEntryKitOpen(true)}
+            >
+              <span className="hidden sm:inline">
+                {locale === "km" ? "តំណហាង" : "Entry kit"}
+              </span>
+            </Button>
             <Button
               type="button"
               mode="secondary"
@@ -954,7 +1095,8 @@ function InboxWorkspace() {
                 onClick={() => setGovernanceSheetOpen(true)}
                 className="gap-1.5"
               >
-                <span>Assign & notes</span>
+                <span className="hidden sm:inline">Assign & notes</span>
+                <span className="sm:hidden">Notes</span>
                 {activeAssignee ? (
                   <Badge
                     title={activeAssignee}
@@ -1051,6 +1193,7 @@ function InboxWorkspace() {
                 key={selectedConversation?.id ?? "none"}
                 storeId={storeId}
                 impersonationSessionId={impersonationSessionId}
+                aiAutoReplyConfig={aiAutoReplyConfig}
                 conversation={selectedConversation}
                 messages={activeMessages}
                 activeDrafts={activeDrafts}
@@ -1066,6 +1209,10 @@ function InboxWorkspace() {
                 loadingOlder={messagesQuery.loadingOlder}
                 hasMoreOlder={messagesQuery.hasMoreOlder}
                 sending={false}
+                draftingAi={
+                  draftingConvId !== null &&
+                  draftingConvId === effectiveSelectedConvId
+                }
                 togglingHandover={togglingHandover}
                 updatingStatus={updatingStatus}
                 uploadingAttachment={uploadingAttachment}
@@ -1082,33 +1229,14 @@ function InboxWorkspace() {
                 pendingAttachment={pendingAttachment}
                 onDraftTextChange={setDraftText}
                 onBackMobile={() => setMobileView("list")}
-                customerSheetOpen={rightPaneOpen && rightPaneTab === "customer"}
-                onOpenCustomerSheet={() => {
-                  if (rightPaneOpen && rightPaneTab === "customer") {
-                    setRightPaneOverride(false)
-                  } else {
-                    setRightPaneTab("customer")
-                    setRightPaneOverride(true)
-                  }
-                }}
+                detailsPanelOpen={rightPaneOpen}
+                onToggleDetailsPanel={() => setRightPaneOverride(!rightPaneOpen)}
                 onOpenQuickRepliesDialog={() => setQuickRepliesOpen(true)}
                 onOpenProductPicker={
                   canReply
                     ? (initialSearch) => {
                         setProductPickerInitialSearch(initialSearch)
                         setProductPickerOpen(true)
-                      }
-                    : undefined
-                }
-                onOpenOrderDraft={
-                  canReply
-                    ? () => {
-                        if (rightPaneOpen && rightPaneTab === "order") {
-                          setRightPaneOverride(false)
-                        } else {
-                          setRightPaneTab("order")
-                          setRightPaneOverride(true)
-                        }
                       }
                     : undefined
                 }
@@ -1199,9 +1327,20 @@ function InboxWorkspace() {
                 }
                 onClearPendingAttachment={() => setPendingAttachment(null)}
                 onUploadError={(message) => toast.warning({ heading: message })}
-                onSend={(bodyOverride) => handleSend(bodyOverride)}
+                onSend={(bodyOverride, options) =>
+                  handleSend(bodyOverride, options)
+                }
+                onDraftAiReply={
+                  canReply ? () => handleDraftAiReply() : undefined
+                }
                 onRetryMessage={(messageId, confirmDuplicate) =>
                   void handleRetryMessage(messageId, confirmDuplicate)
+                }
+                onReactMessage={
+                  canReply
+                    ? (messageId, emoji) =>
+                        void handleReactMessage(messageId, emoji)
+                    : undefined
                 }
               />
             </div>
@@ -1263,6 +1402,11 @@ function InboxWorkspace() {
               customerStats={activeCustomerContext?.stats ?? null}
               customerContextLoading={detailQuery.loading}
               deliveryZones={deliveryZones}
+              deliveryBundle={deliverySettingsQuery.data ?? null}
+              onRefreshDeliverySettings={() => {
+                void deliverySettingsQuery.refresh()
+                void zonesQuery.refresh()
+              }}
               storeProducts={products}
               onSendSummaryMessage={(text) => handleSend(text)}
               onDraftSaved={(draft) => {

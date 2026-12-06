@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm"
 
 import { ERROR_CODES } from "@hangbong/contracts"
 import {
+  channelContacts,
   customers,
   findCustomerChannelContact,
   getActiveTelegramConnection,
@@ -96,6 +97,15 @@ export async function updateCustomerAvatar(
     .where(eq(customers.id, customerId))
     .returning()
   if (!updated) return
+  await db
+    .update(channelContacts)
+    .set({ avatarUrl, updatedAt: new Date() })
+    .where(
+      and(
+        eq(channelContacts.storeId, updated.storeId),
+        eq(channelContacts.customerId, customerId)
+      )
+    )
   const tgContact = await findCustomerChannelContact(
     updated.storeId,
     updated.id,

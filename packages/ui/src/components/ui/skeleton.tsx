@@ -2,20 +2,15 @@ import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { cn } from '@workspace/ui/lib/utils';
 
 export type TypographyClass =
-  | 'text-title-regular'
   | 'text-title-small-regular'
   | 'text-title-small-medium'
-  | 'text-title-small-semibold'
   | 'text-title-mini-regular'
   | 'text-title-mini-medium'
-  | 'text-title-mini-semibold'
   | 'text-body-regular'
   | 'text-body-regular-medium'
-  | 'text-body-regular-semibold'
   | 'text-body-regular-spaced'
   | 'text-body-small-regular'
   | 'text-body-small-medium'
-  | 'text-body-small-semibold'
   | 'text-body-small-spaced'
   | 'text-body-mini-regular'
   | 'text-body-mini-medium'

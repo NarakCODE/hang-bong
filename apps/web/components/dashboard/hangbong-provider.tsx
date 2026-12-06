@@ -4,8 +4,10 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 
 import {
+  defaultAiAutoReplyConfig,
   defaultBotUiConfig,
   getBusinessPreset,
+  type AiAutoReplyConfig,
   type BotUiConfig,
 } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
@@ -28,13 +30,9 @@ import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { createMerchantScope } from "@/lib/query/scope"
 import {
-  adjustStock as adjustStockAction,
   createCategory as createCategoryAction,
   createProduct as createProductAction,
-  deleteProduct as deleteProductAction,
   postProductToChannel as postProductToChannelAction,
-  updateCategory as updateCategoryAction,
-  updateProduct as updateProductAction,
 } from "@/lib/api/catalog"
 import {
   buildPaymentConfigPatch,
@@ -45,29 +43,17 @@ import {
   mapStockReasonToApi,
   mapStoreRecordToWorkspace,
 } from "@/lib/api/mappers"
-import {
-  cancelOrder as cancelOrderAction,
-  fulfillOrder as fulfillOrderAction,
-  verifyOrderPayment as verifyOrderPaymentAction,
-} from "@/lib/api/orders"
-import {
-  refundOrder as refundOrderAction,
-  updateOrderCodStatus as updateOrderCodStatusAction,
-} from "@/lib/api/finance"
 import { listConversations as listInboxConversationsAction } from "@/lib/api/inbox"
 import {
   connectStoreBot as connectStoreBotAction,
   createOwnerTelegramLink as createOwnerTelegramLinkAction,
-  disconnectStoreBot as disconnectStoreBotAction,
-  reconnectStoreBot as reconnectStoreBotAction,
-  updateBotUi as updateBotUiAction,
-  updatePaymentConfig as updatePaymentConfigAction,
   updateStoreBasics as updateStoreBasicsAction,
 } from "@/lib/api/stores"
+import { createInvitation as createInvitationAction } from "@/lib/api/team"
 import {
-  createInvitation as createInvitationAction,
-  updateMember as updateMemberAction,
-} from "@/lib/api/team"
+  useWorkspaceSync,
+  type WorkspaceSyncController,
+} from "@/lib/sync/use-workspace-sync"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { MerchantPersistenceBridge } from "@/components/providers/merchant-persistence-bridge"
 import {
@@ -121,7 +107,12 @@ interface HangBongContextValue {
   rejectOrderPayment: (orderId: string, reason: string) => Promise<boolean>
   advanceOrderStatus: (
     orderId: string,
-    nextStatus: OrderStatus
+    nextStatus: OrderStatus,
+    options?: {
+      deliveryProviderId?: string
+      trackingNumber?: string
+      trackingUrl?: string
+    }
   ) => Promise<boolean>
   refundOrder: (
     orderId: string,
@@ -164,6 +155,11 @@ interface HangBongContextValue {
   ) => Promise<CategoryRecord | null>
   botUiConfig: BotUiConfig
   updateStoreBotUiConfig: (config: BotUiConfig) => Promise<boolean>
+  aiAutoReplyConfig: AiAutoReplyConfig
+  updateStoreAiAutoReplyConfig: (
+    config: AiAutoReplyConfig,
+    options?: { quiet?: boolean }
+  ) => Promise<boolean>
   updateStoreSettings: (
     patch: Partial<
       Pick<
@@ -183,7 +179,8 @@ interface HangBongContextValue {
         | "acquiringBank"
         | "staticQrImageUrl"
       >
-    >
+    >,
+    options?: { quiet?: boolean }
   ) => Promise<boolean>
   connectStoreBotToken: (
     botToken: string
@@ -205,6 +202,7 @@ interface HangBongContextValue {
   isRefreshingData: boolean
   lastSyncedAt: number | null
   refreshWorkspace: () => Promise<void>
+  sync: WorkspaceSyncController
 }
 
 const EMPTY_STORE: StoreWorkspace = {
@@ -244,6 +242,7 @@ const EMPTY_STORE: StoreWorkspace = {
       note: true,
     },
   },
+  aiAutoReplyConfig: defaultAiAutoReplyConfig(),
 }
 
 const HangBongContext = React.createContext<HangBongContextValue | null>(null)
@@ -514,22 +513,69 @@ export function MerchantHangBongProvider({
     subscribeInbox,
   ])
 
+  const rawLastSyncedAt = React.useMemo(() => {
+    const timestamps = [
+      storeStatus.updatedAt,
+      ordersStatus.updatedAt,
+      productsStatus.updatedAt,
+      categoriesStatus.updatedAt,
+      membersStatus.updatedAt,
+    ].filter((t): t is number => typeof t === "number" && t > 0)
+    return timestamps.length > 0 ? Math.max(...timestamps) : null
+  }, [
+    categoriesStatus.updatedAt,
+    membersStatus.updatedAt,
+    ordersStatus.updatedAt,
+    productsStatus.updatedAt,
+    storeStatus.updatedAt,
+  ])
+
+  const sync = useWorkspaceSync({
+    scope: merchantScope,
+    storeId,
+    impersonationSessionId,
+    canViewOrders,
+    canViewCatalog,
+    canViewInbox,
+    canViewTeam,
+    lastQueryUpdatedAt: rawLastSyncedAt,
+  })
+
   React.useEffect(() => {
     if (!storeId || !canViewOrders) return
-    return subscribeStore(storeId, impersonationSessionId, () => {
-      setOrdersRevision((n) => n + 1)
-      if (principalId) {
+    return subscribeStore(
+      storeId,
+      impersonationSessionId,
+      (event) => {
+        setOrdersRevision((n) => n + 1)
+        if (event?.orderId) {
+          sync.notifyOrderChanged(event.orderId)
+        }
+        if (principalId) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.orders(merchantScope),
+          })
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.analyticsRoot(merchantScope),
+          })
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.finance(merchantScope),
+          })
+        }
+      },
+      () => {
+        if (!principalId) return
         void queryClient.invalidateQueries({
-          queryKey: queryKeys.orders(merchantScope),
+          queryKey: queryKeys.deliverySettings(merchantScope),
         })
         void queryClient.invalidateQueries({
-          queryKey: queryKeys.analyticsRoot(merchantScope),
+          queryKey: queryKeys.deliveryZones(merchantScope),
         })
         void queryClient.invalidateQueries({
-          queryKey: queryKeys.finance(merchantScope),
+          queryKey: queryKeys.store(merchantScope),
         })
       }
-    })
+    )
   }, [
     canViewOrders,
     impersonationSessionId,
@@ -538,6 +584,7 @@ export function MerchantHangBongProvider({
     queryClient,
     storeId,
     subscribeStore,
+    sync,
   ])
 
   React.useEffect(() => {
@@ -663,6 +710,12 @@ export function MerchantHangBongProvider({
     [activeStore.name, storeQuery.data?.botUiConfig]
   )
 
+  const aiAutoReplyConfig = React.useMemo<AiAutoReplyConfig>(
+    () =>
+      storeQuery.data?.aiAutoReplyConfig ?? activeStore.aiAutoReplyConfig,
+    [activeStore.aiAutoReplyConfig, storeQuery.data?.aiAutoReplyConfig]
+  )
+
   // Keep refs to volatile state read only inside imperative event handlers
   // so action callbacks stay referentially stable across data refreshes.
   const activeStoreRef = React.useRef(activeStore)
@@ -698,17 +751,44 @@ export function MerchantHangBongProvider({
   const approveOrderPayment = React.useCallback(
     async (orderId: string): Promise<boolean> => {
       const res = await runAction(`order:${orderId}`, async () => {
-        const result = await runServerAction(() =>
-          verifyOrderPaymentAction(storeId, orderId, {
+        const expectedUpdatedAt =
+          ordersQuery.items.find((o) => o.id === orderId)?.updatedAt ??
+          ordersQuery.items.find((o) => o.id === orderId)?.createdAt ??
+          null
+        const outcome = await sync.runMutation({
+          kind: "order.verify_payment",
+          label: "Approve order payment",
+          dedupeKey: `order.verify:${storeId}:${orderId}`,
+          dedupeMode: "dedupe_identical",
+          critical: true,
+          entityRef: {
+            entityType: "order",
+            entityId: orderId,
+            expectedUpdatedAt,
+          },
+          payload: {
+            storeId,
+            orderId,
             decision: "approve",
             ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({
+            heading: outcome.conflict
+              ? `Order conflict: ${outcome.failure.message}`
+              : outcome.failure.message,
           })
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
           return false
         }
-        invalidateOrdersAndFinance()
+        if (outcome.status === "queued") {
+          toast.info({
+            heading: "Payment approval queued offline",
+            description:
+              "Will validate with the server once your connection recovers.",
+          })
+          return true
+        }
         toast.success({
           heading: "Payment verified — customer notified on Telegram",
         })
@@ -716,44 +796,108 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateOrdersAndFinance, runAction, storeId]
+    [callScope, ordersQuery.items, runAction, storeId, sync]
   )
 
   const rejectOrderPayment = React.useCallback(
     async (orderId: string, reason: string): Promise<boolean> => {
       const res = await runAction(`order:${orderId}`, async () => {
-        const result = await runServerAction(() =>
-          verifyOrderPaymentAction(storeId, orderId, {
+        const expectedUpdatedAt =
+          ordersQuery.items.find((o) => o.id === orderId)?.updatedAt ??
+          ordersQuery.items.find((o) => o.id === orderId)?.createdAt ??
+          null
+        const outcome = await sync.runMutation({
+          kind: "order.verify_payment",
+          label: "Reject order payment",
+          dedupeKey: `order.verify:${storeId}:${orderId}`,
+          dedupeMode: "dedupe_identical",
+          critical: true,
+          entityRef: {
+            entityType: "order",
+            entityId: orderId,
+            expectedUpdatedAt,
+          },
+          payload: {
+            storeId,
+            orderId,
             decision: "reject",
             reason,
             ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({
+            heading: outcome.conflict
+              ? `Order conflict: ${outcome.failure.message}`
+              : outcome.failure.message,
           })
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
           return false
         }
-        invalidateOrdersAndFinance()
+        if (outcome.status === "queued") {
+          toast.info({
+            heading: "Payment rejection queued offline",
+            description:
+              "Will validate with the server once your connection recovers.",
+          })
+          return true
+        }
         toast.warning({ heading: `Payment slip rejected (${reason})` })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateOrdersAndFinance, runAction, storeId]
+    [callScope, ordersQuery.items, runAction, storeId, sync]
   )
 
   const advanceOrderStatus = React.useCallback(
-    async (orderId: string, nextStatus: OrderStatus): Promise<boolean> => {
+    async (
+      orderId: string,
+      nextStatus: OrderStatus,
+      options?: {
+        deliveryProviderId?: string
+        trackingNumber?: string
+        trackingUrl?: string
+      }
+    ): Promise<boolean> => {
+      const expectedUpdatedAt =
+        ordersQuery.items.find((o) => o.id === orderId)?.updatedAt ??
+        ordersQuery.items.find((o) => o.id === orderId)?.createdAt ??
+        null
       if (nextStatus === "expired") {
         const res = await runAction(`order:${orderId}`, async () => {
-          const result = await runServerAction(() =>
-            cancelOrderAction(storeId, orderId, callScope)
-          )
-          if (!result.ok) {
-            toast.warning({ heading: result.message })
+          const outcome = await sync.runMutation({
+            kind: "order.cancel",
+            label: "Cancel order",
+            dedupeKey: `order.cancel:${storeId}:${orderId}`,
+            dedupeMode: "dedupe_identical",
+            critical: true,
+            entityRef: {
+              entityType: "order",
+              entityId: orderId,
+              expectedUpdatedAt,
+            },
+            payload: {
+              storeId,
+              orderId,
+              ...callScope,
+            },
+          })
+          if (outcome.status === "rejected") {
+            toast.warning({
+              heading: outcome.conflict
+                ? `Order conflict: ${outcome.failure.message}`
+                : outcome.failure.message,
+            })
             return false
           }
-          invalidateOrdersAndFinance(true)
+          if (outcome.status === "queued") {
+            toast.info({
+              heading: "Order cancellation queued offline",
+              description:
+                "Will validate with the server once your connection recovers.",
+            })
+            return true
+          }
           toast.success({ heading: "Order cancelled" })
           return true
         })
@@ -767,17 +911,49 @@ export function MerchantHangBongProvider({
         return false
       }
       const res = await runAction(`order:${orderId}`, async () => {
-        const result = await runServerAction(() =>
-          fulfillOrderAction(storeId, orderId, {
+        const outcome = await sync.runMutation({
+          kind: "order.fulfill",
+          label: `Mark order ${nextStatus}`,
+          dedupeKey: `order.fulfill:${storeId}:${orderId}:${nextStatus}`,
+          dedupeMode: "dedupe_identical",
+          critical: true,
+          entityRef: {
+            entityType: "order",
+            entityId: orderId,
+            expectedUpdatedAt,
+          },
+          payload: {
+            storeId,
+            orderId,
             status: nextStatus,
+            ...(options?.deliveryProviderId
+              ? { deliveryProviderId: options.deliveryProviderId }
+              : {}),
+            ...(options?.trackingNumber
+              ? { trackingNumber: options.trackingNumber }
+              : {}),
+            ...(options?.trackingUrl
+              ? { trackingUrl: options.trackingUrl }
+              : {}),
             ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({
+            heading: outcome.conflict
+              ? `Order conflict: ${outcome.failure.message}`
+              : outcome.failure.message,
           })
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
           return false
         }
-        invalidateOrdersAndFinance()
+        if (outcome.status === "queued") {
+          toast.info({
+            heading: "Order status update queued offline",
+            description:
+              "Will validate with the server once your connection recovers.",
+          })
+          return true
+        }
         const labelMap: Record<"preparing" | "shipped" | "completed", string> =
           {
             preparing: "Order marked as preparing",
@@ -789,7 +965,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateOrdersAndFinance, runAction, storeId]
+    [callScope, ordersQuery.items, runAction, storeId, sync]
   )
 
   const refundOrder = React.useCallback(
@@ -798,20 +974,51 @@ export function MerchantHangBongProvider({
       input: { amountMinor?: number; reason?: string }
     ): Promise<boolean> => {
       const res = await runAction(`order:${orderId}`, async () => {
-        const result = await runServerAction(() =>
-          refundOrderAction(storeId, orderId, input, callScope)
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
+        const expectedUpdatedAt =
+          ordersQuery.items.find((o) => o.id === orderId)?.updatedAt ??
+          ordersQuery.items.find((o) => o.id === orderId)?.createdAt ??
+          null
+        const outcome = await sync.runMutation({
+          kind: "order.refund",
+          label: "Refund order",
+          dedupeKey: `order.refund:${storeId}:${orderId}`,
+          dedupeMode: "dedupe_identical",
+          critical: true,
+          entityRef: {
+            entityType: "order",
+            entityId: orderId,
+            expectedUpdatedAt,
+          },
+          payload: {
+            storeId,
+            orderId,
+            amountMinor: input.amountMinor,
+            reason: input.reason,
+            ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({
+            heading: outcome.conflict
+              ? `Refund conflict: ${outcome.failure.message}`
+              : outcome.failure.message,
+          })
           return false
         }
-        invalidateOrdersAndFinance(true)
+        if (outcome.status === "queued") {
+          toast.info({
+            heading: "Refund queued offline",
+            description:
+              "Will validate with the server once your connection recovers.",
+          })
+          return true
+        }
         toast.success({ heading: "Refund recorded" })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateOrdersAndFinance, runAction, storeId]
+    [callScope, ordersQuery.items, runAction, storeId, sync]
   )
 
   const updateOrderCodStatus = React.useCallback(
@@ -820,14 +1027,45 @@ export function MerchantHangBongProvider({
       input: { codStatus: CodStatus; note?: string }
     ): Promise<boolean> => {
       const res = await runAction(`order:${orderId}`, async () => {
-        const result = await runServerAction(() =>
-          updateOrderCodStatusAction(storeId, orderId, input, callScope)
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
+        const expectedUpdatedAt =
+          ordersQuery.items.find((o) => o.id === orderId)?.updatedAt ??
+          ordersQuery.items.find((o) => o.id === orderId)?.createdAt ??
+          null
+        const outcome = await sync.runMutation({
+          kind: "order.cod_status",
+          label: "Update COD status",
+          dedupeKey: `order.cod:${storeId}:${orderId}:${input.codStatus}`,
+          dedupeMode: "dedupe_identical",
+          critical: true,
+          entityRef: {
+            entityType: "order",
+            entityId: orderId,
+            expectedUpdatedAt,
+          },
+          payload: {
+            storeId,
+            orderId,
+            codStatus: input.codStatus,
+            note: input.note,
+            ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({
+            heading: outcome.conflict
+              ? `Order conflict: ${outcome.failure.message}`
+              : outcome.failure.message,
+          })
           return false
         }
-        invalidateOrdersAndFinance()
+        if (outcome.status === "queued") {
+          toast.info({
+            heading: "COD update queued offline",
+            description:
+              "Will validate with the server once your connection recovers.",
+          })
+          return true
+        }
         toast.success({
           heading:
             input.codStatus === "collected"
@@ -840,7 +1078,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateOrdersAndFinance, runAction, storeId]
+    [callScope, ordersQuery.items, runAction, storeId, sync]
   )
 
   const adjustStock = React.useCallback(
@@ -852,21 +1090,46 @@ export function MerchantHangBongProvider({
       note?: string
     }): Promise<boolean> => {
       const res = await runAction(`stock:${input.variantId}`, async () => {
-        const result = await runServerAction(() =>
-          adjustStockAction(storeId, {
+        const expectedUpdatedAt =
+          productsQuery.items.find((p) => p.id === input.productId)?.updatedAt ??
+          null
+        const sign = input.delta > 0 ? `+${input.delta}` : `${input.delta}`
+        const outcome = await sync.runMutation({
+          kind: "inventory.adjust_stock",
+          label: `Adjust stock (${sign})`,
+          dedupeKey: `stock.adjust:${storeId}:${input.variantId}:${crypto.randomUUID()}`,
+          dedupeMode: "dedupe_identical",
+          critical: true,
+          entityRef: {
+            entityType: "product",
+            entityId: input.productId,
+            expectedUpdatedAt,
+          },
+          payload: {
+            storeId,
             variantId: input.variantId,
             delta: input.delta,
             reason: mapStockReasonToApi(input.reason),
             note: input.note,
             ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({
+            heading: outcome.conflict
+              ? `Inventory conflict: ${outcome.failure.message}`
+              : outcome.failure.message,
           })
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
           return false
         }
-        invalidateProducts()
-        const sign = input.delta > 0 ? `+${input.delta}` : `${input.delta}`
+        if (outcome.status === "queued") {
+          toast.info({
+            heading: "Stock adjustment queued offline",
+            description:
+              "Will validate server inventory once your connection recovers.",
+          })
+          return true
+        }
         toast.success({
           heading: `Stock adjusted (${sign}) · ${input.reason}`,
         })
@@ -874,7 +1137,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateProducts, runAction, storeId]
+    [callScope, productsQuery.items, runAction, storeId, sync]
   )
 
   const addProduct = React.useCallback(
@@ -959,11 +1222,20 @@ export function MerchantHangBongProvider({
       patch: Partial<Omit<ProductRecord, "id">>
     ): Promise<boolean> => {
       const res = await runAction(`product:${productId}`, async () => {
-        const result = await runServerAction(() =>
-          updateProductAction(
+        const outcome = await sync.runMutation<
+          "product.update",
+          { name: string }
+        >({
+          kind: "product.update",
+          label: patch.name ? `Save ${patch.name}` : "Save product",
+          dedupeKey: `product.update:${storeId}:${productId}`,
+          dedupeMode: "replace",
+          critical: false,
+          entityRef: { entityType: "product", entityId: productId },
+          payload: {
             storeId,
             productId,
-            {
+            patch: {
               name: patch.name,
               nameKm: patch.nameKm,
               description: patch.description,
@@ -986,41 +1258,56 @@ export function MerchantHangBongProvider({
                 lowStockThreshold: variant.lowStockThreshold,
               })),
             },
-            callScope
-          )
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
+            ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
           return false
         }
-        invalidateProducts()
-        toast.success({ heading: `Saved ${result.data.name}` })
+        if (outcome.status === "queued") {
+          toast.info({ heading: "Product changes queued offline" })
+          return true
+        }
+        toast.success({ heading: `Saved ${outcome.data.name}` })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateProducts, runAction, storeId]
+    [callScope, runAction, storeId, sync]
   )
 
   const deleteProduct = React.useCallback(
     async (productId: string): Promise<boolean> => {
       const res = await runAction(`product:${productId}`, async () => {
-        const result = await runServerAction(() =>
-          deleteProductAction(storeId, productId, callScope)
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
+        const outcome = await sync.runMutation<
+          "product.delete",
+          { deleted: boolean }
+        >({
+          kind: "product.delete",
+          label: "Delete product",
+          dedupeKey: `product.delete:${storeId}:${productId}`,
+          dedupeMode: "dedupe_identical",
+          critical: false,
+          entityRef: { entityType: "product", entityId: productId },
+          payload: { storeId, productId, ...callScope },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
           return false
         }
-        invalidateProducts()
+        if (outcome.status === "queued") {
+          toast.info({ heading: "Product removal queued offline" })
+          return true
+        }
         toast.success({
-          heading: result.data.deleted ? "Product deleted" : "Product archived",
+          heading: outcome.data.deleted ? "Product deleted" : "Product archived",
         })
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateProducts, runAction, storeId]
+    [callScope, runAction, storeId, sync]
   )
 
   const toggleCategory = React.useCallback(
@@ -1030,26 +1317,32 @@ export function MerchantHangBongProvider({
           (cat) => cat.id === categoryId
         )
         if (!target) return false
-        const result = await runServerAction(() =>
-          updateCategoryAction(
+        const outcome = await sync.runMutation({
+          kind: "category.toggle",
+          label: `Toggle category "${target.name}"`,
+          dedupeKey: `category.toggle:${storeId}:${categoryId}`,
+          dedupeMode: "replace",
+          critical: false,
+          entityRef: { entityType: "category", entityId: categoryId },
+          payload: {
             storeId,
             categoryId,
-            { active: !target.active },
-            callScope
-          )
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
+            active: !target.active,
+            ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
           return false
         }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.categories(merchantScope),
-        })
+        if (outcome.status === "queued") {
+          toast.info({ heading: "Category toggle queued offline" })
+        }
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, merchantScope, queryClient, runAction, storeId]
+    [callScope, runAction, storeId, sync]
   )
 
   const reorderCategory = React.useCallback(
@@ -1063,40 +1356,33 @@ export function MerchantHangBongProvider({
         if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return false
         const current = sorted[idx]!
         const target = sorted[swapIdx]!
-        const [first, second] = await Promise.all([
-          runServerAction(() =>
-            updateCategoryAction(
-              storeId,
-              current.id,
-              { sortOrder: target.order },
-              callScope
-            )
-          ),
-          runServerAction(() =>
-            updateCategoryAction(
-              storeId,
-              target.id,
-              { sortOrder: current.order },
-              callScope
-            )
-          ),
-        ])
-        if (!first.ok) {
-          toast.warning({ heading: first.message })
-          return false
-        }
-        if (!second.ok) {
-          toast.warning({ heading: second.message })
-          return false
-        }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.categories(merchantScope),
+        const outcome = await sync.runMutation({
+          kind: "category.reorder",
+          label: "Reorder categories",
+          dedupeKey: `category.reorder:${storeId}`,
+          dedupeMode: "replace",
+          critical: false,
+          payload: {
+            storeId,
+            updates: [
+              { categoryId: current.id, sortOrder: target.order },
+              { categoryId: target.id, sortOrder: current.order },
+            ],
+            ...callScope,
+          },
         })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
+          return false
+        }
+        if (outcome.status === "queued") {
+          toast.info({ heading: "Category reorder queued offline" })
+        }
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, merchantScope, queryClient, runAction, storeId]
+    [callScope, runAction, storeId, sync]
   )
 
   const addCategory = React.useCallback(
@@ -1136,19 +1422,29 @@ export function MerchantHangBongProvider({
   const updateStoreBotUiConfig = React.useCallback(
     async (config: BotUiConfig): Promise<boolean> => {
       const res = await runAction("store:bot-ui", async () => {
-        const result = await runServerAction(() =>
-          updateBotUiAction(storeId, config, callScope)
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
+        const outcome = await sync.runMutation<
+          "store.bot_ui",
+          { telegramSynced: boolean }
+        >({
+          kind: "store.bot_ui",
+          label: "Save bot chat UI",
+          dedupeKey: `store.bot_ui:${storeId}`,
+          dedupeMode: "replace",
+          critical: false,
+          entityRef: { entityType: "store", entityId: storeId },
+          payload: { storeId, config, ...callScope },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
           return false
         }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.store(merchantScope),
-        })
+        if (outcome.status === "queued") {
+          toast.info({ heading: "Bot chat UI saved offline — pending sync" })
+          return true
+        }
         toast.success({
           heading: "Bot chat UI saved",
-          description: result.data.telegramSynced
+          description: outcome.data.telegramSynced
             ? "Commands and menu button synced to Telegram."
             : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
         })
@@ -1156,7 +1452,46 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, merchantScope, queryClient, runAction, storeId]
+    [callScope, runAction, storeId, sync]
+  )
+
+  const updateStoreAiAutoReplyConfig = React.useCallback(
+    async (
+      config: AiAutoReplyConfig,
+      options?: { quiet?: boolean }
+    ): Promise<boolean> => {
+      const res = await runAction("store:ai-auto-reply", async () => {
+        const outcome = await sync.runMutation({
+          kind: "store.ai_config",
+          label: "Save AI auto-reply settings",
+          dedupeKey: `store.ai_config:${storeId}`,
+          dedupeMode: "replace",
+          critical: false,
+          entityRef: { entityType: "store", entityId: storeId },
+          payload: { storeId, config, ...callScope },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
+          return false
+        }
+        if (outcome.status === "queued") {
+          if (!options?.quiet) {
+            toast.info({
+              heading: "AI auto-reply settings saved offline — pending sync",
+            })
+          }
+          return true
+        }
+        if (!options?.quiet) {
+          toast.success({
+            heading: "AI auto-reply settings saved",
+          })
+        }
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [callScope, runAction, storeId, sync]
   )
 
   const updateStoreSettings = React.useCallback(
@@ -1179,41 +1514,58 @@ export function MerchantHangBongProvider({
           | "acquiringBank"
           | "staticQrImageUrl"
         >
-      >
+      >,
+      options?: { quiet?: boolean }
     ): Promise<boolean> => {
-      const res = await runAction("store:settings", async () => {
+      const actionKey =
+        patch.botConnected !== undefined ? "store:bot" : "store:settings"
+      const res = await runAction(actionKey, async () => {
         if (patch.botConnected === false) {
-          const result = await runServerAction(() =>
-            disconnectStoreBotAction(storeId, callScope)
-          )
-          if (!result.ok) {
+          const outcome = await sync.runMutation({
+            kind: "store.settings",
+            label: "Disconnect Telegram bot",
+            dedupeKey: `store.bot_action:${storeId}`,
+            dedupeMode: "replace",
+            critical: false,
+            entityRef: { entityType: "store", entityId: storeId },
+            payload: { storeId, action: "disconnect_bot", ...callScope },
+          })
+          if (outcome.status === "rejected") {
             toast.error({
               heading: "Could not disconnect Telegram bot",
-              description: result.message,
+              description: outcome.failure.message,
             })
             return false
           }
-          void queryClient.invalidateQueries({
-            queryKey: queryKeys.store(merchantScope),
-          })
+          if (outcome.status === "queued") {
+            toast.info({ heading: "Bot disconnect queued offline" })
+            return true
+          }
           toast.warning({ heading: "Telegram bot disconnected" })
           return true
         }
 
         if (patch.botConnected === true) {
-          const result = await runServerAction(() =>
-            reconnectStoreBotAction(storeId, callScope)
-          )
-          if (!result.ok) {
+          const outcome = await sync.runMutation({
+            kind: "store.settings",
+            label: "Reconnect Telegram bot",
+            dedupeKey: `store.bot_action:${storeId}`,
+            dedupeMode: "replace",
+            critical: false,
+            entityRef: { entityType: "store", entityId: storeId },
+            payload: { storeId, action: "reconnect_bot", ...callScope },
+          })
+          if (outcome.status === "rejected") {
             toast.error({
               heading: "Could not reconnect Telegram bot",
-              description: result.message,
+              description: outcome.failure.message,
             })
             return false
           }
-          void queryClient.invalidateQueries({
-            queryKey: queryKeys.store(merchantScope),
-          })
+          if (outcome.status === "queued") {
+            toast.info({ heading: "Bot reconnect queued offline" })
+            return true
+          }
           toast.success({ heading: "Telegram webhook connected" })
           return true
         }
@@ -1234,39 +1586,27 @@ export function MerchantHangBongProvider({
           patch.currency !== undefined
 
         const currentStore = activeStoreRef.current
-        if (hasBasics) {
-          const basicsResult = await runServerAction(() =>
-            updateStoreBasicsAction(
-              storeId,
-              {
-                name: patch.name,
-                slug: patch.slug,
-                location:
-                  patch.location !== undefined
-                    ? patch.location.trim() || null
-                    : undefined,
-                currency: patch.currency,
-                supportHandle:
-                  patch.supportHandle !== undefined
-                    ? patch.supportHandle || null
-                    : undefined,
-                telegramChannelId:
-                  patch.telegramChannelId !== undefined
-                    ? patch.telegramChannelId || null
-                    : undefined,
-              },
-              callScope
-            )
-          )
-          if (!basicsResult.ok) {
-            toast.warning({ heading: basicsResult.message })
-            return false
-          }
-        }
-        if (hasPayment) {
-          const paymentPayload = buildPaymentConfigPatch(
-            paymentConfigRef.current,
-            {
+        const basicsPatch = hasBasics
+          ? {
+              name: patch.name,
+              slug: patch.slug,
+              location:
+                patch.location !== undefined
+                  ? patch.location.trim() || null
+                  : undefined,
+              currency: patch.currency,
+              supportHandle:
+                patch.supportHandle !== undefined
+                  ? patch.supportHandle || null
+                  : undefined,
+              telegramChannelId:
+                patch.telegramChannelId !== undefined
+                  ? patch.telegramChannelId || null
+                  : undefined,
+            }
+          : undefined
+        const paymentPatch = hasPayment
+          ? buildPaymentConfigPatch(paymentConfigRef.current, {
               merchantName: patch.name ?? currentStore.name,
               currency: patch.currency ?? currentStore.currency,
               paymentMode: patch.paymentMode ?? currentStore.paymentMode,
@@ -1277,28 +1617,45 @@ export function MerchantHangBongProvider({
               acquiringBank: patch.acquiringBank ?? currentStore.acquiringBank,
               staticQrImageUrl:
                 patch.staticQrImageUrl ?? currentStore.staticQrImageUrl,
-            }
-          )
-          const paymentResult = await runServerAction(() =>
-            updatePaymentConfigAction(storeId, paymentPayload, callScope)
-          )
-          if (!paymentResult.ok) {
-            toast.warning({ heading: paymentResult.message })
-            return false
-          }
-        }
+            })
+          : undefined
+
         if (patch.currency) {
           setCurrencyOverride(patch.currency)
         }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.store(merchantScope),
+
+        const outcome = await sync.runMutation({
+          kind: "store.settings",
+          label: "Save store settings",
+          dedupeKey: `store.settings:${storeId}`,
+          dedupeMode: "replace",
+          critical: false,
+          entityRef: { entityType: "store", entityId: storeId },
+          payload: {
+            storeId,
+            basicsPatch,
+            paymentPatch,
+            ...callScope,
+          },
         })
-        toast.success({ heading: "Store settings saved" })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
+          return false
+        }
+        if (outcome.status === "queued") {
+          if (!options?.quiet) {
+            toast.info({ heading: "Store settings saved offline — pending sync" })
+          }
+          return true
+        }
+        if (!options?.quiet) {
+          toast.success({ heading: "Store settings saved" })
+        }
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, merchantScope, queryClient, runAction, storeId]
+    [callScope, runAction, storeId, sync]
   )
 
   const connectStoreBotToken = React.useCallback(
@@ -1344,26 +1701,32 @@ export function MerchantHangBongProvider({
       const res = await runAction(`staff:${staffId}`, async () => {
         const target = staffRef.current.find((member) => member.id === staffId)
         if (!target) return false
-        const result = await runServerAction(() =>
-          updateMemberAction(
+        const outcome = await sync.runMutation({
+          kind: "staff.toggle_alerts",
+          label: `Update order alerts for ${target.name}`,
+          dedupeKey: `staff.alerts:${storeId}:${staffId}`,
+          dedupeMode: "replace",
+          critical: false,
+          entityRef: { entityType: "staff", entityId: staffId },
+          payload: {
             storeId,
             staffId,
-            { receiveOrderAlerts: !target.receiveOrderAlerts },
-            callScope
-          )
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
+            receiveOrderAlerts: !target.receiveOrderAlerts,
+            ...callScope,
+          },
+        })
+        if (outcome.status === "rejected") {
+          toast.warning({ heading: outcome.failure.message })
           return false
         }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.team(merchantScope),
-        })
+        if (outcome.status === "queued") {
+          toast.info({ heading: "Staff alert update queued offline" })
+        }
         return true
       })
       return res.ok ? res.value : false
     },
-    [callScope, merchantScope, queryClient, runAction, storeId]
+    [callScope, runAction, storeId, sync]
   )
 
   const linkCurrentStaffTelegram = React.useCallback(async (): Promise<boolean> => {
@@ -1421,53 +1784,31 @@ export function MerchantHangBongProvider({
     categoriesStatus.refreshing ||
     membersStatus.refreshing
 
-  const lastSyncedAt = React.useMemo(() => {
-    const timestamps = [
-      storeStatus.updatedAt,
-      ordersStatus.updatedAt,
-      productsStatus.updatedAt,
-      categoriesStatus.updatedAt,
-      membersStatus.updatedAt,
-    ].filter((t): t is number => typeof t === "number" && t > 0)
-    return timestamps.length > 0 ? Math.max(...timestamps) : null
-  }, [
-    categoriesStatus.updatedAt,
-    membersStatus.updatedAt,
-    ordersStatus.updatedAt,
-    productsStatus.updatedAt,
-    storeStatus.updatedAt,
-  ])
+  const lastSyncedAt = sync.lastSyncedAt ?? rawLastSyncedAt
 
   const refreshWorkspace = React.useCallback(async () => {
+    await sync.syncNow()
     if (!storeId) return
     const tasks: Promise<unknown>[] = [refreshStore()]
     if (canViewOrders) tasks.push(refreshOrders())
     if (canViewCatalog && needsProducts) tasks.push(refreshProducts())
     if (canViewCatalog && needsCategories) tasks.push(refreshCategories())
     if (canViewTeam && needsMembers) tasks.push(refreshMembers())
-    if (canViewCatalog) {
-      tasks.push(
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.products(merchantScope),
-        })
-      )
-    }
     await Promise.all(tasks)
   }, [
     canViewCatalog,
     canViewOrders,
     canViewTeam,
-    merchantScope,
     needsCategories,
     needsMembers,
     needsProducts,
-    queryClient,
     refreshCategories,
     refreshMembers,
     refreshOrders,
     refreshProducts,
     refreshStore,
     storeId,
+    sync,
   ])
 
   const value = React.useMemo<HangBongContextValue>(
@@ -1510,6 +1851,8 @@ export function MerchantHangBongProvider({
       addCategory,
       botUiConfig,
       updateStoreBotUiConfig,
+      aiAutoReplyConfig,
+      updateStoreAiAutoReplyConfig,
       updateStoreSettings,
       connectStoreBotToken,
       dismissOnboarding,
@@ -1523,6 +1866,7 @@ export function MerchantHangBongProvider({
       isRefreshingData,
       lastSyncedAt,
       refreshWorkspace,
+      sync,
     }),
     [
       ownerProfile,
@@ -1562,6 +1906,8 @@ export function MerchantHangBongProvider({
       addCategory,
       botUiConfig,
       updateStoreBotUiConfig,
+      aiAutoReplyConfig,
+      updateStoreAiAutoReplyConfig,
       updateStoreSettings,
       connectStoreBotToken,
       dismissOnboarding,
@@ -1575,6 +1921,7 @@ export function MerchantHangBongProvider({
       isRefreshingData,
       lastSyncedAt,
       refreshWorkspace,
+      sync,
     ]
   )
 

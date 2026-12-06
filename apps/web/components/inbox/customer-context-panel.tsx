@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import type { InboxConversationItem } from "@hangbong/contracts"
-import { ArrowUpRightIcon, GlobeIcon, PhoneIcon } from "lucide-react"
+import { ArrowUpRightIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -101,7 +101,7 @@ export function CustomerContextBody({
     : "Unknown"
 
   return (
-    <div className="flex flex-col gap-5 p-4">
+    <div className="flex flex-col gap-5 px-4 py-5">
       <div className="flex items-center gap-3">
         <Avatar
           src={safeCustomerAvatar(conversation.customer.avatarUrl, avatarSeed)}
@@ -110,8 +110,8 @@ export function CustomerContextBody({
           size={44}
           className="rounded-full"
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-center gap-2">
             <span
               className={cn(
                 "truncate text-body-regular-medium text-text-primary",
@@ -134,60 +134,54 @@ export function CustomerContextBody({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 text-body-mini-regular text-text-secondary">
+      <div className="flex flex-col gap-2 text-body-mini-regular">
         {conversation.customer.phone ? (
-          <div className="flex items-center gap-2">
-            <PhoneIcon
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-text-tertiary"
-            />
-            <span className="font-mono tabular-nums">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-text-tertiary">
+              {locale === "km" ? "ទូរស័ព្ទ" : "Phone"}
+            </span>
+            <span className="font-mono text-text-primary tabular-nums">
               {conversation.customer.phone}
             </span>
           </div>
         ) : null}
-        <div className="flex items-center gap-2">
-          <GlobeIcon
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-text-tertiary"
-          />
-          <span>
-            {locale === "km" ? "ភាសា" : "Language"} {langLabel}
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-text-tertiary">
+            {locale === "km" ? "ភាសា" : "Language"}
           </span>
+          <span className="text-text-primary">{langLabel}</span>
         </div>
       </div>
 
-      <Separator />
-
       {loading && !stats ? (
         <div className="grid grid-cols-3 gap-2">
-          <Skeleton className="h-12 rounded-lg" />
-          <Skeleton className="h-12 rounded-lg" />
-          <Skeleton className="h-12 rounded-lg" />
+          <Skeleton height="56px" />
+          <Skeleton height="56px" />
+          <Skeleton height="56px" />
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-2 rounded-lg bg-bg-secondary p-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="grid grid-cols-3 divide-x divide-border-gray rounded-xl bg-bg-secondary py-3.5">
+          <div className="flex min-w-0 flex-col gap-1 px-3">
             <span className="text-body-micro-regular text-text-tertiary">
               {locale === "km" ? "ការបញ្ជាទិញ" : "Orders"}
             </span>
-            <span className="text-body-small-medium text-text-primary tabular-nums">
+            <span className="text-body-regular-medium text-text-primary tabular-nums">
               {stats?.totalOrders ?? 0}
             </span>
           </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-col gap-1 px-3">
             <span className="text-body-micro-regular text-text-tertiary">
               {locale === "km" ? "បានបង់" : "Paid"}
             </span>
-            <span className="text-body-small-medium text-text-primary tabular-nums">
+            <span className="text-body-regular-medium text-text-primary tabular-nums">
               {stats?.paidOrders ?? 0}
             </span>
           </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-col gap-1 px-3">
             <span className="text-body-micro-regular text-text-tertiary">
               {locale === "km" ? "សរុប" : "Spent"}
             </span>
-            <span className="truncate text-body-small-medium text-text-primary tabular-nums">
+            <span className="truncate text-body-regular-medium text-text-primary tabular-nums">
               {formatMoney(stats?.totalSpentMinor ?? 0, currency)}
             </span>
           </div>
@@ -196,7 +190,7 @@ export function CustomerContextBody({
 
       <Separator />
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
         <div className="flex items-baseline justify-between gap-2">
           <h2
             className={cn(
@@ -206,7 +200,7 @@ export function CustomerContextBody({
           >
             {locale === "km" ? "ការបញ្ជាទិញថ្មីៗ" : "Recent orders"}
           </h2>
-          <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+          <span className="min-w-[2ch] text-right text-body-mini-regular text-text-tertiary tabular-nums">
             {orders.length}
           </span>
         </div>
@@ -232,7 +226,7 @@ export function CustomerContextBody({
                   key={order.id}
                   href={`/dashboard/orders?order=${order.id}`}
                   onClick={onNavigateOrder}
-                  className="-mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-2.5 transition-none hover:bg-control-hover/60"
+                  className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2.5 transition-none hover:bg-control-hover/60"
                 >
                   <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex items-center gap-2">
@@ -278,30 +272,18 @@ export function CustomerContextSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-sm"
-      >
-        <SheetHeader className="shrink-0 border-b border-border-gray px-4 py-3.5">
-          <SheetTitle
-            className={cn(
-              "text-title-mini-medium text-text-primary",
-              props.locale === "km" && "leading-relaxed"
-            )}
-          >
+      <SheetContent side="right">
+        <SheetHeader>
+          <SheetTitle>
             {props.locale === "km" ? "ព័ត៌មានអតិថិជន" : "Customer details"}
           </SheetTitle>
-          <SheetDescription
-            className={cn(
-              "text-body-mini-regular text-text-secondary",
-              props.locale === "km" && "leading-relaxed"
-            )}
-          >
+          <SheetDescription>
             {props.locale === "km"
               ? "ព័ត៌មានអតិថិជន និងការបញ្ជាទិញថ្មីៗ"
               : "Channel profile and recent store orders."}
           </SheetDescription>
         </SheetHeader>
+        <Separator />
         <div className="min-h-0 flex-1 overflow-y-auto">
           <CustomerContextBody
             {...props}

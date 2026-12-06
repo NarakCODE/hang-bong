@@ -5,6 +5,8 @@ import { Api, InputFile } from "grammy"
 import {
   QUEUE_NAMES,
   channelOutboundJobSchema,
+  isTelegramCustomEmojiError,
+  stripInlineKeyboardCustomEmojis,
   type ChannelOutboundJob,
   type ChannelProvider,
 } from "@hangbong/contracts"
@@ -25,6 +27,7 @@ import {
   WorkerOutboundRegistry,
   buildStatusChangedFrame,
   buildSweepOutboundJobId,
+  buildTelegramReplyMarkup,
   classifyTelegramOutboundError,
   computeOutboundBackoffMs,
   extractMediaKeyFromStoredUrl,
@@ -126,27 +129,6 @@ async function setCachedTelegramFileId(
   await redis.expire(key, TG_FILE_CACHE_TTL_SECONDS).catch(() => {})
 }
 
-function buildTelegramReplyMarkup(
-  metadata: Record<string, unknown>
-): { inline_keyboard: Array<Array<{ text: string; url: string }>> } | undefined {
-  const rawButtons = metadata.replyUrlButtons
-  if (!Array.isArray(rawButtons) || rawButtons.length === 0) return undefined
-  const buttons: Array<{ text: string; url: string }> = []
-  for (const item of rawButtons) {
-    if (
-      item &&
-      typeof item === "object" &&
-      "text" in item &&
-      "url" in item &&
-      typeof item.text === "string" &&
-      typeof item.url === "string"
-    ) {
-      buttons.push({ text: item.text, url: item.url })
-    }
-  }
-  return buttons.length > 0 ? { inline_keyboard: [buttons] } : undefined
-}
-
 async function resolveTelegramRichMediaSource(
   storeId: string,
   metadata: Record<string, unknown>
@@ -241,10 +223,23 @@ export class TelegramOutboundAdapter implements WorkerOutboundAdapter {
       if (!source) {
         throw new UnrecoverableError("Private attachment bytes not found")
       }
-      const sent = await api.sendPhoto(threadId, source, {
-        ...(msg.body ? { caption: msg.body } : {}),
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-      })
+      const sendPhotoWithFallback = async (
+        targetReplyMarkup: typeof replyMarkup
+      ) => {
+        try {
+          return await api.sendPhoto(threadId, source, {
+            ...(msg.body ? { caption: msg.body } : {}),
+            ...(targetReplyMarkup ? { reply_markup: targetReplyMarkup as never } : {}),
+          })
+        } catch (error) {
+          if (!targetReplyMarkup || !isTelegramCustomEmojiError(error)) throw error
+          return api.sendPhoto(threadId, source, {
+            ...(msg.body ? { caption: msg.body } : {}),
+            reply_markup: stripInlineKeyboardCustomEmojis(targetReplyMarkup) as never,
+          })
+        }
+      }
+      const sent = await sendPhotoWithFallback(replyMarkup)
       return {
         providerMessageId: String(sent.message_id),
         acceptedAt: new Date(),
@@ -259,11 +254,21 @@ export class TelegramOutboundAdapter implements WorkerOutboundAdapter {
       const text = captionHtml ?? msg.body ?? "Update from the store"
       const parseMode = captionHtml ? ("HTML" as const) : undefined
       if (richMedia) {
-        const sent = await api.sendPhoto(threadId, richMedia.source, {
-          caption: text,
-          ...(parseMode ? { parse_mode: parseMode } : {}),
-          ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-        })
+        let sent
+        try {
+          sent = await api.sendPhoto(threadId, richMedia.source, {
+            caption: text,
+            ...(parseMode ? { parse_mode: parseMode } : {}),
+            ...(replyMarkup ? { reply_markup: replyMarkup as never } : {}),
+          })
+        } catch (error) {
+          if (!replyMarkup || !isTelegramCustomEmojiError(error)) throw error
+          sent = await api.sendPhoto(threadId, richMedia.source, {
+            caption: text,
+            ...(parseMode ? { parse_mode: parseMode } : {}),
+            reply_markup: stripInlineKeyboardCustomEmojis(replyMarkup) as never,
+          })
+        }
         if (typeof richMedia.source !== "string" && richMedia.cacheUrl) {
           await setCachedTelegramFileId(
             context.connection.storeId,
@@ -277,23 +282,44 @@ export class TelegramOutboundAdapter implements WorkerOutboundAdapter {
         }
       }
 
-      const sent = await api.sendMessage(threadId, text, {
-        ...(parseMode ? { parse_mode: parseMode } : {}),
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-      })
+      let sent
+      try {
+        sent = await api.sendMessage(threadId, text, {
+          ...(parseMode ? { parse_mode: parseMode } : {}),
+          ...(replyMarkup ? { reply_markup: replyMarkup as never } : {}),
+        })
+      } catch (error) {
+        if (!replyMarkup || !isTelegramCustomEmojiError(error)) throw error
+        sent = await api.sendMessage(threadId, text, {
+          ...(parseMode ? { parse_mode: parseMode } : {}),
+          reply_markup: stripInlineKeyboardCustomEmojis(replyMarkup) as never,
+        })
+      }
       return {
         providerMessageId: String(sent.message_id),
         acceptedAt: new Date(),
       }
     }
 
-    const sent = await api.sendMessage(
-      threadId,
-      msg.body ?? "Update from the store",
-      {
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-      }
-    )
+    let sent
+    try {
+      sent = await api.sendMessage(
+        threadId,
+        msg.body ?? "Update from the store",
+        {
+          ...(replyMarkup ? { reply_markup: replyMarkup as never } : {}),
+        }
+      )
+    } catch (error) {
+      if (!replyMarkup || !isTelegramCustomEmojiError(error)) throw error
+      sent = await api.sendMessage(
+        threadId,
+        msg.body ?? "Update from the store",
+        {
+          reply_markup: stripInlineKeyboardCustomEmojis(replyMarkup) as never,
+        }
+      )
+    }
     return {
       providerMessageId: String(sent.message_id),
       acceptedAt: new Date(),

@@ -194,7 +194,8 @@ export async function updateOrderCodStatus(
       {
         method: "PATCH",
         body: parsed.data,
-        ...call,
+        idempotencyKey: keyFor(call),
+        impersonationSessionId: call?.impersonationSessionId,
       }
     )
   })

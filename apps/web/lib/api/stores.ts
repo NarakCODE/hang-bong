@@ -1,6 +1,7 @@
 "use server"
 
 import {
+  aiAutoReplyConfigSchema,
   connectBotBodySchema,
   createStoreBodySchema,
   patchBotUiBodySchema,
@@ -8,7 +9,7 @@ import {
   patchStoreBodySchema,
   patchUiBodySchema,
 } from "@hangbong/contracts"
-import type { z } from "zod"
+import { z } from "zod"
 
 import { apiData } from "@/lib/api/http"
 import {
@@ -168,5 +169,30 @@ export async function updatePaymentConfig(
       body: parsed.data,
       ...call,
     })
+  })
+}
+
+const aiAutoReplyUpdateResponseSchema = z.union([
+  storeRecordSchema,
+  aiAutoReplyConfigSchema,
+])
+
+export async function updateAiAutoReplyConfig(
+  storeId: string,
+  input: z.input<typeof aiAutoReplyConfigSchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = aiAutoReplyConfigSchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      storePath(storeId, "/ai-auto-reply-config"),
+      aiAutoReplyUpdateResponseSchema,
+      {
+        method: "PATCH",
+        body: parsed.data,
+        ...call,
+      }
+    )
   })
 }

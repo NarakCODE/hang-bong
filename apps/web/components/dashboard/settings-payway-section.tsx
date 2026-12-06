@@ -7,7 +7,6 @@ import {
   type PaywayMethod,
 } from "@hangbong/contracts"
 
-import { Button } from "@workspace/ui/components/ui/button"
 import { Checkbox } from "@workspace/ui/components/ui/checkbox"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
@@ -16,6 +15,7 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
 import { runServerAction, useQueryStatus, useStorePaywayConfig } from "@/hooks"
+import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { impersonationCall } from "@/hooks/use-server-call"
 import { upsertStorePaywayConfig } from "@/lib/api/finance"
 
@@ -60,24 +60,77 @@ export function SettingsPaywaySection({
   )
   const [allowDeposits, setAllowDeposits] = React.useState(false)
   const [defaultDepositPercent, setDefaultDepositPercent] = React.useState("30")
-  const [saving, setSaving] = React.useState(false)
-  const savingRef = React.useRef(false)
+  const [rateError, setRateError] = React.useState<string | null>(null)
+  const [depositError, setDepositError] = React.useState<string | null>(null)
   const syncedVersionRef = React.useRef<string | null>(null)
+  const lastAttemptedKeyRef = React.useRef<string | null>(null)
+  const prevSyncedConfigRef = React.useRef<{
+    environment: PaywayEnvironment
+    enabledMethods: PaywayMethod[]
+    usdToKhrRate: string
+    allowDeposits: boolean
+    defaultDepositPercent: string
+  } | null>(null)
+  const latestSecretSnapshotRef = React.useRef<{
+    environment: PaywayEnvironment
+    merchantId: string
+    apiKey: string
+    enabledMethods: PaywayMethod[]
+    usdToKhrRate: string
+    allowDeposits: boolean
+    defaultDepositPercent: string
+  } | null>(null)
+  const autoSave = useSerializedAutoSave(550)
 
   React.useEffect(() => {
     if (!config) return
     const versionKey = `${config.storeId}:${config.updatedAt}`
     if (syncedVersionRef.current === versionKey) return
     syncedVersionRef.current = versionKey
-    setEnvironment(config.environment)
-    setEnabledMethods(
+    const nextMethods: PaywayMethod[] =
       config.enabledMethods.length > 0
         ? config.enabledMethods
         : ["khqr", "abapay", "cod"]
+    const nextRate = String(config.usdToKhrRate)
+    const nextDeposit = String(config.defaultDepositPercent)
+    const prevSynced = prevSyncedConfigRef.current
+    const serverKey = JSON.stringify({
+      environment: config.environment,
+      enabledMethods: nextMethods,
+      usdToKhrRate: config.usdToKhrRate,
+      allowDeposits: config.allowDeposits,
+      defaultDepositPercent: config.allowDeposits ? config.defaultDepositPercent : 30,
+    })
+    prevSyncedConfigRef.current = {
+      environment: config.environment,
+      enabledMethods: nextMethods,
+      usdToKhrRate: nextRate,
+      allowDeposits: config.allowDeposits,
+      defaultDepositPercent: nextDeposit,
+    }
+    if (!prevSynced) {
+      lastAttemptedKeyRef.current = serverKey
+    }
+    setEnvironment((prev) =>
+      !prevSynced || prev === prevSynced.environment ? config.environment : prev
     )
-    setUsdToKhrRate(String(config.usdToKhrRate))
-    setAllowDeposits(config.allowDeposits)
-    setDefaultDepositPercent(String(config.defaultDepositPercent))
+    setEnabledMethods((prev) =>
+      !prevSynced ||
+      JSON.stringify(prev) === JSON.stringify(prevSynced.enabledMethods)
+        ? nextMethods
+        : prev
+    )
+    setUsdToKhrRate((prev) =>
+      !prevSynced || prev === prevSynced.usdToKhrRate ? nextRate : prev
+    )
+    setAllowDeposits((prev) =>
+      !prevSynced || prev === prevSynced.allowDeposits
+        ? config.allowDeposits
+        : prev
+    )
+    setDefaultDepositPercent((prev) =>
+      !prevSynced || prev === prevSynced.defaultDepositPercent ? nextDeposit : prev
+    )
   }, [config])
 
   const parsedRate = Number.parseInt(usdToKhrRate.trim(), 10)
@@ -86,70 +139,197 @@ export function SettingsPaywaySection({
       ? parsedRate
       : DEFAULT_USD_TO_KHR_RATE
 
-  const toggleMethod = (method: PaywayMethod, checked: boolean) => {
-    setEnabledMethods((prev) => {
-      if (checked) {
-        return prev.includes(method) ? prev : [...prev, method]
+  const commitPayway = React.useCallback(
+    async (
+      snapshot: {
+        environment: PaywayEnvironment
+        merchantId: string
+        apiKey: string
+        enabledMethods: PaywayMethod[]
+        usdToKhrRate: string
+        allowDeposits: boolean
+        defaultDepositPercent: string
+      },
+      options?: { notifyCredentials?: boolean; strictValidationToast?: boolean }
+    ) => {
+      if (!storeId || readOnly) return
+      if (snapshot.enabledMethods.length === 0) {
+        if (options?.strictValidationToast) {
+          toast.warning({ heading: "Select at least one payment method" })
+        }
+        return
       }
-      return prev.filter((item) => item !== method)
-    })
-  }
+      const rateNum = Number.parseInt(snapshot.usdToKhrRate.trim(), 10)
+      if (!Number.isFinite(rateNum) || rateNum < 100 || rateNum > 100_000) {
+        setRateError("Enter 100 to 100,000 KHR.")
+        if (options?.strictValidationToast) {
+          toast.warning({
+            heading: "Exchange rate must be between 100 and 100,000 KHR",
+          })
+        }
+        return
+      }
+      setRateError(null)
 
-  const handleSavePayway = async () => {
-    if (savingRef.current || !storeId || readOnly) return
-    if (enabledMethods.length === 0) {
-      toast.warning({ heading: "Select at least one payment method" })
-      return
-    }
-    const rateNum = Number.parseInt(usdToKhrRate.trim(), 10)
-    if (!Number.isFinite(rateNum) || rateNum < 100 || rateNum > 100_000) {
-      toast.warning({
-        heading: "Exchange rate must be between 100 and 100,000 KHR",
-      })
-      return
-    }
-    const depositNum = Number.parseInt(defaultDepositPercent.trim(), 10)
-    if (
-      allowDeposits &&
-      (!Number.isFinite(depositNum) || depositNum < 1 || depositNum > 99)
-    ) {
-      toast.warning({
-        heading: "Default deposit percentage must be between 1 and 99",
-      })
-      return
-    }
+      const depositNum = Number.parseInt(
+        snapshot.defaultDepositPercent.trim(),
+        10
+      )
+      if (
+        snapshot.allowDeposits &&
+        (!Number.isFinite(depositNum) || depositNum < 1 || depositNum > 99)
+      ) {
+        setDepositError("Enter 1% to 99%.")
+        if (options?.strictValidationToast) {
+          toast.warning({
+            heading: "Default deposit percentage must be between 1 and 99",
+          })
+        }
+        return
+      }
+      setDepositError(null)
 
-    savingRef.current = true
-    setSaving(true)
-    try {
+      const submittedMerchantId = snapshot.merchantId.trim()
+      const submittedApiKey = snapshot.apiKey.trim()
+      const hasSecrets = Boolean(submittedMerchantId || submittedApiKey)
+      const nonSecretKey = JSON.stringify({
+        environment: snapshot.environment,
+        enabledMethods: snapshot.enabledMethods,
+        usdToKhrRate: rateNum,
+        allowDeposits: snapshot.allowDeposits,
+        defaultDepositPercent: snapshot.allowDeposits ? depositNum : 30,
+      })
+      if (!hasSecrets && nonSecretKey === lastAttemptedKeyRef.current) {
+        return
+      }
+
+      const prevAttemptedKey = lastAttemptedKeyRef.current
+      lastAttemptedKeyRef.current = nonSecretKey
       const result = await runServerAction(() =>
         upsertStorePaywayConfig(
           storeId,
           {
-            environment,
-            merchantId: merchantId.trim() || undefined,
-            apiKey: apiKey.trim() || undefined,
-            enabledMethods,
+            environment: snapshot.environment,
+            merchantId: submittedMerchantId || undefined,
+            apiKey: submittedApiKey || undefined,
+            enabledMethods: snapshot.enabledMethods,
             usdToKhrRate: rateNum,
-            allowDeposits,
-            defaultDepositPercent: allowDeposits ? depositNum : 30,
+            allowDeposits: snapshot.allowDeposits,
+            defaultDepositPercent: snapshot.allowDeposits ? depositNum : 30,
           },
           impersonationCall(impersonationSessionId)
         )
       )
       if (!result.ok) {
+        lastAttemptedKeyRef.current = prevAttemptedKey
         toast.warning({ heading: result.message })
         return
       }
-      setMerchantId("")
-      setApiKey("")
+      if (submittedMerchantId) {
+        setMerchantId((prev) =>
+          prev.trim() === submittedMerchantId ? "" : prev
+        )
+      }
+      if (submittedApiKey) {
+        setApiKey((prev) => (prev.trim() === submittedApiKey ? "" : prev))
+      }
       syncedVersionRef.current = null
       await paywayQuery.refresh()
-      toast.success({ heading: "ABA PayWay settings saved" })
-    } finally {
-      savingRef.current = false
-      setSaving(false)
+      if (hasSecrets && options?.notifyCredentials !== false) {
+        toast.success({ heading: "ABA PayWay credentials saved" })
+      }
+    },
+    [impersonationSessionId, paywayQuery, readOnly, storeId]
+  )
+
+  const commitPaywayRef = React.useRef(commitPayway)
+  const flushAutoSaveRef = React.useRef(autoSave.flush)
+
+  React.useEffect(() => {
+    commitPaywayRef.current = commitPayway
+    flushAutoSaveRef.current = autoSave.flush
+  }, [autoSave.flush, commitPayway])
+
+  React.useEffect(() => {
+    latestSecretSnapshotRef.current =
+      merchantId.trim() || apiKey.trim()
+        ? {
+            environment,
+            merchantId,
+            apiKey,
+            enabledMethods,
+            usdToKhrRate,
+            allowDeposits,
+            defaultDepositPercent,
+          }
+        : null
+  }, [
+    allowDeposits,
+    apiKey,
+    defaultDepositPercent,
+    enabledMethods,
+    environment,
+    merchantId,
+    usdToKhrRate,
+  ])
+
+  React.useEffect(() => {
+    return () => {
+      const pendingSecrets = latestSecretSnapshotRef.current
+      if (pendingSecrets) {
+        latestSecretSnapshotRef.current = null
+        flushAutoSaveRef.current(() =>
+          commitPaywayRef.current(pendingSecrets, { notifyCredentials: true })
+        )
+      }
     }
+  }, [])
+
+  const buildNonSecretSnapshot = (
+    overrides?: Partial<{
+      environment: PaywayEnvironment
+      enabledMethods: PaywayMethod[]
+      usdToKhrRate: string
+      allowDeposits: boolean
+      defaultDepositPercent: string
+    }>
+  ) => ({
+    environment: overrides?.environment ?? environment,
+    merchantId: "",
+    apiKey: "",
+    enabledMethods: overrides?.enabledMethods ?? enabledMethods,
+    usdToKhrRate: overrides?.usdToKhrRate ?? usdToKhrRate,
+    allowDeposits: overrides?.allowDeposits ?? allowDeposits,
+    defaultDepositPercent:
+      overrides?.defaultDepositPercent ?? defaultDepositPercent,
+  })
+
+  const buildFullSnapshot = () => ({
+    environment,
+    merchantId,
+    apiKey,
+    enabledMethods,
+    usdToKhrRate,
+    allowDeposits,
+    defaultDepositPercent,
+  })
+
+  const toggleMethod = (method: PaywayMethod, checked: boolean) => {
+    const nextMethods = checked
+      ? enabledMethods.includes(method)
+        ? enabledMethods
+        : [...enabledMethods, method]
+      : enabledMethods.filter((item) => item !== method)
+    if (nextMethods.length === 0) {
+      toast.warning({ heading: "At least one payment method must stay enabled" })
+      return
+    }
+    setEnabledMethods(nextMethods)
+    autoSave.flush(() =>
+      commitPayway(buildNonSecretSnapshot({ enabledMethods: nextMethods }), {
+        strictValidationToast: true,
+      })
+    )
   }
 
   const fieldClass = "w-full sm:w-72"
@@ -167,7 +347,7 @@ export function SettingsPaywaySection({
 
       <SettingsGroup
         title="ABA PayWay"
-        footer="Credentials are encrypted at rest and never shown again after saving. Leave Merchant ID or API key blank to keep the saved secret."
+        footer="Credentials save automatically when you leave the field, stay encrypted at rest, and are never shown again. Leave Merchant ID or API key blank to keep the saved secret."
       >
         <SettingsRow
           title="Environment"
@@ -186,9 +366,16 @@ export function SettingsPaywaySection({
               <Dropdown.Content align="end" size={160}>
                 <Dropdown.RadioGroup
                   value={environment}
-                  onValueChange={(next) =>
-                    setEnvironment(next as PaywayEnvironment)
-                  }
+                  onValueChange={(next) => {
+                    const nextEnv = next as PaywayEnvironment
+                    setEnvironment(nextEnv)
+                    autoSave.flush(() =>
+                      commitPayway(
+                        buildNonSecretSnapshot({ environment: nextEnv }),
+                        { strictValidationToast: true }
+                      )
+                    )
+                  }}
                 >
                   <Dropdown.RadioItem value="sandbox">Sandbox</Dropdown.RadioItem>
                   <Dropdown.RadioItem value="production">
@@ -222,6 +409,23 @@ export function SettingsPaywaySection({
               value={merchantId}
               disabled={busy}
               onChange={(event) => setMerchantId(event.target.value)}
+              onBlur={() => {
+                if (merchantId.trim()) {
+                  latestSecretSnapshotRef.current = null
+                  autoSave.flush(() =>
+                    commitPayway(buildFullSnapshot(), { notifyCredentials: true })
+                  )
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && merchantId.trim()) {
+                  event.preventDefault()
+                  latestSecretSnapshotRef.current = null
+                  autoSave.flush(() =>
+                    commitPayway(buildFullSnapshot(), { notifyCredentials: true })
+                  )
+                }
+              }}
               inputClassName="font-mono"
               className={fieldClass}
             />
@@ -249,6 +453,23 @@ export function SettingsPaywaySection({
               value={apiKey}
               disabled={busy}
               onChange={(event) => setApiKey(event.target.value)}
+              onBlur={() => {
+                if (apiKey.trim()) {
+                  latestSecretSnapshotRef.current = null
+                  autoSave.flush(() =>
+                    commitPayway(buildFullSnapshot(), { notifyCredentials: true })
+                  )
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && apiKey.trim()) {
+                  event.preventDefault()
+                  latestSecretSnapshotRef.current = null
+                  autoSave.flush(() =>
+                    commitPayway(buildFullSnapshot(), { notifyCredentials: true })
+                  )
+                }
+              }}
               inputClassName="font-mono"
               className={fieldClass}
             />
@@ -296,8 +517,26 @@ export function SettingsPaywaySection({
               step={50}
               value={usdToKhrRate}
               disabled={busy}
-              onChange={(event) => setUsdToKhrRate(event.target.value)}
+              onChange={(event) => {
+                const nextRate = event.target.value
+                if (rateError) setRateError(null)
+                setUsdToKhrRate(nextRate)
+                autoSave.schedule(() =>
+                  commitPayway(buildNonSecretSnapshot({ usdToKhrRate: nextRate }))
+                )
+              }}
+              onBlur={() =>
+                autoSave.flush(() => commitPayway(buildNonSecretSnapshot()))
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  autoSave.flush(() => commitPayway(buildNonSecretSnapshot()))
+                }
+              }}
               inputClassName="font-mono tabular-nums"
+              error={Boolean(rateError)}
+              errorMessage={rateError ?? undefined}
               className={fieldClass}
             />
           }
@@ -311,7 +550,15 @@ export function SettingsPaywaySection({
               aria-label="Allow partial deposits"
               checked={allowDeposits}
               disabled={busy}
-              onCheckedChange={setAllowDeposits}
+              onCheckedChange={(checked) => {
+                setAllowDeposits(checked)
+                if (!checked) setDepositError(null)
+                autoSave.flush(() =>
+                  commitPayway(buildNonSecretSnapshot({ allowDeposits: checked }), {
+                    strictValidationToast: true,
+                  })
+                )
+              }}
             />
           }
         />
@@ -330,29 +577,35 @@ export function SettingsPaywaySection({
                 max={99}
                 value={defaultDepositPercent}
                 disabled={busy}
-                onChange={(event) =>
-                  setDefaultDepositPercent(event.target.value)
+                onChange={(event) => {
+                  const nextPercent = event.target.value
+                  if (depositError) setDepositError(null)
+                  setDefaultDepositPercent(nextPercent)
+                  autoSave.schedule(() =>
+                    commitPayway(
+                      buildNonSecretSnapshot({
+                        defaultDepositPercent: nextPercent,
+                      })
+                    )
+                  )
+                }}
+                onBlur={() =>
+                  autoSave.flush(() => commitPayway(buildNonSecretSnapshot()))
                 }
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault()
+                    autoSave.flush(() => commitPayway(buildNonSecretSnapshot()))
+                  }
+                }}
                 inputClassName="font-mono tabular-nums"
+                error={Boolean(depositError)}
+                errorMessage={depositError ?? undefined}
                 className={fieldClass}
               />
             }
           />
         ) : null}
-
-        <div className="flex justify-end py-4">
-          <Button
-            type="button"
-            mode="secondary"
-            size="small"
-            iconStart="check"
-            loading={{ isLoading: saving }}
-            disabled={busy || saving}
-            onClick={() => void handleSavePayway()}
-          >
-            Save PayWay settings
-          </Button>
-        </div>
       </SettingsGroup>
     </div>
   )

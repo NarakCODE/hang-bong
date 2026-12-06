@@ -13,7 +13,12 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
-import { runServerAction, useDeliveryZones, useQueryStatus } from "@/hooks"
+import {
+  runServerAction,
+  useDeliveryZones,
+  useInvalidateDeliveryQueries,
+  useQueryStatus,
+} from "@/hooks"
 import { impersonationCall } from "@/hooks/use-server-call"
 import {
   createDeliveryZone,
@@ -49,6 +54,9 @@ export function SettingsDeliveryZonesSection({
 }) {
   const zonesQuery = useDeliveryZones(storeId, {
     enabled: Boolean(storeId),
+    impersonationSessionId,
+  })
+  const invalidateDelivery = useInvalidateDeliveryQueries(storeId, {
     impersonationSessionId,
   })
   const status = useQueryStatus(zonesQuery)
@@ -144,7 +152,7 @@ export function SettingsDeliveryZonesSection({
         return
       }
       setDialogOpen(false)
-      await zonesQuery.refresh()
+      await invalidateDelivery()
       toast.success({
         heading: editingZone ? "Delivery zone updated" : "Delivery zone added",
       })
@@ -170,7 +178,7 @@ export function SettingsDeliveryZonesSection({
         toast.warning({ heading: result.message })
         return
       }
-      await zonesQuery.refresh()
+      await invalidateDelivery()
     } finally {
       setTogglingZoneId(null)
     }
@@ -193,7 +201,7 @@ export function SettingsDeliveryZonesSection({
         return
       }
       setDeleteTarget(null)
-      await zonesQuery.refresh()
+      await invalidateDelivery()
       toast.success({ heading: "Delivery zone removed" })
     } finally {
       deletingZoneRef.current = false
@@ -203,7 +211,10 @@ export function SettingsDeliveryZonesSection({
 
   return (
     <>
-      <SettingsGroup footer="Customers choose a delivery zone at checkout. Orders above the free-shipping threshold automatically waive the fee.">
+      <SettingsGroup
+        title="Delivery zones"
+        footer="Customers or carrier rates can link to geographical zones. Orders above a zone's free-shipping threshold automatically waive the fee."
+      >
         {status.error ? (
           <div className="py-4">
             <DashboardInlineError

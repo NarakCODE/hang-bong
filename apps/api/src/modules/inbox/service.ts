@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { and, desc, eq, sql } from "drizzle-orm"
+import { Api, GrammyError } from "grammy"
 import sharp from "sharp"
 
 import {
   ERROR_CODES,
   buildProductDeepLink,
   type ConversationListQuery,
+  type DraftAiReplyResponse,
   type InboxAttachment,
   type InboxConversation,
   type InboxConversationItem,
@@ -20,6 +22,7 @@ import {
   type QuickReplyBody,
   type QuickReplyPatch,
   type SendInboxMessageBody,
+  type SetMessageReactionBody,
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
@@ -28,6 +31,7 @@ import {
   createOutboundMessage,
   createOutboundMessageWithOutbox,
   createQuickReply,
+  decryptSecret,
   deleteQuickReply,
   deriveUnifiedOrderStatus,
   getActiveTelegramConnection,
@@ -47,9 +51,16 @@ import {
   resetMessageForRetryWithOutbox,
   toInboxQuickReply,
   updateMessageDeliveryStatus,
+  updateMessageReactionsByMessageId,
 } from "@hangbong/db"
 
 import { env } from "../../env.js"
+import {
+  AiReplyGenerationError,
+  AiReplyNotConfiguredError,
+  generateGroundedAiReply,
+  type AiGroundedGenerationDeps,
+} from "../../lib/ai-reply.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { readMedia, uploadPrivateMedia } from "../../lib/media.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
@@ -59,6 +70,10 @@ import {
   resolveAuthorizedOutboundConnection,
   safeEnqueueChannelOutbound,
 } from "../channels/service.js"
+import {
+  presentInboxConversationAvatar,
+  triggerMissingTelegramAvatarSyncs,
+} from "../customers/avatar-sync.js"
 import { loadStore } from "../stores/service.js"
 
 import {
@@ -143,7 +158,10 @@ export async function listInboxConversations(
   query: ConversationListQuery
 ): Promise<{ data: InboxConversationItem[]; meta: InboxConversationListMeta }> {
   try {
-    return await listStoreConversations({ storeId, userId, query })
+    const result = await listStoreConversations({ storeId, userId, query })
+    const presented = result.data.map(presentInboxConversationAvatar)
+    triggerMissingTelegramAvatarSyncs(storeId, presented)
+    return { ...result, data: presented }
   } catch (error) {
     mapInboxError(error)
   }
@@ -215,8 +233,11 @@ export async function getInboxConversationDetail(
       ),
   ])
 
+  const presentedConversation = presentInboxConversationAvatar(conversation)
+  triggerMissingTelegramAvatarSyncs(storeId, [presentedConversation])
+
   return {
-    conversation,
+    conversation: presentedConversation,
     customerOrders: orderRows.map((row) => ({
       id: row.id,
       orderNumber: row.orderNumber,
@@ -569,6 +590,118 @@ export async function retryInboxMessage(
   return retried
 }
 
+export async function reactInboxMessage(
+  storeId: string,
+  conversationId: string,
+  messageId: string,
+  body: SetMessageReactionBody
+): Promise<InboxMessage> {
+  await loadStore(storeId)
+  const conversation = await getStoreConversation({ storeId, conversationId })
+  if (!conversation) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+  if (conversation.channel !== "telegram") {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Reactions are only supported on Telegram conversations"
+    )
+  }
+
+  const chatId = Number(conversation.externalThreadId)
+  if (!Number.isSafeInteger(chatId)) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Conversation has no Telegram chat target"
+    )
+  }
+
+  const [targetMessage] = await db
+    .select({
+      id: messages.id,
+      providerMessageId: messages.providerMessageId,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.id, messageId),
+        eq(messages.conversationId, conversationId),
+        eq(messages.storeId, storeId)
+      )
+    )
+    .limit(1)
+  if (!targetMessage) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Message not found")
+  }
+
+  const providerMessageId = targetMessage.providerMessageId
+    ? Number(targetMessage.providerMessageId.trim())
+    : Number.NaN
+  if (!Number.isSafeInteger(providerMessageId) || providerMessageId <= 0) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Message has not been delivered to Telegram yet"
+    )
+  }
+
+  const activeTelegram = await getActiveTelegramConnection(storeId)
+  if (!activeTelegram) {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Connect a Telegram bot before reacting to inbox messages"
+    )
+  }
+
+  const emoji = body.emoji?.trim() ? body.emoji.trim() : null
+  const api = new Api(decryptSecret(activeTelegram.encryptedToken))
+  const reactionPayload = (
+    emoji ? [{ type: "emoji" as const, emoji }] : []
+  ) as Parameters<Api["setMessageReaction"]>[2]
+
+  try {
+    await api.setMessageReaction(chatId, providerMessageId, reactionPayload)
+  } catch (error) {
+    if (error instanceof GrammyError && error.error_code === 400) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        error.description.includes("REACTION_INVALID")
+          ? "Telegram does not support that reaction emoji"
+          : error.description
+      )
+    }
+    throw new AppError(
+      ERROR_CODES.TELEGRAM_API_ERROR,
+      502,
+      "Telegram failed to update message reaction"
+    )
+  }
+
+  const updated = await updateMessageReactionsByMessageId({
+    storeId,
+    conversationId,
+    messageId,
+    actor: "staff",
+    emojis: emoji ? [emoji] : [],
+  })
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Message not found")
+  }
+
+  publishInboxEvent(storeId, {
+    type: "inbox.message.updated",
+    storeId,
+    conversationId,
+    message: updated,
+  })
+
+  return updated
+}
+
 export async function patchInboxConversation(
   storeId: string,
   conversationId: string,
@@ -837,8 +970,10 @@ export {
   initiatePublicPaywayCheckout,
   listConversationOrderDraftsForInbox,
   listInboxPaymentRequests,
+  rejectPaymentRequestStaff,
   searchInboxProducts,
   sendInboxProductCard,
+  submitPublicPaymentRequestProof,
   updateInboxOrderDraft,
 } from "./chat-commerce-service.js"
 
@@ -878,5 +1013,60 @@ export async function getInboxEntryKit(storeId: string): Promise<
           deepLink: buildProductDeepLink(botUsername, product.id),
         }))
       : [],
+  }
+}
+
+/**
+ * Generates an AI reply draft for an inbox conversation without persisting,
+ * sending, or consuming the store's daily auto-reply cap.
+ */
+export async function draftInboxAiReply(
+  storeId: string,
+  conversationId: string,
+  deps?: AiGroundedGenerationDeps & {
+    loadStore?: typeof loadStore
+    getConversation?: typeof getStoreConversation
+  }
+): Promise<DraftAiReplyResponse> {
+  const resolveStore = deps?.loadStore ?? loadStore
+  const resolveConversation = deps?.getConversation ?? getStoreConversation
+  const [{ store }, conversation] = await Promise.all([
+    resolveStore(storeId),
+    resolveConversation({ storeId, conversationId }),
+  ])
+  if (!conversation) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Conversation not found")
+  }
+
+  try {
+    const { result } = await generateGroundedAiReply(
+      {
+        store,
+        conversationId: conversation.id,
+        customerLanguageCode: conversation.customer.languageCode,
+      },
+      deps
+    )
+    return {
+      draftText: result.replyText,
+      needsHuman: result.needsHuman,
+      matchedProductIds: result.matchedProductIds,
+    }
+  } catch (error) {
+    if (error instanceof AiReplyNotConfiguredError) {
+      throw new AppError(
+        ERROR_CODES.INTERNAL,
+        503,
+        "AI reply drafting is not configured (GEMINI_API_KEY is unset)"
+      )
+    }
+    if (error instanceof AiReplyGenerationError) {
+      throw new AppError(
+        ERROR_CODES.INTERNAL,
+        502,
+        "Could not generate AI reply draft"
+      )
+    }
+    throw error
   }
 }

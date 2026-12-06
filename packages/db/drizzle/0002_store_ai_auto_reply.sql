@@ -1,0 +1,1 @@
+ALTER TABLE "stores" ADD COLUMN IF NOT EXISTS "ai_auto_reply_config_json" jsonb DEFAULT '{"enabled":false,"mode":"after_hours_only","timezone":"Asia/Phnom_Penh","activeStartTime":"18:00","activeEndTime":"08:00","customPolicyNote":"","dailyReplyCap":50}'::jsonb NOT NULL;

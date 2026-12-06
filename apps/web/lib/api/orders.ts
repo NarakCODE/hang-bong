@@ -56,7 +56,12 @@ export async function getStoreAnalytics(
 
 export async function listOrders(
   storeId: string,
-  query?: { cursor?: string; limit?: number; status?: OrderStatus },
+  query?: {
+    cursor?: string
+    limit?: number
+    status?: OrderStatus
+    updatedAfter?: string
+  },
   call?: ApiCall
 ) {
   return settle(() => {
@@ -68,6 +73,7 @@ export async function listOrders(
         cursor: parsed.data.cursor,
         limit: parsed.data.limit,
         status: parsed.data.status,
+        updatedAfter: parsed.data.updatedAfter,
       },
     })
   })
@@ -146,7 +152,8 @@ export async function cancelOrder(
   return settle(() =>
     apiData(orderPath(storeId, orderId, "/cancel"), orderSchema, {
       method: "POST",
-      ...call,
+      idempotencyKey: keyFor(call),
+      impersonationSessionId: call?.impersonationSessionId,
     })
   )
 }

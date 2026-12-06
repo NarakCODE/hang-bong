@@ -52,9 +52,12 @@ interface SettingsChannelsSectionProps {
   readOnly?: boolean
   botHealthy: boolean
   telegramChannelId: string
+  telegramChannelError?: string | null
   onTelegramChannelIdChange: (next: string) => void
+  onTelegramChannelBlur?: () => void
+  onTelegramChannelKeyDown?: React.KeyboardEventHandler<HTMLInputElement>
   settingsBusy: boolean
-  pendingAction: "save" | "reconnect" | "disconnect" | null
+  pendingAction: "reconnect" | "disconnect" | null
   botConnecting: boolean
   onOpenBotConnect: () => void
   onReconnectBot: () => void
@@ -131,7 +134,10 @@ export function SettingsChannelsSection({
   readOnly = false,
   botHealthy,
   telegramChannelId,
+  telegramChannelError,
   onTelegramChannelIdChange,
+  onTelegramChannelBlur,
+  onTelegramChannelKeyDown,
   settingsBusy,
   pendingAction,
   botConnecting,
@@ -420,9 +426,13 @@ export function SettingsChannelsSection({
               placeholder="@yourshopchannel or -100..."
               value={telegramChannelId}
               onChange={(event) => onTelegramChannelIdChange(event.target.value)}
+              onBlur={onTelegramChannelBlur}
+              onKeyDown={onTelegramChannelKeyDown}
               disabled={readOnly}
               inputClassName="font-mono"
               className={fieldClass}
+              error={Boolean(telegramChannelError)}
+              errorMessage={telegramChannelError ?? undefined}
             />
           }
         />

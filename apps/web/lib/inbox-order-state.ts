@@ -281,12 +281,15 @@ export function buildInboxOrderChatSummary(input: {
   lines: readonly DraftOrderLine[]
   subtotalMinor: number
   deliveryFeeMinor: number
+  courierPayableFeeMinor?: number
   totalMinor: number
   currency: Currency
   fulfillmentMode: FulfillmentMode
   phone: string
   address: string
   zoneName?: string
+  providerName?: string | null
+  rateName?: string | null
   note: string
   locale: "en" | "km"
 }): string {
@@ -298,19 +301,30 @@ export function buildInboxOrderChatSummary(input: {
         input.currency
       )}`
   )
+  const carrierDetail = [input.providerName, input.rateName, input.zoneName]
+    .filter(Boolean)
+    .join(" · ")
+  const courierFeeMinor = input.courierPayableFeeMinor ?? 0
   const deliveryLabel =
     input.fulfillmentMode === "pickup"
       ? isKm
         ? "ទទួលនៅហាង ($0.00)"
         : "Store pickup"
-      : input.deliveryFeeMinor === 0
-        ? isKm
-          ? "ដឹកជញ្ជូនឥតគិតថ្លៃ"
-          : "Free delivery"
-        : `${input.zoneName ? `${input.zoneName} · ` : ""}${formatMinor(
-            input.deliveryFeeMinor,
+      : courierFeeMinor > 0
+        ? `${carrierDetail ? `${carrierDetail} · ` : ""}${formatMinor(
+            courierFeeMinor,
             input.currency
-          )}`
+          )} (${isKm ? "ទូទាត់ឱ្យអ្នកដឹក" : "pay to courier"})`
+        : input.deliveryFeeMinor === 0
+          ? isKm
+            ? "ដឹកជញ្ជូនឥតគិតថ្លៃ"
+            : carrierDetail
+              ? `${carrierDetail} · Free delivery`
+              : "Free delivery"
+          : `${carrierDetail ? `${carrierDetail} · ` : ""}${formatMinor(
+              input.deliveryFeeMinor,
+              input.currency
+            )}`
 
   const rows = [
     isKm

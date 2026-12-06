@@ -213,6 +213,7 @@ export function requireStoreAccess(
         "Suspended stores cannot be changed"
       )
     }
+    request.storeRole = member.role
   }
 }
 

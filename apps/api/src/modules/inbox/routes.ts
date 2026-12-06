@@ -6,6 +6,7 @@ import {
   conversationListQuerySchema,
   createOrderDraftBodySchema,
   createPaymentRequestBodySchema,
+  hasStorePermission,
   inboxProductSearchQuerySchema,
   markConversationReadBodySchema,
   messageListQuerySchema,
@@ -13,8 +14,11 @@ import {
   paymentRequestListQuerySchema,
   quickReplyBodySchema,
   quickReplyPatchSchema,
+  rejectPaymentRequestStaffBodySchema,
   sendInboxMessageBodySchema,
   sendProductCardBodySchema,
+  setMessageReactionBodySchema,
+  submitOrderPaymentProofBodySchema,
   updateOrderDraftBodySchema,
 } from "@hangbong/contracts"
 
@@ -33,6 +37,7 @@ import {
   createInboxPaymentRequest,
   createInboxQuickReply,
   deleteInboxQuickReply,
+  draftInboxAiReply,
   getInboxConversationDetail,
   getInboxEntryKit,
   getPublicPaymentRequest,
@@ -44,11 +49,14 @@ import {
   listInboxQuickReplies,
   markInboxConversationRead,
   patchInboxConversation,
+  reactInboxMessage,
   readInboxAttachment,
+  rejectPaymentRequestStaff,
   retryInboxMessage,
   searchInboxProducts,
   sendInboxMessage,
   sendInboxProductCard,
+  submitPublicPaymentRequestProof,
   updateInboxOrderDraft,
   updateInboxQuickReply,
   uploadInboxAttachment,
@@ -189,6 +197,23 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
   )
 
   app.post(
+    "/api/v1/stores/:storeId/inbox/conversations/:conversationId/draft-reply",
+    {
+      preHandler: replyAccess,
+      schema: { params: conversationParams },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await draftInboxAiReply(
+          request.params.storeId,
+          request.params.conversationId
+        ),
+      }
+    }
+  )
+
+  app.post(
     "/api/v1/stores/:storeId/inbox/conversations/:conversationId/messages/:messageId/retry",
     {
       preHandler: [...replyAccess, requireIdempotency],
@@ -196,6 +221,23 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
     },
     async (request, reply) => {
       const message = await retryInboxMessage(
+        request.params.storeId,
+        request.params.conversationId,
+        request.params.messageId,
+        request.body
+      )
+      return reply.code(200).send({ data: message })
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/inbox/conversations/:conversationId/messages/:messageId/reaction",
+    {
+      preHandler: replyAccess,
+      schema: { params: messageParams, body: setMessageReactionBodySchema },
+    },
+    async (request, reply) => {
+      const message = await reactInboxMessage(
         request.params.storeId,
         request.params.conversationId,
         request.params.messageId,
@@ -427,7 +469,15 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
         request.params.storeId,
         request.params.conversationId,
         request.auth!.userId,
-        request.body
+        request.body,
+        {
+          canOverrideDeliveryFee: request.storeRole
+            ? hasStorePermission(
+                request.storeRole,
+                "orders:override_delivery_fee"
+              )
+            : false,
+        }
       )
       return reply.code(201).send({ data: draft })
     }
@@ -446,7 +496,15 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
       data: await updateInboxOrderDraft(
         request.params.storeId,
         request.params.draftId,
-        request.body
+        request.body,
+        {
+          canOverrideDeliveryFee: request.storeRole
+            ? hasStorePermission(
+                request.storeRole,
+                "orders:override_delivery_fee"
+              )
+            : false,
+        }
       ),
     })
   )
@@ -479,7 +537,15 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
         request.params.storeId,
         request.params.draftId,
         request.auth!.userId,
-        request.body
+        request.body,
+        {
+          canOverrideDeliveryFee: request.storeRole
+            ? hasStorePermission(
+                request.storeRole,
+                "orders:override_delivery_fee"
+              )
+            : false,
+        }
       ),
     })
   )
@@ -529,6 +595,25 @@ export async function registerInboxRoutes(app: ZodApp): Promise<void> {
     },
     async (request) => ({
       data: await confirmPaymentRequestStaff(
+        request.params.storeId,
+        request.params.paymentRequestId,
+        request.auth!.userId,
+        request.body
+      ),
+    })
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/inbox/payment-requests/:paymentRequestId/reject-staff",
+    {
+      preHandler: [...verifyPaymentAccess, requireIdempotency],
+      schema: {
+        params: paymentRequestParams,
+        body: rejectPaymentRequestStaffBodySchema,
+      },
+    },
+    async (request) => ({
+      data: await rejectPaymentRequestStaff(
         request.params.storeId,
         request.params.paymentRequestId,
         request.auth!.userId,
@@ -596,6 +681,27 @@ export async function registerPublicPayRoutes(app: ZodApp): Promise<void> {
         data: await initiatePublicPaywayCheckout(
           request.params.token,
           request.body.paymentOption
+        ),
+      })
+    }
+  )
+
+  app.post(
+    "/api/v1/pay/:token/proof",
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: {
+        params: publicPayParams,
+        body: submitOrderPaymentProofBodySchema,
+      },
+      bodyLimit: 8_000_000,
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return reply.code(201).send({
+        data: await submitPublicPaymentRequestProof(
+          request.params.token,
+          request.body
         ),
       })
     }

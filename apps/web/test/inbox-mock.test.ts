@@ -206,5 +206,17 @@ test("inbox mock applies merchant actions in memory", () => {
     true
   )
   assert.equal(inboxMock.checkPayment(STORE_ID, created.paymentRequest.id).applied, true)
+
+  const sreyDraft = inboxMock.draftAiReply(STORE_ID, srey.id)
+  assert.ok(sreyDraft.draftText.length > 0)
+  assert.equal(sreyDraft.needsHuman, false)
+  assert.ok(sreyDraft.matchedProductIds.includes(product.id))
+
+  const chenda = list.data.find((item) => item.customer.telegramUsername === "chenda_ly")
+  assert.ok(chenda)
+  const chendaDraft = inboxMock.draftAiReply(STORE_ID, chenda.id)
+  assert.ok(chendaDraft.draftText.length > 0)
+  assert.equal(chendaDraft.needsHuman, true)
+
   resetInboxMock()
 })

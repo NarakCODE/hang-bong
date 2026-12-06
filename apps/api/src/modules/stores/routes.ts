@@ -3,6 +3,7 @@ import { z } from "zod"
 import type { ZodApp } from "../../types.js"
 
 import {
+  aiAutoReplyConfigSchema,
   connectBotBodySchema,
   createStoreBodySchema,
   invitationBodySchema,
@@ -29,6 +30,7 @@ import {
   listMembers,
   listMyStores,
   reconnectBot,
+  updateAiAutoReplyConfig,
   updateBotUi,
   updateMember,
   updatePayment,
@@ -167,6 +169,26 @@ export async function registerStoreRoutes(app: ZodApp): Promise<void> {
     async (request) => ({
       data: await updateBotUi(
         (request.params as { storeId: string }).storeId,
+        request.body
+      ),
+    })
+  )
+
+  app.patch(
+    "/api/v1/stores/:storeId/ai-auto-reply-config",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("settings:bot", { isWrite: true }),
+      ],
+      schema: {
+        params: z.object({ storeId: z.uuid() }),
+        body: aiAutoReplyConfigSchema,
+      },
+    },
+    async (request) => ({
+      data: await updateAiAutoReplyConfig(
+        request.params.storeId,
         request.body
       ),
     })

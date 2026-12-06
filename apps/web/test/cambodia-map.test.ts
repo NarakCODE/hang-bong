@@ -110,11 +110,8 @@ test("CambodiaCoverage and AuthAside render Cambodia map integration", () => {
 
   const asideHtml = renderToStaticMarkup(createElement(AuthAside))
   assert.match(asideHtml, /aria-label="Merchant stories"/)
-  assert.match(asideHtml, /aria-label="Cambodia merchant hubs"/)
+  assert.doesNotMatch(asideHtml, /aria-label="Cambodia merchant hubs"/)
   assert.match(asideHtml, /aria-label="HangBong home"/)
-  assert.match(asideHtml, /Phnom Penh/)
-  assert.match(asideHtml, /Siem Reap/)
-  assert.match(asideHtml, /Sihanoukville/)
   assert.match(asideHtml, /M0 28H20A60 60 0 0 1 80 88/)
   assert.match(asideHtml, /rx="56"/)
   assert.match(asideHtml, /Roast &amp; Co\. BKK1/)

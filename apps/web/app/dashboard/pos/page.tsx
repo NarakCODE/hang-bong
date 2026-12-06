@@ -26,6 +26,7 @@ import {
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
@@ -50,9 +51,27 @@ import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 
 const DEMO_CATEGORIES: CategoryRecord[] = [
-  { id: "demo_cat_coffee", name: "Coffee & drinks", nameKm: "កាហ្វេ និងភេសជ្ជៈ", active: true, order: 1 },
-  { id: "demo_cat_beans", name: "Roast beans", nameKm: "គ្រាប់កាហ្វេលីង", active: true, order: 2 },
-  { id: "demo_cat_gear", name: "Brew gear", nameKm: "ឧបករណ៍ឆុងកាហ្វេ", active: true, order: 3 },
+  {
+    id: "demo_cat_coffee",
+    name: "Coffee & drinks",
+    nameKm: "កាហ្វេ និងភេសជ្ជៈ",
+    active: true,
+    order: 1,
+  },
+  {
+    id: "demo_cat_beans",
+    name: "Roast beans",
+    nameKm: "គ្រាប់កាហ្វេលីង",
+    active: true,
+    order: 2,
+  },
+  {
+    id: "demo_cat_gear",
+    name: "Brew gear",
+    nameKm: "ឧបករណ៍ឆុងកាហ្វេ",
+    active: true,
+    order: 3,
+  },
 ]
 
 const DEMO_PRODUCTS: ProductRecord[] = [
@@ -65,8 +84,24 @@ const DEMO_PRODUCTS: ProductRecord[] = [
     active: true,
     imageLabel: "Matcha",
     variants: [
-      { id: "demo_v2_r", title: "Regular 16oz", sku: "MTC-OAT-R", priceMinor: 340, onHand: 24, reserved: 0, lowStockThreshold: 5 },
-      { id: "demo_v2", title: "Large 22oz", sku: "MTC-OAT-L", priceMinor: 390, onHand: 18, reserved: 0, lowStockThreshold: 5 },
+      {
+        id: "demo_v2_r",
+        title: "Regular 16oz",
+        sku: "MTC-OAT-R",
+        priceMinor: 340,
+        onHand: 24,
+        reserved: 0,
+        lowStockThreshold: 5,
+      },
+      {
+        id: "demo_v2",
+        title: "Large 22oz",
+        sku: "MTC-OAT-L",
+        priceMinor: 390,
+        onHand: 18,
+        reserved: 0,
+        lowStockThreshold: 5,
+      },
     ],
   },
   {
@@ -78,7 +113,15 @@ const DEMO_PRODUCTS: ProductRecord[] = [
     active: true,
     imageLabel: "Pandan",
     variants: [
-      { id: "demo_v4", title: "Standard 16oz", sku: "PDN-LAT-16", priceMinor: 325, onHand: 30, reserved: 0, lowStockThreshold: 6 },
+      {
+        id: "demo_v4",
+        title: "Standard 16oz",
+        sku: "PDN-LAT-16",
+        priceMinor: 325,
+        onHand: 30,
+        reserved: 0,
+        lowStockThreshold: 6,
+      },
     ],
   },
   {
@@ -90,8 +133,24 @@ const DEMO_PRODUCTS: ProductRecord[] = [
     active: true,
     imageLabel: "Arabica",
     variants: [
-      { id: "demo_v1", title: "500g Whole Bean", sku: "MK-ARB-500", priceMinor: 1200, onHand: 52, reserved: 2, lowStockThreshold: 8 },
-      { id: "demo_v1_250", title: "250g Ground", sku: "MK-ARB-250", priceMinor: 680, onHand: 16, reserved: 0, lowStockThreshold: 6 },
+      {
+        id: "demo_v1",
+        title: "500g Whole Bean",
+        sku: "MK-ARB-500",
+        priceMinor: 1200,
+        onHand: 52,
+        reserved: 2,
+        lowStockThreshold: 8,
+      },
+      {
+        id: "demo_v1_250",
+        title: "250g Ground",
+        sku: "MK-ARB-250",
+        priceMinor: 680,
+        onHand: 16,
+        reserved: 0,
+        lowStockThreshold: 6,
+      },
     ],
   },
   {
@@ -103,7 +162,15 @@ const DEMO_PRODUCTS: ProductRecord[] = [
     active: true,
     imageLabel: "Dripper",
     variants: [
-      { id: "demo_v3", title: "Matte White", sku: "DRP-WHT-01", priceMinor: 1850, onHand: 4, reserved: 0, lowStockThreshold: 5 },
+      {
+        id: "demo_v3",
+        title: "Matte White",
+        sku: "DRP-WHT-01",
+        priceMinor: 1850,
+        onHand: 4,
+        reserved: 0,
+        lowStockThreshold: 5,
+      },
     ],
   },
 ]
@@ -118,9 +185,27 @@ const DEMO_MODIFIERS_BY_PRODUCT: Record<string, ModifierGroup[]> = {
       minSelect: 1,
       maxSelect: 1,
       options: [
-        { id: "ice_normal", name: "Normal ice", nameKm: "ទឹកកកធម្មតា", priceDeltaMinor: 0, active: true },
-        { id: "ice_less", name: "Less ice", nameKm: "ទឹកកកតិច", priceDeltaMinor: 0, active: true },
-        { id: "ice_none", name: "No ice", nameKm: "គ្មានទឹកកក", priceDeltaMinor: 0, active: true },
+        {
+          id: "ice_normal",
+          name: "Normal ice",
+          nameKm: "ទឹកកកធម្មតា",
+          priceDeltaMinor: 0,
+          active: true,
+        },
+        {
+          id: "ice_less",
+          name: "Less ice",
+          nameKm: "ទឹកកកតិច",
+          priceDeltaMinor: 0,
+          active: true,
+        },
+        {
+          id: "ice_none",
+          name: "No ice",
+          nameKm: "គ្មានទឹកកក",
+          priceDeltaMinor: 0,
+          active: true,
+        },
       ],
     },
     {
@@ -131,9 +216,27 @@ const DEMO_MODIFIERS_BY_PRODUCT: Record<string, ModifierGroup[]> = {
       minSelect: 0,
       maxSelect: 3,
       options: [
-        { id: "add_shot", name: "Extra matcha shot", nameKm: "បន្ថែមម៉ាត់ឆា", priceDeltaMinor: 75, active: true },
-        { id: "add_oat", name: "Barista oat milk", nameKm: "ទឹកដោះគោអូត", priceDeltaMinor: 50, active: true },
-        { id: "add_jelly", name: "Coffee jelly", nameKm: "ជេលីកាហ្វេ", priceDeltaMinor: 60, active: true },
+        {
+          id: "add_shot",
+          name: "Extra matcha shot",
+          nameKm: "បន្ថែមម៉ាត់ឆា",
+          priceDeltaMinor: 75,
+          active: true,
+        },
+        {
+          id: "add_oat",
+          name: "Barista oat milk",
+          nameKm: "ទឹកដោះគោអូត",
+          priceDeltaMinor: 50,
+          active: true,
+        },
+        {
+          id: "add_jelly",
+          name: "Coffee jelly",
+          nameKm: "ជេលីកាហ្វេ",
+          priceDeltaMinor: 60,
+          active: true,
+        },
       ],
     },
   ],
@@ -232,7 +335,13 @@ function toPrintablePosOrder(
   }
 }
 
-function ScannableKhqrSvg({ payload, label }: { payload: string; label: string }) {
+function ScannableKhqrSvg({
+  payload,
+  label,
+}: {
+  payload: string
+  label: string
+}) {
   const matrix = React.useMemo(() => generateQrMatrix(payload), [payload])
   const quiet = 2
   const viewSize = matrix.size + quiet * 2
@@ -246,7 +355,13 @@ function ScannableKhqrSvg({ payload, label }: { payload: string; label: string }
         className="size-40 shrink-0"
         shapeRendering="crispEdges"
       >
-        <rect x={0} y={0} width={viewSize} height={viewSize} className="fill-text-white" />
+        <rect
+          x={0}
+          y={0}
+          width={viewSize}
+          height={viewSize}
+          className="fill-text-white"
+        />
         {matrix.modules.map((dark, index) => {
           if (!dark) return null
           const x = index % matrix.size
@@ -425,11 +540,7 @@ export default function PosPage() {
   }, [])
 
   const addTileToCart = React.useCallback(
-    (
-      tile: CatalogTile,
-      modifierDeltaMinor = 0,
-      modifierSummary = ""
-    ) => {
+    (tile: CatalogTile, modifierDeltaMinor = 0, modifierSummary = "") => {
       if (tile.availableStock <= 0) {
         toast.warning({ heading: `${tile.product.name} is out of stock` })
         return
@@ -514,7 +625,9 @@ export default function PosPage() {
           if (line.key !== lineKey) return line
           const nextQty = line.quantity + delta
           if (delta > 0) {
-            const tile = catalogTiles.find((t) => t.variantId === line.variantId)
+            const tile = catalogTiles.find(
+              (t) => t.variantId === line.variantId
+            )
             const otherQty = prev
               .filter(
                 (item) =>
@@ -813,7 +926,6 @@ export default function PosPage() {
               <Dropdown.Root>
                 <Dropdown.Trigger
                   buttonWithChevron
-                  size="small"
                   aria-label="Filter category"
                   className="min-w-44 justify-between"
                 >
@@ -875,7 +987,7 @@ export default function PosPage() {
                       disabled={isOut}
                       onClick={() => handleTileSelect(tile)}
                       className={cn(
-                        "flex flex-col gap-2.5 rounded-xl border border-border-gray bg-bg-primary p-4 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                        "flex flex-col gap-2.5 rounded-xl border border-border-gray bg-bg-primary p-4 text-left transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
                         isOut
                           ? "cursor-not-allowed opacity-55"
                           : "cursor-pointer hover:bg-control-hover"
@@ -959,7 +1071,6 @@ export default function PosPage() {
               <Dropdown.Root>
                 <Dropdown.Trigger
                   fullSizeAndButtonWithChevronToTheRight
-                  size="small"
                   aria-label="Select customer"
                   className="w-full"
                 >
@@ -1110,7 +1221,10 @@ export default function PosPage() {
                               )
                             }
                           >
-                            <Trash2Icon aria-hidden="true" className="size-3.5" />
+                            <Trash2Icon
+                              aria-hidden="true"
+                              className="size-3.5"
+                            />
                           </Button>
                         </div>
                       </div>
@@ -1202,35 +1316,26 @@ export default function PosPage() {
 
             {/* Payment mode */}
             <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-2">
                 <span className="text-body-mini-medium text-text-secondary">
                   Payment method
                 </span>
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    fullSizeAndButtonWithChevronToTheRight
-                    size="small"
-                    aria-label="Payment method"
-                    className="w-full"
-                  >
-                    {paymentMode === "cash" ? "Cash" : "ABA PayWay KHQR"}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="start" fullWidth>
-                    <Dropdown.RadioGroup
-                      value={paymentMode}
-                      onValueChange={(next) => {
-                        if (next === "cash" || next === "aba_payway") {
-                          setPaymentMode(next)
-                        }
-                      }}
-                    >
-                      <Dropdown.RadioItem value="cash">Cash</Dropdown.RadioItem>
-                      <Dropdown.RadioItem value="aba_payway">
-                        ABA PayWay KHQR
-                      </Dropdown.RadioItem>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
+                <RadioGroup
+                  aria-label="Payment method"
+                  value={paymentMode}
+                  onValueChange={(next) => {
+                    if (next === "cash" || next === "aba_payway") {
+                      setPaymentMode(next)
+                    }
+                  }}
+                  orientation="horizontal"
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2"
+                >
+                  <RadioGroupItem value="cash">Cash</RadioGroupItem>
+                  <RadioGroupItem value="aba_payway">
+                    ABA PayWay KHQR
+                  </RadioGroupItem>
+                </RadioGroup>
               </div>
 
               {paymentMode === "cash" ? (
@@ -1290,7 +1395,9 @@ export default function PosPage() {
                     mode="primary"
                     className="w-full"
                     disabled={
-                      cart.length === 0 || isBlacklistedCustomer || cashShortfall
+                      cart.length === 0 ||
+                      isBlacklistedCustomer ||
+                      cashShortfall
                     }
                     onClick={completeSale}
                   >
@@ -1308,11 +1415,12 @@ export default function PosPage() {
                       />
                       <div className="flex flex-col gap-0.5">
                         <span className="text-body-small-medium text-text-primary tabular-nums">
-                          Scan to pay {formatMoney(pricing.totalMinor, currency)}
+                          Scan to pay{" "}
+                          {formatMoney(pricing.totalMinor, currency)}
                         </span>
                         <span className="text-body-micro-regular text-text-secondary tabular-nums">
-                          {pricing.khrEquivalentMinor.toLocaleString("en-US")}៛ ·{" "}
-                          {activeStore.name || "HangBong Store"}
+                          {pricing.khrEquivalentMinor.toLocaleString("en-US")}៛
+                          · {activeStore.name || "HangBong Store"}
                         </span>
                       </div>
                     </>

@@ -343,7 +343,7 @@ export async function resyncStoreWebhook(input: {
   try {
     await api.setWebhook(webhookUrl, {
       secret_token: webhookSecret,
-      allowed_updates: ["message", "callback_query"],
+      allowed_updates: ["message", "callback_query", "message_reaction"],
     })
   } catch {
     throw new AppError(

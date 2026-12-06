@@ -36,6 +36,18 @@ const ACTION_BADGE_MAP: Record<
   "store.logo_sync": { label: "Logo sync", type: "cyan" },
   "kyc.approved": { label: "KYC approved", type: "green" },
   "kyc.rejected": { label: "KYC rejected", type: "red" },
+  "platform_qr.create": { label: "Platform QR added", type: "blue" },
+  "platform_qr.update": { label: "Platform QR updated", type: "blue" },
+  "platform_qr.archive": { label: "Platform QR archived", type: "amber" },
+  "subscription_plan.update": { label: "Plan updated", type: "blue" },
+  "subscription.payment_approved": {
+    label: "Subscription approved",
+    type: "green",
+  },
+  "subscription.payment_rejected": {
+    label: "Subscription rejected",
+    type: "red",
+  },
 }
 
 export default function AdminOverviewPage() {

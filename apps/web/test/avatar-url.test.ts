@@ -33,8 +33,17 @@ test("user and customer avatar helpers use dicebear 11.x jonna seeded URLs with 
     "https://api.dicebear.com/11.x/jonna/svg?seed=Felix"
   )
   assert.equal(
-    safeCustomerAvatar(null, "Felix"),
-    "https://api.dicebear.com/11.x/jonna/svg?seed=Felix"
+    safeCustomerAvatar("/media/stores/s1/customers/123-abc.jpg", "Felix"),
+    "/api/media/stores/s1/customers/123-abc.jpg"
   )
+  assert.equal(
+    safeCustomerAvatar(
+      "https://api.telegram.org/file/bot123456:ABCDEF1234567890abc/photo.jpg",
+      "Felix"
+    ),
+    undefined
+  )
+  assert.equal(safeCustomerAvatar("r2:stores/s1/customers/123.jpg"), undefined)
+  assert.equal(safeCustomerAvatar(null, "Felix"), undefined)
   assert.equal(safeCustomerAvatar(null), undefined)
 })

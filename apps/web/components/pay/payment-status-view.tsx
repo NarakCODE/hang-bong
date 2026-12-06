@@ -15,10 +15,12 @@ import {
   RefreshCwIcon,
   SmartphoneIcon,
   StoreIcon,
+  UploadIcon,
 } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
@@ -26,6 +28,7 @@ import {
   useCheckPublicPayment,
   useInitiatePublicPaywayCheckout,
   usePublicPaymentState,
+  useSubmitPublicPaymentProof,
 } from "@/hooks"
 import {
   formatRemainingCountdown,
@@ -116,11 +119,25 @@ export function PaymentStatusView({
   const { payment, patchPayment } = usePublicPaymentState(initialPayment)
   const checkPaymentMutation = useCheckPublicPayment()
   const initiateCheckoutMutation = useInitiatePublicPaywayCheckout()
+  const submitProofMutation = useSubmitPublicPaymentProof()
   const [locale, setLocale] = React.useState<"en" | "km">("en")
   const [nowMs, setNowMs] = React.useState<number | null>(null)
   const [checking, setChecking] = React.useState(false)
   const [startingOption, setStartingOption] =
     React.useState<PaywayOption | null>(null)
+  const [proofOpen, setProofOpen] = React.useState(false)
+  const [proofRef, setProofRef] = React.useState("")
+  const [proofBank, setProofBank] = React.useState("")
+  const [proofImageBase64, setProofImageBase64] = React.useState<string | null>(
+    null
+  )
+  const [proofContentType, setProofContentType] = React.useState<
+    "image/png" | "image/jpeg" | "image/webp" | null
+  >(null)
+  const [proofFileName, setProofFileName] = React.useState<string | null>(null)
+  const [submittingProof, setSubmittingProof] = React.useState(false)
+  const [proofError, setProofError] = React.useState<string | null>(null)
+  const proofFileRef = React.useRef<HTMLInputElement | null>(null)
   const checkingRef = React.useRef(false)
   const startingRef = React.useRef(false)
   const checkMutateRef = React.useRef(checkPaymentMutation.mutate)
@@ -157,12 +174,89 @@ export function PaymentStatusView({
   )
 
   const isVerified = payment.status === "verified"
+  const isRejected = payment.status === "rejected"
   const isReviewRequired = payment.status === "review_required"
   const isCancelled = payment.status === "cancelled"
   const isExpired =
     payment.status === "expired" ||
     (payment.status === "pending" && countdown.expired)
   const isPending = payment.status === "pending" && !countdown.expired
+
+  const handleProofFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+    if (
+      file.type !== "image/png" &&
+      file.type !== "image/jpeg" &&
+      file.type !== "image/webp"
+    ) {
+      setProofError("Upload a PNG, JPEG, or WebP screenshot.")
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProofError("Screenshot must be 5 MB or smaller.")
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : ""
+      const comma = result.indexOf(",")
+      setProofImageBase64(comma >= 0 ? result.slice(comma + 1) : result)
+      setProofContentType(
+        file.type as "image/png" | "image/jpeg" | "image/webp"
+      )
+      setProofFileName(file.name)
+      setProofError(null)
+    }
+    reader.onerror = () => setProofError("Could not read screenshot file.")
+    reader.readAsDataURL(file)
+  }
+
+  const handleSubmitProof = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (submittingProof) return
+    if (!proofImageBase64 && !proofRef.trim()) {
+      setProofError(
+        locale === "km"
+          ? "សូមបញ្ចូលរូបភាពវិក្កយបត្រ ឬលេខយោងប្រតិបត្តិការ។"
+          : "Upload a transfer screenshot or enter a transaction reference."
+      )
+      return
+    }
+    setProofError(null)
+    setSubmittingProof(true)
+    try {
+      const res = await submitProofMutation.mutate({
+        publicToken: payment.publicToken,
+        body: {
+          imageBase64: proofImageBase64 ?? undefined,
+          contentType: proofContentType ?? undefined,
+          transactionRef: proofRef.trim() || undefined,
+          senderBankName: proofBank.trim() || undefined,
+        },
+      })
+      if (!res.ok) {
+        setProofError(res.message)
+        return
+      }
+      patchPayment((prev) => ({ ...prev, ...res.data }))
+      setProofImageBase64(null)
+      setProofContentType(null)
+      setProofFileName(null)
+      setProofRef("")
+      setProofBank("")
+      setProofOpen(false)
+      toast.success({
+        heading:
+          locale === "km"
+            ? "បានផ្ញើភស្តុតាងទូទាត់សម្រាប់ការពិនិត្យ"
+            : "Payment proof submitted for review",
+      })
+    } finally {
+      setSubmittingProof(false)
+    }
+  }
 
   React.useEffect(() => {
     if (!isPending) {
@@ -636,7 +730,7 @@ export function PaymentStatusView({
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3">
-              {isReviewRequired ? (
+              {isRejected ? (
                 <div
                   className={cn(
                     "w-full rounded-lg bg-red-muted-fill px-3.5 py-2.5 text-body-mini-regular text-red-emphasis",
@@ -644,8 +738,38 @@ export function PaymentStatusView({
                   )}
                 >
                   {locale === "km"
-                    ? `ការទូទាត់នេះត្រូវការការពិនិត្យដោយផ្ទាល់ពី ${payment.store.name}។ សូមចុចពិនិត្យការទូទាត់ ឬទាក់ទងហាងខាងក្រោម។`
-                    : `This payment requires manual review by ${payment.store.name}. Tap check payment or contact the store below.`}
+                    ? "ភស្តុតាងទូទាត់មុនត្រូវបានបដិសេធ។ សូមផ្ញើភស្តុតាងថ្មីខាងក្រោម។"
+                    : "Previous payment proof was rejected. Please resubmit your transfer proof below."}
+                </div>
+              ) : isReviewRequired ? (
+                <div
+                  className={cn(
+                    "w-full rounded-lg bg-amber-muted-fill px-3.5 py-2.5 text-body-mini-regular text-amber-emphasis",
+                    locale === "km" && "leading-relaxed"
+                  )}
+                >
+                  {locale === "km"
+                    ? `ភស្តុតាងទូទាត់កំពុងរង់ចាំការផ្ទៀងផ្ទាត់ពី ${payment.store.name}។`
+                    : `Payment proof is under review by ${payment.store.name}. Tap check payment or submit updated proof below.`}
+                </div>
+              ) : null}
+
+              {payment.qrBankName || payment.qrAccountName ? (
+                <div className="flex w-full flex-col gap-0.5 rounded-lg bg-bg-secondary px-3.5 py-2.5 text-left">
+                  <span className="text-body-small-medium text-text-primary">
+                    {payment.qrBankName || "Bank QR"}
+                  </span>
+                  <span className="text-body-mini-regular text-text-secondary">
+                    {payment.qrAccountName}
+                    {payment.qrAccountNumberMasked
+                      ? ` · ${payment.qrAccountNumberMasked}`
+                      : ""}
+                  </span>
+                  {payment.qrInstructions ? (
+                    <span className="text-body-micro-regular text-text-tertiary">
+                      {payment.qrInstructions}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -842,6 +966,112 @@ export function PaymentStatusView({
               >
                 {locale === "km" ? "ពិនិត្យការទូទាត់" : "Check payment"}
               </Button>
+
+              {!proofOpen ? (
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  className="w-full"
+                  iconStart={<UploadIcon aria-hidden="true" />}
+                  onClick={() => setProofOpen(true)}
+                >
+                  {locale === "km"
+                    ? isRejected
+                      ? "ផ្ញើភស្តុតាងទូទាត់ឡើងវិញ"
+                      : "ផ្ញើភស្តុតាងទូទាត់"
+                    : isRejected
+                      ? "Resubmit payment proof"
+                      : "Submit payment proof"}
+                </Button>
+              ) : (
+                <form
+                  onSubmit={(event) => void handleSubmitProof(event)}
+                  className="flex w-full flex-col gap-3 rounded-xl bg-bg-secondary p-3.5 text-left"
+                >
+                  <span className="text-body-small-medium text-text-primary">
+                    {locale === "km"
+                      ? "ផ្ញើភស្តុតាងផ្ទេរប្រាក់"
+                      : "Submit transfer proof"}
+                  </span>
+                  <input
+                    ref={proofFileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={handleProofFileChange}
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      iconStart={<UploadIcon aria-hidden="true" />}
+                      onClick={() => proofFileRef.current?.click()}
+                    >
+                      {proofFileName
+                        ? "Change screenshot"
+                        : "Upload screenshot"}
+                    </Button>
+                    {proofFileName ? (
+                      <span className="min-w-0 truncate text-body-micro-regular text-text-secondary">
+                        {proofFileName}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Input
+                    size="small"
+                    label={
+                      locale === "km"
+                        ? "លេខយោងប្រតិបត្តិការ"
+                        : "Transaction reference"
+                    }
+                    placeholder="ABA-20261206-12345"
+                    value={proofRef}
+                    onChange={(event) => setProofRef(event.target.value)}
+                    inputClassName="font-mono"
+                    reserveFeedbackSpace
+                  />
+                  <Input
+                    size="small"
+                    label={
+                      locale === "km"
+                        ? "ធនាគារអ្នកផ្ញើ (ជម្រើស)"
+                        : "Sender bank (optional)"
+                    }
+                    placeholder="ABA Bank"
+                    value={proofBank}
+                    onChange={(event) => setProofBank(event.target.value)}
+                    reserveFeedbackSpace
+                  />
+                  {proofError ? (
+                    <p className="text-body-mini-regular text-red-emphasis">
+                      {proofError}
+                    </p>
+                  ) : null}
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="small"
+                      disabled={submittingProof}
+                      onClick={() => setProofOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      mode="secondary"
+                      size="small"
+                      iconStart={<UploadIcon aria-hidden="true" />}
+                      loading={{ isLoading: submittingProof }}
+                      disabled={submittingProof}
+                    >
+                      {locale === "km" ? "ផ្ញើភស្តុតាង" : "Send proof"}
+                    </Button>
+                  </div>
+                </form>
+              )}
             </div>
           )}
 

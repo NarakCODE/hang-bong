@@ -24,6 +24,7 @@ function isTelegramBotTokenUrl(url: string): boolean {
 export function toSafeMediaUrl(url?: string | null): string | null {
   const trimmed = url?.trim()
   if (!trimmed) return null
+  if (trimmed.startsWith("r2:")) return null
   if (isTelegramBotTokenUrl(trimmed)) return null
 
   if (trimmed.startsWith("/api/media/")) {

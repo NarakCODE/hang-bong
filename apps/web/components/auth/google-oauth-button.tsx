@@ -69,11 +69,11 @@ export function GoogleOAuthButton({
       mode="secondary"
       size="large"
       loading={{ isLoading: pending }}
-      iconStart={pending ? undefined : <GoogleMark />}
+      iconStart={<GoogleMark />}
       onClick={handleClick}
       className={cn("w-full", className)}
     >
-      {pending ? "Redirecting" : label}
+      {label}
     </Button>
   )
 }

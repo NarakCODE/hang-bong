@@ -3,10 +3,11 @@ import { and, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
 
 import {
   ERROR_CODES,
-  computeDeliveryZoneFee,
   formatMinor,
   type Currency,
+  type DeliveryQuoteExpectation,
   type OrderDraft as OrderDraftDto,
+  type OrderFulfillmentMode,
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
 import {
@@ -15,12 +16,13 @@ import {
   channelContacts,
   checkTransactionByMd5,
   commitOrderPayment,
+  createOrderPaymentProof,
   createOutboundMessageWithOutbox,
   createPaywayTransaction,
   customers,
   debitWallet,
   decryptSecret,
-  deliveryZones,
+  deliveryProviders,
   deriveUnifiedOrderStatus,
   digitalStockItems,
   ensureWallet,
@@ -30,6 +32,8 @@ import {
   getStorePaywayCredentials,
   insertOrderItems,
   insertReservations,
+  listOrderPaymentProofs,
+  markOrderPaymentProofsReviewed,
   markPaymentRaw,
   orderItems,
   orders,
@@ -39,32 +43,48 @@ import {
   reserveLines,
   resolveOrderPaymentToken,
   resolvePaywayClient,
+  resolveStoreQrAccount,
   settleTier2Payment,
   stores,
+  toOrderPaymentProofDto,
   withTenantTx,
   type Customer,
-  type DeliveryZone,
   type Order,
   type OrderItem,
   type PaymentTransaction,
   type Store,
   type StoreEntitlement,
+  type StoreQrAccount,
   type Transaction,
 } from "@hangbong/db"
 
 import { enqueueOrderChannelSync } from "../../bot/channel.js"
 import { env } from "../../env.js"
 import { decodeCursor, encodeCursor } from "../../lib/cursor.js"
-import { AppError, pgErrorCode } from "../../lib/errors.js"
+import { AppError, pgErrorCode, toAppError } from "../../lib/errors.js"
 import { generateKhqr } from "../../lib/khqr.js"
-import { renderKhqrCard } from "../../lib/khqr-card.js"
-import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
+import { renderKhqrCard, renderManualQrCard } from "../../lib/khqr-card.js"
+import {
+  resolveLocalMediaBuffer,
+  resolveMediaUrl,
+  uploadMedia,
+  uploadPrivateMedia,
+} from "../../lib/media.js"
 import { publishStoreOrderEvent } from "../../lib/order-events.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { enqueueTelegram, enqueueTelegramBulk } from "../../queues.js"
 import { invalidatePublicCatalog } from "../catalog/service.js"
 import { safeEnqueueChannelOutbound } from "../channels/service.js"
 import { emitStoreNotifications } from "../notifications/service.js"
+import {
+  buildOrderDeliverySnapshotColumns,
+  resolveOrderFulfillmentTracking,
+} from "../delivery/service-pure.js"
+import { calculateStoreDeliveryQuoteForOrder } from "../delivery/service.js"
+import {
+  buildOrderProofImagePath,
+  normalizeUploadedImage,
+} from "../manual-qr/service.js"
 import { alertRecipients } from "../stores/service.js"
 
 import {
@@ -126,7 +146,15 @@ type CheckoutInput = {
   customer: Customer
   items: Array<{ variantId: string; qty: number }>
   paymentMethod: "khqr_direct" | "aba_payway" | "cod" | "wallet"
-  deliveryZoneId?: string
+  qrAccountId?: string | null
+  fulfillmentMode?: OrderFulfillmentMode
+  deliveryProviderId?: string | null
+  deliveryRateId?: string | null
+  deliveryZoneId?: string | null
+  deliveryQuote?: DeliveryQuoteExpectation | null
+  freeShipping?: boolean
+  manualDeliveryFeeMinor?: number | null
+  canOverrideDeliveryFee?: boolean
   channel?: CheckoutChannel
   phone?: string
   address?: string
@@ -149,10 +177,29 @@ export async function createCheckout(input: CheckoutInput) {
     )
   }
   const paymentConfig = input.store.paymentConfigJson
+  let selectedStoreQr: StoreQrAccount | null = null
+  const wantsStoreQr =
+    input.paymentMethod === "khqr_direct" &&
+    (Boolean(input.qrAccountId) ||
+      paymentConfig.mode === "static_qr" ||
+      paymentConfig.bakongAccountId.trim().length === 0)
+  if (wantsStoreQr) {
+    try {
+      selectedStoreQr = await resolveStoreQrAccount(db, input.store.id, {
+        qrAccountId: input.qrAccountId ?? null,
+        currency: input.store.currency as Currency,
+      })
+    } catch (error) {
+      const mapped = toAppError(error)
+      if (mapped) throw mapped
+      throw error
+    }
+  }
   const staticQrImageUrl =
-    paymentConfig.mode === "static_qr"
+    selectedStoreQr?.qrImageUrl ??
+    (paymentConfig.mode === "static_qr"
       ? paymentConfig.staticQrImageUrl?.trim() || null
-      : null
+      : null)
   if (
     input.paymentMethod === "khqr_direct" &&
     !staticQrImageUrl &&
@@ -161,35 +208,11 @@ export async function createCheckout(input: CheckoutInput) {
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Upload a static QR image or add a Bakong account before taking QR payments"
+      "Add a reusable bank QR account or configure Bakong before taking QR payments"
     )
   }
 
-  const [paywayCreds, deliveryZone] = await Promise.all([
-    getStorePaywayCredentials(input.store.id),
-    input.deliveryZoneId
-      ? db
-          .select()
-          .from(deliveryZones)
-          .where(
-            and(
-              eq(deliveryZones.id, input.deliveryZoneId),
-              eq(deliveryZones.storeId, input.store.id),
-              eq(deliveryZones.active, true)
-            )
-          )
-          .limit(1)
-          .then((rows): DeliveryZone | null => rows[0] ?? null)
-      : Promise.resolve(null),
-  ])
-
-  if (input.deliveryZoneId && !deliveryZone) {
-    throw new AppError(
-      ERROR_CODES.VALIDATION_ERROR,
-      400,
-      "Selected delivery zone is invalid or inactive"
-    )
-  }
+  const paywayCreds = await getStorePaywayCredentials(input.store.id)
 
   if (
     input.paymentMethod === "aba_payway" &&
@@ -235,15 +258,56 @@ export async function createCheckout(input: CheckoutInput) {
           (sum, line) => sum + line.unitPriceMinor * line.qty,
           0
         )
-        const deliveryFeeMinor = deliveryZone
-          ? computeDeliveryZoneFee(subtotalMinor, deliveryZone)
-          : paymentConfig.deliveryFeeMinor
+        const fulfillmentMode = input.fulfillmentMode ?? "delivery"
+        const hasManualOverrideRequest = Boolean(
+          input.freeShipping ||
+            (input.manualDeliveryFeeMinor !== undefined &&
+              input.manualDeliveryFeeMinor !== null)
+        )
+        const { quote } = await calculateStoreDeliveryQuoteForOrder(tx, {
+          storeId: input.store.id,
+          orderCurrency: input.store.currency as Currency,
+          subtotalMinor,
+          discountMinor: 0,
+          usdToKhrRate: paywayCreds.usdToKhrRate,
+          fulfillmentMode,
+          paymentMethod: input.paymentMethod,
+          providerId: input.deliveryProviderId,
+          rateId: input.deliveryRateId,
+          zoneId: input.deliveryZoneId,
+          useStoreDefaultRate:
+            fulfillmentMode === "delivery" &&
+            !input.deliveryRateId &&
+            !input.deliveryZoneId &&
+            !input.deliveryProviderId &&
+            !hasManualOverrideRequest,
+          staffOverride: hasManualOverrideRequest
+            ? {
+                freeShipping: input.freeShipping,
+                manualFeeMinor: input.manualDeliveryFeeMinor,
+                canOverridePermission: Boolean(input.canOverrideDeliveryFee),
+              }
+            : null,
+          expectedQuote: input.deliveryQuote,
+        })
+        const deliveryFeeMinor = quote.chargedFeeMinor
         const totalMinor = subtotalMinor + deliveryFeeMinor
+        if (input.paymentMethod === "aba_payway" && totalMinor <= 0) {
+          throw new AppError(
+            ERROR_CODES.VALIDATION_ERROR,
+            400,
+            "ABA PayWay requires an order total greater than zero"
+          )
+        }
         const orderId = randomUUID()
         const orderNumber = newOrderNumber()
         const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
         let khqr: { qr: string; md5: string } | null = null
-        if (input.paymentMethod === "khqr_direct" && !staticQrImageUrl) {
+        if (
+          input.paymentMethod === "khqr_direct" &&
+          !staticQrImageUrl &&
+          totalMinor > 0
+        ) {
           try {
             khqr = generateKhqr({
               config: paymentConfig,
@@ -274,10 +338,14 @@ export async function createCheckout(input: CheckoutInput) {
             currency: input.store.currency,
             subtotalMinor,
             discountMinor: 0,
-            deliveryFeeMinor,
             totalMinor,
-            deliveryZoneId: deliveryZone?.id ?? null,
-            exchangeRateKhr: paywayCreds.usdToKhrRate,
+            ...buildOrderDeliverySnapshotColumns(quote),
+            qrAccountId: selectedStoreQr?.id ?? null,
+            qrBankName: selectedStoreQr?.bankName ?? null,
+            qrAccountName: selectedStoreQr?.accountName ?? null,
+            qrCurrency: selectedStoreQr?.currency ?? null,
+            qrInstructions: selectedStoreQr?.instructions ?? null,
+            qrImageUrl: selectedStoreQr?.qrImageUrl ?? staticQrImageUrl,
             codStatus: input.paymentMethod === "cod" ? "unpaid" : null,
             checkoutPhone: input.phone,
             checkoutAddress: input.address,
@@ -341,14 +409,16 @@ export async function createCheckout(input: CheckoutInput) {
             customerId: input.customer.id,
             currency: input.store.currency,
           })
-          await debitWallet(tx, {
-            storeId: input.store.id,
-            customerId: input.customer.id,
-            currency: input.store.currency,
-            amountMinor: totalMinor,
-            orderId,
-            dedupeKey: `order:${orderId}:wallet_debit`,
-          })
+          if (totalMinor > 0) {
+            await debitWallet(tx, {
+              storeId: input.store.id,
+              customerId: input.customer.id,
+              currency: input.store.currency,
+              amountMinor: totalMinor,
+              orderId,
+              dedupeKey: `order:${orderId}:wallet_debit`,
+            })
+          }
           const paid = await commitOrderPayment(tx, orderId, {
             externalRef: "wallet",
           })
@@ -491,8 +561,16 @@ export async function createOrderFromDraftInTx(
     entitlement: StoreEntitlement
     draft: OrderDraftDto
     paymentMethod: "khqr_direct" | "aba_payway" | "cod" | "wallet"
-    deliveryZoneId?: string
+    fulfillmentMode?: OrderFulfillmentMode
+    deliveryProviderId?: string | null
+    deliveryRateId?: string | null
+    deliveryZoneId?: string | null
+    freeShipping?: boolean
+    manualDeliveryFeeMinor?: number | null
+    deliveryQuote?: DeliveryQuoteExpectation | null
+    canOverrideDeliveryFee?: boolean
     exchangeRateKhr?: number
+    qrAccountId?: string | null
     phone?: string
     address?: string
     note?: string
@@ -513,10 +591,29 @@ export async function createOrderFromDraftInTx(
     )
   }
   const paymentConfig = input.store.paymentConfigJson
+  let selectedStoreQr: StoreQrAccount | null = null
+  const wantsStoreQr =
+    input.paymentMethod === "khqr_direct" &&
+    (Boolean(input.qrAccountId) ||
+      paymentConfig.mode === "static_qr" ||
+      paymentConfig.bakongAccountId.trim().length === 0)
+  if (wantsStoreQr) {
+    try {
+      selectedStoreQr = await resolveStoreQrAccount(db, input.store.id, {
+        qrAccountId: input.qrAccountId ?? null,
+        currency: input.store.currency as Currency,
+      })
+    } catch (error) {
+      const mapped = toAppError(error)
+      if (mapped) throw mapped
+      throw error
+    }
+  }
   const staticQrImageUrl =
-    paymentConfig.mode === "static_qr"
+    selectedStoreQr?.qrImageUrl ??
+    (paymentConfig.mode === "static_qr"
       ? paymentConfig.staticQrImageUrl?.trim() || null
-      : null
+      : null)
   if (
     input.paymentMethod === "khqr_direct" &&
     !staticQrImageUrl &&
@@ -525,7 +622,7 @@ export async function createOrderFromDraftInTx(
     throw new AppError(
       ERROR_CODES.PAYMENT_NOT_CONFIGURED,
       409,
-      "Upload a static QR image or add a Bakong account before taking QR payments"
+      "Add a reusable bank QR account or configure Bakong before taking QR payments"
     )
   }
 
@@ -579,8 +676,134 @@ export async function createOrderFromDraftInTx(
     0
   )
   const subtotalMinor = catalogSubtotal + customSubtotal
-  const deliveryFeeMinor = input.draft.deliveryFeeMinor
+  const deliveryChangedInConfirm =
+    input.fulfillmentMode !== undefined ||
+    input.deliveryProviderId !== undefined ||
+    input.deliveryRateId !== undefined ||
+    input.deliveryZoneId !== undefined ||
+    input.freeShipping !== undefined ||
+    input.manualDeliveryFeeMinor !== undefined
+  const effectiveFulfillmentMode =
+    input.fulfillmentMode ?? input.draft.fulfillmentMode ?? "delivery"
+  const effectiveProviderId =
+    input.deliveryProviderId !== undefined
+      ? input.deliveryProviderId
+      : input.draft.deliveryProviderId
+  const effectiveRateId =
+    input.deliveryRateId !== undefined
+      ? input.deliveryRateId
+      : input.draft.deliveryRateId
+  const effectiveZoneId =
+    input.deliveryZoneId !== undefined
+      ? input.deliveryZoneId
+      : input.draft.deliveryZoneId
+  const effectiveFreeShipping =
+    input.freeShipping !== undefined
+      ? input.freeShipping
+      : input.draft.freeShippingOverride
+  const effectiveManualFeeMinor =
+    input.manualDeliveryFeeMinor !== undefined
+      ? input.manualDeliveryFeeMinor
+      : input.draft.manualDeliveryFeeMinor
+  const hasManualOverrideRequest = Boolean(
+    effectiveFreeShipping ||
+      (effectiveManualFeeMinor !== undefined && effectiveManualFeeMinor !== null)
+  )
+  const isLegacyUnversionedDraft =
+    input.draft.deliveryQuoteVersion === null &&
+    !deliveryChangedInConfirm &&
+    !hasManualOverrideRequest &&
+    !effectiveRateId &&
+    !effectiveProviderId &&
+    !effectiveZoneId &&
+    effectiveFulfillmentMode === "delivery" &&
+    input.draft.deliveryFeeMinor !== input.store.paymentConfigJson.deliveryFeeMinor
+
+  let quoteColumns: ReturnType<typeof buildOrderDeliverySnapshotColumns>
+  let deliveryFeeMinor: number
+
+  if (isLegacyUnversionedDraft) {
+    deliveryFeeMinor = input.draft.deliveryFeeMinor
+    quoteColumns = {
+      deliveryFeeMinor,
+      courierPayableFeeMinor: 0,
+      fulfillmentMode: "delivery",
+      deliveryZoneId: null,
+      deliveryZoneName: null,
+      deliveryProviderId: null,
+      deliveryProviderCode: null,
+      deliveryProviderName: null,
+      deliveryProviderNameKm: null,
+      deliveryRateId: null,
+      deliveryRateName: null,
+      deliveryRateNameKm: null,
+      deliveryRateVersion: null,
+      deliveryQuoteVersion: null,
+      deliveryRateCurrency: input.draft.currency as Currency,
+      deliveryRateAmountMinor: deliveryFeeMinor,
+      deliveryFreeShippingThresholdMinor: null,
+      deliveryFeeCollectionMode: "included_in_order",
+      deliveryFeeSource: input.draft.deliveryFeeSource ?? "store_fallback",
+      exchangeRateKhr: input.exchangeRateKhr ?? 4100,
+    }
+  } else {
+    const defaultExpectedQuote: DeliveryQuoteExpectation | null =
+      input.deliveryQuote ??
+      (!deliveryChangedInConfirm && input.draft.deliveryQuoteVersion !== null
+        ? {
+            quoteVersion: input.draft.deliveryQuoteVersion,
+            rateId: input.draft.deliveryRateId,
+            rateVersion: input.draft.deliveryRateVersion,
+            zoneId: input.draft.deliveryZoneId,
+            fulfillmentMode: input.draft.fulfillmentMode,
+            feeCollectionMode: input.draft.deliveryFeeCollectionMode,
+            currency: input.draft.currency as Currency,
+            chargedFeeMinor: input.draft.deliveryFeeMinor,
+            courierPayableFeeMinor: input.draft.courierPayableFeeMinor,
+          }
+        : null)
+
+    const { quote } = await calculateStoreDeliveryQuoteForOrder(tx, {
+      storeId: input.store.id,
+      orderCurrency: input.draft.currency as Currency,
+      subtotalMinor,
+      discountMinor: 0,
+      usdToKhrRate: input.exchangeRateKhr ?? 4100,
+      fulfillmentMode: effectiveFulfillmentMode,
+      paymentMethod: input.paymentMethod,
+      providerId: effectiveProviderId,
+      rateId: effectiveRateId,
+      zoneId: effectiveZoneId,
+      useStoreDefaultRate:
+        effectiveFulfillmentMode === "delivery" &&
+        !effectiveRateId &&
+        !effectiveZoneId &&
+        !effectiveProviderId &&
+        !hasManualOverrideRequest &&
+        (deliveryChangedInConfirm ||
+          input.draft.deliveryRateId !== null ||
+          input.draft.deliveryQuoteVersion !== null),
+      staffOverride: hasManualOverrideRequest
+        ? {
+            freeShipping: effectiveFreeShipping,
+            manualFeeMinor: effectiveManualFeeMinor,
+            canOverridePermission: Boolean(input.canOverrideDeliveryFee),
+          }
+        : null,
+      expectedQuote: defaultExpectedQuote,
+    })
+    deliveryFeeMinor = quote.chargedFeeMinor
+    quoteColumns = buildOrderDeliverySnapshotColumns(quote)
+  }
+
   const totalMinor = subtotalMinor + deliveryFeeMinor
+  if (input.paymentMethod === "aba_payway" && totalMinor <= 0) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "ABA PayWay requires an order total greater than zero"
+    )
+  }
   const expiresAt = new Date(Date.now() + RESERVATION_TTL_MS)
 
   let order: Order | undefined
@@ -628,10 +851,8 @@ export async function createOrderFromDraftInTx(
           currency: input.draft.currency,
           subtotalMinor,
           discountMinor: 0,
-          deliveryFeeMinor,
           totalMinor,
-          deliveryZoneId: input.deliveryZoneId ?? null,
-          exchangeRateKhr: input.exchangeRateKhr ?? 4100,
+          ...quoteColumns,
           codStatus: input.paymentMethod === "cod" ? "unpaid" : null,
           checkoutPhone: input.phone,
           checkoutAddress: input.address,
@@ -761,7 +982,12 @@ export async function createOrderFromDraftInTx(
 
 export async function listStoreOrders(
   storeId: string,
-  query: { cursor?: string; limit: number; status?: string }
+  query: {
+    cursor?: string
+    limit: number
+    status?: string
+    updatedAfter?: string
+  }
 ) {
   return listOrders(storeId, query, null)
 }
@@ -816,13 +1042,22 @@ export async function decidePayment(
   orderId: string,
   decision: "approve" | "reject",
   reason?: string,
-  actorUserId?: string
+  actorUserId?: string,
+  options?: { transactionRef?: string; proofId?: string }
 ) {
   const order = await requireOrder(storeId, orderId)
   if (decision === "reject") {
-    const released = await withTenantTx(storeId, (tx) =>
-      releaseOrder(tx, order.id, "rejected", reason)
-    )
+    const released = await withTenantTx(storeId, async (tx) => {
+      await markOrderPaymentProofsReviewed(tx, {
+        storeId,
+        orderId: order.id,
+        proofId: options?.proofId ?? null,
+        decision: "rejected",
+        actorUserId: actorUserId ?? null,
+        reviewNote: reason ?? null,
+      })
+      return releaseOrder(tx, order.id, "rejected", reason)
+    })
     const nextOrder = released.order ?? order
     await notifyRejected(nextOrder, reason)
     publishStoreOrderEvent(storeId, {
@@ -838,12 +1073,36 @@ export async function decidePayment(
     await enqueueOrderChannelSync(storeId, order.id)
     return presentOrder(nextOrder, await itemsOf(order.id))
   }
-  const paid = await withTenantTx(storeId, (tx) =>
-    commitOrderPayment(tx, order.id, {
-      externalRef: "staff",
-      actorUserId,
+  let paid: { alreadyPaid: boolean; order: Order }
+  try {
+    paid = await withTenantTx(storeId, async (tx) => {
+      await markOrderPaymentProofsReviewed(tx, {
+        storeId,
+        orderId: order.id,
+        proofId: options?.proofId ?? null,
+        decision: "approved",
+        actorUserId: actorUserId ?? null,
+        reviewNote: reason ?? null,
+      })
+      if (options?.transactionRef?.trim()) {
+        await tx
+          .update(orders)
+          .set({
+            paymentReference: options.transactionRef.trim(),
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, order.id))
+      }
+      return commitOrderPayment(tx, order.id, {
+        externalRef: options?.transactionRef?.trim() || "staff",
+        actorUserId,
+      })
     })
-  )
+  } catch (error) {
+    const mapped = toAppError(error)
+    if (mapped) throw mapped
+    throw error
+  }
   if (!paid.alreadyPaid) {
     await notifyPaid(paid.order)
     await emitStoreNotifications({
@@ -953,6 +1212,10 @@ export async function attachSlip(input: {
   image: Buffer
   contentType: string
   telegramFileId?: string
+  transactionRef?: string
+  senderBankName?: string
+  claimedAmountMinor?: number
+  transferredAt?: string
 }) {
   const order = await requireOrder(
     input.storeId,
@@ -961,7 +1224,8 @@ export async function attachSlip(input: {
   )
   if (
     order.paymentStatus !== "unpaid" &&
-    order.paymentStatus !== "awaiting_verification"
+    order.paymentStatus !== "awaiting_verification" &&
+    order.paymentStatus !== "rejected"
   ) {
     throw new AppError(
       ERROR_CODES.ORDER_NOT_PAYABLE,
@@ -969,35 +1233,46 @@ export async function attachSlip(input: {
       "This order is not waiting for a slip"
     )
   }
-  const extension = input.contentType === "image/png" ? "png" : "jpg"
-  const stored = await uploadMedia(
-    `stores/${input.storeId}/slips/${order.id}.${extension}`,
-    input.image,
-    input.contentType
+  const normalized = await normalizeUploadedImage({
+    imageBase64: input.image.toString("base64"),
+    contentType: input.contentType,
+  })
+  const proofKey = await uploadPrivateMedia(
+    `private/orders/${input.storeId}/slips/${randomUUID()}.${normalized.ext}`,
+    normalized.buffer,
+    normalized.contentType
   )
+  let proofId: string
+  try {
+    const createdProof = await createOrderPaymentProof({
+      storeId: input.storeId,
+      orderId: order.id,
+      qrAccountId: order.qrAccountId ?? null,
+      submittedByType: "customer",
+      senderBankName: input.senderBankName ?? order.qrBankName ?? null,
+      transactionRef: input.transactionRef ?? null,
+      claimedAmountMinor: input.claimedAmountMinor ?? order.totalMinor,
+      currency: order.currency as Currency,
+      transferredAt: input.transferredAt ? new Date(input.transferredAt) : null,
+      slipObjectKey: proofKey,
+      slipHashSha256: normalized.sha256,
+    })
+    proofId = createdProof.proof.id
+  } catch (error) {
+    const mapped = toAppError(error)
+    if (mapped) throw mapped
+    throw error
+  }
+  const proofImagePath = buildOrderProofImagePath(input.storeId, proofId)
   const now = new Date()
   const updated = await withTenantTx(input.storeId, async (tx) => {
     const [nextOrder] = await tx
-      .update(orders)
-      .set({
-        paymentStatus: "awaiting_verification",
-        updatedAt: now,
-      })
+      .select()
+      .from(orders)
       .where(eq(orders.id, order.id))
-      .returning()
+      .limit(1)
     if (!nextOrder) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
-    }
-    if (order.paymentStatus !== "awaiting_verification") {
-      await recordOrderStatusEvent(tx, {
-        storeId: input.storeId,
-        orderId: order.id,
-        fromPaymentStatus: order.paymentStatus,
-        toPaymentStatus: "awaiting_verification",
-        fromFulfillmentStatus: order.fulfillmentStatus,
-        toFulfillmentStatus: order.fulfillmentStatus,
-        reason: "slip_uploaded",
-      })
     }
     const existingTx = await tx
       .select({ id: paymentTransactions.id })
@@ -1015,10 +1290,13 @@ export async function attachSlip(input: {
       await tx
         .update(paymentTransactions)
         .set({
-          slipImageUrl: stored,
+          slipImageUrl: proofImagePath,
           slipJson: {
-            contentType: input.contentType,
-            bytes: input.image.length,
+            contentType: normalized.contentType,
+            bytes: normalized.buffer.length,
+            proofId,
+            transactionRef: input.transactionRef?.trim() ?? null,
+            senderBankName: input.senderBankName?.trim() ?? null,
           },
           updatedAt: now,
         })
@@ -1026,7 +1304,7 @@ export async function attachSlip(input: {
     }
     return nextOrder
   })
-  await notifySlip(updated, input.telegramFileId, stored)
+  await notifySlip(updated, input.telegramFileId, "")
   await emitStoreNotifications({
     storeId: input.storeId,
     permission: "orders:verify_payment",
@@ -1084,8 +1362,23 @@ export async function cancelOrder(
 export async function fulfillOrder(
   storeId: string,
   orderId: string,
-  status: "preparing" | "shipped" | "completed"
+  input:
+    | "preparing"
+    | "shipped"
+    | "completed"
+    | {
+        status: "preparing" | "shipped" | "completed"
+        deliveryProviderId?: string
+        trackingNumber?: string
+        trackingUrl?: string
+      }
 ) {
+  const status = typeof input === "string" ? input : input.status
+  const dispatchInput: {
+    deliveryProviderId?: string
+    trackingNumber?: string
+    trackingUrl?: string
+  } = typeof input === "string" ? {} : input
   const order = await requireOrder(storeId, orderId)
   const isPaid =
     order.paymentStatus === "paid" ||
@@ -1103,9 +1396,78 @@ export async function fulfillOrder(
     )
   }
   const updated = await withTenantTx(storeId, async (tx) => {
+    let selectedProvider:
+      | typeof deliveryProviders.$inferSelect
+      | null = null
+    if (dispatchInput.deliveryProviderId) {
+      const [found] = await tx
+        .select()
+        .from(deliveryProviders)
+        .where(
+          and(
+            eq(deliveryProviders.id, dispatchInput.deliveryProviderId),
+            eq(deliveryProviders.storeId, storeId),
+            eq(deliveryProviders.active, true),
+            isNull(deliveryProviders.archivedAt)
+          )
+        )
+        .limit(1)
+      if (!found) {
+        throw new AppError(
+          ERROR_CODES.DELIVERY_RATE_UNAVAILABLE,
+          409,
+          "Selected delivery provider is unavailable or archived"
+        )
+      }
+      selectedProvider = found
+    } else if (order.deliveryProviderId) {
+      const [existingProvider] = await tx
+        .select()
+        .from(deliveryProviders)
+        .where(
+          and(
+            eq(deliveryProviders.id, order.deliveryProviderId),
+            eq(deliveryProviders.storeId, storeId)
+          )
+        )
+        .limit(1)
+      selectedProvider = existingProvider ?? null
+    }
+
+    const hasTrackingChange =
+      dispatchInput.trackingNumber !== undefined ||
+      dispatchInput.trackingUrl !== undefined
+    const resolvedTracking = hasTrackingChange
+      ? resolveOrderFulfillmentTracking({
+          trackingNumber:
+            dispatchInput.trackingNumber !== undefined
+              ? dispatchInput.trackingNumber
+              : order.trackingNumber,
+          trackingUrl: dispatchInput.trackingUrl,
+          template: selectedProvider?.trackingUrlTemplate,
+        })
+      : null
+
     const [row] = await tx
       .update(orders)
-      .set({ fulfillmentStatus: status, updatedAt: new Date() })
+      .set({
+        fulfillmentStatus: status,
+        ...(resolvedTracking
+          ? {
+              trackingNumber: resolvedTracking.trackingNumber,
+              trackingUrl: resolvedTracking.trackingUrl,
+            }
+          : {}),
+        ...(!order.deliveryProviderId && selectedProvider
+          ? {
+              deliveryProviderId: selectedProvider.id,
+              deliveryProviderCode: selectedProvider.code,
+              deliveryProviderName: selectedProvider.name,
+              deliveryProviderNameKm: selectedProvider.nameKm,
+            }
+          : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(orders.id, order.id))
       .returning()
     if (!row) {
@@ -1222,10 +1584,18 @@ function statusFilterCondition(rawStatus: string | undefined) {
 
 async function listOrders(
   storeId: string,
-  query: { cursor?: string; limit: number; status?: string },
+  query: {
+    cursor?: string
+    limit: number
+    status?: string
+    updatedAfter?: string
+  },
   customerId: string | null
 ) {
   const cursor = query.cursor ? decodeCursor(query.cursor) : null
+  const updatedAfterDate = query.updatedAfter
+    ? new Date(query.updatedAfter)
+    : null
   const statusCondition = statusFilterCondition(query.status)
   const rows = await db
     .select()
@@ -1235,6 +1605,9 @@ async function listOrders(
         eq(orders.storeId, storeId),
         customerId ? eq(orders.customerId, customerId) : undefined,
         statusCondition,
+        updatedAfterDate && !Number.isNaN(updatedAfterDate.getTime())
+          ? gte(orders.updatedAt, updatedAfterDate)
+          : undefined,
         cursor
           ? or(
               lt(orders.createdAt, cursor.createdAt),
@@ -1246,7 +1619,10 @@ async function listOrders(
           : undefined
       )
     )
-    .orderBy(desc(orders.createdAt), desc(orders.id))
+    .orderBy(
+      updatedAfterDate ? desc(orders.updatedAt) : desc(orders.createdAt),
+      desc(orders.id)
+    )
     .limit(query.limit + 1)
   const page = rows.slice(0, query.limit)
   const orderIds = page.map((o) => o.id)
@@ -1369,6 +1745,31 @@ async function attachKhqrCard(
   order: Order,
   primaryTx: PaymentTransaction
 ): Promise<void> {
+  if (order.qrImageUrl && order.qrBankName && !primaryTx.khqrString) {
+    try {
+      const qrMedia = await resolveLocalMediaBuffer(order.qrImageUrl)
+      if (!qrMedia) return
+      const png = await renderManualQrCard({
+        qrImageBuffer: qrMedia.buffer,
+        bankName: order.qrBankName,
+        accountName: order.qrAccountName ?? order.orderNumber,
+        amountLabel: formatMinor(order.totalMinor, order.currency as Currency),
+        subtitle: order.qrInstructions || `Order ${order.orderNumber}`,
+      })
+      const stored = await uploadMedia(
+        `stores/${order.storeId}/khqr/${order.id}.png`,
+        png,
+        "image/png"
+      )
+      await db
+        .update(paymentTransactions)
+        .set({ khqrImageUrl: stored, updatedAt: new Date() })
+        .where(eq(paymentTransactions.id, primaryTx.id))
+    } catch {
+      // Non-fatal: fallback to raw uploaded QR image.
+    }
+    return
+  }
   if (!primaryTx.khqrString) return
   try {
     const png = await renderKhqrCard({
@@ -1657,8 +2058,20 @@ async function notifySlip(
     .filter(Boolean)
     .join("\n")
   const replyRows = [
-    [{ text: "✅ Confirm Paid", callbackData: `ord:approve:${order.id}` }],
-    [{ text: "❌ Reject", callbackData: `ord:reject:${order.id}` }],
+    [
+      {
+        text: "✅ Confirm Paid",
+        callbackData: `ord:approve:${order.id}`,
+        iconKey: "check" as const,
+      },
+    ],
+    [
+      {
+        text: "❌ Reject",
+        callbackData: `ord:reject:${order.id}`,
+        iconKey: "cross" as const,
+      },
+    ],
   ]
   const jobs: TelegramOutboundJob[] = []
   for (const member of staff) {
@@ -1731,11 +2144,24 @@ async function presentOrder(
         )
       : preloadedTg
   const parsedTgId = tgContact ? Number(tgContact.externalUserId) : Number.NaN
-  const [khqrImageUrl, slipImageUrl, customerAvatarUrl] = await Promise.all([
-    resolveMediaUrl(primaryTx?.khqrImageUrl ?? null),
-    resolveMediaUrl(primaryTx?.slipImageUrl ?? null),
-    customer ? resolveMediaUrl(customer.avatarUrl) : Promise.resolve(null),
-  ])
+  const [khqrImageUrl, slipImageUrl, customerAvatarUrl, proofRows] =
+    await Promise.all([
+      resolveMediaUrl(primaryTx?.khqrImageUrl ?? order.qrImageUrl ?? null),
+      resolveMediaUrl(primaryTx?.slipImageUrl ?? null),
+      customer ? resolveMediaUrl(customer.avatarUrl) : Promise.resolve(null),
+      listOrderPaymentProofs(order.storeId, { orderId: order.id }).catch(
+        () => []
+      ),
+    ])
+  const latestProofRow = proofRows[0] ?? null
+  const latestProof = latestProofRow
+    ? toOrderPaymentProofDto(latestProofRow.proof, {
+        slipImageUrl: latestProofRow.proof.slipObjectKey
+          ? buildOrderProofImagePath(order.storeId, latestProofRow.proof.id)
+          : null,
+        duplicateSlipCount: latestProofRow.duplicateSlipCount,
+      })
+    : null
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -1755,6 +2181,26 @@ async function presentOrder(
     totalMinor: order.totalMinor,
     totalLabel: formatMinor(order.totalMinor, order.currency as Currency),
     deliveryZoneId: order.deliveryZoneId ?? null,
+    deliveryZoneName: order.deliveryZoneName ?? null,
+    fulfillmentMode: order.fulfillmentMode,
+    deliveryProviderId: order.deliveryProviderId ?? null,
+    deliveryProviderCode: order.deliveryProviderCode ?? null,
+    deliveryProviderName: order.deliveryProviderName ?? null,
+    deliveryProviderNameKm: order.deliveryProviderNameKm ?? null,
+    deliveryRateId: order.deliveryRateId ?? null,
+    deliveryRateName: order.deliveryRateName ?? null,
+    deliveryRateNameKm: order.deliveryRateNameKm ?? null,
+    deliveryRateVersion: order.deliveryRateVersion ?? null,
+    deliveryQuoteVersion: order.deliveryQuoteVersion ?? null,
+    deliveryRateCurrency: order.deliveryRateCurrency ?? null,
+    deliveryRateAmountMinor: order.deliveryRateAmountMinor ?? null,
+    deliveryFreeShippingThresholdMinor:
+      order.deliveryFreeShippingThresholdMinor ?? null,
+    deliveryFeeCollectionMode: order.deliveryFeeCollectionMode,
+    deliveryFeeSource: order.deliveryFeeSource,
+    courierPayableFeeMinor: order.courierPayableFeeMinor,
+    trackingNumber: order.trackingNumber ?? null,
+    trackingUrl: order.trackingUrl ?? null,
     exchangeRateKhr: order.exchangeRateKhr,
     paidMinor: order.paidMinor,
     refundedMinor: order.refundedMinor,
@@ -1762,7 +2208,14 @@ async function presentOrder(
     codCollectedAt: order.codCollectedAt?.toISOString() ?? null,
     khqrString: primaryTx?.khqrString ?? null,
     khqrImageUrl,
-    slipImageUrl,
+    slipImageUrl: latestProof?.slipImageUrl ?? slipImageUrl,
+    qrAccountId: order.qrAccountId ?? null,
+    qrBankName: order.qrBankName ?? null,
+    qrAccountName: order.qrAccountName ?? null,
+    qrCurrency: order.qrCurrency ?? null,
+    qrInstructions: order.qrInstructions ?? null,
+    paymentReference: order.paymentReference ?? latestProof?.transactionRef ?? null,
+    latestProof,
     checkoutPhone: order.checkoutPhone,
     checkoutAddress: order.checkoutAddress,
     checkoutNote: order.checkoutNote,
@@ -1770,6 +2223,7 @@ async function presentOrder(
     expiresAt: order.expiresAt.toISOString(),
     paidAt: order.paidAt?.toISOString() ?? null,
     createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
     customer: customer
       ? {
           id: customer.id,

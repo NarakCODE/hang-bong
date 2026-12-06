@@ -27,16 +27,15 @@ export interface SwitchProps
 }
 
 const TRACK_SIZE_CLASSES: Record<SwitchSize, string> = {
-  sm: 'h-3.5 w-5.5 items-center py-0 px-0.5 max-md:h-5 max-md:w-8 max-md:px-[3px] max-md:py-[3px]',
-  default:
-    'h-4 w-6 items-center p-0.5 max-md:h-5 max-md:w-8 max-md:p-[3px]',
+  sm: 'h-3.5 w-5.5 items-center py-0 px-0.5',
+  default: 'h-4 w-6 items-center p-0.5',
   lg: 'h-5 w-8 items-center p-[3px]',
 };
 
 const THUMB_SIZE_CLASSES: Record<SwitchSize, string> = {
-  sm: 'size-2.5 data-[state=checked]:translate-x-[calc(1.125rem-100%)] data-[state=unchecked]:translate-x-0 max-md:size-3.5 max-md:data-[state=checked]:translate-x-[calc(1.625rem-100%)]',
+  sm: 'size-2.5 data-[state=checked]:translate-x-[calc(1.125rem-100%)] data-[state=unchecked]:translate-x-0',
   default:
-    'h-3 w-3 data-[state=checked]:translate-x-[calc(1.25rem-100%)] data-[state=unchecked]:translate-x-0 max-md:h-3.5 max-md:w-3.5 max-md:data-[state=checked]:translate-x-[calc(1.625rem-100%)]',
+    'h-3 w-3 data-[state=checked]:translate-x-[calc(1.25rem-100%)] data-[state=unchecked]:translate-x-0',
   lg: 'size-3.5 data-[state=checked]:translate-x-[calc(1.625rem-100%)] data-[state=unchecked]:translate-x-0',
 };
 

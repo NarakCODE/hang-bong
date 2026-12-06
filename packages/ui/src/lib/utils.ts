@@ -13,23 +13,18 @@ export const cn = createCn({
         {
           text: [
             'title',
-            'title-regular',
             'title-small',
             'title-small-regular',
             'title-small-medium',
-            'title-small-semibold',
             'title-mini',
             'title-mini-regular',
             'title-mini-medium',
-            'title-mini-semibold',
             'body-regular',
             'body-regular-medium',
-            'body-regular-semibold',
             'body-regular-spaced',
             'body-small',
             'body-small-regular',
             'body-small-medium',
-            'body-small-semibold',
             'body-small-spaced',
             'body-mini',
             'body-mini-regular',
@@ -41,11 +36,6 @@ export const cn = createCn({
             'paragraph-small',
             'paragraph-small-relaxed',
           ],
-        },
-      ],
-      'bg-image': [
-        {
-          bg: ['button-primary', 'button-pos-action'],
         },
       ],
       shadow: [

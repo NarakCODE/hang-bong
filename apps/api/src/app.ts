@@ -36,13 +36,13 @@ import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
 import { registerAuthRoutes } from "./modules/auth/routes.js"
+import { registerBillingRoutes } from "./modules/billing/routes.js"
 import { registerCatalogRoutes } from "./modules/catalog/routes.js"
 import { registerChannelRoutes } from "./modules/channels/routes.js"
+import { registerDeliveryRoutes } from "./modules/delivery/routes.js"
 import { registerFinanceRoutes } from "./modules/finance/routes.js"
-import {
-  registerInboxRoutes,
-  registerPublicPayRoutes,
-} from "./modules/inbox/routes.js"
+import { registerInboxRoutes, registerPublicPayRoutes } from "./modules/inbox/routes.js"
+import { registerManualQrRoutes } from "./modules/manual-qr/routes.js"
 import { registerNotificationRoutes } from "./modules/notifications/routes.js"
 import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerRealtimeRoutes } from "./modules/realtime/routes.js"
@@ -320,11 +320,14 @@ export async function buildApp(options?: {
   await registerAuthRoutes(app, { emailTransport: options?.emailTransport })
   await registerStoreRoutes(app)
   await registerChannelRoutes(app)
+  await registerDeliveryRoutes(app)
+  await registerManualQrRoutes(app)
   await registerFinanceRoutes(app)
   await registerCatalogRoutes(app)
   await registerOrderRoutes(app)
   await registerStorefrontRoutes(app)
   await registerAdminRoutes(app)
+  await registerBillingRoutes(app)
   await registerInboxRoutes(app)
   await registerPublicPayRoutes(app)
   await registerNotificationRoutes(app)

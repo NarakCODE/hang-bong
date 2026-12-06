@@ -10,19 +10,39 @@ import Link, { type LinkProps } from 'next/link';
 import { Tabs as TabsPrimitive } from 'radix-ui';
 import { cn } from '@workspace/ui/lib/utils';
 
-const SEGMENTED_PILL_CLASSES =
-  'inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2 text-body-small-medium text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
+export type SegmentedTabsSize = 'micro' | 'small' | 'regular' | 'large';
 
-export type SegmentedTabsRootProps = ComponentProps<typeof TabsPrimitive.Root>;
+const SEGMENTED_SIZE_CLASSES: Record<SegmentedTabsSize, string> = {
+  micro: 'h-6 rounded-sm px-1.5 text-body-micro-medium [&_svg]:size-3',
+  small: 'h-7 rounded-sm px-2 text-body-small-medium [&_svg]:size-3.5',
+  regular: 'h-8 rounded-md px-2.5 text-body-small-medium [&_svg]:size-4',
+  large: 'h-9 rounded-md px-3 text-body-regular-medium [&_svg]:size-4',
+};
+
+const SegmentedTabsSizeContext = createContext<SegmentedTabsSize>('small');
+
+const SEGMENTED_PILL_CLASSES =
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
+
+export type SegmentedTabsRootProps = ComponentProps<typeof TabsPrimitive.Root> & {
+  size?: SegmentedTabsSize;
+};
 
 /** Pill-styled tabs root built on Radix Tabs primitives. */
-function SegmentedTabsRoot({ className, ...props }: SegmentedTabsRootProps) {
+function SegmentedTabsRoot({
+  size = 'small',
+  className,
+  ...props
+}: SegmentedTabsRootProps) {
   return (
-    <TabsPrimitive.Root
-      data-slot="segmented-tabs"
-      className={cn(className)}
-      {...props}
-    />
+    <SegmentedTabsSizeContext.Provider value={size}>
+      <TabsPrimitive.Root
+        data-slot="segmented-tabs"
+        data-size={size}
+        className={cn(className)}
+        {...props}
+      />
+    </SegmentedTabsSizeContext.Provider>
   );
 }
 
@@ -45,14 +65,20 @@ export type SegmentedTabsTriggerProps = ComponentProps<
 
 /** Individual pill tab trigger filling with a control surface when active. */
 function SegmentedTabsTrigger({
+  size,
   className,
   ...props
-}: SegmentedTabsTriggerProps) {
+}: SegmentedTabsTriggerProps & { size?: SegmentedTabsSize }) {
+  const inheritedSize = useContext(SegmentedTabsSizeContext);
+  const resolvedSize = size ?? inheritedSize;
+
   return (
     <TabsPrimitive.Trigger
       data-slot="segmented-tabs-trigger"
+      data-size={resolvedSize}
       className={cn(
         SEGMENTED_PILL_CLASSES,
+        SEGMENTED_SIZE_CLASSES[resolvedSize],
         'data-[state=active]:bg-control-selected data-[state=active]:text-text-primary',
         className,
       )}
@@ -92,6 +118,7 @@ const SegmentedTabs = Object.assign(SegmentedTabsRoot, {
 interface SegmentedToggleGroupContextValue {
   value: string;
   onValueChange?: (value: string) => void;
+  size: SegmentedTabsSize;
 }
 
 const SegmentedToggleGroupContext =
@@ -102,6 +129,8 @@ export interface SegmentedToggleGroupRootProps extends ComponentProps<'div'> {
   value: string;
   /** Called with the item value when the user selects a different button item. */
   onValueChange?: (value: string) => void;
+  /** Pill size shared by items. */
+  size?: SegmentedTabsSize;
   /** Accessible name for the group. */
   'aria-label'?: string;
 }
@@ -110,15 +139,17 @@ export interface SegmentedToggleGroupRootProps extends ComponentProps<'div'> {
 function SegmentedToggleGroupRoot({
   value,
   onValueChange,
+  size = 'small',
   className,
   children,
   ...props
 }: SegmentedToggleGroupRootProps) {
   return (
-    <SegmentedToggleGroupContext.Provider value={{ value, onValueChange }}>
+    <SegmentedToggleGroupContext.Provider value={{ value, onValueChange, size }}>
       <div
         role="group"
         data-slot="segmented-toggle-group"
+        data-size={size}
         className={cn('inline-flex items-center gap-1.5', className)}
         {...props}
       >
@@ -134,6 +165,8 @@ export interface SegmentedToggleGroupItemProps
   value: string;
   /** Item label. */
   children: ReactNode;
+  /** Optional item size override. */
+  size?: SegmentedTabsSize;
   /** Renders the item as a link to this URL. */
   href?: string;
   /** Route prefetch for link items, passed to Next.js Link. */
@@ -144,6 +177,7 @@ export interface SegmentedToggleGroupItemProps
 function SegmentedToggleGroupItem({
   value,
   children,
+  size,
   href,
   prefetch,
   className,
@@ -153,9 +187,11 @@ function SegmentedToggleGroupItem({
 }: SegmentedToggleGroupItemProps) {
   const context = useContext(SegmentedToggleGroupContext);
   const isSelected = context?.value === value;
+  const resolvedSize = size ?? context?.size ?? 'small';
 
   const classes = cn(
     SEGMENTED_PILL_CLASSES,
+    SEGMENTED_SIZE_CLASSES[resolvedSize],
     'aria-pressed:bg-control-selected aria-pressed:text-text-primary data-[active=true]:bg-control-selected data-[active=true]:text-text-primary',
     className,
   );
@@ -166,6 +202,7 @@ function SegmentedToggleGroupItem({
         href={href}
         prefetch={prefetch}
         data-slot="segmented-toggle-group-item"
+        data-size={resolvedSize}
         data-active={isSelected ? 'true' : undefined}
         aria-current={isSelected ? 'page' : undefined}
         className={cn(classes, 'no-underline')}
@@ -179,6 +216,7 @@ function SegmentedToggleGroupItem({
     <button
       type="button"
       data-slot="segmented-toggle-group-item"
+      data-size={resolvedSize}
       data-active={isSelected ? 'true' : undefined}
       aria-pressed={isSelected}
       disabled={disabled}

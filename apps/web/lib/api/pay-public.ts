@@ -5,6 +5,7 @@ import {
   PAYWAY_OPTIONS,
   paywayCheckoutResponseSchema,
   publicPaymentRequestSchema,
+  submitOrderPaymentProofBodySchema,
   type PaywayCheckoutResponse,
   type PaywayOption,
   type PublicPaymentRequest,
@@ -156,6 +157,31 @@ export async function checkPublicPaymentRequest(token: string): Promise<
 const publicCheckoutBodySchema = z.object({
   paymentOption: z.enum(PAYWAY_OPTIONS),
 })
+
+export async function submitPublicPaymentProof(
+  token: string,
+  body: z.input<typeof submitOrderPaymentProofBodySchema>
+): Promise<PublicPayResult<PublicPaymentStatusRecord>> {
+  const trimmed = token.trim()
+  if (!trimmed) {
+    return { ok: false, status: 404, message: "Payment link is invalid." }
+  }
+  const parsed = submitOrderPaymentProofBodySchema.safeParse(body)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      status: 400,
+      message: parsed.error.issues[0]?.message ?? "Invalid payment proof.",
+    }
+  }
+  return publicRequest(
+    `/api/v1/pay/${encodeURIComponent(trimmed)}/proof`,
+    publicPaywayFieldsSchema,
+    "POST",
+    "Could not submit payment proof right now.",
+    parsed.data
+  )
+}
 
 export async function initiatePublicPaywayCheckout(
   token: string,

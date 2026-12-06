@@ -27,6 +27,21 @@ const ACTION_BADGE_MAP: Record<
   "store.logo_sync": { label: "store.logo_sync", type: "cyan" },
   "kyc.approved": { label: "kyc.approved", type: "green" },
   "kyc.rejected": { label: "kyc.rejected", type: "red" },
+  "platform_qr.create": { label: "platform_qr.create", type: "blue" },
+  "platform_qr.update": { label: "platform_qr.update", type: "blue" },
+  "platform_qr.archive": { label: "platform_qr.archive", type: "amber" },
+  "subscription_plan.update": {
+    label: "subscription_plan.update",
+    type: "blue",
+  },
+  "subscription.payment_approved": {
+    label: "subscription.payment_approved",
+    type: "green",
+  },
+  "subscription.payment_rejected": {
+    label: "subscription.payment_rejected",
+    type: "red",
+  },
 }
 
 export default function AdminAuditLogsPage() {

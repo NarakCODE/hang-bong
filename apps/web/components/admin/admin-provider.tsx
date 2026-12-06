@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { toast } from "@workspace/ui/components/ui/toast"
 import {
   runServerAction,
+  useAdminBillingSubmissions,
   useAdminKyc,
   useAdminStores,
   useAuditLogs,
@@ -37,14 +38,15 @@ import {
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { createAdminScope } from "@/lib/query/scope"
-import type {
-  AdminPlanTier,
-  AdminStoreRecord,
-  ImpersonationSession,
-  KhqrTier,
-  KycSubmissionRecord,
-  PlatformAuditLogRecord,
-  PlatformRole,
+import {
+  hasPlatformPermission,
+  type AdminPlanTier,
+  type AdminStoreRecord,
+  type ImpersonationSession,
+  type KhqrTier,
+  type KycSubmissionRecord,
+  type PlatformAuditLogRecord,
+  type PlatformRole,
 } from "@/lib/admin-types"
 
 interface AdminContextValue {
@@ -57,6 +59,7 @@ interface AdminContextValue {
   auditLogs: PlatformAuditLogRecord[]
   auditLogsStatus: CursorQueryStatus
   pendingKycCount: number
+  pendingBillingCount: number
   impersonation: ImpersonationSession | null
   pendingKeys: ReadonlySet<string>
   isActionPending: (key: string) => boolean
@@ -129,6 +132,14 @@ export function AdminProvider({
     principalId,
     impersonationSessionId: impersonation?.id,
   })
+  const canReadBilling = hasPlatformPermission(adminRole, "billing:read")
+  const pendingBillingQuery = useAdminBillingSubmissions({
+    enabled: canReadBilling,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+    status: "pending",
+    limit: 100,
+  })
 
   const storesStatus = useCursorQueryStatus(storesQuery)
   const auditLogsStatus = useCursorQueryStatus(auditLogsQuery)
@@ -164,6 +175,7 @@ export function AdminProvider({
     () => kycSubmissions.filter((item) => item.status === "pending").length,
     [kycSubmissions]
   )
+  const pendingBillingCount = pendingBillingQuery.items.length
 
   const storesRef = React.useRef(stores)
   const kycRef = React.useRef(kycSubmissions)
@@ -412,6 +424,7 @@ export function AdminProvider({
       auditLogs,
       auditLogsStatus,
       pendingKycCount,
+      pendingBillingCount,
       impersonation,
       pendingKeys: pending.pendingKeys,
       isActionPending: pending.isPending,
@@ -434,6 +447,7 @@ export function AdminProvider({
       auditLogs,
       auditLogsStatus,
       pendingKycCount,
+      pendingBillingCount,
       impersonation,
       pending.pendingKeys,
       pending.isPending,

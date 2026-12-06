@@ -59,11 +59,11 @@ export function TelegramOAuthButton({
       mode="secondary"
       size="large"
       loading={{ isLoading: pending }}
-      iconStart={pending ? undefined : <TelegramMark />}
+      iconStart={<TelegramMark />}
       onClick={handleClick}
       className={cn("w-full", className)}
     >
-      {pending ? "Redirecting" : label}
+      {label}
     </Button>
   )
 }

@@ -2,7 +2,11 @@
 
 import {
   PAYWAY_METHODS,
+  deliveryQuoteExpectationSchema,
   deliveryZoneSchema,
+  publicStoreDeliverySchema,
+  publicStoreQrAccountSchema,
+  slipBodySchema,
   uiConfigSchema,
 } from "@hangbong/contracts"
 import { z } from "zod"
@@ -49,7 +53,9 @@ const publicStorefrontSchema = z.object({
   categories: z.array(categorySchema),
   products: z.array(productSchema),
   deliveryZones: z.array(deliveryZoneSchema).optional().default([]),
+  delivery: publicStoreDeliverySchema.optional(),
   payway: storefrontPaywaySchema.optional(),
+  qrAccounts: z.array(publicStoreQrAccountSchema).optional().default([]),
 })
 
 export type PublicStorefrontData = z.infer<typeof publicStorefrontSchema>
@@ -155,7 +161,12 @@ export async function createStorefrontOrder(
   input: {
     items: Array<{ variantId: string; qty: number }>
     paymentMethod: StorefrontPaymentMethod
+    qrAccountId?: string
+    fulfillmentMode?: "delivery" | "pickup"
+    deliveryProviderId?: string
+    deliveryRateId?: string
     deliveryZoneId?: string
+    deliveryQuote?: z.input<typeof deliveryQuoteExpectationSchema>
     phone?: string
     address?: string
     note?: string
@@ -258,5 +269,22 @@ export async function cancelStorefrontOrder(
     `/api/v1/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderId)}/cancel`,
     initData,
     orderSchema
+  )
+}
+
+export async function uploadStorefrontOrderSlip(
+  slug: string,
+  initData: string,
+  orderId: string,
+  input: z.input<typeof slipBodySchema> & {
+    transactionRef?: string
+    senderBankName?: string
+  }
+): Promise<StorefrontResult<OrderRecord>> {
+  return tmaPost(
+    `/api/v1/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderId)}/slip`,
+    initData,
+    orderSchema,
+    input
   )
 }

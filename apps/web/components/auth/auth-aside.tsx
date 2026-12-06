@@ -7,13 +7,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
 import { CambodiaDotMap } from "@/components/brand/cambodia-dot-map"
 import type { CambodiaCityId } from "@/components/brand/cambodia-dot-map-data"
 
 import { getUserAvatarUrl } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 export interface AuthStory {
   id: string
@@ -109,40 +107,6 @@ export function AuthAside() {
         </div>
 
         <div className="my-auto pt-28 pb-6">
-          <Tabs.Root
-            value={story.id}
-            onValueChange={(next) => {
-              const idx = AUTH_STORIES.findIndex((item) => item.id === next)
-              if (idx >= 0) setActiveIndex(idx)
-            }}
-            className="mb-6"
-          >
-            <Tabs.List
-              aria-label="Cambodia merchant hubs"
-              className="flex-wrap border-b border-fill-quaternary"
-            >
-              {AUTH_STORIES.map((item, idx) => {
-                const isSelected = idx === activeIndex
-                return (
-                  <Tabs.Trigger
-                    key={item.id}
-                    value={item.id}
-                    className="h-9 gap-1.5"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "size-1.5 rounded-full",
-                        isSelected ? "bg-blue-base" : "bg-text-quaternary"
-                      )}
-                    />
-                    <span>{item.cityLabel}</span>
-                  </Tabs.Trigger>
-                )
-              })}
-            </Tabs.List>
-          </Tabs.Root>
-
           <QuoteMarkGlyph />
 
           <div

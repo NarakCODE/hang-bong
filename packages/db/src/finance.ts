@@ -4,10 +4,7 @@ import { and, asc, desc, eq, gte, lt, lte, or, sql, type SQL } from "drizzle-orm
 import {
   DEFAULT_USD_TO_KHR_RATE,
   type CodStatus,
-  type CreateDeliveryZoneBody,
   type Currency,
-  type DeliveryZoneDto,
-  type PatchDeliveryZoneBody,
   type PaymentProvider,
   type PaymentTxType,
   type PaywayEnvironment,
@@ -27,14 +24,12 @@ import {
 } from "./commerce.js"
 import { decryptSecret, encryptSecret } from "./crypto.js"
 import {
-  deliveryZones,
   orders,
   organizationMembers,
   organizations,
   paymentTransactions,
   settlementLogs,
   storePaymentConfigs,
-  type DeliveryZone,
   type Order,
   type PaymentTransaction,
   type StorePaymentConfig,
@@ -53,20 +48,13 @@ function maskMerchantId(merchantId: string | null): string | null {
   return `${"*".repeat(Math.max(4, trimmed.length - 4))}${trimmed.slice(-4)}`
 }
 
-export function toDeliveryZoneDto(row: DeliveryZone): DeliveryZoneDto {
-  return {
-    id: row.id,
-    storeId: row.storeId,
-    name: row.name,
-    nameKm: row.nameKm,
-    feeMinor: row.feeMinor,
-    freeShippingThresholdMinor: row.freeShippingThresholdMinor,
-    sortOrder: row.sortOrder,
-    active: row.active,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  }
-}
+export {
+  createDeliveryZone,
+  deleteDeliveryZone,
+  listDeliveryZones,
+  toDeliveryZoneDto,
+  updateDeliveryZone,
+} from "./delivery-settings.js"
 
 function toStorePaywayConfigDto(
   storeId: string,
@@ -298,88 +286,6 @@ export async function upsertStorePaywayConfig(
     .returning()
 
   return toStorePaywayConfigDto(storeId, saved)
-}
-
-export async function listDeliveryZones(
-  storeId: string,
-  opts?: { activeOnly?: boolean }
-): Promise<DeliveryZoneDto[]> {
-  const conditions: SQL[] = [eq(deliveryZones.storeId, storeId)]
-  if (opts?.activeOnly) {
-    conditions.push(eq(deliveryZones.active, true))
-  }
-  const rows = await getDb()
-    .select()
-    .from(deliveryZones)
-    .where(and(...conditions))
-    .orderBy(asc(deliveryZones.sortOrder), asc(deliveryZones.createdAt))
-
-  return rows.map(toDeliveryZoneDto)
-}
-
-export async function createDeliveryZone(
-  storeId: string,
-  input: CreateDeliveryZoneBody
-): Promise<DeliveryZoneDto> {
-  const [row] = await getDb()
-    .insert(deliveryZones)
-    .values({
-      storeId,
-      name: input.name,
-      nameKm: input.nameKm ?? "",
-      feeMinor: input.feeMinor,
-      freeShippingThresholdMinor: input.freeShippingThresholdMinor ?? null,
-      sortOrder: input.sortOrder ?? 0,
-      active: input.active ?? true,
-    })
-    .returning()
-
-  if (!row) {
-    throw new CommerceError("INTERNAL", "Failed to create delivery zone")
-  }
-  return toDeliveryZoneDto(row)
-}
-
-export async function updateDeliveryZone(
-  storeId: string,
-  zoneId: string,
-  input: PatchDeliveryZoneBody
-): Promise<DeliveryZoneDto | null> {
-  const patch: Partial<typeof deliveryZones.$inferInsert> = {
-    updatedAt: new Date(),
-  }
-  if (input.name !== undefined) patch.name = input.name
-  if (input.nameKm !== undefined) patch.nameKm = input.nameKm
-  if (input.feeMinor !== undefined) patch.feeMinor = input.feeMinor
-  if (input.freeShippingThresholdMinor !== undefined) {
-    patch.freeShippingThresholdMinor = input.freeShippingThresholdMinor
-  }
-  if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder
-  if (input.active !== undefined) patch.active = input.active
-
-  const [row] = await getDb()
-    .update(deliveryZones)
-    .set(patch)
-    .where(
-      and(eq(deliveryZones.id, zoneId), eq(deliveryZones.storeId, storeId))
-    )
-    .returning()
-
-  return row ? toDeliveryZoneDto(row) : null
-}
-
-export async function deleteDeliveryZone(
-  storeId: string,
-  zoneId: string
-): Promise<boolean> {
-  const [deleted] = await getDb()
-    .delete(deliveryZones)
-    .where(
-      and(eq(deliveryZones.id, zoneId), eq(deliveryZones.storeId, storeId))
-    )
-    .returning({ id: deliveryZones.id })
-
-  return Boolean(deleted)
 }
 
 export async function createPaywayTransaction(input: {

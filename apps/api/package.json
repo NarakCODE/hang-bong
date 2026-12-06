@@ -21,6 +21,7 @@
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/sse": "^0.6.2",
     "@fastify/websocket": "^11.3.7",
+    "@google/genai": "^3.7.0",
     "@hangbong/contracts": "workspace:*",
     "@hangbong/db": "workspace:*",
     "argon2": "^0.44.0",
