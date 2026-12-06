@@ -120,13 +120,23 @@ export function SaasLandingPage({
 
           <nav
             aria-label="Primary"
-            className="hidden items-center gap-7 md:flex"
+            className={cn(
+              "hidden items-center gap-1 md:flex",
+              scrolled
+                ? "gap-7"
+                : "rounded-full border border-border-gray/25 bg-bg-overlay p-1"
+            )}
           >
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary motion-reduce:transition-none"
+                className={cn(
+                  "text-body-small-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
+                  scrolled
+                    ? "text-text-secondary hover:text-text-primary"
+                    : "rounded-full px-3.5 py-1 text-text-white opacity-85 hover:opacity-100"
+                )}
               >
                 {item.label}
               </a>
@@ -137,9 +147,10 @@ export function SaasLandingPage({
             <ThemeSwitcher variant="toggle" />
             {signedIn ? (
               <Button
-                mode="primary"
+                mode="secondary"
                 size="small"
                 href={dashboardHref}
+                className="rounded-full"
                 iconEnd={<ArrowRight className="size-3.5" aria-hidden="true" />}
               >
                 Open dashboard
@@ -148,14 +159,20 @@ export function SaasLandingPage({
               <>
                 <Link
                   href="/login"
-                  className="hidden px-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary motion-reduce:transition-none sm:inline-flex"
+                  className={cn(
+                    "hidden px-2.5 text-body-small-medium transition-colors duration-150 ease-out motion-reduce:transition-none sm:inline-flex",
+                    scrolled
+                      ? "text-text-secondary hover:text-text-primary"
+                      : "text-text-white opacity-85 hover:opacity-100"
+                  )}
                 >
                   Sign in
                 </Link>
                 <Button
-                  mode="primary"
+                  mode="secondary"
                   size="small"
                   href="/signup?next=/onboarding"
+                  className="rounded-full"
                   iconEnd={<ArrowRight className="size-3.5" aria-hidden="true" />}
                 >
                   Get started
