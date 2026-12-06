@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  useEffect,
+  useState,
   useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
@@ -533,11 +535,52 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
   );
 }
 
-/** Root provider rendering all active drawers managed by `useDrawerStore`. Mount once near the app root. */
+const providerStack: symbol[] = [];
+const providerListeners = new Set<StoreListener>();
+
+function emitProviderChange() {
+  providerListeners.forEach((listener) => listener());
+}
+
+function subscribeProvider(listener: StoreListener) {
+  providerListeners.add(listener);
+  return () => {
+    providerListeners.delete(listener);
+  };
+}
+
+function registerDrawerProvider(token: symbol) {
+  providerStack.push(token);
+  emitProviderChange();
+  return () => {
+    const idx = providerStack.lastIndexOf(token);
+    if (idx >= 0) {
+      providerStack.splice(idx, 1);
+      emitProviderChange();
+    }
+  };
+}
+
+function getActiveDrawerProvider(): symbol | null {
+  return providerStack.length > 0
+    ? (providerStack[providerStack.length - 1] ?? null)
+    : null;
+}
+
+/** Root provider rendering all active drawers managed by `useDrawerStore`. Mount near the app root and optionally inside scoped layouts; the innermost mounted provider hosts active drawers. */
 function DrawerProvider() {
+  const [token] = useState(() => Symbol('drawer-provider'));
+
+  useEffect(() => registerDrawerProvider(token), [token]);
+
+  const activeToken = useSyncExternalStore(
+    subscribeProvider,
+    getActiveDrawerProvider,
+    () => null,
+  );
   const drawers = useDrawerStore((state) => state.drawers);
 
-  if (drawers.length === 0) return null;
+  if (drawers.length === 0 || activeToken !== token) return null;
 
   return (
     <>

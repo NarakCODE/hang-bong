@@ -34,19 +34,13 @@ import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Checkbox } from "@workspace/ui/components/ui/checkbox"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@workspace/ui/components/ui/sheet"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { CustomerContextBody } from "@/components/inbox/customer-context-panel"
@@ -215,6 +209,80 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
   const { open, onOpenChange } = props
   const paneKey = `${props.conversation?.id ?? "none"}-${props.selectedDraftId ?? "new"}`
 
+  const INBOX_ORDER_DRAWER_ID = "inbox-order-panel"
+  const onOpenChangeRef = React.useRef(onOpenChange)
+  const wasOpenRef = React.useRef(false)
+  const programmaticCloseRef = React.useRef(false)
+
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
+
+  const shouldRenderDrawer = !isDesktopXl && open
+  const drawerContent = (
+    <InboxRightPaneContent
+      key={paneKey}
+      {...props}
+      onClose={() => onOpenChangeRef.current(false)}
+    />
+  )
+
+  React.useEffect(() => {
+    if (!shouldRenderDrawer) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(INBOX_ORDER_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+      return
+    }
+
+    const header = {
+      title:
+        props.locale === "km"
+          ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
+          : "Order builder and customer details",
+    }
+
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true
+      useDrawerStore.getState().openDrawer({
+        id: INBOX_ORDER_DRAWER_ID,
+        placement: "right",
+        width: 800,
+        hideHeader: true,
+        header,
+        content: drawerContent,
+        contentClassName: "p-0 h-full",
+        scrollAreaClassName: "flex flex-col",
+        onClose: () => {
+          wasOpenRef.current = false
+          if (!programmaticCloseRef.current) {
+            onOpenChangeRef.current(false)
+          }
+        },
+      })
+    } else {
+      useDrawerStore.getState().updateDrawer(INBOX_ORDER_DRAWER_ID, {
+        width: 800,
+        header,
+        content: drawerContent,
+      })
+    }
+  })
+
+  React.useEffect(() => {
+    return () => {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(INBOX_ORDER_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+    }
+  }, [])
+
   if (isDesktopXl) {
     if (!open) return null
     return (
@@ -235,29 +303,7 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
     )
   }
 
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" showCloseButton={false}>
-        <SheetHeader className="sr-only">
-          <SheetTitle>
-            {props.locale === "km"
-              ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
-              : "Order builder and customer details"}
-          </SheetTitle>
-          <SheetDescription>
-            {props.locale === "km"
-              ? "បង្កើតការបញ្ជាទិញ និងពិនិត្យព័ត៌មានអតិថិជន"
-              : "Build and confirm orders while chatting with the buyer."}
-          </SheetDescription>
-        </SheetHeader>
-        <InboxRightPaneContent
-          key={paneKey}
-          {...props}
-          onClose={() => onOpenChange(false)}
-        />
-      </SheetContent>
-    </Sheet>
-  )
+  return null
 }
 
 function InboxRightPaneContent({

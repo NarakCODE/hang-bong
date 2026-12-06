@@ -18,15 +18,9 @@ import { buildProductDeepLink } from "@hangbong/contracts"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@workspace/ui/components/ui/sheet"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
@@ -264,39 +258,23 @@ function ProductDetailsDrawerInner({
     }
   }
 
-  return (
-    <>
-      <Sheet
-        open
-        onOpenChange={(open) => {
-          if (!open && !savingRef.current && !deletingRef.current) onClose()
-        }}
-      >
-        <SheetContent
-          side="right"
-          className="w-full gap-0 overflow-y-auto border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
-        >
-          <SheetHeader className="border-b border-border-gray px-6 py-4">
-            <div className="flex items-center gap-2 pr-8">
-              <SheetTitle className="truncate text-title-mini-medium text-text-primary">
-                {product.name}
-              </SheetTitle>
-              <Badge
-                title={product.active ? "Published" : "Draft"}
-                type={product.active ? "green" : "gray"}
-                size="small"
-              />
-            </div>
-            <SheetDescription className="text-body-mini-regular text-text-secondary">
-              {product.variants.length}{" "}
-              {product.variants.length === 1 ? "variant" : "variants"}
-            </SheetDescription>
-          </SheetHeader>
+  const PRODUCT_DETAILS_DRAWER_ID = "dashboard-product-details"
+  const PRODUCT_DETAILS_FORM_ID = "dashboard-product-details-form"
 
-          <form
-            onSubmit={(event) => void handleSave(event)}
-            className="flex flex-col gap-6 p-6"
-          >
+  const onCloseRef = React.useRef(onClose)
+  const programmaticCloseRef = React.useRef(false)
+  const openedRef = React.useRef(false)
+
+  React.useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  const drawerContent = (
+    <form
+      id={PRODUCT_DETAILS_FORM_ID}
+      onSubmit={(event) => void handleSave(event)}
+      className="flex flex-col gap-6"
+    >
             {/* Product image album */}
             <section className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
@@ -777,49 +755,110 @@ function ProductDetailsDrawerInner({
                 })}
               </div>
             </section>
-
-            {canEditCatalog ? (
-              <>
-                <Separator />
-                <div className="flex items-center justify-between gap-3">
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    size="small"
-                    disabled={saving || deleting}
-                    iconStart={<Trash2Icon aria-hidden="true" />}
-                    onClick={() => setDeleteConfirmOpen(true)}
-                  >
-                    Delete
-                  </Button>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="small"
-                      disabled={saving || deleting}
-                      onClick={onClose}
-                    >
-                      Close
-                    </Button>
-                    <Button
-                      type="submit"
-                      mode="primary"
-                      size="small"
-                      iconStart="check"
-                      disabled={deleting}
-                      loading={{ isLoading: saving }}
-                    >
-                      Save changes
-                    </Button>
-                  </div>
-                </div>
-              </>
-            ) : null}
           </form>
-        </SheetContent>
-      </Sheet>
+  )
 
+  const drawerHeader = {
+    title: product.name,
+    headerEnd: (
+      <div className="flex items-center gap-2">
+        <Badge
+          title={product.active ? "Published" : "Draft"}
+          type={product.active ? "green" : "gray"}
+          size="small"
+        />
+        <span className="text-body-mini-regular text-text-secondary tabular-nums">
+          {product.variants.length}{" "}
+          {product.variants.length === 1 ? "variant" : "variants"}
+        </span>
+      </div>
+    ),
+    showCloseButton: true,
+  }
+
+  const drawerFooter = {
+    customRenderer: ({ closeDrawer }: { closeDrawer: () => void }) =>
+      canEditCatalog ? (
+        <div className="flex justify-between gap-2 border-t border-fill-quaternary p-4">
+          <Button
+            type="button"
+            mode="ghost"
+            disabled={saving || deleting}
+            iconStart={<Trash2Icon aria-hidden="true" />}
+            onClick={() => setDeleteConfirmOpen(true)}
+          >
+            Delete
+          </Button>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              mode="ghost"
+              disabled={saving || deleting}
+              onClick={closeDrawer}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={PRODUCT_DETAILS_FORM_ID}
+              mode="primary"
+              iconStart="check"
+              disabled={deleting}
+              loading={{ isLoading: saving }}
+            >
+              Save changes
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex justify-end gap-2 border-t border-fill-quaternary p-4">
+          <Button type="button" mode="secondary" onClick={closeDrawer}>
+            Close
+          </Button>
+        </div>
+      ),
+  }
+
+  React.useEffect(() => {
+    if (!openedRef.current) {
+      openedRef.current = true
+      useDrawerStore.getState().openDrawer({
+        id: PRODUCT_DETAILS_DRAWER_ID,
+        placement: "right",
+        width: 800,
+        header: drawerHeader,
+        content: drawerContent,
+        footer: drawerFooter,
+        beforeClose: () => !savingRef.current && !deletingRef.current,
+        onClose: () => {
+          openedRef.current = false
+          if (!programmaticCloseRef.current) {
+            onCloseRef.current()
+          }
+        },
+      })
+    } else {
+      useDrawerStore.getState().updateDrawer(PRODUCT_DETAILS_DRAWER_ID, {
+        width: 800,
+        header: drawerHeader,
+        content: drawerContent,
+        footer: drawerFooter,
+      })
+    }
+  })
+
+  React.useEffect(() => {
+    return () => {
+      if (openedRef.current) {
+        openedRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(PRODUCT_DETAILS_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+    }
+  }, [])
+
+  return (
       <ConfirmDialog
         open={deleteConfirmOpen}
         onOpenChange={(nextOpen) => {
@@ -833,6 +872,5 @@ function ProductDetailsDrawerInner({
         isLoading={deleting}
         onConfirm={() => void handleConfirmDelete()}
       />
-    </>
   )
 }

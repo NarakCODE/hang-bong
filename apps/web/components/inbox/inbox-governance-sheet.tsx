@@ -8,15 +8,9 @@ import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@workspace/ui/components/ui/sheet"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -137,165 +131,218 @@ export function InboxGovernanceSheet({
     ? formatTelegramHandle(activeConv.customer.telegramUsername)
     : null
 
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-md"
-      >
-        <SheetHeader className="shrink-0 border-b border-border-gray px-5 py-4">
-          <SheetTitle
-            className={cn(
-              "text-title-mini-medium text-text-primary",
-              locale === "km" && "leading-relaxed"
-            )}
-          >
-            {locale === "km"
-              ? "ការចាត់តាំង និងកំណត់ចំណាំផ្ទៃក្នុង"
-              : "Assignment & internal notes"}
-          </SheetTitle>
-          <SheetDescription className="text-body-mini-regular text-text-secondary">
-            {activeConv
-              ? `${customerName}${customerHandle ? ` (${customerHandle})` : ""}`
-              : "Assign a teammate and leave private handover notes."}
-          </SheetDescription>
-        </SheetHeader>
+  const INBOX_GOVERNANCE_DRAWER_ID = "inbox-governance"
+  const onOpenChangeRef = React.useRef(onOpenChange)
+  const wasOpenRef = React.useRef(false)
+  const programmaticCloseRef = React.useRef(false)
 
-        {!activeConv ? (
-          <div className="flex flex-1 items-center justify-center p-6">
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
+
+  const drawerContent = !activeConv ? (
+    <div className="flex flex-1 items-center justify-center py-10">
+      <EmptyState
+        size="inline"
+        icon="user-plus"
+        title="No conversation selected"
+        description="Select a Telegram conversation to assign staff or add internal notes."
+      />
+    </div>
+  ) : (
+    <div className="flex flex-col gap-5">
+      <p className="text-body-mini-regular text-text-secondary">
+        {`${customerName}${customerHandle ? ` (${customerHandle})` : ""}`}
+      </p>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <section className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-body-small-medium text-text-primary">
+              Assigned teammate
+            </h2>
+            {currentAssignee ? (
+              <Badge title={currentAssignee} type="blue" size="micro" />
+            ) : (
+              <Badge title="Unassigned" type="gray" size="micro" />
+            )}
+          </div>
+
+          <Dropdown>
+            <Dropdown.Trigger
+              fullSizeAndButtonWithChevronToTheRight
+              size="regular"
+              iconStart="user-plus"
+            >
+              {currentAssignee || "Unassigned"}
+            </Dropdown.Trigger>
+            <Dropdown.Content fullWidth>
+              <Dropdown.RadioGroup
+                value={currentAssignee || "__unassigned__"}
+                onValueChange={handleAssignChange}
+              >
+                <Dropdown.RadioItem value="__unassigned__">
+                  Unassigned
+                </Dropdown.RadioItem>
+                {staffOptions.map((member) => (
+                  <Dropdown.RadioItem key={member.id} value={member.name}>
+                    {member.name} ({member.roleLabel})
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown>
+
+          <Separator className="my-2" />
+
+          <div className="flex items-start gap-2 rounded-lg bg-amber-muted-fill px-3 py-2.5 text-amber-emphasis">
+            <LockIcon
+              aria-hidden="true"
+              className="mt-0.5 size-3.5 shrink-0"
+            />
+            <p className="text-body-mini-regular">
+              Private team notes only. Customers never see these messages on
+              Telegram.
+            </p>
+          </div>
+
+          <form onSubmit={handleAddNote} className="flex flex-col gap-2.5">
+            <Textarea
+              label="New internal note"
+              placeholder="Record VIP preferences, refund context, or delivery follow-up for staff..."
+              value={noteDraft}
+              onChange={(event) => setNoteDraft(event.target.value)}
+              rows={4}
+            />
+            <div className="flex justify-end">
+              <Button type="submit" mode="primary" size="small">
+                Add internal note
+              </Button>
+            </div>
+          </form>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-body-small-medium text-text-primary">
+              Staff-only internal notes
+            </h2>
+            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+              {conversationNotes.length}
+            </span>
+          </div>
+
+          {conversationNotes.length === 0 ? (
             <EmptyState
               size="inline"
-              icon="user-plus"
-              title="No conversation selected"
-              description="Select a Telegram conversation to assign staff or add internal notes."
+              icon="file-text"
+              title="No internal notes yet"
+              description="Leave private team context for shift handovers."
             />
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            <div className="flex flex-col gap-5">
-              <section className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-body-small-medium text-text-primary">
-                    Assigned teammate
-                  </h2>
-                  {currentAssignee ? (
-                    <Badge title={currentAssignee} type="blue" size="micro" />
-                  ) : (
-                    <Badge title="Unassigned" type="gray" size="micro" />
-                  )}
-                </div>
-
-                <Dropdown>
-                  <Dropdown.Trigger
-                    fullSizeAndButtonWithChevronToTheRight
-                    size="regular"
-                    iconStart="user-plus"
-                  >
-                    {currentAssignee || "Unassigned"}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content fullWidth>
-                    <Dropdown.RadioGroup
-                      value={currentAssignee || "__unassigned__"}
-                      onValueChange={handleAssignChange}
-                    >
-                      <Dropdown.RadioItem value="__unassigned__">
-                        Unassigned
-                      </Dropdown.RadioItem>
-                      {staffOptions.map((member) => (
-                        <Dropdown.RadioItem
-                          key={member.id}
-                          value={member.name}
-                        >
-                          {member.name} ({member.roleLabel})
-                        </Dropdown.RadioItem>
-                      ))}
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown>
-              </section>
-
-              <Separator />
-
-              <section className="flex flex-col gap-3">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-body-small-medium text-text-primary">
-                    Staff-only internal notes
-                  </h2>
-                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                    {conversationNotes.length}
-                  </span>
-                </div>
-
-                <div className="flex items-start gap-2 rounded-lg bg-amber-muted-fill px-3 py-2.5 text-amber-emphasis">
-                  <LockIcon
-                    aria-hidden="true"
-                    className="mt-0.5 size-3.5 shrink-0"
-                  />
-                  <p className="text-body-mini-regular">
-                    Private team notes only. Customers never see these messages
-                    on Telegram.
+          ) : (
+            <div className="flex flex-col divide-y divide-border-gray">
+              {conversationNotes.map((note) => (
+                <div
+                  key={note.id}
+                  className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Avatar
+                        src={getUserAvatarUrl(note.authorName)}
+                        fallbackText={note.authorName}
+                        imageAlt={note.authorName}
+                        size={22}
+                        textSize="small"
+                        className="rounded-full"
+                      />
+                      <span className="truncate text-body-mini-medium text-text-primary">
+                        {note.authorName}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-body-micro-regular text-text-tertiary tabular-nums">
+                      {formatNoteTimestamp(note.createdAt)}
+                    </span>
+                  </div>
+                  <p className="whitespace-pre-wrap break-words text-body-small-regular text-text-secondary">
+                    {note.body}
                   </p>
                 </div>
-
-                <form onSubmit={handleAddNote} className="flex flex-col gap-2.5">
-                  <Textarea
-                    label="New internal note"
-                    placeholder="Record VIP preferences, refund context, or delivery follow-up for staff..."
-                    value={noteDraft}
-                    onChange={(event) => setNoteDraft(event.target.value)}
-                    rows={3}
-                  />
-                  <div className="flex justify-end">
-                    <Button type="submit" mode="primary" size="small">
-                      Add internal note
-                    </Button>
-                  </div>
-                </form>
-
-                {conversationNotes.length === 0 ? (
-                  <EmptyState
-                    size="inline"
-                    icon="file-text"
-                    title="No internal notes yet"
-                    description="Leave private team context for shift handovers."
-                  />
-                ) : (
-                  <div className="flex flex-col divide-y divide-border-gray">
-                    {conversationNotes.map((note) => (
-                      <div
-                        key={note.id}
-                        className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Avatar
-                              src={getUserAvatarUrl(note.authorName)}
-                              fallbackText={note.authorName}
-                              imageAlt={note.authorName}
-                              size={22}
-                              textSize="small"
-                              className="rounded-full"
-                            />
-                            <span className="truncate text-body-mini-medium text-text-primary">
-                              {note.authorName}
-                            </span>
-                          </div>
-                          <span className="shrink-0 text-body-micro-regular text-text-tertiary tabular-nums">
-                            {formatNoteTimestamp(note.createdAt)}
-                          </span>
-                        </div>
-                        <p className="whitespace-pre-wrap break-words text-body-small-regular text-text-secondary">
-                          {note.body}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+              ))}
             </div>
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
+          )}
+        </section>
+      </div>
+    </div>
   )
+
+  const drawerHeader = {
+    title: (
+      <span className={cn(locale === "km" && "leading-relaxed")}>
+        {locale === "km"
+          ? "ការចាត់តាំង និងកំណត់ចំណាំផ្ទៃក្នុង"
+          : "Assignment & internal notes"}
+      </span>
+    ),
+    showCloseButton: true,
+  }
+
+  const drawerFooter = {
+    customRenderer: ({ closeDrawer }: { closeDrawer: () => void }) => (
+      <div className="flex justify-end gap-2 border-t border-fill-quaternary p-4">
+        <Button type="button" mode="secondary" onClick={closeDrawer}>
+          Close
+        </Button>
+      </div>
+    ),
+  }
+
+  React.useEffect(() => {
+    if (!open) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(INBOX_GOVERNANCE_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+      return
+    }
+
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true
+      useDrawerStore.getState().openDrawer({
+        id: INBOX_GOVERNANCE_DRAWER_ID,
+        placement: "right",
+        width: 800,
+        header: drawerHeader,
+        content: drawerContent,
+        footer: drawerFooter,
+        onClose: () => {
+          wasOpenRef.current = false
+          if (!programmaticCloseRef.current) {
+            onOpenChangeRef.current(false)
+          }
+        },
+      })
+    } else {
+      useDrawerStore.getState().updateDrawer(INBOX_GOVERNANCE_DRAWER_ID, {
+        width: 800,
+        header: drawerHeader,
+        content: drawerContent,
+        footer: drawerFooter,
+      })
+    }
+  })
+
+  React.useEffect(() => {
+    return () => {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false
+        programmaticCloseRef.current = true
+        useDrawerStore.getState().closeDrawer(INBOX_GOVERNANCE_DRAWER_ID)
+        programmaticCloseRef.current = false
+      }
+    }
+  }, [])
+
+  return null
 }

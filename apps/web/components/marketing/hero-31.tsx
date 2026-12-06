@@ -2,135 +2,122 @@
 
 import { ArrowRight } from "lucide-react"
 
+import {
+  ASCIIShaderBackground,
+  ASCII_SHADER_HANGBONG_PALETTE,
+} from "@workspace/ui/components/ui/ascii-shader-background"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { TRUSTED_MERCHANTS } from "@/components/marketing/demo-data"
-import { DitherWave } from "@/components/marketing/dither-wave"
 
 interface Hero31Props {
   signedIn: boolean
   dashboardHref: string
 }
 
-const PREVIEW_ORDERS = [
+const HERO_METRICS = [
   {
-    id: "#HB-2048",
-    customer: "Sokha Meas",
-    channel: "Telegram Mini App",
-    status: "Paid",
-    statusTone: "green" as const,
-    amount: "$14.50",
+    value: "< 3s",
+    label: "KHQR slip verification",
   },
   {
-    id: "#HB-2047",
-    customer: "Dara Pich",
-    channel: "Bot checkout",
-    status: "Preparing",
-    statusTone: "blue" as const,
-    amount: "$8.00",
+    value: "24/7",
+    label: "Telegram Mini App checkout",
   },
   {
-    id: "#HB-2046",
-    customer: "Vanna Keo",
-    channel: "Telegram Mini App",
-    status: "Paid",
-    statusTone: "green" as const,
-    amount: "$26.00",
-  },
-  {
-    id: "#HB-2045",
-    customer: "Nita Chhim",
-    channel: "Bot checkout",
-    status: "Pending",
-    statusTone: "amber" as const,
-    amount: "$11.25",
+    value: "0%",
+    label: "Fee on Bakong payouts",
   },
 ] as const
 
 export function Hero31({ signedIn, dashboardHref }: Hero31Props) {
   const ctaHref = signedIn ? dashboardHref : "/signup?next=/onboarding"
-  const ctaLabel = signedIn ? "Open dashboard" : "Get started free"
+  const ctaLabel = signedIn ? "Open dashboard" : "Start selling"
 
   return (
     <section className="bg-bg-base text-text-primary">
-      {/* Adaptive atmospheric hero scene */}
-      <div className="relative flex min-h-dvh flex-col justify-between overflow-hidden bg-bg-base px-5 pt-24 text-text-primary sm:px-8 sm:pt-32">
-        <DitherWave />
+      <ASCIIShaderBackground
+        appearance="dark"
+        palette={ASCII_SHADER_HANGBONG_PALETTE}
+        characterSize={16}
+        asciiIntensity={0.86}
+        imageBlur={0.65}
+        animationSpeed={1}
+        noiseIntensity={0.08}
+        bloomIntensity={0.55}
+        distortionStrength={0.42}
+        parallaxStrength={0.35}
+        showGrid
+        className="min-h-dvh border-b border-border-gray"
+        contentClassName="mx-auto flex min-h-dvh max-w-6xl flex-col justify-between px-5 pt-24 pb-8 sm:px-8 sm:pt-28 sm:pb-10"
+      >
+        <div className="my-auto grid grid-cols-1 items-center gap-10 py-10 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-4">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border-gray/25 bg-bg-tooltip py-1 pr-3 pl-1 backdrop-blur-sm">
+              <span className="rounded-full bg-text-white px-2 py-0.5 text-body-micro-medium text-text-black">
+                New
+              </span>
+              <span className="text-body-mini-regular text-text-white">
+                HangBong 2.0 is out now
+              </span>
+            </div>
 
-        {/* Centered headline & primary CTA */}
-        <div className="relative z-10 mx-auto my-auto max-w-2xl py-12 text-center sm:py-14">
-          <h1 className="text-4xl leading-tight font-medium tracking-tight text-balance text-text-white sm:text-5xl">
-            Sell in Telegram. Settle by KHQR.
-          </h1>
-          <p className="mx-auto mt-4 max-w-md text-body-regular-regular leading-relaxed text-pretty text-text-white">
-            HangBong brings your Telegram Mini App storefront, Bakong KHQR
-            verification, and branch inventory into one place your whole team
-            can run.
-          </p>
-          <div className="mt-7 flex items-center justify-center">
-            <Button
-              mode="secondary"
-              size="large"
-              href={ctaHref}
-              iconEnd={<ArrowRight className="size-4" aria-hidden="true" />}
-            >
-              {ctaLabel}
-            </Button>
+            <h1 className="font-mono text-3xl font-normal tracking-tight text-balance text-text-white sm:text-4xl">
+              Sell in Telegram. Settle{" "}
+              <span className="opacity-55">by</span> KHQR.
+            </h1>
+
+            <p className="max-w-prose text-body-regular-regular text-pretty text-text-white opacity-80">
+              HangBong brings your Telegram Mini App storefront, Bakong KHQR
+              verification, and branch inventory into one workspace your whole
+              team can run.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button
+                mode="primary"
+                href={ctaHref}
+                className="rounded-full px-5"
+                iconEnd={<ArrowRight className="size-4" aria-hidden="true" />}
+              >
+                {ctaLabel}
+              </Button>
+              <Button
+                mode="secondary"
+                href="#features"
+                className="rounded-full px-4"
+              >
+                Explore features
+              </Button>
+            </div>
           </div>
-        </div>
 
-        {/* Framed product preview */}
-        <div className="relative z-10 mx-auto w-full max-w-4xl rounded-t-2xl border border-b-0 border-border-gray bg-bg-primary/90 p-2 pb-0 backdrop-blur-md">
-          <div className="overflow-hidden rounded-t-xl border border-b-0 border-border-gray bg-bg-base">
-            <div className="flex items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-4 py-3 sm:gap-4">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-body-small-medium text-text-primary">
-                  Roast &amp; Co. · BKK1
-                </span>
-                <span className="hidden truncate text-body-mini-regular text-text-tertiary sm:inline">
-                  @roastco_bot
-                </span>
+          <div className="hidden lg:col-span-5 lg:block" aria-hidden="true" />
+
+          <aside
+            aria-label="HangBong platform highlights"
+            className="grid grid-cols-3 gap-4 lg:col-span-3 lg:grid-cols-1 lg:gap-8 lg:pl-8"
+          >
+            {HERO_METRICS.map((metric) => (
+              <div key={metric.label} className="space-y-1">
+                <p className="font-mono text-title-small-medium font-normal text-text-white tabular-nums">
+                  {metric.value}
+                </p>
+                <p className="text-body-mini-regular text-text-white opacity-75">
+                  {metric.label}
+                </p>
               </div>
-              <Badge type="green" title="KHQR active" className="shrink-0 rounded-full" />
-            </div>
-
-            <div className="divide-y divide-border-gray">
-              {PREVIEW_ORDERS.map((order) => (
-                <div
-                  key={order.id}
-                  className="grid grid-cols-12 items-center gap-3 px-4 py-3 text-body-small-regular"
-                >
-                  <span className="col-span-3 font-medium text-text-primary tabular-nums sm:col-span-2">
-                    {order.id}
-                  </span>
-                  <span className="col-span-5 truncate text-text-secondary sm:col-span-4">
-                    {order.customer}
-                  </span>
-                  <span className="hidden truncate text-text-tertiary sm:col-span-3 sm:block">
-                    {order.channel}
-                  </span>
-                  <span className="col-span-2 hidden justify-end sm:flex">
-                    <span
-                      className={
-                        order.statusTone === "green"
-                          ? "rounded-full border border-green-border bg-green-muted-fill px-2 py-0.5 text-body-mini-medium text-green-emphasis"
-                          : order.statusTone === "blue"
-                            ? "rounded-full border border-blue-border bg-blue-muted-fill px-2 py-0.5 text-body-mini-medium text-blue-emphasis"
-                            : "rounded-full border border-amber-border bg-amber-muted-fill px-2 py-0.5 text-body-mini-medium text-amber-emphasis"
-                      }
-                    >
-                      {order.status}
-                    </span>
-                  </span>
-                  <span className="col-span-4 text-right font-medium text-text-primary tabular-nums sm:col-span-1">
-                    {order.amount}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+            ))}
+          </aside>
         </div>
-      </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-body-mini-regular text-text-white">
+          <span className="opacity-75">
+            Telegram Mini App · Bakong KHQR · Multi-branch stock
+          </span>
+          <span className="opacity-75">Bilingual Khmer &amp; English</span>
+        </div>
+      </ASCIIShaderBackground>
 
       {/* Intro copy */}
       <div className="border-b border-border-gray bg-bg-base px-5 py-14 sm:px-8 sm:py-20">
