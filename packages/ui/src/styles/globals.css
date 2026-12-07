@@ -271,6 +271,14 @@
       opacity: 0;
     }
   }
+  @keyframes auth-marquee-y {
+    0% {
+      transform: translate3d(0, 0, 0);
+    }
+    100% {
+      transform: translate3d(0, -50%, 0);
+    }
+  }
   --color-success: var(--success);
   --color-success-solid: var(--success-solid);
   --color-success-foreground: var(--success-foreground);
@@ -1019,6 +1027,9 @@
   .cambodia-dot-pulse {
     animation: none;
   }
+  .auth-marquee-track {
+    animation: none;
+  }
   .composer-working-ring::before {
     animation: none;
     background: color-mix(in oklch, var(--composer-ring-accent) 45%, transparent);
@@ -1050,6 +1061,31 @@
     black calc(100% - 2.5rem),
     transparent
   );
+}
+
+.auth-marquee-mask {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 18%,
+    black 82%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 18%,
+    black 82%,
+    transparent
+  );
+}
+
+.auth-marquee-track {
+  animation: auth-marquee-y var(--speed, 38s) linear infinite;
+}
+
+.auth-marquee-track:hover {
+  animation-play-state: paused;
 }
 
 @media (pointer: coarse), (any-pointer: coarse), (hover: none) {
