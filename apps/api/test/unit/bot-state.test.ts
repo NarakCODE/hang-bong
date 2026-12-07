@@ -101,7 +101,25 @@ describe("bot screen & cart state helpers", () => {
     }
     const builtKm = persistentKeyboard(legacyCfg, "km").build()
     assert.equal(
-      builtKm.flat().some((btn) => typeof btn === "object" && "text" in btn && btn.text === "🌐 ភាសា"),
+      builtKm
+        .flat()
+        .some(
+          (btn) =>
+            typeof btn === "object" &&
+            "text" in btn &&
+            btn.text === "ភាសា" &&
+            "icon_custom_emoji_id" in btn &&
+            Boolean(btn.icon_custom_emoji_id)
+        ),
+      true
+    )
+    const builtKmFallback = persistentKeyboard(legacyCfg, "km", {
+      allowCustomEmoji: false,
+    }).build()
+    assert.equal(
+      builtKmFallback
+        .flat()
+        .some((btn) => typeof btn === "object" && "text" in btn && btn.text === "🌐 ភាសា"),
       true
     )
   })
