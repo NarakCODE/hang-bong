@@ -84,6 +84,17 @@ export type RealtimeRouteDeps = {
   ) => Promise<PublicPaymentSnapshot | null>
 }
 
+const SSE_PROXY_FLUSH_COMMENT = `: ${" ".repeat(2048)}\n\n`
+
+function commitSseStreamHeaders(reply: FastifyReply): void {
+  reply.header("cache-control", "no-cache, no-transform")
+  reply.sse.keepAlive()
+  reply.sse.sendHeaders()
+  if (reply.sse.isConnected && !reply.raw.writableEnded && !reply.raw.destroyed) {
+    reply.raw.write(SSE_PROXY_FLUSH_COMMENT)
+  }
+}
+
 function createSseSink(reply: FastifyReply): SseSink {
   return {
     get isConnected() {
@@ -134,8 +145,7 @@ export async function registerRealtimeRoutesWithDeps(
       const includePlatform = deps.isPlatformNotificationEligible(auth)
       const sink = createSseSink(reply)
 
-      reply.sse.keepAlive()
-      reply.sse.sendHeaders()
+      commitSseStreamHeaders(reply)
 
       const client = await deps.hub.registerUserClient({
         sink,
@@ -228,8 +238,7 @@ export async function registerRealtimeRoutesWithDeps(
       })
 
       const sink = createSseSink(reply)
-      reply.sse.keepAlive()
-      reply.sse.sendHeaders()
+      commitSseStreamHeaders(reply)
 
       const client = await deps.hub.registerUserClient({
         sink,
@@ -309,8 +318,7 @@ export async function registerRealtimeRoutesWithDeps(
       }
 
       const sink = createSseSink(reply)
-      reply.sse.keepAlive()
-      reply.sse.sendHeaders()
+      commitSseStreamHeaders(reply)
 
       const client = await deps.hub.registerPublicPayClient(
         sink,

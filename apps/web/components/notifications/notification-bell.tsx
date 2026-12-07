@@ -4,7 +4,6 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
   AlertCircleIcon,
-  BellIcon,
   CheckIcon,
   InfoIcon,
   TriangleAlertIcon,
@@ -30,6 +29,8 @@ import {
   type NotificationsConnectionState,
 } from "@/components/notifications/notifications-provider"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Notification03Icon } from "@hugeicons/core-free-icons";
 
 type NotificationFilter = "all" | "unread"
 
@@ -169,7 +170,7 @@ export function NotificationBell() {
           }
           className="relative min-w-8 justify-center px-1.5"
         >
-          <BellIcon aria-hidden="true" className="size-4 shrink-0" />
+          <HugeiconsIcon icon={Notification03Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
           {unreadCount > 0 ? (
             <Badge
               title={unreadCount > 99 ? "99+" : unreadCount}

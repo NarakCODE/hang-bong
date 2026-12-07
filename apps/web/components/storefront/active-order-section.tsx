@@ -131,12 +131,12 @@ export function ActiveOrderSection({
                   href={activeOrder.trackingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="underline"
+                  className="select-text underline"
                 >
                   {activeOrder.trackingNumber}
                 </a>
               ) : (
-                activeOrder.trackingNumber
+                <span className="select-text">{activeOrder.trackingNumber}</span>
               )}
             </span>
           ) : null}
@@ -152,7 +152,9 @@ export function ActiveOrderSection({
         </Badge>
       }
     >
-      <span className="font-mono tabular-nums">{activeOrder.orderNumber}</span>
+      <span className="select-text font-mono tabular-nums">
+        {activeOrder.orderNumber}
+      </span>
     </Cell>,
   ]
 
@@ -215,12 +217,18 @@ export function ActiveOrderSection({
           <div className="flex flex-col gap-2">
             <Input
               header="Transaction reference (optional)"
+              enterKeyHint="next"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder="ABA-20261206-12345"
               value={txRef}
               onChange={(event) => setTxRef(event.target.value)}
             />
             <Input
               header="Sender bank (optional)"
+              enterKeyHint="done"
+              autoCorrect="off"
               placeholder="ABA Bank"
               value={senderBank}
               onChange={(event) => setSenderBank(event.target.value)}

@@ -1,14 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { Check, Copy } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import {
   StatusPage,
   type StatusVariant,
 } from "@/components/feedback/status-page"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 
 function extractErrorDetails(error: unknown): {
   message: string | null
@@ -86,7 +86,7 @@ function DigestCopyRow({ digest }: { digest: string }) {
               copied ? "opacity-0 blur-xs" : "opacity-100"
             )}
           >
-            <Copy className="size-3" />
+            <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-3" />
             <span>Copy ID</span>
           </span>
           <span
@@ -96,7 +96,7 @@ function DigestCopyRow({ digest }: { digest: string }) {
               copied ? "opacity-100" : "opacity-0 blur-xs"
             )}
           >
-            <Check className="size-3" />
+            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-3" />
             <span>Copied</span>
           </span>
         </span>

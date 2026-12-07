@@ -5,13 +5,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
-  CopyIcon,
-  PlusIcon,
-  SendIcon,
   SlidersHorizontalIcon,
-  Trash2Icon,
-  UploadIcon,
-  XIcon,
+  UploadIcon
 } from "lucide-react"
 import { buildProductDeepLink } from "@hangbong/contracts"
 
@@ -47,6 +42,8 @@ import type {
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Copy01Icon, Add01Icon, SentIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 type VariantDraft = {
   id: string
@@ -865,7 +862,7 @@ export function ProductFormPage({
                               }
                               className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-bg-primary/95 text-text-primary transition-colors duration-150 ease-out hover:bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                             >
-                              <XIcon aria-hidden="true" className="size-3.5" />
+                              <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                             </button>
                           </>
                         ) : null}
@@ -942,7 +939,7 @@ export function ProductFormPage({
                     type="button"
                     mode="secondary"
                     size="small"
-                    iconStart={<PlusIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                     onClick={() =>
                       setVariantDrafts((prev) => [
                         ...prev,
@@ -1078,7 +1075,7 @@ export function ProductFormPage({
                                 mode="ghost"
                                 size="micro"
                                 aria-label={`Remove ${draft.title || "variant"}`}
-                                iconStart={<XIcon aria-hidden="true" />}
+                                iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
                                 onClick={() =>
                                   setVariantDrafts((prev) =>
                                     prev.filter((item) => item.id !== draft.id)
@@ -1203,7 +1200,7 @@ export function ProductFormPage({
                         type="button"
                         mode="ghost"
                         size="small"
-                        iconStart={<PlusIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                         onClick={() =>
                           setVariantDrafts((prev) => [
                             ...prev,
@@ -1380,7 +1377,7 @@ export function ProductFormPage({
                               type="button"
                               mode="secondary"
                               size="micro"
-                              iconStart={<PlusIcon aria-hidden="true" />}
+                              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                               onClick={() => {
                                 const suggestedQty =
                                   variantTiers.length === 0
@@ -1522,10 +1519,7 @@ export function ProductFormPage({
                                           setExtrasDirty(true)
                                         }}
                                       >
-                                        <XIcon
-                                          aria-hidden="true"
-                                          className="size-3.5"
-                                        />
+                                        <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                                       </Button>
                                     ) : null}
                                   </div>
@@ -1550,7 +1544,7 @@ export function ProductFormPage({
                       Modifiers & add-on options
                     </h3>
                     <p className="text-body-mini-regular text-text-secondary">
-                      Let shoppers pick ice level, toppings, gift wrap, or custom upgrades.
+                      Let shoppers pick add-ons, packaging, gift wrap, or custom upgrades.
                     </p>
                   </div>
                   {canEditCatalog ? (
@@ -1558,7 +1552,7 @@ export function ProductFormPage({
                       type="button"
                       mode="secondary"
                       size="micro"
-                      iconStart={<PlusIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={() => {
                         setModifierGroups((prev) => [
                           ...prev,
@@ -1572,7 +1566,7 @@ export function ProductFormPage({
                             options: [
                               {
                                 id: `mod_opt_${Date.now()}_0`,
-                                name: "Extra shot",
+                                name: "Gift wrap",
                                 nameKm: "បន្ថែមកាហ្វេ",
                                 priceDeltaMinor:
                                   activeStore.currency === "KHR" ? 2000 : 50,
@@ -1609,7 +1603,7 @@ export function ProductFormPage({
                               type="button"
                               mode="ghost"
                               size="micro"
-                              iconStart={<XIcon aria-hidden="true" />}
+                              iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
                               onClick={() => {
                                 setModifierGroups((prev) =>
                                   prev.filter((item) => item.id !== group.id)
@@ -1880,10 +1874,7 @@ export function ProductFormPage({
                                       setExtrasDirty(true)
                                     }}
                                   >
-                                    <XIcon
-                                      aria-hidden="true"
-                                      className="size-3.5"
-                                    />
+                                    <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                                   </Button>
                                 ) : null}
                               </div>
@@ -1896,7 +1887,7 @@ export function ProductFormPage({
                                 type="button"
                                 mode="ghost"
                                 size="micro"
-                                iconStart={<PlusIcon aria-hidden="true" />}
+                                iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                                 onClick={() => {
                                   setModifierGroups((prev) =>
                                     prev.map((item) =>
@@ -2061,7 +2052,7 @@ export function ProductFormPage({
                           type="button"
                           mode="secondary"
                           size="small"
-                          iconStart={<CopyIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() => {
                             const url = buildProductDeepLink(
                               activeStore.botUsername,
@@ -2097,7 +2088,7 @@ export function ProductFormPage({
                         type="button"
                         mode="secondary"
                         size="small"
-                        iconStart={<SendIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                         disabled={
                           !activeStore.botConnected ||
                           !activeStore.telegramChannelId ||
@@ -2165,7 +2156,7 @@ export function ProductFormPage({
                       size="small"
                       className="self-start"
                       disabled={saving || deleting}
-                      iconStart={<Trash2Icon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={() => setDeleteConfirmOpen(true)}
                     >
                       Delete product

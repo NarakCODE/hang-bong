@@ -15,32 +15,15 @@ import {
   type PaymentVerificationSource,
 } from "@hangbong/contracts"
 import {
-  AlertCircleIcon,
-  ArrowDownIcon,
-  ArrowLeftIcon,
-  BotIcon,
   CheckCheckIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  ClockIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  HelpCircleIcon,
   ImagePlusIcon,
   PackageIcon,
   PanelRightIcon,
-  PaperclipIcon,
   PauseIcon,
   PlayIcon,
   QrCodeIcon,
-  RefreshCwIcon,
   ReplyIcon,
-  SearchIcon,
-  ShoppingBagIcon,
-  SlashIcon,
-  SmileIcon,
-  XIcon,
+  SlashIcon
 } from "lucide-react"
 
 import {
@@ -182,6 +165,8 @@ import {
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { generateQrMatrix } from "@/lib/qr-svg"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon, ArrowDownIcon, ArrowLeft02Icon, RoboticIcon, Tick02Icon, ArrowDown01Icon, ArrowUp01Icon, Clock01Icon, Copy01Icon, LinkSquare02Icon, HelpCircleIcon, AttachmentIcon, RepeatIcon, SearchIcon, ShoppingBag01Icon, SmileIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export type PendingAttachmentPreview = {
   id: string
@@ -1265,18 +1250,12 @@ function MessageThreadInner({
       msg.deliveryStatus === "sending"
     ) {
       return (
-        <ClockIcon
-          aria-label="Sending"
-          className={cn("size-3 shrink-0", iconTone)}
-        />
+        <HugeiconsIcon icon={Clock01Icon} strokeWidth={2} aria-label="Sending" className={cn("size-3 shrink-0", iconTone)} />
       )
     }
     if (msg.deliveryStatus === "sent") {
       return (
-        <CheckIcon
-          aria-label="Sent"
-          className={cn("size-3 shrink-0", iconTone)}
-        />
+        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-label="Sent" className={cn("size-3 shrink-0", iconTone)} />
       )
     }
     if (msg.deliveryStatus === "delivered") {
@@ -1300,13 +1279,10 @@ function MessageThreadInner({
     }
     if (msg.deliveryStatus === "unknown") {
       return (
-        <HelpCircleIcon
-          aria-label="Delivery status unknown"
-          className={cn(
-            "size-3 shrink-0",
-            onSolid ? "text-text-white" : "text-amber-emphasis"
-          )}
-        />
+        <HugeiconsIcon icon={HelpCircleIcon} strokeWidth={2} aria-label="Delivery status unknown" className={cn(
+                      "size-3 shrink-0",
+                      onSolid ? "text-text-white" : "text-amber-emphasis"
+                    )} />
       )
     }
     if (
@@ -1314,12 +1290,9 @@ function MessageThreadInner({
       msg.deliveryStatus === "blocked"
     ) {
       return (
-        <AlertCircleIcon
-          aria-label={
-            msg.deliveryStatus === "blocked" ? "Blocked by policy" : "Failed to send"
-          }
-          className="size-3 shrink-0 text-red-emphasis"
-        />
+        <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-label={
+                      msg.deliveryStatus === "blocked" ? "Blocked by policy" : "Failed to send"
+                    } className="size-3 shrink-0 text-red-emphasis" />
       )
     }
     return null
@@ -1370,9 +1343,9 @@ function MessageThreadInner({
             )}
           >
             {isUnknown ? (
-              <HelpCircleIcon aria-hidden="true" className="size-3 shrink-0" />
+              <HugeiconsIcon icon={HelpCircleIcon} strokeWidth={2} aria-hidden="true" className="size-3 shrink-0" />
             ) : (
-              <AlertCircleIcon aria-hidden="true" className="size-3 shrink-0" />
+              <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="size-3 shrink-0" />
             )}
             <span>
               {isUnknown
@@ -1474,10 +1447,7 @@ function MessageThreadInner({
                   size="micro"
                   onClick={() => onAddProductToOrder(productId)}
                 >
-                  <ShoppingBagIcon
-                    aria-hidden="true"
-                    className="size-3 shrink-0"
-                  />
+                  <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-3 shrink-0" />
                   <span>
                     {locale === "km" ? "បញ្ចូលការបញ្ជាទិញ" : "Add to order"}
                   </span>
@@ -1495,10 +1465,7 @@ function MessageThreadInner({
                           ? "មើលផលិតផល"
                           : "View product"}
                     </span>
-                    <ExternalLinkIcon
-                      aria-hidden="true"
-                      className="size-3 shrink-0"
-                    />
+                    <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3 shrink-0" />
                   </a>
                 </Button>
               ) : null}
@@ -1646,7 +1613,7 @@ function MessageThreadInner({
                   type="button"
                   mode="secondary"
                   size="micro"
-                  iconStart={<RefreshCwIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                   loading={{
                     isLoading: checkingPaymentRequestId === paymentRequestId,
                   }}
@@ -1689,7 +1656,7 @@ function MessageThreadInner({
                   type="button"
                   mode="ghost"
                   size="micro"
-                  iconStart={<CopyIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                   onClick={() => copyPayLink(publicToken)}
                 >
                   {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
@@ -1773,17 +1740,14 @@ function MessageThreadInner({
                   <span>
                     {locale === "km" ? "មើលបង្កាន់ដៃ" : "View receipt"}
                   </span>
-                  <ExternalLinkIcon
-                    aria-hidden="true"
-                    className="size-3 shrink-0"
-                  />
+                  <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3 shrink-0" />
                 </a>
               </Button>
               <Button
                 type="button"
                 mode="ghost"
                 size="micro"
-                iconStart={<CopyIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                 onClick={() => copyPayLink(publicToken)}
               >
                 {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
@@ -2068,7 +2032,7 @@ function MessageThreadInner({
                       size="icon-xs"
                       aria-label="React to message"
                     >
-                      <SmileIcon aria-hidden="true" />
+                      <HugeiconsIcon icon={SmileIcon} strokeWidth={2} aria-hidden="true" />
                     </Button>
                   </PopoverTrigger>
                 </Tooltip>
@@ -2140,7 +2104,7 @@ function MessageThreadInner({
                     )
                   }
                 >
-                  <CopyIcon aria-hidden="true" />
+                  <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
                 </Button>
               </Tooltip>
             ) : payToken ? (
@@ -2152,7 +2116,7 @@ function MessageThreadInner({
                   aria-label="Copy payment link"
                   onClick={() => copyPayLink(payToken)}
                 >
-                  <CopyIcon aria-hidden="true" />
+                  <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
                 </Button>
               </Tooltip>
             ) : null}
@@ -2165,7 +2129,7 @@ function MessageThreadInner({
                   aria-label="Retry send"
                   onClick={() => handleRetryAction(msg)}
                 >
-                  <RefreshCwIcon aria-hidden="true" />
+                  <HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />
                 </Button>
               </Tooltip>
             ) : null}
@@ -2236,7 +2200,7 @@ function MessageThreadInner({
                 )
               }
             >
-              <CopyIcon aria-hidden="true" />
+              <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
               <span>{locale === "km" ? "ចម្លងអត្ថបទ" : "Copy text"}</span>
             </ContextMenuItem>
           ) : null}
@@ -2254,7 +2218,7 @@ function MessageThreadInner({
                 <ContextMenuSeparator />
               ) : null}
               <ContextMenuItem onSelect={() => handleRetryAction(msg)}>
-                <RefreshCwIcon aria-hidden="true" />
+                <HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />
                 <span>
                   {locale === "km" ? "ផ្ញើឡើងវិញ" : "Retry send"}
                 </span>
@@ -2286,10 +2250,10 @@ function MessageThreadInner({
               className="md:hidden"
               onClick={onBackMobile}
             >
-              <ArrowLeftIcon aria-hidden="true" className="size-4" />
+              <HugeiconsIcon icon={ArrowLeft02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
             </Button>
 
-            <div className="flex min-w-0 items-center gap-2.5 py-1 pr-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 py-1 pr-1.5">
               <Avatar
                 src={safeCustomerAvatar(conversation.customer.avatarUrl, avatarSeed)}
                 fallbackText={customerName}
@@ -2359,7 +2323,7 @@ function MessageThreadInner({
                   })
                 }}
               >
-                <SearchIcon aria-hidden="true" className="size-4" />
+                <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
               </Button>
             </Tooltip>
 
@@ -2533,7 +2497,7 @@ function MessageThreadInner({
                 disabled={matchingMessageIds.length === 0}
                 onClick={() => stepSearchMatch(-1)}
               >
-                <ChevronUpIcon aria-hidden="true" />
+                <HugeiconsIcon icon={ArrowUp01Icon} strokeWidth={2} aria-hidden="true" />
               </Button>
               <Button
                 type="button"
@@ -2543,7 +2507,7 @@ function MessageThreadInner({
                 disabled={matchingMessageIds.length === 0}
                 onClick={() => stepSearchMatch(1)}
               >
-                <ChevronDownIcon aria-hidden="true" />
+                <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden="true" />
               </Button>
               <Button
                 type="button"
@@ -2557,7 +2521,7 @@ function MessageThreadInner({
                   focusComposer()
                 }}
               >
-                <XIcon aria-hidden="true" />
+                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -2841,7 +2805,7 @@ function MessageThreadInner({
               onClick={() => setSeenSeqAtBottom(latestMessageSeq)}
               className="gap-1.5 px-2.5 text-body-mini-medium"
             >
-              <ArrowDownIcon aria-hidden="true" className="size-4" />
+              <HugeiconsIcon icon={ArrowDownIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
               {scrolledUnreadCount > 0 ? (
                 <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
                   {scrolledUnreadCount > 99 ? "99+" : scrolledUnreadCount}
@@ -2900,10 +2864,7 @@ function MessageThreadInner({
                                 composerBlock.blocked ? "pb-2" : "-mb-3 pb-6"
                               )}
                             >
-                              <BotIcon
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-orange-emphasis"
-                              />
+                              <HugeiconsIcon icon={RoboticIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-orange-emphasis" />
                               <div className="min-w-0 flex-1">
                                 <div
                                   className={cn(
@@ -2952,10 +2913,7 @@ function MessageThreadInner({
                               )}
                             >
                               <div className="flex min-w-0 flex-1 items-center gap-2">
-                                <AlertCircleIcon
-                                  aria-hidden="true"
-                                  className="size-3.5 shrink-0"
-                                />
+                                <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
                                 <span
                                   className={cn(
                                     "min-w-0 text-body-mini-medium",
@@ -3023,7 +2981,7 @@ function MessageThreadInner({
                                 aria-label="Remove quoted reply"
                                 onClick={() => setQuotedMessage(null)}
                               >
-                                <XIcon aria-hidden="true" />
+                                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
                               </Button>
                             </div>
                           ) : null}
@@ -3072,7 +3030,7 @@ function MessageThreadInner({
                                   aria-label="Remove attachment"
                                   onClick={onClearPendingAttachment}
                                 >
-                                  <XIcon aria-hidden="true" className="size-3.5" />
+                                  <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                                 </AttachmentAction>
                               </AttachmentActions>
                             </Attachment>
@@ -3101,7 +3059,7 @@ function MessageThreadInner({
                                 aria-label="Attach or insert commerce action"
                                 className="rounded-full"
                               >
-                                <PaperclipIcon aria-hidden="true" />
+                                <HugeiconsIcon icon={AttachmentIcon} strokeWidth={2} aria-hidden="true" />
                               </Button>
                             </PopoverTrigger>
                           </Tooltip>
@@ -3235,7 +3193,7 @@ function MessageThreadInner({
                                 aria-label="Insert emoji"
                                 className="rounded-full"
                               >
-                                <SmileIcon aria-hidden="true" />
+                                <HugeiconsIcon icon={SmileIcon} strokeWidth={2} aria-hidden="true" />
                               </Button>
                             </PopoverTrigger>
                           </Tooltip>
@@ -3371,7 +3329,12 @@ function MessageThreadInner({
                           loading={{ isLoading: draftingAi }}
                           onClick={() => void triggerDraftAi()}
                         >
-                          {locale === "km" ? "ព្រាងដោយ AI" : "Draft AI reply"}
+                          <span className="hidden sm:inline">
+                            {locale === "km" ? "ព្រាងដោយ AI" : "Draft AI reply"}
+                          </span>
+                          <span className="sm:hidden">
+                            {locale === "km" ? "AI" : "AI draft"}
+                          </span>
                         </Button>
                       ) : null
                     }
@@ -3851,7 +3814,7 @@ function MessageThreadInner({
                       type="button"
                       mode="secondary"
                       size="small"
-                      iconStart={<RefreshCwIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                       loading={{
                         isLoading:
                           checkingPaymentRequestId ===
@@ -3871,7 +3834,7 @@ function MessageThreadInner({
                         type="button"
                         mode="secondary"
                         size="small"
-                        iconStart={<CopyIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                         onClick={() => copyPayLink(liveQrState.publicToken!)}
                       >
                         {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
@@ -3885,10 +3848,7 @@ function MessageThreadInner({
                           <span>
                             {locale === "km" ? "បើកទំព័រស្ថានភាព" : "Open status"}
                           </span>
-                          <ExternalLinkIcon
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0"
-                          />
+                          <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
                         </a>
                       </Button>
                     </>

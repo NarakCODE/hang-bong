@@ -2,12 +2,6 @@
 
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import {
-  EyeIcon,
-  ImageIcon,
-  RefreshCwIcon,
-} from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -48,6 +42,8 @@ import {
 } from "@/lib/admin-types"
 import { formatMoney } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EyeIcon, Image01Icon, RepeatIcon } from "@hugeicons/core-free-icons";
 
 type StatusFilter = "all" | AdminStoreStatus
 
@@ -216,7 +212,7 @@ function StoreLifecycleDrawer({
                           mode="secondary"
                           size="small"
                           loading={{ isLoading: syncingLogo }}
-                          iconStart={<ImageIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Image01Icon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() => void syncStoreLogo(store.id)}
                         >
                           Sync bot logo
@@ -227,7 +223,7 @@ function StoreLifecycleDrawer({
                             mode="secondary"
                             size="small"
                             loading={{ isLoading: resyncingWebhook }}
-                            iconStart={<RefreshCwIcon aria-hidden="true" />}
+                            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                             onClick={() => void resyncWebhook(store.id)}
                           >
                             Resync webhook
@@ -466,7 +462,7 @@ function StoreLifecycleDrawer({
                             mode="secondary"
                             size="small"
                             disabled={impersonating}
-                            iconStart={<EyeIcon aria-hidden="true" />}
+                            iconStart={<HugeiconsIcon icon={EyeIcon} strokeWidth={2} aria-hidden="true" />}
                             onClick={() => setImpersonateDialogOpen(true)}
                           >
                             View store (read-only)

@@ -23,20 +23,12 @@ import type {
   RefObject,
 } from "react"
 import {
-  CarIcon,
-  ClockIcon,
-  CoffeeIcon,
   FlagIcon,
-  HeartIcon,
   LeafIcon,
   LightbulbIcon,
-  SearchIcon,
-  SmileIcon,
   SmilePlusIcon,
-  SparklesIcon,
   UserRoundIcon,
-  VolleyballIcon,
-  XIcon,
+  VolleyballIcon
 } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
@@ -71,6 +63,8 @@ import {
 import { Skeleton } from "@workspace/ui/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs"
 import { cn } from "@workspace/ui/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Car01Icon, Clock01Icon, CoffeeIcon, Notification02Icon, SearchIcon, SmileIcon, SparklesIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 /* -------------------------------------------------------------------------- */
 /*                                    Types                                   */
@@ -1012,24 +1006,24 @@ function indexAt(items: Array<{ top: number }>, offset: number) {
 const iconProps = { "aria-hidden": true } as const
 
 const CATEGORY_ICONS: Record<string, ReactNode> = {
-  recent: <ClockIcon {...iconProps} />,
-  smileys: <SmileIcon {...iconProps} />,
+  recent: <HugeiconsIcon icon={Clock01Icon} strokeWidth={2} {...iconProps} />,
+  smileys: <HugeiconsIcon icon={SmileIcon} strokeWidth={2} {...iconProps} />,
   people: <UserRoundIcon {...iconProps} />,
   nature: <LeafIcon {...iconProps} />,
-  food: <CoffeeIcon {...iconProps} />,
-  travel: <CarIcon {...iconProps} />,
+  food: <HugeiconsIcon icon={CoffeeIcon} strokeWidth={2} {...iconProps} />,
+  travel: <HugeiconsIcon icon={Car01Icon} strokeWidth={2} {...iconProps} />,
   activities: <VolleyballIcon {...iconProps} />,
   objects: <LightbulbIcon {...iconProps} />,
-  symbols: <HeartIcon {...iconProps} />,
+  symbols: <HugeiconsIcon icon={Notification02Icon} strokeWidth={2} {...iconProps} />,
   flags: <FlagIcon {...iconProps} />,
-  custom: <SparklesIcon {...iconProps} />,
+  custom: <HugeiconsIcon icon={SparklesIcon} strokeWidth={2} {...iconProps} />,
 }
 
 const TRIGGER_ICON = <SmilePlusIcon {...iconProps} />
 
-const SEARCH_ICON = <SearchIcon {...iconProps} />
+const SEARCH_ICON = <HugeiconsIcon icon={SearchIcon} strokeWidth={2} {...iconProps} />
 
-const CLEAR_ICON = <XIcon {...iconProps} />
+const CLEAR_ICON = <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} {...iconProps} />
 
 /* -------------------------------------------------------------------------- */
 /*                                   Context                                  */

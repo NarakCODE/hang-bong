@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { LightboxImage } from "@/components/ui/image-lightbox"
-import { PlusIcon, UploadIcon, XIcon } from "lucide-react"
+import { UploadIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -30,6 +30,8 @@ import type {
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { uploadValidatedImages } from "@/lib/upload-image"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Add01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 const DEFAULT_VARIANT_DRAFTS = [
   { title: "Regular", sku: "HB-NEW-REG", priceUsd: "3.00", stock: "15" },
@@ -271,7 +273,7 @@ export function AddProductDialog({
                           }
                           className="absolute top-1 right-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-bg-primary/90 text-text-primary hover:bg-bg-primary"
                         >
-                          <XIcon aria-hidden="true" className="size-3" />
+                          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                         </button>
                       </div>
                     )
@@ -431,7 +433,7 @@ export function AddProductDialog({
                   mode="ghost"
                   size="small"
                   className="self-start"
-                  iconStart={<PlusIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                   onClick={() =>
                     setVariantDrafts((prev) => [
                       ...prev,

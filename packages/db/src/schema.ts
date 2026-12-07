@@ -510,7 +510,7 @@ export const stores = pgTable(
       .notNull()
       .default({
         enabled: false,
-        mode: "after_hours_only",
+        mode: "on_demand_support",
         timezone: "Asia/Phnom_Penh",
         activeStartTime: "18:00",
         activeEndTime: "08:00",

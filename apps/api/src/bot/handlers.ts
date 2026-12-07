@@ -20,7 +20,11 @@ import {
 } from "@hangbong/db"
 
 import { env } from "../env.js"
-import { handleTelegramAiAutoReply } from "../lib/ai-reply.js"
+import {
+  handleTelegramAiAutoReply,
+  handoverTelegramSupportToHuman,
+  isAiAutoReplyConfigured,
+} from "../lib/ai-reply.js"
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
 import { redactTelegramSecrets, uploadPrivateMedia } from "../lib/media.js"
@@ -70,18 +74,16 @@ import {
   payVariant,
   staffDecision,
 } from "./checkout.js"
-import {
-  getBotCopy,
-  resolveBotLocale,
-  resolvePersistentActionFromText,
-} from "./i18n.js"
+import { getBotCopy, resolveBotLocale, resolvePersistentActionFromText, type BotCopy } from "./i18n.js"
 import {
   inlineRows,
   miniAppKeyboard,
   type BotButtonSpec,
 } from "./renderer.js"
 import {
+  AI_SUPPORT_SESSION_TTL_MS,
   clearCart,
+  isAiSupportSessionActive,
   patchScreen,
   readScreen,
   type BotScreen,
@@ -349,6 +351,47 @@ async function capturePrivateInboundMessage(
   return capture
 }
 
+function buildSupportReplyFooter(copy: BotCopy): Array<Array<BotButtonSpec>> {
+  return [
+    [
+      { text: copy.endAiChatButton, data: "sup:end", icon: "cross" },
+      { text: copy.talkToHumanButton, data: "sup:human", icon: "profile" },
+    ],
+  ]
+}
+
+async function sendAiUnavailableNotice(
+  ctx: Context,
+  store: Store,
+  copy: BotCopy
+): Promise<void> {
+  const supportTag = formatSupportTag(store.supportHandle)
+  const lines = [copy.aiSupportUnavailable]
+  if (supportTag) {
+    lines.push("", `${copy.directContact}: ${escapeHtml(supportTag)}`)
+  }
+  await renderText(
+    ctx,
+    lines.join("\n"),
+    inlineRows(
+      [
+        [{ text: copy.talkToHumanButton, data: "sup:human", icon: "profile" }],
+        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
+      ],
+      { config: store.botUiConfigJson }
+    )
+  )
+}
+
+async function clearAiSupportIfActive(
+  storeId: string,
+  chatId: number,
+  screen: BotScreen
+): Promise<BotScreen> {
+  if (screen.aiSupportActiveUntil === null) return screen
+  return patchScreen(storeId, chatId, { aiSupportActiveUntil: null }, screen)
+}
+
 export function registerBotHandlers(
   bot: Bot,
   store: Store,
@@ -386,7 +429,8 @@ export function registerBotHandlers(
     if (!screen || !ctx.chat) return
     const query = typeof ctx.match === "string" ? ctx.match.trim() : ""
     if (!query) {
-      await showSearchPrompt(ctx, botCtx, screen)
+      const nextScreen = await clearAiSupportIfActive(store.id, ctx.chat.id, screen)
+      await showSearchPrompt(ctx, botCtx, nextScreen)
       return
     }
     const [customer, nextScreen] = await Promise.all([
@@ -397,6 +441,7 @@ export function registerBotHandlers(
         {
           searchQuery: query.slice(0, 80),
           awaitingSearch: false,
+          aiSupportActiveUntil: null,
           categoryId: null,
           imageIndex: 0,
           page: 0,
@@ -410,9 +455,10 @@ export function registerBotHandlers(
   bot.command("cart", async (ctx) => {
     if (!isPrivate(ctx)) return
     const screen = await requireStarted(ctx, store.id)
-    if (!screen) return
+    if (!screen || !ctx.chat) return
+    const nextScreen = await clearAiSupportIfActive(store.id, ctx.chat.id, screen)
     const customer = await ensureCustomer(ctx, store.id)
-    if (customer) await showCart(ctx, botCtx, customer, false, screen)
+    if (customer) await showCart(ctx, botCtx, customer, false, nextScreen)
   })
   for (const cmd of [
     "orders",
@@ -421,7 +467,6 @@ export function registerBotHandlers(
     "language",
     "transactions",
     "keys",
-    "support",
   ] as const) {
     bot.command(cmd, async (ctx) => {
       if (!isPrivate(ctx)) return
@@ -431,6 +476,114 @@ export function registerBotHandlers(
       if (customer) await openAction(ctx, botCtx, cmd, customer, screen)
     })
   }
+  bot.command("support", async (ctx) => {
+    if (!isPrivate(ctx)) return
+    const screen = await requireStarted(ctx, store.id)
+    if (!screen || !ctx.chat) return
+    const customer = await ensureCustomer(ctx, store.id)
+    if (!customer) return
+
+    const inlineQuestion = typeof ctx.match === "string" ? ctx.match.trim() : ""
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen,
+      customer.languageCode ?? ctx.from?.language_code
+    )
+    const copy = getBotCopy(locale)
+
+    if (
+      inlineQuestion &&
+      store.aiAutoReplyConfigJson.enabled &&
+      isAiAutoReplyConfigured()
+    ) {
+      const nextUntil = Date.now() + AI_SUPPORT_SESSION_TTL_MS
+      const activeScreen = await patchScreen(
+        store.id,
+        ctx.chat.id,
+        {
+          aiSupportActiveUntil: nextUntil,
+          awaitingSearch: false,
+          awaitingTopupAmount: false,
+        },
+        screen
+      )
+
+      let recordedConversation = inboundCaptureMap.get(ctx)?.conversation ?? null
+      if (!recordedConversation && ctx.message) {
+        try {
+          const recorded = await recordInboundMessage({
+            storeId: store.id,
+            customerId: customer.id,
+            externalChatId: ctx.chat.id,
+            type: "text",
+            body: inlineQuestion,
+            providerMessageId: String(ctx.message.message_id),
+          })
+          recordedConversation = recorded.conversation
+          if (recorded.inserted) {
+            publishInboxEvent(store.id, {
+              type: "inbox.message.created",
+              storeId: store.id,
+              conversationId: recorded.conversation.id,
+              message: recorded.message,
+            })
+            publishInboxEvent(store.id, {
+              type: "inbox.conversation.updated",
+              storeId: store.id,
+              conversation: recorded.conversation,
+            })
+          }
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              scope: "bot-inbox",
+              event: "record_support_inbound_failed",
+              storeId: store.id,
+              message: redactTelegramSecrets(
+                error instanceof Error ? error.message : "Unknown error"
+              ),
+            })
+          )
+        }
+      }
+
+      const chatId = ctx.chat.id
+      await handleTelegramAiAutoReply({
+        ctx,
+        store,
+        customer,
+        conversation: recordedConversation,
+        connectionId: options?.connectionId ?? null,
+        text: inlineQuestion,
+        locale,
+        supportSessionActive: true,
+        extraButtonRows: buildSupportReplyFooter(copy),
+        onOutcome: async (outcome) => {
+          if (outcome === "replied") {
+            await patchScreen(
+              store.id,
+              chatId,
+              { aiSupportActiveUntil: Date.now() + AI_SUPPORT_SESSION_TTL_MS },
+              activeScreen
+            )
+          } else {
+            await patchScreen(
+              store.id,
+              chatId,
+              { aiSupportActiveUntil: null },
+              activeScreen
+            )
+            if (outcome === "cap_exceeded" || outcome === "failed") {
+              await sendAiUnavailableNotice(ctx, store, copy)
+            }
+          }
+        },
+      })
+      return
+    }
+
+    await openAction(ctx, botCtx, "support", customer, screen)
+  })
 
   bot.on("message:text", async (ctx) => {
     if (!isPrivate(ctx)) return
@@ -454,7 +607,17 @@ export function registerBotHandlers(
       return
     }
 
-    const screen = await readScreen(store.id, ctx.chat.id)
+    let screen = await readScreen(store.id, ctx.chat.id)
+    const supportSessionActive = isAiSupportSessionActive(screen)
+    if (screen.aiSupportActiveUntil !== null && !supportSessionActive) {
+      screen = await patchScreen(
+        store.id,
+        ctx.chat.id,
+        { aiSupportActiveUntil: null },
+        screen
+      )
+    }
+
     if (screen.started) {
       if (screen.awaitingTopupAmount) {
         await handleTopupAmountText(ctx, botCtx, customer, text, screen)
@@ -478,11 +641,13 @@ export function registerBotHandlers(
       }
     }
 
+    const chatId = ctx.chat.id
     const locale = resolveBotLocale(
       store.botUiConfigJson,
       screen,
       customer.languageCode ?? ctx.from?.language_code
     )
+    const copy = getBotCopy(locale)
     await handleTelegramAiAutoReply({
       ctx,
       store,
@@ -491,6 +656,35 @@ export function registerBotHandlers(
       connectionId: options?.connectionId ?? null,
       text,
       locale,
+      supportSessionActive,
+      extraButtonRows: supportSessionActive
+        ? buildSupportReplyFooter(copy)
+        : undefined,
+      onOutcome: async (outcome) => {
+        if (!supportSessionActive) return
+        if (outcome === "replied") {
+          await patchScreen(
+            store.id,
+            chatId,
+            { aiSupportActiveUntil: Date.now() + AI_SUPPORT_SESSION_TTL_MS },
+            screen
+          )
+        } else if (
+          outcome === "needs_human" ||
+          outcome === "cap_exceeded" ||
+          outcome === "failed"
+        ) {
+          await patchScreen(
+            store.id,
+            chatId,
+            { aiSupportActiveUntil: null },
+            screen
+          )
+          if (outcome === "cap_exceeded" || outcome === "failed") {
+            await sendAiUnavailableNotice(ctx, store, copy)
+          }
+        }
+      },
     })
   })
 
@@ -529,7 +723,7 @@ export function registerBotHandlers(
       await ctx.answerCallbackQuery()
       return
     }
-    await onCallback(ctx, botCtx)
+    await onCallback(ctx, botCtx, options?.connectionId ?? null)
   })
 
   bot.on("message_reaction", async (ctx) => {
@@ -610,6 +804,7 @@ async function handleStart(
           searchQuery: null,
           awaitingSearch: false,
           awaitingTopupAmount: false,
+          aiSupportActiveUntil: null,
           page: 0,
         })
       : Promise.resolve(null),
@@ -674,6 +869,10 @@ async function openAction(
   const { store } = botCtx
   const chat = ctx.chat?.id
   if (!isPrivate(ctx) || !chat) return
+
+  if (action !== "support") {
+    screen = await clearAiSupportIfActive(store.id, chat, screen)
+  }
 
   if (action === "catalog") {
     const nextScreen = await patchScreen(
@@ -749,22 +948,41 @@ async function openAction(
     customer.languageCode
   )
   const copy = getBotCopy(locale)
+  const aiAvailable =
+    store.aiAutoReplyConfigJson.enabled && isAiAutoReplyConfigured()
   const supportTag = formatSupportTag(store.supportHandle)
   const supportLines = [
     `<b>${copy.supportTitle}</b>`,
     "",
     escapeHtml(store.botUiConfigJson.supportText || copy.supportDefault),
   ]
+  if (aiAvailable) {
+    supportLines.push("", escapeHtml(copy.supportAiHint))
+  }
   if (supportTag) {
     supportLines.push("", `${copy.directContact}: ${escapeHtml(supportTag)}`)
   }
+  const supportActionRow: BotButtonSpec[] = aiAvailable
+    ? [
+        {
+          text: copy.askAiButton,
+          data: "sup:ai",
+          icon: "support",
+          style: "primary",
+        },
+        { text: copy.talkToHumanButton, data: "sup:human", icon: "profile" },
+      ]
+    : [{ text: copy.talkToHumanButton, data: "sup:human", icon: "profile" }]
   await renderText(
     ctx,
     supportLines.join("\n"),
     inlineRows(
       [
-        [{ text: copy.browseShop, data: "m:catalog", icon: "catalog" }],
-        [{ text: copy.menuButton, data: "m:home", icon: "home" }],
+        supportActionRow,
+        [
+          { text: copy.browseShop, data: "m:catalog", icon: "catalog" },
+          { text: copy.menuButton, data: "m:home", icon: "home" },
+        ],
       ],
       { config: store.botUiConfigJson }
     )
@@ -773,7 +991,8 @@ async function openAction(
 
 async function onCallback(
   ctx: Context,
-  botCtx: BotStoreContext
+  botCtx: BotStoreContext,
+  connectionId?: string | null
 ): Promise<void> {
   const { store } = botCtx
   const data = ctx.callbackQuery?.data ?? ""
@@ -826,13 +1045,101 @@ async function onCallback(
   try {
     if (data === "m:home") {
       if (!(await answerOnce())) return
-      await showHome(ctx, botCtx, customer, screen)
+      const nextScreen = await clearAiSupportIfActive(store.id, chat, screen)
+      await showHome(ctx, botCtx, customer, nextScreen)
     } else if (data === "m:cart") {
       if (!(await answerOnce())) return
-      await showCart(ctx, botCtx, customer, false, screen)
+      const nextScreen = await clearAiSupportIfActive(store.id, chat, screen)
+      await showCart(ctx, botCtx, customer, false, nextScreen)
     } else if (data === "m:search") {
       if (!(await answerOnce())) return
-      await showSearchPrompt(ctx, botCtx, screen)
+      const nextScreen = await clearAiSupportIfActive(store.id, chat, screen)
+      await showSearchPrompt(ctx, botCtx, nextScreen)
+    } else if (data === "sup:ai") {
+      if (!(await answerOnce())) return
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
+      )
+      const copy = getBotCopy(locale)
+      if (!store.aiAutoReplyConfigJson.enabled || !isAiAutoReplyConfigured()) {
+        await sendAiUnavailableNotice(ctx, store, copy)
+        return
+      }
+      await patchScreen(
+        store.id,
+        chat,
+        {
+          aiSupportActiveUntil: Date.now() + AI_SUPPORT_SESSION_TTL_MS,
+          awaitingSearch: false,
+          awaitingTopupAmount: false,
+        },
+        screen
+      )
+      await renderText(
+        ctx,
+        escapeHtml(copy.aiSupportPrompt),
+        inlineRows(buildSupportReplyFooter(copy), {
+          config: store.botUiConfigJson,
+        })
+      )
+    } else if (data === "sup:end") {
+      if (!(await answerOnce())) return
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
+      )
+      const copy = getBotCopy(locale)
+      await clearAiSupportIfActive(store.id, chat, screen)
+      await renderText(
+        ctx,
+        escapeHtml(copy.aiSupportEnded),
+        inlineRows(
+          [
+            [
+              { text: copy.browseShop, data: "m:catalog", icon: "catalog" },
+              { text: copy.menuButton, data: "m:home", icon: "home" },
+            ],
+          ],
+          { config: store.botUiConfigJson }
+        )
+      )
+    } else if (data === "sup:human") {
+      if (!(await answerOnce())) return
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
+      )
+      const copy = getBotCopy(locale)
+      await clearAiSupportIfActive(store.id, chat, screen)
+      await handoverTelegramSupportToHuman({
+        store,
+        customer,
+        chatId: chat,
+        connectionId: connectionId ?? null,
+        customerMessage: "Customer requested human support via Telegram /support.",
+      }).catch(() => null)
+      const supportTag = formatSupportTag(store.supportHandle)
+      const lines = [escapeHtml(copy.humanHandoverConfirmed)]
+      if (supportTag) {
+        lines.push("", `${copy.directContact}: ${escapeHtml(supportTag)}`)
+      }
+      await renderText(
+        ctx,
+        lines.join("\n"),
+        inlineRows(
+          [
+            [
+              { text: copy.browseShop, data: "m:catalog", icon: "catalog" },
+              { text: copy.menuButton, data: "m:home", icon: "home" },
+            ],
+          ],
+          { config: store.botUiConfigJson }
+        )
+      )
     } else if (data === "sc:clear") {
       if (!(await answerOnce())) return
       const nextScreen = await patchScreen(
@@ -849,12 +1156,13 @@ async function onCallback(
       )
       await showCatalog(ctx, botCtx, true, nextScreen)
     } else if (data === "lang:en" || data === "lang:km") {
+      const nextScreen = await clearAiSupportIfActive(store.id, chat, screen)
       await handleSelectLanguage(
         ctx,
         botCtx,
         customer,
         data === "lang:km" ? "km" : "en",
-        screen
+        nextScreen
       )
       return
     } else if (data === "cv:list" || data === "cv:image") {

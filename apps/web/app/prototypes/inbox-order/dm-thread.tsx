@@ -42,8 +42,6 @@ import {
 } from "@workspace/ui/components/ui/message-scroller"
 import {
   CheckCheckIcon,
-  CheckIcon,
-  CornerUpLeftIcon,
   SmilePlusIcon,
 } from "lucide-react"
 
@@ -57,6 +55,8 @@ import {
   type Direction,
   type ReactionId,
 } from "./order-model"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, UndoIcon } from "@hugeicons/core-free-icons";
 
 const KHMER = /[\u1780-\u17FF]/
 const SWIPE_MAX = 64
@@ -374,11 +374,7 @@ function ThreadBubble({
       )}
     >
       {telegram ? (
-        <CornerUpLeftIcon
-          ref={iconRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-1 size-4 -translate-y-1/2 text-text-secondary opacity-0"
-        />
+        <HugeiconsIcon icon={UndoIcon} strokeWidth={2} ref={iconRef} aria-hidden="true" className="pointer-events-none absolute top-1/2 right-1 size-4 -translate-y-1/2 text-text-secondary opacity-0" />
       ) : null}
       <div
         ref={slideRef}
@@ -443,7 +439,7 @@ function ThreadBubble({
                 ) : null}
                 {status === "sent" ? (
                   <>
-                    <CheckIcon aria-hidden="true" className="size-3.5" />
+                    <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                     <span className="sr-only">Sent</span>
                   </>
                 ) : null}
@@ -528,7 +524,7 @@ function ThreadBubble({
             aria-label="Close reactions"
             className="size-8 shrink-0 justify-center rounded-full bg-text-primary p-0 text-bg-primary transition-opacity duration-150 ease-out focus:bg-text-primary focus:text-bg-primary active:opacity-85 motion-reduce:transition-none"
           >
-            <CheckIcon aria-hidden="true" className="size-4" />
+            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
           </ContextMenuItem>
         </div>
         <ContextMenuItem onSelect={() => onReply?.(message.id)}>Reply</ContextMenuItem>

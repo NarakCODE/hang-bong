@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import type { InboxQuickReply } from "@hangbong/contracts"
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import {
@@ -33,6 +31,8 @@ import {
   normalizeSlashShortcut,
 } from "@/lib/inbox-slash-commands"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 interface QuickRepliesDialogProps {
   open: boolean
@@ -319,7 +319,7 @@ export function QuickRepliesDialog({
                   type="button"
                   mode="secondary"
                   size="small"
-                  iconStart={<PlusIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                   onClick={startCreate}
                 >
                   New quick reply
@@ -372,7 +372,7 @@ export function QuickRepliesDialog({
                           aria-label={`Edit /${item.shortcut}`}
                           onClick={() => startEdit(item)}
                         >
-                          <PencilIcon aria-hidden="true" className="size-3.5" />
+                          <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -381,10 +381,7 @@ export function QuickRepliesDialog({
                           aria-label={`Delete /${item.shortcut}`}
                           onClick={() => setDeleteTarget(item)}
                         >
-                          <Trash2Icon
-                            aria-hidden="true"
-                            className={cn("size-3.5 text-red-emphasis")}
-                          />
+                          <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className={cn("size-3.5 text-red-emphasis")} />
                         </Button>
                       </div>
                     ) : null}

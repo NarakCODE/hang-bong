@@ -14,13 +14,25 @@ body.hangbong-tma-root {
   color-scheme: light;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
-  --hangbong-tma-tabbar-offset: calc(
-    3.5rem + var(--tgui--safe_area_inset_bottom, 0px)
+  --hangbong-tma-safe-top: calc(
+    var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) +
+      var(--tg-content-safe-area-inset-top, 0px)
   );
-  --tgui--safe_area_inset_bottom: max(
-    env(safe-area-inset-bottom, 0px),
-    var(--tg-safe-area-inset-bottom, 0px),
-    var(--tg-content-safe-area-inset-bottom, 0px)
+  --hangbong-tma-safe-bottom: calc(
+    var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) +
+      var(--tg-content-safe-area-inset-bottom, 0px)
+  );
+  --hangbong-tma-safe-left: max(
+    env(safe-area-inset-left, 0px),
+    var(--tg-safe-area-inset-left, 0px)
+  );
+  --hangbong-tma-safe-right: max(
+    env(safe-area-inset-right, 0px),
+    var(--tg-safe-area-inset-right, 0px)
+  );
+  --tgui--safe_area_inset_bottom: var(--hangbong-tma-safe-bottom);
+  --hangbong-tma-tabbar-offset: calc(
+    4.75rem + var(--tgui--safe_area_inset_bottom, 0px)
   );
   --tgui--font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text",
     "SF Pro Display", var(--font-khmer), system-ui, sans-serif;
@@ -82,7 +94,7 @@ body.hangbong-tma-root {
   --tgui--hint_color: var(--tg-theme-hint-color);
   --tgui--link_color: var(--tg-theme-link-color);
   --tgui--button_color: var(--tg-theme-button-color);
-  --tgui--button_text_color: var(--tg-theme-button-text-color);
+  --tgui--button_text_color: var(--tg-theme-button_text_color);
   --tgui--header_bg_color: var(
     --tg-theme-header-bg-color,
     var(--tg-theme-bg-color)
@@ -119,38 +131,86 @@ body.hangbong-tma-root {
 
 .hangbong-tma .hangbong-tma-shell {
   min-height: var(--tg-viewport-stable-height, 100dvh);
-  padding-top: max(
-    env(safe-area-inset-top, 0px),
-    var(--tg-safe-area-inset-top, 0px),
-    var(--tg-content-safe-area-inset-top, 0px)
-  );
+  padding-top: var(--hangbong-tma-safe-top);
+  padding-left: var(--hangbong-tma-safe-left);
+  padding-right: var(--hangbong-tma-safe-right);
   padding-bottom: calc(5.5rem + var(--tgui--safe_area_inset_bottom));
 }
 
 .hangbong-tma .hangbong-tma-shell-action {
-  padding-bottom: calc(9.25rem + var(--tgui--safe_area_inset_bottom));
+  padding-bottom: calc(10rem + var(--tgui--safe_area_inset_bottom));
 }
 
-.hangbong-tma .hangbong-tma-tabbar,
-.hangbong-tma .hangbong-tma-actionbar {
+.hangbong-tma .hangbong-tma-sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background-color: var(--tgui--secondary_bg_color, var(--bg-base));
+  border-bottom: 1px solid var(--tgui--divider, var(--border-gray));
+}
+
+.hangbong-tma .hangbong-tma-pressable {
+  transition:
+    background-color 120ms ease-out,
+    opacity 120ms ease-out,
+    border-color 120ms ease-out;
+}
+
+.hangbong-tma .hangbong-tma-pressable:active {
+  opacity: 0.78;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hangbong-tma .hangbong-tma-pressable:hover {
+    background-color: var(--control-hover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hangbong-tma .hangbong-tma-pressable {
+    transition: none;
+  }
+}
+
+.hangbong-tma select {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.hangbong-tma .hangbong-tma-bottom-dock {
+  position: fixed;
+  bottom: 0;
   left: 50%;
   right: auto;
+  z-index: 20;
   width: min(100%, 32rem);
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
 }
 
 .hangbong-tma .hangbong-tma-tabbar {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  transform: none;
   z-index: var(--tgui--z-index--simple);
   padding-bottom: max(0.25rem, var(--tgui--safe_area_inset_bottom));
 }
 
 .hangbong-tma .hangbong-tma-actionbar {
-  position: fixed;
-  z-index: 20;
-  bottom: var(--hangbong-tma-tabbar-offset);
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  transform: none;
   border-top: 1px solid var(--tgui--divider);
   background-color: var(--tgui--section_bg_color, var(--tgui--bg_color));
-  padding: 0.5rem 1rem;
+  padding: 0.625rem max(1rem, var(--hangbong-tma-safe-right)) 0.625rem
+    max(1rem, var(--hangbong-tma-safe-left));
 }
 
 .hangbong-tma .hangbong-tma-chips {
@@ -158,6 +218,8 @@ body.hangbong-tma-root {
   gap: 0.5rem;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  padding-inline: 1rem;
   padding-block: 0.25rem;
   scroll-snap-type: x proximity;
 }
@@ -166,6 +228,24 @@ body.hangbong-tma-root {
   flex: 0 0 auto;
   max-width: 12rem;
   scroll-snap-align: start;
+}
+
+.hangbong-tma .hangbong-tma-carousel {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: pan-y;
+}
+
+.hangbong-tma .hangbong-tma-carousel > * {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.hangbong-tma .hangbong-tma-sheet-scroll {
+  overscroll-behavior: contain;
 }
 
 .hangbong-tma .hangbong-tma-hero,
@@ -212,7 +292,7 @@ body.hangbong-tma-root {
 }
 
 .hangbong-tma .hangbong-tma-snackbar-action {
-  bottom: calc(8.5rem + var(--tgui--safe_area_inset_bottom));
+  bottom: calc(8.75rem + var(--tgui--safe_area_inset_bottom));
 }
 
 .hangbong-tma-scroll-rail {
@@ -225,15 +305,27 @@ body.hangbong-tma-root {
 
 .hangbong-tma button,
 .hangbong-tma a,
-.hangbong-tma [role="button"] {
+.hangbong-tma [role="button"],
+.hangbong-tma [role="tab"],
+.hangbong-tma label {
   touch-action: manipulation;
 }
 
 .hangbong-tma button,
-.hangbong-tma [role="button"] {
+.hangbong-tma [role="button"],
+.hangbong-tma [role="tab"],
+.hangbong-tma .hangbong-tma-tabbar,
+.hangbong-tma .hangbong-tma-chips {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+.hangbong-tma .hangbong-tma-card-media img {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 @media (pointer: coarse) {

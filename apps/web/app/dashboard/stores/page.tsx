@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowRightIcon, PlusIcon, Trash2Icon } from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Card } from "@workspace/ui/components/ui/card"
@@ -36,6 +34,8 @@ import {
 } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowRight01Icon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 type StoresTab = "branches" | "transfers"
 
@@ -160,7 +160,7 @@ export default function StoresPage() {
   const [toStoreId, setToStoreId] = React.useState("")
   const [transferNote, setTransferNote] = React.useState("")
   const [draftItems, setDraftItems] = React.useState<DraftTransferRow[]>([
-    makeDraftRow(FALLBACK_SKUS[0]),
+    makeDraftRow(),
   ])
 
   const realStoreIds = React.useMemo(
@@ -179,8 +179,9 @@ export default function StoresPage() {
         ).toFixed(2),
       }))
     )
-    return fromProducts.length > 0 ? fromProducts.slice(0, 12) : [...FALLBACK_SKUS]
-  }, [products, getVariantCostMinor])
+    if (fromProducts.length > 0) return fromProducts.slice(0, 12)
+    return activeStore.businessType === "food_beverage" ? [...FALLBACK_SKUS] : []
+  }, [activeStore.businessType, products, getVariantCostMinor])
 
   const quotaRatio =
     activePlanDef.maxStores > 0
@@ -738,10 +739,7 @@ export default function StoresPage() {
                         </div>
                         <div className="flex items-center gap-1.5 text-body-small-regular text-text-primary">
                           <span className="truncate">{transfer.fromStoreName}</span>
-                          <ArrowRightIcon
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0 text-text-tertiary"
-                          />
+                          <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-text-tertiary" />
                           <span className="truncate">{transfer.toStoreName}</span>
                         </div>
                         <div className="flex items-baseline justify-between gap-2 text-body-mini-regular text-text-secondary tabular-nums">
@@ -881,10 +879,7 @@ export default function StoresPage() {
                                   <span className="truncate">
                                     {transfer.fromStoreName}
                                   </span>
-                                  <ArrowRightIcon
-                                    aria-hidden="true"
-                                    className="size-3.5 shrink-0 text-text-tertiary"
-                                  />
+                                  <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-text-tertiary" />
                                   <span className="truncate">
                                     {transfer.toStoreName}
                                   </span>
@@ -1281,7 +1276,7 @@ export default function StoresPage() {
                       type="button"
                       mode="secondary"
                       size="micro"
-                      iconStart={<PlusIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={() =>
                         setDraftItems((prev) => [...prev, makeDraftRow()])
                       }
@@ -1379,7 +1374,7 @@ export default function StoresPage() {
                           size="icon-sm"
                           aria-label="Remove item row"
                           disabled={draftItems.length <= 1}
-                          iconStart={<Trash2Icon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() =>
                             setDraftItems((prev) =>
                               prev.filter((item) => item.id !== row.id)

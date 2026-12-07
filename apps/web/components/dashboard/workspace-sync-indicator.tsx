@@ -2,11 +2,8 @@
 
 import * as React from "react"
 import {
-  AlertTriangleIcon,
-  RefreshCwIcon,
   RotateCcwIcon,
-  WifiOffIcon,
-  XIcon,
+  WifiOffIcon
 } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
@@ -22,6 +19,8 @@ import {
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon, RepeatIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 function formatSyncedTime(timestamp: number | null): string {
   if (!timestamp) return "Not synced yet"
@@ -115,9 +114,9 @@ export function WorkspaceSyncIndicator({
       return <WifiOffIcon aria-hidden="true" className="size-3 shrink-0" />
     }
     if (sync.status === "error" || sync.status === "attention") {
-      return <AlertTriangleIcon aria-hidden="true" className="size-3 shrink-0" />
+      return <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="size-3 shrink-0" />
     }
-    return <RefreshCwIcon aria-hidden="true" className="size-3 shrink-0" />
+    return <HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" className="size-3 shrink-0" />
   }
 
   return (
@@ -233,7 +232,7 @@ export function WorkspaceSyncIndicator({
                       aria-label={`Discard ${item.label}`}
                       onClick={() => sync.dismissItem(item.id)}
                     >
-                      <XIcon aria-hidden="true" className="size-3" />
+                      <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                     </Button>
                   </div>
                 </div>

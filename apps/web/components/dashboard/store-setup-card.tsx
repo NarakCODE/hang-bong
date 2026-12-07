@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import { getBusinessPreset } from "@hangbong/contracts"
-import { XIcon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import {
   Dialog,
@@ -18,6 +16,8 @@ import {
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { KhqrCard } from "@/components/dashboard/khqr-card"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 
 const SETUP_STEP_COUNT = 3
 
@@ -80,7 +80,7 @@ export function StoreSetupCard() {
             aria-label="Dismiss setup checklist"
             onClick={dismissOnboarding}
           >
-            <XIcon aria-hidden="true" />
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
           </Button>
         </div>
         <LinearProgress

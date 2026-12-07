@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDownIcon } from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
@@ -12,6 +10,8 @@ import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { useAdmin } from "@/components/admin/admin-provider"
 import type { PlatformAuditLogRecord } from "@/lib/admin-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 
 type ActionFilter = "all" | "store" | "entitlement" | "impersonate" | "kyc"
 
@@ -206,13 +206,10 @@ export default function AdminAuditLogsPage() {
                       </span>
                     </div>
 
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className={cn(
-                        "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
-                        isExpanded && "rotate-180"
-                      )}
-                    />
+                    <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden="true" className={cn(
+                                                  "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
+                                                  isExpanded && "rotate-180"
+                                                )} />
                   </button>
 
                   {isExpanded ? (

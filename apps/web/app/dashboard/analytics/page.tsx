@@ -268,13 +268,19 @@ export default function AnalyticsPage() {
       }
     }
 
-    const seedFactor = activeTimeframe.scaleFactor * branchShareRatio
-    for (const seed of SEED_SKU_LINES) {
-      const qty = Math.max(1, Math.round(seed.quantity * seedFactor))
-      combinedLines.push({
-        ...seed,
-        quantity: qty,
-      })
+    if (
+      combinedLines.length === 0 &&
+      products.length === 0 &&
+      activeStore.businessType === "food_beverage"
+    ) {
+      const seedFactor = activeTimeframe.scaleFactor * branchShareRatio
+      for (const seed of SEED_SKU_LINES) {
+        const qty = Math.max(1, Math.round(seed.quantity * seedFactor))
+        combinedLines.push({
+          ...seed,
+          quantity: qty,
+        })
+      }
     }
 
     const skuMargins = computeSkuMargins(combinedLines)
@@ -291,6 +297,7 @@ export default function AnalyticsPage() {
       skuMargins,
     }
   }, [
+    activeStore.businessType,
     activeTimeframe,
     branchShareRatio,
     getVariantCostMinor,
@@ -298,6 +305,7 @@ export default function AnalyticsPage() {
     nowMs,
     orders,
     posOrders,
+    products.length,
     selectedBranches,
     variantLookup,
   ])

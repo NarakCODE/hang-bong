@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import {
   Dialog,
@@ -23,6 +21,8 @@ import type { InboxEntryKitData } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
 import { generateQrMatrix } from "@/lib/qr-svg"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Copy01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 
 interface EntryKitDialogProps {
   open: boolean
@@ -189,9 +189,9 @@ export function EntryKitDialog({
                       size="small"
                       iconStart={
                         copiedId === "bot" ? (
-                          <CheckIcon aria-hidden="true" />
+                          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
                         ) : (
-                          <CopyIcon aria-hidden="true" />
+                          <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
                         )
                       }
                       onClick={() =>
@@ -207,10 +207,7 @@ export function EntryKitDialog({
                         rel="noreferrer"
                       >
                         <span>Open in Telegram</span>
-                        <ExternalLinkIcon
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0"
-                        />
+                        <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
                       </a>
                     </Button>
                   </div>
@@ -270,9 +267,9 @@ export function EntryKitDialog({
                               size="small"
                               iconStart={
                                 isCopied ? (
-                                  <CheckIcon aria-hidden="true" />
+                                  <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
                                 ) : (
-                                  <CopyIcon aria-hidden="true" />
+                                  <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
                                 )
                               }
                               onClick={() =>

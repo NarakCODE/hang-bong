@@ -9,17 +9,11 @@ import {
   type ComponentProps,
 } from "react"
 import * as LightboxPrimitive from "@ramka/react/lightbox"
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  XIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
-} from "lucide-react"
-
 import { isLightboxOutsideDismissTarget } from "@/lib/lightbox-sizing"
 import { cn } from "@/lib/utils"
 import { Button } from "@workspace/ui/components/ui/button"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, ZoomInAreaIcon, ZoomOutAreaIcon } from "@hugeicons/core-free-icons";
 
 const LightboxDismissContext = createContext<(() => void) | null>(null)
 
@@ -302,7 +296,7 @@ function LightboxClose({
     >
       {children ?? (
         <>
-          <XIcon />
+          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
           <span className="sr-only">Close</span>
         </>
       )}
@@ -324,7 +318,7 @@ function LightboxZoomIn({
     >
       {children ?? (
         <>
-          <ZoomInIcon />
+          <HugeiconsIcon icon={ZoomInAreaIcon} strokeWidth={2} />
           <span className="sr-only">Zoom in</span>
         </>
       )}
@@ -346,7 +340,7 @@ function LightboxZoomOut({
     >
       {children ?? (
         <>
-          <ZoomOutIcon />
+          <HugeiconsIcon icon={ZoomOutAreaIcon} strokeWidth={2} />
           <span className="sr-only">Zoom out</span>
         </>
       )}
@@ -374,7 +368,7 @@ function LightboxPrevious({
     >
       {children ?? (
         <>
-          <ChevronLeftIcon />
+          <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} />
           <span className="sr-only">Previous</span>
         </>
       )}
@@ -402,7 +396,7 @@ function LightboxNext({
     >
       {children ?? (
         <>
-          <ChevronRightIcon />
+          <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} />
           <span className="sr-only">Next</span>
         </>
       )}

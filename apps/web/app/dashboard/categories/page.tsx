@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from "lucide-react"
-
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -26,6 +24,8 @@ import {
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDownIcon, ArrowUpIcon, Add01Icon } from "@hugeicons/core-free-icons";
 
 export default function CategoriesPage() {
   const {
@@ -126,7 +126,7 @@ export default function CategoriesPage() {
             <Button
               mode="primary"
               size="small"
-              iconStart={<PlusIcon aria-hidden="true" />}
+              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
               onClick={() => setAddOpen(true)}
             >
               Add category
@@ -190,7 +190,7 @@ export default function CategoriesPage() {
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} up`}
-                          iconStart={<ArrowUpIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={ArrowUpIcon} strokeWidth={2} aria-hidden="true" />}
                           loading={{
                             isLoading: reorderingKey === `${category.id}:up`,
                           }}
@@ -206,7 +206,7 @@ export default function CategoriesPage() {
                           mode="ghost"
                           size="icon-xs"
                           aria-label={`Move ${category.name} down`}
-                          iconStart={<ArrowDownIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={ArrowDownIcon} strokeWidth={2} aria-hidden="true" />}
                           loading={{
                             isLoading: reorderingKey === `${category.id}:down`,
                           }}

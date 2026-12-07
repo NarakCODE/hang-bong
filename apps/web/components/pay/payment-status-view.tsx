@@ -8,11 +8,7 @@ import {
   type PaywayOption,
 } from "@hangbong/contracts"
 import {
-  CheckIcon,
-  CreditCardIcon,
-  ExternalLinkIcon,
   QrCodeIcon,
-  RefreshCwIcon,
   SmartphoneIcon,
   StoreIcon,
   UploadIcon,
@@ -44,6 +40,8 @@ import {
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { generateQrMatrix } from "@/lib/qr-svg"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, CreditCardIcon, LinkSquare02Icon, RepeatIcon } from "@hugeicons/core-free-icons";
 
 interface PaymentStatusViewProps {
   initialPayment: PublicPaymentStatusRecord
@@ -646,7 +644,7 @@ export function PaymentStatusView({
             <div className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-green-emphasis">
-                  <CheckIcon aria-hidden="true" className="size-4 shrink-0" />
+                  <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
                   <span
                     className={cn(
                       "text-body-small-medium",
@@ -933,7 +931,7 @@ export function PaymentStatusView({
                         rel="noopener noreferrer"
                         className="flex items-center justify-center gap-2"
                       >
-                        <CreditCardIcon aria-hidden="true" className="size-4" />
+                        <HugeiconsIcon icon={CreditCardIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
                         <span>
                           {locale === "km" ? "ទូទាត់តាមកាត" : "Pay with card"}
                         </span>
@@ -944,7 +942,7 @@ export function PaymentStatusView({
                       type="button"
                       mode="primary"
                       className="w-full"
-                      iconStart={<CreditCardIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={CreditCardIcon} strokeWidth={2} aria-hidden="true" />}
                       loading={{ isLoading: startingOption === "cards" }}
                       disabled={startingOption !== null}
                       onClick={() => void handleStartPaywayOption("cards")}
@@ -959,7 +957,7 @@ export function PaymentStatusView({
                 type="button"
                 mode="primary"
                 className="w-full"
-                iconStart={<RefreshCwIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: checking }}
                 disabled={checking}
                 onClick={() => void handleCheckPayment()}
@@ -1093,10 +1091,7 @@ export function PaymentStatusView({
                   >
                     {supportContact.label}
                   </span>
-                  <ExternalLinkIcon
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0"
-                  />
+                  <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
                 </a>
               </Button>
             </>

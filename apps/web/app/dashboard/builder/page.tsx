@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, CopyIcon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { toast } from "@workspace/ui/components/ui/toast"
@@ -10,6 +8,8 @@ import { BotChatUiEditor } from "@/components/dashboard/bot-chat-ui-editor"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 
 export default function TelegramChatShopBuilderPage() {
   const { activeStore } = useHangBong()
@@ -85,9 +85,9 @@ function TelegramChatShopBuilderInner() {
             size="small"
             iconStart={
               copiedBotLink ? (
-                <CheckIcon aria-hidden="true" />
+                <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
               ) : (
-                <CopyIcon aria-hidden="true" />
+                <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
               )
             }
             onClick={handleCopyBotLink}
