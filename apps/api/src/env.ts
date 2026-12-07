@@ -85,6 +85,16 @@ export const env = {
   CHANNEL_LEASE_MS: positiveInt("CHANNEL_LEASE_MS", 60_000),
   GEMINI_API_KEY: optional("GEMINI_API_KEY"),
   METRICS_TOKEN: optional("METRICS_TOKEN"),
+  COUNTRY_ACCESS_MODE: ((): "off" | "monitor" | "enforce" => {
+    const raw = optional("COUNTRY_ACCESS_MODE")?.toLowerCase()
+    if (raw === "off" || raw === "monitor" || raw === "enforce") {
+      return raw
+    }
+    return "monitor"
+  })(),
+  ALLOWED_SIGNUP_COUNTRIES: optional("ALLOWED_SIGNUP_COUNTRIES") ?? "KH",
+  GEO_FORWARD_SECRET: optional("GEO_FORWARD_SECRET"),
+  TRUSTED_GEO_HEADER: optional("TRUSTED_GEO_HEADER")?.toLowerCase(),
   SSE_MEMORY_WARN_MB: (() => {
     const raw = optional("SSE_MEMORY_WARN_MB")
     const n = raw ? Number(raw) : 400

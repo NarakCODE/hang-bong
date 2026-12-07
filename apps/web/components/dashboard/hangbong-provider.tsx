@@ -9,6 +9,7 @@ import {
   getBusinessPreset,
   type AiAutoReplyConfig,
   type BotUiConfig,
+  type StructuredLocationInputDto,
 } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useMerchantWorkspace } from "@/components/auth/access-provider"
@@ -179,7 +180,7 @@ interface HangBongContextValue {
         | "acquiringBank"
         | "staticQrImageUrl"
       >
-    >,
+    > & { locationDetail?: StructuredLocationInputDto | null },
     options?: { quiet?: boolean }
   ) => Promise<boolean>
   connectStoreBotToken: (
@@ -1516,7 +1517,7 @@ export function MerchantHangBongProvider({
           | "acquiringBank"
           | "staticQrImageUrl"
         >
-      >,
+      > & { locationDetail?: StructuredLocationInputDto | null },
       options?: { quiet?: boolean }
     ): Promise<boolean> => {
       const actionKey =
@@ -1576,6 +1577,7 @@ export function MerchantHangBongProvider({
           patch.name !== undefined ||
           patch.slug !== undefined ||
           patch.location !== undefined ||
+          patch.locationDetail !== undefined ||
           patch.currency !== undefined ||
           patch.supportHandle !== undefined ||
           patch.telegramChannelId !== undefined
@@ -1596,6 +1598,7 @@ export function MerchantHangBongProvider({
                 patch.location !== undefined
                   ? patch.location.trim() || null
                   : undefined,
+              locationDetail: patch.locationDetail,
               currency: patch.currency,
               supportHandle:
                 patch.supportHandle !== undefined

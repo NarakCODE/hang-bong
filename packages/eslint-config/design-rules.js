@@ -147,6 +147,52 @@ function createPatternRule({ description, regex, message, skipIf }) {
   }
 }
 
+function collectAttrStrings(attrValue) {
+  if (!attrValue) return []
+  if (attrValue.type === "Literal" && typeof attrValue.value === "string") {
+    return [attrValue.value]
+  }
+  if (attrValue.type !== "JSXExpressionContainer") return []
+  const out = []
+  function walk(expr) {
+    if (!expr || typeof expr !== "object") return
+    if (expr.type === "Literal" && typeof expr.value === "string") {
+      out.push(expr.value)
+    } else if (expr.type === "TemplateLiteral") {
+      for (const q of expr.quasis ?? []) {
+        if (q.value?.raw) out.push(q.value.raw)
+      }
+      for (const sub of expr.expressions ?? []) walk(sub)
+    } else if (expr.type === "ConditionalExpression") {
+      walk(expr.consequent)
+      walk(expr.alternate)
+    } else if (expr.type === "LogicalExpression" || expr.type === "BinaryExpression") {
+      walk(expr.left)
+      walk(expr.right)
+    } else if (expr.type === "ArrayExpression") {
+      for (const el of expr.elements ?? []) walk(el)
+    } else if (expr.type === "CallExpression") {
+      for (const arg of expr.arguments ?? []) walk(arg)
+    }
+  }
+  walk(attrValue.expression)
+  return out
+}
+
+function isInsideAsideElement(node) {
+  let current = node.parent
+  while (current) {
+    if (
+      current.type === "JSXElement" &&
+      getJsxElementName(current.openingElement?.name) === "aside"
+    ) {
+      return true
+    }
+    current = current.parent
+  }
+  return false
+}
+
 export const designRulesPlugin = {
   rules: {
     "no-raw-colors": createPatternRule({
@@ -404,6 +450,166 @@ export const designRulesPlugin = {
                 message:
                   "Data tables must use table-fixed with explicit column widths to prevent layout shift (DESIGN.md).",
               })
+            }
+          },
+        }
+      },
+    },
+    "tabs-no-overflow-y-scrollbar": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Prevent vertical Y scrollbars on horizontal Tabs and SegmentedTabs lists/triggers.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const TAB_TAGS = new Set([
+          "Tabs.List",
+          "TabsList",
+          "Tabs.Trigger",
+          "TabsTrigger",
+          "SegmentedTabs.List",
+          "SegmentedTabsList",
+          "SegmentedTabs.Trigger",
+          "SegmentedTabsTrigger",
+        ])
+
+        function collectStrings(attrValue) {
+          if (!attrValue) return []
+          if (attrValue.type === "Literal" && typeof attrValue.value === "string") {
+            return [attrValue.value]
+          }
+          if (attrValue.type !== "JSXExpressionContainer") return []
+          const out = []
+          function walk(expr) {
+            if (!expr || typeof expr !== "object") return
+            if (expr.type === "Literal" && typeof expr.value === "string") {
+              out.push(expr.value)
+            } else if (expr.type === "TemplateLiteral") {
+              for (const q of expr.quasis ?? []) {
+                if (q.value?.raw) out.push(q.value.raw)
+              }
+              for (const sub of expr.expressions ?? []) walk(sub)
+            } else if (expr.type === "ConditionalExpression") {
+              walk(expr.consequent)
+              walk(expr.alternate)
+            } else if (expr.type === "LogicalExpression" || expr.type === "BinaryExpression") {
+              walk(expr.left)
+              walk(expr.right)
+            } else if (expr.type === "ArrayExpression") {
+              for (const el of expr.elements ?? []) walk(el)
+            } else if (expr.type === "CallExpression") {
+              for (const arg of expr.arguments ?? []) walk(arg)
+            }
+          }
+          walk(attrValue.expression)
+          return out
+        }
+
+        return {
+          JSXOpeningElement(node) {
+            const tag = getJsxElementName(node.name)
+            if (!tag || !TAB_TAGS.has(tag)) return
+            for (const attr of node.attributes ?? []) {
+              if (
+                attr.type !== "JSXAttribute" ||
+                attr.name?.type !== "JSXIdentifier" ||
+                attr.name.name !== "className"
+              ) {
+                continue
+              }
+              const joined = collectStrings(attr.value).join(" ")
+              if (/\bbefore:-bottom-px\b/.test(joined)) {
+                context.report({
+                  node: attr,
+                  message:
+                    "Use before:bottom-0 instead of before:-bottom-px on tab triggers so horizontal overflow does not spawn a Y scrollbar (DESIGN.md).",
+                })
+              }
+              if (
+                /\boverflow-x-auto\b/.test(joined) &&
+                !/\boverflow-y-hidden\b|\boverflow-hidden\b/.test(joined)
+              ) {
+                context.report({
+                  node: attr,
+                  message:
+                    "Horizontal overflow-x-auto on Tabs lists must pair overflow-y-hidden to prevent a Y scrollbar (DESIGN.md).",
+                })
+              }
+            }
+          },
+        }
+      },
+    },
+    "aside-requires-scroll-area": {
+      meta: {
+        type: "suggestion",
+        docs: {
+          description:
+            "Use @workspace/ui/components/ui/scroll-area (<ScrollArea>) instead of raw overflow-y-auto inside <aside> panels.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const filename = (context.filename ?? "").replace(/\\/g, "/")
+        if (filename.includes("/app/prototypes/")) return {}
+        return {
+          JSXOpeningElement(node) {
+            if (!isInsideAsideElement(node)) return
+            for (const attr of node.attributes ?? []) {
+              if (
+                attr.type !== "JSXAttribute" ||
+                attr.name?.type !== "JSXIdentifier" ||
+                attr.name.name !== "className"
+              ) {
+                continue
+              }
+              const joined = collectAttrStrings(attr.value).join(" ")
+              if (/(?:^|[:\s])overflow-y-auto\b/.test(joined)) {
+                context.report({
+                  node: attr,
+                  message:
+                    "Use <ScrollArea> from @workspace/ui/components/ui/scroll-area instead of browser overflow-y-auto inside <aside> panels (DESIGN.md).",
+                })
+              }
+            }
+          },
+        }
+      },
+    },
+    "no-abbreviated-channel-badge": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Disallow FB, TG, and IG text abbreviations inside channel <Badge> labels; use Iconify ChannelBadge instead.",
+        },
+        schema: [],
+      },
+      create(context) {
+        const filename = (context.filename ?? "").replace(/\\/g, "/")
+        if (filename.includes("/app/prototypes/")) return {}
+        return {
+          JSXOpeningElement(node) {
+            if (getJsxElementName(node.name) !== "Badge") return
+            for (const attr of node.attributes ?? []) {
+              if (
+                attr.type !== "JSXAttribute" ||
+                attr.name?.type !== "JSXIdentifier" ||
+                attr.name.name !== "title"
+              ) {
+                continue
+              }
+              const values = collectAttrStrings(attr.value)
+              const hit = values.find((v) => /^(?:FB|TG|IG)$/.test(v.trim()))
+              if (hit) {
+                context.report({
+                  node: attr,
+                  message: `Use <ChannelBadge> with verified Iconify SVGs instead of abbreviated text "${hit.trim()}" (DESIGN.md).`,
+                })
+              }
             }
           },
         }

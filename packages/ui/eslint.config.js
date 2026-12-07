@@ -16,6 +16,7 @@ export default [
       "design-rules/no-uppercase": "error",
       "design-rules/no-active-scale": "error",
       "design-rules/no-ui-emojis": "error",
+      "design-rules/tabs-no-overflow-y-scrollbar": "error",
     },
   },
 ]

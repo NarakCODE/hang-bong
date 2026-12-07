@@ -28,6 +28,7 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { LightboxImage } from "@/components/ui/image-lightbox"
+import { SettingsGroup } from "@/components/dashboard/settings-group"
 import {
   runServerAction,
   useInvalidateManualQrQueries,
@@ -181,94 +182,70 @@ export function SettingsQrAccountsSection({
   }
 
   return (
-    <section className="flex flex-col gap-3 pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <h2 className="text-body-regular-medium text-text-primary">
-            Manual bank QR accounts
-          </h2>
-          <p className="text-body-mini-regular text-text-secondary">
-            Upload reusable ABA, ACLEDA, Wing, or KHQR bank codes to send with
-            exact order amounts in chat and checkout.
-          </p>
-        </div>
-        {!readOnly ? (
-          <Button
-            type="button"
-            mode="secondary"
-            size="small"
-            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-            onClick={openCreate}
-          >
-            Add bank QR
-          </Button>
-        ) : null}
-      </div>
-
-      {qrQuery.loading ? (
-        <SkeletonGroup
-          label="Loading bank QR accounts"
-          className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary"
-        >
-          {Array.from({ length: 2 }).map((_, idx) => (
-            <div key={idx} className="flex items-center gap-3 p-4">
-              <Skeleton width="64px" height="64px" className="rounded-lg" />
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Skeleton width="180px" height="16px" />
-                <Skeleton width="240px" height="14px" />
+    <>
+      <SettingsGroup
+        title="Manual bank QR accounts"
+        action={
+          !readOnly ? (
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+              onClick={openCreate}
+            >
+              Add bank QR
+            </Button>
+          ) : undefined
+        }
+      >
+        {qrQuery.loading ? (
+          <SkeletonGroup label="Loading bank QR accounts" className="divide-y divide-border-gray">
+            {Array.from({ length: 2 }).map((_, idx) => (
+              <div key={idx} className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
+                <Skeleton width="64px" height="64px" className="rounded-lg" />
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Skeleton width="180px" height="16px" />
+                  <Skeleton width="240px" height="14px" />
+                </div>
               </div>
-            </div>
-          ))}
-        </SkeletonGroup>
-      ) : qrQuery.error ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
-          <span className="text-body-small-regular text-red-emphasis">
-            Could not load bank QR accounts.
-          </span>
-          <Button
-            type="button"
-            mode="secondary"
-            size="small"
-            iconStart="refresh"
-            loading={{ isLoading: qrQuery.refreshing }}
-            onClick={() => void qrQuery.refresh()}
-          >
-            Retry
-          </Button>
-        </div>
-      ) : accounts.length === 0 ? (
-        <div className="rounded-xl border border-border-gray bg-bg-primary p-4">
-          <EmptyState
-            size="inline"
-            icon="qr-code"
-            title="No manual bank QR accounts yet"
-            description="Upload your reusable bank QR so staff can send exact-amount payment cards in Inbox, Telegram, and checkout."
-            action={
-              !readOnly ? (
-                <Button
-                  type="button"
-                  mode="secondary"
-                  size="small"
-                  iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                  onClick={openCreate}
-                >
-                  Add bank QR
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
-      ) : (
-        <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
-          {accounts.map((account) => {
+            ))}
+          </SkeletonGroup>
+        ) : qrQuery.error ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
+            <span className="text-body-small-regular text-red-emphasis">
+              Could not load bank QR accounts.
+            </span>
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              iconStart="refresh"
+              loading={{ isLoading: qrQuery.refreshing }}
+              onClick={() => void qrQuery.refresh()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : accounts.length === 0 ? (
+          <div className="px-4 py-6 sm:px-5">
+            <EmptyState
+              size="inline"
+              icon="qr-code"
+              title="No manual bank QR accounts yet"
+              description="Upload your reusable bank QR so staff can send exact-amount payment cards in Inbox, Telegram, and checkout."
+            />
+          </div>
+        ) : (
+          accounts.map((account) => {
             const safeUrl = toSafeMediaUrl(account.qrImageUrl)
             const isBusy = busyId === account.id
             return (
               <div
                 key={account.id}
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-text-white p-1.5 ring-1 ring-inset ring-border">
                     {safeUrl ? (
                       <LightboxImage
@@ -319,7 +296,7 @@ export function SettingsQrAccountsSection({
                 </div>
 
                 {!readOnly ? (
-                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
                     {!account.isDefault ? (
                       <Button
                         type="button"
@@ -365,9 +342,9 @@ export function SettingsQrAccountsSection({
                 ) : null}
               </div>
             )
-          })}
-        </div>
-      )}
+          })
+        )}
+      </SettingsGroup>
 
       <QrAccountEditorDialog
         open={dialogOpen}
@@ -398,7 +375,7 @@ export function SettingsQrAccountsSection({
         isLoading={archiving}
         onConfirm={handleConfirmArchive}
       />
-    </section>
+    </>
   )
 }
 

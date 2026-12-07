@@ -289,6 +289,11 @@ export async function calculateStoreDeliveryQuoteForOrder(
     providerId?: string | null
     rateId?: string | null
     zoneId?: string | null
+    deliveryLocation?: {
+      provinceCode: string
+      districtCode?: string | null
+      communeCode?: string | null
+    } | null
     useStoreDefaultRate?: boolean
     staffOverride?: {
       freeShipping?: boolean
@@ -303,6 +308,8 @@ export async function calculateStoreDeliveryQuoteForOrder(
     providerId: input.fulfillmentMode === "pickup" ? null : input.providerId,
     rateId: input.fulfillmentMode === "pickup" ? null : input.rateId,
     zoneId: input.fulfillmentMode === "pickup" ? null : input.zoneId,
+    deliveryLocation:
+      input.fulfillmentMode === "pickup" ? null : input.deliveryLocation,
     useStoreDefaultRate:
       input.fulfillmentMode === "delivery" && Boolean(input.useStoreDefaultRate),
   })

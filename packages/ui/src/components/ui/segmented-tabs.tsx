@@ -8,6 +8,7 @@ import {
 } from 'react';
 import Link, { type LinkProps } from 'next/link';
 import { Tabs as TabsPrimitive } from 'radix-ui';
+import { composePointerFocusProps } from '@workspace/ui/lib/pointer-focus';
 import { cn } from '@workspace/ui/lib/utils';
 
 export type SegmentedTabsSize = 'micro' | 'small' | 'regular' | 'large';
@@ -22,7 +23,7 @@ const SEGMENTED_SIZE_CLASSES: Record<SegmentedTabsSize, string> = {
 const SegmentedTabsSizeContext = createContext<SegmentedTabsSize>('small');
 
 const SEGMENTED_PILL_CLASSES =
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
+  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary focus-visible:not-data-[pointer-focus]:ring-2 focus-visible:ring-inset focus-visible:not-data-[pointer-focus]:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
 
 export type SegmentedTabsRootProps = ComponentProps<typeof TabsPrimitive.Root> & {
   size?: SegmentedTabsSize;
@@ -53,7 +54,10 @@ function SegmentedTabsList({ className, ...props }: SegmentedTabsListProps) {
   return (
     <TabsPrimitive.List
       data-slot="segmented-tabs-list"
-      className={cn('inline-flex items-center gap-1.5', className)}
+      className={cn(
+        'inline-flex max-w-full items-center gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        className,
+      )}
       {...props}
     />
   );
@@ -67,6 +71,10 @@ export type SegmentedTabsTriggerProps = ComponentProps<
 function SegmentedTabsTrigger({
   size,
   className,
+  onPointerDown,
+  onKeyDown,
+  onFocus,
+  onBlur,
   ...props
 }: SegmentedTabsTriggerProps & { size?: SegmentedTabsSize }) {
   const inheritedSize = useContext(SegmentedTabsSizeContext);
@@ -83,6 +91,7 @@ function SegmentedTabsTrigger({
         className,
       )}
       {...props}
+      {...composePointerFocusProps({ onPointerDown, onKeyDown, onFocus, onBlur })}
     />
   );
 }
@@ -94,16 +103,21 @@ export type SegmentedTabsContentProps = ComponentProps<
 /** Content panel associated with a matching `SegmentedTabs.Trigger`. */
 function SegmentedTabsContent({
   className,
+  onPointerDown,
+  onKeyDown,
+  onFocus,
+  onBlur,
   ...props
 }: SegmentedTabsContentProps) {
   return (
     <TabsPrimitive.Content
       data-slot="segmented-tabs-content"
       className={cn(
-        'outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring',
+        'outline-none focus-visible:not-data-[pointer-focus]:rounded-sm focus-visible:not-data-[pointer-focus]:ring-2 focus-visible:not-data-[pointer-focus]:ring-ring',
         className,
       )}
       {...props}
+      {...composePointerFocusProps({ onPointerDown, onKeyDown, onFocus, onBlur })}
     />
   );
 }
@@ -150,7 +164,10 @@ function SegmentedToggleGroupRoot({
         role="group"
         data-slot="segmented-toggle-group"
         data-size={size}
-        className={cn('inline-flex items-center gap-1.5', className)}
+        className={cn(
+          'inline-flex max-w-full items-center gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          className,
+        )}
         {...props}
       >
         {children}
@@ -182,6 +199,10 @@ function SegmentedToggleGroupItem({
   prefetch,
   className,
   onClick,
+  onPointerDown,
+  onKeyDown,
+  onFocus,
+  onBlur,
   disabled,
   ...props
 }: SegmentedToggleGroupItemProps) {
@@ -206,6 +227,7 @@ function SegmentedToggleGroupItem({
         data-active={isSelected ? 'true' : undefined}
         aria-current={isSelected ? 'page' : undefined}
         className={cn(classes, 'no-underline')}
+        {...composePointerFocusProps<HTMLAnchorElement>({})}
       >
         {children}
       </Link>
@@ -228,6 +250,7 @@ function SegmentedToggleGroupItem({
       }}
       className={classes}
       {...props}
+      {...composePointerFocusProps({ onPointerDown, onKeyDown, onFocus, onBlur })}
     >
       {children}
     </button>

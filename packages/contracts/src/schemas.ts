@@ -9,6 +9,7 @@ import {
   deliveryQuoteExpectationSchema,
   orderFulfillmentModeSchema,
 } from "./delivery.js"
+import { structuredLocationInputSchema } from "./location.js"
 import { CURRENCIES } from "./money.js"
 import { cursorQuerySchema, pageMetaSchema } from "./pagination.js"
 import { paymentConfigSchema } from "./payment-config.js"
@@ -23,15 +24,24 @@ export const slugSchema = z
   .min(2)
   .max(48)
 
+const optionalGeoVerificationToken = z
+  .string()
+  .trim()
+  .min(16)
+  .max(2048)
+  .optional()
+
 export const registerBodySchema = z.object({
   email: z.email().max(254),
   password: z.string().min(10).max(200),
   displayName: z.string().trim().min(1).max(80),
+  geoVerificationToken: optionalGeoVerificationToken,
 })
 
 export const registerStartBodySchema = z.object({
   email: z.email().max(254),
   displayName: z.string().trim().min(1).max(80),
+  geoVerificationToken: optionalGeoVerificationToken,
 })
 
 export const registerVerifyBodySchema = z.object({
@@ -46,6 +56,7 @@ export const registerResendBodySchema = z.object({
 export const registerCompleteBodySchema = z.object({
   completionToken: z.string().trim().min(16).max(512),
   password: z.string().min(10).max(200),
+  geoVerificationToken: optionalGeoVerificationToken,
 })
 
 export const loginBodySchema = z.object({
@@ -93,6 +104,7 @@ export const googleOAuthCallbackBodySchema = z.object({
   code: z.string().min(1).max(2000),
   state: z.string().min(16).max(512),
   redirectUri: z.string().url().max(500).optional(),
+  geoVerificationToken: optionalGeoVerificationToken,
 })
 
 export const telegramOAuthStartBodySchema = z.object({
@@ -104,6 +116,7 @@ export const telegramOAuthCallbackBodySchema = z.object({
   code: z.string().min(1).max(2000),
   state: z.string().min(16).max(512),
   redirectUri: z.string().url().max(500).optional(),
+  geoVerificationToken: optionalGeoVerificationToken,
 })
 
 export const updateProfileBodySchema = z.object({
@@ -132,6 +145,7 @@ export const createStoreBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
   slug: slugSchema.optional(),
   location: z.string().trim().max(120).optional(),
+  locationDetail: structuredLocationInputSchema.optional(),
   currency: z.enum(CURRENCIES),
   businessType: businessTypeSchema.default("general_retail"),
   seedCategories: z.boolean().default(true),
@@ -150,6 +164,7 @@ export const patchStoreBodySchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   slug: slugSchema.optional(),
   location: z.string().trim().max(120).nullable().optional(),
+  locationDetail: structuredLocationInputSchema.nullable().optional(),
   currency: z.enum(CURRENCIES).optional(),
   supportHandle: z.string().trim().max(64).nullable().optional(),
   telegramChannelId: telegramChannelIdSchema.nullable().optional(),
@@ -265,6 +280,7 @@ export const createOrderBodySchema = z.object({
   deliveryQuote: deliveryQuoteExpectationSchema.optional(),
   phone: z.string().trim().max(32).optional(),
   address: z.string().trim().max(300).optional(),
+  deliveryLocation: structuredLocationInputSchema.optional(),
   note: z.string().trim().max(500).optional(),
 })
 

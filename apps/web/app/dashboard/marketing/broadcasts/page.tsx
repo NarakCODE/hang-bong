@@ -862,22 +862,35 @@ export default function BroadcastsPage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-3">
-              <Textarea
-                label="English message"
-                placeholder="Fresh Mondulkiri harvest just arrived. Use code WELCOME10 for 10% off."
-                value={messageEn}
-                onChange={(event) => setMessageEn(event.target.value)}
-                rows={3}
-              />
-              <Textarea
-                label="Khmer message"
-                placeholder="កាហ្វេមណ្ឌលគិរីលីងថ្មីទើបមកដល់។ ប្រើកូដ WELCOME10 ដើម្បីទទួលបានបញ្ចុះតម្លៃ ១០%។"
-                value={messageKm}
-                onChange={(event) => setMessageKm(event.target.value)}
-                rows={3}
-                contentClassName="leading-relaxed"
-              />
+            <div className="flex flex-col gap-2">
+              <span className="text-body-small-medium text-text-primary">
+                Message
+              </span>
+              <div className="flex flex-col gap-2.5">
+                <Textarea
+                  label={
+                    <span className="text-body-mini-medium text-text-secondary">
+                      English
+                    </span>
+                  }
+                  placeholder="Fresh Mondulkiri harvest just arrived. Use code WELCOME10 for 10% off."
+                  value={messageEn}
+                  onChange={(event) => setMessageEn(event.target.value)}
+                  rows={3}
+                />
+                <Textarea
+                  label={
+                    <span className="text-body-mini-medium text-text-secondary">
+                      Khmer
+                    </span>
+                  }
+                  placeholder="កាហ្វេមណ្ឌលគិរីលីងថ្មីទើបមកដល់។ ប្រើកូដ WELCOME10 ដើម្បីទទួលបានបញ្ចុះតម្លៃ ១០%។"
+                  value={messageKm}
+                  onChange={(event) => setMessageKm(event.target.value)}
+                  rows={3}
+                  contentClassName="leading-relaxed"
+                />
+              </div>
             </div>
 
             <div className="grid items-start gap-3 sm:grid-cols-3">

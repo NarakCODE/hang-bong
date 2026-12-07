@@ -14,6 +14,7 @@ import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { SummaryMetricCard } from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import type { PromotionRule, PromotionType } from "@/lib/static-mvp-helpers"
@@ -503,65 +504,30 @@ export default function PromotionsPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Card
-            padding="sm"
-            className="flex flex-col gap-1 border border-border-gray shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
-              Active promotions
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.activeCount}
-            </span>
-            <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-              of {promotions.length} total rules
-            </span>
-          </Card>
+          <SummaryMetricCard
+            label="Active promotions"
+            value={kpis.activeCount}
+            valueTone={kpis.activeCount > 0 ? "green" : "primary"}
+            hint={`of ${promotions.length} total rules`}
+          />
 
-          <Card
-            padding="sm"
-            className="flex flex-col gap-1 border border-border-gray shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
-              Total redemptions
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.totalRedemptions.toLocaleString("en-US")}
-            </span>
-            <span className="text-body-mini-regular text-text-tertiary">
-              Applied across Telegram & POS
-            </span>
-          </Card>
+          <SummaryMetricCard
+            label="Total redemptions"
+            value={kpis.totalRedemptions.toLocaleString("en-US")}
+            hint="Applied across Telegram & POS"
+          />
 
-          <Card
-            padding="sm"
-            className="flex flex-col gap-1 border border-border-gray shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
-              Flash sales & bundles
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.flashAndBundles}
-            </span>
-            <span className="text-body-mini-regular text-text-tertiary">
-              Automatic cart rules
-            </span>
-          </Card>
+          <SummaryMetricCard
+            label="Flash sales & bundles"
+            value={kpis.flashAndBundles}
+            hint="Automatic cart rules"
+          />
 
-          <Card
-            padding="sm"
-            className="flex flex-col gap-1 border border-border-gray shadow-none"
-          >
-            <span className="text-body-mini-medium text-text-secondary">
-              Voucher codes
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.voucherCodes}
-            </span>
-            <span className="text-body-mini-regular text-text-tertiary">
-              Customer-entered codes
-            </span>
-          </Card>
+          <SummaryMetricCard
+            label="Voucher codes"
+            value={kpis.voucherCodes}
+            hint="Customer-entered codes"
+          />
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -20,6 +20,11 @@ import {
   DashboardQueryError,
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
+import {
+  SegmentedBreakdownBar,
+  SummarySparkline,
+  type SegmentedBreakdownItem,
+} from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { useStoreAnalytics, useStoreChannels } from "@/hooks"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
@@ -130,7 +135,104 @@ function DashboardOverviewContent() {
 
   const displayRevenueMinor = visibleAnalytics?.paidRevenueMinor ?? 0
   const displayPaidCount = visibleAnalytics?.paidOrderCount ?? 0
-  const conversionRate = `${(visibleAnalytics?.conversionRate ?? 0).toFixed(1)}%`
+
+  const revenueSparkline = React.useMemo(() => {
+    const paidStatuses = new Set([
+      "paid",
+      "preparing",
+      "shipped",
+      "completed",
+    ])
+    const byDay = new Map<string, number>()
+    for (const order of orders) {
+      if (!paidStatuses.has(order.status)) continue
+      const ts = Date.parse(order.createdAt)
+      if (Number.isNaN(ts)) continue
+      const dayKey = new Date(ts).toISOString().slice(0, 10)
+      byDay.set(dayKey, (byDay.get(dayKey) ?? 0) + order.totalMinor)
+    }
+    return [...byDay.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([, total]) => total)
+  }, [orders])
+
+  const orderStatusSegments = React.useMemo<SegmentedBreakdownItem[]>(() => {
+    let paidCount = 0
+    let paidTotal = 0
+    let awaitingCount = 0
+    let awaitingTotal = 0
+    let pendingCount = 0
+    let pendingTotal = 0
+    let closedCount = 0
+    let closedTotal = 0
+
+    for (const order of orders) {
+      if (
+        order.status === "paid" ||
+        order.status === "preparing" ||
+        order.status === "shipped" ||
+        order.status === "completed"
+      ) {
+        paidCount += 1
+        paidTotal += order.totalMinor
+      } else if (order.status === "awaiting_verification") {
+        awaitingCount += 1
+        awaitingTotal += order.totalMinor
+      } else if (
+        order.status === "pending_payment" ||
+        order.status === "partially_paid"
+      ) {
+        pendingCount += 1
+        pendingTotal += order.totalMinor
+      } else {
+        closedCount += 1
+        closedTotal += order.totalMinor
+      }
+    }
+
+    return [
+      {
+        key: "paid",
+        label: "Paid & fulfilled",
+        value: paidCount,
+        formattedValue: `${paidCount}`,
+        sublabel: formatMoney(paidTotal, currency),
+        dotClass: "bg-fill-green",
+        colorVar: "var(--fill-green)",
+        toneClass: "text-green-emphasis",
+      },
+      {
+        key: "awaiting",
+        label: "Awaiting slip",
+        value: awaitingCount,
+        formattedValue: `${awaitingCount}`,
+        sublabel: formatMoney(awaitingTotal, currency),
+        dotClass: "bg-fill-amber",
+        colorVar: "var(--fill-amber)",
+        toneClass: awaitingCount > 0 ? "text-amber-emphasis" : "text-text-primary",
+      },
+      {
+        key: "pending",
+        label: "Pending payment",
+        value: pendingCount,
+        formattedValue: `${pendingCount}`,
+        sublabel: formatMoney(pendingTotal, currency),
+        dotClass: "bg-fill-blue",
+        colorVar: "var(--fill-blue)",
+        toneClass: "text-blue-emphasis",
+      },
+      {
+        key: "closed",
+        label: "Refunded / closed",
+        value: closedCount,
+        formattedValue: `${closedCount}`,
+        sublabel: formatMoney(closedTotal, currency),
+        dotClass: "bg-fill-red",
+        colorVar: "var(--fill-red)",
+        toneClass: closedCount > 0 ? "text-red-emphasis" : "text-text-secondary",
+      },
+    ]
+  }, [orders, currency])
 
   const lowStockVariants = React.useMemo(() => {
     const items: {
@@ -234,7 +336,7 @@ function DashboardOverviewContent() {
                 pendingOrders.length > 0
                   ? "/dashboard/orders"
                   : !activeStore.botConnected
-                    ? "/dashboard/settings?tab=channels"
+                    ? "/settings/channels"
                     : "/dashboard/orders"
               }
               iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" />}
@@ -254,142 +356,159 @@ function DashboardOverviewContent() {
           </div>
         </div>
 
-        <section
-          aria-label="Key store metrics"
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
         >
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardContent
-              className={cn(
-                "flex flex-col gap-1.5 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                analyticsSwitching && "opacity-60"
-              )}
+          <CardHeader>
+            <CardTitle className="text-body-regular-medium text-text-primary">
+              Shift snapshot
+            </CardTitle>
+            <CardAction>
+              <Button mode="ghost" size="small" href="/dashboard/analytics">
+                Full analytics
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="pt-3">
+            <div
+              aria-label="Key store metrics"
+              className="grid gap-3 sm:grid-cols-3"
             >
-              <span className="text-body-mini-medium text-text-secondary">
-                {timeframe === "today" ? "Today's revenue" : "Period revenue"}
-              </span>
-              {analyticsInitialLoading ? (
-                <>
-                  <SkeletonText variant="text-title-small-medium" width="55%" />
-                  <SkeletonText variant="text-body-mini-regular" width="65%" />
-                </>
-              ) : analyticsQuery.error && visibleAnalytics === undefined ? (
-                <>
-                  <span className="text-title-small-medium text-text-tertiary tabular-nums">
-                    —
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void analyticsQuery.refresh()}
-                    className="w-fit cursor-pointer text-left text-body-mini-medium text-blue-emphasis hover:underline"
+              <Link
+                href="/dashboard/analytics"
+                className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-bg-secondary px-3.5 py-3 transition-colors duration-150 ease-out hover:bg-control-hover/60 motion-reduce:transition-none"
+              >
+                <span className="truncate text-body-mini-medium text-text-secondary">
+                  {timeframe === "today" ? "Today's revenue" : "Period revenue"}
+                </span>
+                {analyticsInitialLoading ? (
+                  <>
+                    <SkeletonText variant="text-title-small-medium" width="55%" />
+                    <SkeletonText variant="text-body-mini-regular" width="65%" />
+                  </>
+                ) : analyticsQuery.error && visibleAnalytics === undefined ? (
+                  <>
+                    <span className="text-title-small-medium text-text-tertiary tabular-nums">
+                      —
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.preventDefault()
+                        void analyticsQuery.refresh()
+                      }}
+                      className="w-fit cursor-pointer text-left text-body-mini-medium text-blue-emphasis hover:underline"
+                    >
+                      Retry analytics
+                    </button>
+                  </>
+                ) : (
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-col gap-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                      analyticsSwitching && "opacity-60"
+                    )}
                   >
-                    Retry analytics
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span className="text-title-small-medium text-text-primary tabular-nums">
-                    {formatMoney(displayRevenueMinor, currency)}
-                  </span>
-                  <span className="text-body-mini-regular text-text-tertiary">
-                    {timeframe === "today" ? "Paid today" : "Paid in period"}
-                  </span>
-                </>
-              )}
-            </CardContent>
-          </Card>
+                    <div className="flex min-w-0 items-end justify-between gap-2">
+                      <span className="truncate text-title-small-medium text-text-primary tabular-nums">
+                        {formatMoney(displayRevenueMinor, currency)}
+                      </span>
+                      {revenueSparkline.length >= 2 ? (
+                        <SummarySparkline
+                          values={revenueSparkline}
+                          label="Paid order revenue trend"
+                          tone="primary"
+                        />
+                      ) : null}
+                    </div>
+                    <span className="truncate text-body-mini-regular text-text-tertiary">
+                      {timeframe === "today" ? "Paid today" : "Paid in period"}
+                    </span>
+                  </div>
+                )}
+              </Link>
 
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardContent
-              className={cn(
-                "flex flex-col gap-1.5 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                analyticsSwitching && "opacity-60"
-              )}
-            >
-              <span className="text-body-mini-medium text-text-secondary">
-                Paid orders
-              </span>
-              {analyticsInitialLoading ? (
-                <SkeletonText variant="text-title-small-medium" width="35%" />
-              ) : analyticsQuery.error && visibleAnalytics === undefined ? (
-                <span className="text-title-small-medium text-text-tertiary tabular-nums">
-                  —
+              <Link
+                href="/dashboard/orders"
+                className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-bg-secondary px-3.5 py-3 transition-colors duration-150 ease-out hover:bg-control-hover/60 motion-reduce:transition-none"
+              >
+                <span className="truncate text-body-mini-medium text-text-secondary">
+                  Paid orders
                 </span>
-              ) : (
-                <span className="text-title-small-medium text-text-primary tabular-nums">
-                  {displayPaidCount}
-                </span>
-              )}
-              <span className="text-body-mini-regular text-text-tertiary">
-                Confirmed via KHQR
-              </span>
-            </CardContent>
-          </Card>
+                {analyticsInitialLoading ? (
+                  <>
+                    <SkeletonText variant="text-title-small-medium" width="45%" />
+                    <SkeletonText variant="text-body-mini-regular" width="60%" />
+                  </>
+                ) : analyticsQuery.error && visibleAnalytics === undefined ? (
+                  <>
+                    <span className="text-title-small-medium text-text-tertiary tabular-nums">
+                      —
+                    </span>
+                    <span className="text-body-mini-regular text-text-tertiary">
+                      Confirmed via KHQR
+                    </span>
+                  </>
+                ) : (
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-col gap-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                      analyticsSwitching && "opacity-60"
+                    )}
+                  >
+                    <span className="truncate text-title-small-medium text-text-primary tabular-nums">
+                      {displayPaidCount}
+                    </span>
+                    <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
+                      {visibleAnalytics
+                        ? `${visibleAnalytics.totalOrderCount} total orders`
+                        : "Confirmed via KHQR"}
+                    </span>
+                  </div>
+                )}
+              </Link>
 
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardContent className="flex flex-col gap-1.5 p-0">
-              <span className="text-body-mini-medium text-text-secondary">
-                Awaiting verification
-              </span>
-              {ordersStatus.loading ? (
-                <SkeletonText variant="text-title-small-medium" width="88px" />
-              ) : (
-                <div className="flex items-baseline gap-2">
-                  <span className="text-title-small-medium text-text-primary tabular-nums">
-                    {pendingOrders.length}
-                  </span>
-                  {pendingOrders.length > 0 ? (
-                    <Badge title="Needs review" type="amber" size="small" />
-                  ) : (
-                    <Badge title="All clear" type="green" size="small" />
-                  )}
-                </div>
-              )}
-              <span className="text-body-mini-regular text-text-tertiary">
-                Tier-1 KHQR bank slips
-              </span>
-            </CardContent>
-          </Card>
-
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
-          >
-            <CardContent
-              className={cn(
-                "flex flex-col gap-1.5 p-0 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                analyticsSwitching && "opacity-60"
-              )}
-            >
-              <span className="text-body-mini-medium text-text-secondary">
-                Checkout conversion
-              </span>
-              {analyticsInitialLoading ? (
-                <SkeletonText variant="text-title-small-medium" width="42%" />
-              ) : analyticsQuery.error && visibleAnalytics === undefined ? (
-                <span className="text-title-small-medium text-text-tertiary tabular-nums">
-                  —
+              <Link
+                href="/dashboard/orders"
+                className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-bg-secondary px-3.5 py-3 transition-colors duration-150 ease-out hover:bg-control-hover/60 motion-reduce:transition-none"
+              >
+                <span className="truncate text-body-mini-medium text-text-secondary">
+                  Awaiting verification
                 </span>
-              ) : (
-                <span className="text-title-small-medium text-text-primary tabular-nums">
-                  {conversionRate}
-                </span>
-              )}
-              <span className="text-body-mini-regular text-text-tertiary">
-                Mini App cart to paid
-              </span>
-            </CardContent>
-          </Card>
-        </section>
+                {ordersStatus.loading ? (
+                  <>
+                    <SkeletonText variant="text-title-small-medium" width="40%" />
+                    <SkeletonText variant="text-body-mini-regular" width="65%" />
+                  </>
+                ) : (
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <div className="flex min-w-0 items-baseline gap-2">
+                      <span
+                        className={cn(
+                          "truncate text-title-small-medium tabular-nums",
+                          pendingOrders.length > 0
+                            ? "text-amber-emphasis"
+                            : "text-text-primary"
+                        )}
+                      >
+                        {pendingOrders.length}
+                      </span>
+                      {pendingOrders.length > 0 ? (
+                        <Badge title="Needs review" type="amber" size="small" />
+                      ) : (
+                        <Badge title="All clear" type="green" size="small" />
+                      )}
+                    </div>
+                    <span className="truncate text-body-mini-regular text-text-tertiary">
+                      Tier-1 KHQR bank slips
+                    </span>
+                  </div>
+                )}
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
 
         <section className="grid gap-6 lg:grid-cols-2">
           <Card
@@ -434,18 +553,24 @@ function DashboardOverviewContent() {
                       href={`/dashboard/orders?order=${order.id}`}
                       className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-none hover:bg-control-hover/60"
                     >
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
-                            #{order.orderNumber}
-                          </span>
-                          <span className="truncate text-body-small-regular text-text-secondary">
-                            {order.customerName}
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="size-1.5 shrink-0 rounded-full bg-amber-base"
+                          aria-hidden="true"
+                        />
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
+                              #{order.orderNumber}
+                            </span>
+                            <span className="truncate text-body-small-regular text-text-secondary">
+                              {order.customerName}
+                            </span>
+                          </div>
+                          <span className="truncate text-body-mini-regular text-text-tertiary">
+                            {order.slip?.bankName ?? "KHQR"} · {order.createdAt}
                           </span>
                         </div>
-                        <span className="truncate text-body-mini-regular text-text-tertiary">
-                          {order.slip?.bankName ?? "KHQR"} · {order.createdAt}
-                        </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="min-w-20 text-right text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
@@ -501,18 +626,27 @@ function DashboardOverviewContent() {
                       key={`${item.productId}-${item.sku}`}
                       className="flex items-center justify-between gap-3 py-2.5"
                     >
-                      <div className="flex min-w-0 flex-col gap-0.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <span
                           className={cn(
-                            "truncate text-body-small-medium text-text-primary",
-                            locale === "km" && "leading-relaxed"
+                            "size-1.5 shrink-0 rounded-full",
+                            item.available === 0 ? "bg-red-base" : "bg-amber-base"
                           )}
-                        >
-                          {item.productName}
-                        </span>
-                        <span className="truncate text-body-mini-regular text-text-tertiary">
-                          {item.variantTitle} · {item.sku}
-                        </span>
+                          aria-hidden="true"
+                        />
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span
+                            className={cn(
+                              "truncate text-body-small-medium text-text-primary",
+                              locale === "km" && "leading-relaxed"
+                            )}
+                          >
+                            {item.productName}
+                          </span>
+                          <span className="truncate text-body-mini-regular text-text-tertiary">
+                            {item.variantTitle} · {item.sku}
+                          </span>
+                        </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <Badge
@@ -539,6 +673,30 @@ function DashboardOverviewContent() {
             </CardContent>
           </Card>
         </section>
+
+        {!ordersStatus.loading && orders.length > 0 ? (
+          <Card
+            padding="md"
+            className="border border-border-gray bg-bg-primary shadow-none"
+          >
+            <CardHeader>
+              <CardTitle className="text-body-regular-medium text-text-primary">
+                Order status mix
+              </CardTitle>
+              <CardAction>
+                <Button mode="ghost" size="small" href="/dashboard/orders">
+                  View orders
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent className="pt-3">
+              <SegmentedBreakdownBar
+                segments={orderStatusSegments}
+                ariaLabel="Orders grouped by payment and fulfillment status"
+              />
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
   )
 }

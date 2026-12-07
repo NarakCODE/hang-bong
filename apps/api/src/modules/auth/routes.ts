@@ -28,6 +28,7 @@ import {
 
 import { env } from "../../env.js"
 import type { EmailTransport } from "../../lib/email.js"
+import { resolveRequestGeoContext } from "../../lib/geo-policy.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 
 import {
@@ -77,7 +78,11 @@ export async function registerAuthRoutes(
       schema: { body: registerBodySchema },
     },
     async (request, reply) => {
-      const session = await registerUser(request.body)
+      const geoContext = await resolveRequestGeoContext(request)
+      const session = await registerUser(request.body, {
+        geoContext,
+        logger: request.log,
+      })
       reply.setCookie("hb_session", session.accessToken, cookie)
       return reply.code(201).send({ data: session })
     }
@@ -90,9 +95,11 @@ export async function registerAuthRoutes(
       schema: { body: registerStartBodySchema },
     },
     async (request, reply) => {
+      const geoContext = await resolveRequestGeoContext(request)
       const data = await startEmailRegistration(request.body, {
         emailTransport: options?.emailTransport,
         logger: request.log,
+        geoContext,
       })
       return reply.code(200).send({ data })
     }
@@ -132,7 +139,11 @@ export async function registerAuthRoutes(
       schema: { body: registerCompleteBodySchema },
     },
     async (request, reply) => {
-      const session = await completeEmailRegistration(request.body)
+      const geoContext = await resolveRequestGeoContext(request)
+      const session = await completeEmailRegistration(request.body, {
+        geoContext,
+        logger: request.log,
+      })
       reply.setCookie("hb_session", session.accessToken, cookie)
       return reply.code(201).send({ data: session })
     }
@@ -161,7 +172,11 @@ export async function registerAuthRoutes(
       schema: { body: googleOAuthCallbackBodySchema },
     },
     async (request, reply) => {
-      const result = await completeGoogleOAuth(request.body)
+      const geoContext = await resolveRequestGeoContext(request)
+      const result = await completeGoogleOAuth(request.body, {
+        geoContext,
+        logger: request.log,
+      })
       if (!result.mfaRequired) {
         reply.setCookie("hb_session", result.accessToken, cookie)
       }
@@ -188,7 +203,11 @@ export async function registerAuthRoutes(
       schema: { body: telegramOAuthCallbackBodySchema },
     },
     async (request, reply) => {
-      const result = await completeTelegramOAuth(request.body)
+      const geoContext = await resolveRequestGeoContext(request)
+      const result = await completeTelegramOAuth(request.body, {
+        geoContext,
+        logger: request.log,
+      })
       if (!result.mfaRequired) {
         reply.setCookie("hb_session", result.accessToken, cookie)
       }

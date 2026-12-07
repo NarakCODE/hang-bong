@@ -5,6 +5,7 @@ import {
   type OnboardingMeta,
   type PaymentMode as ApiPaymentMode,
   type StoreRole,
+  type StructuredLocationSnapshotDto,
   type UiConfig,
 } from "@hangbong/contracts"
 
@@ -20,6 +21,7 @@ export type StoreMembership = {
   name: string
   slug: string
   location: string | null
+  locationDetail?: StructuredLocationSnapshotDto | null
   currency: "USD" | "KHR"
   status: "draft" | "active" | "suspended"
   businessType?: BusinessType
@@ -60,6 +62,7 @@ export function membershipToWorkspace(
     name: membership.name,
     slug: membership.slug,
     location: membership.location ?? "",
+    locationDetail: membership.locationDetail ?? null,
     logoUrl: toSafeMediaUrl(membership.logoUrl) || getStoreLogoUrl(membership.slug),
     currency: membership.currency,
     businessType: membership.businessType ?? "general_retail",

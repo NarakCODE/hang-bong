@@ -18,6 +18,10 @@ import {
   resolveDashboardRouteTitle,
 } from "@/lib/browser-tab"
 import {
+  resolveSettingsSectionByPathname,
+  resolveSettingsSectionLabel,
+} from "@/lib/settings-navigation"
+import {
   NAV_LABELS,
   STORE_ROLE_META,
   type Locale,
@@ -107,14 +111,27 @@ function resolveBreadcrumbItems(
       { label: routeTitle },
     ]
   }
+  if (pathname.startsWith("/dashboard/settings")) {
+    const section = resolveSettingsSectionByPathname(pathname)
+    if (section) {
+      return [
+        { label: storeLabel, href: "/settings" },
+        { label: labels.settings, href: "/settings" },
+        { label: resolveSettingsSectionLabel(section, locale) },
+      ]
+    }
+    return [
+      { label: storeLabel, href: "/settings" },
+      { label: labels.settings },
+    ]
+  }
   if (
     pathname.startsWith("/dashboard/stores") ||
     pathname.startsWith("/dashboard/team") ||
-    pathname.startsWith("/dashboard/billing") ||
-    pathname.startsWith("/dashboard/settings")
+    pathname.startsWith("/dashboard/billing")
   ) {
     return [
-      { label: storeLabel, href: "/dashboard/settings" },
+      { label: storeLabel, href: "/settings" },
       { label: routeTitle },
     ]
   }

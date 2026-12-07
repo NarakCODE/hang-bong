@@ -6,7 +6,9 @@ import {
   BUSINESS_TYPE_LIST,
   getBusinessPreset,
   type BusinessType,
+  type StructuredLocationInputDto,
 } from "@hangbong/contracts"
+import { getProvinceByCode } from "@hangbong/location"
 import {
   CalendarCheckIcon,
   CoffeeIcon,
@@ -21,6 +23,7 @@ import {
 
 import { REGEXP_ONLY_DIGITS } from "input-otp"
 
+import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
@@ -36,6 +39,7 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { getPasswordStrength } from "@/components/auth/password-strength"
+import { LocationPicker } from "@/components/location/location-picker"
 import { ONBOARDING_COPY } from "@/components/onboarding/onboarding-copy"
 import { OnboardingShell } from "@/components/onboarding/onboarding-shell"
 import { LightboxImage } from "@/components/ui/image-lightbox"
@@ -185,6 +189,15 @@ export function OnboardingWizard({
 
   const [stepIndex, setStepIndex] = React.useState<number>(initialStepIndex)
   const [direction, setDirection] = React.useState<1 | -1>(1)
+  const [stepInputMode, setStepInputMode] = React.useState<"pointer" | "keyboard">(
+    "pointer"
+  )
+  const [activeStepLayout, setActiveStepLayout] = React.useState<{
+    top: number
+    height: number
+  } | null>(null)
+  const stepListRef = React.useRef<HTMLOListElement | null>(null)
+  const stepButtonRefs = React.useRef<Array<HTMLButtonElement | null>>([])
   const [completedSteps, setCompletedSteps] = React.useState<
     Set<OnboardingStepId>
   >(() => {
@@ -227,6 +240,19 @@ export function OnboardingWizard({
   const [location, setLocation] = React.useState(
     existingStore?.location || "Phnom Penh"
   )
+  const [locationDetail, setLocationDetail] =
+    React.useState<StructuredLocationInputDto | null>(() =>
+      existingStore?.locationDetail
+        ? {
+            provinceCode: existingStore.locationDetail.provinceCode,
+            districtCode: existingStore.locationDetail.districtCode,
+            communeCode: existingStore.locationDetail.communeCode,
+            street: existingStore.locationDetail.street,
+            landmark: existingStore.locationDetail.landmark,
+            coordinates: existingStore.locationDetail.coordinates,
+          }
+        : { provinceCode: "12" }
+    )
   const [currency, setCurrency] = React.useState<Currency>(
     existingStore?.currency ?? "USD"
   )
@@ -297,6 +323,21 @@ export function OnboardingWizard({
     return () => window.cancelAnimationFrame(raf)
   }, [activeStep, emailBound, bindToken])
 
+  React.useLayoutEffect(() => {
+    const activeButton = stepButtonRefs.current[stepIndex]
+    const listEl = stepListRef.current
+    if (!activeButton || !listEl) return
+    const listRect = listEl.getBoundingClientRect()
+    const buttonRect = activeButton.getBoundingClientRect()
+    const nextTop = Math.round(buttonRect.top - listRect.top)
+    const nextHeight = Math.round(buttonRect.height)
+    setActiveStepLayout((prev) =>
+      prev && prev.top === nextTop && prev.height === nextHeight
+        ? prev
+        : { top: nextTop, height: nextHeight }
+    )
+  }, [stepIndex, steps.length, completedSteps, storeName, currency, botUsername, botConnected])
+
   const clearError = (field: string) => {
     setErrors((prev) => {
       if (!prev[field]) return prev
@@ -306,9 +347,13 @@ export function OnboardingWizard({
     })
   }
 
-  const goToIndex = (nextIdx: number) => {
+  const goToIndex = (
+    nextIdx: number,
+    inputMode?: "pointer" | "keyboard"
+  ) => {
     if (submittingRef.current || botVerifyingRef.current) return
     const clamped = Math.max(0, Math.min(steps.length - 1, nextIdx))
+    if (inputMode) setStepInputMode(inputMode)
     setDirection(clamped >= stepIndex ? 1 : -1)
     setStepIndex(clamped)
     setErrors({})
@@ -714,7 +759,13 @@ export function OnboardingWizard({
           const created = await createStoreMutation.mutate({
             name: storeName.trim(),
             slug: slugEdited && isValidSlug(slug) ? slug.trim() : undefined,
-            location: location.trim() || undefined,
+            location:
+              location.trim() ||
+              (locationDetail
+                ? getProvinceByCode(locationDetail.provinceCode)?.nameEn
+                : undefined) ||
+              undefined,
+            locationDetail: locationDetail ?? undefined,
             currency,
             businessType,
             seedCategories: selectedCategories.length > 0,
@@ -752,6 +803,7 @@ export function OnboardingWizard({
   const handleFormKeyDown = (event: React.KeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
+      setStepInputMode("keyboard")
       void handleNext()
     }
   }
@@ -780,6 +832,265 @@ export function OnboardingWizard({
   const displaySlug =
     slug.trim() || (storeName.trim() ? slugifyStoreName(storeName) : "your-store")
 
+  const desktopSidebar = (
+    <>
+      <div className="flex items-center justify-between gap-2 px-2">
+        <span className="text-body-mini-medium text-text-secondary">
+          Setup steps
+        </span>
+        <Badge
+          title={`${stepIndex + 1} / ${steps.length}`}
+          type="blue"
+          size="micro"
+          className="min-w-10 justify-center tabular-nums"
+        />
+      </div>
+
+      <nav aria-label="Onboarding steps">
+        <ol
+          ref={stepListRef}
+          style={
+            {
+              "--item-height": `${activeStepLayout?.height ?? 32}px`,
+            } as React.CSSProperties
+          }
+          className="relative flex flex-col"
+        >
+          {activeStepLayout !== null ? (
+            <>
+              <ActiveBar
+                top={activeStepLayout.top}
+                leftOffset={28}
+                className={cn(
+                  "z-0",
+                  stepInputMode === "keyboard"
+                    ? "transition-none"
+                    : "ease-(--ease-out)"
+                )}
+              />
+              <span
+                aria-hidden="true"
+                style={{
+                  transform: `translateY(${activeStepLayout.top}px)`,
+                  transitionTimingFunction: "var(--ease-out)",
+                }}
+                className={cn(
+                  "pointer-events-none absolute top-0 left-0 z-10 flex h-6 w-4 items-center justify-center motion-reduce:transition-none",
+                  stepInputMode === "keyboard"
+                    ? "transition-none"
+                    : "transition-transform duration-200"
+                )}
+              >
+                <span className="size-2.5 rounded-full bg-blue-base ring-4 ring-blue-muted-fill" />
+              </span>
+            </>
+          ) : null}
+
+          {steps.map((stepId, idx) => {
+            const isCurrent = idx === stepIndex
+            const isDone = completedSteps.has(stepId) && !isCurrent
+            const blockedByPassword =
+              includePasswordStep && !passwordReady && stepId !== "password"
+            const lockedCompletedPassword =
+              stepId === "password" && passwordReady
+            const canJump =
+              !blockedByPassword &&
+              !lockedCompletedPassword &&
+              (isDone || idx < stepIndex)
+            const isLast = idx === steps.length - 1
+            const summary = isDone ? getStepSummary(stepId) : null
+
+            return (
+              <li
+                key={stepId}
+                className={cn(
+                  "relative flex items-stretch gap-3",
+                  !isLast && "pb-3.5"
+                )}
+              >
+                <div className="flex w-4 shrink-0 flex-col items-center">
+                  <span className="relative z-10 flex h-6 items-center justify-center">
+                    {isDone ? (
+                      <HugeiconsIcon
+                        icon={Tick02Icon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        style={{ transitionTimingFunction: "var(--ease-out)" }}
+                        className={cn(
+                          "size-3.5 text-green-emphasis starting:opacity-0 starting:scale-90 motion-reduce:transition-none",
+                          stepInputMode === "keyboard"
+                            ? "transition-none"
+                            : "transition-[opacity,transform] duration-150"
+                        )}
+                      />
+                    ) : activeStepLayout === null && isCurrent ? (
+                      <span
+                        aria-hidden="true"
+                        className="size-2.5 rounded-full bg-blue-base ring-4 ring-blue-muted-fill"
+                      />
+                    ) : isCurrent ? (
+                      <span aria-hidden="true" className="size-2.5 opacity-0" />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-text-quaternary"
+                      />
+                    )}
+                  </span>
+                  {!isLast ? (
+                    <span
+                      aria-hidden="true"
+                      className="my-0.5 min-h-4 w-px flex-1 overflow-hidden bg-border-gray"
+                    >
+                      <span
+                        style={{
+                          transform: isDone ? "scaleY(1)" : "scaleY(0)",
+                          transitionTimingFunction: "var(--ease-out)",
+                        }}
+                        className={cn(
+                          "block h-full w-full origin-top bg-green-border motion-reduce:transition-none",
+                          stepInputMode === "keyboard"
+                            ? "transition-none"
+                            : "transition-transform duration-200"
+                        )}
+                      />
+                    </span>
+                  ) : null}
+                </div>
+
+                <button
+                  ref={(el) => {
+                    stepButtonRefs.current[idx] = el
+                  }}
+                  type="button"
+                  disabled={!canJump || isBusy}
+                  aria-current={isCurrent ? "step" : undefined}
+                  onPointerDown={() => setStepInputMode("pointer")}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      setStepInputMode("keyboard")
+                      return
+                    }
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      const delta = event.key === "ArrowDown" ? 1 : -1
+                      let next = idx + delta
+                      while (next >= 0 && next < steps.length) {
+                        const btn = stepButtonRefs.current[next]
+                        if (btn && !btn.disabled) {
+                          event.preventDefault()
+                          setStepInputMode("keyboard")
+                          btn.focus()
+                          return
+                        }
+                        next += delta
+                      }
+                    }
+                  }}
+                  onClick={() => {
+                    if (canJump && !isBusy) goToIndex(idx, stepInputMode)
+                  }}
+                  className={cn(
+                    "relative z-10 flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-2.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    canJump && !isBusy
+                      ? cn(
+                          "cursor-pointer hover:text-blue-emphasis",
+                          !isCurrent && "hover:bg-control-hover",
+                          stepInputMode === "keyboard"
+                            ? "transition-none"
+                            : "transition-colors duration-150 motion-reduce:transition-none"
+                        )
+                      : "cursor-default"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "text-body-small-medium transition-colors duration-150 motion-reduce:transition-none",
+                      isCurrent
+                        ? "text-text-primary"
+                        : isDone
+                          ? "text-text-primary"
+                          : "text-text-tertiary",
+                      locale === "km" && "leading-relaxed"
+                    )}
+                  >
+                    {copy.stages[stepId].pill}
+                  </span>
+                  {summary ? (
+                    <span className="w-full truncate text-body-mini-regular text-text-tertiary">
+                      {summary}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </nav>
+    </>
+  )
+
+  const mobileStepStrip = (
+    <div className="flex items-center justify-between gap-3">
+      <nav
+        aria-label="Onboarding steps"
+        className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overflow-y-hidden pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {steps.map((stepId, idx) => {
+          const isCurrent = idx === stepIndex
+          const isDone = completedSteps.has(stepId) && !isCurrent
+          const blockedByPassword =
+            includePasswordStep && !passwordReady && stepId !== "password"
+          const lockedCompletedPassword =
+            stepId === "password" && passwordReady
+          const canJump =
+            !blockedByPassword &&
+            !lockedCompletedPassword &&
+            (isDone || idx < stepIndex)
+
+          return (
+            <button
+              key={stepId}
+              type="button"
+              disabled={!canJump || isBusy}
+              aria-current={isCurrent ? "step" : undefined}
+              onPointerDown={() => setStepInputMode("pointer")}
+              onClick={() => {
+                if (canJump && !isBusy) goToIndex(idx, "pointer")
+              }}
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-body-mini-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+                isCurrent
+                  ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                  : isDone
+                    ? "border-border-gray bg-bg-primary text-text-primary hover:bg-control-hover"
+                    : "border-transparent bg-transparent text-text-tertiary",
+                !canJump && "cursor-default"
+              )}
+            >
+              {isDone ? (
+                <HugeiconsIcon
+                  icon={Tick02Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-3 text-green-emphasis"
+                />
+              ) : (
+                <span className="tabular-nums">{idx + 1}.</span>
+              )}
+              <span>{copy.stages[stepId].pill}</span>
+            </button>
+          )
+        })}
+      </nav>
+      <Badge
+        title={`${stepIndex + 1} / ${steps.length}`}
+        type="blue"
+        size="micro"
+        className="shrink-0 min-w-10 justify-center tabular-nums"
+      />
+    </div>
+  )
+
   return (
     <OnboardingShell
       mainLabel="Store setup"
@@ -788,117 +1099,31 @@ export function OnboardingWizard({
       logoutLabel={copy.header.logout}
       accountLabel={accountEmail || initialUser?.displayName || null}
       progress={(stepIndex + 1) / steps.length}
+      instantMotion={stepInputMode === "keyboard"}
+      sidebar={desktopSidebar}
+      mobileNav={mobileStepStrip}
     >
-      <aside className="flex shrink-0 flex-col gap-4 md:sticky md:top-20 md:w-56">
-        <div className="flex items-center justify-between gap-2">
-          <Badge
-            title={`${stepIndex + 1} / ${steps.length}`}
-            type="blue"
-            size="micro"
-          />
-        </div>
-
-        <nav aria-label="Onboarding steps">
-          <ol className="flex flex-col">
-            {steps.map((stepId, idx) => {
-              const isCurrent = idx === stepIndex
-              const isDone = completedSteps.has(stepId) && !isCurrent
-              const blockedByPassword =
-                includePasswordStep && !passwordReady && stepId !== "password"
-              const lockedCompletedPassword =
-                stepId === "password" && passwordReady
-              const canJump =
-                !blockedByPassword &&
-                !lockedCompletedPassword &&
-                (isDone || idx < stepIndex)
-              const isLast = idx === steps.length - 1
-              const summary = isDone ? getStepSummary(stepId) : null
-
-              return (
-                <li key={stepId} className="relative flex items-stretch gap-3">
-                  <div className="flex w-4 shrink-0 flex-col items-center">
-                    <span className="flex h-5 items-center justify-center">
-                      {isDone ? (
-                        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-green-emphasis" />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
-                            isCurrent
-                              ? "size-2.5 bg-blue-base ring-4 ring-blue-muted-fill"
-                              : "size-1.5 bg-text-quaternary"
-                          )}
-                        />
-                      )}
-                    </span>
-                    {!isLast ? (
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "my-0.5 min-h-4 w-px flex-1 transition-colors duration-200 ease-out motion-reduce:transition-none",
-                          isDone ? "bg-green-border" : "bg-border-gray"
-                        )}
-                      />
-                    ) : null}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={!canJump || isBusy}
-                    aria-current={isCurrent ? "step" : undefined}
-                    onClick={() => {
-                      if (canJump && !isBusy) goToIndex(idx)
-                    }}
-                    className={cn(
-                      "flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md px-2 py-0.5 pb-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      isLast && "pb-0.5",
-                      canJump && !isBusy
-                        ? "cursor-pointer transition-[background-color,color] duration-150 ease-out hover:bg-control-hover/60 hover:text-blue-emphasis active:bg-control-selected motion-reduce:transition-none"
-                        : "cursor-default"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "text-body-small-medium",
-                        isCurrent
-                          ? "text-blue-emphasis"
-                          : isDone
-                            ? "text-text-primary"
-                            : "text-text-tertiary",
-                        locale === "km" && "leading-relaxed"
-                      )}
-                    >
-                      {copy.stages[stepId].pill}
-                    </span>
-                    {summary ? (
-                      <span className="w-full truncate text-body-mini-regular text-text-tertiary">
-                        {summary}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-        </nav>
-      </aside>
-
-      <Separator className="md:hidden" />
-
       <form
         onSubmit={(event) => {
           event.preventDefault()
           void handleNext()
         }}
         onKeyDown={handleFormKeyDown}
-        className="flex min-w-0 max-w-xl flex-1 flex-col gap-8 md:border-l md:border-border-gray md:pl-10"
+        className="flex min-w-0 flex-col rounded-xl border border-border-gray bg-bg-primary"
       >
         <div
           key={activeStep}
+          style={{ transitionTimingFunction: "var(--ease-out)" }}
           className={cn(
-            "flex flex-col gap-6 starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-200 ease-out motion-reduce:transition-none",
-            direction >= 0 ? "starting:translate-x-2" : "starting:-translate-x-2"
+            "flex flex-col gap-6 p-5 sm:p-7",
+            stepInputMode === "keyboard"
+              ? "transition-none"
+              : cn(
+                  "starting:opacity-0 transition-[opacity,transform] duration-200 motion-reduce:duration-150 motion-reduce:starting:translate-y-0",
+                  direction >= 0
+                    ? "starting:translate-y-2"
+                    : "starting:-translate-y-2"
+                )
           )}
         >
           <div className="flex flex-col gap-1.5">
@@ -912,7 +1137,7 @@ export function OnboardingWizard({
             </h1>
             <p
               className={cn(
-                "max-w-prose text-body-regular text-text-secondary",
+                "max-w-prose text-body-small-regular text-text-secondary",
                 locale === "km" && "leading-relaxed"
               )}
             >
@@ -1133,7 +1358,7 @@ export function OnboardingWizard({
             <div
               role="radiogroup"
               aria-label="Business type"
-              className="grid grid-cols-2 gap-2.5"
+              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
             >
               {BUSINESS_TYPE_LIST.map((preset) => {
                 const selected = businessType === preset.id
@@ -1186,18 +1411,24 @@ export function OnboardingWizard({
                   onChange={(event) => handleStoreNameChange(event.target.value)}
                 />
 
-                <Input
-                  label={copy.basics.locationLabel}
-                  iconStart="map-pin"
-                  placeholder={copy.basics.locationPlaceholder}
-                  value={location}
-                  reserveFeedbackSpace
-                  onChange={(event) => setLocation(event.target.value)}
+                <LocationPicker
+                  idPrefix="onboarding-location"
+                  value={locationDetail}
+                  onChange={(next) => {
+                    setLocationDetail(next)
+                    if (next) {
+                      const prov = getProvinceByCode(next.provinceCode)
+                      if (prov) setLocation(prov.nameEn)
+                    }
+                  }}
+                  locale={locale}
+                  showDistrict
+                  showCommune={false}
                 />
               </div>
 
               <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-border-gray bg-bg-secondary px-3 py-2">
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3.5 py-2">
                   <div className="flex min-w-0 items-center gap-1.5 font-mono text-body-mini-regular text-text-secondary">
                     <span className="shrink-0 text-text-tertiary">
                       {copy.basics.slugPrefix}
@@ -1594,7 +1825,7 @@ export function OnboardingWizard({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-gray px-5 py-4 sm:px-7">
           <div>
             {stepIndex > 0 &&
             !(includePasswordStep && stepIndex === 1 && passwordReady) ? (
@@ -1604,7 +1835,8 @@ export function OnboardingWizard({
                 size="regular"
                 disabled={isBusy}
                 iconStart="arrow-left"
-                onClick={() => goToIndex(stepIndex - 1)}
+                onPointerDown={() => setStepInputMode("pointer")}
+                onClick={() => goToIndex(stepIndex - 1, stepInputMode)}
               >
                 {copy.actions.back}
               </Button>
@@ -1630,6 +1862,7 @@ export function OnboardingWizard({
                 mode="primary"
                 size="regular"
                 loading={{ isLoading: isBusy }}
+                onPointerDown={() => setStepInputMode("pointer")}
                 iconEnd={
                   stepIndex < steps.length - 1 ? (
                     "arrow-right"

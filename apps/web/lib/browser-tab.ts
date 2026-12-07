@@ -122,7 +122,27 @@ export function resolveDashboardRouteTitle(
   if (pathname.startsWith("/dashboard/stores")) return labels.stores
   if (pathname.startsWith("/dashboard/team")) return labels.team
   if (pathname.startsWith("/dashboard/billing")) return labels.billing
-  if (pathname.startsWith("/dashboard/settings")) return labels.settings
+  if (
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/dashboard/settings")
+  ) {
+    const base = pathname.startsWith("/settings")
+      ? "/settings"
+      : "/dashboard/settings"
+    const sub = pathname.slice(base.length).replace(/^\/+/, "").split("/")[0]
+    if (sub === "store") return locale === "km" ? `ហាង · ${labels.settings}` : `General · ${labels.settings}`
+    if (sub === "team") return locale === "km" ? `ក្រុមការងារ · ${labels.settings}` : `Team & roles · ${labels.settings}`
+    if (sub === "billing") return locale === "km" ? `គម្រោង និងវិក្កយបត្រ · ${labels.settings}` : `Plans & billing · ${labels.settings}`
+    if (sub === "channels") return locale === "km" ? `បណ្តាញ និង AI · ${labels.settings}` : `Channels & AI · ${labels.settings}`
+    if (sub === "payments") return locale === "km" ? `ការទូទាត់ · ${labels.settings}` : `Payments · ${labels.settings}`
+    if (sub === "delivery") return locale === "km" ? `ការដឹកជញ្ជូន · ${labels.settings}` : `Delivery · ${labels.settings}`
+    if (sub === "appearance") return locale === "km" ? `រូបរាង · ${labels.settings}` : `Appearance · ${labels.settings}`
+    if (sub === "notifications") return locale === "km" ? `ការជូនដំណឹង · ${labels.settings}` : `Notifications · ${labels.settings}`
+    if (sub === "profile") return locale === "km" ? `គណនី · ${labels.settings}` : `Profile · ${labels.settings}`
+    if (sub === "loyalty") return locale === "km" ? `ភក្ដីភាព · ${labels.settings}` : `Loyalty · ${labels.settings}`
+    if (sub === "quick-replies") return locale === "km" ? `ចម្លើយរហ័ស · ${labels.settings}` : `Quick replies · ${labels.settings}`
+    return labels.settings
+  }
   return labels.overview
 }
 

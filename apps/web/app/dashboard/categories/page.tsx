@@ -282,19 +282,34 @@ export default function CategoriesPage() {
               onSubmit={(event) => void handleAddCategory(event)}
               className="flex flex-col gap-4"
             >
-              <Input
-                label="Category name (English)"
-                placeholder="e.g. Seasonal specials"
-                value={newCategoryName}
-                onChange={(event) => setNewCategoryName(event.target.value)}
-                required
-              />
-              <Input
-                label="Category name (Khmer)"
-                placeholder="e.g. ភេសជ្ជៈពិសេស"
-                value={newCategoryKm}
-                onChange={(event) => setNewCategoryKm(event.target.value)}
-              />
+              <div className="flex flex-col gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Name
+                </span>
+                <div className="flex flex-col gap-3">
+                  <Input
+                    label={
+                      <span className="text-body-mini-medium text-text-secondary">
+                        English
+                      </span>
+                    }
+                    placeholder="e.g. Seasonal specials"
+                    value={newCategoryName}
+                    onChange={(event) => setNewCategoryName(event.target.value)}
+                    required
+                  />
+                  <Input
+                    label={
+                      <span className="text-body-mini-medium text-text-secondary">
+                        Khmer
+                      </span>
+                    }
+                    placeholder="e.g. ភេសជ្ជៈពិសេស"
+                    value={newCategoryKm}
+                    onChange={(event) => setNewCategoryKm(event.target.value)}
+                  />
+                </div>
+              </div>
             </form>
           </DialogBody>
           <DialogFooter divider>

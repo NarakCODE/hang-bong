@@ -13,7 +13,11 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
-import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import {
+  SETTINGS_CONTROL_CLASS,
+  SettingsGroup,
+  SettingsRow,
+} from "@/components/dashboard/settings-group"
 import { runServerAction, useQueryStatus, useStorePaywayConfig } from "@/hooks"
 import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { impersonationCall } from "@/hooks/use-server-call"
@@ -332,11 +336,11 @@ export function SettingsPaywaySection({
     )
   }
 
-  const fieldClass = "w-full sm:w-72"
+  const fieldClass = SETTINGS_CONTROL_CLASS
   const busy = readOnly || status.loading
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-8">
       {status.error ? (
         <DashboardInlineError
           message={status.error}
@@ -358,12 +362,12 @@ export function SettingsPaywaySection({
                 buttonWithChevron
                 size="small"
                 aria-label="ABA PayWay environment"
-                className="w-full min-w-28 justify-between sm:w-40"
+                className={`${SETTINGS_CONTROL_CLASS} justify-between`}
                 disabled={busy}
               >
                 {environment === "production" ? "Production" : "Sandbox"}
               </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={160}>
+              <Dropdown.Content align="end" size={288}>
                 <Dropdown.RadioGroup
                   value={environment}
                   onValueChange={(next) => {

@@ -198,7 +198,7 @@ export function SettingsChannelsSection({
   const [dismissedOAuthError, setDismissedOAuthError] = React.useState(false)
 
   const clearMessengerQueryParams = React.useCallback(() => {
-    router.replace("/dashboard/settings?tab=channels", { scroll: false })
+    router.replace("/settings/channels", { scroll: false })
   }, [router])
 
   const handleStartMessengerOAuth = async () => {
@@ -313,7 +313,7 @@ export function SettingsChannelsSection({
     messengerParam === "error" && !dismissedOAuthError
 
   return (
-    <div className="flex flex-col gap-6 pt-2">
+    <div className="flex flex-col gap-8">
       {showOAuthErrorBanner ? (
         <div
           role="alert"
@@ -357,7 +357,7 @@ export function SettingsChannelsSection({
         </div>
       ) : null}
 
-      <SettingsGroup title={isKm ? "Telegram" : "Telegram"}>
+      <SettingsGroup title="Telegram">
         <SettingsRow
           title={isKm ? "ការតភ្ជាប់បូត" : "Bot connection"}
           description={
@@ -466,6 +466,21 @@ export function SettingsChannelsSection({
 
       <SettingsGroup
         title="Facebook Messenger"
+        action={
+          messengerEnabled && !readOnly && !(loading && !overview) ? (
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              iconStart={<HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" />}
+              loading={{ isLoading: connectingMessenger }}
+              disabled={connectingMessenger || messengerQuotaReached}
+              onClick={() => void handleStartMessengerOAuth()}
+            >
+              {isKm ? "ភ្ជាប់ Page" : "Connect Facebook Page"}
+            </Button>
+          ) : undefined
+        }
         footer={
           messengerEnabled
             ? `${messengerActiveCount} / ${maxPerProvider} Messenger ${maxPerProvider === 1 ? "connection" : "connections"} used on ${activeStore.plan} plan.`
@@ -473,7 +488,7 @@ export function SettingsChannelsSection({
         }
       >
         {loading && !overview ? (
-          <div className="flex flex-col gap-2 py-4">
+          <div className="flex flex-col gap-2 px-4 py-4 sm:px-5">
             <SkeletonText variant="text-body-small-medium" width="45%" />
             <SkeletonText variant="text-body-mini-regular" width="70%" />
           </div>
@@ -493,95 +508,85 @@ export function SettingsChannelsSection({
               />
             }
           />
+        ) : messengerConnections.length === 0 ? (
+          <SettingsRow
+            title={isKm ? "មិនទាន់មាន Page ភ្ជាប់" : "Facebook Page"}
+            description={
+              isKm
+                ? "ភ្ជាប់ Facebook Page របស់អ្នកដើម្បីចាប់ផ្តើមទទួលសារ។"
+                : "Authorize an eligible Facebook Page to connect it to this store."
+            }
+            action={
+              <Badge
+                title={isKm ? "មិនទាន់ភ្ជាប់" : "Not connected"}
+                type="gray"
+                size="small"
+              />
+            }
+          />
         ) : (
-          <>
-            <SettingsRow
-              title={isKm ? "ភ្ជាប់ Facebook Page" : "Connect Facebook Page"}
-              description={
-                isKm
-                  ? "អនុញ្ញាត Page របស់អ្នកដើម្បីទទួល និងឆ្លើយតបសារ Messenger នៅក្នុងប្រអប់សាររួម។"
-                  : "Authorize an eligible Facebook Page to receive and reply to Messenger chats in your shared inbox."
-              }
-              action={
-                <Button
-                  type="button"
-                  mode="secondary"
-                  size="small"
-                  iconStart={<HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" />}
-                  loading={{ isLoading: connectingMessenger }}
-                  disabled={
-                    readOnly || connectingMessenger || messengerQuotaReached
-                  }
-                  onClick={() => void handleStartMessengerOAuth()}
-                >
-                  {isKm ? "ភ្ជាប់ Page" : "Connect Facebook Page"}
-                </Button>
-              }
-            />
-
-            {messengerConnections.map((conn) => {
-              const badge = CONNECTION_STATUS_BADGE[conn.status]
-              const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
-              const needsReauth =
-                conn.status === "reauth_required" ||
-                conn.status === "disconnected"
-              return (
-                <SettingsRow
-                  key={conn.id}
-                  title={conn.displayName || "Facebook Page"}
-                  description={
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                      <span className="font-mono">
-                        Page {conn.externalAccountId}
-                      </span>
-                      {webhookLabel ? (
-                        <span>· Last webhook {webhookLabel}</span>
-                      ) : null}
-                      {conn.status === "reauth_required" ? (
-                        <span className="text-red-emphasis">
-                          · Authorization expired
-                        </span>
-                      ) : null}
+          messengerConnections.map((conn) => {
+            const badge = CONNECTION_STATUS_BADGE[conn.status]
+            const webhookLabel = formatWebhookTimestamp(conn.lastWebhookAt)
+            const needsReauth =
+              conn.status === "reauth_required" ||
+              conn.status === "disconnected"
+            return (
+              <SettingsRow
+                key={conn.id}
+                title={conn.displayName || "Facebook Page"}
+                description={
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                    <span className="font-mono">
+                      Page {conn.externalAccountId}
                     </span>
-                  }
-                  action={
-                    <>
-                      <Badge
-                        title={isKm ? badge.labelKm : badge.label}
-                        type={badge.type}
+                    {webhookLabel ? (
+                      <span>· Last webhook {webhookLabel}</span>
+                    ) : null}
+                    {conn.status === "reauth_required" ? (
+                      <span className="text-red-emphasis">
+                        · Authorization expired
+                      </span>
+                    ) : null}
+                  </span>
+                }
+                action={
+                  <>
+                    <Badge
+                      title={isKm ? badge.labelKm : badge.label}
+                      type={badge.type}
+                      size="small"
+                    />
+                    {needsReauth ? (
+                      <Button
+                        type="button"
+                        mode="secondary"
                         size="small"
-                      />
-                      {needsReauth ? (
-                        <Button
-                          type="button"
-                          mode="secondary"
-                          size="small"
-                          iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-                          loading={{ isLoading: connectingMessenger }}
-                          disabled={readOnly || connectingMessenger}
-                          onClick={() => void handleStartMessengerOAuth()}
-                        >
-                          Reconnect
-                        </Button>
-                      ) : null}
-                      {conn.status !== "disconnected" ? (
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="small"
-                          iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
-                          disabled={readOnly || disconnecting}
-                          onClick={() => setDisconnectTarget(conn)}
-                        >
-                          Disconnect
-                        </Button>
-                      ) : null}
-                    </>
-                  }
-                />
-              )
-            })}
-          </>
+                        iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
+                        loading={{ isLoading: connectingMessenger }}
+                        disabled={readOnly || connectingMessenger}
+                        onClick={() => void handleStartMessengerOAuth()}
+                      >
+                        Reconnect
+                      </Button>
+                    ) : null}
+                    {conn.status !== "disconnected" ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="small"
+                        iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
+                        disabled={readOnly || disconnecting}
+                        onClick={() => setDisconnectTarget(conn)}
+                      >
+                        Disconnect
+                      </Button>
+                    ) : null}
+                  </>
+                }
+              />
+            )
+          })
         )}
       </SettingsGroup>
 

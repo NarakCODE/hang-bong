@@ -141,7 +141,7 @@ export function NavUser({
                 start={
                   <HugeiconsIcon icon={UserIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                 }
-                onSelect={() => router.push("/dashboard/settings?tab=profile")}
+                onSelect={() => router.push("/settings/profile")}
               >
                 User profile
               </DropdownMenuItem>
@@ -173,9 +173,7 @@ export function NavUser({
                 start={
                   <HugeiconsIcon icon={Notification03Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                 }
-                onSelect={() =>
-                  toast({ heading: "Order alert preferences are active" })
-                }
+                onSelect={() => router.push("/settings/notifications")}
               >
                 Alert preferences
               </DropdownMenuItem>
@@ -199,7 +197,7 @@ export function NavUser({
                     <DropdownMenuItem
                       className="transition-none"
                       start="settings"
-                      onSelect={() => router.push("/dashboard/settings")}
+                      onSelect={() => router.push("/settings")}
                     >
                       Store settings
                     </DropdownMenuItem>

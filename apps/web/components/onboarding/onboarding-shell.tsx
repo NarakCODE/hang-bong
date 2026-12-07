@@ -19,6 +19,9 @@ export interface OnboardingShellProps {
   logoutLabel?: string
   accountLabel?: string | null
   progress?: number
+  instantMotion?: boolean
+  sidebar?: React.ReactNode
+  mobileNav?: React.ReactNode
   children: React.ReactNode
 }
 
@@ -29,6 +32,9 @@ export function OnboardingShell({
   logoutLabel = "Log out",
   accountLabel,
   progress,
+  instantMotion = false,
+  sidebar,
+  mobileNav,
   children,
 }: OnboardingShellProps) {
   const [loggingOut, setLoggingOut] = React.useState(false)
@@ -51,10 +57,10 @@ export function OnboardingShell({
     typeof progress === "number" ? Math.max(0, Math.min(1, progress)) : null
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg-base text-text-primary">
+    <div className="flex min-h-svh flex-col bg-bg-base text-text-primary">
       <header className="sticky top-0 z-30 border-b border-border-gray bg-bg-primary">
-        <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <Link
               href={backHref ?? "/"}
               aria-label="HangBong home"
@@ -83,9 +89,9 @@ export function OnboardingShell({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             {accountLabel ? (
-              <span className="hidden max-w-44 truncate px-2 text-body-mini-regular text-text-secondary sm:inline-block">
+              <span className="hidden max-w-48 truncate px-2 text-body-mini-regular text-text-secondary sm:inline-block">
                 {accountLabel}
               </span>
             ) : null}
@@ -111,8 +117,15 @@ export function OnboardingShell({
             className="h-0.5 w-full overflow-hidden bg-bg-secondary"
           >
             <div
-              className="h-full w-full origin-left bg-blue-base transition-transform duration-200 ease-out motion-reduce:transition-none"
-              style={{ transform: `scaleX(${clampedProgress})` }}
+              className={
+                instantMotion
+                  ? "h-full w-full origin-left bg-blue-base transition-none"
+                  : "h-full w-full origin-left bg-blue-base transition-transform duration-200 motion-reduce:transition-none"
+              }
+              style={{
+                transform: `scaleX(${clampedProgress})`,
+                transitionTimingFunction: "var(--ease-out)",
+              }}
             />
           </div>
         ) : null}
@@ -120,15 +133,27 @@ export function OnboardingShell({
 
       <main
         aria-label={mainLabel}
-        className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-start px-4 pt-6 pb-12 sm:px-6 md:pt-10"
+        className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-start px-4 pt-6 pb-12 sm:px-6 md:pt-10 lg:px-8"
       >
-        <div className="foundation-row-enter flex flex-col gap-6 md:flex-row md:items-start md:gap-10">
-          {children}
-        </div>
+        {sidebar || mobileNav ? (
+          <div className="foundation-row-enter flex flex-col gap-4 md:grid md:grid-cols-[13.5rem_minmax(0,1fr)] md:items-start md:gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
+            {mobileNav ? <div className="md:hidden">{mobileNav}</div> : null}
+            {sidebar ? (
+              <aside className="hidden min-w-0 md:sticky md:top-24 md:flex md:flex-col md:gap-4">
+                {sidebar}
+              </aside>
+            ) : null}
+            <div className="min-w-0 w-full max-w-2xl">{children}</div>
+          </div>
+        ) : (
+          <div className="foundation-row-enter mx-auto w-full max-w-2xl">
+            {children}
+          </div>
+        )}
       </main>
 
       <footer className="border-t border-border-gray bg-bg-base">
-        <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-body-mini-regular text-text-tertiary sm:px-6">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-body-mini-regular text-text-tertiary sm:px-6 lg:px-8">
           <span>Copyright 2026 HangBong. All rights reserved.</span>
           {accountLabel ? (
             <span className="truncate sm:hidden">{accountLabel}</span>

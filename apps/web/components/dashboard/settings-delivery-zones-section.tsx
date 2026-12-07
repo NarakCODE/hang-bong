@@ -11,6 +11,7 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import { ZoneCoverageSelector } from "@/components/location/location-picker"
 import {
   runServerAction,
   useDeliveryZones,
@@ -71,6 +72,9 @@ export function SettingsDeliveryZonesSection({
   const [feeInput, setFeeInput] = React.useState("")
   const [thresholdInput, setThresholdInput] = React.useState("")
   const [zoneActive, setZoneActive] = React.useState(true)
+  const [coverageProvinceCodes, setCoverageProvinceCodes] = React.useState<string[]>([])
+  const [coverageDistrictCodes, setCoverageDistrictCodes] = React.useState<string[]>([])
+  const [coverageCommuneCodes, setCoverageCommuneCodes] = React.useState<string[]>([])
   const [savingZone, setSavingZone] = React.useState(false)
   const savingZoneRef = React.useRef(false)
 
@@ -89,6 +93,9 @@ export function SettingsDeliveryZonesSection({
     setFeeInput(currency === "KHR" ? "6000" : "1.50")
     setThresholdInput("")
     setZoneActive(true)
+    setCoverageProvinceCodes([])
+    setCoverageDistrictCodes([])
+    setCoverageCommuneCodes([])
     setDialogOpen(true)
   }
 
@@ -99,6 +106,9 @@ export function SettingsDeliveryZonesSection({
     setFeeInput(formatMinorInput(zone.feeMinor, currency))
     setThresholdInput(formatMinorInput(zone.freeShippingThresholdMinor, currency))
     setZoneActive(zone.active)
+    setCoverageProvinceCodes(zone.coverage?.provinceCodes ?? [])
+    setCoverageDistrictCodes(zone.coverage?.districtCodes ?? [])
+    setCoverageCommuneCodes(zone.coverage?.communeCodes ?? [])
     setDialogOpen(true)
   }
 
@@ -126,11 +136,22 @@ export function SettingsDeliveryZonesSection({
     savingZoneRef.current = true
     setSavingZone(true)
     try {
+      const hasCoverage =
+        coverageProvinceCodes.length > 0 ||
+        coverageDistrictCodes.length > 0 ||
+        coverageCommuneCodes.length > 0
       const payload = {
         name: trimmedName,
         nameKm: nameKm.trim(),
         feeMinor,
         freeShippingThresholdMinor: thresholdMinor,
+        coverage: hasCoverage
+          ? {
+              provinceCodes: coverageProvinceCodes,
+              districtCodes: coverageDistrictCodes,
+              communeCodes: coverageCommuneCodes,
+            }
+          : null,
         active: zoneActive,
       }
       const result = await runServerAction(() =>
@@ -213,10 +234,24 @@ export function SettingsDeliveryZonesSection({
     <>
       <SettingsGroup
         title="Delivery zones"
+        action={
+          !readOnly ? (
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+              disabled={status.loading}
+              onClick={openCreateDialog}
+            >
+              Add delivery zone
+            </Button>
+          ) : undefined
+        }
         footer="Customers or carrier rates can link to geographical zones. Orders above a zone's free-shipping threshold automatically waive the fee."
       >
         {status.error ? (
-          <div className="py-4">
+          <div className="px-4 py-4 sm:px-5">
             <DashboardInlineError
               message={status.error}
               onRetry={() => void status.retry()}
@@ -226,7 +261,7 @@ export function SettingsDeliveryZonesSection({
         ) : null}
 
         {zones.length === 0 && !status.loading ? (
-          <div className="py-6">
+          <div className="px-4 py-6 sm:px-5">
             <EmptyState
               size="section"
               icon="truck"
@@ -247,6 +282,19 @@ export function SettingsDeliveryZonesSection({
                   <span className="tabular-nums">
                     {formatDeliveryZoneSummary(zone, currency)}
                   </span>
+                  {zone.coverage &&
+                  zone.coverage.provinceCodes.length +
+                    zone.coverage.districtCodes.length +
+                    zone.coverage.communeCodes.length >
+                    0 ? (
+                    <span className="tabular-nums text-text-tertiary">
+                      {` · ${
+                        zone.coverage.provinceCodes.length +
+                        zone.coverage.districtCodes.length +
+                        zone.coverage.communeCodes.length
+                      } mapped divisions`}
+                    </span>
+                  ) : null}
                 </>
               }
               action={
@@ -286,19 +334,6 @@ export function SettingsDeliveryZonesSection({
             />
           ))
         )}
-
-        <div className="flex justify-end py-4">
-          <Button
-            type="button"
-            mode="secondary"
-            size="small"
-            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-            disabled={readOnly || status.loading}
-            onClick={openCreateDialog}
-          >
-            Add delivery zone
-          </Button>
-        </div>
       </SettingsGroup>
 
       <Dialog
@@ -369,6 +404,17 @@ export function SettingsDeliveryZonesSection({
                 value={thresholdInput}
                 onChange={(event) => setThresholdInput(event.target.value)}
                 inputClassName="font-mono tabular-nums"
+              />
+              <ZoneCoverageSelector
+                provinceCodes={coverageProvinceCodes}
+                districtCodes={coverageDistrictCodes}
+                communeCodes={coverageCommuneCodes}
+                onChange={(next) => {
+                  setCoverageProvinceCodes(next.provinceCodes)
+                  setCoverageDistrictCodes(next.districtCodes)
+                  setCoverageCommuneCodes(next.communeCodes)
+                }}
+                disabled={savingZone}
               />
               <div className="flex items-center justify-between gap-4 pt-1">
                 <span className="text-body-small-medium text-text-primary">

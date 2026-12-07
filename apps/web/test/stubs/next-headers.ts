@@ -60,3 +60,21 @@ export async function cookies() {
     },
   }
 }
+
+const headerStore = new Map<string, string>()
+
+export function __resetHeaders() {
+  headerStore.clear()
+}
+
+export function __seedHeader(name: string, value: string) {
+  headerStore.set(name.toLowerCase(), value)
+}
+
+export async function headers() {
+  const result = new Headers()
+  for (const [k, v] of headerStore.entries()) {
+    result.set(k, v)
+  }
+  return result
+}
