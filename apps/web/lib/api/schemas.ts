@@ -390,7 +390,7 @@ export type OrderRecord = z.infer<typeof orderSchema>
 
 export const orderTransactionSchema = z.object({
   id: z.uuid(),
-  provider: z.enum(["aba_payway", "cod", "wallet"]).optional(),
+  provider: z.enum(["khqr_direct", "aba_payway", "cod", "wallet"]).optional(),
   tranId: z.string().nullable().optional(),
   txType: z.enum(["full", "deposit", "balance", "refund"]).optional(),
   paymentOption: z.string().nullable().optional(),
