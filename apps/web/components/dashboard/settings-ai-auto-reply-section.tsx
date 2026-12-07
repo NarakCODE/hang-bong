@@ -14,7 +14,11 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
-import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import {
+  SETTINGS_CONTROL_CLASS,
+  SettingsGroup,
+  SettingsRow,
+} from "@/components/dashboard/settings-group"
 import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import {
   getAiAutoReplyScheduleState,
@@ -267,9 +271,7 @@ export function SettingsAiAutoReplySection({
         type="green"
         size="micro"
       />
-    ) : scheduleState === "active_always" ? (
-      <Badge title={isKm ? "សកម្ម ២៤/៧" : "Active 24/7"} type="green" size="micro" />
-    ) : scheduleState === "scheduled_pending" ? (
+    ) : scheduleState === "active_always" ? null : scheduleState === "scheduled_pending" ? (
       <Badge title={isKm ? "ក្រៅម៉ោងធ្វើការ" : "After hours"} type="blue" size="micro" />
     ) : scheduleState === "active_window" ? (
       <Badge title={isKm ? "សកម្មឥឡូវនេះ" : "Active now"} type="green" size="micro" />
@@ -304,6 +306,7 @@ export function SettingsAiAutoReplySection({
   return (
     <SettingsGroup
       title={isKm ? "ការឆ្លើយតបស្វ័យប្រវត្តិ AI" : "AI auto-reply"}
+      action={statusBadge}
       footer={
         isKm
           ? "AI ឆ្លើយតបដោយផ្អែកលើកាតាឡុកទំនិញ និងគោលការណ៍ហាងរបស់អ្នកប៉ុណ្ណោះ ហើយផ្អាកដោយស្វ័យប្រវត្តិពេលបុគ្គលិកចូលឆ្លើយតប។"
@@ -319,40 +322,37 @@ export function SettingsAiAutoReplySection({
             : "Automatically answer customer questions on Telegram using your store catalog."
         }
         action={
-          <div className="flex items-center gap-2.5">
-            {statusBadge}
-            <Switch
-              id="settings-ai-enabled"
-              aria-label="Enable AI auto-reply"
-              checked={draft.enabled}
-              disabled={busy}
-              onCheckedChange={(checked) => {
-                const nextDraft: AiAutoReplyConfig = {
-                  ...draft,
-                  enabled: checked,
-                  mode: checked
-                    ? resolveNextAiModeOnEnable({
-                        currentEnabled: config.enabled,
-                        draftMode: draft.mode,
-                        userSelectedAfterHours: userSelectedAfterHoursRef.current,
-                      })
-                    : draft.mode,
-                }
-                setDraft(nextDraft)
-                autoSave.flush(() =>
-                  saveDraftConfig(nextDraft, dailyCapInput, {
-                    quiet: true,
-                    strictToast: true,
-                  }).then(() => undefined)
-                )
-              }}
-            />
-          </div>
+          <Switch
+            id="settings-ai-enabled"
+            aria-label="Enable AI auto-reply"
+            checked={draft.enabled}
+            disabled={busy}
+            onCheckedChange={(checked) => {
+              const nextDraft: AiAutoReplyConfig = {
+                ...draft,
+                enabled: checked,
+                mode: checked
+                  ? resolveNextAiModeOnEnable({
+                      currentEnabled: config.enabled,
+                      draftMode: draft.mode,
+                      userSelectedAfterHours: userSelectedAfterHoursRef.current,
+                    })
+                  : draft.mode,
+              }
+              setDraft(nextDraft)
+              autoSave.flush(() =>
+                saveDraftConfig(nextDraft, dailyCapInput, {
+                  quiet: true,
+                  strictToast: true,
+                }).then(() => undefined)
+              )
+            }}
+          />
         }
       />
 
       {scheduleState === "outside_hours" ? (
-        <div className="py-3">
+        <div className="px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-amber-emphasis">
             <span
               className={
@@ -394,11 +394,11 @@ export function SettingsAiAutoReplySection({
               size="small"
               aria-label="AI auto-reply mode"
               disabled={busy}
-              className="w-full min-w-44 justify-between sm:w-56"
+              className={`${SETTINGS_CONTROL_CLASS} justify-between`}
             >
               {isKm ? MODE_LABELS[draft.mode].km : MODE_LABELS[draft.mode].en}
             </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={224}>
+            <Dropdown.Content align="end" size={288}>
               <Dropdown.RadioGroup
                 value={draft.mode}
                 onValueChange={(next) => {
@@ -458,7 +458,7 @@ export function SettingsAiAutoReplySection({
               : "Runs in Asia/Phnom_Penh (ICT, UTC+7). Overnight windows such as 18:00 to 08:00 are supported."
           }
           action={
-            <div className="grid w-full grid-cols-2 items-start gap-2 sm:w-72">
+            <div className={`grid ${SETTINGS_CONTROL_CLASS} grid-cols-2 items-start gap-2`}>
               <Input
                 id="settings-ai-start-time"
                 label={isKm ? "ចាប់ផ្តើម" : "Start"}
@@ -579,7 +579,7 @@ export function SettingsAiAutoReplySection({
             }
             onKeyDown={handleInputKeyDown}
             inputClassName="font-mono tabular-nums"
-            className="w-full sm:w-40"
+            className={SETTINGS_CONTROL_CLASS}
             reserveFeedbackSpace
             error={Boolean(capError)}
             errorMessage={capError ?? undefined}
@@ -632,7 +632,7 @@ export function SettingsAiAutoReplySection({
               )
             }
             contentClassName="leading-relaxed"
-            className="w-full sm:w-80"
+            className={SETTINGS_CONTROL_CLASS}
             endLabel={
               <span className="tabular-nums">
                 {`${draft.customPolicyNote.length} / 2000`}

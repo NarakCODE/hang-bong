@@ -126,6 +126,7 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
         channel: "dashboard",
         phone: request.body.phone,
         address: request.body.address,
+        deliveryLocation: request.body.deliveryLocation,
         note: request.body.note,
       })
       return reply.code(201).send({ data: order })

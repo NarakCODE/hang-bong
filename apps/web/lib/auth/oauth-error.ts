@@ -3,6 +3,10 @@ const GOOGLE_OAUTH_ERRORS: Record<string, string> = {
   invalid_state: "Google sign-in expired. Try again.",
   not_configured: "Google sign-in is not configured for this environment.",
   conflict: "This email is already linked to a different Google account.",
+  region_not_supported:
+    "Registration is not currently available in your region. HangBong currently supports Cambodia (KH).",
+  region_verification_required:
+    "Additional region verification is required to register a new merchant account.",
   unavailable: "HangBong API is unavailable. Try again.",
 }
 
@@ -11,6 +15,10 @@ const TELEGRAM_OAUTH_ERRORS: Record<string, string> = {
   invalid_state: "Telegram sign-in expired. Try again.",
   not_configured: "Telegram sign-in is not configured for this environment.",
   conflict: "This Telegram account is already linked to another user.",
+  region_not_supported:
+    "Registration is not currently available in your region. HangBong currently supports Cambodia (KH).",
+  region_verification_required:
+    "Additional region verification is required to register a new merchant account.",
   unavailable: "HangBong API is unavailable. Try again.",
 }
 

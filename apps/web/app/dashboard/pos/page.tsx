@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import {
-  TagIcon
+  ReceiptTextIcon,
+  TagIcon,
 } from "lucide-react"
 
 import { DEFAULT_USD_TO_KHR_RATE, type Currency } from "@hangbong/contracts"
@@ -23,7 +24,12 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Separator } from "@workspace/ui/components/ui/separator"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/ui/components/ui/sheet"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
@@ -442,6 +448,7 @@ export default function PosPage() {
     null
   )
   const [printOpen, setPrintOpen] = React.useState(false)
+  const [recentSalesOpen, setRecentSalesOpen] = React.useState(false)
 
   const searchWrapperRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -859,57 +866,70 @@ export default function PosPage() {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        {/* Page header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-0.5">
-            <h1
-              className={cn(
-                "text-title-mini-medium text-text-primary",
-                locale === "km" && "leading-relaxed"
-              )}
-            >
-              {locale === "km" ? "បញ្ជរលក់ POS" : "Counter POS"}
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-body-mini-regular text-text-secondary">
-              <span>Press / to search SKU and Enter to add</span>
-              {usingDemoCatalog ? (
-                <Badge title="Demo catalog" type="gray" size="micro" />
+      <div className="flex w-full flex-1 flex-col gap-5 p-4 md:p-6 lg:flex-row lg:items-start lg:gap-0 lg:p-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-5 lg:p-6">
+          {/* Page header */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-0.5">
+              <h1
+                className={cn(
+                  "text-title-mini-medium text-text-primary",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {locale === "km" ? "បញ្ជរលក់ POS" : "Counter POS"}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2 text-body-mini-regular text-text-secondary">
+                <span>Press / to search SKU and Enter to add</span>
+                {usingDemoCatalog ? (
+                  <Badge title="Demo catalog" type="gray" size="micro" />
+                ) : null}
+                {openShift ? (
+                  <Badge
+                    title={`Shift open · ${openShift.cashierName}`}
+                    type="green"
+                    size="micro"
+                  />
+                ) : (
+                  <Badge title="No open shift" type="amber" size="micro" />
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {cart.length > 0 ? (
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="small"
+                  onClick={() => {
+                    setCart([])
+                    setAppliedPromoCode(null)
+                    setPromoInput("")
+                  }}
+                >
+                  Clear cart
+                </Button>
               ) : null}
-              {openShift ? (
-                <Badge
-                  title={`Shift open · ${openShift.cashierName}`}
-                  type="green"
-                  size="micro"
-                />
-              ) : (
-                <Badge title="No open shift" type="amber" size="micro" />
-              )}
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                iconStart={<ReceiptTextIcon aria-hidden="true" />}
+                onClick={() => setRecentSalesOpen(true)}
+                className="tabular-nums"
+              >
+                Recent sales (
+                <span className="inline-block min-w-[2ch] text-center tabular-nums">
+                  {posOrders.length}
+                </span>
+                )
+              </Button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {cart.length > 0 ? (
-              <Button
-                type="button"
-                mode="ghost"
-                size="small"
-                onClick={() => {
-                  setCart([])
-                  setAppliedPromoCode(null)
-                  setPromoInput("")
-                }}
-              >
-                Clear cart
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Main POS workspace */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           {/* Left catalog panel */}
-          <section className="flex flex-col gap-4 lg:col-span-7">
+          <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div ref={searchWrapperRef} className="min-w-0 flex-1">
                 <SearchField
@@ -984,7 +1004,7 @@ export default function PosPage() {
                 />
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {filteredTiles.map((tile) => {
                   const isOut = tile.availableStock === 0
                   const isLow =
@@ -999,7 +1019,10 @@ export default function PosPage() {
                       disabled={isOut}
                       onClick={() => handleTileSelect(tile)}
                       className={cn(
-                        "flex flex-col gap-2.5 rounded-xl border border-border-gray bg-bg-primary p-4 text-left transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+                        "flex flex-col gap-2.5 rounded-xl border bg-bg-primary p-3.5 text-left transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
+                        inCartQty > 0
+                          ? "border-blue-border bg-bg-blue/35"
+                          : "border-border-gray",
                         isOut
                           ? "cursor-not-allowed opacity-55"
                           : "cursor-pointer hover:bg-control-hover"
@@ -1027,7 +1050,7 @@ export default function PosPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-body-micro-regular text-text-tertiary">
+                        <span className="truncate font-mono text-body-micro-regular text-text-tertiary">
                           {tile.sku}
                         </span>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1039,9 +1062,10 @@ export default function PosPage() {
                           ) : null}
                           {inCartQty > 0 ? (
                             <Badge
-                              title={`${inCartQty} in cart`}
+                              title={`×${inCartQty}`}
                               type="blue"
                               size="micro"
+                              className="tabular-nums"
                             />
                           ) : null}
                           <Badge
@@ -1063,9 +1087,11 @@ export default function PosPage() {
               </div>
             )}
           </section>
+        </div>
 
-          {/* Right checkout & cart column */}
-          <aside className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5 lg:sticky lg:top-20 lg:col-span-5">
+        {/* Full-height right checkout & cart panel */}
+        <aside className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary lg:sticky lg:top-13 lg:h-[calc(100svh-3.25rem)] lg:w-88 lg:shrink-0 lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l xl:w-96">
+          <div className="flex shrink-0 flex-col gap-3 border-b border-border-gray p-4">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-body-regular-medium text-text-primary">
                 Current sale
@@ -1143,12 +1169,12 @@ export default function PosPage() {
                 </div>
               ) : null}
             </div>
+          </div>
 
-            <Separator />
-
-            {/* Cart lines */}
+          {/* Scrollable cart lines filling available panel height */}
+          <div className="min-h-24 flex-1 overflow-y-auto overscroll-contain p-4">
             {cart.length === 0 ? (
-              <div className="py-6 text-center text-body-small-regular text-text-tertiary">
+              <div className="flex h-full min-h-24 items-center justify-center text-center text-body-small-regular text-text-tertiary">
                 Select products on the left or scan a SKU to start a sale.
               </div>
             ) : (
@@ -1239,8 +1265,10 @@ export default function PosPage() {
                 })}
               </div>
             )}
+          </div>
 
-            <Separator />
+          {/* Pinned bottom checkout controls */}
+          <div className="flex shrink-0 flex-col gap-3 border-t border-border-gray bg-bg-primary p-4 lg:max-h-[58%] lg:overflow-y-auto">
 
             {/* Promo code */}
             <div className="flex flex-col gap-1.5">
@@ -1448,84 +1476,83 @@ export default function PosPage() {
                 </div>
               )}
             </div>
-          </aside>
-        </div>
-
-        {/* Recent POS sales */}
-        <section className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-primary p-5">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-body-regular-medium text-text-primary">
-              Recent POS sales
-            </h2>
-            <span className="text-body-mini-regular text-text-secondary tabular-nums">
-              {posOrders.length} recorded
-            </span>
           </div>
+        </aside>
+      </div>
 
-          {posOrders.length === 0 ? (
-            <p className="py-4 text-body-small-regular text-text-tertiary">
-              Completed counter sales appear here for quick receipt reprints.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                    <th className="w-[18%] py-2 pr-3 font-medium">Order</th>
-                    <th className="w-[22%] py-2 pr-3 font-medium">Customer</th>
-                    <th className="w-[22%] py-2 pr-3 font-medium">Items</th>
-                    <th className="w-[16%] py-2 pr-3 font-medium">Payment</th>
-                    <th className="w-[12%] py-2 pr-3 text-right font-medium">
-                      Total
-                    </th>
-                    <th className="w-[10%] py-2 text-right font-medium">
-                      Receipt
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-gray text-body-small-regular">
+      {/* Recent POS sales slide-over drawer */}
+      <Sheet open={recentSalesOpen} onOpenChange={setRecentSalesOpen}>
+        <SheetContent
+          side="right"
+          className="w-full gap-0 overflow-y-auto border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-xl"
+        >
+          <SheetHeader className="border-b border-border-gray px-5 py-4 pr-12">
+            <div className="flex items-center justify-between gap-2">
+              <SheetTitle className="text-title-mini-medium text-text-primary">
+                Recent POS sales
+              </SheetTitle>
+              <Badge
+                title={`${posOrders.length} recorded`}
+                type="gray"
+                size="small"
+                className="tabular-nums"
+              />
+            </div>
+          </SheetHeader>
+
+          <div className="p-5">
+            {posOrders.length === 0 ? (
+              <EmptyState
+                size="inline"
+                icon="receipt"
+                title="No counter sales yet"
+                description="Completed counter sales appear here for quick receipt reprints."
+              />
+            ) : (
+              <>
+                <div className="divide-y divide-border-gray sm:hidden">
                   {posOrders.slice(0, 12).map((sale) => {
                     const unitCount = sale.items.reduce(
                       (sum, item) => sum + item.quantity,
                       0
                     )
                     return (
-                      <tr
+                      <div
                         key={sale.id}
-                        className="transition-none hover:bg-control-hover/40"
+                        className="flex items-center justify-between gap-3 p-3.5"
                       >
-                        <td className="truncate py-2.5 pr-3 font-mono text-body-mini-medium text-text-primary tabular-nums">
-                          {sale.orderNumber}
-                        </td>
-                        <td className="truncate py-2.5 pr-3 text-text-primary">
-                          {sale.customerName}
-                        </td>
-                        <td className="truncate py-2.5 pr-3 text-body-mini-regular text-text-secondary">
-                          {unitCount} {unitCount === 1 ? "unit" : "units"} ·{" "}
-                          {sale.items[0]?.name ?? "Items"}
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <Badge
-                            title={
-                              sale.paymentMethod === "cash"
-                                ? "Cash"
-                                : "ABA PayWay"
-                            }
-                            type={
-                              sale.paymentMethod === "cash" ? "gray" : "blue"
-                            }
-                            size="micro"
-                          />
-                        </td>
-                        <td className="py-2.5 pr-3 text-right font-medium text-text-primary tabular-nums">
-                          {formatMoney(sale.totalMinor, currency)}
-                        </td>
-                        <td className="py-2.5 text-right">
+                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-mono text-body-mini-medium text-text-primary tabular-nums">
+                              {sale.orderNumber}
+                            </span>
+                            <Badge
+                              title={
+                                sale.paymentMethod === "cash"
+                                  ? "Cash"
+                                  : "ABA PayWay"
+                              }
+                              type={
+                                sale.paymentMethod === "cash" ? "gray" : "blue"
+                              }
+                              size="micro"
+                            />
+                          </div>
+                          <span className="truncate text-body-mini-regular text-text-secondary">
+                            {sale.customerName} · {unitCount}{" "}
+                            {unitCount === 1 ? "unit" : "units"}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-body-small-medium text-text-primary tabular-nums">
+                            {formatMoney(sale.totalMinor, currency)}
+                          </span>
                           <Button
                             type="button"
-                            mode="ghost"
+                            mode="secondary"
                             size="micro"
                             onClick={() => {
+                              setRecentSalesOpen(false)
                               setPrintOrder(
                                 toPrintablePosOrder(
                                   sale,
@@ -1540,16 +1567,105 @@ export default function PosPage() {
                           >
                             Print
                           </Button>
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     )
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+                </div>
+
+                <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
+                  <table className="w-full table-fixed border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
+                        <th className="w-[22%] px-3 py-2 font-medium">Order</th>
+                        <th className="w-[24%] px-3 py-2 font-medium">
+                          Customer
+                        </th>
+                        <th className="w-[20%] px-3 py-2 font-medium">
+                          Payment
+                        </th>
+                        <th className="w-[18%] px-3 py-2 text-right font-medium">
+                          Total
+                        </th>
+                        <th className="w-[16%] px-3 py-2 text-right font-medium">
+                          Receipt
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-gray text-body-small-regular">
+                      {posOrders.slice(0, 12).map((sale) => {
+                        const unitCount = sale.items.reduce(
+                          (sum, item) => sum + item.quantity,
+                          0
+                        )
+                        return (
+                          <tr
+                            key={sale.id}
+                            className="transition-none hover:bg-control-hover/40"
+                          >
+                            <td className="px-3 py-2.5">
+                              <div className="flex min-w-0 flex-col">
+                                <span className="truncate font-mono text-body-mini-medium text-text-primary tabular-nums">
+                                  {sale.orderNumber}
+                                </span>
+                                <span className="truncate text-body-micro-regular text-text-tertiary tabular-nums">
+                                  {unitCount}{" "}
+                                  {unitCount === 1 ? "unit" : "units"}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="truncate px-3 py-2.5 text-text-primary">
+                              {sale.customerName}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <Badge
+                                title={
+                                  sale.paymentMethod === "cash"
+                                    ? "Cash"
+                                    : "ABA PayWay"
+                                }
+                                type={
+                                  sale.paymentMethod === "cash" ? "gray" : "blue"
+                                }
+                                size="micro"
+                              />
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-medium text-text-primary tabular-nums">
+                              {formatMoney(sale.totalMinor, currency)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
+                              <Button
+                                type="button"
+                                mode="ghost"
+                                size="micro"
+                                onClick={() => {
+                                  setRecentSalesOpen(false)
+                                  setPrintOrder(
+                                    toPrintablePosOrder(
+                                      sale,
+                                      activeStore.name || "HangBong Store",
+                                      activeStore.location,
+                                      activeStore.supportHandle,
+                                      currency
+                                    )
+                                  )
+                                  setPrintOpen(true)
+                                }}
+                              >
+                                Print
+                              </Button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Modifier picker dialog */}
       <Dialog

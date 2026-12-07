@@ -79,6 +79,7 @@ function makeEntities(
       currency: "USD",
       feeMinor: 150,
       freeShippingThresholdMinor: 2000,
+      coverageJson: null,
       sortOrder: 0,
       active: true,
       archivedAt: null,

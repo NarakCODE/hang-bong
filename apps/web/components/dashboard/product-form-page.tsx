@@ -733,22 +733,35 @@ export function ProductFormPage({
                 </p>
               </div>
 
-              <div className="grid items-start gap-4 sm:grid-cols-2">
-                <Input
-                  label="Product name (English)"
-                  placeholder="e.g. Iced pandan latte"
-                  value={name}
-                  disabled={isReadOnly}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                />
-                <Input
-                  label="Product name (Khmer)"
-                  placeholder="e.g. កាហ្វេតើយទឹកកក"
-                  value={nameKm}
-                  disabled={isReadOnly}
-                  onChange={(event) => setNameKm(event.target.value)}
-                />
+              <div className="flex flex-col gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Product name
+                </span>
+                <div className="grid items-start gap-4 sm:grid-cols-2">
+                  <Input
+                    label={
+                      <span className="text-body-mini-medium text-text-secondary">
+                        English
+                      </span>
+                    }
+                    placeholder="e.g. Iced pandan latte"
+                    value={name}
+                    disabled={isReadOnly}
+                    onChange={(event) => setName(event.target.value)}
+                    required
+                  />
+                  <Input
+                    label={
+                      <span className="text-body-mini-medium text-text-secondary">
+                        Khmer
+                      </span>
+                    }
+                    placeholder="e.g. កាហ្វេតើយទឹកកក"
+                    value={nameKm}
+                    disabled={isReadOnly}
+                    onChange={(event) => setNameKm(event.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -1616,39 +1629,52 @@ export function ProductFormPage({
                           ) : null}
                         </div>
 
-                        <div className="grid items-start gap-2.5 sm:grid-cols-2">
-                          <Input
-                            size="small"
-                            label="Group name (English)"
-                            disabled={isReadOnly}
-                            value={group.name}
-                            onChange={(event) => {
-                              setModifierGroups((prev) =>
-                                prev.map((item) =>
-                                  item.id === group.id
-                                    ? { ...item, name: event.target.value }
-                                    : item
+                        <div className="flex flex-col gap-1.5">
+                          <span className="text-body-small-medium text-text-primary">
+                            Group name
+                          </span>
+                          <div className="grid items-start gap-2.5 sm:grid-cols-2">
+                            <Input
+                              size="small"
+                              label={
+                                <span className="text-body-mini-medium text-text-secondary">
+                                  English
+                                </span>
+                              }
+                              disabled={isReadOnly}
+                              value={group.name}
+                              onChange={(event) => {
+                                setModifierGroups((prev) =>
+                                  prev.map((item) =>
+                                    item.id === group.id
+                                      ? { ...item, name: event.target.value }
+                                      : item
+                                  )
                                 )
-                              )
-                              setExtrasDirty(true)
-                            }}
-                          />
-                          <Input
-                            size="small"
-                            label="Group name (Khmer)"
-                            disabled={isReadOnly}
-                            value={group.nameKm}
-                            onChange={(event) => {
-                              setModifierGroups((prev) =>
-                                prev.map((item) =>
-                                  item.id === group.id
-                                    ? { ...item, nameKm: event.target.value }
-                                    : item
+                                setExtrasDirty(true)
+                              }}
+                            />
+                            <Input
+                              size="small"
+                              label={
+                                <span className="text-body-mini-medium text-text-secondary">
+                                  Khmer
+                                </span>
+                              }
+                              disabled={isReadOnly}
+                              value={group.nameKm}
+                              onChange={(event) => {
+                                setModifierGroups((prev) =>
+                                  prev.map((item) =>
+                                    item.id === group.id
+                                      ? { ...item, nameKm: event.target.value }
+                                      : item
+                                  )
                                 )
-                              )
-                              setExtrasDirty(true)
-                            }}
-                          />
+                                setExtrasDirty(true)
+                              }}
+                            />
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-end gap-4">

@@ -1,6 +1,13 @@
 import { and, asc, eq, isNull, sql, type SQL } from "drizzle-orm"
 
 import {
+  LocationValidationError,
+  resolveDeliveryZoneForLocation,
+  validateDeliveryZoneCoverage,
+  type DeliveryZoneCoverage,
+  type StructuredLocationInput,
+} from "@hangbong/location"
+import {
   DELIVERY_PROVIDER_PRESETS,
   getDeliveryProviderPreset,
   type CreateDeliveryProviderBody,
@@ -44,11 +51,25 @@ export function toDeliveryZoneDto(row: DeliveryZone): DeliveryZoneDto {
     currency: row.currency ?? null,
     feeMinor: row.feeMinor,
     freeShippingThresholdMinor: row.freeShippingThresholdMinor,
+    coverage: row.coverageJson ?? null,
     sortOrder: row.sortOrder,
     active: row.active,
     archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+async function normalizeAndValidateZoneCoverage(
+  coverage: DeliveryZoneCoverage | null | undefined
+): Promise<DeliveryZoneCoverage | null> {
+  try {
+    return await validateDeliveryZoneCoverage(coverage)
+  } catch (error) {
+    if (error instanceof LocationValidationError) {
+      throw new CommerceError("VALIDATION_ERROR", error.message)
+    }
+    throw error
   }
 }
 
@@ -1128,6 +1149,11 @@ export async function createDeliveryZone(
   storeId: string,
   input: CreateDeliveryZoneBody
 ): Promise<DeliveryZoneDto> {
+  const normalizedCoverage =
+    input.coverage !== undefined
+      ? await normalizeAndValidateZoneCoverage(input.coverage)
+      : null
+
   return getDb().transaction(async (tx) => {
     const [store] = await tx
       .select({ currency: stores.currency })
@@ -1144,6 +1170,7 @@ export async function createDeliveryZone(
         currency: store?.currency ?? "USD",
         feeMinor: input.feeMinor,
         freeShippingThresholdMinor: input.freeShippingThresholdMinor ?? null,
+        coverageJson: normalizedCoverage,
         sortOrder: input.sortOrder ?? 0,
         active: input.active ?? true,
       })
@@ -1162,6 +1189,11 @@ export async function updateDeliveryZone(
   zoneId: string,
   input: PatchDeliveryZoneBody
 ): Promise<DeliveryZoneDto | null> {
+  const normalizedCoverage =
+    input.coverage !== undefined
+      ? await normalizeAndValidateZoneCoverage(input.coverage)
+      : undefined
+
   return getDb().transaction(async (tx) => {
     const patch: Partial<typeof deliveryZones.$inferInsert> = {
       updatedAt: new Date(),
@@ -1171,6 +1203,9 @@ export async function updateDeliveryZone(
     if (input.feeMinor !== undefined) patch.feeMinor = input.feeMinor
     if (input.freeShippingThresholdMinor !== undefined) {
       patch.freeShippingThresholdMinor = input.freeShippingThresholdMinor
+    }
+    if (normalizedCoverage !== undefined) {
+      patch.coverageJson = normalizedCoverage
     }
     if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder
     if (input.active !== undefined) patch.active = input.active
@@ -1250,6 +1285,10 @@ export async function loadDeliveryCalculationEntities(
     providerId?: string | null
     rateId?: string | null
     zoneId?: string | null
+    deliveryLocation?: Pick<
+      StructuredLocationInput,
+      "provinceCode" | "districtCode" | "communeCode"
+    > | null
     useStoreDefaultRate?: boolean
   }
 ): Promise<{
@@ -1286,7 +1325,44 @@ export async function loadDeliveryCalculationEntities(
     } else {
       rate = foundRate
     }
-  } else if (input.useStoreDefaultRate && settings.defaultRateId) {
+  }
+
+  let locationResolvedZone: DeliveryZone | null = null
+  if (!rate && !input.zoneId && input.deliveryLocation) {
+    const candidateZones = await executor
+      .select()
+      .from(deliveryZones)
+      .where(
+        and(
+          eq(deliveryZones.storeId, input.storeId),
+          eq(deliveryZones.active, true),
+          isNull(deliveryZones.archivedAt)
+        )
+      )
+      .orderBy(asc(deliveryZones.sortOrder), asc(deliveryZones.createdAt))
+    const resolved = resolveDeliveryZoneForLocation(
+      candidateZones.map((row) => ({
+        id: row.id,
+        sortOrder: row.sortOrder,
+        feeMinor: row.feeMinor,
+        active: row.active,
+        coverage: row.coverageJson ?? null,
+        row,
+      })),
+      input.deliveryLocation
+    )
+    if (resolved) {
+      locationResolvedZone = resolved.zone.row
+    }
+  }
+
+  if (
+    !input.rateId &&
+    !input.zoneId &&
+    !locationResolvedZone &&
+    input.useStoreDefaultRate &&
+    settings.defaultRateId
+  ) {
     const [defaultRate] = await executor
       .select()
       .from(deliveryRates)
@@ -1356,6 +1432,8 @@ export async function loadDeliveryCalculationEntities(
     } else {
       zone = foundZone
     }
+  } else if (locationResolvedZone && !rate) {
+    zone = locationResolvedZone
   }
 
   return {

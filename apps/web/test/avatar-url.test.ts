@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import * as React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { Avatar } from "@workspace/ui/components/ui/avatar"
 
 import { safeCustomerAvatar } from "@/components/inbox/inbox-utils"
 import { getUserAvatarUrl, resolveUserAvatarUrl } from "@/lib/hangbong-types"
@@ -46,4 +49,21 @@ test("user and customer avatar helpers use dicebear 11.x jonna seeded URLs with 
   assert.equal(safeCustomerAvatar("r2:stores/s1/customers/123.jpg"), undefined)
   assert.equal(safeCustomerAvatar(null, "Felix"), undefined)
   assert.equal(safeCustomerAvatar(null), undefined)
+
+  const defaultFallbackHtml = renderToStaticMarkup(
+    React.createElement(Avatar, { fallbackText: "Sophea Meas", imageAlt: "Sophea Meas" })
+  )
+  assert.match(
+    defaultFallbackHtml,
+    /src="https:\/\/api\.dicebear\.com\/11\.x\/jonna-kids\/svg\?seed=Sophea%20Meas"/
+  )
+  assert.doesNotMatch(defaultFallbackHtml, />SM</)
+
+  const blankSeedHtml = renderToStaticMarkup(
+    React.createElement(Avatar, { fallbackText: "   " })
+  )
+  assert.match(
+    blankSeedHtml,
+    /src="https:\/\/api\.dicebear\.com\/11\.x\/jonna-kids\/svg\?seed=Felix"/
+  )
 })

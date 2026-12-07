@@ -82,6 +82,8 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       id: store.id,
       name: store.name,
       slug: store.slug,
+      location: store.location,
+      locationDetail: store.locationJson ?? null,
       currency: store.currency,
       logoUrl,
       botUsername: activeTelegram?.connection.handle ?? null,
@@ -159,6 +161,7 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         channel: "telegram_mini_app",
         phone: request.body.phone,
         address: request.body.address,
+        deliveryLocation: request.body.deliveryLocation,
         note: request.body.note,
       })
       return reply.code(201).send({ data: order })

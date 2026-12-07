@@ -20,8 +20,15 @@ import {
   type OnboardingMeta,
   type PaymentConfig,
   type StoreRole,
+  type StructuredLocationInputDto,
+  type StructuredLocationSnapshotDto,
   type UiConfig,
 } from "@hangbong/contracts"
+import {
+  LocationValidationError,
+  resolveMerchantCityFromLocation,
+  validateStructuredLocation,
+} from "@hangbong/location"
 import {
   categories,
   decryptSecret,
@@ -153,12 +160,26 @@ const RESERVED_SLUGS = new Set([
   "s",
 ])
 
+async function validateStoreLocationInput(
+  locationDetail: StructuredLocationInputDto
+): Promise<StructuredLocationSnapshotDto> {
+  try {
+    return await validateStructuredLocation(locationDetail)
+  } catch (error) {
+    if (error instanceof LocationValidationError) {
+      throw new AppError(ERROR_CODES.VALIDATION_ERROR, 400, error.message)
+    }
+    throw error
+  }
+}
+
 export async function createStore(
   userId: string,
   input: {
     name: string
     slug?: string
     location?: string
+    locationDetail?: StructuredLocationInputDto
     currency: "USD" | "KHR"
     businessType?: BusinessType
     seedCategories?: boolean
@@ -195,7 +216,16 @@ export async function createStore(
     merchantName: input.name,
     currency: input.currency,
   })
-  const merchantCity = (input.location?.trim() || "Phnom Penh").slice(0, 15)
+  const validatedLocation = input.locationDetail
+    ? await validateStoreLocationInput(input.locationDetail)
+    : null
+  const syncedLocationText =
+    input.location?.trim() ||
+    (validatedLocation ? validatedLocation.formattedEn.slice(0, 120) : undefined)
+  const merchantCity = resolveMerchantCityFromLocation(
+    validatedLocation,
+    syncedLocationText
+  )
   const explicitSlug = input.slug?.trim()
   const baseSlug = explicitSlug ?? deriveStoreSlugBase(input.name, RESERVED_SLUGS)
   const categoryRows = resolveStarterCategories(preset, input)
@@ -224,7 +254,8 @@ export async function createStore(
             organizationId,
             name: input.name,
             slug: candidateSlug,
-            location: input.location,
+            location: syncedLocationText,
+            locationJson: validatedLocation,
             currency: input.currency,
             status: "draft",
             businessType: preset.id,
@@ -349,6 +380,7 @@ export async function updateStoreBasics(
     name?: string
     slug?: string
     location?: string | null
+    locationDetail?: StructuredLocationInputDto | null
     currency?: "USD" | "KHR"
     supportHandle?: string | null
     telegramChannelId?: string | null
@@ -360,6 +392,18 @@ export async function updateStoreBasics(
   if (input.slug !== undefined && RESERVED_SLUGS.has(input.slug)) {
     throw new AppError(ERROR_CODES.CONFLICT, 409, "That store slug is reserved")
   }
+  const nextLocationJson =
+    input.locationDetail === undefined
+      ? store.locationJson
+      : input.locationDetail === null
+        ? null
+        : await validateStoreLocationInput(input.locationDetail)
+  const nextLocationText =
+    input.location !== undefined
+      ? input.location
+      : input.locationDetail !== undefined
+        ? (nextLocationJson?.formattedEn.slice(0, 120) ?? null)
+        : store.location
   const currencyChanged = Boolean(
     input.currency && input.currency !== store.currency
   )
@@ -397,7 +441,8 @@ export async function updateStoreBasics(
         .set({
           name: input.name ?? store.name,
           slug: input.slug ?? store.slug,
-          location: input.location !== undefined ? input.location : store.location,
+          location: nextLocationText,
+          locationJson: nextLocationJson,
           currency: input.currency ?? store.currency,
           supportHandle:
             input.supportHandle !== undefined
@@ -1252,6 +1297,7 @@ export async function toStoreDto(
     name: store.name,
     slug: store.slug,
     location: store.location,
+    locationDetail: store.locationJson ?? null,
     currency: store.currency,
     status: store.status,
     businessType: store.businessType,

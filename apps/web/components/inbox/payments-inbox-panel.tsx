@@ -439,7 +439,7 @@ export function PaymentsInboxPanel({
         >
           <Tabs.List
             aria-label="Payment request status filters"
-            className="w-full flex-wrap gap-x-3 gap-y-0 border-b border-border-gray pb-px sm:gap-x-4"
+            className="w-full flex-wrap gap-x-3 gap-y-0 border-b border-border-gray sm:gap-x-4"
           >
             {FILTER_TABS.map((tab) => (
               <Tabs.Trigger

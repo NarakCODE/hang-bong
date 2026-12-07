@@ -346,21 +346,36 @@ export function FaqRulesDialog({
                   />
                 </div>
 
-                <Textarea
-                  label="English reply"
-                  placeholder="Phnom Penh delivery is $1.50 within 1-2 hours."
-                  value={replyTextEn}
-                  onChange={(event) => setReplyTextEn(event.target.value)}
-                  rows={2}
-                />
-                <Textarea
-                  label="Khmer reply"
-                  placeholder="ការដឹកជញ្ជូននៅភ្នំពេញ $1.50 ប្រើពេល ១-២ ម៉ោង។"
-                  value={replyTextKm}
-                  onChange={(event) => setReplyTextKm(event.target.value)}
-                  rows={2}
-                  contentClassName="leading-relaxed"
-                />
+                <div className="flex flex-col gap-2">
+                  <span className="text-body-small-medium text-text-primary">
+                    Reply
+                  </span>
+                  <div className="flex flex-col gap-2.5">
+                    <Textarea
+                      label={
+                        <span className="text-body-mini-medium text-text-secondary">
+                          English
+                        </span>
+                      }
+                      placeholder="Phnom Penh delivery is $1.50 within 1-2 hours."
+                      value={replyTextEn}
+                      onChange={(event) => setReplyTextEn(event.target.value)}
+                      rows={2}
+                    />
+                    <Textarea
+                      label={
+                        <span className="text-body-mini-medium text-text-secondary">
+                          Khmer
+                        </span>
+                      }
+                      placeholder="ការដឹកជញ្ជូននៅភ្នំពេញ $1.50 ប្រើពេល ១-២ ម៉ោង។"
+                      value={replyTextKm}
+                      onChange={(event) => setReplyTextKm(event.target.value)}
+                      rows={2}
+                      contentClassName="leading-relaxed"
+                    />
+                  </div>
+                </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <Switch

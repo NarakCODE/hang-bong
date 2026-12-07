@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { deliveryZoneCoverageSchema } from "./location.js"
 import { CURRENCIES, type Currency } from "./money.js"
 import { convertMinorWithRate } from "./payway.js"
 
@@ -387,6 +388,7 @@ export const deliveryZoneItemSchema = z.object({
   currency: z.enum(CURRENCIES).nullable().optional(),
   feeMinor: z.number().int().nonnegative(),
   freeShippingThresholdMinor: z.number().int().nonnegative().nullable(),
+  coverage: deliveryZoneCoverageSchema.nullable().default(null),
   sortOrder: z.number().int(),
   active: z.boolean(),
   archivedAt: z.string().nullable().default(null),

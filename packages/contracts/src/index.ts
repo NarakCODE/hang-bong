@@ -9,7 +9,9 @@ export * from "./commerce-session.js"
 export * from "./chat-commerce.js"
 export * from "./delivery.js"
 export * from "./inbox.js"
+export * from "./location.js"
 export * from "./manual-qr.js"
+export * from "./markets.js"
 export * from "./payway.js"
 export {
   formatMinor,

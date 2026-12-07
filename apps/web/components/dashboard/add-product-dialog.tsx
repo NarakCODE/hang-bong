@@ -212,20 +212,33 @@ export function AddProductDialog({
             }}
             className="flex flex-col gap-4"
           >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label="Product name (English)"
-                placeholder="e.g. Iced pandan latte"
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                required
-              />
-              <Input
-                label="Product name (Khmer)"
-                placeholder="e.g. កាហ្វេតើយទឹកកក"
-                value={newNameKm}
-                onChange={(event) => setNewNameKm(event.target.value)}
-              />
+            <div className="flex flex-col gap-2">
+              <span className="text-body-small-medium text-text-primary">
+                Product name
+              </span>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label={
+                    <span className="text-body-mini-medium text-text-secondary">
+                      English
+                    </span>
+                  }
+                  placeholder="e.g. Iced pandan latte"
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  required
+                />
+                <Input
+                  label={
+                    <span className="text-body-mini-medium text-text-secondary">
+                      Khmer
+                    </span>
+                  }
+                  placeholder="e.g. កាហ្វេតើយទឹកកក"
+                  value={newNameKm}
+                  onChange={(event) => setNewNameKm(event.target.value)}
+                />
+              </div>
             </div>
 
             <div className="flex flex-col gap-2">

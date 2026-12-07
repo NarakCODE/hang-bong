@@ -8,8 +8,14 @@ import {
   type DeliveryQuoteExpectation,
   type OrderDraft as OrderDraftDto,
   type OrderFulfillmentMode,
+  type StructuredLocationInputDto,
+  type StructuredLocationSnapshotDto,
   type TelegramOutboundJob,
 } from "@hangbong/contracts"
+import {
+  LocationValidationError,
+  validateStructuredLocation,
+} from "@hangbong/location"
 import {
   RESERVATION_TTL_MS,
   channelConnections,
@@ -158,7 +164,23 @@ type CheckoutInput = {
   channel?: CheckoutChannel
   phone?: string
   address?: string
+  deliveryLocation?: StructuredLocationInputDto | null
   note?: string
+}
+
+async function validateOrderDeliveryLocation(
+  location: StructuredLocationInputDto | null | undefined,
+  fulfillmentMode: OrderFulfillmentMode
+): Promise<StructuredLocationSnapshotDto | null> {
+  if (fulfillmentMode === "pickup" || !location) return null
+  try {
+    return await validateStructuredLocation(location)
+  } catch (error) {
+    if (error instanceof LocationValidationError) {
+      throw new AppError(ERROR_CODES.VALIDATION_ERROR, 400, error.message)
+    }
+    throw error
+  }
 }
 
 export async function createCheckout(input: CheckoutInput) {
@@ -213,6 +235,11 @@ export async function createCheckout(input: CheckoutInput) {
   }
 
   const paywayCreds = await getStorePaywayCredentials(input.store.id)
+  const effectiveFulfillmentModeForLocation = input.fulfillmentMode ?? "delivery"
+  const validatedDeliveryLocation = await validateOrderDeliveryLocation(
+    input.deliveryLocation,
+    effectiveFulfillmentModeForLocation
+  )
 
   if (
     input.paymentMethod === "aba_payway" &&
@@ -275,6 +302,7 @@ export async function createCheckout(input: CheckoutInput) {
           providerId: input.deliveryProviderId,
           rateId: input.deliveryRateId,
           zoneId: input.deliveryZoneId,
+          deliveryLocation: validatedDeliveryLocation,
           useStoreDefaultRate:
             fulfillmentMode === "delivery" &&
             !input.deliveryRateId &&
@@ -348,7 +376,11 @@ export async function createCheckout(input: CheckoutInput) {
             qrImageUrl: selectedStoreQr?.qrImageUrl ?? staticQrImageUrl,
             codStatus: input.paymentMethod === "cod" ? "unpaid" : null,
             checkoutPhone: input.phone,
-            checkoutAddress: input.address,
+            checkoutAddress:
+              input.address?.trim() ||
+              validatedDeliveryLocation?.formattedEn ||
+              undefined,
+            deliveryLocationJson: validatedDeliveryLocation,
             checkoutNote: input.note,
             expiresAt,
           })
@@ -2218,6 +2250,7 @@ async function presentOrder(
     latestProof,
     checkoutPhone: order.checkoutPhone,
     checkoutAddress: order.checkoutAddress,
+    deliveryLocation: order.deliveryLocationJson ?? null,
     checkoutNote: order.checkoutNote,
     rejectionReason: order.rejectionReason,
     expiresAt: order.expiresAt.toISOString(),

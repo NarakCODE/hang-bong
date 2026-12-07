@@ -22,7 +22,10 @@ export function proxy(request: NextRequest) {
   const claims = readAccessClaims(request.cookies.get(SESSION_COOKIE)?.value)
   const signedIn = Boolean(claims)
   const merchant =
-    pathname === "/dashboard" || pathname.startsWith("/dashboard/")
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/")
   const onboarding =
     pathname === "/onboarding" || pathname.startsWith("/onboarding/")
   const admin = pathname === "/admin" || pathname.startsWith("/admin/")

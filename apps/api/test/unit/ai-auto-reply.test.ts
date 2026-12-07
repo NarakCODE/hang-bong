@@ -91,6 +91,8 @@ function makeStore(aiOverrides: Partial<AiAutoReplyConfig> = {}): Store {
     name: "Mekong Roasters",
     slug: "mekong-roasters",
     location: "Phnom Penh",
+    locationJson: null,
+    countryCode: "KH",
     currency: "USD",
     status: "active",
     businessType: "food_beverage",

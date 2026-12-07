@@ -31,6 +31,7 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { SummaryMetricCard } from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { formatMoney, getUserAvatarUrl } from "@/lib/hangbong-types"
@@ -1092,38 +1093,31 @@ export default function CustomersPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              Total customers
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.total.toLocaleString("en-US")}
-            </span>
-          </Card>
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              VIP buyers
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.vipCount.toLocaleString("en-US")}
-            </span>
-          </Card>
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              Active loyalty points
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {kpis.totalPoints.toLocaleString("en-US")} pts
-            </span>
-          </Card>
-          <Card className="flex flex-col gap-1 border border-border-gray p-4 shadow-none">
-            <span className="text-body-mini-regular text-text-secondary">
-              Store credit liability
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {formatMoney(kpis.walletLiabilityMinor, currency)}
-            </span>
-          </Card>
+          <SummaryMetricCard
+            label="Total customers"
+            value={kpis.total.toLocaleString("en-US")}
+            hint={`${segmentCounts.repeat} repeat buyers`}
+          />
+          <SummaryMetricCard
+            label="VIP buyers"
+            value={kpis.vipCount.toLocaleString("en-US")}
+            valueTone="green"
+            hint={
+              kpis.total > 0
+                ? `${((kpis.vipCount / kpis.total) * 100).toFixed(0)}% of CRM base`
+                : "High-value tier"
+            }
+          />
+          <SummaryMetricCard
+            label="Active loyalty points"
+            value={`${kpis.totalPoints.toLocaleString("en-US")} pts`}
+            hint="Redeemable balance"
+          />
+          <SummaryMetricCard
+            label="Store credit liability"
+            value={formatMoney(kpis.walletLiabilityMinor, currency)}
+            hint="Customer wallet total"
+          />
         </div>
 
         <div className="flex flex-col gap-3 border-b border-border-gray pb-3 md:flex-row md:items-center md:justify-between">

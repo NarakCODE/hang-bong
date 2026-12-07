@@ -241,7 +241,7 @@ test("SettingsAiAutoReplySection renders controls, ICT schedule, cap, Khmer text
     })
   )
   assert.match(alwaysHtml, /Always when unpaused/)
-  assert.match(alwaysHtml, /Active 24\/7/)
+  assert.doesNotMatch(alwaysHtml, /Active 24\/7/)
   assert.doesNotMatch(alwaysHtml, /settings-ai-start-time/)
 
   const disabledHtml = renderToStaticMarkup(
@@ -445,9 +445,22 @@ test("MessageThread renders AI reply and Needs human badges plus Draft AI reply 
   assert.match(html, /border-orange-border/)
   assert.match(html, /data-variant="warning"/)
   assert.match(html, /data-variant="muted"/)
+  assert.match(html, /data-variant="secondary"/)
   assert.doesNotMatch(html, /data-variant="outline"/)
   assert.match(html, /data-variant="default"/)
   assert.match(html, /bg-fill-primary/)
+  assert.match(html, /justify-end/)
+  assert.match(html, /sticky bottom-0/)
+  assert.match(html, /bg-bot-orb/)
+  assert.match(pausedHtml, /bg-bot-orb/)
+  assert.match(
+    html,
+    /data-slot="bubble"[^>]*data-variant="secondary"[^>]*data-align="start"[^>]*[\s\S]*?I have flagged this for our staff to check\./
+  )
+  assert.match(
+    html,
+    /data-slot="bubble"[^>]*data-variant="default"[^>]*data-align="end"[^>]*[\s\S]*?Hi Sreymom, checking now\./
+  )
 
   const warningBadgeHtml = renderToStaticMarkup(
     React.createElement(Badge, {
