@@ -59,8 +59,7 @@ export function resolveReplyButtonIcon(
   key: string,
   explicitId?: string
 ): string | undefined {
-  const id = explicitId?.trim() || config.customEmojis?.[key]?.trim()
-  return id || undefined
+  return resolveButtonIcon(config, key, explicitId)
 }
 
 function startsWithEmoji(label: string): boolean {
@@ -82,7 +81,8 @@ const ACTION_FALLBACK_ICON: Record<BotUiConfig["persistentMenu"][number]["action
 function buildTextKeyboardButton(
   text: string,
   action: BotUiConfig["persistentMenu"][number]["action"],
-  iconCustomEmojiId?: string
+  iconCustomEmojiId?: string,
+  style?: "primary" | "success" | "danger"
 ): KeyboardButton {
   if (!iconCustomEmojiId) {
     return {
@@ -91,10 +91,14 @@ function buildTextKeyboardButton(
         : `${ACTION_FALLBACK_ICON[action]} ${text}`.slice(0, 32),
     }
   }
-  return {
+  const button: Record<string, unknown> = {
     text: cleanBotButtonLabel(text, action),
     icon_custom_emoji_id: iconCustomEmojiId,
-  } as KeyboardButton
+  }
+  if (style) {
+    button.style = style
+  }
+  return button as unknown as KeyboardButton
 }
 
 export function buildInlineButton(
@@ -127,9 +131,11 @@ export function buildInlineButton(
 
 export function persistentKeyboard(
   config: BotUiConfig,
-  locale: BotLanguage = "en"
+  locale: BotLanguage = "en",
+  options?: Pick<InlineRowsOptions, "allowCustomEmoji">
 ): Keyboard {
   const keyboard = new Keyboard()
+  const allowCustom = options?.allowCustomEmoji ?? true
   const hasLanguageButton = config.persistentMenu.some(
     (item) => item.action === "language"
   )
@@ -141,9 +147,13 @@ export function persistentKeyboard(
       ]
   items.forEach((item, index) => {
     if (index === 1 || (index > 1 && (index - 1) % 2 === 0)) keyboard.row()
-    const iconId = resolveReplyButtonIcon(config, item.action, item.customEmojiId)
+    const iconId = allowCustom
+      ? resolveReplyButtonIcon(config, item.action, item.customEmojiId)
+      : undefined
     const label = localizedPersistentLabel(item, locale)
-    keyboard.add(buildTextKeyboardButton(label, item.action, iconId))
+    const style =
+      iconId && item.action === "catalog" ? ("primary" as const) : undefined
+    keyboard.add(buildTextKeyboardButton(label, item.action, iconId, style))
   })
   const placeholder =
     locale === "km" ? "សរសេរសារទៅកាន់ហាង" : config.inputPlaceholder

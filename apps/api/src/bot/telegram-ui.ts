@@ -8,6 +8,7 @@ import {
 import {
   isTelegramCustomEmojiError,
   stripInlineKeyboardCustomEmojis,
+  type BotUiConfig,
 } from "@hangbong/contracts"
 import {
   sha256Hex,
@@ -26,7 +27,8 @@ import {
   type CustomerWithTelegram,
 } from "../modules/customers/service.js"
 
-import { inlineRows, type BotButtonSpec } from "./renderer.js"
+import { inlineRows, persistentKeyboard, type BotButtonSpec } from "./renderer.js"
+import type { BotLanguage } from "./state-pure.js"
 import { patchScreen, readScreen, type BotScreen } from "./state.js"
 
 export const BACK_TO_MENU: BotButtonSpec[] = [
@@ -81,6 +83,30 @@ export async function sendActionHint(
   const chatId = ctx.chat?.id
   if (!chatId) return
   await ctx.api.sendChatAction(chatId, action).catch(() => undefined)
+}
+
+export async function renderReplyKeyboard(
+  ctx: Context,
+  text: string,
+  config: BotUiConfig,
+  locale: BotLanguage
+): Promise<void> {
+  try {
+    await ctx.reply(text, {
+      reply_markup: persistentKeyboard(config, locale),
+    })
+  } catch (error) {
+    if (isTelegramCustomEmojiError(error)) {
+      await ctx
+        .reply(text, {
+          reply_markup: persistentKeyboard(config, locale, {
+            allowCustomEmoji: false,
+          }),
+        })
+        .catch(() => undefined)
+      return
+    }
+  }
 }
 
 export async function renderText(

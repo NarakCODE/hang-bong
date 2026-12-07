@@ -78,7 +78,6 @@ import {
 import {
   inlineRows,
   miniAppKeyboard,
-  persistentKeyboard,
   type BotButtonSpec,
 } from "./renderer.js"
 import {
@@ -93,6 +92,7 @@ import {
   ensureCustomer,
   formatSupportTag,
   isPrivate,
+  renderReplyKeyboard,
   renderText,
   type BotStoreContext,
 } from "./telegram-ui.js"
@@ -644,11 +644,12 @@ async function handleStart(
       customer?.languageCode
     )
     const copy = getBotCopy(locale)
-    await ctx
-      .reply(copy.interfaceSynced, {
-        reply_markup: persistentKeyboard(store.botUiConfigJson, locale),
-      })
-      .catch(() => undefined)
+    await renderReplyKeyboard(
+      ctx,
+      copy.interfaceSynced,
+      store.botUiConfigJson,
+      locale
+    )
   }
 
   const deepLinkedProductId = parseProductDeepLink(payload)
