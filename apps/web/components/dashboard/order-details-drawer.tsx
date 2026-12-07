@@ -1475,7 +1475,21 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           </div>
         )}
 
-        {(txQuery.data?.length ?? 0) > 0 ? (
+        {txQuery.error ? (
+          <div className="mt-1 flex items-center justify-between gap-3 rounded-xl border border-border-gray bg-bg-secondary px-3 py-2.5">
+            <span className="text-body-mini-regular text-text-secondary">
+              Could not load payment timeline.
+            </span>
+            <Button
+              type="button"
+              mode="secondary"
+              size="micro"
+              onClick={() => void txQuery.refresh()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : (txQuery.data?.length ?? 0) > 0 ? (
           <div className="mt-1 flex flex-col gap-2 rounded-xl border border-border-gray bg-bg-primary p-3">
             <span className="text-body-mini-medium text-text-secondary">
               Payment timeline

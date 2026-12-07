@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { orderTransactionSchema } from "@/lib/api/schemas"
 import { makeServerQueryClient } from "@/lib/query/client"
 import { queryKeys } from "@/lib/query/keys"
 import { createMerchantScope } from "@/lib/query/scope"
@@ -69,4 +70,23 @@ test("reconciliation and payway keys isolate date ranges and impersonation sessi
     queryKeys.deliveryZones(base),
     queryKeys.deliveryZones(imp)
   )
+})
+
+test("orderTransactionSchema accepts all DB payment providers including khqr_direct", () => {
+  for (const provider of ["khqr_direct", "aba_payway", "cod", "wallet"] as const) {
+    const parsed = orderTransactionSchema.safeParse({
+      id: "691e0b46-328a-48a9-a23c-44229744c53e",
+      provider,
+      tranId: null,
+      txType: "full",
+      paymentOption: "abapay_khqr",
+      amountMinor: 5350,
+      currency: "USD",
+      exchangeRateKhr: 4100,
+      status: "succeeded",
+      settledAt: null,
+      createdAt: "2026-12-07T00:00:00.000Z",
+    })
+    assert.equal(parsed.success, true, `expected provider ${provider} to parse`)
+  }
 })
