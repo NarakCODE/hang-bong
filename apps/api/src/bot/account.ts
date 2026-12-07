@@ -20,7 +20,6 @@ import {
 import { getBotCopy, resolveBotLocale } from "./i18n.js"
 import {
   inlineRows,
-  persistentKeyboard,
   renderBotIcon,
   resolveButtonIcon,
   type BotButtonSpec,
@@ -29,6 +28,7 @@ import { patchScreen, type BotLanguage, type BotScreen } from "./state.js"
 import {
   BACK_TO_MENU,
   clearKhqrMessage,
+  renderReplyKeyboard,
   renderText,
   sendActionHint,
   sendQr,
@@ -274,11 +274,12 @@ export async function handleSelectLanguage(
   await ctx.answerCallbackQuery({
     text: language === "km" ? "ភាសាខ្មែរ" : "English",
   })
-  await ctx
-    .reply(copy.languageSwitched, {
-      reply_markup: persistentKeyboard(store.botUiConfigJson, language),
-    })
-    .catch(() => undefined)
+  await renderReplyKeyboard(
+    ctx,
+    copy.languageSwitched,
+    store.botUiConfigJson,
+    language
+  )
   await showLanguage(ctx, botCtx, customer, nextScreen, false)
 }
 

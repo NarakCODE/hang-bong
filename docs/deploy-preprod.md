@@ -107,6 +107,7 @@ Create one Northflank project (e.g. `hangbong-preprod`) linked to your GitHub re
   - `RESEND_API_KEY=<resend-api-key>`
   - `EMAIL_FROM=HangBong <onboarding@resend.dev>` *(or your verified sender domain)*
   - `EMAIL_REPLY_TO=<optional-support-email>`
+  - `GEMINI_API_KEY=<gemini-api-key>` *(optional; enables Inbox AI auto-reply & draft generation)*
   - `SEED_ON_BOOT=true` *(idempotent; switch to `false` after first successful boot)*
   - `SEED_SUPER_ADMIN_EMAIL=<your-admin-email>`
   - `SEED_SUPER_ADMIN_PASSWORD=<strong-password>`

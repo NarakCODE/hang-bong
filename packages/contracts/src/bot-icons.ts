@@ -441,3 +441,40 @@ export function stripInlineKeyboardCustomEmojis<
     ),
   }
 }
+
+export function stripReplyKeyboardCustomEmojis<
+  T extends {
+    keyboard: Array<
+      Array<
+        | string
+        | (Record<string, unknown> & {
+            text: string
+            icon_custom_emoji_id?: string
+            style?: string
+          })
+      >
+    >
+  },
+>(markup: T): T {
+  return {
+    ...markup,
+    keyboard: markup.keyboard.map((row) =>
+      row.map((button) => {
+        if (typeof button === "string") return button
+        if (!button.icon_custom_emoji_id && !button.style) return button
+        const { icon_custom_emoji_id: iconId, style: _style, ...rest } = button
+        const def = iconId ? getBotIconFallbackById(iconId) : undefined
+        return {
+          ...rest,
+          text: def
+            ? ensureBotButtonFallbackLabel(
+                button.text,
+                def.fallback,
+                def.fallbackPosition
+              )
+            : button.text,
+        }
+      })
+    ),
+  }
+}
