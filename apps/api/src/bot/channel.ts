@@ -99,6 +99,7 @@ export async function postProductToChannel(
       ? ("cross" as const)
       : ("catalog" as const)
     : ("cart" as const)
+  // Channel posts require Fragment usernames for custom emoji (owner Premium does not cover channels).
   const replyMarkup = {
     inline_keyboard: [
       [
@@ -107,6 +108,7 @@ export async function postProductToChannel(
           {
             icon: channelButtonIcon,
             customEmojis: store.botUiConfigJson.customEmojis,
+            allowCustomEmoji: false,
           }
         ),
       ],
