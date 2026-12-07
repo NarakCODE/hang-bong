@@ -7,12 +7,15 @@ export type CartEntry = {
 
 export type BotLanguage = "en" | "km"
 
+export const AI_SUPPORT_SESSION_TTL_MS = 15 * 60 * 1000
+
 export type BotScreen = {
   started: boolean
   categoryId: string | null
   searchQuery: string | null
   awaitingSearch: boolean
   awaitingTopupAmount: boolean
+  aiSupportActiveUntil: number | null
   catalogView: CatalogViewMode | null
   language: BotLanguage | null
   imageIndex: number
@@ -31,6 +34,7 @@ export const DEFAULT_SCREEN: BotScreen = {
   searchQuery: null,
   awaitingSearch: false,
   awaitingTopupAmount: false,
+  aiSupportActiveUntil: null,
   catalogView: null,
   language: null,
   imageIndex: 0,
@@ -118,6 +122,12 @@ export function sanitizeScreen(raw: unknown): BotScreen {
     parsed.qty <= 99
       ? parsed.qty
       : 1
+  const aiSupportActiveUntil =
+    typeof parsed.aiSupportActiveUntil === "number" &&
+    Number.isFinite(parsed.aiSupportActiveUntil) &&
+    parsed.aiSupportActiveUntil > 0
+      ? Math.trunc(parsed.aiSupportActiveUntil)
+      : null
   return {
     started: Boolean(parsed.started),
     categoryId:
@@ -128,6 +138,7 @@ export function sanitizeScreen(raw: unknown): BotScreen {
         : null,
     awaitingSearch: Boolean(parsed.awaitingSearch),
     awaitingTopupAmount: Boolean(parsed.awaitingTopupAmount),
+    aiSupportActiveUntil,
     catalogView,
     language,
     imageIndex,
@@ -139,6 +150,16 @@ export function sanitizeScreen(raw: unknown): BotScreen {
     qty,
     cart: sanitizeCart(parsed.cart),
   }
+}
+
+export function isAiSupportSessionActive(
+  screen: Pick<BotScreen, "aiSupportActiveUntil"> | null | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  return (
+    typeof screen?.aiSupportActiveUntil === "number" &&
+    screen.aiSupportActiveUntil > nowMs
+  )
 }
 
 export function totalCartQty(cart: readonly CartEntry[]): number {

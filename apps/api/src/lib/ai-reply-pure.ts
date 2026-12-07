@@ -137,11 +137,15 @@ export function isAiAutoReplyEligible(
     automationPausedAt: Date | string | null
     automationPauseExpiresAt?: Date | string | null
   } | null,
-  now: Date = new Date()
+  now: Date = new Date(),
+  options?: { supportSessionActive?: boolean }
 ): boolean {
   if (!config || !config.enabled) return false
   if (!shouldRunBotAutomation(conversation, { isCommand: false, now })) {
     return false
+  }
+  if (config.mode === "on_demand_support") {
+    return Boolean(options?.supportSessionActive)
   }
   if (config.mode === "always_when_unpaused") {
     return true

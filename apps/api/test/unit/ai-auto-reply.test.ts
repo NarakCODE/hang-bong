@@ -1175,6 +1175,183 @@ describe("AI Auto-Reply backend", () => {
     assert.equal(hasStorePermission("catalog_editor", "inbox:reply"), false)
   })
 
+  it("on_demand_support gates AI replies behind active /support session, handles outcomes, and expires TTL", async () => {
+    const { isAiSupportSessionActive } = await import(
+      "../../src/bot/state-pure.js"
+    )
+    assert.equal(
+      isAiSupportSessionActive({ aiSupportActiveUntil: 2000 }, 1000),
+      true
+    )
+    assert.equal(
+      isAiSupportSessionActive({ aiSupportActiveUntil: 1000 }, 1000),
+      false
+    )
+    assert.equal(
+      isAiSupportSessionActive({ aiSupportActiveUntil: null }, 1000),
+      false
+    )
+
+    const store = makeStore({ enabled: true, mode: "on_demand_support" })
+    const middayUtc = new Date("2026-12-06T05:00:00.000Z") // 12:00 ICT
+    let geminiCalls = 0
+    const outcomes: string[] = []
+    const sentReplies: Array<{ text: string; markup: unknown }> = []
+
+    const depsBase = {
+      redis: makeFakeRedis() as unknown as AiCapRedisLike,
+      aiClient: {
+        interactions: {
+          async create() {
+            geminiCalls += 1
+            return {
+              output_text: JSON.stringify({
+                replyText: "Iced Latte is $2.50.",
+                needsHuman: false,
+                matchedProductIds: [PROD_LATTE_ID],
+              }),
+            }
+          },
+        },
+      } satisfies AiGenAiClientLike,
+      loadCatalog: async () => makeSampleCatalog(),
+      loadRecentMessages: async () => [makeFakeMessage()],
+      persistOutboundMessage: async (msgInput: {
+        body?: string | null
+        metadata?: Record<string, unknown>
+      }) => ({
+        message: {
+          id: "00000000-0000-4000-8000-000000000001",
+          seq: 1,
+          storeId: STORE_ID,
+          conversationId: CONV_ID,
+          direction: "outbound" as const,
+          type: "text" as const,
+          body: msgInput.body ?? null,
+          metadata: msgInput.metadata ?? {},
+          senderUserId: null,
+          providerMessageId: null,
+          deliveryStatus: "pending" as const,
+          deliveryError: null,
+          attachments: [],
+          createdAt: middayUtc.toISOString(),
+        },
+        conversation: makeConversation(),
+      }),
+      updateDeliveryStatus: async () => null,
+      publishInboxEvent: () => {},
+      useOutboxAdapter: () => false,
+    }
+
+    const skipped = await handleTelegramAiAutoReply(
+      {
+        ctx: {
+          chat: { id: 10001 },
+          api: { sendChatAction: async () => true },
+          reply: async (text, other) => {
+            sentReplies.push({ text, markup: other?.reply_markup })
+            return { message_id: 10 }
+          },
+        },
+        store,
+        customer: makeCustomer(),
+        conversation: makeConversation(),
+        text: "Hello",
+        locale: "en",
+        now: middayUtc,
+        onOutcome: (o) => {
+          outcomes.push(o)
+        },
+      },
+      depsBase
+    )
+    assert.equal(skipped, false)
+    assert.equal(geminiCalls, 0)
+    assert.deepEqual(outcomes, ["ineligible"])
+
+    const replied = await handleTelegramAiAutoReply(
+      {
+        ctx: {
+          chat: { id: 10001 },
+          api: { sendChatAction: async () => true },
+          reply: async (text, other) => {
+            sentReplies.push({ text, markup: other?.reply_markup })
+            return { message_id: 11 }
+          },
+        },
+        store,
+        customer: makeCustomer(),
+        conversation: makeConversation(),
+        text: "How much is Iced Latte?",
+        locale: "en",
+        supportSessionActive: true,
+        extraButtonRows: [[{ text: "✖ End AI chat", data: "sup:end" }]],
+        now: middayUtc,
+        onOutcome: (o) => {
+          outcomes.push(o)
+        },
+      },
+      depsBase
+    )
+    assert.equal(replied, true)
+    assert.equal(geminiCalls, 1)
+    assert.deepEqual(outcomes, ["ineligible", "replied"])
+    assert.equal(sentReplies.length, 1)
+    assert.match(JSON.stringify(sentReplies[0]?.markup), /sup:end/)
+
+    // When daily cap is hit inside an active session, onOutcome receives cap_exceeded
+    const cappedStore = makeStore({
+      enabled: true,
+      mode: "on_demand_support",
+      dailyReplyCap: 1,
+    })
+    const cappedRedis = makeFakeRedis() as unknown as AiCapRedisLike
+    const capOutcomes: string[] = []
+    const capped = await handleTelegramAiAutoReply(
+      {
+        ctx: {
+          chat: { id: 10001 },
+          api: { sendChatAction: async () => true },
+          reply: async () => ({ message_id: 12 }),
+        },
+        store: cappedStore,
+        customer: makeCustomer(),
+        conversation: makeConversation(),
+        text: "Another question",
+        locale: "en",
+        supportSessionActive: true,
+        now: middayUtc,
+        onOutcome: (o) => {
+          capOutcomes.push(o)
+        },
+      },
+      { ...depsBase, redis: cappedRedis, perChatDailyCap: 10 }
+    )
+    assert.equal(capped, true)
+    const secondCapped = await handleTelegramAiAutoReply(
+      {
+        ctx: {
+          chat: { id: 10001 },
+          api: { sendChatAction: async () => true },
+          reply: async () => ({ message_id: 13 }),
+        },
+        store: cappedStore,
+        customer: makeCustomer(),
+        conversation: makeConversation(),
+        text: "One more",
+        locale: "en",
+        supportSessionActive: true,
+        now: middayUtc,
+        onOutcome: (o) => {
+          capOutcomes.push(o)
+        },
+      },
+      { ...depsBase, redis: cappedRedis, perChatDailyCap: 10 }
+    )
+    assert.equal(secondCapped, false)
+    assert.deepEqual(capOutcomes, ["replied", "cap_exceeded"])
+  })
+
   after(async () => {
     await closeQueues()
     await closeRedisSafely()
