@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { ExternalLinkIcon, PlusIcon, SendIcon } from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Card } from "@workspace/ui/components/ui/card"
@@ -34,6 +32,8 @@ import {
 } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { LinkSquare02Icon, Add01Icon, SentIcon } from "@hugeicons/core-free-icons";
 
 const STATUS_META: Record<BroadcastStatus, { label: string; type: BadgeType }> =
   {
@@ -351,7 +351,7 @@ export default function BroadcastsPage() {
             type="button"
             mode="primary"
             size="small"
-            iconStart={<PlusIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
             onClick={openCreateDialog}
           >
             New broadcast
@@ -947,10 +947,7 @@ export default function BroadcastsPage() {
                 {buttonLabel.trim() ? (
                   <div className="flex items-center justify-center gap-1.5 rounded-lg bg-blue-muted-fill px-3 py-2 text-body-mini-medium text-blue-emphasis">
                     <span className="truncate">{buttonLabel.trim()}</span>
-                    <ExternalLinkIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0"
-                    />
+                    <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
                   </div>
                 ) : null}
               </div>
@@ -975,7 +972,7 @@ export default function BroadcastsPage() {
             <Button
               type="button"
               mode="primary"
-              iconStart={<SendIcon aria-hidden="true" />}
+              iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
               onClick={() => handleSubmitBroadcast("send")}
             >
               Send broadcast

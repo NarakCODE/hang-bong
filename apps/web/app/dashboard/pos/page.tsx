@@ -2,12 +2,7 @@
 
 import * as React from "react"
 import {
-  CheckIcon,
-  MinusIcon,
-  PlusIcon,
-  TagIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
+  TagIcon
 } from "lucide-react"
 
 import { DEFAULT_USD_TO_KHR_RATE, type Currency } from "@hangbong/contracts"
@@ -49,6 +44,8 @@ import {
 } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, MinusSignIcon, Add01Icon, Delete02Icon, Alert02Icon } from "@hugeicons/core-free-icons";
 
 const DEMO_CATEGORIES: CategoryRecord[] = [
   {
@@ -404,7 +401,8 @@ export default function PosPage() {
     getVariantCostMinor,
   } = useStaticMvp()
 
-  const usingDemoCatalog = storeProducts.length === 0
+  const usingDemoCatalog =
+    storeProducts.length === 0 && activeStore.businessType === "food_beverage"
   const effectiveProducts = usingDemoCatalog ? DEMO_PRODUCTS : storeProducts
   const effectiveCategories = usingDemoCatalog
     ? DEMO_CATEGORIES
@@ -953,21 +951,35 @@ export default function PosPage() {
               <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
                 <EmptyState
                   size="section"
-                  icon="search"
-                  title="No matching items"
-                  description="Try a different SKU, product name, or category."
+                  icon={effectiveProducts.length === 0 ? "box" : "search"}
+                  title={
+                    effectiveProducts.length === 0
+                      ? "No catalog products yet"
+                      : "No matching items"
+                  }
+                  description={
+                    effectiveProducts.length === 0
+                      ? "Add products to start ringing up walk-in orders at the counter."
+                      : "Try a different SKU, product name, or category."
+                  }
                   action={
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="small"
-                      onClick={() => {
-                        setSearch("")
-                        setSelectedCategoryId("all")
-                      }}
-                    >
-                      Reset filters
-                    </Button>
+                    effectiveProducts.length === 0 ? (
+                      <Button mode="primary" size="small" href="/dashboard/products/new">
+                        Add product
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        mode="secondary"
+                        size="small"
+                        onClick={() => {
+                          setSearch("")
+                          setSelectedCategoryId("all")
+                        }}
+                      >
+                        Reset filters
+                      </Button>
+                    )
                   }
                 />
               </div>
@@ -1118,10 +1130,7 @@ export default function PosPage() {
                   role="alert"
                   className="flex items-start gap-2 rounded-lg border border-red-border bg-red-muted-fill px-3 py-2 text-body-mini-regular text-red-emphasis"
                 >
-                  <TriangleAlertIcon
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0"
-                  />
+                  <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <div className="flex flex-col gap-0.5">
                     <span className="font-medium">
                       Customer blacklisted — checkout blocked
@@ -1196,7 +1205,7 @@ export default function PosPage() {
                             aria-label={`Decrease quantity of ${line.name}`}
                             onClick={() => updateCartQty(line.key, -1)}
                           >
-                            <MinusIcon aria-hidden="true" className="size-3" />
+                            <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-3" />
                           </Button>
                           <span className="min-w-6 text-center text-body-small-medium text-text-primary tabular-nums">
                             {line.quantity}
@@ -1208,7 +1217,7 @@ export default function PosPage() {
                             aria-label={`Increase quantity of ${line.name}`}
                             onClick={() => updateCartQty(line.key, 1)}
                           >
-                            <PlusIcon aria-hidden="true" className="size-3" />
+                            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                           </Button>
                           <Button
                             type="button"
@@ -1221,10 +1230,7 @@ export default function PosPage() {
                               )
                             }
                           >
-                            <Trash2Icon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
+                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                           </Button>
                         </div>
                       </div>
@@ -1432,7 +1438,7 @@ export default function PosPage() {
                   <Button
                     type="button"
                     mode="primary"
-                    iconStart={<CheckIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                     className="w-full"
                     disabled={cart.length === 0 || isBlacklistedCustomer}
                     onClick={completeSale}

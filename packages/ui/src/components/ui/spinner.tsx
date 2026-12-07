@@ -1,6 +1,7 @@
 import { type ComponentProps, type CSSProperties, type Ref } from 'react';
-import { Loader2Icon } from 'lucide-react';
 import { cn } from '@workspace/ui/lib/utils';
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Loading03Icon } from "@hugeicons/core-free-icons";
 
 const GRAY_SPINNER_STYLES = `
 @keyframes rk-spinner-spin-bar {
@@ -231,15 +232,18 @@ function CenteredSpinner({
   );
 }
 
-export interface SpinnerProps extends ComponentProps<'svg'> {
+export interface SpinnerProps extends Omit<ComponentProps<'svg'>, 'strokeWidth'> {
   /** Accessible name. Defaults to `"Loading"` unless `aria-hidden` is set. */
   label?: string;
+  /** Stroke width passed to the underlying Hugeicons icon. */
+  strokeWidth?: number;
 }
 
 /** Inline icon spinner preserved for button, combobox, and composer loading slots. */
 function Spinner({
   className,
   label,
+  strokeWidth = 2,
   'aria-label': ariaLabel,
   'aria-hidden': ariaHidden,
   ...props
@@ -248,7 +252,9 @@ function Spinner({
   const resolvedLabel = label ?? ariaLabel ?? 'Loading';
 
   return (
-    <Loader2Icon
+    <HugeiconsIcon
+      icon={Loading03Icon}
+      strokeWidth={strokeWidth}
       data-slot="spinner"
       role={isHidden ? undefined : 'status'}
       aria-label={isHidden ? undefined : resolvedLabel}

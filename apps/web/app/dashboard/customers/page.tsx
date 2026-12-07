@@ -2,12 +2,8 @@
 
 import * as React from "react"
 import {
-  ExternalLinkIcon,
   MapPinIcon,
-  PlusIcon,
-  SlidersHorizontalIcon,
-  Trash2Icon,
-  XIcon,
+  SlidersHorizontalIcon
 } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
@@ -41,6 +37,8 @@ import { formatMoney, getUserAvatarUrl } from "@/lib/hangbong-types"
 import type { CrmCustomerRecord } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { LinkSquare02Icon, Add01Icon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 type CustomerSegmentTab = "all" | "vip" | "repeat" | "blacklisted"
 
@@ -491,7 +489,7 @@ export default function CustomersPage() {
                               onClick={() => handleRemoveTag(tag)}
                               className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-text-tertiary transition-colors duration-150 hover:bg-control-hover hover:text-text-primary"
                             >
-                              <XIcon aria-hidden="true" className="size-3" />
+                              <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                             </button>
                           </span>
                         ))}
@@ -531,7 +529,7 @@ export default function CustomersPage() {
                       type="button"
                       mode="secondary"
                       size="small"
-                      iconStart={<PlusIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={() => setAddressFormOpen((open) => !open)}
                     >
                       {addressFormOpen ? "Close form" : "Add address"}
@@ -634,10 +632,7 @@ export default function CustomersPage() {
                                     className="inline-flex items-center gap-1 text-body-micro-medium text-blue-emphasis hover:underline"
                                   >
                                     <span>Google Maps</span>
-                                    <ExternalLinkIcon
-                                      aria-hidden="true"
-                                      className="size-3"
-                                    />
+                                    <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                                   </a>
                                 </div>
                               ) : null}
@@ -655,10 +650,7 @@ export default function CustomersPage() {
                                 toast.success({ heading: "Address removed" })
                               }}
                             >
-                              <Trash2Icon
-                                aria-hidden="true"
-                                className="size-3.5 text-red-emphasis"
-                              />
+                              <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-red-emphasis" />
                             </Button>
                           </div>
                         )

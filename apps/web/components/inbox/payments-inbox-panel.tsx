@@ -8,14 +8,6 @@ import {
   type PaymentRequestCurrencyTotals,
   type PaymentRequestStatus,
 } from "@hangbong/contracts"
-import {
-  CheckIcon,
-  CopyIcon,
-  MessageSquareIcon,
-  RefreshCwIcon,
-  XIcon,
-} from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -49,6 +41,8 @@ import {
 } from "@/lib/api/chat-commerce"
 import type { Locale } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Copy01Icon, Message01Icon, RepeatIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export type PaymentRequestStatusFilter = "all" | PaymentRequestStatus
 export type PaymentRequestCurrencyFilter = "all" | Currency
@@ -573,7 +567,7 @@ export function PaymentsInboxPanel({
                           type="button"
                           mode="secondary"
                           size="micro"
-                          iconStart={<MessageSquareIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() => onOpenConversation(req.conversationId!)}
                         >
                           {locale === "km" ? "បើកជជែក" : "Open chat"}
@@ -583,7 +577,7 @@ export function PaymentsInboxPanel({
                         type="button"
                         mode="ghost"
                         size="micro"
-                        iconStart={<CopyIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                         onClick={() => handleCopyPayLink(req)}
                       >
                         {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
@@ -593,7 +587,7 @@ export function PaymentsInboxPanel({
                           type="button"
                           mode="secondary"
                           size="micro"
-                          iconStart={<RefreshCwIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                           loading={{ isLoading: checkingId === req.id }}
                           disabled={checkingId !== null}
                           onClick={() => void handleCheckBakong(req)}
@@ -606,7 +600,7 @@ export function PaymentsInboxPanel({
                           type="button"
                           mode="secondary"
                           size="micro"
-                          iconStart={<CheckIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() => openConfirmModal(req)}
                         >
                           {locale === "km" ? "បញ្ជាក់បានបង់" : "Confirm paid"}
@@ -740,7 +734,7 @@ export function PaymentsInboxPanel({
                                 type="button"
                                 mode="secondary"
                                 size="micro"
-                                iconStart={<RefreshCwIcon aria-hidden="true" />}
+                                iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                                 loading={{ isLoading: checkingId === req.id }}
                                 disabled={checkingId !== null}
                                 onClick={() => void handleCheckBakong(req)}
@@ -898,7 +892,7 @@ export function PaymentsInboxPanel({
               <Button
                 type="submit"
                 mode="primary"
-                iconStart={<CheckIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: confirming }}
                 disabled={confirming}
               >
@@ -965,7 +959,7 @@ export function PaymentsInboxPanel({
               <Button
                 type="submit"
                 mode="destructive"
-                iconStart={<XIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: rejecting }}
                 disabled={rejecting}
               >

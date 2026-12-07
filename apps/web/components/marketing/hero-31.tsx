@@ -1,7 +1,4 @@
 "use client"
-
-import { ArrowRight } from "lucide-react"
-
 import {
   ASCIIShaderBackground,
   ASCII_SHADER_HANGBONG_PALETTE,
@@ -9,6 +6,8 @@ import {
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { TRUSTED_MERCHANTS } from "@/components/marketing/demo-data"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 
 interface Hero31Props {
   signedIn: boolean
@@ -78,7 +77,7 @@ export function Hero31({ signedIn, dashboardHref }: Hero31Props) {
                 mode="primary"
                 href={ctaHref}
                 className="rounded-full px-5"
-                iconEnd={<ArrowRight className="size-4" aria-hidden="true" />}
+                iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" aria-hidden="true" />}
               >
                 {ctaLabel}
               </Button>

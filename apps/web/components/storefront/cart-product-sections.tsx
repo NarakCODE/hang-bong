@@ -7,8 +7,6 @@ import {
   Select,
   Text,
 } from "@telegram-apps/telegram-ui"
-import { MinusIcon, PlusIcon } from "lucide-react"
-
 import { triggerHaptic } from "@/components/storefront/telegram-webapp"
 import type { ProductRecord } from "@/lib/api/schemas"
 import { formatMoney, type Currency } from "@/lib/hangbong-types"
@@ -16,6 +14,8 @@ import {
   groupCartItemsByProduct,
   type CartSummaryItem,
 } from "@/lib/storefront-helpers"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { MinusSignIcon, Add01Icon } from "@hugeicons/core-free-icons";
 
 interface CartProductSectionsProps {
   items: readonly CartSummaryItem[]
@@ -116,7 +116,7 @@ export function CartProductSections({
                           onUpdateCart(item.variantId, -1, item.availableQty)
                         }}
                       >
-                        <MinusIcon aria-hidden="true" className="size-3.5" />
+                        <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                       </IconButton>
                       <Text
                         weight="2"
@@ -135,7 +135,7 @@ export function CartProductSections({
                           onUpdateCart(item.variantId, 1, item.availableQty)
                         }}
                       >
-                        <PlusIcon aria-hidden="true" className="size-3.5" />
+                        <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                       </IconButton>
                     </div>
                   }

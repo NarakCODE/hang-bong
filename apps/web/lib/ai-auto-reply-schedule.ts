@@ -41,6 +41,7 @@ export function isWithinIctWindow(
 
 export type AiAutoReplyScheduleStatus =
   | "off"
+  | "on_demand"
   | "active_always"
   | "scheduled_pending"
   | "active_window"
@@ -54,6 +55,7 @@ export function getAiAutoReplyScheduleState(
   ictMinutes: number | null
 ): AiAutoReplyScheduleStatus {
   if (!config.enabled) return "off"
+  if (config.mode === "on_demand_support") return "on_demand"
   if (config.mode === "always_when_unpaused") return "active_always"
   if (ictMinutes === null) return "scheduled_pending"
   return isWithinIctWindow(config.activeStartTime, config.activeEndTime, ictMinutes)
@@ -107,6 +109,12 @@ export function formatBotAutomationStatusLabel(input: {
       input.aiAutoReplyConfig,
       input.ictMinutes
     )
+    if (schedule === "on_demand") {
+      return {
+        label: isKm ? "AI តាម /support" : "AI via /support",
+        isAmber: false,
+      }
+    }
     if (schedule === "outside_hours") {
       return {
         label: isKm

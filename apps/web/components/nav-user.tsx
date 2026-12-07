@@ -2,15 +2,6 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import {
-  BellIcon,
-  ChevronsUpDownIcon,
-  LogOutIcon,
-  ShieldIcon,
-  UserIcon,
-  UsersIcon,
-} from "lucide-react"
-
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import {
   DropdownMenu,
@@ -36,6 +27,8 @@ import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { hasPlatformPermission } from "@/lib/admin-types"
 import { hasStorePermission, resolveUserAvatarUrl } from "@/lib/hangbong-types"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Notification03Icon, UnfoldMoreIcon, Logout01Icon, ShieldIcon, UserIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
 
 function getUserInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -109,10 +102,7 @@ export function NavUser({
                   </span>
                 ) : null}
               </div>
-              <ChevronsUpDownIcon
-                aria-hidden="true"
-                className="ml-auto size-4 text-text-secondary"
-              />
+              <HugeiconsIcon icon={UnfoldMoreIcon} strokeWidth={2} aria-hidden="true" className="ml-auto size-4 text-text-secondary" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -149,10 +139,7 @@ export function NavUser({
               <DropdownMenuItem
                 className="transition-none"
                 start={
-                  <UserIcon
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-text-secondary"
-                  />
+                  <HugeiconsIcon icon={UserIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                 }
                 onSelect={() => router.push("/dashboard/settings?tab=profile")}
               >
@@ -184,10 +171,7 @@ export function NavUser({
               <DropdownMenuItem
                 className="transition-none"
                 start={
-                  <BellIcon
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-text-secondary"
-                  />
+                  <HugeiconsIcon icon={Notification03Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                 }
                 onSelect={() =>
                   toast({ heading: "Order alert preferences are active" })
@@ -204,10 +188,7 @@ export function NavUser({
                     <DropdownMenuItem
                       className="transition-none"
                       start={
-                        <UsersIcon
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-text-secondary"
-                        />
+                        <HugeiconsIcon icon={UserGroupIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                       }
                       onSelect={() => router.push("/dashboard/team")}
                     >
@@ -232,10 +213,7 @@ export function NavUser({
                 <DropdownMenuItem
                   className="transition-none"
                   start={
-                    <ShieldIcon
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-text-secondary"
-                    />
+                    <HugeiconsIcon icon={ShieldIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                   }
                   disabled={isLoggingOut}
                   onSelect={() => router.push("/admin")}
@@ -252,10 +230,7 @@ export function NavUser({
                       className="size-4 shrink-0 text-text-secondary"
                     />
                   ) : (
-                    <LogOutIcon
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-text-secondary"
-                    />
+                    <HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                   )
                 }
                 disabled={isLoggingOut}

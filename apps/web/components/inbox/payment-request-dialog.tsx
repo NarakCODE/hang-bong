@@ -8,7 +8,7 @@ import {
   type InboxMessage,
   type PaymentRequest,
 } from "@hangbong/contracts"
-import { CheckIcon, CopyIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react"
+import { QrCodeIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -32,6 +32,8 @@ import { runServerAction, useStoreQrAccounts } from "@/hooks"
 import { createStorePaymentRequest } from "@/lib/api/chat-commerce"
 import type { InboxCustomerOrderSummary } from "@/lib/api/inbox"
 import type { Locale } from "@/lib/hangbong-types"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Copy01Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 
 const EXPIRY_PRESETS = [
   { minutes: "15", label: "15 minutes" },
@@ -336,9 +338,9 @@ function PaymentRequestDialogBody({
                 size="small"
                 iconStart={
                   copied ? (
-                    <CheckIcon aria-hidden="true" />
+                    <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
                   ) : (
-                    <CopyIcon aria-hidden="true" />
+                    <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
                   )
                 }
                 onClick={handleCopyLink}
@@ -352,10 +354,7 @@ function PaymentRequestDialogBody({
                   rel="noreferrer"
                 >
                   <span>Open status page</span>
-                  <ExternalLinkIcon
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0"
-                  />
+                  <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
                 </a>
               </Button>
             </div>

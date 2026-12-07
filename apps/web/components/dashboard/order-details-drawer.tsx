@@ -4,21 +4,11 @@ import * as React from "react"
 import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
-  CheckIcon,
-  CopyIcon,
-  ExternalLinkIcon,
   MapPinIcon,
-  MinusIcon,
-  PencilIcon,
   PhoneIcon,
-  PlusIcon,
   PrinterIcon,
   QrCodeIcon,
-  RotateCcwIcon,
-  Trash2Icon,
-  WalletIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
+  RotateCcwIcon
 } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
@@ -67,6 +57,8 @@ import { generateQrMatrix } from "@/lib/qr-svg"
 import type { OrderEditOverride } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Copy01Icon, LinkSquare02Icon, MinusSignIcon, EditIcon, Add01Icon, Delete02Icon, Wallet01Icon, ZoomInAreaIcon, ZoomOutAreaIcon } from "@hugeicons/core-free-icons";
 
 export const ORDER_STATUS_BADGE: Record<
   OrderStatus,
@@ -723,12 +715,9 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
               className="inline-flex items-center starting:scale-95 starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none"
             >
               {copiedRef ? (
-                <CheckIcon
-                  aria-hidden="true"
-                  className="size-3.5 text-green-emphasis"
-                />
+                <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-green-emphasis" />
               ) : (
-                <CopyIcon aria-hidden="true" className="size-3.5" />
+                <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
               )}
             </span>
             <span>{order.orderNumber}</span>
@@ -807,7 +796,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
               type="button"
               mode="secondary"
               size="micro"
-              iconStart={<PencilIcon aria-hidden="true" />}
+              iconStart={<HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" />}
               onClick={startEditingOrder}
             >
               Edit order
@@ -850,7 +839,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                         )
                       }
                     >
-                      <MinusIcon aria-hidden="true" className="size-3" />
+                      <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-3" />
                     </Button>
                     <span className="min-w-6 text-center text-body-small-medium text-text-primary tabular-nums">
                       {item.quantity}
@@ -870,7 +859,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                         )
                       }
                     >
-                      <PlusIcon aria-hidden="true" className="size-3" />
+                      <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                     </Button>
                     <Button
                       type="button"
@@ -883,7 +872,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                         )
                       }
                     >
-                      <Trash2Icon aria-hidden="true" className="size-3.5" />
+                      <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -895,7 +884,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                 <Dropdown.Trigger
                   buttonWithChevron
                   size="micro"
-                  iconStart={<PlusIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                   className="w-fit"
                 >
                   Add catalog item
@@ -1221,7 +1210,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                     className="inline-flex shrink-0 items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
                   >
                     <span>{order.telegramHandle}</span>
-                    <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                    <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                   </a>
                 ) : order.telegramUserId ? (
                   <a
@@ -1229,7 +1218,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                     className="inline-flex shrink-0 items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
                   >
                     <span>Message on Telegram</span>
-                    <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                    <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                   </a>
                 ) : null}
               </div>
@@ -1284,7 +1273,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                   className="inline-flex items-center gap-1 font-mono text-blue-emphasis hover:underline"
                 >
                   <span>{order.trackingNumber}</span>
-                  <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                  <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                 </a>
               ) : (
                 <span className="font-mono text-text-primary">
@@ -1328,9 +1317,9 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                 size="micro"
                 iconStart={
                   slipExpanded ? (
-                    <ZoomOutIcon aria-hidden="true" />
+                    <HugeiconsIcon icon={ZoomOutAreaIcon} strokeWidth={2} aria-hidden="true" />
                   ) : (
-                    <ZoomInIcon aria-hidden="true" />
+                    <HugeiconsIcon icon={ZoomInAreaIcon} strokeWidth={2} aria-hidden="true" />
                   )
                 }
                 className="w-32 justify-center"
@@ -1345,7 +1334,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
         {order.paymentMethod === "wallet" ? (
           <div className="flex items-center justify-between gap-3 rounded-xl bg-green-muted-fill px-4 py-3 text-green-emphasis">
             <div className="flex items-center gap-2">
-              <WalletIcon aria-hidden="true" className="size-4 shrink-0" />
+              <HugeiconsIcon icon={Wallet01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
               <span className="text-body-small-medium">
                 Settled instantly from customer wallet
               </span>
@@ -1773,7 +1762,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                     type="button"
                     mode="secondary"
                     size="small"
-                    iconStart={<CopyIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                     onClick={() => {
                       if (typeof navigator !== "undefined" && navigator.clipboard) {
                         void navigator.clipboard.writeText(payWayLink)

@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowRightIcon } from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -23,6 +21,8 @@ import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
 import type { PlatformAuditLogRecord } from "@/lib/admin-types"
 import { formatMoney } from "@/lib/hangbong-types"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 
 const ACTION_BADGE_MAP: Record<
   PlatformAuditLogRecord["action"],
@@ -90,7 +90,7 @@ export default function AdminOverviewPage() {
           mode="primary"
           size="small"
           href="/admin/stores"
-          iconEnd={<ArrowRightIcon aria-hidden="true" />}
+          iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" />}
         >
           Manage stores
         </Button>
@@ -345,10 +345,7 @@ export default function AdminOverviewPage() {
                         type={store.status === "suspended" ? "red" : "amber"}
                         size="small"
                       />
-                      <ArrowRightIcon
-                        aria-hidden="true"
-                        className="size-3.5 text-text-tertiary"
-                      />
+                      <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-text-tertiary" />
                     </div>
                   </Link>
                 ))}

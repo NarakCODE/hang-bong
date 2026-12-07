@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
 import { cn } from "@workspace/ui/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 
 function ContextMenu({
   ...props
@@ -119,7 +120,7 @@ function ContextMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRightIcon aria-hidden="true" className="ml-auto" />
+      <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="ml-auto" />
     </ContextMenuPrimitive.SubTrigger>
   )
 }
@@ -162,7 +163,7 @@ function ContextMenuCheckboxItem({
     >
       <span className="pointer-events-none absolute right-2">
         <ContextMenuPrimitive.ItemIndicator>
-          <CheckIcon aria-hidden="true" />
+          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
         </ContextMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -190,7 +191,7 @@ function ContextMenuRadioItem({
     >
       <span className="pointer-events-none absolute right-2">
         <ContextMenuPrimitive.ItemIndicator>
-          <CheckIcon aria-hidden="true" />
+          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
         </ContextMenuPrimitive.ItemIndicator>
       </span>
       {children}

@@ -19,7 +19,6 @@ import {
   Search,
   Send,
   Sparkles,
-  Square,
   type LucideIcon,
 } from "lucide-react"
 
@@ -35,6 +34,8 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { StopCircleIcon } from "@hugeicons/core-free-icons";
 
 export type ComposerActivityState = "idle" | "working" | "success" | "disabled"
 export type ComposerSendState = "idle" | "typing" | "streaming"
@@ -169,7 +170,7 @@ function ComposerSendButton({
       )}
     >
       {isStreaming ? (
-        <Square aria-hidden="true" className="size-2.5 fill-current" />
+        <HugeiconsIcon icon={StopCircleIcon} strokeWidth={2} aria-hidden="true" className="size-2.5 fill-current" />
       ) : isLabeledPill ? (
         <>
           {loading ? (
@@ -555,12 +556,12 @@ function Composer({
                       </div>
                       <div
                         data-slot="composer-footer"
-                        className="flex w-full items-center justify-between gap-2 px-2.5 pt-1 pb-2.5"
+                        className="flex w-full flex-wrap items-center justify-between gap-2 px-2.5 pt-1 pb-2.5"
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
                           {renderFooterSlot(footerStart)}
                         </div>
-                        <div className="flex shrink-0 items-center gap-0.5">
+                        <div className="ml-auto flex shrink-0 items-center gap-0.5">
                           {renderFooterSlot(footerEnd)}
                           <span className="ml-0.5 inline-flex">
                             {sendButton}

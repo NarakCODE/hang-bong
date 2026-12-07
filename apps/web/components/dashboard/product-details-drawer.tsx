@@ -6,12 +6,7 @@ import {
   type LightboxMediaItem,
 } from "@/components/ui/image-lightbox"
 import {
-  CopyIcon,
-  PlusIcon,
-  SendIcon,
-  Trash2Icon,
-  UploadIcon,
-  XIcon,
+  UploadIcon
 } from "lucide-react"
 import { buildProductDeepLink } from "@hangbong/contracts"
 
@@ -35,6 +30,8 @@ import {
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { uploadValidatedImages } from "@/lib/upload-image"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Copy01Icon, Add01Icon, SentIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export function ProductDetailsDrawer({
   product,
@@ -347,7 +344,7 @@ function ProductDetailsDrawerInner({
                             }
                             className="absolute top-1 right-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-bg-primary/90 text-text-primary hover:bg-bg-primary"
                           >
-                            <XIcon aria-hidden="true" className="size-3" />
+                            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                           </button>
                         </>
                       ) : null}
@@ -484,7 +481,7 @@ function ProductDetailsDrawerInner({
                     type="button"
                     mode="secondary"
                     size="small"
-                    iconStart={<CopyIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                     onClick={() => {
                       const url = buildProductDeepLink(
                         activeStore.botUsername,
@@ -515,7 +512,7 @@ function ProductDetailsDrawerInner({
                     type="button"
                     mode="secondary"
                     size="small"
-                    iconStart={<SendIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                     disabled={
                       !activeStore.botConnected ||
                       !activeStore.telegramChannelId ||
@@ -547,7 +544,7 @@ function ProductDetailsDrawerInner({
                     type="button"
                     mode="ghost"
                     size="micro"
-                    iconStart={<PlusIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                     onClick={() =>
                       setVariantDrafts((prev) => [
                         ...prev,
@@ -622,7 +619,7 @@ function ProductDetailsDrawerInner({
                               mode="ghost"
                               size="micro"
                               aria-label={`Remove ${draft.title || "variant"}`}
-                              iconStart={<XIcon aria-hidden="true" />}
+                              iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
                               onClick={() =>
                                 setVariantDrafts((prev) =>
                                   prev.filter((item) => item.id !== draft.id)
@@ -784,7 +781,7 @@ function ProductDetailsDrawerInner({
             type="button"
             mode="ghost"
             disabled={saving || deleting}
-            iconStart={<Trash2Icon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
             onClick={() => setDeleteConfirmOpen(true)}
           >
             Delete

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { LightboxImage } from "@/components/ui/image-lightbox"
-import { Trash2Icon, UploadIcon } from "lucide-react"
+import { UploadIcon } from "lucide-react"
 
 const STORE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const TELEGRAM_CHANNEL_ID_RE = /^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,20})$/
@@ -59,6 +59,8 @@ import {
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
 
 const BOTFATHER_DEEPLINK = "https://t.me/BotFather"
 
@@ -268,6 +270,17 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
   const [acquiringBankError, setAcquiringBankError] = React.useState<
     string | null
   >(null)
+  const [saveStatus, setSaveStatus] = React.useState<"idle" | "saving" | "saved">(
+    "idle"
+  )
+  const saveResetTimerRef = React.useRef<number | null>(null)
+  React.useEffect(() => {
+    return () => {
+      if (saveResetTimerRef.current !== null) {
+        window.clearTimeout(saveResetTimerRef.current)
+      }
+    }
+  }, [])
   const prevStoreRef = React.useRef(activeStore)
   const lastAttemptedRef = React.useRef<StoreSettingsDraft>(
     storeToSettingsDraft(activeStore)
@@ -569,7 +582,24 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
     if (Object.keys(patch).length === 0) return
 
     lastAttemptedRef.current = nextAttempted
-    await updateStoreSettings(patch, { quiet: true })
+    if (saveResetTimerRef.current !== null) {
+      window.clearTimeout(saveResetTimerRef.current)
+      saveResetTimerRef.current = null
+    }
+    setSaveStatus("saving")
+    try {
+      const ok = await updateStoreSettings(patch, { quiet: true })
+      if (ok !== false) {
+        setSaveStatus("saved")
+        saveResetTimerRef.current = window.setTimeout(() => {
+          setSaveStatus("idle")
+        }, 2500)
+      } else {
+        setSaveStatus("idle")
+      }
+    } catch {
+      setSaveStatus("idle")
+    }
   }
 
   const scheduleStoreSave = (overrides?: Partial<StoreSettingsDraft>) => {
@@ -744,16 +774,33 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                     : "Store, messaging channels, and checkout."}
             </p>
           </div>
+          {saveStatus !== "idle" ? (
+            <span
+              role="status"
+              aria-live="polite"
+              className="self-start text-body-mini-medium text-text-secondary sm:self-center"
+            >
+              {saveStatus === "saving"
+                ? locale === "km"
+                  ? "កំពុងរក្សាទុក..."
+                  : "Saving…"
+                : locale === "km"
+                  ? "បានរក្សាទុក"
+                  : "All changes saved"}
+            </span>
+          ) : null}
         </div>
 
         <Tabs value={currentTab} onValueChange={handleTabChange}>
-          <TabsList variant="default">
-            {availableTabs.map(([value, label]) => (
-              <TabsTrigger key={value} value={value}>
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          <div className="w-full overflow-x-auto pb-1">
+            <TabsList variant="default">
+              {availableTabs.map(([value, label]) => (
+                <TabsTrigger key={value} value={value}>
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
 
           {canManageStore ? (
           <TabsContent value="store" className="pt-2">
@@ -927,7 +974,7 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                       type="button"
                       mode="secondary"
                       size="small"
-                      iconStart={<Trash2Icon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={() => setDeleteOpen(true)}
                       className="text-red-emphasis"
                     >
@@ -1086,7 +1133,7 @@ function SettingsPageInner({ requestedTab }: { requestedTab: string | null }) {
                             mode="ghost"
                             size="small"
                             disabled={uploadingQr || settingsBusy}
-                            iconStart={<Trash2Icon aria-hidden="true" />}
+                            iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
                             onClick={() => {
                               setStaticQrImageUrl("")
                               flushStoreSave({ staticQrImageUrl: "" }, false)

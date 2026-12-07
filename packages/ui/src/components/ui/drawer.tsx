@@ -8,12 +8,13 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { ChevronLeft } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { Button } from '@workspace/ui/components/ui/button';
 import { useIsMobile } from '@workspace/ui/hooks/use-mobile';
 import { cn } from '@workspace/ui/lib/utils';
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 
 export type DrawerPlacement = 'left' | 'right' | 'top' | 'bottom';
 
@@ -342,10 +343,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
                 }
                 className="group inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 pl-1 text-left text-title-mini-medium text-text-primary transition-[background-color] duration-150 ease-out hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <ChevronLeft
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-text-secondary transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5 motion-reduce:transition-none"
-                />
+                <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5 motion-reduce:transition-none" />
                 <TitleComponent className="truncate text-title-mini-medium text-text-primary">
                   {header?.title ?? 'Drawer'}
                 </TitleComponent>

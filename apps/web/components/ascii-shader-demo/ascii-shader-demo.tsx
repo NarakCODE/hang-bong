@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Check, Copy, RotateCcw } from "lucide-react"
+import { RotateCcw } from "lucide-react"
 import { ASCIIShaderBackground } from "@workspace/ui/components/ui/ascii-shader-background"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -26,6 +26,8 @@ import {
   PALETTE_PRESETS,
   type DemoConfigState,
 } from "./presets"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 
 interface SliderRowProps {
   id: string
@@ -686,9 +688,9 @@ export function ASCIIShaderDemo() {
                 className="shrink-0"
               >
                 {copied ? (
-                  <Check className="size-3.5" aria-hidden="true" />
+                  <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-3.5" aria-hidden="true" />
                 ) : (
-                  <Copy className="size-3.5" aria-hidden="true" />
+                  <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-3.5" aria-hidden="true" />
                 )}
                 {copied ? "Copied" : "Copy snippet"}
               </Button>

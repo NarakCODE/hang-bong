@@ -222,7 +222,13 @@ export default function OrdersPage() {
               <p className="text-body-small-regular text-text-secondary">
                 Showing paid orders ready for packing and delivery.
               </p>
-            ) : null}
+            ) : (
+              <p className="text-body-small-regular text-text-secondary">
+                {locale === "km"
+                  ? "ការបញ្ជាទិញតាម Telegram និង Mini App។"
+                  : "Online orders from Telegram and your Mini App. Walk-in sales live in Counter POS."}
+              </p>
+            )}
           </div>
           <Button
             type="button"

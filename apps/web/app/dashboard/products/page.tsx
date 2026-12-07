@@ -4,7 +4,7 @@ import * as React from "react"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { PlusIcon, SlidersHorizontalIcon, UploadIcon } from "lucide-react"
+import { SlidersHorizontalIcon, UploadIcon } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -49,6 +49,8 @@ import { toSafeMediaUrl } from "@/lib/media-url"
 import type { StockMovementType } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 
 const STOCK_HISTORY_DRAWER_ID = "hangbong-stock-history"
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
@@ -614,7 +616,7 @@ export default function ProductsPage() {
                 mode="primary"
                 size="small"
                 href="/dashboard/products/new"
-                iconStart={<PlusIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
               >
                 Add product
               </Button>

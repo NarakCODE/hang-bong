@@ -17,17 +17,8 @@ import {
   type StoreDeliverySettingsBundle,
 } from "@hangbong/contracts"
 import {
-  ArrowUpRightIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  MinusIcon,
   PackageIcon,
-  PlusIcon,
-  SaveIcon,
-  SendIcon,
-  Trash2Icon,
-  TruckIcon,
-  XIcon,
+  TruckIcon
 } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -82,6 +73,8 @@ import {
 } from "@/lib/inbox-order-state"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowUpRightIcon, Tick02Icon, ArrowDown01Icon, MinusSignIcon, Add01Icon, FloppyDiskIcon, SentIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export type RightPaneTab = "order" | "customer"
 
@@ -191,7 +184,7 @@ function formatMinorInputValue(minor: number, currency: Currency): string {
 
 function subscribeDesktopXl(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {}
-  const mq = window.matchMedia("(min-width: 1280px)")
+  const mq = window.matchMedia("(min-width: 1440px)")
   mq.addEventListener("change", callback)
   return () => mq.removeEventListener("change", callback)
 }
@@ -199,7 +192,7 @@ function subscribeDesktopXl(callback: () => void): () => void {
 export function useIsDesktopXl(): boolean {
   return React.useSyncExternalStore(
     subscribeDesktopXl,
-    () => window.matchMedia("(min-width: 1280px)").matches,
+    () => window.matchMedia("(min-width: 1440px)").matches,
     () => false
   )
 }
@@ -1118,7 +1111,7 @@ function InboxRightPaneContent({
           aria-label="Close workspace panel"
           onClick={onClose}
         >
-          <XIcon aria-hidden="true" className="size-4" />
+          <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
         </Button>
       </div>
 
@@ -1211,10 +1204,7 @@ function InboxRightPaneContent({
                             disabled={submitting !== null}
                             onClick={() => void handleCancelDraftClick(draft.id)}
                           >
-                            <Trash2Icon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
+                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                           </Button>
                         </div>
                       )
@@ -1239,13 +1229,10 @@ function InboxRightPaneContent({
                         </span>
                         )
                       </span>
-                      <ChevronDownIcon
-                        aria-hidden="true"
-                        className={cn(
-                          "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
-                          !pastOrdersExpanded && "-rotate-90"
-                        )}
-                      />
+                      <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden="true" className={cn(
+                                                                                "size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none",
+                                                                                !pastOrdersExpanded && "-rotate-90"
+                                                                              )} />
                     </button>
                     {pastOrdersExpanded ? (
                       <div className="flex flex-col divide-y divide-border-gray">
@@ -1275,10 +1262,7 @@ function InboxRightPaneContent({
                                   ord.totalMinor,
                                   ord.currency as Currency
                                 )}
-                                <ArrowUpRightIcon
-                                  aria-hidden="true"
-                                  className="size-3.5 text-text-tertiary"
-                                />
+                                <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-text-tertiary" />
                               </span>
                             </Link>
                           )
@@ -1489,7 +1473,7 @@ function InboxRightPaneContent({
                     size="micro"
                     onClick={() => setCustomExpanded((v) => !v)}
                   >
-                    <PlusIcon aria-hidden="true" className="size-3.5" />
+                    <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                     <span>{isKm ? "ទំនិញផ្ទាល់ខ្លួន" : "Custom item"}</span>
                   </Button>
                 </div>
@@ -1734,10 +1718,7 @@ function InboxRightPaneContent({
                                 )
                               }
                             >
-                              <MinusIcon
-                                aria-hidden="true"
-                                className="size-3.5"
-                              />
+                              <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                             </Button>
                             <span className="min-w-6 text-center text-body-mini-medium text-text-primary tabular-nums">
                               {line.qty}
@@ -1753,10 +1734,7 @@ function InboxRightPaneContent({
                                 )
                               }
                             >
-                              <PlusIcon
-                                aria-hidden="true"
-                                className="size-3.5"
-                              />
+                              <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                             </Button>
                           </div>
                           <span className="min-w-14 text-right text-body-small-medium text-text-primary tabular-nums">
@@ -1776,10 +1754,7 @@ function InboxRightPaneContent({
                               )
                             }
                           >
-                            <Trash2Icon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
+                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                           </Button>
                         </div>
                       </div>
@@ -1909,7 +1884,7 @@ function InboxRightPaneContent({
                   type="button"
                   mode="secondary"
                   size="small"
-                  iconStart={<SendIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                   loading={{ isLoading: submitting === "summary" }}
                   disabled={submitting !== null || lines.length === 0}
                   onClick={() => void handlePostSummaryClick()}
@@ -1920,7 +1895,7 @@ function InboxRightPaneContent({
                   type="button"
                   mode="secondary"
                   size="small"
-                  iconStart={<SaveIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={FloppyDiskIcon} strokeWidth={2} aria-hidden="true" />}
                   loading={{ isLoading: submitting === "save" }}
                   disabled={submitting !== null || lines.length === 0}
                   onClick={() => void handleSaveDraftClick()}
@@ -1938,7 +1913,7 @@ function InboxRightPaneContent({
                 type="button"
                 mode="primary"
                 size="small"
-                iconStart={<CheckIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: submitting === "confirm" }}
                 disabled={submitting !== null || Boolean(blocker)}
                 onClick={() => void handleConfirmOrderClick()}

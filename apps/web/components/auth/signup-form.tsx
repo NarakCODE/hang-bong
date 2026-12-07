@@ -2,10 +2,15 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Check } from "lucide-react"
-
+import { REGEXP_ONLY_DIGITS } from "input-otp"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
 import { Input } from "@workspace/ui/components/ui/input"
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+} from "@workspace/ui/components/ui/input-otp"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
@@ -18,6 +23,8 @@ import {
   type SignupFormState,
 } from "@/lib/auth/actions"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 
 type SignupStep = "details" | "verify" | "password"
 
@@ -185,28 +192,30 @@ export function SignupForm({
 
   return (
     <AuthShell mainLabel={mainLabel} logoHref="/login">
-      <h1 className="text-title-small-medium text-text-primary">{heading}</h1>
-      <p className="mt-2 max-w-prose text-body-small-regular text-text-secondary">
-        {activeStep === "verify" ? (
-          <>
-            Enter the 6-digit verification code sent to{" "}
-            <span className="text-body-small-medium text-text-primary">
-              {pendingEmail}
-            </span>
-            .
-          </>
-        ) : activeStep === "password" ? (
-          <>
-            Set a new password for{" "}
-            <span className="text-body-small-medium text-text-primary">
-              {pendingEmail}
-            </span>{" "}
-            to finish creating your account.
-          </>
-        ) : (
-          "Set up your owner account to launch your Telegram store."
-        )}
-      </p>
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <h1 className="text-title-small-medium text-text-primary">{heading}</h1>
+        <p className="max-w-prose text-body-small-regular text-text-secondary">
+          {activeStep === "verify" ? (
+            <>
+              Enter the 6-digit verification code sent to{" "}
+              <span className="text-body-small-medium text-text-primary">
+                {pendingEmail}
+              </span>
+              .
+            </>
+          ) : activeStep === "password" ? (
+            <>
+              Set a new password for{" "}
+              <span className="text-body-small-medium text-text-primary">
+                {pendingEmail}
+              </span>{" "}
+              to finish creating your account.
+            </>
+          ) : (
+            "Set up your owner account to launch your Telegram store."
+          )}
+        </p>
+      </div>
 
       {oauthError && activeStep === "details" ? (
         <p
@@ -214,6 +223,26 @@ export function SignupForm({
           className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
         >
           {oauthError}
+        </p>
+      ) : null}
+
+      {activeNotice && activeStep !== "details" ? (
+        <div
+          role="status"
+          className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
+        >
+          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{activeNotice}</span>
+        </div>
+      ) : null}
+
+      {activeError &&
+      (activeStep !== "details" || Boolean(state.fieldErrors?.displayName)) ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
+        >
+          {activeError}
         </p>
       ) : null}
 
@@ -229,50 +258,60 @@ export function SignupForm({
               <input type="hidden" name="next" value={nextPath} />
             ) : null}
 
-            <div className="starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
-              <Input
-                label="Verification code"
-                name="code"
-                type="text"
-                iconStart="hash"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="000000"
-                value={code}
-                onChange={(event) => {
-                  const digitsOnly = event.target.value
-                    .replace(/\D/g, "")
-                    .slice(0, 6)
-                  setCode(digitsOnly)
-                }}
-                inputClassName="tabular-nums tracking-widest"
-                autoFocus
-                required
-                reserveFeedbackSpace
-                error={Boolean(state.fieldErrors?.code)}
-                errorMessage={state.fieldErrors?.code}
-              />
+            <div className="flex items-center justify-center starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
+              <Field
+                data-invalid={Boolean(state.fieldErrors?.code) || undefined}
+                className="items-center"
+              >
+                <FieldLabel htmlFor="signup-otp-code">
+                  Verification code
+                </FieldLabel>
+                <InputOTP
+                  id="signup-otp-code"
+                  name="code"
+                  maxLength={6}
+                  pattern={REGEXP_ONLY_DIGITS}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={setCode}
+                  autoFocus
+                  required
+                  aria-invalid={Boolean(state.fieldErrors?.code) || undefined}
+                >
+                  <InputOTPGroup>
+                    <InputOTPSlot index={0} />
+                    <InputOTPSlot index={1} />
+                    <InputOTPSlot index={2} />
+                    <InputOTPSlot index={3} />
+                    <InputOTPSlot index={4} />
+                    <InputOTPSlot index={5} />
+                  </InputOTPGroup>
+                </InputOTP>
+                <FieldError className="text-center">
+                  {state.fieldErrors?.code}
+                </FieldError>
+              </Field>
             </div>
 
-            <Button
-              mode="primary"
-              size="large"
-              type="submit"
-              iconStart="check"
-              loading={{ isLoading: pending }}
-              className="w-full"
-            >
-              Verify code
-            </Button>
+              <Button
+                mode="primary"
+                size="large"
+                type="submit"
+                iconStart={pending ? "refresh" : undefined}
+                loading={{ isLoading: pending }}
+                className="mt-1 w-full"
+              >
+                Verify code
+              </Button>
           </form>
 
-          <div className="mt-3 flex flex-col gap-2">
+          <div className="mt-3 flex flex-col gap-2.5">
             <Button
               mode="secondary"
               size="large"
               type="button"
-              iconStart="refresh"
+              iconStart={resending ? "refresh" : undefined}
               onClick={handleResend}
               disabled={cooldownSeconds > 0 || pending || cancelling}
               loading={{ isLoading: resending }}
@@ -287,7 +326,7 @@ export function SignupForm({
               mode="ghost"
               size="regular"
               type="button"
-              iconStart="arrow-left"
+              iconStart={cancelling ? "refresh" : undefined}
               onClick={handleCancel}
               disabled={pending || resending}
               loading={{ isLoading: cancelling }}
@@ -325,46 +364,41 @@ export function SignupForm({
                 onEndIconClick={() => setShowPassword((prev) => !prev)}
                 autoFocus
                 required
-                reserveFeedbackSpace
                 error={Boolean(state.fieldErrors?.password)}
                 errorMessage={state.fieldErrors?.password}
               />
 
-              <div
-                aria-hidden={password.length === 0 || undefined}
-                className={cn(
-                  "flex items-center gap-3 transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                  password.length === 0 && "opacity-0"
-                )}
-              >
-                <div className="h-1 flex-1 overflow-hidden rounded-full bg-fill-quinary">
-                  <div
-                    style={{
-                      transform: `scaleX(${passwordStrength.scale})`,
-                    }}
+              {password.length > 0 ? (
+                <div className="flex items-center gap-3 pt-0.5 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-fill-quinary">
+                    <div
+                      style={{
+                        transform: `scaleX(${passwordStrength.scale})`,
+                      }}
+                      className={cn(
+                        "h-full w-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
+                        passwordStrength.level === "strong"
+                          ? "bg-green-base"
+                          : passwordStrength.level === "fair"
+                            ? "bg-amber-base"
+                            : "bg-red-base"
+                      )}
+                    />
+                  </div>
+                  <span
                     className={cn(
-                      "h-full w-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
+                      "min-w-14 text-right text-body-mini-medium",
                       passwordStrength.level === "strong"
-                        ? "bg-green-base"
+                        ? "text-green-emphasis"
                         : passwordStrength.level === "fair"
-                          ? "bg-amber-base"
-                          : "bg-red-base"
+                          ? "text-amber-emphasis"
+                          : "text-text-tertiary"
                     )}
-                  />
+                  >
+                    {passwordStrength.label}
+                  </span>
                 </div>
-                <span
-                  className={cn(
-                    "min-w-14 text-right text-body-mini-medium",
-                    passwordStrength.level === "strong"
-                      ? "text-green-emphasis"
-                      : passwordStrength.level === "fair"
-                        ? "text-amber-emphasis"
-                        : "text-text-tertiary"
-                  )}
-                >
-                  {password.length > 0 ? passwordStrength.label : ""}
-                </span>
-              </div>
+              ) : null}
             </div>
 
             <Input
@@ -382,7 +416,6 @@ export function SignupForm({
               }
               onEndIconClick={() => setShowConfirmPassword((prev) => !prev)}
               required
-              reserveFeedbackSpace
               error={Boolean(state.fieldErrors?.confirmPassword)}
               errorMessage={state.fieldErrors?.confirmPassword}
             />
@@ -391,9 +424,9 @@ export function SignupForm({
               mode="primary"
               size="large"
               type="submit"
-              iconStart="check"
+              iconStart={pending ? "refresh" : undefined}
               loading={{ isLoading: pending }}
-              className="w-full"
+              className="mt-1 w-full"
             >
               Create account
             </Button>
@@ -404,7 +437,7 @@ export function SignupForm({
               mode="ghost"
               size="regular"
               type="button"
-              iconStart="arrow-left"
+              iconStart={cancelling ? "refresh" : undefined}
               onClick={handleCancel}
               disabled={pending}
               loading={{ isLoading: cancelling }}
@@ -436,7 +469,6 @@ export function SignupForm({
             onChange={(event) => setDisplayName(event.target.value)}
             autoFocus
             required
-            reserveFeedbackSpace
             error={Boolean(state.fieldErrors?.displayName)}
             errorMessage={state.fieldErrors?.displayName}
           />
@@ -451,7 +483,6 @@ export function SignupForm({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             required
-            reserveFeedbackSpace
             error={Boolean(
               state.fieldErrors?.email ||
                 (!state.fieldErrors?.displayName && activeError)
@@ -466,9 +497,9 @@ export function SignupForm({
             mode="primary"
             size="large"
             type="submit"
-            iconStart="arrow-right"
+            iconStart={pending ? "refresh" : undefined}
             loading={{ isLoading: pending }}
-            className="w-full"
+            className="mt-1 w-full"
           >
             Send verification code
           </Button>
@@ -477,14 +508,14 @@ export function SignupForm({
 
       {showSocial ? (
         <>
-          <div className="my-5 flex items-center gap-3">
+          <div className="my-6 flex items-center gap-3">
             <Separator decorative className="flex-1" />
             <span className="text-body-mini-regular text-text-tertiary">
               or continue with
             </span>
             <Separator decorative className="flex-1" />
           </div>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-3">
             {googleEnabled ? (
               <GoogleOAuthButton nextPath={nextPath ?? "/onboarding"} />
             ) : null}
@@ -495,12 +526,7 @@ export function SignupForm({
         </>
       ) : null}
 
-      <p
-        className={cn(
-          "text-body-small-regular text-text-secondary",
-          showSocial ? "mt-5" : "mt-6"
-        )}
-      >
+      <p className="mt-6 text-center text-body-small-regular text-text-secondary">
         Already have an account?{" "}
         <Link
           href={loginHref}
@@ -509,26 +535,6 @@ export function SignupForm({
           Sign in
         </Link>
       </p>
-
-      {activeNotice && activeStep !== "details" ? (
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
-        >
-          <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{activeNotice}</span>
-        </div>
-      ) : null}
-
-      {activeError &&
-      (activeStep !== "details" || Boolean(state.fieldErrors?.displayName)) ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-md border border-red-border bg-red-muted-fill px-3 py-2 text-body-small-regular text-red-emphasis"
-        >
-          {activeError}
-        </p>
-      ) : null}
     </AuthShell>
   )
 }

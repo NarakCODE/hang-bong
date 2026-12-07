@@ -20,11 +20,7 @@ import {
   Text,
 } from "@telegram-apps/telegram-ui"
 import {
-  AlertTriangleIcon,
-  CheckIcon,
-  ReceiptTextIcon,
-  ShoppingBagIcon,
-  ShoppingCartIcon,
+  ReceiptTextIcon
 } from "lucide-react"
 
 import { ActiveOrderSection } from "@/components/storefront/active-order-section"
@@ -76,6 +72,8 @@ import {
   type CartSummaryItem,
 } from "@/lib/storefront-helpers"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon, Tick02Icon, ShoppingBag01Icon, ShoppingCart01Icon } from "@hugeicons/core-free-icons";
 
 type StorefrontTab = "shop" | "cart" | "order"
 
@@ -872,6 +870,10 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     ? products.find((item) => item.id === detailProductId) ?? null
     : null
 
+  const showFloatingCartBar =
+    cartSummary.items.length > 0 &&
+    (activeTab === "shop" || activeTab === "cart")
+
   return (
     <AppRoot
       appearance={tg.colorScheme}
@@ -887,286 +889,305 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         data-appearance={tg.colorScheme}
         className={cn(
           "hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col",
-          activeTab === "cart" &&
-            cartSummary.items.length > 0 &&
-            "hangbong-tma-shell-action"
+          showFloatingCartBar && "hangbong-tma-shell-action"
         )}
       >
-        <List>
-          {activeTab === "shop" ? (
-            <>
-              <StorefrontHeader
-                store={store}
-                logoUrl={logoUrl}
-                startBotUrl={startBotUrl}
-                initData={tg.initData}
-                categories={categories}
-                activeCategory={activeCategory}
-                onCategoryChange={setActiveCategory}
-                search={search}
-                onSearchChange={setSearch}
-              />
+        {activeTab === "shop" ? (
+          <div className="flex flex-col">
+            <StorefrontHeader
+              store={store}
+              logoUrl={logoUrl}
+              startBotUrl={startBotUrl}
+              initData={tg.initData}
+              categories={categories}
+              activeCategory={activeCategory}
+              onCategoryChange={setActiveCategory}
+              search={search}
+              onSearchChange={setSearch}
+            />
 
-              <main>
-                <ProductCatalog
-                  key={`${activeCategory}:${ui.productLayout}`}
-                  products={visibleProducts}
-                  currency={store.currency}
-                  productLayout={ui.productLayout}
-                  cart={cart}
-                  hasActiveFilters={
-                    activeCategory !== "all" || search.trim().length > 0
-                  }
-                  onResetFilters={() => {
-                    setActiveCategory("all")
-                    setSearch("")
-                  }}
-                  onSelectProduct={(productId, variantId) => {
-                    setDetailProductId(productId)
-                    setDetailVariantId(variantId)
-                    setDetailImageIdx(0)
-                  }}
-                  onUpdateCart={updateCart}
-                />
-              </main>
-            </>
-          ) : null}
-
-          {activeTab === "cart" ? (
-            <main className="flex flex-col gap-3">
-              {cartSummary.items.length === 0 ? (
-                <Section>
-                  <Placeholder
-                    header="Your cart is empty"
-                    description="Add items from the catalog to place an order."
-                    action={
-                      <Button
-                        type="button"
-                        mode="bezeled"
-                        size="m"
-                        onClick={() => {
-                          triggerHaptic("selection")
-                          setActiveTab("shop")
-                        }}
-                      >
-                        Browse catalog
-                      </Button>
-                    }
-                  >
-                    <ShoppingCartIcon aria-hidden="true" className="size-10" />
-                  </Placeholder>
-                </Section>
-              ) : (
-                <>
-                  <CartProductSections
-                    items={cartSummary.items}
-                    products={products}
-                    currency={store.currency}
-                    onUpdateCart={updateCart}
-                    onSwitchVariant={switchCartVariant}
-                  />
-
-                  <Section header="Summary">
-                    <Cell
-                      Component="div"
-                      readOnly
-                      after={
-                        <Text className="tabular-nums">
-                          {formatMoney(cartSummary.subtotalMinor, store.currency)}
-                        </Text>
-                      }
-                    >
-                      Subtotal
-                    </Cell>
-                    {pricing.discountMinor > 0 ? (
-                      <Cell
-                        Component="div"
-                        readOnly
-                        subtitle={appliedPromotionLabel ?? undefined}
-                        after={
-                          <Text className="hangbong-tma-tone-success tabular-nums">
-                            -{formatMoney(pricing.discountMinor, store.currency)}
-                          </Text>
-                        }
-                      >
-                        Discount
-                      </Cell>
-                    ) : null}
-                    <Cell
-                      Component="div"
-                      readOnly
-                      subtitle={
-                        effectiveFulfillmentMode === "pickup"
-                          ? "Store pickup"
-                          : selectedRate
-                            ? `${selectedRate.providerName} — ${selectedRate.name}`
-                            : selectedZone?.name
-                      }
-                      after={
-                        pricing.deliveryQuote.feeCollectionMode ===
-                          "pay_to_courier" &&
-                        pricing.deliveryQuote.courierPayableFeeMinor > 0 ? (
-                          <Text className="tabular-nums">
-                            {formatMoney(
-                              pricing.deliveryQuote.courierPayableFeeMinor,
-                              store.currency
-                            )}{" "}
-                            to courier
-                          </Text>
-                        ) : cartSummary.deliveryFeeMinor === 0 &&
-                          (effectiveFulfillmentMode === "pickup" ||
-                            selectedRate ||
-                            selectedZone) ? (
-                          <Badge
-                            type="number"
-                            mode="secondary"
-                            className="m-0 shrink-0"
-                          >
-                            Free
-                          </Badge>
-                        ) : (
-                          <Text className="tabular-nums">
-                            {formatMoney(
-                              cartSummary.deliveryFeeMinor,
-                              store.currency
-                            )}
-                          </Text>
-                        )
-                      }
-                    >
-                      Delivery fee
-                    </Cell>
-                    <Cell
-                      Component="div"
-                      readOnly
-                      after={
-                        <Text weight="2" className="tabular-nums">
-                          {formatMoney(cartSummary.totalMinor, store.currency)}
-                        </Text>
-                      }
-                    >
-                      Total
-                    </Cell>
-                  </Section>
-                </>
-              )}
-            </main>
-          ) : null}
-
-          {activeTab === "order" ? (
             <main>
-              {activeOrder ? (
-                <ActiveOrderSection
-                  activeOrder={activeOrder}
-                  orderAction={orderAction}
-                  onCheckPayment={() => void handleCheckPayment()}
-                  onCancelOrder={() => void handleCancelOrder()}
-                  onUploadSlip={handleUploadOrderSlip}
-                />
-              ) : (
-                <Section>
-                  <Placeholder
-                    header="No active order"
-                    description="Your KHQR payment status and receipt appear here after checkout."
-                    action={
-                      <Button
-                        type="button"
-                        mode="bezeled"
-                        size="m"
-                        onClick={() => {
-                          triggerHaptic("selection")
-                          setActiveTab("shop")
-                        }}
-                      >
-                        Browse catalog
-                      </Button>
-                    }
-                  >
-                    <ReceiptTextIcon aria-hidden="true" className="size-10" />
-                  </Placeholder>
-                </Section>
-              )}
+              <ProductCatalog
+                key={`${activeCategory}:${ui.productLayout}`}
+                products={visibleProducts}
+                currency={store.currency}
+                productLayout={ui.productLayout}
+                cart={cart}
+                hasActiveFilters={
+                  activeCategory !== "all" || search.trim().length > 0
+                }
+                onResetFilters={() => {
+                  setActiveCategory("all")
+                  setSearch("")
+                }}
+                onSelectProduct={(productId, variantId) => {
+                  setDetailProductId(productId)
+                  setDetailVariantId(variantId)
+                  setDetailImageIdx(0)
+                }}
+                onUpdateCart={updateCart}
+              />
             </main>
-          ) : null}
-        </List>
-
-        {activeTab === "cart" && cartSummary.items.length > 0 ? (
-          <div className="hangbong-tma-actionbar">
-            <Button
-              type="button"
-              mode="filled"
-              size="l"
-              stretched
-              className="tabular-nums"
-              onClick={() => {
-                triggerHaptic("light")
-                setCheckoutOpen(true)
-              }}
-            >
-              Checkout · {formatMoney(cartSummary.totalMinor, store.currency)}
-            </Button>
           </div>
         ) : null}
 
-        <Tabbar
-          role="navigation"
-          aria-label="Storefront navigation"
-          className="hangbong-tma-tabbar"
-        >
-          <Tabbar.Item
-            text="Shop"
-            selected={activeTab === "shop"}
-            aria-current={activeTab === "shop" ? "page" : undefined}
-            onClick={() => {
-              triggerHaptic("selection")
-              setActiveTab("shop")
-            }}
-          >
-            <ShoppingBagIcon aria-hidden="true" className="size-7" />
-          </Tabbar.Item>
-          <Tabbar.Item
-            text="Cart"
-            selected={activeTab === "cart"}
-            aria-current={activeTab === "cart" ? "page" : undefined}
-            onClick={() => {
-              triggerHaptic("selection")
-              setActiveTab("cart")
-            }}
-          >
-            <div className="relative inline-flex items-center justify-center">
-              <ShoppingCartIcon aria-hidden="true" className="size-7" />
-              {cartSummary.count > 0 ? (
-                <Badge
-                  type="number"
-                  mode="primary"
-                  className="absolute left-4 -top-1.5 m-0 min-w-6 justify-center tabular-nums"
+        {activeTab !== "shop" ? (
+          <List>
+            {activeTab === "cart" ? (
+              <main className="flex flex-col gap-3">
+                {cartSummary.items.length === 0 ? (
+                  <Section>
+                    <Placeholder
+                      header="Your cart is empty"
+                      description="Add items from the catalog to place an order."
+                      action={
+                        <Button
+                          type="button"
+                          mode="bezeled"
+                          size="m"
+                          onClick={() => {
+                            triggerHaptic("selection")
+                            setActiveTab("shop")
+                          }}
+                        >
+                          Browse catalog
+                        </Button>
+                      }
+                    >
+                      <HugeiconsIcon icon={ShoppingCart01Icon} strokeWidth={2} aria-hidden="true" className="size-10" />
+                    </Placeholder>
+                  </Section>
+                ) : (
+                  <>
+                    <CartProductSections
+                      items={cartSummary.items}
+                      products={products}
+                      currency={store.currency}
+                      onUpdateCart={updateCart}
+                      onSwitchVariant={switchCartVariant}
+                    />
+
+                    <Section header="Summary">
+                      <Cell
+                        Component="div"
+                        readOnly
+                        after={
+                          <Text className="tabular-nums">
+                            {formatMoney(cartSummary.subtotalMinor, store.currency)}
+                          </Text>
+                        }
+                      >
+                        Subtotal
+                      </Cell>
+                      {pricing.discountMinor > 0 ? (
+                        <Cell
+                          Component="div"
+                          readOnly
+                          subtitle={appliedPromotionLabel ?? undefined}
+                          after={
+                            <Text className="hangbong-tma-tone-success tabular-nums">
+                              -{formatMoney(pricing.discountMinor, store.currency)}
+                            </Text>
+                          }
+                        >
+                          Discount
+                        </Cell>
+                      ) : null}
+                      <Cell
+                        Component="div"
+                        readOnly
+                        subtitle={
+                          effectiveFulfillmentMode === "pickup"
+                            ? "Store pickup"
+                            : selectedRate
+                              ? `${selectedRate.providerName} — ${selectedRate.name}`
+                              : selectedZone?.name
+                        }
+                        after={
+                          pricing.deliveryQuote.feeCollectionMode ===
+                            "pay_to_courier" &&
+                          pricing.deliveryQuote.courierPayableFeeMinor > 0 ? (
+                            <Text className="tabular-nums">
+                              {formatMoney(
+                                pricing.deliveryQuote.courierPayableFeeMinor,
+                                store.currency
+                              )}{" "}
+                              to courier
+                            </Text>
+                          ) : cartSummary.deliveryFeeMinor === 0 &&
+                            (effectiveFulfillmentMode === "pickup" ||
+                              selectedRate ||
+                              selectedZone) ? (
+                            <Badge
+                              type="number"
+                              mode="secondary"
+                              className="m-0 shrink-0"
+                            >
+                              Free
+                            </Badge>
+                          ) : (
+                            <Text className="tabular-nums">
+                              {formatMoney(
+                                cartSummary.deliveryFeeMinor,
+                                store.currency
+                              )}
+                            </Text>
+                          )
+                        }
+                      >
+                        Delivery fee
+                      </Cell>
+                      <Cell
+                        Component="div"
+                        readOnly
+                        after={
+                          <Text weight="2" className="tabular-nums">
+                            {formatMoney(cartSummary.totalMinor, store.currency)}
+                          </Text>
+                        }
+                      >
+                        Total
+                      </Cell>
+                    </Section>
+                  </>
+                )}
+              </main>
+            ) : null}
+
+            {activeTab === "order" ? (
+              <main>
+                {activeOrder ? (
+                  <ActiveOrderSection
+                    activeOrder={activeOrder}
+                    orderAction={orderAction}
+                    onCheckPayment={() => void handleCheckPayment()}
+                    onCancelOrder={() => void handleCancelOrder()}
+                    onUploadSlip={handleUploadOrderSlip}
+                  />
+                ) : (
+                  <Section>
+                    <Placeholder
+                      header="No active order"
+                      description="Your KHQR payment status and receipt appear here after checkout."
+                      action={
+                        <Button
+                          type="button"
+                          mode="bezeled"
+                          size="m"
+                          onClick={() => {
+                            triggerHaptic("selection")
+                            setActiveTab("shop")
+                          }}
+                        >
+                          Browse catalog
+                        </Button>
+                      }
+                    >
+                      <ReceiptTextIcon aria-hidden="true" className="size-10" />
+                    </Placeholder>
+                  </Section>
+                )}
+              </main>
+            ) : null}
+          </List>
+        ) : null}
+
+        <div className="hangbong-tma-bottom-dock">
+          {showFloatingCartBar ? (
+            <div className="hangbong-tma-actionbar">
+              {activeTab === "shop" ? (
+                <Button
+                  type="button"
+                  mode="filled"
+                  size="l"
+                  stretched
+                  className="tabular-nums"
+                  onClick={() => {
+                    triggerHaptic("light")
+                    setActiveTab("cart")
+                  }}
                 >
-                  {cartSummary.count}
-                </Badge>
-              ) : null}
+                  View cart ({cartSummary.count}) ·{" "}
+                  {formatMoney(cartSummary.subtotalMinor, store.currency)}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  mode="filled"
+                  size="l"
+                  stretched
+                  className="tabular-nums"
+                  onClick={() => {
+                    triggerHaptic("light")
+                    setCheckoutOpen(true)
+                  }}
+                >
+                  Checkout · {formatMoney(cartSummary.totalMinor, store.currency)}
+                </Button>
+              )}
             </div>
-          </Tabbar.Item>
-          <Tabbar.Item
-            text="Order"
-            selected={activeTab === "order"}
-            aria-current={activeTab === "order" ? "page" : undefined}
-            onClick={() => {
-              triggerHaptic("selection")
-              setActiveTab("order")
-            }}
+          ) : null}
+
+          <Tabbar
+            role="navigation"
+            aria-label="Storefront navigation"
+            className="hangbong-tma-tabbar"
           >
-            <div className="relative inline-flex items-center justify-center">
-              <ReceiptTextIcon aria-hidden="true" className="size-7" />
-              {activeOrder ? (
-                <Badge
-                  type="dot"
-                  mode="primary"
-                  className="absolute -right-2 -top-0.5 m-0"
-                />
-              ) : null}
-            </div>
-          </Tabbar.Item>
-        </Tabbar>
+            <Tabbar.Item
+              text="Shop"
+              selected={activeTab === "shop"}
+              aria-current={activeTab === "shop" ? "page" : undefined}
+              onClick={() => {
+                triggerHaptic("selection")
+                setActiveTab("shop")
+              }}
+            >
+              <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
+            </Tabbar.Item>
+            <Tabbar.Item
+              text="Cart"
+              selected={activeTab === "cart"}
+              aria-current={activeTab === "cart" ? "page" : undefined}
+              onClick={() => {
+                triggerHaptic("selection")
+                setActiveTab("cart")
+              }}
+            >
+              <div className="relative inline-flex items-center justify-center">
+                <HugeiconsIcon icon={ShoppingCart01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
+                {cartSummary.count > 0 ? (
+                  <Badge
+                    type="number"
+                    mode="primary"
+                    className="absolute left-4 -top-1.5 m-0 min-w-6 justify-center tabular-nums"
+                  >
+                    {cartSummary.count}
+                  </Badge>
+                ) : null}
+              </div>
+            </Tabbar.Item>
+            <Tabbar.Item
+              text="Order"
+              selected={activeTab === "order"}
+              aria-current={activeTab === "order" ? "page" : undefined}
+              onClick={() => {
+                triggerHaptic("selection")
+                setActiveTab("order")
+              }}
+            >
+              <div className="relative inline-flex items-center justify-center">
+                <ReceiptTextIcon aria-hidden="true" className="size-7" />
+                {activeOrder ? (
+                  <Badge
+                    type="dot"
+                    mode="primary"
+                    className="absolute -right-2 -top-0.5 m-0"
+                  />
+                ) : null}
+              </div>
+            </Tabbar.Item>
+          </Tabbar>
+        </div>
       </div>
 
       <ProductDetailModal
@@ -1179,6 +1200,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         cart={cart}
         cartCount={cartSummary.count}
         cartTotalMinor={cartSummary.totalMinor}
+        cartSubtotalMinor={cartSummary.subtotalMinor}
         modifierSelectionByVariant={modifierSelectionByVariant}
         onModifierSelectionChange={handleModifierSelectionChange}
         backInStockAlerts={backInStockAlerts}
@@ -1187,6 +1209,12 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
           setDetailProductId(null)
           setDetailVariantId(null)
           setDetailImageIdx(0)
+        }}
+        onViewCart={() => {
+          setDetailProductId(null)
+          setDetailVariantId(null)
+          setDetailImageIdx(0)
+          setActiveTab("cart")
         }}
         onCheckout={() => {
           setDetailProductId(null)
@@ -1275,21 +1303,13 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
           duration={3200}
           className={cn(
             "hangbong-tma-snackbar",
-            activeTab === "cart" &&
-              cartSummary.items.length > 0 &&
-              "hangbong-tma-snackbar-action"
+            showFloatingCartBar && "hangbong-tma-snackbar-action"
           )}
           before={
             snackbar.tone === "warning" ? (
-              <AlertTriangleIcon
-                aria-hidden="true"
-                className="hangbong-tma-tone-warning size-5"
-              />
+              <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="hangbong-tma-tone-warning size-5" />
             ) : (
-              <CheckIcon
-                aria-hidden="true"
-                className="hangbong-tma-tone-success size-5"
-              />
+              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="hangbong-tma-tone-success size-5" />
             )
           }
           onClose={() => {

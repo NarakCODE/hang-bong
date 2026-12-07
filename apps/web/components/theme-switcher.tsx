@@ -1,7 +1,4 @@
 "use client"
-
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react"
-
 import { useTheme } from "@/components/theme-provider"
 
 import { Button } from "@workspace/ui/components/ui/button"
@@ -14,18 +11,14 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu"
 
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ComputerIcon, MoonIcon, Sun03Icon } from "@hugeicons/core-free-icons";
 
 function ThemeIcons() {
   return (
     <>
-      <SunIcon
-        aria-hidden="true"
-        className="scale-100 rotate-0 opacity-100 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:scale-95 dark:-rotate-45 dark:opacity-0"
-      />
-      <MoonIcon
-        aria-hidden="true"
-        className="absolute scale-95 rotate-45 opacity-0 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:scale-100 dark:rotate-0 dark:opacity-100"
-      />
+      <HugeiconsIcon icon={Sun03Icon} strokeWidth={2} aria-hidden="true" className="scale-100 rotate-0 opacity-100 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:scale-95 dark:-rotate-45 dark:opacity-0" />
+      <HugeiconsIcon icon={MoonIcon} strokeWidth={2} aria-hidden="true" className="absolute scale-95 rotate-45 opacity-0 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:scale-100 dark:rotate-0 dark:opacity-100" />
     </>
   )
 }
@@ -74,21 +67,21 @@ export function ThemeDropdown({ className }: { className?: string } = {}) {
         >
           <DropdownMenuRadioItem
             value="light"
-            start={<SunIcon aria-hidden="true" className="size-4" />}
+            start={<HugeiconsIcon icon={Sun03Icon} strokeWidth={2} aria-hidden="true" className="size-4" />}
             className="transition-none"
           >
             Light
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="dark"
-            start={<MoonIcon aria-hidden="true" className="size-4" />}
+            start={<HugeiconsIcon icon={MoonIcon} strokeWidth={2} aria-hidden="true" className="size-4" />}
             className="transition-none"
           >
             Dark
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="system"
-            start={<MonitorIcon aria-hidden="true" className="size-4" />}
+            start={<HugeiconsIcon icon={ComputerIcon} strokeWidth={2} aria-hidden="true" className="size-4" />}
             className="transition-none"
           >
             System

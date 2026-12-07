@@ -18,8 +18,6 @@ import {
   Title,
 } from "@telegram-apps/telegram-ui"
 import { Icon24Close } from "@telegram-apps/telegram-ui/dist/icons/24/close"
-import { BellIcon, CheckIcon, ClockIcon, MinusIcon, PlusIcon } from "lucide-react"
-
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   triggerHaptic,
@@ -35,19 +33,13 @@ import {
   type ProductCatalogExtras,
 } from "@/lib/static-mvp-helpers"
 import type { TelegramPlatform } from "@/lib/storefront-helpers"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Notification03Icon, Tick02Icon, Clock01Icon, MinusSignIcon, Add01Icon } from "@hugeicons/core-free-icons";
 
 export interface VariantModifierSelection {
   optionIdsByGroup: Record<string, string[]>
   deltaMinor: number
   summary: string
-}
-
-function stableHash(value: string): number {
-  let hash = 0
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash * 31 + value.charCodeAt(i)) | 0
-  }
-  return Math.abs(hash)
 }
 
 function buildDefaultPriceTiers(basePriceMinor: number): PriceTier[] {
@@ -62,77 +54,9 @@ function buildDefaultPriceTiers(basePriceMinor: number): PriceTier[] {
   ]
 }
 
-function buildDefaultModifierGroups(currency: "USD" | "KHR"): ModifierGroup[] {
-  const unit = currency === "KHR" ? 40 : 1
-  return [
-    {
-      id: "mod-packaging",
-      name: "Packaging",
-      nameKm: "ការវេចខ្ចប់",
-      required: true,
-      minSelect: 1,
-      maxSelect: 1,
-      options: [
-        {
-          id: "pkg-standard",
-          name: "Standard pack",
-          nameKm: "វេចខ្ចប់ធម្មតា",
-          priceDeltaMinor: 0,
-          active: true,
-        },
-        {
-          id: "pkg-gift",
-          name: "Gift wrap & ribbon",
-          nameKm: "វេចខ្ចប់កាដូ",
-          priceDeltaMinor: 100 * unit,
-          active: true,
-        },
-        {
-          id: "pkg-thermal",
-          name: "Insulated thermal bag",
-          nameKm: "ថង់រក្សាកម្តៅ",
-          priceDeltaMinor: 150 * unit,
-          active: true,
-        },
-      ],
-    },
-    {
-      id: "mod-addons",
-      name: "Add-ons",
-      nameKm: "បន្ថែម",
-      required: false,
-      minSelect: 0,
-      maxSelect: 3,
-      options: [
-        {
-          id: "addon-ice",
-          name: "Cooler ice pack",
-          nameKm: "ថង់ទឹកកក",
-          priceDeltaMinor: 50 * unit,
-          active: true,
-        },
-        {
-          id: "addon-fragile",
-          name: "Fragile care wrap",
-          nameKm: "ការពារប្រេះបែក",
-          priceDeltaMinor: 75 * unit,
-          active: true,
-        },
-        {
-          id: "addon-card",
-          name: "Printed gift note",
-          nameKm: "កាតជូនពរ",
-          priceDeltaMinor: 50 * unit,
-          active: true,
-        },
-      ],
-    },
-  ]
-}
-
 export function resolveProductPreviewExtras(
   product: ProductRecord,
-  currency: "USD" | "KHR",
+  _currency: "USD" | "KHR",
   override?: ProductCatalogExtras | null
 ): ProductCatalogExtras {
   const combinedText = `${product.name} ${product.description}`
@@ -140,13 +64,8 @@ export function resolveProductPreviewExtras(
     /pre-?order|made to order|custom|fresh roast|batch|limited/i.test(
       combinedText
     )
-  const hasInStockVariant = product.variants.some((v) => v.availableQty > 0)
-  const hashSignalsPreorder =
-    hasInStockVariant && stableHash(product.id) % 3 === 0
 
-  const isPreorder = override
-    ? override.isPreorder
-    : textSignalsPreorder || hashSignalsPreorder
+  const isPreorder = override ? override.isPreorder : textSignalsPreorder
 
   const preorderEta =
     override?.preorderEta?.trim() || "Ships in 3–5 business days"
@@ -161,9 +80,7 @@ export function resolveProductPreviewExtras(
   }
 
   const modifierGroups =
-    override && override.modifierGroups.length > 0
-      ? override.modifierGroups
-      : buildDefaultModifierGroups(currency)
+    override && override.modifierGroups.length > 0 ? override.modifierGroups : []
 
   return {
     productId: product.id,
@@ -224,6 +141,7 @@ interface ProductDetailModalProps {
   cart: Record<string, number>
   cartCount: number
   cartTotalMinor: number
+  cartSubtotalMinor?: number
   productExtras?: ProductCatalogExtras | null
   modifierSelectionByVariant?: Record<string, VariantModifierSelection>
   onModifierSelectionChange?: (
@@ -238,6 +156,7 @@ interface ProductDetailModalProps {
   ) => void
   onClose: () => void
   onCheckout: () => void
+  onViewCart?: () => void
   onSelectVariant: (variantId: string) => void
   onSelectImage: (idx: number) => void
   onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
@@ -253,6 +172,7 @@ export function ProductDetailModal({
   cart,
   cartCount,
   cartTotalMinor,
+  cartSubtotalMinor,
   productExtras,
   modifierSelectionByVariant,
   onModifierSelectionChange,
@@ -260,6 +180,7 @@ export function ProductDetailModal({
   onToggleBackInStockAlert,
   onClose,
   onCheckout,
+  onViewCart,
   onSelectVariant,
   onSelectImage,
   onUpdateCart,
@@ -438,7 +359,47 @@ export function ProductDetailModal({
     detailPhotos.length > 0
       ? Math.max(0, Math.min(detailPhotos.length - 1, imageIdx))
       : 0
-  const activePhoto = detailPhotos[safeImageIdx] ?? null
+
+  const carouselRef = React.useRef<HTMLDivElement | null>(null)
+  const safeImageIdxRef = React.useRef(safeImageIdx)
+  React.useEffect(() => {
+    safeImageIdxRef.current = safeImageIdx
+  }, [safeImageIdx])
+
+  const scrollCarouselTo = React.useCallback((nextIdx: number) => {
+    onSelectImage(nextIdx)
+    const el = carouselRef.current
+    if (!el || el.clientWidth <= 0) return
+    el.scrollTo({
+      left: nextIdx * el.clientWidth,
+      behavior: "smooth",
+    })
+  }, [onSelectImage])
+
+  React.useEffect(() => {
+    const el = carouselRef.current
+    if (!el || !product) return
+    if (el.clientWidth > 0) {
+      el.scrollTo({ left: safeImageIdx * el.clientWidth, behavior: "auto" })
+    }
+  }, [product?.id])
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current
+    if (!el || el.clientWidth <= 0 || detailPhotos.length <= 1) return
+    const nextIdx = Math.max(
+      0,
+      Math.min(
+        detailPhotos.length - 1,
+        Math.round(el.scrollLeft / el.clientWidth)
+      )
+    )
+    if (nextIdx !== safeImageIdxRef.current) {
+      safeImageIdxRef.current = nextIdx
+      triggerHaptic("selection")
+      onSelectImage(nextIdx)
+    }
+  }
 
   return (
     <Modal
@@ -467,24 +428,35 @@ export function ProductDetailModal({
     >
       {renderedProduct && renderedVariant && extras ? (
         <div className="mx-auto flex w-full max-w-lg flex-col">
-          <div className="flex flex-col gap-4 px-4 pb-5 pt-2">
-            {activePhoto ? (
+          <div className="hangbong-tma-sheet-scroll flex flex-col gap-4 px-4 pb-8 pt-2">
+            {detailPhotos.length > 0 ? (
               <div className="flex flex-col items-center gap-2.5">
-                <div className="hangbong-tma-hero aspect-square w-full">
-                  <LightboxImage
-                    src={activePhoto}
-                    alt={renderedProduct.name}
-                    width={480}
-                    height={480}
-                    gallery={detailPhotos.map((url, idx) => ({
-                      src: url,
-                      alt: `${renderedProduct.name} ${idx + 1}`,
-                    }))}
-                    initialIndex={safeImageIdx}
-                    overDrawer
-                    buttonClassName="size-full"
-                    className="size-full object-cover"
-                  />
+                <div
+                  ref={carouselRef}
+                  onScroll={handleCarouselScroll}
+                  className="hangbong-tma-carousel hangbong-tma-scroll-rail hangbong-tma-hero aspect-square w-full"
+                >
+                  {detailPhotos.map((photoUrl, idx) => (
+                    <div
+                      key={`${photoUrl}-slide-${idx}`}
+                      className="aspect-square w-full shrink-0"
+                    >
+                      <LightboxImage
+                        src={photoUrl}
+                        alt={`${renderedProduct.name} ${idx + 1}`}
+                        width={480}
+                        height={480}
+                        gallery={detailPhotos.map((url, gIdx) => ({
+                          src: url,
+                          alt: `${renderedProduct.name} ${gIdx + 1}`,
+                        }))}
+                        initialIndex={idx}
+                        overDrawer
+                        buttonClassName="size-full"
+                        className="size-full object-cover"
+                      />
+                    </div>
+                  ))}
                 </div>
                 {detailPhotos.length > 1 ? (
                   <>
@@ -496,7 +468,7 @@ export function ProductDetailModal({
                           aria-label={`View image ${idx + 1}`}
                           onClick={() => {
                             triggerHaptic("selection")
-                            onSelectImage(idx)
+                            scrollCarouselTo(idx)
                           }}
                         >
                           {`Image ${idx + 1}`}
@@ -510,11 +482,11 @@ export function ProductDetailModal({
                           type="button"
                           onClick={() => {
                             triggerHaptic("selection")
-                            onSelectImage(idx)
+                            scrollCarouselTo(idx)
                           }}
                           aria-label={`Select photo ${idx + 1}`}
                           data-selected={idx === safeImageIdx ? "true" : "false"}
-                          className="hangbong-tma-thumb size-12 shrink-0 cursor-pointer"
+                          className="hangbong-tma-thumb hangbong-tma-pressable size-12 shrink-0 cursor-pointer"
                         >
                           <NextImage
                             src={url}
@@ -593,7 +565,7 @@ export function ProductDetailModal({
             {extras.isPreorder ? (
               <Banner
                 type="inline"
-                before={<ClockIcon aria-hidden="true" className="size-5 shrink-0" />}
+                before={<HugeiconsIcon icon={Clock01Icon} strokeWidth={2} aria-hidden="true" className="size-5 shrink-0" />}
                 header="Pre-order item"
                 description={`Estimated dispatch: ${extras.preorderEta}. Payment reserves your allocation.`}
               />
@@ -644,7 +616,7 @@ export function ProductDetailModal({
                           ) : null}
                           <span className="flex size-4 shrink-0 items-center justify-center">
                             {selected ? (
-                              <CheckIcon aria-hidden="true" className="size-4" />
+                              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
                             ) : null}
                           </span>
                         </div>
@@ -684,9 +656,9 @@ export function ProductDetailModal({
                     size="s"
                     before={
                       isAlertEnabled ? (
-                        <CheckIcon aria-hidden="true" className="size-4" />
+                        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
                       ) : (
-                        <BellIcon aria-hidden="true" className="size-4" />
+                        <HugeiconsIcon icon={Notification03Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
                       )
                     }
                     onClick={handleToggleBackInStock}
@@ -818,10 +790,15 @@ export function ProductDetailModal({
                   className="tabular-nums"
                   onClick={() => {
                     triggerHaptic("light")
-                    onCheckout()
+                    if (onViewCart) {
+                      onViewCart()
+                    } else {
+                      onCheckout()
+                    }
                   }}
                 >
-                  Checkout · {formatMoney(cartTotalMinor, currency)}
+                  View cart ({cartCount}) ·{" "}
+                  {formatMoney(cartSubtotalMinor ?? cartTotalMinor, currency)}
                 </Button>
               ) : (
                 <Button
@@ -840,7 +817,7 @@ export function ProductDetailModal({
                 mode="filled"
                 size="l"
                 stretched
-                before={<PlusIcon aria-hidden="true" className="size-4" />}
+                before={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-4" />}
                 className="tabular-nums"
                 onClick={handleAddToCart}
               >
@@ -863,7 +840,7 @@ export function ProductDetailModal({
                       )
                     }}
                   >
-                    <MinusIcon aria-hidden="true" className="size-4" />
+                    <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
                   </IconButton>
                   <Text weight="2" className="min-w-6 text-center tabular-nums">
                     {detailQty}
@@ -883,7 +860,7 @@ export function ProductDetailModal({
                       )
                     }}
                   >
-                    <PlusIcon aria-hidden="true" className="size-4" />
+                    <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
                   </IconButton>
                 </div>
                 <Button
@@ -894,10 +871,15 @@ export function ProductDetailModal({
                   className="tabular-nums"
                   onClick={() => {
                     triggerHaptic("light")
-                    onCheckout()
+                    if (onViewCart) {
+                      onViewCart()
+                    } else {
+                      onCheckout()
+                    }
                   }}
                 >
-                  Checkout · {formatMoney(cartTotalMinor, currency)}
+                  View cart ({cartCount}) ·{" "}
+                  {formatMoney(cartSubtotalMinor ?? cartTotalMinor, currency)}
                 </Button>
               </>
             )}

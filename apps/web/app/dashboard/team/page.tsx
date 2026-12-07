@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { PlusIcon, UserPlusIcon } from "lucide-react"
+import { UserPlusIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -48,6 +48,8 @@ import type {
 } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 
 type TeamTab = "members" | "roles" | "shifts" | "activity"
 type ActivityFilter = "all" | ActivityCategory
@@ -458,7 +460,7 @@ function TeamContent() {
             <Button
               mode="primary"
               size="small"
-              iconStart={<PlusIcon aria-hidden="true" />}
+              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
               onClick={openCreateRoleDialog}
             >
               New custom role
@@ -476,7 +478,7 @@ function TeamContent() {
               <Button
                 mode="primary"
                 size="small"
-                iconStart={<PlusIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                 onClick={() => setOpenShiftDialog(true)}
               >
                 Open shift

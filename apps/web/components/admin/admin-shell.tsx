@@ -5,10 +5,8 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   ActivityIcon,
-  ArrowUpRightIcon,
   CreditCardIcon,
   FileCheck2Icon,
-  LogOutIcon,
   ScrollTextIcon,
   ShieldCheckIcon,
   StoreIcon,
@@ -35,6 +33,8 @@ import {
   type PlatformPermission,
 } from "@/lib/admin-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowUpRightIcon, Logout01Icon } from "@hugeicons/core-free-icons";
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -149,7 +149,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Button
               mode="ghost"
               size="small"
-              iconStart={<LogOutIcon aria-hidden="true" />}
+              iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}
             >
@@ -165,7 +165,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               secondarySurface="page"
               size="small"
               href="/dashboard"
-              iconEnd={<ArrowUpRightIcon aria-hidden="true" />}
+              iconEnd={<HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" />}
             >
               <span className="hidden sm:inline">Merchant app</span>
               <span className="sm:hidden">App</span>

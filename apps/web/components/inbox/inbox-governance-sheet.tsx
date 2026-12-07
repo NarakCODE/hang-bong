@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import type { InboxConversationItem } from "@hangbong/contracts"
-import { LockIcon } from "lucide-react"
-
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -25,6 +23,8 @@ import {
 } from "@/lib/hangbong-types"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { SquareLock02Icon } from "@hugeicons/core-free-icons";
 
 interface InboxGovernanceSheetProps {
   open: boolean
@@ -195,10 +195,7 @@ export function InboxGovernanceSheet({
           <Separator className="my-2" />
 
           <div className="flex items-start gap-2 rounded-lg bg-amber-muted-fill px-3 py-2.5 text-amber-emphasis">
-            <LockIcon
-              aria-hidden="true"
-              className="mt-0.5 size-3.5 shrink-0"
-            />
+            <HugeiconsIcon icon={SquareLock02Icon} strokeWidth={2} aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <p className="text-body-mini-regular">
               Private team notes only. Customers never see these messages on
               Telegram.

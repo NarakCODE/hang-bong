@@ -45,6 +45,10 @@ const MODE_LABELS: Record<
   AiAutoReplyMode,
   { en: string; km: string }
 > = {
+  on_demand_support: {
+    en: "On-demand via /support",
+    km: "តាមការស្នើ /support",
+  },
   after_hours_only: {
     en: "After hours only",
     km: "តែក្រៅម៉ោងធ្វើការ",
@@ -257,6 +261,12 @@ export function SettingsAiAutoReplySection({
   const statusBadge =
     scheduleState === "off" ? (
       <Badge title={isKm ? "បិទ" : "Off"} type="gray" size="micro" />
+    ) : scheduleState === "on_demand" ? (
+      <Badge
+        title={isKm ? "តាម /support" : "On-demand (/support)"}
+        type="green"
+        size="micro"
+      />
     ) : scheduleState === "active_always" ? (
       <Badge title={isKm ? "សកម្ម ២៤/៧" : "Active 24/7"} type="green" size="micro" />
     ) : scheduleState === "scheduled_pending" ? (
@@ -374,8 +384,8 @@ export function SettingsAiAutoReplySection({
         title={isKm ? "របៀបដំណើរការ" : "Reply mode"}
         description={
           isKm
-            ? "កំណត់ថាតើ AI ឆ្លើយតបតែក្រៅម៉ោងធ្វើការ ឬគ្រប់ពេលដែលមិនផ្អាក។"
-            : "Choose whether AI replies only after hours or whenever the conversation is unpaused."
+            ? "ជ្រើសរើសថាតើអតិថិជនសួរ AI តាម /support ឬ AI ឆ្លើយតបស្វ័យប្រវត្តិក្រៅម៉ោងធ្វើការ ឬគ្រប់ពេល។"
+            : "Choose whether customers start AI via /support, or AI replies automatically after hours or whenever unpaused."
         }
         action={
           <Dropdown.Root>
@@ -408,6 +418,14 @@ export function SettingsAiAutoReplySection({
                   )
                 }}
               >
+                <Dropdown.RadioItem
+                  value="on_demand_support"
+                  className="transition-none"
+                >
+                  {isKm
+                    ? MODE_LABELS.on_demand_support.km
+                    : MODE_LABELS.on_demand_support.en}
+                </Dropdown.RadioItem>
                 <Dropdown.RadioItem
                   value="after_hours_only"
                   className="transition-none"

@@ -1,21 +1,7 @@
 "use client"
 
 import NextImage from "next/image"
-import {
-  Badge,
-  Button,
-  Caption,
-  Card,
-  Cell,
-  IconButton,
-  Image as TelegramImage,
-  Placeholder,
-  Section,
-  Subheadline,
-  Text,
-} from "@telegram-apps/telegram-ui"
-import { MinusIcon, PlusIcon, ShoppingBagIcon } from "lucide-react"
-
+import { Button } from "@workspace/ui/components/ui/button"
 import { triggerHaptic } from "@/components/storefront/telegram-webapp"
 import type { ProductRecord } from "@/lib/api/schemas"
 import { formatMoney, type StorefrontUiConfig } from "@/lib/hangbong-types"
@@ -25,6 +11,8 @@ import {
   getProductPriceSummary,
 } from "@/lib/storefront-helpers"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { MinusSignIcon, Add01Icon, ShoppingBag01Icon } from "@hugeicons/core-free-icons";
 
 interface ProductCatalogProps {
   products: readonly ProductRecord[]
@@ -37,6 +25,8 @@ interface ProductCatalogProps {
   onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
 }
 
+const KHMER_SCRIPT_RE = /[\u1780-\u17FF]/
+
 function formatVariantGroupLabel(product: ProductRecord): string | undefined {
   if (product.variants.length <= 1) return undefined
   return `${product.variants.length} options · ${product.variants
@@ -47,11 +37,13 @@ function formatVariantGroupLabel(product: ProductRecord): string | undefined {
 function ProductActionControls({
   product,
   cart,
+  fullWidth = false,
   onSelectProduct,
   onUpdateCart,
 }: {
   product: ProductRecord
   cart: Record<string, number>
+  fullWidth?: boolean
   onSelectProduct: (productId: string, variantId: string) => void
   onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
 }) {
@@ -62,94 +54,91 @@ function ProductActionControls({
   const hasMultipleVariants = product.variants.length > 1
   const totalQty = getProductCartQty(product, cart)
   const defaultQty = cart[defaultVariant.id] ?? 0
+  const widthClass = fullWidth ? "w-full" : "w-26 shrink-0"
 
   if (outOfStock) {
     return (
-      <div className="flex w-22 shrink-0 justify-end">
-        <Badge
-          type="number"
-          mode="critical"
-          className="m-0 w-full justify-center"
-        >
-          Sold out
-        </Badge>
+      <div
+        className={cn(
+          widthClass,
+          "flex h-9 items-center justify-center rounded-lg bg-bg-secondary px-2 text-body-mini-medium text-text-tertiary"
+        )}
+      >
+        Sold out
       </div>
     )
   }
 
   if (hasMultipleVariants) {
     return (
-      <div className="w-26 shrink-0">
-        <Button
-          type="button"
-          mode="bezeled"
-          size="s"
-          stretched
-          onClick={() => {
-            triggerHaptic("selection")
-            onSelectProduct(product.id, defaultVariant.id)
-          }}
-          className="h-8 justify-center tabular-nums"
-        >
-          {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
-        </Button>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic("selection")
+          onSelectProduct(product.id, defaultVariant.id)
+        }}
+        className={cn(
+          widthClass,
+          "hangbong-tma-pressable flex h-9 items-center justify-center rounded-lg border border-border-gray bg-bg-secondary px-2.5 text-body-small-medium text-text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        )}
+      >
+        {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
+      </button>
     )
   }
 
   if (defaultQty === 0) {
     return (
-      <div className="w-22 shrink-0">
-        <Button
-          type="button"
-          mode="bezeled"
-          size="s"
-          stretched
-          before={<PlusIcon aria-hidden="true" className="size-3.5" />}
-          onClick={() => {
-            triggerHaptic("light")
-            onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
-          }}
-          className="h-8 justify-center"
-        >
-          Add
-        </Button>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic("light")
+          onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
+        }}
+        className={cn(
+          widthClass,
+          "hangbong-tma-pressable flex h-9 items-center justify-center gap-1 rounded-lg border border-blue-border bg-blue-muted-fill px-2.5 text-body-small-medium text-blue-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        )}
+      >
+        <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0" />
+        <span>Add</span>
+      </button>
     )
   }
 
   return (
-    <div className="flex h-8 w-22 shrink-0 items-center justify-between gap-1">
-      <IconButton
+    <div
+      className={cn(
+        widthClass,
+        "flex h-9 items-center justify-between rounded-lg border border-blue-border bg-blue-muted-fill px-1"
+      )}
+    >
+      <button
         type="button"
-        mode="gray"
-        size="s"
         aria-label={`Decrease quantity for ${product.name}`}
         onClick={() => {
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, -1, defaultVariant.availableQty)
         }}
-        className="size-7"
+        className="hangbong-tma-pressable inline-flex size-7 shrink-0 items-center justify-center rounded-md text-blue-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <MinusIcon aria-hidden="true" className="size-3.5" />
-      </IconButton>
-      <Text weight="2" className="min-w-6 text-center tabular-nums">
+        <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+      </button>
+      <span className="min-w-6 text-center text-body-small-medium text-blue-emphasis tabular-nums">
         {defaultQty}
-      </Text>
-      <IconButton
+      </span>
+      <button
         type="button"
-        mode="bezeled"
-        size="s"
         disabled={defaultQty >= defaultVariant.availableQty}
         aria-label={`Increase quantity for ${product.name}`}
         onClick={() => {
           triggerHaptic("light")
           onUpdateCart(defaultVariant.id, 1, defaultVariant.availableQty)
         }}
-        className="size-7"
+        className="hangbong-tma-pressable inline-flex size-7 shrink-0 items-center justify-center rounded-md text-blue-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
       >
-        <PlusIcon aria-hidden="true" className="size-3.5" />
-      </IconButton>
+        <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+      </button>
     </div>
   )
 }
@@ -166,116 +155,115 @@ export function ProductCatalog({
 }: ProductCatalogProps) {
   if (products.length === 0) {
     return (
-      <Section>
-        <Placeholder
-          header="No products found"
-          description="Try another category or search term."
-          action={
-            hasActiveFilters ? (
-              <Button
-                type="button"
-                mode="bezeled"
-                size="s"
-                onClick={onResetFilters}
-              >
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-        >
-          <ShoppingBagIcon aria-hidden="true" className="size-10" />
-        </Placeholder>
-      </Section>
+      <div className="mx-4 mt-4 flex flex-col items-center gap-3 rounded-xl border border-border-gray bg-bg-primary px-5 py-10 text-center">
+        <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-9 text-text-tertiary" />
+        <div className="flex flex-col gap-1">
+          <p className="text-body-regular-medium text-text-primary">
+            No products found
+          </p>
+          <p className="text-body-small-regular text-text-secondary">
+            Try another category or search term.
+          </p>
+        </div>
+        {hasActiveFilters ? (
+          <Button
+            type="button"
+            mode="secondary"
+            size="small"
+            onClick={() => {
+              triggerHaptic("selection")
+              onResetFilters()
+            }}
+          >
+            Clear filters
+          </Button>
+        ) : null}
+      </div>
     )
   }
 
   if (productLayout === "list_compact") {
-    const rows = products
-      .filter((product) => product.variants.length > 0)
-      .map((product) => {
-        const defaultVariant = product.variants[0]!
-        const safeProductImage = toSafeMediaUrl(product.imageUrl)
-        const priceSummary = getProductPriceSummary(product)
-        const priceLabel = priceSummary.hasMultiplePrices
-          ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
-          : formatMoney(defaultVariant.priceMinor, currency)
-        const variantGroupLabel = formatVariantGroupLabel(product)
+    const validProducts = products.filter((p) => p.variants.length > 0)
+    return (
+      <div className="mx-4 mt-3 divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+        {validProducts.map((product) => {
+          const defaultVariant = product.variants[0]!
+          const safeProductImage = toSafeMediaUrl(product.imageUrl)
+          const priceSummary = getProductPriceSummary(product)
+          const priceLabel = priceSummary.hasMultiplePrices
+            ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
+            : formatMoney(defaultVariant.priceMinor, currency)
+          const variantGroupLabel = formatVariantGroupLabel(product)
 
-        return (
-          <Cell
-            key={product.id}
-            Component="div"
-            readOnly
-            multiline
-            before={
+          return (
+            <div key={product.id} className="flex items-center gap-3 p-3">
               <button
                 type="button"
                 onClick={() => {
                   triggerHaptic("selection")
                   onSelectProduct(product.id, defaultVariant.id)
                 }}
-                aria-label={`View ${product.name}`}
-                className="cursor-pointer"
+                className="hangbong-tma-pressable flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <TelegramImage
-                  size={48}
-                  src={safeProductImage ?? undefined}
-                  alt={product.name}
-                  fallbackIcon={
-                    <ShoppingBagIcon aria-hidden="true" className="size-5" />
-                  }
-                />
+                <div className="hangbong-tma-card-media flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
+                  {safeProductImage ? (
+                    <NextImage
+                      src={safeProductImage}
+                      alt={product.name}
+                      width={56}
+                      height={56}
+                      unoptimized
+                      draggable={false}
+                      className="block size-full object-cover"
+                    />
+                  ) : (
+                    <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-5 text-text-tertiary" />
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span
+                    className={cn(
+                      "line-clamp-1 text-body-small-medium text-text-primary",
+                      KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
+                    )}
+                  >
+                    {product.name}
+                  </span>
+                  {variantGroupLabel ? (
+                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary">
+                      {variantGroupLabel}
+                    </span>
+                  ) : product.nameKm && product.nameKm !== product.name ? (
+                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary leading-relaxed">
+                      {product.nameKm}
+                    </span>
+                  ) : null}
+                  <span className="text-body-small-medium text-text-primary tabular-nums">
+                    {priceLabel}
+                  </span>
+                </div>
               </button>
-            }
-            after={
+
               <ProductActionControls
                 product={product}
                 cart={cart}
                 onSelectProduct={onSelectProduct}
                 onUpdateCart={onUpdateCart}
               />
-            }
-          >
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("selection")
-                onSelectProduct(product.id, defaultVariant.id)
-              }}
-              className="flex w-full cursor-pointer flex-col gap-0.5 text-left"
-            >
-              <Text weight="2" className="line-clamp-1">
-                {product.name}
-              </Text>
-              {variantGroupLabel ? (
-                <Caption level="1" className="line-clamp-1">
-                  {variantGroupLabel}
-                </Caption>
-              ) : product.nameKm && product.nameKm !== product.name ? (
-                <Caption
-                  level="1"
-                  className="line-clamp-1 leading-relaxed"
-                >
-                  {product.nameKm}
-                </Caption>
-              ) : null}
-              <Subheadline level="2" weight="2" className="tabular-nums">
-                {priceLabel}
-              </Subheadline>
-            </button>
-          </Cell>
-        )
-      })
-
-    return <Section header="Catalog">{rows}</Section>
+            </div>
+          )
+        })}
+      </div>
+    )
   }
+
+  const isFeatured = productLayout === "featured_cards"
 
   return (
     <div
       className={cn(
-        productLayout === "grid_2col"
-          ? "grid grid-cols-2 gap-3"
-          : "flex flex-col gap-4"
+        "px-4 pt-3",
+        isFeatured ? "flex flex-col gap-3" : "grid grid-cols-2 gap-2.5"
       )}
     >
       {products.map((product) => {
@@ -286,14 +274,77 @@ export function ProductCatalog({
         const priceLabel = priceSummary.hasMultiplePrices
           ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
           : formatMoney(defaultVariant.priceMinor, currency)
-        const isFeatured = productLayout === "featured_cards"
         const variantGroupLabel = formatVariantGroupLabel(product)
 
+        if (isFeatured) {
+          return (
+            <article
+              key={product.id}
+              className="flex flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic("selection")
+                  onSelectProduct(product.id, defaultVariant.id)
+                }}
+                className="hangbong-tma-pressable flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="hangbong-tma-card-media flex aspect-video w-full items-center justify-center overflow-hidden bg-bg-secondary ring-1 ring-inset ring-border">
+                  {safeProductImage ? (
+                    <NextImage
+                      src={safeProductImage}
+                      alt={product.name}
+                      width={480}
+                      height={270}
+                      unoptimized
+                      draggable={false}
+                      className="block size-full object-cover"
+                    />
+                  ) : (
+                    <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-8 text-text-tertiary" />
+                  )}
+                </div>
+                <div className="flex flex-col gap-0.5 px-3.5 py-2.5">
+                  <span
+                    className={cn(
+                      "line-clamp-2 text-body-regular-medium text-text-primary",
+                      KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
+                    )}
+                  >
+                    {product.name}
+                  </span>
+                  {variantGroupLabel ? (
+                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary">
+                      {variantGroupLabel}
+                    </span>
+                  ) : product.nameKm && product.nameKm !== product.name ? (
+                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary leading-relaxed">
+                      {product.nameKm}
+                    </span>
+                  ) : null}
+                </div>
+              </button>
+
+              <div className="flex items-center justify-between gap-3 border-t border-border-gray px-3.5 py-2.5">
+                <span className="text-body-regular-medium text-text-primary tabular-nums">
+                  {priceLabel}
+                </span>
+                <ProductActionControls
+                  product={product}
+                  cart={cart}
+                  onSelectProduct={onSelectProduct}
+                  onUpdateCart={onUpdateCart}
+                />
+              </div>
+            </article>
+          )
+        }
+
         return (
-          <Card
+          <article
             key={product.id}
-            type="plain"
-            className="flex w-full flex-col justify-between overflow-hidden shadow-none"
+            className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
           >
             <button
               type="button"
@@ -301,95 +352,49 @@ export function ProductCatalog({
                 triggerHaptic("selection")
                 onSelectProduct(product.id, defaultVariant.id)
               }}
-              className="w-full cursor-pointer text-left"
+              className="hangbong-tma-pressable flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {safeProductImage ? (
-                <div
-                  className={cn(
-                    "relative w-full overflow-hidden",
-                    isFeatured ? "aspect-video" : "aspect-square"
-                  )}
-                >
+              <div className="hangbong-tma-card-media flex aspect-square w-full items-center justify-center overflow-hidden bg-bg-secondary ring-1 ring-inset ring-border">
+                {safeProductImage ? (
                   <NextImage
                     src={safeProductImage}
                     alt={product.name}
-                    width={isFeatured ? 480 : 240}
-                    height={isFeatured ? 270 : 240}
+                    width={240}
+                    height={240}
                     unoptimized
-                    className="size-full object-cover"
+                    draggable={false}
+                    className="block size-full object-cover"
                   />
-                </div>
-              ) : null}
+                ) : (
+                  <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-8 text-text-tertiary" />
+                )}
+              </div>
 
-              <Card.Cell
-                Component="div"
-                readOnly
-                multiline
-                className={cn("shadow-none", !isFeatured && "px-3")}
-                subtitle={
-                  isFeatured ? (
-                    variantGroupLabel ||
-                    (product.nameKm && product.nameKm !== product.name
-                      ? product.nameKm
-                      : undefined)
-                  ) : (
-                    <span className="flex flex-col gap-0.5">
-                      {variantGroupLabel ? (
-                        <Caption
-                          level="1"
-                          className="line-clamp-1"
-                        >
-                          {variantGroupLabel}
-                        </Caption>
-                      ) : null}
-                      <Subheadline
-                        level="2"
-                        weight="2"
-                        className="tabular-nums"
-                      >
-                        {priceLabel}
-                      </Subheadline>
-                    </span>
-                  )
-                }
-              >
-                {product.name}
-              </Card.Cell>
+              <div className="flex flex-1 flex-col justify-between gap-1 px-2.5 pt-2.5 pb-2">
+                <span
+                  className={cn(
+                    "line-clamp-2 text-body-small-medium leading-snug text-text-primary",
+                    KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
+                  )}
+                >
+                  {product.name}
+                </span>
+                <span className="text-body-small-medium text-text-primary tabular-nums">
+                  {priceLabel}
+                </span>
+              </div>
             </button>
 
-            {isFeatured ? (
-              <Card.Cell
-                Component="div"
-                readOnly
-                className="shadow-none"
-                after={
-                  <div className="flex h-8 items-center">
-                    <ProductActionControls
-                      product={product}
-                      cart={cart}
-                      onSelectProduct={onSelectProduct}
-                      onUpdateCart={onUpdateCart}
-                    />
-                  </div>
-                }
-              >
-                <Subheadline level="1" weight="2" className="tabular-nums">
-                  {priceLabel}
-                </Subheadline>
-              </Card.Cell>
-            ) : (
-              <div className="flex items-center justify-end px-3 pb-3">
-                <div className="flex h-8 items-center">
-                  <ProductActionControls
-                    product={product}
-                    cart={cart}
-                    onSelectProduct={onSelectProduct}
-                    onUpdateCart={onUpdateCart}
-                  />
-                </div>
-              </div>
-            )}
-          </Card>
+            <div className="px-2.5 pb-2.5">
+              <ProductActionControls
+                product={product}
+                cart={cart}
+                fullWidth
+                onSelectProduct={onSelectProduct}
+                onUpdateCart={onUpdateCart}
+              />
+            </div>
+          </article>
         )
       })}
     </div>

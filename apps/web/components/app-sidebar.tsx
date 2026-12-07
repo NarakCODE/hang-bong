@@ -4,23 +4,15 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  ArrowUpRightIcon,
   BarChart3Icon,
-  CreditCardIcon,
-  InboxIcon,
   LandmarkIcon,
-  LayoutDashboardIcon,
   MegaphoneIcon,
-  MessageSquareIcon,
   PackageIcon,
-  PanelLeftIcon,
   PercentIcon,
   ReceiptTextIcon,
-  SettingsIcon,
   StoreIcon,
   TagsIcon,
   UserRoundIcon,
-  UsersIcon,
   WalletCardsIcon,
 } from "lucide-react"
 
@@ -60,6 +52,8 @@ import {
   NAV_LABELS,
   type StorePermission,
 } from "@/lib/hangbong-types"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowUpRightIcon, CreditCardIcon, InboxIcon, DashboardSquare01Icon, Message01Icon, SidebarLeftIcon, SettingsIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
 
 type SidebarSectionId = "desk" | "catalog" | "telegram" | "insights" | "store"
 
@@ -159,7 +153,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "inbox",
       href: "/dashboard/inbox",
-      icon: <InboxIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={InboxIcon} strokeWidth={2} aria-hidden="true" />,
       permission: "inbox:view",
       badgeCount: inboxUnreadCount,
       section: "desk",
@@ -168,7 +162,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "overview",
       href: "/dashboard?view=overview",
-      icon: <LayoutDashboardIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={DashboardSquare01Icon} strokeWidth={2} aria-hidden="true" />,
       permission: "analytics:view",
       section: "desk",
       keywords: "home dashboard summary",
@@ -227,7 +221,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "builder",
       href: "/dashboard/builder",
-      icon: <MessageSquareIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />,
       permission: "builder:edit",
       section: "telegram",
       keywords: "bot auto reply mini app flow",
@@ -267,7 +261,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "team",
       href: "/dashboard/team",
-      icon: <UsersIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={UserGroupIcon} strokeWidth={2} aria-hidden="true" />,
       permission: "team:view",
       section: "store",
       keywords: "staff roles invites permissions",
@@ -275,7 +269,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "billing",
       href: "/dashboard/billing",
-      icon: <CreditCardIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={CreditCardIcon} strokeWidth={2} aria-hidden="true" />,
       permission: "settings:billing",
       section: "store",
       keywords: "plan subscription usage",
@@ -283,7 +277,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "settings",
       href: "/dashboard/settings",
-      icon: <SettingsIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={SettingsIcon} strokeWidth={2} aria-hidden="true" />,
       anyOfPermissions: [
         "settings:payment",
         "settings:delivery",
@@ -498,7 +492,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               onClick={handleCollapse}
               className="shrink-0 text-text-secondary hover:text-text-primary"
             >
-              <PanelLeftIcon aria-hidden="true" className="size-4" />
+              <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
             </Button>
           </Tooltip>
         </div>
@@ -587,6 +581,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             )
           })
         )}
+        <div className="px-2 pb-2">
+          <StoreSetupCard />
+        </div>
       </SidebarContent>
 
       <SidebarFooter>
@@ -601,14 +598,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <span className={locale === "km" ? "leading-relaxed" : undefined}>
                 {locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
               </span>
-              <ArrowUpRightIcon
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-text-tertiary"
-              />
+              <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-text-tertiary" />
             </Link>
           </div>
         ) : null}
-        <StoreSetupCard />
         <NavUser
           user={{
             name: ownerProfile.name,

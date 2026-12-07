@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertCircle, Check } from "lucide-react"
-
 import { resetPasswordBodySchema } from "@hangbong/contracts"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
@@ -12,6 +10,8 @@ import {
   resetPasswordAction,
   type ResetPasswordFormState,
 } from "@/lib/auth/actions"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 
 const INITIAL_STATE: ResetPasswordFormState = {}
 
@@ -39,7 +39,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   if (!token) {
     return (
       <AuthShell mainLabel="Reset password" logoHref="/login">
-        <h1 className="text-title-small-medium text-text-primary">
+        <h1 className="text-center text-title-small-medium text-text-primary">
           Reset link invalid or expired
         </h1>
 
@@ -47,7 +47,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           role="alert"
           className="mt-4 flex items-start gap-2.5 rounded-md border border-red-border bg-red-muted-fill px-3 py-2.5 text-body-small-regular text-red-emphasis"
         >
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
             This password reset link is missing or invalid. Request a new link
             to continue.
@@ -63,7 +63,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           >
             Request a new reset code
           </Button>
-          <p className="text-body-small-regular text-text-secondary">
+          <p className="text-center text-body-small-regular text-text-secondary">
             <Link
               href="/login"
               className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
@@ -79,7 +79,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
   if (state.succeeded) {
     return (
       <AuthShell mainLabel="Reset password" logoHref="/login">
-        <h1 className="text-title-small-medium text-text-primary">
+        <h1 className="text-center text-title-small-medium text-text-primary">
           Password updated
         </h1>
 
@@ -87,7 +87,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           role="status"
           className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2.5 text-body-small-regular text-green-emphasis"
         >
-          <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
             Your password has been updated. Sign in with your new password.
           </span>
@@ -156,10 +156,10 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
   return (
     <AuthShell mainLabel="Reset password" logoHref="/login">
-      <h1 className="text-title-small-medium text-text-primary">
+      <h1 className="text-center text-title-small-medium text-text-primary">
         Create a new password
       </h1>
-      <p className="mt-2 max-w-prose text-body-small-regular text-text-secondary">
+      <p className="mx-auto mt-2 max-w-prose text-center text-body-small-regular text-text-secondary">
         Enter a new password for your HangBong account.
       </p>
 
@@ -230,7 +230,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           mode="primary"
           size="large"
           type="submit"
-          iconStart="check"
+          iconStart={pending ? "refresh" : undefined}
           loading={{ isLoading: pending }}
           className="w-full"
         >
@@ -243,10 +243,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
             className="flex flex-col gap-2 rounded-md border border-red-border bg-red-muted-fill px-3 py-2.5 text-body-small-regular text-red-emphasis"
           >
             <div className="flex items-start gap-2">
-              <AlertCircle
-                className="mt-0.5 size-4 shrink-0"
-                aria-hidden="true"
-              />
+              <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>{state.error}</span>
             </div>
             {state.tokenInvalid ? (
@@ -261,7 +258,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         ) : null}
       </form>
 
-      <p className="mt-6 text-body-small-regular text-text-secondary">
+      <p className="mt-6 text-center text-body-small-regular text-text-secondary">
         <Link
           href="/login"
           className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"

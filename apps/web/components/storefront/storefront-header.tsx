@@ -1,27 +1,16 @@
 "use client"
 
+import { Avatar, Button } from "@telegram-apps/telegram-ui"
 import {
-  Avatar,
-  Banner,
-  Button,
-  Cell,
-  Chip,
-  IconButton,
-  Input,
-  Section,
-  Title,
-} from "@telegram-apps/telegram-ui"
-import {
-  ExternalLinkIcon,
-  MegaphoneIcon,
-  SearchIcon,
-  XIcon,
+  MegaphoneIcon
 } from "lucide-react"
 
 import { triggerHaptic } from "@/components/storefront/telegram-webapp"
 import type { CategoryRecord } from "@/lib/api/schemas"
 import type { PublicStorefrontData } from "@/lib/api/storefront"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { LinkSquare02Icon, SearchIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 interface StorefrontHeaderProps {
   store: PublicStorefrontData["store"]
@@ -55,137 +44,151 @@ export function StorefrontHeader({
   )
 
   return (
-    <header className="flex flex-col gap-3">
-      {hasAnnouncement ? (
-        <Banner
-          type="inline"
-          before={
-            <MegaphoneIcon
-              aria-hidden="true"
-              className="size-5 shrink-0"
-            />
-          }
-          header={ui.announcement}
-        />
-      ) : null}
-
-      <Section>
-        <Cell
-          Component="div"
-          readOnly
-          multiline
-          before={<Avatar size={48} src={logoUrl} alt={storeTitle} />}
-          subtitle={
-            ui.tagline ? (
-              <span className={cn(KHMER_SCRIPT_RE.test(ui.tagline) && "leading-relaxed")}>
-                {ui.tagline}
-              </span>
-            ) : undefined
-          }
-          after={
-            startBotUrl && !initData ? (
-              <Button
-                Component="a"
-                href={startBotUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                mode="bezeled"
-                size="s"
-                after={<ExternalLinkIcon aria-hidden="true" className="size-3.5" />}
-              >
-                Open bot
-              </Button>
-            ) : undefined
-          }
-        >
-          <Title
-            level="3"
-            weight="2"
-            Component="h1"
-            className={cn(
-              "truncate",
-              KHMER_SCRIPT_RE.test(storeTitle) && "leading-relaxed"
-            )}
-          >
-            {storeTitle}
-          </Title>
-        </Cell>
-      </Section>
-
-      <Input
-        type="search"
-        enterKeyHint="search"
-        autoCapitalize="none"
-        autoCorrect="off"
-        value={search}
-        onChange={(event) => onSearchChange(event.target.value)}
-        placeholder="Search products"
-        aria-label="Search products"
-        before={<SearchIcon aria-hidden="true" className="size-4 shrink-0" />}
-        after={
-          search ? (
-            <IconButton
-              type="button"
-              mode="plain"
-              size="s"
-              aria-label="Clear search"
-              onClick={() => {
-                triggerHaptic("selection")
-                onSearchChange("")
-              }}
+    <>
+      <div className="flex flex-col">
+        {hasAnnouncement ? (
+          <div className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-blue-border bg-blue-muted-fill px-3 py-2 text-body-mini-medium text-blue-emphasis">
+            <MegaphoneIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span
+              className={cn(
+                "min-w-0 flex-1",
+                KHMER_SCRIPT_RE.test(ui.announcement) && "leading-relaxed"
+              )}
             >
-              <XIcon aria-hidden="true" className="size-4" />
-            </IconButton>
-          ) : undefined
-        }
-      />
+              {ui.announcement}
+            </span>
+          </div>
+        ) : null}
 
-      {categories.length > 0 ? (
-        <div
-          role="tablist"
-          aria-label="Categories"
-          className="hangbong-tma-chips hangbong-tma-scroll-rail"
-        >
-          <Chip
-            Component="button"
-            type="button"
-            role="tab"
-            aria-selected={activeCategory === "all"}
-            mode={activeCategory === "all" ? "mono" : "outline"}
-            className="max-w-48"
-            onClick={() => {
-              triggerHaptic("selection")
-              onCategoryChange("all")
-            }}
-          >
-            All
-          </Chip>
-          {categories.map((category) => (
-            <Chip
-              key={category.id}
-              Component="button"
-              type="button"
-              role="tab"
-              aria-selected={activeCategory === category.id}
-              mode={activeCategory === category.id ? "mono" : "outline"}
-              className="max-w-48"
-              onClick={() => {
-                triggerHaptic("selection")
-                onCategoryChange(category.id)
-              }}
-            >
-              <span
+        <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar size={40} src={logoUrl} alt={storeTitle} />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h1
                 className={cn(
-                  "truncate",
-                  KHMER_SCRIPT_RE.test(category.name) && "leading-relaxed"
+                  "truncate text-title-mini-medium text-text-primary",
+                  KHMER_SCRIPT_RE.test(storeTitle) && "leading-relaxed"
                 )}
               >
-                {category.name}
-              </span>
-            </Chip>
-          ))}
+                {storeTitle}
+              </h1>
+              {ui.tagline ? (
+                <p
+                  className={cn(
+                    "truncate text-body-mini-regular text-text-secondary",
+                    KHMER_SCRIPT_RE.test(ui.tagline) && "leading-relaxed"
+                  )}
+                >
+                  {ui.tagline}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {startBotUrl && !initData ? (
+            <Button
+              Component="a"
+              href={startBotUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              mode="bezeled"
+              size="s"
+              after={<HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />}
+            >
+              Open bot
+            </Button>
+          ) : null}
         </div>
-      ) : null}
-    </header>
+      </div>
+
+      <div className="hangbong-tma-sticky-bar flex flex-col gap-2 py-2.5">
+        <div className="px-4">
+          <div className="flex h-10 items-center gap-2 rounded-lg border border-border-gray bg-bg-primary px-3 focus-within:ring-2 focus-within:ring-ring">
+            <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-tertiary" />
+            <input
+              type="search"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search products"
+              aria-label="Search products"
+              className="min-w-0 flex-1 bg-transparent text-base text-text-primary placeholder:text-text-tertiary focus:outline-none sm:text-body-small-regular"
+            />
+            {search ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  triggerHaptic("selection")
+                  onSearchChange("")
+                }}
+                className="hangbong-tma-pressable inline-flex size-7 shrink-0 items-center justify-center rounded-full text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {categories.length > 0 ? (
+          <div
+            role="tablist"
+            aria-label="Categories"
+            className="hangbong-tma-chips hangbong-tma-scroll-rail"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === "all"}
+              onClick={() => {
+                triggerHaptic("selection")
+                onCategoryChange("all")
+              }}
+              className={cn(
+                "hangbong-tma-pressable inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                activeCategory === "all"
+                  ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                  : "border-border-gray bg-bg-primary text-text-secondary"
+              )}
+            >
+              All
+            </button>
+            {categories.map((category) => {
+              const selected = activeCategory === category.id
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => {
+                    triggerHaptic("selection")
+                    onCategoryChange(category.id)
+                  }}
+                  className={cn(
+                    "hangbong-tma-pressable inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    selected
+                      ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                      : "border-border-gray bg-bg-primary text-text-secondary"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "truncate",
+                      KHMER_SCRIPT_RE.test(category.name) && "leading-relaxed"
+                    )}
+                  >
+                    {category.name}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
+      </div>
+    </>
   )
 }
