@@ -401,19 +401,36 @@ export function ConversationList({
                       : "hover:bg-control-hover/60"
                   )}
                 >
-                  <Avatar
-                    src={safeCustomerAvatar(
-                      conv.customer.avatarUrl,
-                      conv.customer.externalUserId ??
-                        conv.customer.telegramUserId ??
-                        name
-                    )}
-                    fallbackText={name}
-                    imageAlt={name}
-                    size={42}
-                    textSize="small"
-                    className="shrink-0 rounded-full"
-                  />
+                  <div className="relative shrink-0">
+                    <Avatar
+                      src={safeCustomerAvatar(
+                        conv.customer.avatarUrl,
+                        conv.customer.externalUserId ??
+                          conv.customer.telegramUserId ??
+                          name
+                      )}
+                      fallbackText={name}
+                      imageAlt={name}
+                      size={42}
+                      textSize="small"
+                      className="rounded-full"
+                    />
+                    <span
+                      className={cn(
+                        "pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex rounded-full ring-2",
+                        isSelected
+                          ? "bg-control-selected ring-control-selected"
+                          : "bg-bg-primary ring-bg-primary"
+                      )}
+                    >
+                      <ChannelBadge
+                        channel={conv.channel}
+                        locale={locale}
+                        iconOnly
+                        className="size-4.5 [&_svg]:size-2.5"
+                      />
+                    </span>
+                  </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span
@@ -443,22 +460,17 @@ export function ConversationList({
                       </span>
 
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <ChannelBadge
-                          channel={conv.channel}
-                          locale={locale}
-                          iconOnly
-                        />
                         {isPaused ? (
                           <Badge
                             title={locale === "km" ? "ផ្អាក" : "Paused"}
-                            variant="warning"
+                            type="amber"
                             iconStart="warning"
                             size="micro"
                           />
                         ) : conv.status === "pending" ? (
                           <Badge
                             title={locale === "km" ? "រង់ចាំ" : "Pending"}
-                            variant="warning"
+                            type="amber"
                             size="micro"
                           />
                         ) : conv.status === "resolved" ? (

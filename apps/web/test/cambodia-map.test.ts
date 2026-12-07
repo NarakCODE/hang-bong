@@ -123,6 +123,9 @@ test("CambodiaCoverage renders Cambodia map integration and AuthAside renders ba
   assert.doesNotMatch(asideHtml, /stroke-dasharray="2 4"/)
   assert.doesNotMatch(asideHtml, /<img\b/)
   assert.match(asideHtml, /auth-aside-bg\.jpg/)
+  assert.doesNotMatch(asideHtml, /bg-bg-black/)
+  assert.doesNotMatch(asideHtml, /<aside[^>]*class="[^"]*\bdark\b/)
+  assert.match(asideHtml, /Switch to dark mode/)
 
   const shellHtml = renderToStaticMarkup(
     createElement(AuthShell, {
