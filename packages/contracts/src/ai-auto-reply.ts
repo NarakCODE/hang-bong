@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 export const AI_AUTO_REPLY_MODES = [
+  "on_demand_support",
   "after_hours_only",
   "always_when_unpaused",
 ] as const
@@ -18,7 +19,7 @@ const hhmmTimeSchema = z
 
 export const aiAutoReplyConfigSchema = z.object({
   enabled: z.boolean().default(false),
-  mode: aiAutoReplyModeSchema.default("after_hours_only"),
+  mode: aiAutoReplyModeSchema.default("on_demand_support"),
   timezone: z.literal("Asia/Phnom_Penh").default("Asia/Phnom_Penh"),
   activeStartTime: hhmmTimeSchema.default("18:00"),
   activeEndTime: hhmmTimeSchema.default("08:00"),
@@ -31,7 +32,7 @@ export type AiAutoReplyConfig = z.infer<typeof aiAutoReplyConfigSchema>
 export function defaultAiAutoReplyConfig(): AiAutoReplyConfig {
   return {
     enabled: false,
-    mode: "after_hours_only",
+    mode: "on_demand_support",
     timezone: "Asia/Phnom_Penh",
     activeStartTime: "18:00",
     activeEndTime: "08:00",
