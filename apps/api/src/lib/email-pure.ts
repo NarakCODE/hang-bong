@@ -35,17 +35,29 @@ export function resolveEmailMode(nodeEnv: string, rawMode?: string): EmailMode {
 export function resolveEmailRecipients(
   to: string | string[],
   subject: string,
-  options: { nodeEnv: string; devOverride?: string }
+  options: { nodeEnv: string; devOverride?: string; redirectTo?: string }
 ): { to: string[]; subject: string } {
   const original = Array.isArray(to) ? to : [to]
   const devOverride = options.devOverride?.trim()
-  if (options.nodeEnv === "production" || !devOverride) {
-    return { to: original, subject }
+  if (options.nodeEnv !== "production" && devOverride) {
+    return {
+      to: [devOverride],
+      subject: `[DEV -> ${original.join(", ")}] ${subject}`,
+    }
   }
-  return {
-    to: [devOverride],
-    subject: `[DEV -> ${original.join(", ")}] ${subject}`,
+  const redirectTo = options.redirectTo?.trim()
+  if (redirectTo) {
+    const alreadyTarget =
+      original.length === 1 &&
+      original[0]?.trim().toLowerCase() === redirectTo.toLowerCase()
+    return {
+      to: [redirectTo],
+      subject: alreadyTarget
+        ? subject
+        : `[REDIRECT -> ${original.join(", ")}] ${subject}`,
+    }
   }
+  return { to: original, subject }
 }
 
 /**
