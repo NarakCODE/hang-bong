@@ -1,12 +1,7 @@
 import * as React from "react"
-import {
-  CircleAlert,
-  CircleCheck,
-  Info,
-  TriangleAlert,
-  X,
-} from "lucide-react"
 import { cn } from "@workspace/ui/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon, CheckmarkCircle01Icon, Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export type BannerColor = "green" | "red" | "orange" | "blue" | "grey" | "white"
 export type BannerIconName = "info" | "warning" | "error" | "success"
@@ -41,13 +36,13 @@ const TITLE_ACCENT_CLASSES: Record<BannerColor, string> = {
 function renderBuiltInIcon(icon: BannerIconName) {
   switch (icon) {
     case "success":
-      return <CircleCheck aria-hidden="true" />
+      return <HugeiconsIcon icon={CheckmarkCircle01Icon} strokeWidth={2} aria-hidden="true" />
     case "info":
-      return <Info aria-hidden="true" />
+      return <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" />
     case "warning":
-      return <TriangleAlert aria-hidden="true" />
+      return <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden="true" />
     case "error":
-      return <CircleAlert aria-hidden="true" />
+      return <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" />
   }
 }
 
@@ -223,7 +218,7 @@ export function Banner({
                   data-slot="banner-dismiss"
                   className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-text-secondary transition-[background-color,color] duration-150 ease-out hover:bg-black/5 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none dark:hover:bg-white/10"
                 >
-                  <X className="size-3.5" aria-hidden="true" />
+                  <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-3.5" aria-hidden="true" />
                 </button>
               ) : null}
             </div>

@@ -12,11 +12,6 @@ import {
   type DeliveryZoneDto,
 } from "@hangbong/contracts"
 import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
   TruckIcon,
 } from "lucide-react"
 
@@ -49,6 +44,8 @@ import {
   patchStoreDeliverySettings,
 } from "@/lib/api/delivery"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDown01Icon, ArrowRight01Icon, EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 function formatMinorInput(minor: number | null, currency: Currency): string {
   if (minor === null) return ""
@@ -883,7 +880,7 @@ export function SettingsDeliverySection({
             type="button"
             mode="primary"
             size="small"
-            iconStart={<PlusIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
             disabled={readOnly || status.loading}
             onClick={openAddProviderDialog}
           >
@@ -921,15 +918,9 @@ export function SettingsDeliverySection({
                         className="mt-0.5 shrink-0"
                       >
                         {expanded ? (
-                          <ChevronDownIcon
-                            aria-hidden="true"
-                            className="size-3.5"
-                          />
+                          <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                         ) : (
-                          <ChevronRightIcon
-                            aria-hidden="true"
-                            className="size-3.5"
-                          />
+                          <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                         )}
                       </Button>
 
@@ -988,7 +979,7 @@ export function SettingsDeliverySection({
                         disabled={readOnly}
                         onClick={() => openEditProviderDialog(provider)}
                       >
-                        <PencilIcon aria-hidden="true" className="size-3.5" />
+                        <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                       </Button>
                       <Button
                         type="button"
@@ -999,7 +990,7 @@ export function SettingsDeliverySection({
                         className="text-red-emphasis"
                         onClick={() => setArchiveProviderTarget(provider)}
                       >
-                        <Trash2Icon aria-hidden="true" className="size-3.5" />
+                        <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                       </Button>
                     </div>
                   </div>
@@ -1015,7 +1006,7 @@ export function SettingsDeliverySection({
                             type="button"
                             mode="secondary"
                             size="micro"
-                            iconStart={<PlusIcon aria-hidden="true" />}
+                            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                             disabled={readOnly}
                             onClick={() => openAddRateDialog(provider)}
                           >
@@ -1090,10 +1081,7 @@ export function SettingsDeliverySection({
                                   disabled={readOnly}
                                   onClick={() => openEditRateDialog(provider, rate)}
                                 >
-                                  <PencilIcon
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                  />
+                                  <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                                 </Button>
                                 <Button
                                   type="button"
@@ -1104,10 +1092,7 @@ export function SettingsDeliverySection({
                                   className="text-red-emphasis"
                                   onClick={() => setArchiveRateTarget(rate)}
                                 >
-                                  <Trash2Icon
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                  />
+                                  <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                                 </Button>
                               </div>
                             </div>
@@ -1117,7 +1102,7 @@ export function SettingsDeliverySection({
                               type="button"
                               mode="secondary"
                               size="micro"
-                              iconStart={<PlusIcon aria-hidden="true" />}
+                              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                               disabled={readOnly}
                               onClick={() => openAddRateDialog(provider)}
                             >
@@ -1317,7 +1302,7 @@ export function SettingsDeliverySection({
                       type="button"
                       mode="secondary"
                       size="micro"
-                      iconStart={<PlusIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={() =>
                         setStarterRates((prev) => [
                           ...prev,

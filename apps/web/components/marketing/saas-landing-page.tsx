@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 
 import "@/components/marketing/designs-here.css"
@@ -17,6 +15,8 @@ import { Hero31 } from "@/components/marketing/hero-31"
 import { Pricing } from "@/components/marketing/pricing"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowRight01Icon, Menu09Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 const NAV_LINKS = [
   { href: "#features", label: "Features" },
@@ -35,6 +35,7 @@ export function SaasLandingPage({
 }) {
   const [scrolled, setScrolled] = React.useState(false)
   const [demoDialogOpen, setDemoDialogOpen] = React.useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
   React.useEffect(() => {
     const prefersReduced = window.matchMedia(
@@ -145,13 +146,31 @@ export function SaasLandingPage({
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <ThemeSwitcher variant="toggle" />
+            <Button
+              type="button"
+              mode="ghost"
+              size="icon-sm"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              className={cn(
+                "rounded-full md:hidden",
+                !scrolled && "text-text-white"
+              )}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+            >
+              {mobileMenuOpen ? (
+                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-4" aria-hidden="true" />
+              ) : (
+                <HugeiconsIcon icon={Menu09Icon} strokeWidth={2} className="size-4" aria-hidden="true" />
+              )}
+            </Button>
             {signedIn ? (
               <Button
                 mode="secondary"
                 size="small"
                 href={dashboardHref}
                 className="rounded-full"
-                iconEnd={<ArrowRight className="size-3.5" aria-hidden="true" />}
+                iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-3.5" aria-hidden="true" />}
               >
                 Open dashboard
               </Button>
@@ -173,7 +192,7 @@ export function SaasLandingPage({
                   size="small"
                   href="/signup?next=/onboarding"
                   className="rounded-full"
-                  iconEnd={<ArrowRight className="size-3.5" aria-hidden="true" />}
+                  iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-3.5" aria-hidden="true" />}
                 >
                   Get started
                 </Button>
@@ -181,6 +200,32 @@ export function SaasLandingPage({
             )}
           </div>
         </div>
+        {mobileMenuOpen ? (
+          <nav
+            aria-label="Mobile navigation"
+            className="flex flex-col gap-1 border-t border-border-gray bg-bg-header px-5 py-3 text-text-primary backdrop-blur-md md:hidden"
+          >
+            {NAV_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-2 py-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary motion-reduce:transition-none"
+              >
+                {item.label}
+              </a>
+            ))}
+            {!signedIn ? (
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-2 py-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary motion-reduce:transition-none sm:hidden"
+              >
+                Sign in
+              </Link>
+            ) : null}
+          </nav>
+        ) : null}
       </header>
 
       <main className="dh-scope">

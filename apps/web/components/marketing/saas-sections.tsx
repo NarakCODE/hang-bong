@@ -3,8 +3,6 @@
 import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowUpRight, Check } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
@@ -22,6 +20,8 @@ import {
 } from "@/components/marketing/demo-data"
 import type { Currency } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowUpRightIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 
 function buildChartPath(series: readonly number[]): {
   linePath: string
@@ -400,7 +400,7 @@ export function SaasSections({
               className="mt-2 inline-flex h-10 items-center gap-2 rounded-full bg-text-white px-5 text-body-small-medium text-text-black transition-opacity duration-150 ease-out hover:opacity-90 motion-reduce:transition-none"
             >
               <span>Start your store</span>
-              <ArrowUpRight aria-hidden="true" className="size-4" />
+              <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
             </Link>
           </div>
 
@@ -655,10 +655,7 @@ export function SaasSections({
                         key={feature}
                         className="flex items-start gap-2.5 text-base text-text-primary"
                       >
-                        <Check
-                          aria-hidden="true"
-                          className="mt-1 size-4 shrink-0 text-red-emphasis"
-                        />
+                        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="mt-1 size-4 shrink-0 text-red-emphasis" />
                         <span>{feature}</span>
                       </li>
                     ))}

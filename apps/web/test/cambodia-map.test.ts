@@ -98,7 +98,7 @@ test("CambodiaDotMap animates dots and targets multiple cities cleanly", () => {
   assert.doesNotMatch(backdropHtml, /<div[^>]*style="transform:/)
 })
 
-test("CambodiaCoverage renders Cambodia map integration and AuthAside renders light-mode marquee shell", () => {
+test("CambodiaCoverage renders Cambodia map integration and AuthAside renders background panel", () => {
   const coverageHtml = renderToStaticMarkup(createElement(CambodiaCoverage))
   assert.match(coverageHtml, />Built for Cambodia commerce</)
   assert.match(coverageHtml, /Roast &amp; Co\. BKK1/)
@@ -116,12 +116,13 @@ test("CambodiaCoverage renders Cambodia map integration and AuthAside renders li
   assert.match(asideHtml, /href="\/login"/)
   assert.match(asideHtml, /M0 28H20A60 60 0 0 1 80 88/)
   assert.match(asideHtml, /rx="56"/)
-  assert.match(asideHtml, /auth-marquee-mask/)
-  assert.match(asideHtml, /auth-marquee-track/)
-  assert.match(asideHtml, /New order #3531/)
+  assert.doesNotMatch(asideHtml, /auth-marquee-mask/)
+  assert.doesNotMatch(asideHtml, /auth-marquee-track/)
+  assert.doesNotMatch(asideHtml, /New order #3531/)
   assert.doesNotMatch(asideHtml, /cambodia-dot-pulse/)
   assert.doesNotMatch(asideHtml, /stroke-dasharray="2 4"/)
   assert.doesNotMatch(asideHtml, /<img\b/)
+  assert.match(asideHtml, /auth-aside-bg\.jpg/)
 
   const shellHtml = renderToStaticMarkup(
     createElement(AuthShell, {

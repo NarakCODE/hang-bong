@@ -1,8 +1,6 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { EyeIcon, HeartIcon, ThumbsUpIcon } from "lucide-react"
-
 import {
   Bubble,
   BubbleContent,
@@ -10,6 +8,8 @@ import {
 } from "@workspace/ui/components/ui/bubble"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Card, CardContent } from "@workspace/ui/components/ui/card"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EyeIcon, Notification02Icon, ThumbsUpIcon } from "@hugeicons/core-free-icons";
 
 /**
  * ReUI `c-bubble-4`: a static reaction row, a pressable reaction with a count,
@@ -58,8 +58,8 @@ export function Pattern() {
             role="img"
             aria-label="Reactions: heart, thumbs up, and 2 more"
           >
-            <HeartIcon aria-hidden="true" className="size-3.5" />
-            <ThumbsUpIcon aria-hidden="true" className="size-3.5" />
+            <HugeiconsIcon icon={Notification02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+            <HugeiconsIcon icon={ThumbsUpIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
             <span>+2</span>
           </BubbleReactions>
         </Bubble>
@@ -72,10 +72,7 @@ export function Pattern() {
               label={`Love, ${cheers}`}
               onClick={() => setReacted((value) => !value)}
             >
-              <HeartIcon
-                aria-hidden="true"
-                className={reacted ? "fill-current" : undefined}
-              />
+              <HugeiconsIcon icon={Notification02Icon} strokeWidth={2} aria-hidden="true" className={reacted ? "fill-current" : undefined} />
             </ReactionButton>
           </BubbleReactions>
         </Bubble>
@@ -87,7 +84,7 @@ export function Pattern() {
             role="img"
             aria-label="Reaction: seen"
           >
-            <EyeIcon aria-hidden="true" className="size-3.5" />
+            <HugeiconsIcon icon={EyeIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
           </BubbleReactions>
         </Bubble>
       </CardContent>

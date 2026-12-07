@@ -23,7 +23,7 @@ import {
   type Store,
 } from "@hangbong/db"
 
-import { inlineRows } from "../bot/renderer.js"
+import { inlineRows, type BotButtonSpec } from "../bot/renderer.js"
 import { env } from "../env.js"
 import { safeEnqueueChannelOutbound } from "../modules/channels/service.js"
 import { publicCatalog } from "../modules/catalog/service.js"
@@ -176,6 +176,13 @@ export function resolveAiClient(
   cachedApiKey = key
   cachedClient = new GoogleGenAI({ apiKey: key })
   return cachedClient
+}
+
+export function isAiAutoReplyConfigured(deps?: {
+  aiClient?: AiGenAiClientLike | null
+  apiKey?: string | null
+}): boolean {
+  return resolveAiClient(deps?.aiClient, deps?.apiKey) !== null
 }
 
 async function callInteractionWithTimeout(
@@ -459,6 +466,8 @@ export async function generateAiAutoReply(
     chatId: number | string
     customerText: string
     customerLanguageCode?: string | null
+    supportSessionActive?: boolean
+    onFailure?: (reason: "cap_exceeded" | "failed") => void
     now?: Date
   },
   deps?: AiAutoReplyDeps
@@ -467,7 +476,11 @@ export async function generateAiAutoReply(
   catalogProducts: PromptCatalogProduct[]
 } | null> {
   const now = input.now ?? new Date()
-  if (!isAiAutoReplyEligible(input.store.aiAutoReplyConfigJson, input.conversation, now)) {
+  if (
+    !isAiAutoReplyEligible(input.store.aiAutoReplyConfigJson, input.conversation, now, {
+      supportSessionActive: input.supportSessionActive,
+    })
+  ) {
     return null
   }
 
@@ -490,6 +503,7 @@ export async function generateAiAutoReply(
     }
   )
   if (!quota.allowed) {
+    input.onFailure?.("cap_exceeded")
     return null
   }
 
@@ -509,6 +523,7 @@ export async function generateAiAutoReply(
     }
   } catch (error) {
     await quota.release()
+    input.onFailure?.("failed")
     console.error(
       JSON.stringify({
         scope: "ai-auto-reply",
@@ -537,6 +552,93 @@ async function defaultMarkConversationPending(
         eq(conversations.storeId, storeId)
       )
     )
+}
+
+export async function handoverTelegramSupportToHuman(
+  input: {
+    store: Pick<Store, "id" | "name">
+    customer: Customer
+    chatId: number
+    conversation?: InboxConversation | null
+    connectionId?: string | null
+    customerMessage: string
+    now?: Date
+  },
+  deps?: AiEscalationDeps & {
+    findConversationByChat?: typeof findStoreConversationByChat
+    ensureConversation?: typeof findOrCreateConversation
+    pauseConversation?: (
+      storeId: string,
+      conversationId: string,
+      now: Date
+    ) => Promise<void>
+  }
+): Promise<InboxConversation | null> {
+  const now = input.now ?? new Date()
+  let conversation = input.conversation ?? null
+  if (!conversation) {
+    const findConv = deps?.findConversationByChat ?? findStoreConversationByChat
+    const ensureConv = deps?.ensureConversation ?? findOrCreateConversation
+    conversation =
+      (await findConv(input.store.id, input.chatId)) ??
+      (await ensureConv({
+        storeId: input.store.id,
+        customerId: input.customer.id,
+        channel: "telegram",
+        externalChatId: input.chatId,
+        connectionId: input.connectionId ?? null,
+      }))
+  }
+  if (!conversation) return null
+
+  const pauseConv =
+    deps?.pauseConversation ??
+    (async (storeId: string, conversationId: string, ts: Date) => {
+      await getDb()
+        .update(conversations)
+        .set({
+          status: "pending",
+          automationPausedAt: ts,
+          automationPauseExpiresAt: null,
+          updatedAt: ts,
+        })
+        .where(
+          and(
+            eq(conversations.id, conversationId),
+            eq(conversations.storeId, storeId)
+          )
+        )
+    })
+
+  await pauseConv(input.store.id, conversation.id, now)
+
+  const pausedConversation: InboxConversation = {
+    ...conversation,
+    status: "pending",
+    automationPausedAt: now.toISOString(),
+    automationPauseExpiresAt: null,
+    updatedAt: now.toISOString(),
+  }
+
+  const customerLabel = deriveCustomerLabel({
+    firstName: input.customer.firstName,
+    lastName: input.customer.lastName,
+    telegramUsername: pausedConversation.customer.telegramUsername,
+    telegramUserId: pausedConversation.customer.telegramUserId,
+  })
+
+  return escalateAiNeedsHuman(
+    {
+      store: input.store,
+      conversation: pausedConversation,
+      messageId: `human-support:${conversation.id}:${now.getTime()}`,
+      customerId: input.customer.id,
+      customerLabel,
+      customerMessage: input.customerMessage,
+      now,
+    },
+    deps
+  )
 }
 
 /**
@@ -643,6 +745,13 @@ export async function escalateAiNeedsHuman(
  * checks eligibility & quota, persists outbound message (`senderUserId: null`, `pauseAutomation: false`),
  * delivers via `ctx.reply` or outbox adapter, publishes realtime events, and escalates `needsHuman`.
  */
+export type TelegramAiAutoReplyOutcome =
+  | "replied"
+  | "needs_human"
+  | "cap_exceeded"
+  | "failed"
+  | "ineligible"
+
 export async function handleTelegramAiAutoReply(
   input: {
     ctx: {
@@ -659,6 +768,9 @@ export async function handleTelegramAiAutoReply(
     connectionId?: string | null
     text: string
     locale: "en" | "km"
+    supportSessionActive?: boolean
+    extraButtonRows?: Array<Array<BotButtonSpec>>
+    onOutcome?: (outcome: TelegramAiAutoReplyOutcome) => Promise<void> | void
     now?: Date
   },
   deps?: TelegramAiAutoReplyDeps
@@ -668,10 +780,18 @@ export async function handleTelegramAiAutoReply(
   if (!chatId) return false
 
   const aiClient = resolveAiClient(deps?.aiClient, deps?.apiKey)
-  if (!aiClient) return false
+  if (!aiClient) {
+    await input.onOutcome?.("ineligible")
+    return false
+  }
 
   let conversation = input.conversation
-  if (!isAiAutoReplyEligible(input.store.aiAutoReplyConfigJson, conversation, now)) {
+  if (
+    !isAiAutoReplyEligible(input.store.aiAutoReplyConfigJson, conversation, now, {
+      supportSessionActive: input.supportSessionActive,
+    })
+  ) {
+    await input.onOutcome?.("ineligible")
     return false
   }
 
@@ -702,16 +822,23 @@ export async function handleTelegramAiAutoReply(
           ),
         })
       )
+      await input.onOutcome?.("failed")
       return false
     }
 
-    if (!isAiAutoReplyEligible(input.store.aiAutoReplyConfigJson, conversation, now)) {
+    if (
+      !isAiAutoReplyEligible(input.store.aiAutoReplyConfigJson, conversation, now, {
+        supportSessionActive: input.supportSessionActive,
+      })
+    ) {
+      await input.onOutcome?.("ineligible")
       return false
     }
   }
 
   await input.ctx.api.sendChatAction(chatId, "typing").catch(() => undefined)
 
+  let failureReason: "cap_exceeded" | "failed" | null = null
   const generated = await generateAiAutoReply(
     {
       store: input.store,
@@ -719,11 +846,18 @@ export async function handleTelegramAiAutoReply(
       chatId,
       customerText: input.text,
       customerLanguageCode: input.customer.languageCode,
+      supportSessionActive: input.supportSessionActive,
+      onFailure: (reason) => {
+        failureReason = reason
+      },
       now,
     },
     { ...deps, aiClient }
   )
-  if (!generated) return false
+  if (!generated) {
+    await input.onOutcome?.(failureReason ?? "failed")
+    return false
+  }
 
   const { reply, catalogProducts } = generated
   const productButtonRows = buildMatchedProductButtonSpecs(
@@ -731,6 +865,10 @@ export async function handleTelegramAiAutoReply(
     catalogProducts,
     input.locale
   )
+  const combinedButtonRows =
+    !reply.needsHuman && input.extraButtonRows && input.extraButtonRows.length > 0
+      ? [...productButtonRows, ...input.extraButtonRows]
+      : productButtonRows
   const useOutbox = deps?.useOutboxAdapter
     ? deps.useOutboxAdapter()
     : env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
@@ -741,8 +879,8 @@ export async function handleTelegramAiAutoReply(
     model: AI_REPLY_MODEL,
     needsHuman: reply.needsHuman,
     matchedProductIds: reply.matchedProductIds,
-    ...(useOutbox && productButtonRows.length > 0
-      ? { replyCallbackRows: productButtonRows }
+    ...(useOutbox && combinedButtonRows.length > 0
+      ? { replyCallbackRows: combinedButtonRows }
       : {}),
   }
 
@@ -790,7 +928,9 @@ export async function handleTelegramAiAutoReply(
     nextConversation = created.conversation
 
     const replyMarkup =
-      productButtonRows.length > 0 ? inlineRows(productButtonRows) : undefined
+      combinedButtonRows.length > 0
+        ? inlineRows(combinedButtonRows, { config: input.store.botUiConfigJson })
+        : undefined
     try {
       const sent = await input.ctx.reply(reply.replyText, {
         ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
@@ -848,12 +988,14 @@ export async function handleTelegramAiAutoReply(
       },
       deps
     )
+    await input.onOutcome?.("needs_human")
   } else {
     publishEvent(input.store.id, {
       type: "inbox.conversation.updated",
       storeId: input.store.id,
       conversation: nextConversation,
     })
+    await input.onOutcome?.("replied")
   }
 
   return true

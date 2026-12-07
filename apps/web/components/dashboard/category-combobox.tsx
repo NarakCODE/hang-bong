@@ -1,14 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeftIcon, CheckIcon, PlusIcon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
 import type { CategoryRecord, Locale } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowLeft02Icon, Tick02Icon, Add01Icon } from "@hugeicons/core-free-icons";
 
 export interface CategoryComboboxProps {
   id?: string
@@ -238,7 +238,7 @@ export function CategoryCombobox({
                 aria-label="Back to categories"
                 className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
               >
-                <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+                <HugeiconsIcon icon={ArrowLeft02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
               </button>
               <span className="text-body-small-medium text-text-primary">
                 New category
@@ -326,10 +326,7 @@ export function CategoryCombobox({
                     className="transition-none"
                     end={
                       value === "" ? (
-                        <CheckIcon
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-blue-emphasis"
-                        />
+                        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
                       ) : null
                     }
                   >
@@ -362,10 +359,7 @@ export function CategoryCombobox({
                         className="transition-none"
                         end={
                           isSelected ? (
-                            <CheckIcon
-                              aria-hidden="true"
-                              className="size-3.5 shrink-0 text-blue-emphasis"
-                            />
+                            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
                           ) : null
                         }
                       >
@@ -408,10 +402,7 @@ export function CategoryCombobox({
                           className="size-3.5 shrink-0 text-blue-emphasis"
                         />
                       ) : (
-                        <PlusIcon
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-blue-emphasis"
-                        />
+                        <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
                       )
                     }
                   >

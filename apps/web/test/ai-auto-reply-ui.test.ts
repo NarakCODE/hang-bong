@@ -252,6 +252,22 @@ test("SettingsAiAutoReplySection renders controls, ICT schedule, cap, Khmer text
     })
   )
   assert.match(disabledHtml, /Off/)
+  assert.match(disabledHtml, /On-demand via \/support/)
+  assert.doesNotMatch(disabledHtml, /settings-ai-start-time/)
+
+  const onDemandHtml = renderToStaticMarkup(
+    React.createElement(SettingsAiAutoReplySection, {
+      config: {
+        ...defaultAiAutoReplyConfig(),
+        enabled: true,
+      },
+      locale: "en",
+      onSave: async () => true,
+    })
+  )
+  assert.match(onDemandHtml, /On-demand via \/support/)
+  assert.match(onDemandHtml, /On-demand \(\/support\)/)
+  assert.doesNotMatch(onDemandHtml, /settings-ai-start-time/)
 })
 
 test("AI auto-reply schedule helpers handle daytime outside-hours warning and enable mode", () => {
@@ -297,6 +313,26 @@ test("AI auto-reply schedule helpers handle daytime outside-hours warning and en
     label: "AI paused until 18:00 ICT",
     isAmber: true,
   })
+
+  const onDemandConfig = {
+    enabled: true,
+    mode: "on_demand_support" as const,
+    activeStartTime: "18:00",
+    activeEndTime: "08:00",
+  }
+  assert.equal(
+    getAiAutoReplyScheduleState(onDemandConfig, 12 * 60 + 10),
+    "on_demand"
+  )
+  assert.deepEqual(
+    formatBotAutomationStatusLabel({
+      locale: "en",
+      isPaused: false,
+      aiAutoReplyConfig: onDemandConfig,
+      ictMinutes: 12 * 60 + 10,
+    }),
+    { label: "AI via /support", isAmber: false }
+  )
 })
 
 test("MessageThread renders AI reply and Needs human badges plus Draft AI reply button", () => {

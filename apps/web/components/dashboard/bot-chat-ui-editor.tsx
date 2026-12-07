@@ -1,14 +1,6 @@
 "use client"
 
 import * as React from "react"
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  MenuIcon,
-  PlusIcon,
-  SendIcon,
-  Trash2Icon,
-} from "lucide-react"
 import type { BotMenuAction, BotUiConfig } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
@@ -28,6 +20,8 @@ import {
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDownIcon, ArrowUpIcon, Menu09Icon, Add01Icon, SentIcon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 const MENU_ACTION_OPTIONS: { value: BotMenuAction; label: string }[] = [
   { value: "catalog", label: "Products" },
@@ -511,7 +505,7 @@ function BotChatUiEditorInner({
                       type="button"
                       mode="secondary"
                       size="micro"
-                      iconStart={<PlusIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={addMenuItem}
                     >
                       Add button
@@ -568,7 +562,7 @@ function BotChatUiEditorInner({
                           aria-label="Move button up"
                           onClick={() => moveMenuItem(index, -1)}
                         >
-                          <ArrowUpIcon aria-hidden="true" className="size-3.5" />
+                          <HugeiconsIcon icon={ArrowUpIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -578,10 +572,7 @@ function BotChatUiEditorInner({
                           aria-label="Move button down"
                           onClick={() => moveMenuItem(index, 1)}
                         >
-                          <ArrowDownIcon
-                            aria-hidden="true"
-                            className="size-3.5"
-                          />
+                          <HugeiconsIcon icon={ArrowDownIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                         </Button>
                         {draft.persistentMenu.length > 1 ? (
                           <Button
@@ -591,10 +582,7 @@ function BotChatUiEditorInner({
                             aria-label="Remove button"
                             onClick={() => removeMenuItem(index)}
                           >
-                            <Trash2Icon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
+                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                           </Button>
                         ) : null}
                       </div>
@@ -616,7 +604,7 @@ function BotChatUiEditorInner({
                       type="button"
                       mode="secondary"
                       size="micro"
-                      iconStart={<PlusIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={addCommand}
                     >
                       Add command
@@ -665,10 +653,7 @@ function BotChatUiEditorInner({
                             aria-label="Remove command"
                             onClick={() => removeCommand(index)}
                           >
-                            <Trash2Icon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
+                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                           </Button>
                         </div>
                       ) : null}
@@ -872,16 +857,13 @@ function BotChatUiEditorInner({
                 }
                 className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-blue-muted-fill px-2.5 text-body-micro-medium text-blue-emphasis transition-colors duration-150 ease-out"
               >
-                <MenuIcon aria-hidden="true" className="size-3" />
+                <HugeiconsIcon icon={Menu09Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                 <span>{draft.menuButtonText || "Open shop"}</span>
               </button>
               <span className="min-w-0 flex-1 truncate text-body-mini-regular text-text-tertiary">
                 {draft.inputPlaceholder || "Message the store"}
               </span>
-              <SendIcon
-                aria-hidden="true"
-                className="size-4 shrink-0 text-text-tertiary"
-              />
+              <HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-tertiary" />
             </div>
 
             {/* Persistent reply keyboard */}

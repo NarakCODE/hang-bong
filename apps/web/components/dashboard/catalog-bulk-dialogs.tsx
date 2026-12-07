@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import {
-  CheckIcon,
-  DownloadIcon,
   FileSpreadsheetIcon,
   UploadIcon,
 } from "lucide-react"
@@ -39,6 +37,8 @@ import {
   serializeCatalogToCsv,
 } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, DownloadIcon } from "@hugeicons/core-free-icons";
 
 const SAMPLE_CSV_USD = [
   "sku,name,name_km,variant_title,price,cost_cogs,stock_qty,low_stock_threshold",
@@ -325,7 +325,7 @@ export function BulkImportExportDialog({
                   type="button"
                   mode="secondary"
                   size="small"
-                  iconStart={<DownloadIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
                   onClick={handleExportCsv}
                 >
                   Export CSV
@@ -963,7 +963,7 @@ export function BatchEditDialog({
             type="button"
             mode="primary"
             size="small"
-            iconStart={<CheckIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
             loading={{ isLoading: applying }}
             disabled={selectedRows.length === 0 || !hasValidValue || applying}
             onClick={() => void handleApplyBatch()}

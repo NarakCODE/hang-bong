@@ -3,11 +3,7 @@
 import * as React from "react"
 import type { Currency, StoreQrAccountDto } from "@hangbong/contracts"
 import {
-  PencilIcon,
-  PlusIcon,
   QrCodeIcon,
-  StarIcon,
-  Trash2Icon,
   UploadIcon,
 } from "lucide-react"
 
@@ -44,6 +40,8 @@ import {
   uploadStoreQrAccountImage,
 } from "@/lib/api/manual-qr"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EditIcon, Add01Icon, StarIcon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 const MAX_QR_FILE_BYTES = 5 * 1024 * 1024
 const ACCEPTED_QR_TYPES = new Set([
@@ -199,7 +197,7 @@ export function SettingsQrAccountsSection({
             type="button"
             mode="secondary"
             size="small"
-            iconStart={<PlusIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
             onClick={openCreate}
           >
             Add bank QR
@@ -251,7 +249,7 @@ export function SettingsQrAccountsSection({
                   type="button"
                   mode="secondary"
                   size="small"
-                  iconStart={<PlusIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                   onClick={openCreate}
                 >
                   Add bank QR
@@ -327,7 +325,7 @@ export function SettingsQrAccountsSection({
                         type="button"
                         mode="ghost"
                         size="micro"
-                        iconStart={<StarIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={StarIcon} strokeWidth={2} aria-hidden="true" />}
                         loading={{ isLoading: isBusy }}
                         disabled={Boolean(busyId)}
                         onClick={() => void handleSetDefault(account)}
@@ -351,7 +349,7 @@ export function SettingsQrAccountsSection({
                       disabled={Boolean(busyId)}
                       onClick={() => openEdit(account)}
                     >
-                      <PencilIcon aria-hidden="true" className="size-4" />
+                      <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
                     </Button>
                     <Button
                       type="button"
@@ -361,10 +359,7 @@ export function SettingsQrAccountsSection({
                       disabled={Boolean(busyId)}
                       onClick={() => setArchiveTarget(account)}
                     >
-                      <Trash2Icon
-                        aria-hidden="true"
-                        className="size-4 text-red-emphasis"
-                      />
+                      <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-red-emphasis" />
                     </Button>
                   </div>
                 ) : null}

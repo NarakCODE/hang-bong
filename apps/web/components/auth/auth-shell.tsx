@@ -35,11 +35,11 @@ export function AuthShell({
           </Link>
         </div>
 
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-start pt-8 pb-12 sm:pt-14 lg:pt-[12vh]">
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-8 lg:py-12">
           <div className="foundation-row-enter">{children}</div>
         </div>
 
-        <footer className="mx-auto w-full max-w-sm">
+        <footer className="mx-auto w-full max-w-sm text-center">
           <p className="text-body-mini-regular text-text-tertiary">
             Copyright 2026 HangBong. All rights reserved.
           </p>

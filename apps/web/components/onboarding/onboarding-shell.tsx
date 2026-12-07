@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { LogOutIcon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { HangBongMark, HangBongWordmark } from "@/components/brand/hangbong-logo"
@@ -11,6 +9,8 @@ import { ModeToggle } from "@/components/mode-toggle"
 import { logoutAction } from "@/lib/auth/actions"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Logout01Icon } from "@hugeicons/core-free-icons";
 
 export interface OnboardingShellProps {
   mainLabel?: string
@@ -96,7 +96,7 @@ export function OnboardingShell({
               type="button"
               mode="ghost"
               size="small"
-              iconStart={<LogOutIcon aria-hidden="true" />}
+              iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}
             >

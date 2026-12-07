@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import { formatMinor, type Currency } from "@hangbong/contracts"
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Card } from "@workspace/ui/components/ui/card"
@@ -21,6 +19,8 @@ import { hasStorePermission } from "@/lib/hangbong-types"
 import type { PromotionRule, PromotionType } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 type StatusFilter = "all" | "active" | "scheduled" | "ended"
 type PromotionLifecycle = "active" | "paused" | "scheduled" | "ended"
@@ -494,7 +494,7 @@ export default function PromotionsPage() {
               type="button"
               mode="primary"
               size="small"
-              iconStart={<PlusIcon aria-hidden="true" />}
+              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
               onClick={openCreateDialog}
             >
               New promotion
@@ -629,7 +629,7 @@ export default function PromotionsPage() {
                   <Button
                     type="button"
                     mode="secondary"
-                    iconStart={<PlusIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                     onClick={openCreateDialog}
                   >
                     New promotion
@@ -830,10 +830,7 @@ export default function PromotionsPage() {
                                 aria-label={`Edit ${promo.name}`}
                                 onClick={() => openEditDialog(promo)}
                               >
-                                <PencilIcon
-                                  aria-hidden="true"
-                                  className="size-3.5"
-                                />
+                                <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                               </Button>
                               <Button
                                 type="button"
@@ -843,10 +840,7 @@ export default function PromotionsPage() {
                                 className="text-red-emphasis"
                                 onClick={() => setDeleteTarget(promo)}
                               >
-                                <Trash2Icon
-                                  aria-hidden="true"
-                                  className="size-3.5"
-                                />
+                                <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                               </Button>
                             </div>
                           ) : (

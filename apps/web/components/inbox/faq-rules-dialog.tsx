@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
@@ -31,6 +29,8 @@ import {
 } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 interface FaqRulesDialogProps {
   open: boolean
@@ -396,7 +396,7 @@ export function FaqRulesDialog({
                   type="button"
                   mode="secondary"
                   size="small"
-                  iconStart={<PlusIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                   onClick={startCreate}
                 >
                   New FAQ rule
@@ -474,10 +474,7 @@ export function FaqRulesDialog({
                             aria-label={`Edit ${rule.title}`}
                             onClick={() => startEdit(rule)}
                           >
-                            <PencilIcon
-                              aria-hidden="true"
-                              className="size-3.5"
-                            />
+                            <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                           </Button>
                           <Button
                             type="button"
@@ -486,10 +483,7 @@ export function FaqRulesDialog({
                             aria-label={`Delete ${rule.title}`}
                             onClick={() => setDeleteTarget(rule)}
                           >
-                            <Trash2Icon
-                              aria-hidden="true"
-                              className={cn("size-3.5 text-red-emphasis")}
-                            />
+                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className={cn("size-3.5 text-red-emphasis")} />
                           </Button>
                         </div>
                       ) : null}

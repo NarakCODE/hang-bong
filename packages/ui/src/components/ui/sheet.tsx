@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 
 const SheetModeContext = React.createContext<{ isBottomDrawer: boolean }>({
   isBottomDrawer: false,
@@ -170,7 +171,7 @@ function SheetContent({
                 className="absolute top-3.5 right-3 before:absolute before:-inset-2 before:content-['']"
                 size="icon-sm"
               >
-                <XIcon />
+                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
                 <span className="sr-only">Close</span>
               </Button>
             </DrawerPrimitive.Close>
@@ -200,7 +201,7 @@ function SheetContent({
               className="absolute top-3 right-3 before:absolute before:-inset-2 before:content-['']"
               size="icon-sm"
             >
-              <XIcon />
+              <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
               <span className="sr-only">Close</span>
             </Button>
           </SheetPrimitive.Close>

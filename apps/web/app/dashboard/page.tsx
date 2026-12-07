@@ -3,8 +3,6 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowRightIcon } from "lucide-react"
-
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -31,6 +29,8 @@ import {
   shouldRedirectDashboardToInbox,
 } from "@/lib/inbox-state"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 
 type Timeframe = "today" | "7d" | "30d"
 
@@ -230,10 +230,26 @@ function DashboardOverviewContent() {
             <Button
               mode="primary"
               size="small"
-              href="/dashboard/orders"
-              iconEnd={<ArrowRightIcon aria-hidden="true" />}
+              href={
+                pendingOrders.length > 0
+                  ? "/dashboard/orders"
+                  : !activeStore.botConnected
+                    ? "/dashboard/settings?tab=channels"
+                    : "/dashboard/orders"
+              }
+              iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" />}
             >
-              Verify slips
+              {pendingOrders.length > 0
+                ? locale === "km"
+                  ? `ផ្ទៀងផ្ទាត់ (${pendingOrders.length})`
+                  : `Verify slips (${pendingOrders.length})`
+                : !activeStore.botConnected
+                  ? locale === "km"
+                    ? "ភ្ជាប់បូត"
+                    : "Connect channel"
+                  : locale === "km"
+                    ? "មើលការបញ្ជាទិញ"
+                    : "View orders"}
             </Button>
           </div>
         </div>
@@ -435,10 +451,7 @@ function DashboardOverviewContent() {
                         <span className="min-w-20 text-right text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
                           {formatMoney(order.totalMinor, currency)}
                         </span>
-                        <ArrowRightIcon
-                          aria-hidden="true"
-                          className="size-3.5 text-text-tertiary"
-                        />
+                        <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-text-tertiary" />
                       </div>
                     </Link>
                   ))}

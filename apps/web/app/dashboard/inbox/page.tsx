@@ -163,11 +163,18 @@ function InboxWorkspace() {
     activeStore.botConnected
   )
 
-  const activeTab: InboxTab =
+  const urlTab: InboxTab =
     searchParams.get("tab") === "payments" ? "payments" : "conversations"
+  const [tabOverride, setTabOverride] = React.useState<{
+    fromUrl: InboxTab
+    tab: InboxTab
+  } | null>(null)
+  const activeTab: InboxTab =
+    tabOverride && tabOverride.fromUrl === urlTab ? tabOverride.tab : urlTab
 
   const handleTabChange = React.useCallback(
     (next: InboxTab) => {
+      setTabOverride({ fromUrl: urlTab, tab: next })
       const params = new URLSearchParams(searchParams.toString())
       if (next === "payments") {
         params.set("tab", "payments")
@@ -179,7 +186,7 @@ function InboxWorkspace() {
         scroll: false,
       })
     },
-    [router, searchParams]
+    [router, searchParams, urlTab]
   )
 
   const [statusFilter, setStatusFilter] =
@@ -1153,7 +1160,7 @@ function InboxWorkspace() {
           <div className="flex min-h-0 flex-1 overflow-hidden">
             <div
               className={cn(
-                "h-full min-h-0 w-full shrink-0 border-border-gray md:w-80 md:border-r",
+                "h-full min-h-0 w-full shrink-0 border-border-gray md:w-72 md:border-r 2xl:w-80",
                 mobileView === "list" ? "block" : "hidden md:block"
               )}
             >

@@ -20,6 +20,7 @@ const TEST_UUID_1 = "11111111-1111-4111-8111-111111111111"
 describe("AI auto-reply contracts", () => {
   it("exposes modes, defaults, and validates config constraints", () => {
     assert.deepEqual(AI_AUTO_REPLY_MODES, [
+      "on_demand_support",
       "after_hours_only",
       "always_when_unpaused",
     ])
@@ -27,12 +28,16 @@ describe("AI auto-reply contracts", () => {
       aiAutoReplyModeSchema.parse("after_hours_only"),
       "after_hours_only"
     )
+    assert.equal(
+      aiAutoReplyModeSchema.parse("on_demand_support"),
+      "on_demand_support"
+    )
     assert.equal(aiAutoReplyModeSchema.safeParse("off").success, false)
 
     const defaults = defaultAiAutoReplyConfig()
     assert.deepEqual(defaults, {
       enabled: false,
-      mode: "after_hours_only",
+      mode: "on_demand_support",
       timezone: "Asia/Phnom_Penh",
       activeStartTime: "18:00",
       activeEndTime: "08:00",

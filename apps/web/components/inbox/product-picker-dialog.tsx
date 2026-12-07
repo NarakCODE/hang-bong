@@ -7,7 +7,7 @@ import {
   type InboxMessage,
   type InboxProductItem,
 } from "@hangbong/contracts"
-import { PackageIcon, SendIcon } from "lucide-react"
+import { PackageIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -33,6 +33,8 @@ import {
 import type { Locale } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { SentIcon } from "@hugeicons/core-free-icons";
 
 interface ProductPickerDialogProps {
   open: boolean
@@ -304,7 +306,7 @@ function ProductPickerDialogBody({
                     type="button"
                     mode="secondary"
                     size="small"
-                    iconStart={<SendIcon aria-hidden="true" />}
+                    iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                     loading={{ isLoading: isSendingThis }}
                     disabled={sendingProductId !== null || !conversationId}
                     onClick={() => void handleSend(product)}

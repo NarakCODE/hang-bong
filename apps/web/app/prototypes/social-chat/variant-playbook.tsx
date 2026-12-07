@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDownIcon, ChevronUpIcon, PlayIcon, PlusIcon } from "lucide-react"
+import { PlayIcon } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -24,6 +24,8 @@ import {
   type MetaChannel,
   type SimulatedBotReply,
 } from "./mock-data"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowDown01Icon, ArrowUp01Icon, Add01Icon } from "@hugeicons/core-free-icons";
 
 const STAGE_LABELS: Record<"all" | JourneyStage, string> = {
   all: "All stages",
@@ -113,7 +115,7 @@ export function VariantPlaybook() {
         <Button
           mode="primary"
           size="small"
-          iconStart={<PlusIcon aria-hidden="true" />}
+          iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
           onClick={() => setShowAdd((prev) => !prev)}
         >
           Add /command
@@ -465,9 +467,9 @@ export function VariantPlaybook() {
                         className="flex size-6 cursor-pointer items-center justify-center rounded-sm text-text-tertiary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary"
                       >
                         {isExpanded ? (
-                          <ChevronUpIcon className="size-4" />
+                          <HugeiconsIcon icon={ArrowUp01Icon} strokeWidth={2} className="size-4" />
                         ) : (
-                          <ChevronDownIcon className="size-4" />
+                          <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} className="size-4" />
                         )}
                       </button>
                     </div>

@@ -190,6 +190,14 @@ export type BotCopy = {
   cartAdjusted: string
   supportTitle: string
   supportDefault: string
+  supportAiHint: string
+  askAiButton: string
+  talkToHumanButton: string
+  endAiChatButton: string
+  aiSupportPrompt: string
+  aiSupportEnded: string
+  humanHandoverConfirmed: string
+  aiSupportUnavailable: string
   directContact: string
   notEnoughWalletTitle: string
   payKhqrShort: string
@@ -289,6 +297,19 @@ const EN_COPY: BotCopy = {
   cartAdjusted: "Some unavailable items were adjusted to live stock.",
   supportTitle: "💬 Support",
   supportDefault: "Send a message here and the store will reply in this chat.",
+  supportAiHint:
+    "Choose AI assistant for instant answers, or talk directly with our staff.",
+  askAiButton: "💬 Ask AI assistant",
+  talkToHumanButton: "👤 Talk to human",
+  endAiChatButton: "✖ End AI chat",
+  aiSupportPrompt:
+    "You are now chatting with our AI assistant. Ask your question about products, pricing, delivery, or store policy below. Tap \"End AI chat\" or \"Talk to human\" anytime (auto-ends after 15 min of inactivity).",
+  aiSupportEnded:
+    "AI chat ended. Send /support anytime if you want to chat with AI again.",
+  humanHandoverConfirmed:
+    "Connected to our team. A staff member has been notified and will reply to you here shortly.",
+  aiSupportUnavailable:
+    "AI assistant is currently unavailable or reached its daily limit. Our staff can help you here.",
   directContact: "Direct contact",
   notEnoughWalletTitle: "Not enough wallet balance",
   payKhqrShort: "💳 Pay with KHQR",
@@ -387,6 +408,19 @@ const KM_COPY: BotCopy = {
   cartAdjusted: "ទំនិញខ្លះត្រូវបានកែសម្រួលតាមស្តុកជាក់ស្តែង។",
   supportTitle: "💬 ជំនួយ",
   supportDefault: "សូមផ្ញើសារនៅទីនេះ ហើយខាងហាងនឹងឆ្លើយតបវិញក្នុងឆាតនេះ។",
+  supportAiHint:
+    "ជ្រើសរើសជំនួយការ AI សម្រាប់ចម្លើយរហ័ស ឬនិយាយផ្ទាល់ជាមួយបុគ្គលិកហាង។",
+  askAiButton: "💬 សួរជំនួយការ AI",
+  talkToHumanButton: "👤 និយាយជាមួយបុគ្គលិក",
+  endAiChatButton: "✖ បញ្ចប់ការជជែក AI",
+  aiSupportPrompt:
+    "អ្នកកំពុងជជែកជាមួយជំនួយការ AI របស់ហាង។ សូមសួរសំណួរអំពីទំនិញ តម្លៃ ការដឹកជញ្ជូន ឬគោលការណ៍ហាងខាងក្រោម។ ចុច «បញ្ចប់ការជជែក AI» ឬ «និយាយជាមួយបុគ្គលិក» គ្រប់ពេល (បិទស្វ័យប្រវត្តិក្រោយ 15 នាទី)។",
+  aiSupportEnded:
+    "បានបញ្ចប់ការជជែកជាមួយ AI។ សូមផ្ញើ /support គ្រប់ពេលប្រសិនបើចង់សួរ AI ម្តងទៀត។",
+  humanHandoverConfirmed:
+    "បានជូនដំណឹងដល់បុគ្គលិកហាងហើយ។ បុគ្គលិកនឹងឆ្លើយតបអ្នកនៅក្នុងឆាតនេះឆាប់ៗ។",
+  aiSupportUnavailable:
+    "ជំនួយការ AI មិនអាចប្រើបាននៅពេលនេះ ឬឈានដល់កម្រិតប្រចាំថ្ងៃហើយ។ បុគ្គលិកហាងនឹងជួយអ្នកនៅទីនេះ។",
   directContact: "ទំនាក់ទំនងផ្ទាល់",
   notEnoughWalletTitle: "សមតុល្យកាបូបមិនគ្រប់គ្រាន់",
   payKhqrShort: "💳 បង់តាម KHQR",

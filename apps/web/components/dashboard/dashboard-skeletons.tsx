@@ -1,7 +1,4 @@
 "use client"
-
-import { AlertCircleIcon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import {
@@ -9,6 +6,8 @@ import {
   SkeletonGroup,
   SkeletonText,
 } from "@workspace/ui/components/ui/skeleton"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 
 export function DashboardListSkeleton({
   label = "Loading items",
@@ -184,7 +183,7 @@ export function DashboardInlineError({
       className="flex items-center justify-between gap-3 rounded-xl border border-amber-border bg-amber-muted-fill px-4 py-2.5 text-body-small-regular text-amber-emphasis"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <AlertCircleIcon aria-hidden="true" className="size-4 shrink-0" />
+        <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
         <span className="truncate">{message}</span>
       </div>
       <Button

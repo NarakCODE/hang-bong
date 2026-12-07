@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
-import { DownloadIcon } from "lucide-react"
-
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
@@ -31,6 +29,8 @@ import {
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { DownloadIcon } from "@hugeicons/core-free-icons";
 
 function parseDownloadFilename(
   header: string | null,
@@ -252,7 +252,7 @@ export default function FinancePage() {
                 type="button"
                 mode="secondary"
                 size="small"
-                iconStart={<DownloadIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: exportingFormat === "csv" }}
                 disabled={exportingFormat !== null}
                 onClick={() => void handleExport("csv")}
@@ -263,7 +263,7 @@ export default function FinancePage() {
                 type="button"
                 mode="secondary"
                 size="small"
-                iconStart={<DownloadIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: exportingFormat === "xlsx" }}
                 disabled={exportingFormat !== null}
                 onClick={() => void handleExport("xlsx")}

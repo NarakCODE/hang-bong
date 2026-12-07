@@ -48,6 +48,12 @@ export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
                   ) : null}
                   <p className="dh-pricing-price">
                     <b>${price}</b> a month
+                    {period === "annual" && price > 0 ? (
+                      <span className="text-body-mini-regular text-text-secondary">
+                        {" "}
+                        · billed annually
+                      </span>
+                    ) : null}
                   </p>
                 </div>
                 <p>{tier.summary}</p>
@@ -65,7 +71,7 @@ export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
                   <Button
                     mode={tier.recommended ? "primary" : "secondary"}
                     size="regular"
-                    href="/signup?next=/onboarding"
+                    href={`/signup?next=/onboarding&plan=${tier.id}&billing=${period}`}
                     className="mt-auto w-full"
                   >
                     {tier.ctaLabel}

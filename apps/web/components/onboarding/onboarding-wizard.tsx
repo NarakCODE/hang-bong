@@ -9,7 +9,6 @@ import {
 } from "@hangbong/contracts"
 import {
   CalendarCheckIcon,
-  CheckIcon,
   CoffeeIcon,
   GemIcon,
   KeyRoundIcon,
@@ -20,9 +19,17 @@ import {
   UploadIcon,
 } from "lucide-react"
 
+import { REGEXP_ONLY_DIGITS } from "input-otp"
+
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
 import { Input } from "@workspace/ui/components/ui/input"
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+} from "@workspace/ui/components/ui/input-otp"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { Separator } from "@workspace/ui/components/ui/separator"
@@ -58,6 +65,8 @@ import {
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 
 const STORE_STEPS: OnboardingStepId[] = ["business_type", "basics", "connect"]
 const PAYMENT_MODES: PaymentMode[] = ["static_qr", "emvco_khqr"]
@@ -810,10 +819,7 @@ export function OnboardingWizard({
                   <div className="flex w-4 shrink-0 flex-col items-center">
                     <span className="flex h-5 items-center justify-center">
                       {isDone ? (
-                        <CheckIcon
-                          aria-hidden="true"
-                          className="size-3.5 text-green-emphasis"
-                        />
+                        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-green-emphasis" />
                       ) : (
                         <span
                           aria-hidden="true"
@@ -969,21 +975,42 @@ export function OnboardingWizard({
                     </div>
                   ) : (
                     <div className="flex flex-col gap-3">
-                      <Input
-                        ref={primaryFieldRef}
-                        label={copy.password.codeLabel}
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="000000"
-                        value={bindCode}
-                        reserveFeedbackSpace
-                        error={Boolean(errors.bindCode)}
-                        errorMessage={errors.bindCode}
-                        onChange={(event) => {
-                          setBindCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-                          clearError("bindCode")
-                        }}
-                      />
+                      <div className="flex items-center justify-center">
+                        <Field
+                          data-invalid={Boolean(errors.bindCode) || undefined}
+                          className="items-center"
+                        >
+                          <FieldLabel htmlFor="onboarding-bind-code">
+                            {copy.password.codeLabel}
+                          </FieldLabel>
+                          <InputOTP
+                            ref={primaryFieldRef}
+                            id="onboarding-bind-code"
+                            maxLength={6}
+                            pattern={REGEXP_ONLY_DIGITS}
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            value={bindCode}
+                            aria-invalid={Boolean(errors.bindCode) || undefined}
+                            onChange={(next) => {
+                              setBindCode(next)
+                              clearError("bindCode")
+                            }}
+                          >
+                            <InputOTPGroup>
+                              <InputOTPSlot index={0} />
+                              <InputOTPSlot index={1} />
+                              <InputOTPSlot index={2} />
+                              <InputOTPSlot index={3} />
+                              <InputOTPSlot index={4} />
+                              <InputOTPSlot index={5} />
+                            </InputOTPGroup>
+                          </InputOTP>
+                          <FieldError className="text-center">
+                            {errors.bindCode}
+                          </FieldError>
+                        </Field>
+                      </div>
                       <div className="flex items-center justify-between gap-2">
                         <Button
                           type="button"
@@ -1000,7 +1027,7 @@ export function OnboardingWizard({
                           type="button"
                           mode="primary"
                           size="regular"
-                          iconStart={<CheckIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                           loading={{ isLoading: submitting }}
                           onClick={() => void handleVerifyBindCode()}
                         >
@@ -1025,7 +1052,7 @@ export function OnboardingWizard({
                       title={copy.password.emailVerifiedBadge}
                       type="green"
                       size="micro"
-                      iconStart={<CheckIcon aria-hidden="true" />}
+                      iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                     />
                   </div>
 
@@ -1137,10 +1164,7 @@ export function OnboardingWizard({
                       <span className="leading-snug">{preset.label}</span>
                     </span>
                     {selected ? (
-                      <CheckIcon
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 text-blue-emphasis"
-                      />
+                      <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
                     ) : null}
                   </button>
                 )
@@ -1311,7 +1335,7 @@ export function OnboardingWizard({
                           )}
                         >
                           {active ? (
-                            <CheckIcon aria-hidden="true" className="size-3" />
+                            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                           ) : null}
                           <span>{cat.name}</span>
                         </button>
@@ -1373,7 +1397,7 @@ export function OnboardingWizard({
                         title={copy.bot.webhookStatus}
                         type="green"
                         size="small"
-                        iconStart={<CheckIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                       />
                     </div>
                   ) : (
@@ -1409,7 +1433,7 @@ export function OnboardingWizard({
                           title={copy.khqr.linkedBadge}
                           type="green"
                           size="micro"
-                          iconStart={<CheckIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                         />
                       ) : null}
                     </div>
