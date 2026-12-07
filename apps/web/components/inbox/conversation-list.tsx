@@ -14,9 +14,11 @@ import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { ChannelBadge } from "@/components/inbox/channel-badge"
 import {
   containsKhmer,
   formatCustomerName,
@@ -274,27 +276,25 @@ export function ConversationList({
       >
         <Tabs.List
           aria-label="Conversation status filters"
-          className="w-full gap-0 border-b border-border-gray px-1.5 pb-px"
+          className="w-full gap-4 border-b border-border-gray px-3"
         >
           {STATUS_TABS.map((tab) => (
             <Tabs.Trigger
               key={tab.id}
               value={tab.id}
               className={cn(
-                "h-9 min-w-0 flex-1 px-1 text-body-mini-medium",
+                "h-9 shrink-0 text-body-mini-medium",
                 locale === "km" && "leading-relaxed"
               )}
             >
-              <span className="truncate">
-                {locale === "km" ? tab.labelKm : tab.label}
-              </span>
+              {locale === "km" ? tab.labelKm : tab.label}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
       </Tabs.Root>
 
-      <div
-        className="min-h-0 flex-1 overflow-y-auto"
+      <ScrollArea
+        className="min-h-0 flex-1"
         onKeyDown={(event) => handleListKeyDown(event, true)}
       >
         {loading && conversations.length === 0 ? (
@@ -443,16 +443,10 @@ export function ConversationList({
                       </span>
 
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <Badge
-                          title={
-                            conv.channel === "telegram"
-                              ? "TG"
-                              : conv.channel === "messenger"
-                                ? "FB"
-                                : formatChannelProviderLabel(conv.channel, locale)
-                          }
-                          type={conv.channel === "messenger" ? "cyan" : "blue"}
-                          size="micro"
+                        <ChannelBadge
+                          channel={conv.channel}
+                          locale={locale}
+                          iconOnly
                         />
                         {isPaused ? (
                           <Badge
@@ -503,7 +497,7 @@ export function ConversationList({
             ) : null}
           </div>
         )}
-      </div>
+      </ScrollArea>
     </section>
   )
 }

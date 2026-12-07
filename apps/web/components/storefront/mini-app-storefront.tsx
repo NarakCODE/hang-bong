@@ -6,7 +6,9 @@ import {
   calculateOrderDeliveryFee,
   type DeliveryQuoteExpectation,
   type OrderFulfillmentMode,
+  type StructuredLocationInputDto,
 } from "@hangbong/contracts"
+import { resolveDeliveryZoneForLocation } from "@hangbong/location"
 import {
   AppRoot,
   Badge,
@@ -355,6 +357,12 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   )
   const [phone, setPhone] = React.useState("")
   const [address, setAddress] = React.useState("")
+  const [deliveryLocation, setDeliveryLocation] =
+    React.useState<StructuredLocationInputDto | null>(() =>
+      store.locationDetail
+        ? { provinceCode: store.locationDetail.provinceCode }
+        : { provinceCode: "12" }
+    )
   const [note, setNote] = React.useState("")
   const [submitting, setSubmitting] = React.useState(false)
   const [activeOrder, setActiveOrder] = React.useState<OrderRecord | null>(null)
@@ -400,6 +408,34 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const effectiveFulfillmentMode: OrderFulfillmentMode = pickupEnabled
     ? fulfillmentMode
     : "delivery"
+  const rawZones = React.useMemo(
+    () =>
+      (deliveryConfig?.zones ?? data.deliveryZones ?? []).filter(
+        (zone) => zone.active && !zone.archivedAt
+      ),
+    [data.deliveryZones, deliveryConfig?.zones]
+  )
+
+  const matchedZone = React.useMemo(
+    () =>
+      effectiveFulfillmentMode === "delivery" && deliveryLocation
+        ? resolveDeliveryZoneForLocation(rawZones, deliveryLocation)
+        : null,
+    [deliveryLocation, effectiveFulfillmentMode, rawZones]
+  )
+
+  const handleDeliveryLocationChange = React.useCallback(
+    (next: StructuredLocationInputDto | null) => {
+      setDeliveryLocation(next)
+      if (!next) return
+      const resolved = resolveDeliveryZoneForLocation(rawZones, next)
+      if (resolved) {
+        setSelectedZoneId(resolved.zone.id)
+      }
+    },
+    [rawZones]
+  )
+
   const selectedRate =
     deliveryRateOptions.find((rate) => rate.rateId === selectedRateId) ??
     deliveryRateOptions[0] ??
@@ -407,11 +443,15 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const selectedZone =
     selectedRate?.zoneId
       ? deliveryZoneOptions.find((z) => z.id === selectedRate.zoneId) ?? null
-      : deliveryRateOptions.length === 0
-        ? deliveryZoneOptions.find((zone) => zone.id === selectedZoneId) ??
-          deliveryZoneOptions[0] ??
+      : matchedZone &&
+          (deliveryRateOptions.length === 0 || !selectedRate?.zoneId)
+        ? deliveryZoneOptions.find((zone) => zone.id === matchedZone.zone.id) ??
           null
-        : null
+        : deliveryRateOptions.length === 0
+          ? deliveryZoneOptions.find((zone) => zone.id === selectedZoneId) ??
+            deliveryZoneOptions[0] ??
+            null
+          : null
 
   const pricing = React.useMemo(() => {
     const lines = Object.entries(cart)
@@ -761,6 +801,10 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
             effectiveFulfillmentMode === "pickup"
               ? "Store pickup"
               : address.trim() || undefined,
+          deliveryLocation:
+            effectiveFulfillmentMode === "delivery"
+              ? (deliveryLocation ?? undefined)
+              : undefined,
           note: combinedNote,
         },
       })
@@ -1289,6 +1333,8 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         onPhoneChange={setPhone}
         address={address}
         onAddressChange={setAddress}
+        deliveryLocation={deliveryLocation}
+        onDeliveryLocationChange={handleDeliveryLocationChange}
         note={note}
         onNoteChange={setNote}
         submitting={submitting}

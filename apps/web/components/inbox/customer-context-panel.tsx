@@ -10,6 +10,7 @@ import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
+import { ChannelBadge } from "@/components/inbox/channel-badge"
 import {
   containsKhmer,
   formatCustomerName,
@@ -20,10 +21,7 @@ import type {
   InboxCustomerStats,
 } from "@/lib/api/inbox"
 import { formatMoney, type Currency, type Locale } from "@/lib/hangbong-types"
-import {
-  formatChannelProviderLabel,
-  formatCustomerChannelIdentity,
-} from "@/lib/inbox-state"
+import { formatCustomerChannelIdentity } from "@/lib/inbox-state"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowUpRightIcon } from "@hugeicons/core-free-icons";
@@ -82,7 +80,6 @@ export function CustomerContextBody({
   }
 
   const name = formatCustomerName(conversation.customer)
-  const channelLabel = formatChannelProviderLabel(conversation.channel, locale)
   const channelIdentity = formatCustomerChannelIdentity(
     conversation.customer,
     conversation.channel
@@ -115,11 +112,7 @@ export function CustomerContextBody({
             >
               {name}
             </span>
-            <Badge
-              title={channelLabel}
-              type={conversation.channel === "messenger" ? "cyan" : "blue"}
-              size="micro"
-            />
+            <ChannelBadge channel={conversation.channel} locale={locale} />
           </div>
           {channelIdentity ? (
             <span className="truncate font-mono text-body-mini-regular text-text-tertiary tabular-nums">

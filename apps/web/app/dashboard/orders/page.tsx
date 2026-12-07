@@ -260,7 +260,7 @@ export default function OrdersPage() {
           >
             <Tabs.List
               aria-label="Order status filters"
-              className="w-full overflow-x-auto border-b border-fill-quaternary pb-px"
+              className="w-full border-b border-border-gray"
             >
               {filterTabs.map((tab) => (
                 <Tabs.Trigger

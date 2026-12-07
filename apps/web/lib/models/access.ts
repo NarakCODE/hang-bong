@@ -10,7 +10,8 @@ import {
 type MerchantRule = {
   prefix: string
   exact?: boolean
-  anyOf: readonly StorePermission[]
+  anyOf?: readonly StorePermission[]
+  allowAllRoles?: boolean
 }
 
 /** Longer prefixes are listed before `/dashboard` so overview stays exact. */
@@ -35,6 +36,39 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     prefix: "/dashboard/billing",
     anyOf: ["settings:billing", "settings:payment"],
   },
+  { prefix: "/settings/appearance", allowAllRoles: true },
+  { prefix: "/settings/profile", allowAllRoles: true },
+  { prefix: "/settings/notifications", allowAllRoles: true },
+  { prefix: "/settings/store", anyOf: ["settings:payment"] },
+  { prefix: "/settings/team", anyOf: ["team:view"] },
+  { prefix: "/settings/billing", anyOf: ["settings:billing", "settings:payment"] },
+  { prefix: "/settings/payments", anyOf: ["settings:payment"] },
+  {
+    prefix: "/settings/channels",
+    anyOf: ["settings:channels", "settings:bot"],
+  },
+  { prefix: "/settings/delivery", anyOf: ["settings:delivery"] },
+  { prefix: "/settings/loyalty", anyOf: ["orders:view", "inbox:view"] },
+  { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
+  {
+    prefix: "/settings",
+    anyOf: [
+      "settings:bot",
+      "settings:channels",
+      "settings:delivery",
+      "settings:payment",
+      "settings:billing",
+    ],
+  },
+  { prefix: "/dashboard/settings/appearance", allowAllRoles: true },
+  { prefix: "/dashboard/settings/profile", allowAllRoles: true },
+  { prefix: "/dashboard/settings/store", anyOf: ["settings:payment"] },
+  { prefix: "/dashboard/settings/payments", anyOf: ["settings:payment"] },
+  {
+    prefix: "/dashboard/settings/channels",
+    anyOf: ["settings:channels", "settings:bot"],
+  },
+  { prefix: "/dashboard/settings/delivery", anyOf: ["settings:delivery"] },
   {
     prefix: "/dashboard/settings",
     anyOf: [
@@ -57,7 +91,7 @@ const MERCHANT_FALLBACKS = [
   "/dashboard",
   "/dashboard/builder",
   "/dashboard/team",
-  "/dashboard/settings",
+  "/settings",
 ] as const
 
 type AdminRule = {
@@ -87,7 +121,10 @@ export function merchantRouteAllowed(
     matches(pathname, item.prefix, item.exact)
   )
   if (!rule) return true
-  return rule.anyOf.some((permission) => hasStorePermission(role, permission))
+  if (rule.allowAllRoles) return true
+  return (rule.anyOf ?? []).some((permission) =>
+    hasStorePermission(role, permission)
+  )
 }
 
 export function firstMerchantHref(role: StoreRole): string | null {

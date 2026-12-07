@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { deliveryZoneCoverageSchema } from "./location.js"
 import { CURRENCIES, type Currency } from "./money.js"
 
 export const PAYWAY_METHODS = [
@@ -140,6 +141,7 @@ export const deliveryZoneSchema = z.object({
   currency: z.enum(CURRENCIES).nullable().optional(),
   feeMinor: z.number().int().nonnegative(),
   freeShippingThresholdMinor: z.number().int().nonnegative().nullable(),
+  coverage: deliveryZoneCoverageSchema.nullable().default(null),
   sortOrder: z.number().int(),
   active: z.boolean(),
   archivedAt: z.string().nullable().default(null),
@@ -159,6 +161,7 @@ export const createDeliveryZoneBodySchema = z.object({
     .max(100_000_000_000)
     .nullable()
     .optional(),
+  coverage: deliveryZoneCoverageSchema.nullable().optional(),
   sortOrder: z.number().int().min(0).max(10_000).default(0),
   active: z.boolean().default(true),
 })
@@ -174,6 +177,7 @@ export const patchDeliveryZoneBodySchema = createDeliveryZoneBodySchema
       data.nameKm !== undefined ||
       data.feeMinor !== undefined ||
       data.freeShippingThresholdMinor !== undefined ||
+      data.coverage !== undefined ||
       data.sortOrder !== undefined ||
       data.active !== undefined,
     { message: "At least one field must be provided" }

@@ -382,20 +382,33 @@ function ProductDetailsDrawerInner({
 
             {/* Core product fields */}
             <section className="flex flex-col gap-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  label="Product name (English)"
-                  value={name}
-                  disabled={!canEditCatalog}
-                  onChange={(event) => setName(event.target.value)}
-                  required
-                />
-                <Input
-                  label="Product name (Khmer)"
-                  value={nameKm}
-                  disabled={!canEditCatalog}
-                  onChange={(event) => setNameKm(event.target.value)}
-                />
+              <div className="flex flex-col gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Product name
+                </span>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    label={
+                      <span className="text-body-mini-medium text-text-secondary">
+                        English
+                      </span>
+                    }
+                    value={name}
+                    disabled={!canEditCatalog}
+                    onChange={(event) => setName(event.target.value)}
+                    required
+                  />
+                  <Input
+                    label={
+                      <span className="text-body-mini-medium text-text-secondary">
+                        Khmer
+                      </span>
+                    }
+                    value={nameKm}
+                    disabled={!canEditCatalog}
+                    onChange={(event) => setNameKm(event.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="flex flex-col gap-1.5">

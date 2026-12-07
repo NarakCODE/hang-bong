@@ -24,10 +24,12 @@ import type {
   BotUiConfig,
   DeliveryFeeCollectionMode,
   DeliveryFeeSource,
+  DeliveryZoneCoverageDto,
   OnboardingMeta,
   OrderDraftItem,
   OrderFulfillmentMode,
   PaymentConfig,
+  StructuredLocationSnapshotDto,
   UiConfig,
 } from "@hangbong/contracts"
 
@@ -376,6 +378,7 @@ export const users = pgTable(
     mfaEnabled: boolean("mfa_enabled").notNull().default(false),
     mfaSecretEncrypted: text("mfa_secret_encrypted"),
     sessionVersion: integer("session_version").notNull().default(1),
+    signupCountryCode: text("signup_country_code"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -488,6 +491,8 @@ export const stores = pgTable(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     location: text("location"),
+    locationJson: jsonb("location_json").$type<StructuredLocationSnapshotDto | null>(),
+    countryCode: text("country_code").notNull().default("KH"),
     currency: currencyEnum("currency").notNull(),
     status: storeStatusEnum("status").notNull().default("draft"),
     businessType: businessTypeEnum("business_type")
@@ -531,6 +536,9 @@ export const stores = pgTable(
       .on(table.slug)
       .where(sql`${table.deletedAt} IS NULL`),
     index("stores_org_idx").on(table.organizationId),
+    index("stores_location_province_idx")
+      .on(sql`((${table.locationJson}->>'provinceCode'))`)
+      .where(sql`${table.deletedAt} IS NULL AND ${table.locationJson} IS NOT NULL`),
   ]
 )
 
@@ -1362,6 +1370,7 @@ export const deliveryZones = pgTable(
     freeShippingThresholdMinor: bigint("free_shipping_threshold_minor", {
       mode: "number",
     }),
+    coverageJson: jsonb("coverage_json").$type<DeliveryZoneCoverageDto | null>(),
     sortOrder: integer("sort_order").notNull().default(0),
     active: boolean("active").notNull().default(true),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -1379,6 +1388,11 @@ export const deliveryZones = pgTable(
       table.storeId,
       table.archivedAt
     ),
+    index("delivery_zones_coverage_gin_idx")
+      .using("gin", table.coverageJson)
+      .where(
+        sql`${table.archivedAt} IS NULL AND ${table.coverageJson} IS NOT NULL`
+      ),
     check("delivery_zones_fee_check", sql`${table.feeMinor} >= 0`),
     check(
       "delivery_zones_threshold_check",
@@ -1618,6 +1632,7 @@ export const orders = pgTable(
     codCollectedAt: timestamp("cod_collected_at", { withTimezone: true }),
     checkoutPhone: text("checkout_phone"),
     checkoutAddress: text("checkout_address"),
+    deliveryLocationJson: jsonb("delivery_location_json").$type<StructuredLocationSnapshotDto | null>(),
     checkoutNote: text("checkout_note"),
     rejectionReason: text("rejection_reason"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
@@ -1647,6 +1662,12 @@ export const orders = pgTable(
       table.createdAt.desc(),
       table.id.desc()
     ),
+    index("orders_store_location_province_idx")
+      .on(
+        table.storeId,
+        sql`((${table.deliveryLocationJson}->>'provinceCode'))`
+      )
+      .where(sql`${table.deliveryLocationJson} IS NOT NULL`),
     foreignKey({
       name: "orders_cust_store_fk",
       columns: [table.storeId, table.customerId],

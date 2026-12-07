@@ -28,6 +28,7 @@ import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
@@ -104,6 +105,7 @@ export interface InboxRightWorkspaceProps {
   deliveryBundle?: StoreDeliverySettingsBundle | null
   onRefreshDeliverySettings?: () => void
   storeProducts: readonly ProductRecord[]
+  resizable?: boolean
   onSendSummaryMessage: (text: string) => Promise<boolean>
   onDraftSaved: (draft: OrderDraft) => void
   onDraftCancelled: (draft: OrderDraft) => void
@@ -285,7 +287,12 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
             ? "ផ្ទាំងបញ្ជាទិញ និងអតិថិជន"
             : "Order builder and customer panel"
         }
-        className="flex h-full min-h-0 w-96 shrink-0 flex-col border-l border-border-gray bg-bg-primary"
+        className={cn(
+          "flex h-full min-h-0 flex-col bg-bg-primary",
+          props.resizable
+            ? "w-full"
+            : "w-96 shrink-0 border-l border-border-gray"
+        )}
       >
         <InboxRightPaneContent
           key={paneKey}
@@ -1125,7 +1132,7 @@ function InboxRightPaneContent({
           />
         </div>
       ) : activeTab === "customer" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <ScrollArea className="min-h-0 flex-1">
           <CustomerContextBody
             conversation={conversation}
             orders={customerOrders}
@@ -1134,7 +1141,7 @@ function InboxRightPaneContent({
             currency={displayCurrency}
             locale={locale}
           />
-        </div>
+        </ScrollArea>
       ) : !canReply ? (
         <div className="flex flex-1 items-center justify-center p-6">
           <EmptyState
@@ -1146,7 +1153,7 @@ function InboxRightPaneContent({
         </div>
       ) : (
         <>
-          <div className="min-w-0 flex-1 overflow-y-auto">
+          <ScrollArea className="min-h-0 min-w-0 flex-1">
             <div className="flex flex-col gap-5 px-4 py-5">
               {activeDrafts.length > 0 ? (
                 <div className="flex flex-col gap-2 rounded-xl bg-bg-secondary p-3">
@@ -1505,7 +1512,11 @@ function InboxRightPaneContent({
                 />
 
                 {searchInput.trim() || lines.length === 0 ? (
-                  <div className="max-h-48 divide-y divide-border-gray overflow-y-auto rounded-xl bg-bg-secondary">
+                  <ScrollArea
+                    className="rounded-xl bg-bg-secondary"
+                    viewportClassName="max-h-48"
+                  >
+                    <div className="divide-y divide-border-gray">
                     {loadingCatalog && visibleSearchResults.length === 0 ? (
                       <div className="px-3 py-3 text-body-mini-regular text-text-tertiary">
                         Loading store catalog...
@@ -1621,7 +1632,8 @@ function InboxRightPaneContent({
                         )
                       })
                     )}
-                  </div>
+                    </div>
+                  </ScrollArea>
                 ) : null}
 
                 {customExpanded ? (
@@ -1814,7 +1826,7 @@ function InboxRightPaneContent({
                 />
               </div>
             </div>
-          </div>
+          </ScrollArea>
 
           <div className="shrink-0 border-t border-border-gray bg-bg-secondary px-4 py-4">
             <div className="flex flex-col gap-1.5 text-body-mini-regular">

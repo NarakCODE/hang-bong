@@ -82,6 +82,11 @@ import {
 } from "../../lib/telegram-oauth.js"
 import { signJwt, verifyJwt, type AuthMethod } from "../../lib/jwt.js"
 import { redis } from "../../lib/redis.js"
+import {
+  enforceRegistrationGeoPolicy,
+  type GeoPolicyLogger,
+  type GeoRequestContext,
+} from "../../lib/geo-policy.js"
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "../../lib/totp.js"
 import {
   resolveMediaUrl,
@@ -301,12 +306,27 @@ type StoredOAuthState = {
   nextPath: string | null
 }
 
-export async function registerUser(input: {
-  email: string
-  password: string
-  displayName: string
-}) {
+export async function registerUser(
+  input: {
+    email: string
+    password: string
+    displayName: string
+    geoVerificationToken?: string
+  },
+  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+) {
   const email = input.email.toLowerCase()
+  let signupCountryCode: string | null = null
+  if (deps?.geoContext) {
+    const enforced = await enforceRegistrationGeoPolicy({
+      flow: "register",
+      geoContext: deps.geoContext,
+      email,
+      geoVerificationToken: input.geoVerificationToken,
+      logger: deps.logger,
+    })
+    signupCountryCode = enforced.signupCountryCode
+  }
   const passwordHash = await argon2.hash(input.password)
   try {
     const [user] = await db
@@ -317,6 +337,7 @@ export async function registerUser(input: {
         displayName: input.displayName,
         platformRole: "user",
         mfaEnabled: false,
+        signupCountryCode,
       })
       .returning()
     if (!user) throw new Error("insert failed")
@@ -341,13 +362,28 @@ export async function startEmailRegistration(
   input: {
     email: string
     displayName: string
+    geoVerificationToken?: string
   },
-  deps?: { emailTransport?: EmailTransport; logger?: AuthLogger }
+  deps?: {
+    emailTransport?: EmailTransport
+    logger?: AuthLogger
+    geoContext?: GeoRequestContext
+  }
 ) {
   const email = input.email.trim().toLowerCase()
   const displayName = input.displayName.trim()
   const emailTransport = deps?.emailTransport ?? defaultEmailTransport
   const logger = deps?.logger
+
+  if (deps?.geoContext) {
+    await enforceRegistrationGeoPolicy({
+      flow: "register_start",
+      geoContext: deps.geoContext,
+      email,
+      geoVerificationToken: input.geoVerificationToken,
+      logger,
+    })
+  }
 
   const [existing] = await db
     .select({ id: users.id })
@@ -935,10 +971,14 @@ export async function verifyBindEmailOtp(
   }
 }
 
-export async function completeEmailRegistration(input: {
-  completionToken: string
-  password: string
-}) {
+export async function completeEmailRegistration(
+  input: {
+    completionToken: string
+    password: string
+    geoVerificationToken?: string
+  },
+  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+) {
   const completeKey = buildSignupCompleteRedisKey(input.completionToken.trim())
   const record = parseVerifiedSignupRecord(await redis.get(completeKey))
   if (!record) {
@@ -947,6 +987,18 @@ export async function completeEmailRegistration(input: {
       400,
       "Verification session expired. Start signup again."
     )
+  }
+
+  let signupCountryCode: string | null = null
+  if (deps?.geoContext) {
+    const enforced = await enforceRegistrationGeoPolicy({
+      flow: "register_complete",
+      geoContext: deps.geoContext,
+      email: record.email,
+      geoVerificationToken: input.geoVerificationToken,
+      logger: deps.logger,
+    })
+    signupCountryCode = enforced.signupCountryCode
   }
 
   const deleted = await redis.del(completeKey)
@@ -968,6 +1020,7 @@ export async function completeEmailRegistration(input: {
         displayName: record.displayName,
         platformRole: "user",
         mfaEnabled: false,
+        signupCountryCode,
       })
       .returning()
     if (!user) throw new Error("insert failed")
@@ -1176,11 +1229,15 @@ export async function startGoogleOAuth(input: {
   return { authorizationUrl, state }
 }
 
-export async function completeGoogleOAuth(input: {
-  code: string
-  state: string
-  redirectUri?: string
-}) {
+export async function completeGoogleOAuth(
+  input: {
+    code: string
+    state: string
+    redirectUri?: string
+    geoVerificationToken?: string
+  },
+  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+) {
   if (!isGoogleOAuthConfigured()) {
     throw new AppError(
       ERROR_CODES.OAUTH_NOT_CONFIGURED,
@@ -1284,6 +1341,19 @@ export async function completeGoogleOAuth(input: {
       return existingByEmail
     }
 
+    let signupCountryCode: string | null = null
+    if (deps?.geoContext) {
+      const enforced = await enforceRegistrationGeoPolicy({
+        flow: "oauth_google",
+        geoContext: deps.geoContext,
+        email: profile.email,
+        subjectIdentifier: profile.sub,
+        geoVerificationToken: input.geoVerificationToken,
+        logger: deps.logger,
+      })
+      signupCountryCode = enforced.signupCountryCode
+    }
+
     const [createdUser] = await tx
       .insert(users)
       .values({
@@ -1292,6 +1362,7 @@ export async function completeGoogleOAuth(input: {
         displayName: profile.name,
         platformRole: "user",
         mfaEnabled: false,
+        signupCountryCode,
       })
       .returning()
 
@@ -1342,11 +1413,15 @@ export async function startTelegramOAuth(input: {
   return { authorizationUrl, state }
 }
 
-export async function completeTelegramOAuth(input: {
-  code: string
-  state: string
-  redirectUri?: string
-}) {
+export async function completeTelegramOAuth(
+  input: {
+    code: string
+    state: string
+    redirectUri?: string
+    geoVerificationToken?: string
+  },
+  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+) {
   if (!isTelegramOAuthConfigured()) {
     throw new AppError(
       ERROR_CODES.OAUTH_NOT_CONFIGURED,
@@ -1413,6 +1488,19 @@ export async function completeTelegramOAuth(input: {
       return linkedUser
     }
 
+    let signupCountryCode: string | null = null
+    if (deps?.geoContext) {
+      const enforced = await enforceRegistrationGeoPolicy({
+        flow: "oauth_telegram",
+        geoContext: deps.geoContext,
+        email: null,
+        subjectIdentifier: profile.sub,
+        geoVerificationToken: input.geoVerificationToken,
+        logger: deps.logger,
+      })
+      signupCountryCode = enforced.signupCountryCode
+    }
+
     const [createdUser] = await tx
       .insert(users)
       .values({
@@ -1421,6 +1509,7 @@ export async function completeTelegramOAuth(input: {
         displayName: profile.name,
         platformRole: "user",
         mfaEnabled: false,
+        signupCountryCode,
       })
       .returning()
 

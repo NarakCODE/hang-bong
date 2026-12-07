@@ -2,7 +2,12 @@ import { randomBytes } from "node:crypto"
 import { Api, GrammyError } from "grammy"
 import { and, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm"
 
-import { ERROR_CODES, type PaymentConfig } from "@hangbong/contracts"
+import {
+  ERROR_CODES,
+  MARKET_CAPABILITIES,
+  type CountryAccessMode,
+  type PaymentConfig,
+} from "@hangbong/contracts"
 import {
   adminImpersonationSessions,
   decryptSecret,
@@ -29,6 +34,13 @@ import {
 import { env } from "../../env.js"
 import { decodeCursor, encodeCursor, likeContains } from "../../lib/cursor.js"
 import { AppError } from "../../lib/errors.js"
+import {
+  clearCountryPolicyRuntimeOverride,
+  getEffectiveCountryPolicyConfig,
+  getGeoForwardSecret,
+  setCountryPolicyRuntimeOverride,
+} from "../../lib/geo-policy.js"
+import { issueGeoVerificationToken } from "../../lib/geo-policy-pure.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import {
@@ -901,4 +913,93 @@ async function writeAudit(input: {
     requestId: input.requestId,
     metadata: input.metadata,
   })
+}
+
+export async function getCountryAccessPolicyAdmin() {
+  const config = await getEffectiveCountryPolicyConfig()
+  return {
+    config,
+    markets: Object.values(MARKET_CAPABILITIES),
+  }
+}
+
+export async function updateCountryAccessPolicyAdmin(input: {
+  actorUserId: string
+  requestId: string
+  mode?: CountryAccessMode
+  allowedCountries?: string[]
+}) {
+  const config = await setCountryPolicyRuntimeOverride({
+    mode: input.mode,
+    allowedCountries: input.allowedCountries,
+  })
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "country_access.policy_updated",
+    targetType: "country_access_policy",
+    targetId: "global",
+    requestId: input.requestId,
+    metadata: {
+      mode: config.mode,
+      allowedCountries: config.allowedCountries,
+      source: config.source,
+    },
+  })
+  return {
+    config,
+    markets: Object.values(MARKET_CAPABILITIES),
+  }
+}
+
+export async function resetCountryAccessPolicyAdmin(input: {
+  actorUserId: string
+  requestId: string
+}) {
+  const config = await clearCountryPolicyRuntimeOverride()
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "country_access.policy_reset",
+    targetType: "country_access_policy",
+    targetId: "global",
+    requestId: input.requestId,
+    metadata: {
+      mode: config.mode,
+      allowedCountries: config.allowedCountries,
+      source: config.source,
+    },
+  })
+  return {
+    config,
+    markets: Object.values(MARKET_CAPABILITIES),
+  }
+}
+
+export async function issueCountryAccessVerificationTokenAdmin(input: {
+  actorUserId: string
+  requestId: string
+  countryCode?: string
+  ttlSeconds: number
+  note?: string
+}) {
+  const issued = issueGeoVerificationToken(
+    {
+      countryCode: input.countryCode ?? null,
+      ttlSeconds: input.ttlSeconds,
+    },
+    getGeoForwardSecret()
+  )
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "country_access.verification_token_issued",
+    targetType: "country_access_policy",
+    targetId: issued.countryCode ?? "override",
+    requestId: input.requestId,
+    metadata: {
+      countryCode: issued.countryCode,
+      expiresAt: issued.expiresAt,
+      ttlSeconds: input.ttlSeconds,
+      hasNote: Boolean(input.note),
+    },
+  })
+  return issued
 }

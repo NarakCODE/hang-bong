@@ -36,6 +36,20 @@
       "when": 1796544000000,
       "tag": "0004_manual_qr_and_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796645000000,
+      "tag": "0005_centralized_location_and_zone_coverage",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796647000000,
+      "tag": "0006_country_access_and_market_code",
+      "breakpoints": true
     }
   ]
 }

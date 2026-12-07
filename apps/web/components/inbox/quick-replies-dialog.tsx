@@ -272,21 +272,36 @@ export function QuickRepliesDialog({
                     reserveFeedbackSpace
                   />
                 </div>
-                <Textarea
-                  label="English message"
-                  placeholder="Delivery inside Phnom Penh takes 1 to 2 hours."
-                  value={bodyEn}
-                  onChange={(event) => setBodyEn(event.target.value)}
-                  rows={2}
-                />
-                <Textarea
-                  label="Khmer message"
-                  placeholder="ការដឹកជញ្ជូននៅភ្នំពេញប្រើពេល ១ ទៅ ២ ម៉ោង។"
-                  value={bodyKm}
-                  onChange={(event) => setBodyKm(event.target.value)}
-                  rows={2}
-                  contentClassName="leading-relaxed"
-                />
+                <div className="flex flex-col gap-2">
+                  <span className="text-body-small-medium text-text-primary">
+                    Message
+                  </span>
+                  <div className="flex flex-col gap-2.5">
+                    <Textarea
+                      label={
+                        <span className="text-body-mini-medium text-text-secondary">
+                          English
+                        </span>
+                      }
+                      placeholder="Delivery inside Phnom Penh takes 1 to 2 hours."
+                      value={bodyEn}
+                      onChange={(event) => setBodyEn(event.target.value)}
+                      rows={2}
+                    />
+                    <Textarea
+                      label={
+                        <span className="text-body-mini-medium text-text-secondary">
+                          Khmer
+                        </span>
+                      }
+                      placeholder="ការដឹកជញ្ជូននៅភ្នំពេញប្រើពេល ១ ទៅ ២ ម៉ោង។"
+                      value={bodyKm}
+                      onChange={(event) => setBodyKm(event.target.value)}
+                      rows={2}
+                      contentClassName="leading-relaxed"
+                    />
+                  </div>
+                </div>
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <Button
                     type="button"

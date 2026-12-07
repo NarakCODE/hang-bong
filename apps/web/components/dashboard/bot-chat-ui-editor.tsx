@@ -328,47 +328,47 @@ function BotChatUiEditorInner({
                   </Dropdown.Root>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="bot-welcome-en"
-                    className="text-body-small-medium text-text-primary"
-                  >
-                    Welcome message (English)
-                  </label>
-                  <Textarea
-                    id="bot-welcome-en"
-                    rows={3}
-                    maxLength={1000}
-                    value={draft.welcomeText}
-                    onChange={(event) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        welcomeText: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="bot-welcome-km"
-                    className="text-body-small-medium text-text-primary"
-                  >
-                    Welcome message (Khmer)
-                  </label>
-                  <Textarea
-                    id="bot-welcome-km"
-                    rows={3}
-                    maxLength={1000}
-                    className="leading-relaxed"
-                    value={draft.welcomeTextKm ?? ""}
-                    onChange={(event) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        welcomeTextKm: event.target.value,
-                      }))
-                    }
-                  />
+                <div className="flex flex-col gap-2">
+                  <span className="text-body-small-medium text-text-primary">
+                    Welcome message
+                  </span>
+                  <div className="flex flex-col gap-2.5">
+                    <Textarea
+                      id="bot-welcome-en"
+                      label={
+                        <span className="text-body-mini-medium text-text-secondary">
+                          English
+                        </span>
+                      }
+                      rows={3}
+                      maxLength={1000}
+                      value={draft.welcomeText}
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          welcomeText: event.target.value,
+                        }))
+                      }
+                    />
+                    <Textarea
+                      id="bot-welcome-km"
+                      label={
+                        <span className="text-body-mini-medium text-text-secondary">
+                          Khmer
+                        </span>
+                      }
+                      rows={3}
+                      maxLength={1000}
+                      contentClassName="leading-relaxed"
+                      value={draft.welcomeTextKm ?? ""}
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          welcomeTextKm: event.target.value,
+                        }))
+                      }
+                    />
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-1.5">

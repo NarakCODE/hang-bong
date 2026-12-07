@@ -955,6 +955,16 @@
   animation: foundation-row-enter 200ms var(--ease-out) both;
 }
 
+.bg-bot-orb {
+  background: radial-gradient(
+    circle closest-side,
+    rgb(60, 93, 240) 0%,
+    rgb(79, 124, 240) 34%,
+    rgb(95, 176, 242) 68%,
+    rgb(127, 224, 240) 100%
+  );
+}
+
 @keyframes cambodia-dot-breathe {
   0%,
   100% {

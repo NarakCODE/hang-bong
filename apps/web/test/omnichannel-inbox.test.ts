@@ -1,10 +1,19 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import * as React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 
 import type {
   ChannelConnectionDto,
   InboxConversationItem,
 } from "@hangbong/contracts"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@workspace/ui/components/ui/resizable"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
+import { ChannelBadge } from "@/components/inbox/channel-badge"
 import { formatCustomerName } from "@/components/inbox/inbox-utils"
 import { inboxMock, resetInboxMock } from "@/lib/api/inbox-mock"
 import { ApiClientError } from "@/lib/api/result"
@@ -142,4 +151,69 @@ test("channel connection state helpers support non-Telegram active channels", ()
   const updatedConn: ChannelConnectionDto = { ...fbConn, status: "reauth_required" }
   const merged = applyChannelConnectionUpdated(channels.connections, updatedConn)
   assert.equal(merged.find((c) => c.id === fbConn.id)?.status, "reauth_required")
+})
+
+test("resizable panels render SSR markup for inbox split layout", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      ResizablePanelGroup,
+      { id: "inbox-workspace-panels", orientation: "horizontal" },
+      React.createElement(
+        ResizablePanel,
+        { id: "inbox-list", defaultSize: "288px", minSize: 240, maxSize: "50%" },
+        React.createElement("div", null, "Conversations")
+      ),
+      React.createElement(ResizableHandle, {
+        withHandle: true,
+        "aria-label": "Resize conversation list",
+      }),
+      React.createElement(
+        ResizablePanel,
+        { id: "inbox-thread", minSize: 260 },
+        React.createElement("div", null, "Thread")
+      ),
+      React.createElement(ResizableHandle, {
+        withHandle: true,
+        "aria-label": "Resize order and customer panel",
+      }),
+      React.createElement(
+        ResizablePanel,
+        { id: "inbox-right-pane", defaultSize: "384px", minSize: 320, maxSize: "45%" },
+        React.createElement(
+          ScrollArea,
+          { className: "min-h-0 flex-1" },
+          React.createElement("div", null, "Right panel")
+        )
+      )
+    )
+  )
+  assert.match(html, /data-slot="resizable-panel-group"/)
+  assert.match(html, /data-slot="resizable-panel"[^>]*id="inbox-list"/)
+  assert.match(html, /flex-basis:288px/)
+  assert.match(html, /data-slot="resizable-handle"[^>]*aria-label="Resize conversation list"/)
+  assert.match(html, /data-slot="resizable-panel"[^>]*id="inbox-thread"/)
+  assert.match(html, /data-slot="resizable-handle"[^>]*aria-label="Resize order and customer panel"/)
+  assert.match(html, /data-slot="resizable-panel"[^>]*id="inbox-right-pane"/)
+  assert.match(html, /flex-basis:384px/)
+  assert.match(html, /data-slot="scroll-area"/)
+  assert.match(html, /data-slot="scroll-area-viewport"/)
+})
+
+test("ChannelBadge renders Iconify brand SVGs instead of FB/TG/IG abbreviations", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      "div",
+      null,
+      React.createElement(ChannelBadge, { channel: "telegram", iconOnly: true }),
+      React.createElement(ChannelBadge, { channel: "messenger", iconOnly: true }),
+      React.createElement(ChannelBadge, { channel: "instagram", iconOnly: true }),
+      React.createElement(ChannelBadge, { channel: "whatsapp", iconOnly: true })
+    )
+  )
+  assert.match(html, /aria-label="Telegram"/)
+  assert.match(html, /aria-label="Messenger"/)
+  assert.match(html, /aria-label="Instagram"/)
+  assert.match(html, /aria-label="WhatsApp"/)
+  assert.match(html, /<svg[^>]*viewBox="0 0 24 24"/)
+  assert.doesNotMatch(html, />(TG|FB|IG)</)
 })

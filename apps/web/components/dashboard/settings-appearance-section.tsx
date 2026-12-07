@@ -1,102 +1,89 @@
 "use client"
 
 import * as React from "react"
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react"
+import { MoonIcon, Sun03Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { Button } from "@workspace/ui/components/ui/button"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
 import { useTheme } from "@/components/theme-provider"
 import type { AppearanceTheme } from "@/lib/appearance"
-import type { Locale } from "@/lib/hangbong-types"
+import type { Currency, Locale } from "@/lib/hangbong-types"
 
 interface SettingsAppearanceSectionProps {
   locale?: Locale
+  onLocaleChange?: (next: Locale) => void
+  currency?: Currency
+  onCurrencyChange?: (next: Currency) => void
 }
 
 const THEME_LABELS: Record<AppearanceTheme, { en: string; km: string }> = {
-  system: { en: "System", km: "តាមប្រព័ន្ធ" },
   light: { en: "Light", km: "ភ្លឺ" },
   dark: { en: "Dark", km: "ងងឹត" },
 }
 
 export function SettingsAppearanceSection({
   locale = "en",
+  onLocaleChange,
+  currency,
+  onCurrencyChange,
 }: SettingsAppearanceSectionProps) {
-  const {
-    theme,
-    setTheme,
-    resolvedTheme,
-    glassEffects,
-    setGlassEffects,
-  } = useTheme()
+  const { setTheme, resolvedTheme, glassEffects, setGlassEffects } = useTheme()
   const isKm = locale === "km"
   const currentTheme: AppearanceTheme =
-    theme === "light" || theme === "dark" ? theme : "system"
-
-  const resolvedLabel =
-    resolvedTheme === "dark" ? THEME_LABELS.dark : THEME_LABELS.light
-  const activeThemeLabel =
-    currentTheme === "system"
-      ? `${isKm ? THEME_LABELS.system.km : THEME_LABELS.system.en} (${isKm ? resolvedLabel.km : resolvedLabel.en})`
-      : isKm
-        ? THEME_LABELS[currentTheme].km
-        : THEME_LABELS[currentTheme].en
-
-  const ThemeIcon =
-    currentTheme === "light"
-      ? SunIcon
-      : currentTheme === "dark"
-        ? MoonIcon
-        : MonitorIcon
+    resolvedTheme === "dark" ? "dark" : "light"
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <SettingsGroup
-        title={isKm ? "រូបរាងប្រព័ន្ធ" : "System appearance"}
         footer={
           isKm
-            ? "រក្សាទុកចំណូលចិត្តលើឧបករណ៍នេះ និងអនុវត្តទូទាំងផ្ទាំងគ្រប់គ្រង។"
-            : "Saved for this browser and applied across navigation, cards, controls, and overlays."
+            ? "រក្សាទុកសម្រាប់កម្មវិធីរុករកនេះប៉ុណ្ណោះ។"
+            : "Saved for this browser only."
         }
       >
         <SettingsRow
           title={isKm ? "ពណ៌ផ្ទៃ" : "Color theme"}
-          description={
-            isKm
-              ? "ជ្រើសរើសផ្ទៃភ្លឺ ផ្ទៃងងឹត ឬធ្វើតាមការកំណត់ប្រព័ន្ធ។"
-              : "Match your operating system or lock HangBong to light or dark mode."
-          }
           action={
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                buttonWithChevron
+            <div
+              role="group"
+              aria-label="Color theme"
+              className="inline-flex items-center gap-1"
+            >
+              <Button
+                type="button"
                 size="small"
-                aria-label="Color theme"
-                className="w-full min-w-44 justify-between sm:w-52"
+                mode={currentTheme === "light" ? "secondary" : "ghost"}
+                aria-pressed={currentTheme === "light"}
+                iconStart={
+                  <HugeiconsIcon
+                    icon={Sun03Icon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                }
+                onClick={() => setTheme("light")}
               >
-                <span className="inline-flex items-center gap-2 truncate">
-                  <ThemeIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                  <span className="truncate">{activeThemeLabel}</span>
-                </span>
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={208}>
-                <Dropdown.RadioGroup
-                  value={currentTheme}
-                  onValueChange={(next) => setTheme(next)}
-                >
-                  <Dropdown.RadioItem value="system">
-                    {isKm ? THEME_LABELS.system.km : THEME_LABELS.system.en}
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="light">
-                    {isKm ? THEME_LABELS.light.km : THEME_LABELS.light.en}
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="dark">
-                    {isKm ? THEME_LABELS.dark.km : THEME_LABELS.dark.en}
-                  </Dropdown.RadioItem>
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+                {isKm ? THEME_LABELS.light.km : THEME_LABELS.light.en}
+              </Button>
+              <Button
+                type="button"
+                size="small"
+                mode={currentTheme === "dark" ? "secondary" : "ghost"}
+                aria-pressed={currentTheme === "dark"}
+                iconStart={
+                  <HugeiconsIcon
+                    icon={MoonIcon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                }
+                onClick={() => setTheme("dark")}
+              >
+                {isKm ? THEME_LABELS.dark.km : THEME_LABELS.dark.en}
+              </Button>
+            </div>
           }
         />
 
@@ -106,7 +93,7 @@ export function SettingsAppearanceSection({
           description={
             isKm
               ? "បើកផ្ទៃថ្លាស្រាល និងពន្លឺជុំវិញសម្រាប់ប៊ូតុង កាត និងរបាររុករក។"
-              : "Enable translucent frosted surfaces with subtle specular highlights and depth."
+              : "Translucent frosted surfaces with subtle highlights and depth."
           }
           action={
             <Switch
@@ -118,6 +105,79 @@ export function SettingsAppearanceSection({
           }
         />
       </SettingsGroup>
+
+      {onLocaleChange || onCurrencyChange ? (
+        <SettingsGroup title={isKm ? "ភាសា និងរូបិយប័ណ្ណ" : "Language & display"}>
+          {onLocaleChange ? (
+            <SettingsRow
+              title={isKm ? "ភាសា" : "Language"}
+              action={
+                <div
+                  role="group"
+                  aria-label="Language"
+                  className="inline-flex items-center gap-1"
+                >
+                  <Button
+                    type="button"
+                    size="small"
+                    mode={locale === "en" ? "secondary" : "ghost"}
+                    aria-pressed={locale === "en"}
+                    onClick={() => onLocaleChange("en")}
+                  >
+                    English
+                  </Button>
+                  <Button
+                    type="button"
+                    size="small"
+                    mode={locale === "km" ? "secondary" : "ghost"}
+                    aria-pressed={locale === "km"}
+                    onClick={() => onLocaleChange("km")}
+                  >
+                    <span className="leading-relaxed">ខ្មែរ</span>
+                  </Button>
+                </div>
+              }
+            />
+          ) : null}
+
+          {onCurrencyChange && currency ? (
+            <SettingsRow
+              title={isKm ? "រូបិយប័ណ្ណបង្ហាញ" : "Display currency"}
+              description={
+                isKm
+                  ? "ប្ដូរទម្រង់តម្លៃបង្ហាញរវាងដុល្លារ និងរៀល។"
+                  : "Preview amounts in USD ($) or Khmer Riel (៛)."
+              }
+              action={
+                <div
+                  role="group"
+                  aria-label="Display currency"
+                  className="inline-flex items-center gap-1"
+                >
+                  <Button
+                    type="button"
+                    size="small"
+                    mode={currency === "USD" ? "secondary" : "ghost"}
+                    aria-pressed={currency === "USD"}
+                    onClick={() => onCurrencyChange("USD")}
+                  >
+                    USD ($)
+                  </Button>
+                  <Button
+                    type="button"
+                    size="small"
+                    mode={currency === "KHR" ? "secondary" : "ghost"}
+                    aria-pressed={currency === "KHR"}
+                    onClick={() => onCurrencyChange("KHR")}
+                  >
+                    KHR (៛)
+                  </Button>
+                </div>
+              }
+            />
+          ) : null}
+        </SettingsGroup>
+      ) : null}
     </div>
   )
 }
