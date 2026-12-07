@@ -2801,7 +2801,7 @@ function MessageThreadInner({
                                             ? "ត្រូវការបុគ្គលិក"
                                             : "Needs human"
                                         }
-                                        variant="warning"
+                                        type="orange"
                                         iconStart="warning"
                                         size="micro"
                                       />
@@ -2827,7 +2827,7 @@ function MessageThreadInner({
                                                   ? "ត្រូវការបុគ្គលិក"
                                                   : "Needs human"
                                               }
-                                              variant="warning"
+                                              type="orange"
                                               iconStart="warning"
                                               size="micro"
                                             />

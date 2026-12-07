@@ -1294,7 +1294,7 @@ function InboxWorkspace() {
                         ? "99+"
                         : String(actionablePaymentCount)
                     }
-                    variant="warning"
+                    type="amber"
                     size="micro"
                     className="min-w-5 tabular-nums"
                   />
