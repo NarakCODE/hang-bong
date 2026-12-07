@@ -58,6 +58,7 @@ const ZONE_PP: DeliveryZoneDto = {
   currency: "USD",
   feeMinor: 150,
   freeShippingThresholdMinor: 1000,
+  coverage: null,
   sortOrder: 0,
   active: true,
   archivedAt: null,

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
+import { buildGoogleMapsUrl } from "@hangbong/location"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   MapPinIcon,
@@ -1246,13 +1247,27 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
             </a>
           ) : null}
 
-          {order.address ? (
-            <div className="flex items-start gap-1.5 text-body-small-regular text-text-secondary">
-              <MapPinIcon
-                aria-hidden="true"
-                className="mt-0.5 size-3.5 shrink-0 text-text-tertiary"
-              />
-              <span className="leading-relaxed">{order.address}</span>
+          {order.address || order.deliveryLocation ? (
+            <div className="flex flex-col gap-1 text-body-small-regular text-text-secondary">
+              <div className="flex items-start gap-1.5">
+                <MapPinIcon
+                  aria-hidden="true"
+                  className="mt-0.5 size-3.5 shrink-0 text-text-tertiary"
+                />
+                <span className="leading-relaxed">
+                  {order.address || order.deliveryLocation?.formattedEn}
+                </span>
+              </div>
+              {order.deliveryLocation?.coordinates ? (
+                <a
+                  href={buildGoogleMapsUrl(order.deliveryLocation.coordinates)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-5 inline-flex w-fit items-center gap-1 font-mono text-body-mini-regular text-blue-emphasis tabular-nums hover:underline"
+                >
+                  {`${order.deliveryLocation.coordinates.lat.toFixed(5)}, ${order.deliveryLocation.coordinates.lng.toFixed(5)}`}
+                </a>
+              ) : null}
             </div>
           ) : null}
 

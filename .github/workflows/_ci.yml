@@ -66,6 +66,7 @@ jobs:
               - 'packages/db/**'
             contracts:
               - 'packages/contracts/**'
+              - 'packages/location/**'
             docker:
               - 'Dockerfile.api'
               - 'Dockerfile.worker'
@@ -129,7 +130,7 @@ jobs:
 
       - name: Build workspace dependencies & run web tests
         run: |
-          pnpm --filter @hangbong/contracts build
+          pnpm --filter @hangbong/contracts... build
           pnpm --filter web test
 
   test-api-and-db:
@@ -197,7 +198,7 @@ jobs:
 
       - name: Build @hangbong/contracts and @hangbong/db
         run: |
-          pnpm --filter @hangbong/contracts build
+          pnpm --filter @hangbong/contracts... build
           pnpm --filter @hangbong/db build
 
       - name: Provision roles & apply migrations (clean run + idempotency re-run)

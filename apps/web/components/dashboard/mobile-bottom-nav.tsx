@@ -65,7 +65,7 @@ export function MobileBottomNav() {
       tone: "amber" as const,
     },
     {
-      href: "/dashboard/settings",
+      href: "/settings",
       label: labels.settings,
       icon: SettingsIcon,
       visible:

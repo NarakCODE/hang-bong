@@ -168,7 +168,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_SSL_CA: ${{ secrets.DATABASE_SSL_CA }}
         run: |
-          pnpm --filter @hangbong/contracts build
+          pnpm --filter @hangbong/contracts... build
           pnpm --filter @hangbong/db build
           pnpm --filter @hangbong/db db:migrate:prod
 

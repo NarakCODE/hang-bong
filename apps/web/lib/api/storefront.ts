@@ -7,6 +7,8 @@ import {
   publicStoreDeliverySchema,
   publicStoreQrAccountSchema,
   slipBodySchema,
+  structuredLocationSnapshotSchema,
+  type StructuredLocationInputDto,
   uiConfigSchema,
 } from "@hangbong/contracts"
 import { z } from "zod"
@@ -25,6 +27,8 @@ const storefrontStoreSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   slug: z.string(),
+  location: z.string().nullable().optional(),
+  locationDetail: structuredLocationSnapshotSchema.nullable().optional(),
   currency: z.enum(["USD", "KHR"]),
   logoUrl: z.string().nullable(),
   botUsername: z.string().nullable(),
@@ -169,6 +173,7 @@ export async function createStorefrontOrder(
     deliveryQuote?: z.input<typeof deliveryQuoteExpectationSchema>
     phone?: string
     address?: string
+    deliveryLocation?: StructuredLocationInputDto
     note?: string
   }
 ): Promise<StorefrontResult<OrderRecord>> {

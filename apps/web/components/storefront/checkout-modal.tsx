@@ -7,6 +7,7 @@ import {
   type DeliveryFeeCollectionMode,
   type OrderFulfillmentMode,
   type PublicStoreQrAccountDto,
+  type StructuredLocationInputDto,
 } from "@hangbong/contracts"
 import {
   Badge,
@@ -31,6 +32,7 @@ import {
   TruckIcon,
 } from "lucide-react"
 
+import { LocationPicker } from "@/components/location/location-picker"
 import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
   triggerHaptic,
@@ -135,6 +137,8 @@ interface CheckoutModalProps {
   onPhoneChange: (next: string) => void
   address: string
   onAddressChange: (next: string) => void
+  deliveryLocation?: StructuredLocationInputDto | null
+  onDeliveryLocationChange?: (next: StructuredLocationInputDto | null) => void
   note: string
   onNoteChange: (next: string) => void
   submitting: boolean
@@ -199,6 +203,8 @@ export function CheckoutModal({
   onPhoneChange,
   address,
   onAddressChange,
+  deliveryLocation = null,
+  onDeliveryLocationChange,
   note,
   onNoteChange,
   submitting,
@@ -489,18 +495,34 @@ export function CheckoutModal({
     )
   }
   if (ui.checkoutFields.address && fulfillmentMode === "delivery") {
-    deliveryChildren.push(
-      <Input
-        key="address"
-        header="Delivery address"
-        aria-label="Delivery address"
-        autoComplete="street-address"
-        enterKeyHint="next"
-        placeholder="Delivery address (Street, Sangkat, Phnom Penh)"
-        value={address}
-        onChange={(event) => onAddressChange(event.target.value)}
-      />
-    )
+    if (onDeliveryLocationChange) {
+      deliveryChildren.push(
+        <div key="location-picker" className="px-4 py-3">
+          <LocationPicker
+            idPrefix="checkout-location"
+            value={deliveryLocation}
+            onChange={onDeliveryLocationChange}
+            showDistrict
+            showCommune
+            showStreet
+            streetPlaceholder="House #, street, or landmark"
+          />
+        </div>
+      )
+    } else {
+      deliveryChildren.push(
+        <Input
+          key="address"
+          header="Delivery address"
+          aria-label="Delivery address"
+          autoComplete="street-address"
+          enterKeyHint="next"
+          placeholder="Delivery address (Street, Sangkat, Phnom Penh)"
+          value={address}
+          onChange={(event) => onAddressChange(event.target.value)}
+        />
+      )
+    }
   }
   if (ui.checkoutFields.note) {
     deliveryChildren.push(

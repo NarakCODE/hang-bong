@@ -3,8 +3,10 @@ import { z } from "zod"
 import {
   ERROR_CODES,
   adminStoreQuerySchema,
+  countryAccessPolicyOverrideSchema,
   cursorQuerySchema,
   entitlementPatchSchema,
+  issueGeoVerificationTokenBodySchema,
   reviewKycBodySchema,
   suspendStoreBodySchema,
 } from "@hangbong/contracts"
@@ -16,6 +18,8 @@ import { requirePlatformPermission } from "../../middleware/auth-merchant.js"
 import {
   adminStore,
   createImpersonation,
+  getCountryAccessPolicyAdmin,
+  issueCountryAccessVerificationTokenAdmin,
   listAdminDeadLetterOutbox,
   listAdminStores,
   listAuditLogs,
@@ -23,10 +27,12 @@ import {
   overrideEntitlement,
   reactivateStore,
   requeueAdminDeadLetterOutbox,
+  resetCountryAccessPolicyAdmin,
   resyncStoreWebhook,
   reviewKycSubmission,
   suspendStore,
   syncAdminStoreBotLogo,
+  updateCountryAccessPolicyAdmin,
 } from "./service.js"
 
 const storeParams = z.object({ storeId: z.uuid() })
@@ -286,6 +292,67 @@ export async function registerAdminRoutes(app: ZodApp): Promise<void> {
           limit: request.body.limit,
         }),
       }
+    }
+  )
+
+  app.get(
+    "/api/v1/admin/country-access",
+    { preHandler: requirePlatformPermission("audit:read") },
+    async () => {
+      return { data: await getCountryAccessPolicyAdmin() }
+    }
+  )
+
+  app.put(
+    "/api/v1/admin/country-access",
+    {
+      preHandler: requirePlatformPermission("users:manage"),
+      schema: { body: countryAccessPolicyOverrideSchema },
+    },
+    async (request) => {
+      const actor = request.auth!
+      return {
+        data: await updateCountryAccessPolicyAdmin({
+          actorUserId: actor.userId,
+          requestId: request.id,
+          mode: request.body.mode,
+          allowedCountries: request.body.allowedCountries,
+        }),
+      }
+    }
+  )
+
+  app.delete(
+    "/api/v1/admin/country-access",
+    { preHandler: requirePlatformPermission("users:manage") },
+    async (request) => {
+      const actor = request.auth!
+      return {
+        data: await resetCountryAccessPolicyAdmin({
+          actorUserId: actor.userId,
+          requestId: request.id,
+        }),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/admin/country-access/verification-token",
+    {
+      preHandler: requirePlatformPermission("users:manage"),
+      schema: { body: issueGeoVerificationTokenBodySchema },
+    },
+    async (request, reply) => {
+      const actor = request.auth!
+      return reply.code(201).send({
+        data: await issueCountryAccessVerificationTokenAdmin({
+          actorUserId: actor.userId,
+          requestId: request.id,
+          countryCode: request.body.countryCode,
+          ttlSeconds: request.body.ttlSeconds,
+          note: request.body.note,
+        }),
+      })
     }
   )
 }

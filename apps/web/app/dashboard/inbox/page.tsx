@@ -20,6 +20,13 @@ import {
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  type ResizableGroupHandle,
+  type ResizableLayout,
+} from "@workspace/ui/components/ui/resizable"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeletons"
@@ -114,6 +121,26 @@ export default function InboxPage() {
     <React.Suspense fallback={<DashboardRouteSkeleton label="Loading inbox" />}>
       <InboxWorkspace key={activeStore.id} />
     </React.Suspense>
+  )
+}
+
+const INBOX_PANEL_LAYOUT_KEY = "hangbong:inbox-list-layout:v1"
+const INBOX_PANEL_THREE_LAYOUT_KEY = "hangbong:inbox-three-panel-layout:v1"
+
+const subscribeDesktopMd = (callback: () => void) => {
+  if (typeof window === "undefined") return () => {}
+  const mq = window.matchMedia("(min-width: 768px)")
+  mq.addEventListener("change", callback)
+  return () => mq.removeEventListener("change", callback)
+}
+
+function useIsDesktopMd(): boolean {
+  return React.useSyncExternalStore(
+    subscribeDesktopMd,
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 768px)").matches,
+    () => true
   )
 }
 
@@ -236,12 +263,113 @@ function InboxWorkspace() {
   }, [conversations, selectedConvId])
 
   const [mobileView, setMobileView] = React.useState<"list" | "thread">("list")
+  const isDesktopMd = useIsDesktopMd()
   const isDesktopXl = useIsDesktopXl()
   const [rightPaneOverride, setRightPaneOverride] = React.useState<
     boolean | null
   >(null)
   const rightPaneOpen = rightPaneOverride ?? isDesktopXl
+  const hasResizableRightPane = isDesktopXl && rightPaneOpen
   const [rightPaneTab, setRightPaneTab] = React.useState<RightPaneTab>("order")
+  const inboxPanelsRef = React.useRef<ResizableGroupHandle | null>(null)
+
+  React.useLayoutEffect(() => {
+    if (!isDesktopMd) return
+    const group = inboxPanelsRef.current
+    if (!group) return
+    const key = hasResizableRightPane
+      ? INBOX_PANEL_THREE_LAYOUT_KEY
+      : INBOX_PANEL_LAYOUT_KEY
+    try {
+      const raw = window.localStorage.getItem(key)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as unknown
+      if (!parsed || typeof parsed !== "object") return
+      const layout = parsed as ResizableLayout
+      const listSize = layout["inbox-list"]
+      const threadSize = layout["inbox-thread"]
+      if (typeof listSize !== "number" || typeof threadSize !== "number") return
+      if (hasResizableRightPane) {
+        const rightSize = layout["inbox-right-pane"]
+        if (typeof rightSize !== "number") return
+        if (listSize + threadSize + rightSize <= 0) return
+        if (
+          listSize < 5 ||
+          listSize > 45 ||
+          threadSize < 20 ||
+          rightSize < 15 ||
+          rightSize > 50
+        ) {
+          return
+        }
+        group.setLayout({
+          "inbox-list": listSize,
+          "inbox-thread": threadSize,
+          "inbox-right-pane": rightSize,
+        })
+        return
+      }
+      if (listSize + threadSize <= 0) return
+      if (listSize < 5 || listSize > 55 || threadSize < 45) return
+      group.setLayout({
+        "inbox-list": listSize,
+        "inbox-thread": threadSize,
+      })
+    } catch {
+      // ignore invalid stored layout
+    }
+  }, [hasResizableRightPane, isDesktopMd])
+
+  const handleInboxLayoutChanged = React.useCallback(
+    (layout: ResizableLayout) => {
+      if (!isDesktopMd) return
+      const listSize = layout["inbox-list"]
+      const threadSize = layout["inbox-thread"]
+      if (typeof listSize !== "number" || typeof threadSize !== "number") return
+      if (hasResizableRightPane) {
+        const rightSize = layout["inbox-right-pane"]
+        if (typeof rightSize !== "number") return
+        if (listSize + threadSize + rightSize <= 0) return
+        if (
+          listSize < 5 ||
+          listSize > 45 ||
+          threadSize < 20 ||
+          rightSize < 15 ||
+          rightSize > 50
+        ) {
+          return
+        }
+        try {
+          window.localStorage.setItem(
+            INBOX_PANEL_THREE_LAYOUT_KEY,
+            JSON.stringify({
+              "inbox-list": listSize,
+              "inbox-thread": threadSize,
+              "inbox-right-pane": rightSize,
+            })
+          )
+        } catch {
+          // ignore storage quota errors
+        }
+        return
+      }
+      if ("inbox-right-pane" in layout) return
+      if (listSize + threadSize <= 0) return
+      if (listSize < 5 || listSize > 55 || threadSize < 45) return
+      try {
+        window.localStorage.setItem(
+          INBOX_PANEL_LAYOUT_KEY,
+          JSON.stringify({
+            "inbox-list": listSize,
+            "inbox-thread": threadSize,
+          })
+        )
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    [hasResizableRightPane, isDesktopMd]
+  )
   const [selectedDraftByConv, setSelectedDraftByConv] = React.useState<
     Record<string, string | null>
   >({})
@@ -1032,6 +1160,108 @@ function InboxWorkspace() {
     )
   }
 
+  const renderRightWorkspace = (resizable: boolean) => (
+    <InboxRightWorkspace
+      resizable={resizable}
+      open={rightPaneOpen}
+      activeTab={rightPaneTab}
+      onOpenChange={(nextOpen) => setRightPaneOverride(nextOpen)}
+      onTabChange={setRightPaneTab}
+      storeId={storeId}
+      storeName={activeStore.name}
+      storeCurrency={activeStore.currency}
+      displayCurrency={currency}
+      locale={locale}
+      impersonationSessionId={impersonationSessionId}
+      canReply={canReply}
+      khqrAvailable={khqrAvailable}
+      conversation={selectedConversation}
+      activeDrafts={activeDrafts}
+      selectedDraftId={
+        effectiveSelectedConvId
+          ? (selectedDraftByConv[effectiveSelectedConvId] ?? null)
+          : null
+      }
+      lines={
+        effectiveSelectedConvId
+          ? (draftLinesByConv[effectiveSelectedConvId] ?? [])
+          : []
+      }
+      onLinesChange={(updater) => {
+        if (!effectiveSelectedConvId) return
+        setDraftLinesByConv((prev) => {
+          const cur = prev[effectiveSelectedConvId] ?? []
+          const next = typeof updater === "function" ? updater(cur) : updater
+          return { ...prev, [effectiveSelectedConvId]: next }
+        })
+      }}
+      onSelectDraft={(draft) => {
+        if (!effectiveSelectedConvId) return
+        setSelectedDraftByConv((prev) => ({
+          ...prev,
+          [effectiveSelectedConvId]: draft?.id ?? null,
+        }))
+        if (draft) {
+          const catalog = products.map((p) =>
+            productRecordToInboxProduct(p, activeStore.currency)
+          )
+          setDraftLinesByConv((prev) => ({
+            ...prev,
+            [effectiveSelectedConvId]: hydrateDraftLinesFromOrderDraft(
+              draft,
+              catalog
+            ),
+          }))
+        }
+      }}
+      customerOrders={activeCustomerContext?.orders ?? []}
+      customerStats={activeCustomerContext?.stats ?? null}
+      customerContextLoading={detailQuery.loading}
+      deliveryZones={deliveryZones}
+      deliveryBundle={deliverySettingsQuery.data ?? null}
+      onRefreshDeliverySettings={() => {
+        void deliverySettingsQuery.refresh()
+        void zonesQuery.refresh()
+      }}
+      storeProducts={products}
+      onSendSummaryMessage={(text) => handleSend(text)}
+      onDraftSaved={(draft) => {
+        upsertOrderDraftInCache({
+          queryClient,
+          scope: merchantScope,
+          draft,
+        })
+      }}
+      onDraftCancelled={(draft) => {
+        updateOrderDraftInCache({
+          queryClient,
+          scope: merchantScope,
+          draft,
+        })
+      }}
+      onDraftConfirmed={(result) => {
+        updateOrderDraftInCache({
+          queryClient,
+          scope: merchantScope,
+          draft: result.draft,
+        })
+        if (result.paymentRequestResult) {
+          const prRes = result.paymentRequestResult
+          upsertPaymentRequestInCache({
+            queryClient,
+            scope: merchantScope,
+            paymentRequest: prRes.paymentRequest,
+          })
+          syncConversationMessageResult(prRes)
+        }
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.orders(merchantScope),
+        })
+        void refreshSelectedCustomerContext(result.draft.conversationId)
+      }}
+    />
+  )
+
   return (
     <>
       <div className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100svh-3.25rem)]">
@@ -1158,45 +1388,69 @@ function InboxWorkspace() {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 overflow-hidden">
-            <div
+            <ResizablePanelGroup
+              id="inbox-workspace-panels"
+              groupRef={inboxPanelsRef}
+              orientation="horizontal"
+              disabled={!isDesktopMd}
+              onLayoutChanged={handleInboxLayoutChanged}
               className={cn(
-                "h-full min-h-0 w-full shrink-0 border-border-gray md:w-72 md:border-r 2xl:w-80",
-                mobileView === "list" ? "block" : "hidden md:block"
+                "min-w-0 flex-1",
+                mobileView === "list"
+                  ? "max-md:[&>#inbox-list]:flex-1! max-md:[&>#inbox-thread]:hidden!"
+                  : "max-md:[&>#inbox-list]:hidden! max-md:[&>#inbox-thread]:flex-1!"
               )}
             >
-              <ConversationList
-                conversations={conversations}
-                connections={channelConnections}
-                selectedId={effectiveSelectedConvId}
-                statusFilter={statusFilter}
-                channelFilter={channelFilter}
-                search={searchInput}
-                unreadTotal={listMeta.unreadTotal}
-                loading={listLoading}
-                loadingMore={loadingMoreConvs}
-                hasMore={listMeta.hasMore}
-                error={listError}
-                locale={locale}
-                onStatusFilterChange={setStatusFilter}
-                onChannelFilterChange={setChannelFilter}
-                onSearchChange={setSearchInput}
-                onSelectConversation={(convId) => {
-                  setSelectedConvId(convId)
-                  setMobileView("thread")
-                }}
-                onLoadMore={() => void handleLoadMoreConversations()}
-                onRetry={() => void conversationsQuery.refresh()}
-                onOpenEntryKit={() => setEntryKitOpen(true)}
-              />
-            </div>
+              <ResizablePanel
+                id="inbox-list"
+                defaultSize="288px"
+                minSize={isDesktopMd ? 240 : 0}
+                maxSize={isDesktopMd ? (hasResizableRightPane ? "40%" : "50%") : undefined}
+                groupResizeBehavior="preserve-pixel-size"
+                className="flex min-h-0 flex-col overflow-hidden"
+              >
+                <ConversationList
+                  conversations={conversations}
+                  connections={channelConnections}
+                  selectedId={effectiveSelectedConvId}
+                  statusFilter={statusFilter}
+                  channelFilter={channelFilter}
+                  search={searchInput}
+                  unreadTotal={listMeta.unreadTotal}
+                  loading={listLoading}
+                  loadingMore={loadingMoreConvs}
+                  hasMore={listMeta.hasMore}
+                  error={listError}
+                  locale={locale}
+                  onStatusFilterChange={setStatusFilter}
+                  onChannelFilterChange={setChannelFilter}
+                  onSearchChange={setSearchInput}
+                  onSelectConversation={(convId) => {
+                    setSelectedConvId(convId)
+                    setMobileView("thread")
+                  }}
+                  onLoadMore={() => void handleLoadMoreConversations()}
+                  onRetry={() => void conversationsQuery.refresh()}
+                  onOpenEntryKit={() => setEntryKitOpen(true)}
+                />
+              </ResizablePanel>
 
-            <div
-              className={cn(
-                "h-full min-h-0 min-w-0 flex-1",
-                mobileView === "thread" ? "flex" : "hidden md:flex"
-              )}
-            >
-              <MessageThread
+              <ResizableHandle
+                withHandle
+                aria-label={
+                  locale === "km"
+                    ? "ប្តូរទំហំបញ្ជីការសន្ទនា"
+                    : "Resize conversation list"
+                }
+                className="hidden md:flex"
+              />
+
+              <ResizablePanel
+                id="inbox-thread"
+                minSize={isDesktopMd ? 260 : 0}
+                className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+              >
+                <MessageThread
                 key={selectedConversation?.id ?? "none"}
                 storeId={storeId}
                 impersonationSessionId={impersonationSessionId}
@@ -1350,107 +1604,34 @@ function InboxWorkspace() {
                     : undefined
                 }
               />
-            </div>
+              </ResizablePanel>
 
-            <InboxRightWorkspace
-              open={rightPaneOpen}
-              activeTab={rightPaneTab}
-              onOpenChange={(nextOpen) => setRightPaneOverride(nextOpen)}
-              onTabChange={setRightPaneTab}
-              storeId={storeId}
-              storeName={activeStore.name}
-              storeCurrency={activeStore.currency}
-              displayCurrency={currency}
-              locale={locale}
-              impersonationSessionId={impersonationSessionId}
-              canReply={canReply}
-              khqrAvailable={khqrAvailable}
-              conversation={selectedConversation}
-              activeDrafts={activeDrafts}
-              selectedDraftId={
-                effectiveSelectedConvId
-                  ? (selectedDraftByConv[effectiveSelectedConvId] ?? null)
-                  : null
-              }
-              lines={
-                effectiveSelectedConvId
-                  ? (draftLinesByConv[effectiveSelectedConvId] ?? [])
-                  : []
-              }
-              onLinesChange={(updater) => {
-                if (!effectiveSelectedConvId) return
-                setDraftLinesByConv((prev) => {
-                  const cur = prev[effectiveSelectedConvId] ?? []
-                  const next =
-                    typeof updater === "function" ? updater(cur) : updater
-                  return { ...prev, [effectiveSelectedConvId]: next }
-                })
-              }}
-              onSelectDraft={(draft) => {
-                if (!effectiveSelectedConvId) return
-                setSelectedDraftByConv((prev) => ({
-                  ...prev,
-                  [effectiveSelectedConvId]: draft?.id ?? null,
-                }))
-                if (draft) {
-                  const catalog = products.map((p) =>
-                    productRecordToInboxProduct(p, activeStore.currency)
-                  )
-                  setDraftLinesByConv((prev) => ({
-                    ...prev,
-                    [effectiveSelectedConvId]: hydrateDraftLinesFromOrderDraft(
-                      draft,
-                      catalog
-                    ),
-                  }))
-                }
-              }}
-              customerOrders={activeCustomerContext?.orders ?? []}
-              customerStats={activeCustomerContext?.stats ?? null}
-              customerContextLoading={detailQuery.loading}
-              deliveryZones={deliveryZones}
-              deliveryBundle={deliverySettingsQuery.data ?? null}
-              onRefreshDeliverySettings={() => {
-                void deliverySettingsQuery.refresh()
-                void zonesQuery.refresh()
-              }}
-              storeProducts={products}
-              onSendSummaryMessage={(text) => handleSend(text)}
-              onDraftSaved={(draft) => {
-                upsertOrderDraftInCache({
-                  queryClient,
-                  scope: merchantScope,
-                  draft,
-                })
-              }}
-              onDraftCancelled={(draft) => {
-                updateOrderDraftInCache({
-                  queryClient,
-                  scope: merchantScope,
-                  draft,
-                })
-              }}
-              onDraftConfirmed={(result) => {
-                updateOrderDraftInCache({
-                  queryClient,
-                  scope: merchantScope,
-                  draft: result.draft,
-                })
-                if (result.paymentRequestResult) {
-                  const prRes = result.paymentRequestResult
-                  upsertPaymentRequestInCache({
-                    queryClient,
-                    scope: merchantScope,
-                    paymentRequest: prRes.paymentRequest,
-                  })
-                  syncConversationMessageResult(prRes)
-                }
-                void queryClient.invalidateQueries({
-                  queryKey: queryKeys.orders(merchantScope),
-                })
-                void refreshSelectedCustomerContext(result.draft.conversationId)
-              }}
-            />
+              {hasResizableRightPane ? (
+                <>
+                  <ResizableHandle
+                    withHandle
+                    aria-label={
+                      locale === "km"
+                        ? "ប្តូរទំហំបន្ទះបញ្ជាទិញ និងអតិថិជន"
+                        : "Resize order and customer panel"
+                    }
+                    className="flex"
+                  />
+                  <ResizablePanel
+                    id="inbox-right-pane"
+                    defaultSize="384px"
+                    minSize={320}
+                    maxSize="45%"
+                    groupResizeBehavior="preserve-pixel-size"
+                    className="flex min-h-0 flex-col overflow-hidden"
+                  >
+                    {renderRightWorkspace(true)}
+                  </ResizablePanel>
+                </>
+              ) : null}
+            </ResizablePanelGroup>
+
+            {!hasResizableRightPane ? renderRightWorkspace(false) : null}
           </div>
         )}
       </div>

@@ -83,6 +83,18 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: descriptions add vertical clutter and uneven card heights on mobile grids when full details are one tap away.
   <!-- 2026-12-01: "Also remove product description from the product card too" -->
 
+- **Never add a bottom border (`border-b`) beneath standalone page or settings `<h1>` titles — separate the heading from the first content group with whitespace only (`gap-5` on subtitleless standalone settings headers with `md:pt-8 md:pb-10`, `gap-2.5` inside `SettingsGroup` with `sm:items-center` when descriptionless and `gap-8` between groups; `gap-6` when a page header includes a subtitle or filter strip), reserving hairline borders for group cards and internal row dividers.**
+  Why: removing decorative subtitles and borders lets proximity carry hierarchy (`gap-2.5` inside groups < `gap-5` below `<h1>` < `gap-8` between sibling groups) without chrome clutter.
+  <!-- 2026-12-07: "I notice the border between settings title and content, this is AI slop detected." + "/emil-design-eng Simplifies visual hierarchy, removes redundant copy, and recalibrates header spacing and typography once the description is gone." -->
+
+- **Render multi-step financial breakdowns and comparative charts using `@workspace/ui/components/ui/chart` (`ChartContainer` + Recharts + `ChartTooltipContent`) with semantic `--fill-*`/`--chart-*` variables, standard Tailwind heights (`h-64`, never `h-[250px]`), and `isAnimationActive={false}` (or `< 300ms`); compose summary KPI grids with `SummaryMetricCard`, `SummarySparkline`, `SegmentedBreakdownBar`, and `SummaryMiniStatStrip` (`apps/web/components/dashboard/summary-primitives.tsx`) driven strictly by real fetched/store data (never invented deltas or synthetic series).**
+  Why: progress bars hide step-to-step financial drop-offs, while shared summary primitives give Accordee-level scannability without violating token, shadow, or no-nested-card rules.
+  <!-- 2026-12-07: "/shadcn Update the Profit margin waterfall section from progress bar to bar chart component" + "enhance every summary page UI more polish styles as example from ... demo.accordee.app/home" -->
+
+- **Render messaging channel badges (`telegram`, `messenger`, `instagram`, `whatsapp`) using verified monochrome Iconify (`simple-icons`) SVG marks (`ChannelBadge` / `ChannelProviderIcon` in `apps/web/components/inbox/channel-badge.tsx`) — icon-only (`size-5 p-0 [&_svg]:size-3` with `aria-label`) in dense list rows and `iconStart` in headers (`blue`/`cyan`/`purple`/`green`) — never abbreviated text (`FB`, `TG`, `IG`).** *(Enforced by ESLint: `design-rules/no-abbreviated-channel-badge`)*
+  Why: two-letter acronyms add visual noise and inconsistent width in tight list rows, whereas crisp `12px` monochrome vector marks inside `20px` badges give instant channel recognition.
+  <!-- 2026-12-07: "Use iconify to verify the channel badge design instead of display text FB, TG , IG ." -->
+
 ## Color
 
 - **Never use raw hex/RGB/HSL literals or raw Tailwind palette utilities (`bg-blue-500`, `text-slate-600`) in component code — use semantic tokens from `packages/ui/src/styles/globals.css`.** *(Enforced by ESLint: `design-rules/no-raw-colors`)*
@@ -124,10 +136,14 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   <!-- 2026-11-25: refactor-ui-design.md "Choose elements semantically, style them hierarchically"; "Mixed font sizes on one line — baseline-aligned or center-aligned?" -->
   <!-- 2026-12-02: "Record every layout shift: content that jumps when fonts, images, or data arrive..." -->
 
-- **Constrain body paragraphs to 45–75 characters (`max-w-prose`), keep English headings at tight scale line-height (apply `leading-relaxed` to headings only for Khmer `locale === "km"`), left-align any text block over 2–3 lines, always apply `tabular-nums` plus a reserved `min-w-*` (`min-w-[2ch]` / `min-w-6`) to all live/dynamic counters, tab counts, quota pills, and badges (right-aligned in numeric table columns), and anchor growing badges from the left (`left-*`) when right-anchoring shifts sibling labels.**
+- **Constrain body paragraphs to 45–75 characters (`max-w-prose`), keep English headings at tight scale line-height (apply `leading-relaxed` to headings only for Khmer `locale === "km"` or via `containsKhmer`), left-align any text block over 2–3 lines, always apply `tabular-nums` plus a reserved `min-w-*` (`min-w-[2ch]` / `min-w-6`) to all live/dynamic counters, tab counts, quota pills, and badges (right-aligned in numeric table columns), and anchor growing badges from the left (`left-*`) when right-anchoring shifts sibling labels.**
   Why: overly wide or centered paragraphs hurt readability, tall English heading line-heights break multi-line titles apart while Khmer diacritics need vertical room, and `tabular-nums` with reserved/left-anchored sizing prevents numbers and adjacent tabs/buttons from shifting horizontally when counts update.
   <!-- 2026-11-25: refactor-ui-design.md "Text measures 45–75 characters; line-height rises with line length and falls as font size grows"; "Centered text longer than two or three lines? Numeric table columns right-aligned?" -->
   <!-- 2026-12-02: "text that changes width when a number updates... use tabular numbers" -->
+
+- **Page and section header rows (`SettingsShell` `<h1>`, `SettingsGroup` `<h2>`, `SettingsRow` labels) must include `min-w-0` (`flex-1` in header flex rows) plus `wrap-anywhere`, guard optional titles with `.trim()`, apply `containsKhmer(...) && "leading-relaxed"`, anchor desktop save status with `shrink-0 whitespace-nowrap` (`items-baseline`), and clamp narrow `320px` mobile header links/status/actions with `truncate` and `max-w-full`.** *(Verified by `apps/web/test/appearance.test.ts`)*
+  Why: unbreakable tokens, expanded translations, Khmer diacritics, and whitespace strings otherwise overflow `320px` viewports, collide with trailing status/buttons, or leave phantom vertical gaps.
+  <!-- 2026-12-07: "/break-ui Stress-tests the title-only headers with long wrapping titles and narrow viewports..." + "fix all" -->
 
 ## Spacing & layout
 
@@ -139,9 +155,13 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: clear outer-vs-inner spacing establishes visual grouping without extra borders, and `items-start` prevents inputs without helper hints from stretching vertically.
   <!-- 2026-11-25: refactor-ui-design.md "Space around a group must exceed space within it"; "Start with too much white space and remove it" -->
 
-- **Constrain content containers to their natural width (`max-w-6xl`) instead of stretching edge-to-edge across wide viewports, give fixed-role elements (sidebars, icons, compact cards) fixed widths rather than percentages, and design `375px` mobile layouts intentionally rather than only collapsing desktop columns.**
+- **Constrain content containers to their natural width (`max-w-6xl`) instead of stretching edge-to-edge across wide viewports, give fixed-role elements (sidebars, icons, compact cards) fixed or pixel-preserved resizable widths (using percentage `maxSize` caps only on multi-pane split workspaces) rather than free percentages, and design `375px` mobile layouts intentionally rather than only collapsing desktop columns.**
   Why: edge-to-edge stretching creates awkward voids on desktop monitors, percentage sidebars distort across breakpoints, and collapsed desktop tables clip actions on `375px` phones.
   <!-- 2026-11-25: refactor-ui-design.md "Content stretched to fill the viewport rather than sized to itself? ... Fixed-size elements (sidebars, icons, cards) given percentage widths? Was the mobile layout designed, or derived by collapsing desktop?" -->
+
+- **Desktop multi-pane split workspaces with collapsible `<aside>` panels resize horizontally via `@workspace/ui/components/ui/resizable` (`ResizablePanelGroup`, `ResizablePanel`, `ResizableHandle` with `withHandle`), using pixel `defaultSize`/`minSize` with `groupResizeBehavior="preserve-pixel-size"` and separate `localStorage` layout keys per active pane count (`>= 2` vs `3` panes), keeping slide-over drawer fallback below `1440px` (`isDesktopXl`).**
+  Why: staff triage messages, order drafts, and customer history simultaneously on wide monitors where fixed sidebar widths either squeeze long threads or clip product/order inputs.
+  <!-- 2026-12-07: "Make resizable to the inbox right aside panel too?" -->
 
 - **Nested dashboard routes (create, edit, detail pages) must expose their hierarchy in the header `<Breadcrumb>` (`Store > Section > Item` with clickable parent crumbs) instead of rendering an in-page Back button above the `<h1>`.**
   Why: eliminates redundant page-level back buttons while preserving consistent parent navigation across desktop and mobile headers.
@@ -154,6 +174,14 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
 - **Interactive primitives in `packages/ui` (`Button` + wrappers `ComboboxTrigger`/`DropdownTrigger`/`DialogCloseButton`/`PaginationLink`/`Lightbox*`, `Input`/`SuggestionInput`, `SearchField`, `Switch`) keep their declared or default `size` across breakpoints (never auto-scale `default`/`regular`/`small` controls to `large`/`lg` on mobile with `max-md:` overrides).**
   Why: keeps compact toolbars, forms, and dense rows visually proportional on mobile instead of inflating every standard control to `lg`.
   <!-- 2026-12-02: "Update the component from size lg in mobile view by keep it default." + confirmed removing all max-md mobile upscaling -->
+
+- **Horizontal `TabsList`, `SegmentedTabsList`, `SegmentedToggleGroupRoot`, and horizontal pill strips must pair `overflow-x-auto overflow-y-hidden` with hidden scrollbars (`[scrollbar-width:none] [&::-webkit-scrollbar]:hidden`), `shrink-0` triggers, flush bottom indicators (`before:bottom-0`, never `before:-bottom-px`), and `focus-visible:ring-inset`.** *(Enforced by ESLint: `design-rules/tabs-no-overflow-y-scrollbar` and `apps/web/test/appearance.test.ts`)*
+  Why: in CSS, `overflow-x: auto` forces `overflow-y: auto`; a 1px overhanging `before:-bottom-px` indicator or outward `focus-visible:ring-2` increases `scrollHeight` past `clientHeight` and spawns an unwanted vertical (`Y`) scrollbar.
+  <!-- 2026-12-07: "Audit the tabs component have Y scroll bar. Check the design system and improve it" -->
+
+- **Keep settings in a standalone Linear-inspired `/settings/*` shell (`SettingsShell`: `bg-bg-sidebar` nav rail with `← Back to app`, `/` Quick search, `ActiveBar`, and `Log out` footer + centered `max-w-5xl` main column, `max-w-6xl` for wide `team`/`billing` tables) outside `/dashboard` chrome, always ordering universal personal sections (`My settings`: `Profile`, `Appearance`, `Notifications`) above role-gated `Store` and `Features` groups (`apps/web/lib/settings-navigation.ts`).**
+  Why: placing universal personal items first keeps the top of the settings sidebar identical across roles (`owner`, `manager`, `cashier`) instead of shifting with permissions, and a dedicated `/settings` shell keeps configuration focused without dashboard header or bottom-nav clutter.
+  <!-- 2026-12-07: "build a seperate settings shell ... /settings/profile not /dashboard/settings/profile ... inspiration by Linear" + "why the profile at the bottom?" + "Just Try your best" -->
 
 ## Motion
 
@@ -203,19 +231,35 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: leading icons speed up scanning in compact account menus containing mixed action categories.
   <!-- 2026-12-01: "Apply icon for user session dropdown at sidebar footer." -->
 
-- **Always import shared primitives (`ActiveBar`, `Button`, `Input`, `Card`, `ConfirmDialog`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Badge`, `SegmentedTabs`, `EmptyState`, `SearchField`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
+- **Always import shared primitives (`ActiveBar`, `Button`, `Input`, `Card`, `ConfirmDialog`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Badge`, `SegmentedTabs`, `EmptyState`, `SearchField`, `ScrollArea`, `ResizablePanelGroup`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
   Why: page-local duplicates cause divergent heights, padding, borders, and interaction states across the product.
   <!-- 2026-11-25: audit-design-system-consistency.md "Identify duplicated components... Identify pages that bypass shared components... Don't introduce a new UI library without approval"; refactor-ui-design.md "Never install a dependency, never migrate a styling approach" -->
 
-- **Use `@workspace/ui/components/ui/dropdown-menu` (`Dropdown.RadioGroup` / `Dropdown.RadioItem` with `buttonWithChevron` + fixed `min-w-*` or `fullSizeAndButtonWithChevronToTheRight`, `z-[60]` overlay stacking above `z-50` dialogs/drawers, and `transition-none` on menu item highlights) for single-select options, settings, and form choices (page size, timeframe, currency, pricing mode, stock direction, plan/tier, language, view mode); reserve `<Tabs>` for `<Tabs.Content>` panels and primary directory/queue status filter bars.**
+- **Overflowing aside/sidebar panels and bounded nested lists inside them always use `@workspace/ui/components/ui/scroll-area` (`<ScrollArea>` with `min-h-0 flex-1` for flex panels, `viewportClassName="max-h-*"` + an inner `divide-y` wrapper for height-capped lists, and vertical `[&>div]:block!` on the viewport so `truncate` keeps working) instead of raw `overflow-y-auto` browser scrollbars.** *(Enforced as warning by ESLint: `design-rules/aside-requires-scroll-area`)*
+  Why: native OS scrollbars vary in weight and clash with compact split panes, while `<ScrollArea>` renders a thin hover thumb (`bg-bg-quaternary`), clips flex overflow cleanly, and prevents Radix `display: table` viewports from breaking `truncate`.
+  <!-- 2026-12-07: "Use scrollarea component for every overflow inbox aside panel instead of browser scroll." -->
+
+- **Use `@workspace/ui/components/ui/dropdown-menu` (`Dropdown.RadioGroup` / `Dropdown.RadioItem` with `buttonWithChevron` + fixed `min-w-*` or `fullSizeAndButtonWithChevronToTheRight`, `z-[60]` overlay stacking above `z-50` dialogs/drawers, and `transition-none` on menu item highlights) for single-select options, settings, and form choices (page size, timeframe, currency, pricing mode, stock direction, plan/tier, language, view mode), except binary `Light`/`Dark` theme toggles and explicit 2-choice Settings switches; reserve `<Tabs>` for `<Tabs.Content>` panels and primary directory/queue status filter bars.**
   Why: tabs signal view switching or primary queue filters; single-select options and form enums read more cleanly, stay compact on `375px` mobile, and keep keyboard menu navigation instant (`0ms`) as a radio dropdown.
   <!-- 2026-12-02: "Replace some places using /emil-design-eng skills where it is option or choice to Dropdown options instead of tabs component. Here is the resouces: https://ui.narakcode.dev/docs/components/dropdown-menu" -->
+
+- **Theme controls (`ThemeToggle`, `ModeToggle`, `SettingsAppearanceSection`, `apps/web/lib/appearance.ts`, `ThemeProvider`) support only `"light"` and `"dark"` (defaulting to `"light"`, never `"system"` or `prefers-color-scheme`) and render as direct button toggles (`ThemeToggle` icon button or `Light`/`Dark` `<Button>` pair), never a 3-option dropdown.** *(Verified by `apps/web/test/appearance.test.ts`)*
+  Why: direct buttons switch theme in one click with a deterministic light-mode default and no OS-sync drift or extra dropdown menu.
+  <!-- 2026-12-07: "Build a button theme toggle and support only Dark and Light without System prefference." -->
 
 ## Copy
 
 - **Write short, specific UI copy: never use vague marketing filler ("Seamlessly", "Unlock", "Supercharge"), emojis in UI copy, decorative `01`/`02`/`03` or `Step 1:` numbered lists, subtitles that restate the heading, decorative icons on static labels or repeated table cells, or redundant `label: value` prefixes where context already implies the label.**
   Why: filler copy, repetitive subtitles, and decorative icons clutter operational screens without adding information.
   <!-- 2026-11-25: unslop-ui-design.md "Vague marketing copy in UI text ('Seamlessly', 'Unlock', 'Supercharge')", "no emojis in UI copy", "No numbered list styling", "Subtitles that restate the heading... An icon next to every label"; refactor-ui-design.md "label: value pairs that could be dropped, merged, or demoted?" -->
+
+- **Never repeat a parent heading, section, or field-group noun inside child labels, tabs, or options (redundant noun repetition) — supply the shared noun once at the parent level and label children only by their differentiator (for example, `Message` → `English`, `Khmer`; `Reply` → `English`, `Khmer`; `Product name` → `English`, `Khmer` — never `English message`, `Khmer message`).**
+  Why: echoing the parent category noun across every sibling adds reading overhead and visual clutter without adding information.
+  <!-- 2026-12-07: "/ask-emil How can i describe this AI slop problems in UI design for example: Title : Language message / Sub title : Khmer message, English message... Why not Language message -> Khmer, English, ... ?" + "Go ahead and fix" -->
+
+- **Keep section headers (`SettingsGroup` / settings sections) title-only without descriptions, and omit top-group `<h2>` headings when the page `<h1>` already names that section (`Store`, `Appearance`, `Profile`, `Notifications`, `Loyalty`, `Quick replies`); drop `description` props unless an interactive shortcut or non-obvious rule (such as `/` quick-reply syntax) genuinely needs explanation.**
+  Why: keeps new settings and operational sections visually consistent, avoids duplicate headings (`<h1>` + matching `<h2>`), and lets spacing calibrate directly against content cards without decorative subtitles.
+  <!-- 2026-12-07: "Records \"keep section headers title-only without descriptions\" as a reusable rule in your DESIGN.md so new sections stay consistent." -->
 
 ## Audit, Visual Verification & Cut Protocol
 

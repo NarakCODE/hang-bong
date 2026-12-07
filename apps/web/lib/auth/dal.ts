@@ -1,8 +1,12 @@
-import { cookies } from "next/headers"
+import { cookies, headers as nextHeaders } from "next/headers"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
 import { issuedAccessSchema } from "@/lib/api/schemas"
+import {
+  buildSignedClientGeoHeader,
+  SIGNED_GEO_HEADER_NAME,
+} from "@/lib/auth/geo-header"
 import { loadRootEnv } from "@/lib/load-root-env"
 import { isPlatformAdminSession } from "@/lib/models/access"
 import { parseMembershipList } from "@/lib/models/membership"
@@ -280,6 +284,17 @@ async function apiFetch(
     headers.set("content-type", "application/json")
   }
   if (init.token) headers.set("authorization", `Bearer ${init.token}`)
+  if (path.startsWith("/api/v1/auth/") && !headers.has(SIGNED_GEO_HEADER_NAME)) {
+    try {
+      const incomingHeaders = await nextHeaders()
+      const signedGeo = buildSignedClientGeoHeader(incomingHeaders)
+      if (signedGeo) {
+        headers.set(SIGNED_GEO_HEADER_NAME, signedGeo)
+      }
+    } catch {
+      // Ignore if invoked outside a request scope without Next headers.
+    }
+  }
   try {
     return await fetch(`${baseUrl}${path}`, {
       ...init,
@@ -618,12 +633,25 @@ async function completeOAuthFlow(
   }
   const payload = (await response.json().catch(() => null)) as unknown
   if (!response.ok) {
+    const apiErrorCode =
+      payload &&
+      typeof payload === "object" &&
+      "error" in payload &&
+      payload.error &&
+      typeof payload.error === "object" &&
+      "code" in payload.error
+        ? String((payload.error as { code?: unknown }).code)
+        : undefined
     const code =
-      response.status === 503
-        ? ("not_configured" as const)
-        : response.status === 409
-          ? ("conflict" as const)
-          : ("failed" as const)
+      apiErrorCode === "REGION_NOT_SUPPORTED"
+        ? ("region_not_supported" as const)
+        : apiErrorCode === "REGION_VERIFICATION_REQUIRED"
+          ? ("region_verification_required" as const)
+          : response.status === 503
+            ? ("not_configured" as const)
+            : response.status === 409
+              ? ("conflict" as const)
+              : ("failed" as const)
     return {
       ok: false as const,
       code,

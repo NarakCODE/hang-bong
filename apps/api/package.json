@@ -24,6 +24,7 @@
     "@google/genai": "^3.7.0",
     "@hangbong/contracts": "workspace:*",
     "@hangbong/db": "workspace:*",
+    "@hangbong/location": "workspace:*",
     "argon2": "^0.44.0",
     "bakong-khqr": "^1.0.20",
     "bullmq": "^5.65.0",

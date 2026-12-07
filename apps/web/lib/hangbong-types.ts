@@ -9,6 +9,7 @@ import {
   type OrderPaymentProofDto,
   type StorePermission,
   type StoreRole,
+  type StructuredLocationSnapshotDto,
 } from "@hangbong/contracts"
 import { toSafeMediaUrl } from "@/lib/media-url"
 
@@ -99,6 +100,7 @@ export interface OrderRecord {
   customerLanguage?: string
   phone: string
   address: string
+  deliveryLocation?: StructuredLocationSnapshotDto | null
   note?: string
   items: OrderItem[]
   subtotalMinor: number
@@ -260,6 +262,7 @@ export interface StoreWorkspace {
   name: string
   slug: string
   location: string
+  locationDetail?: StructuredLocationSnapshotDto | null
   logoUrl: string
   currency: Currency
   businessType?: BusinessType

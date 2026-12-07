@@ -26,7 +26,11 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import { SettingsDeliveryZonesSection } from "@/components/dashboard/settings-delivery-zones-section"
-import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import {
+  SETTINGS_CONTROL_CLASS,
+  SettingsGroup,
+  SettingsRow,
+} from "@/components/dashboard/settings-group"
 import {
   runServerAction,
   useDeliverySettings,
@@ -43,7 +47,6 @@ import {
   patchDeliveryRate,
   patchStoreDeliverySettings,
 } from "@/lib/api/delivery"
-import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, ArrowRight01Icon, EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 
@@ -698,7 +701,7 @@ export function SettingsDeliverySection({
   const activeZones: DeliveryZoneDto[] = zones.filter((zone) => zone.active)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-8">
       {status.error ? (
         <DashboardInlineError
           message={status.error}
@@ -752,7 +755,7 @@ export function SettingsDeliverySection({
                     commitPickupInstructions()
                   }
                 }}
-                className="w-full sm:w-72"
+                className={SETTINGS_CONTROL_CLASS}
               />
             }
           />
@@ -767,7 +770,7 @@ export function SettingsDeliverySection({
                 buttonWithChevron
                 size="small"
                 aria-label="Default delivery rate"
-                className="w-full justify-between sm:w-72"
+                className={`${SETTINGS_CONTROL_CLASS} justify-between`}
                 disabled={readOnly || !settings || savingDefaults}
               >
                 <span className="truncate">{currentDefaultLabel}</span>
@@ -839,7 +842,7 @@ export function SettingsDeliverySection({
                 }
               }}
               inputClassName="font-mono tabular-nums"
-              className="w-full sm:w-44"
+              className={SETTINGS_CONTROL_CLASS}
             />
           }
         />
@@ -866,142 +869,233 @@ export function SettingsDeliverySection({
         />
       </SettingsGroup>
 
-      <section className="flex flex-col pt-4">
-        <div className="flex flex-col gap-3 pb-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-0.5">
-            <h2 className="text-body-regular-medium text-text-primary">
-              Delivery providers & rates
-            </h2>
-            <p className="max-w-prose text-body-mini-regular text-text-secondary">
-              Configure Cambodian couriers or custom delivery fleets and assign predefined shipping rates.
-            </p>
+      <SettingsGroup
+        title="Delivery providers & rates"
+        action={
+          !readOnly ? (
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+              disabled={status.loading}
+              onClick={openAddProviderDialog}
+            >
+              Add delivery provider
+            </Button>
+          ) : undefined
+        }
+      >
+        {providers.length === 0 && !status.loading ? (
+          <div className="px-4 py-6 sm:px-5">
+            <EmptyState
+              size="section"
+              icon="truck"
+              title="No delivery providers yet"
+              description="Add Vireak Buntham, J&T Express, GrabExpress, Cambodia Post, or a custom courier with predefined rates."
+            />
           </div>
-          <Button
-            type="button"
-            mode="primary"
-            size="small"
-            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-            disabled={readOnly || status.loading}
-            onClick={openAddProviderDialog}
-          >
-            Add delivery provider
-          </Button>
-        </div>
+        ) : (
+          providers.map((provider) => {
+            const expanded = isProviderExpanded(provider.id)
+            return (
+              <div key={provider.id} className="px-4 py-3.5 sm:px-5 sm:py-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="micro"
+                      aria-expanded={expanded}
+                      aria-label={
+                        expanded
+                          ? `Collapse rates for ${provider.name}`
+                          : `Expand rates for ${provider.name}`
+                      }
+                      onClick={() => toggleProviderExpanded(provider.id)}
+                      className="mt-0.5 shrink-0"
+                    >
+                      {expanded ? (
+                        <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+                      ) : (
+                        <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+                      )}
+                    </Button>
 
-        <div className="divide-y divide-border-gray">
-          {providers.length === 0 && !status.loading ? (
-            <div className="py-6">
-              <EmptyState
-                size="section"
-                icon="truck"
-                title="No delivery providers yet"
-                description="Add Vireak Buntham, J&T Express, GrabExpress, Cambodia Post, or a custom courier with predefined rates."
-              />
-            </div>
-          ) : (
-            providers.map((provider) => {
-              const expanded = isProviderExpanded(provider.id)
-              return (
-                <div key={provider.id} className="py-3">
-                  <div className="flex flex-col gap-3 py-1 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        size="micro"
-                        aria-label={
-                          expanded
-                            ? `Collapse rates for ${provider.name}`
-                            : `Expand rates for ${provider.name}`
-                        }
-                        onClick={() => toggleProviderExpanded(provider.id)}
-                        className="mt-0.5 shrink-0"
-                      >
-                        {expanded ? (
-                          <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                        ) : (
-                          <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                        )}
-                      </Button>
-
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-body-small-medium text-text-primary">
-                            {provider.name}
-                          </span>
-                          {provider.isDefault ? (
-                            <Badge title="Default" type="blue" size="micro" />
-                          ) : null}
-                          <Badge
-                            title={
-                              provider.supportsCod ? "COD supported" : "Prepaid only"
-                            }
-                            type={provider.supportsCod ? "green" : "gray"}
-                            size="micro"
-                          />
-                          <Badge
-                            title={`${provider.rates.length} ${
-                              provider.rates.length === 1 ? "rate" : "rates"
-                            }`}
-                            type="gray"
-                            size="micro"
-                          />
-                        </div>
-                        {provider.nameKm || provider.description ? (
-                          <p className="max-w-prose text-body-mini-regular text-text-secondary">
-                            {provider.nameKm ? (
-                              <span className="leading-relaxed">
-                                {provider.nameKm}
-                                {provider.description ? " · " : ""}
-                              </span>
-                            ) : null}
-                            {provider.description}
-                          </p>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-body-small-medium text-text-primary">
+                          {provider.name}
+                        </span>
+                        {provider.isDefault ? (
+                          <Badge title="Default" type="blue" size="micro" />
                         ) : null}
+                        <Badge
+                          title={
+                            provider.supportsCod ? "COD supported" : "Prepaid only"
+                          }
+                          type={provider.supportsCod ? "green" : "gray"}
+                          size="micro"
+                        />
+                        <Badge
+                          title={`${provider.rates.length} ${
+                            provider.rates.length === 1 ? "rate" : "rates"
+                          }`}
+                          type="gray"
+                          size="micro"
+                        />
                       </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2 pl-7 sm:pl-0">
-                      <Switch
-                        aria-label={`Toggle ${provider.name}`}
-                        checked={provider.active}
-                        isLoading={busyId === provider.id}
-                        disabled={readOnly || busyId !== null}
-                        onCheckedChange={(checked) =>
-                          void handleToggleProviderActive(provider, checked)
-                        }
-                      />
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        size="micro"
-                        aria-label={`Edit ${provider.name}`}
-                        disabled={readOnly}
-                        onClick={() => openEditProviderDialog(provider)}
-                      >
-                        <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        size="micro"
-                        aria-label={`Archive ${provider.name}`}
-                        disabled={readOnly}
-                        className="text-red-emphasis"
-                        onClick={() => setArchiveProviderTarget(provider)}
-                      >
-                        <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                      </Button>
+                      {provider.nameKm || provider.description ? (
+                        <p className="max-w-prose text-body-mini-regular text-text-secondary">
+                          {provider.nameKm ? (
+                            <span className="leading-relaxed">
+                              {provider.nameKm}
+                              {provider.description ? " · " : ""}
+                            </span>
+                          ) : null}
+                          {provider.description}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 
-                  {expanded ? (
-                    <div className="mt-2 ml-0 rounded-xl bg-bg-secondary px-4 py-2 sm:ml-7">
-                      {provider.rates.length === 0 ? (
-                        <div className="flex flex-col items-start justify-between gap-2 py-2 sm:flex-row sm:items-center">
-                          <span className="text-body-mini-regular text-text-secondary">
-                            No rates yet. Add a predefined shipping fee for this provider.
-                          </span>
+                  <div className="flex shrink-0 items-center justify-end gap-2 pl-7 sm:pl-0">
+                    <Switch
+                      aria-label={`Toggle ${provider.name}`}
+                      checked={provider.active}
+                      isLoading={busyId === provider.id}
+                      disabled={readOnly || busyId !== null}
+                      onCheckedChange={(checked) =>
+                        void handleToggleProviderActive(provider, checked)
+                      }
+                    />
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="micro"
+                      aria-label={`Edit ${provider.name}`}
+                      disabled={readOnly}
+                      onClick={() => openEditProviderDialog(provider)}
+                    >
+                      <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="micro"
+                      aria-label={`Archive ${provider.name}`}
+                      disabled={readOnly}
+                      className="text-red-emphasis"
+                      onClick={() => setArchiveProviderTarget(provider)}
+                    >
+                      <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                {expanded ? (
+                  <div className="mt-3 ml-0 rounded-lg bg-bg-secondary px-4 py-2 sm:ml-7">
+                    {provider.rates.length === 0 ? (
+                      <div className="flex flex-col items-start justify-between gap-2 py-2 sm:flex-row sm:items-center">
+                        <span className="text-body-mini-regular text-text-secondary">
+                          No rates yet. Add a predefined shipping fee for this provider.
+                        </span>
+                        <Button
+                          type="button"
+                          mode="secondary"
+                          size="micro"
+                          iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+                          disabled={readOnly}
+                          onClick={() => openAddRateDialog(provider)}
+                        >
+                          Add rate
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border-gray">
+                        {provider.rates.map((rate) => (
+                          <div
+                            key={rate.id}
+                            className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-body-small-medium text-text-primary">
+                                  {rate.name}
+                                </span>
+                                {rate.nameKm ? (
+                                  <span className="text-body-mini-regular leading-relaxed text-text-secondary">
+                                    {rate.nameKm}
+                                  </span>
+                                ) : null}
+                                {rate.isDefault ? (
+                                  <Badge
+                                    title="Default rate"
+                                    type="blue"
+                                    size="micro"
+                                  />
+                                ) : null}
+                                {rate.feeCollectionMode === "pay_to_courier" ? (
+                                  <Badge
+                                    title="Pay to courier"
+                                    type="amber"
+                                    size="micro"
+                                  />
+                                ) : null}
+                              </div>
+                              <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                                {formatRateSummary(rate)}
+                              </span>
+                            </div>
+
+                            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                              {!rate.isDefault && rate.active && provider.active ? (
+                                <Button
+                                  type="button"
+                                  mode="ghost"
+                                  size="micro"
+                                  iconStart="check"
+                                  disabled={readOnly || busyId !== null}
+                                  loading={{ isLoading: busyId === rate.id }}
+                                  onClick={() => void handleSetDefaultRate(rate)}
+                                >
+                                  Set default
+                                </Button>
+                              ) : null}
+                              <Switch
+                                aria-label={`Toggle ${rate.name}`}
+                                checked={rate.active}
+                                isLoading={busyId === rate.id}
+                                disabled={readOnly || busyId !== null}
+                                onCheckedChange={(checked) =>
+                                  void handleToggleRateActive(rate, checked)
+                                }
+                              />
+                              <Button
+                                type="button"
+                                mode="ghost"
+                                size="micro"
+                                aria-label={`Edit ${rate.name}`}
+                                disabled={readOnly}
+                                onClick={() => openEditRateDialog(provider, rate)}
+                              >
+                                <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                mode="ghost"
+                                size="micro"
+                                aria-label={`Archive ${rate.name}`}
+                                disabled={readOnly}
+                                className="text-red-emphasis"
+                                onClick={() => setArchiveRateTarget(rate)}
+                              >
+                                <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                        <div className="flex justify-end py-2">
                           <Button
                             type="button"
                             mode="secondary"
@@ -1013,112 +1107,15 @@ export function SettingsDeliverySection({
                             Add rate
                           </Button>
                         </div>
-                      ) : (
-                        <div className="divide-y divide-border-gray">
-                          {provider.rates.map((rate) => (
-                            <div
-                              key={rate.id}
-                              className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="truncate text-body-small-medium text-text-primary">
-                                    {rate.name}
-                                  </span>
-                                  {rate.nameKm ? (
-                                    <span className="text-body-mini-regular leading-relaxed text-text-secondary">
-                                      {rate.nameKm}
-                                    </span>
-                                  ) : null}
-                                  {rate.isDefault ? (
-                                    <Badge
-                                      title="Default rate"
-                                      type="blue"
-                                      size="micro"
-                                    />
-                                  ) : null}
-                                  {rate.feeCollectionMode === "pay_to_courier" ? (
-                                    <Badge
-                                      title="Pay to courier"
-                                      type="amber"
-                                      size="micro"
-                                    />
-                                  ) : null}
-                                </div>
-                                <span className="text-body-mini-regular text-text-secondary tabular-nums">
-                                  {formatRateSummary(rate)}
-                                </span>
-                              </div>
-
-                              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                                {!rate.isDefault && rate.active && provider.active ? (
-                                  <Button
-                                    type="button"
-                                    mode="ghost"
-                                    size="micro"
-                                    iconStart="check"
-                                    disabled={readOnly || busyId !== null}
-                                    loading={{ isLoading: busyId === rate.id }}
-                                    onClick={() => void handleSetDefaultRate(rate)}
-                                  >
-                                    Set default
-                                  </Button>
-                                ) : null}
-                                <Switch
-                                  aria-label={`Toggle ${rate.name}`}
-                                  checked={rate.active}
-                                  isLoading={busyId === rate.id}
-                                  disabled={readOnly || busyId !== null}
-                                  onCheckedChange={(checked) =>
-                                    void handleToggleRateActive(rate, checked)
-                                  }
-                                />
-                                <Button
-                                  type="button"
-                                  mode="ghost"
-                                  size="micro"
-                                  aria-label={`Edit ${rate.name}`}
-                                  disabled={readOnly}
-                                  onClick={() => openEditRateDialog(provider, rate)}
-                                >
-                                  <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  mode="ghost"
-                                  size="micro"
-                                  aria-label={`Archive ${rate.name}`}
-                                  disabled={readOnly}
-                                  className="text-red-emphasis"
-                                  onClick={() => setArchiveRateTarget(rate)}
-                                >
-                                  <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                                </Button>
-                              </div>
-                            </div>
-                          ))}
-                          <div className="flex justify-end py-2">
-                            <Button
-                              type="button"
-                              mode="secondary"
-                              size="micro"
-                              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                              disabled={readOnly}
-                              onClick={() => openAddRateDialog(provider)}
-                            >
-                              Add rate
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })
-          )}
-        </div>
-      </section>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            )
+          })
+        )}
+      </SettingsGroup>
 
       <SettingsDeliveryZonesSection
         storeId={storeId}

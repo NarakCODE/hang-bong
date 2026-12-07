@@ -245,29 +245,42 @@ export function CategoryCombobox({
               </span>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              <Input
-                ref={createInputRef}
-                label="Name (English)"
-                size="small"
-                placeholder="e.g. Matcha & tea"
-                value={draftName}
-                disabled={creating}
-                error={Boolean(draftError)}
-                errorMessage={draftError ?? undefined}
-                onChange={(event) => {
-                  setDraftName(event.target.value)
-                  if (draftError) setDraftError(null)
-                }}
-              />
-              <Input
-                label="Name (Khmer)"
-                size="small"
-                placeholder="Optional"
-                value={draftNameKm}
-                disabled={creating}
-                onChange={(event) => setDraftNameKm(event.target.value)}
-              />
+            <div className="flex flex-col gap-2">
+              <span className="text-body-small-medium text-text-primary">
+                Name
+              </span>
+              <div className="flex flex-col gap-2.5">
+                <Input
+                  ref={createInputRef}
+                  label={
+                    <span className="text-body-mini-medium text-text-secondary">
+                      English
+                    </span>
+                  }
+                  size="small"
+                  placeholder="e.g. Matcha & tea"
+                  value={draftName}
+                  disabled={creating}
+                  error={Boolean(draftError)}
+                  errorMessage={draftError ?? undefined}
+                  onChange={(event) => {
+                    setDraftName(event.target.value)
+                    if (draftError) setDraftError(null)
+                  }}
+                />
+                <Input
+                  label={
+                    <span className="text-body-mini-medium text-text-secondary">
+                      Khmer
+                    </span>
+                  }
+                  size="small"
+                  placeholder="Optional"
+                  value={draftNameKm}
+                  disabled={creating}
+                  onChange={(event) => setDraftNameKm(event.target.value)}
+                />
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-1.5 pt-1">

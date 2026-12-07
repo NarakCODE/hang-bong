@@ -82,6 +82,8 @@ function BubbleContent({
       data-slot="bubble-content"
       className={cn(
         "w-fit max-w-full min-w-0 overflow-hidden rounded-2xl border px-3.5 py-2 text-body-small-regular whitespace-pre-wrap wrap-break-word group-data-[align=end]/bubble:self-end",
+        asChild &&
+          "[&:is(button,a)]:cursor-pointer [&:is(button,a)]:text-left [&:is(button,a)]:transition-colors [&:is(button,a)]:duration-150 [&:is(button,a)]:ease-out [&:is(button,a)]:hover:border-blue-emphasis [&:is(button,a)]:focus-visible:outline-none [&:is(button,a)]:focus-visible:ring-2 [&:is(button,a)]:focus-visible:ring-ring motion-reduce:[&:is(button,a)]:transition-none",
         // Inbound clustering + tail anchor
         "group-data-[align=start]/bubble:group-data-[position=single]/bubble:rounded-bl-xs",
         "group-data-[align=start]/bubble:group-data-[position=first]/bubble:rounded-bl-md",

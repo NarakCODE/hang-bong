@@ -10,9 +10,13 @@ import { Button, buttonVariants } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
 import { InputGroup } from "@workspace/ui/components/ui/input-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
+import { SegmentedTabs, SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { composePointerFocusProps } from "@workspace/ui/lib/pointer-focus"
 import { SettingsAppearanceSection } from "@/components/dashboard/settings-appearance-section"
+import { SettingsGroup } from "@/components/dashboard/settings-group"
+import { ModeToggle } from "@/components/mode-toggle"
 import { ThemeProvider } from "@/components/theme-provider"
 import {
   APPEARANCE_INIT_SCRIPT,
@@ -56,13 +60,14 @@ function createMockRoot() {
   }
 }
 
-test("appearance helpers parse storage, resolve system theme, and toggle document attributes", () => {
-  assert.equal(parseStoredTheme(null), "system")
+test("appearance helpers parse storage for light and dark only and toggle document attributes", () => {
+  assert.equal(parseStoredTheme(null), "light")
   assert.equal(parseStoredTheme("dark"), "dark")
-  assert.equal(parseStoredTheme("bogus"), "system")
-  assert.equal(resolveThemeValue("system", true), "dark")
-  assert.equal(resolveThemeValue("system", false), "light")
-  assert.equal(resolveThemeValue("light", true), "light")
+  assert.equal(parseStoredTheme("system"), "light")
+  assert.equal(parseStoredTheme("bogus"), "light")
+  assert.equal(resolveThemeValue("dark"), "dark")
+  assert.equal(resolveThemeValue("system"), "light")
+  assert.equal(resolveThemeValue("light"), "light")
 
   assert.equal(parseStoredGlassEffects(null), false)
   assert.equal(parseStoredGlassEffects("false"), false)
@@ -84,9 +89,10 @@ test("appearance helpers parse storage, resolve system theme, and toggle documen
   assert.equal(root.classes.has("glass"), false)
 
   assert.match(APPEARANCE_INIT_SCRIPT, new RegExp(GLASS_STORAGE_KEY))
+  assert.doesNotMatch(APPEARANCE_INIT_SCRIPT, /prefers-color-scheme/)
 })
 
-test("SettingsAppearanceSection renders system appearance and glass effects controls", () => {
+test("SettingsAppearanceSection and ModeToggle render light/dark button toggles without system option", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       ThemeProvider,
@@ -94,11 +100,20 @@ test("SettingsAppearanceSection renders system appearance and glass effects cont
       React.createElement(SettingsAppearanceSection, { locale: "en" })
     )
   )
-  assert.match(html, /System appearance/)
+  assert.doesNotMatch(html, />Appearance</)
   assert.match(html, /Color theme/)
+  assert.match(html, /Light/)
+  assert.match(html, /Dark/)
+  assert.doesNotMatch(html, />System</)
   assert.match(html, /Glass effects/)
   assert.match(html, /Enable glass effects/)
   assert.match(html, /role="switch"/)
+
+  const toggleHtml = renderToStaticMarkup(
+    React.createElement(ThemeProvider, null, React.createElement(ModeToggle))
+  )
+  assert.match(toggleHtml, /type="button"/)
+  assert.match(toggleHtml, /Switch to dark mode/)
 })
 
 test("globals.css defines all glass surface primitives and shadow tokens", () => {
@@ -195,4 +210,123 @@ test("globals.css defines all glass surface primitives and shadow tokens", () =>
   )
   assert.match(regularSegment, /h-8/)
   assert.match(regularSegment, /rounded-md/)
+  assert.match(regularSegment, /overflow-x-auto/)
+  assert.match(regularSegment, /overflow-y-hidden/)
+  assert.match(regularSegment, /shrink-0/)
+  assert.match(regularSegment, /focus-visible:ring-inset/)
+
+  const toggleGroupHtml = renderToStaticMarkup(
+    React.createElement(
+      SegmentedToggleGroup.Root,
+      { value: "a", "aria-label": "View" },
+      React.createElement(SegmentedToggleGroup.Item, {
+        value: "a",
+        children: "A",
+      })
+    )
+  )
+  assert.match(toggleGroupHtml, /overflow-x-auto/)
+  assert.match(toggleGroupHtml, /overflow-y-hidden/)
+
+  const tabsHtml = renderToStaticMarkup(
+    React.createElement(
+      Tabs.Root,
+      { value: "a" },
+      React.createElement(
+        Tabs.List,
+        { "aria-label": "Sections" },
+        React.createElement(Tabs.Trigger, { value: "a" }, "A")
+      )
+    )
+  )
+  assert.match(tabsHtml, /overflow-x-auto/)
+  assert.match(tabsHtml, /overflow-y-hidden/)
+  assert.match(tabsHtml, /shrink-0/)
+  assert.match(tabsHtml, /before:bottom-0/)
+  assert.match(tabsHtml, /focus-visible:ring-inset/)
+  assert.match(tabsHtml, /not-data-\[pointer-focus\]:ring-2/)
+  assert.doesNotMatch(tabsHtml, /before:-bottom-px/)
+
+  const attrs = new Map<string, string>()
+  const target = {
+    setAttribute(name: string, value: string) {
+      attrs.set(name, value)
+    },
+    removeAttribute(name: string) {
+      attrs.delete(name)
+    },
+  } as unknown as HTMLButtonElement
+  const focusHandlers = composePointerFocusProps<HTMLButtonElement>({})
+  focusHandlers.onPointerDown({ currentTarget: target } as React.PointerEvent<HTMLButtonElement>)
+  focusHandlers.onFocus({ currentTarget: target } as React.FocusEvent<HTMLButtonElement>)
+  assert.equal(attrs.get("data-pointer-focus"), "")
+  focusHandlers.onKeyDown({
+    key: "ArrowRight",
+    currentTarget: target,
+  } as unknown as React.KeyboardEvent<HTMLButtonElement>)
+  assert.equal(attrs.has("data-pointer-focus"), false)
+  focusHandlers.onFocus({ currentTarget: target } as React.FocusEvent<HTMLButtonElement>)
+  assert.equal(attrs.has("data-pointer-focus"), false)
+})
+
+test("theme files enforce light/dark only without system preference", () => {
+  for (const relPath of [
+    "apps/web/lib/appearance.ts",
+    "apps/web/components/theme-provider.tsx",
+    "apps/web/components/theme-switcher.tsx",
+    "apps/web/components/dashboard/settings-appearance-section.tsx",
+  ]) {
+    const content = fs.readFileSync(path.join(repoRoot, relPath), "utf8")
+    assert.doesNotMatch(
+      content,
+      /prefers-color-scheme/,
+      `Expected ${relPath} not to query prefers-color-scheme`
+    )
+    assert.doesNotMatch(
+      content,
+      /["']system["']/,
+      `Expected ${relPath} not to include "system" theme option`
+    )
+  }
+})
+
+test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens, and keep bilingual labels deduped", () => {
+  const emptyTitleHtml = renderToStaticMarkup(
+    React.createElement(SettingsGroup, {
+      title: "   ",
+      children: React.createElement("div", null, "Body"),
+    })
+  )
+  assert.doesNotMatch(emptyTitleHtml, /<h2/)
+
+  const khmerLongHtml = renderToStaticMarkup(
+    React.createElement(SettingsGroup, {
+      title: "ប្រព័ន្ធការពារសុវត្ថិភាពStorefrontWebhookEndpoint",
+      children: React.createElement("div", null, "Body"),
+    })
+  )
+  assert.match(khmerLongHtml, /wrap-anywhere/)
+  assert.match(khmerLongHtml, /leading-relaxed/)
+
+  const shellSource = fs.readFileSync(
+    path.join(repoRoot, "apps/web/components/dashboard/settings-shell.tsx"),
+    "utf8"
+  )
+  assert.match(shellSource, /min-w-0 flex-1 wrap-anywhere text-title-small-medium/)
+  assert.match(shellSource, /items-baseline justify-between/)
+  assert.match(shellSource, /shrink-0 whitespace-nowrap/)
+
+  for (const relPath of [
+    "apps/web/app/settings/quick-replies/page.tsx",
+    "apps/web/components/inbox/quick-replies-dialog.tsx",
+    "apps/web/app/dashboard/marketing/broadcasts/page.tsx",
+    "apps/web/components/inbox/faq-rules-dialog.tsx",
+  ]) {
+    const content = fs.readFileSync(path.join(repoRoot, relPath), "utf8")
+    assert.doesNotMatch(
+      content,
+      /label=["'](?:English|Khmer) (?:message|reply)["']/,
+      `Expected ${relPath} not to repeat noun in child label`
+    )
+  }
 })

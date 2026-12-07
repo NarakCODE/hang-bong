@@ -10,62 +10,45 @@ import {
   applyGlassEffectsToDocument,
   applyThemeToDocument,
   parseStoredGlassEffects,
+  parseStoredTheme,
   resolveThemeValue,
   type ResolvedTheme,
 } from "@/lib/appearance"
 
-export type Theme = "light" | "dark" | "system"
+export type Theme = "light" | "dark"
 export type { ResolvedTheme }
 
 interface ThemeContextValue {
-  theme: string
+  theme: Theme
   setTheme: (theme: string) => void
   resolvedTheme: ResolvedTheme
-  themes: string[]
-  systemTheme: ResolvedTheme
+  themes: Theme[]
   glassEffects: boolean
   setGlassEffects: (enabled: boolean) => void
 }
 
-const MEDIA_QUERY = "(prefers-color-scheme: dark)"
-const THEMES: string[] = ["light", "dark", "system"]
+const THEMES: Theme[] = ["light", "dark"]
 
 const ThemeContext = React.createContext<ThemeContextValue>({
-  theme: "system",
+  theme: "light",
   setTheme: () => undefined,
   resolvedTheme: "light",
   themes: THEMES,
-  systemTheme: "light",
   glassEffects: false,
   setGlassEffects: () => undefined,
 })
 
-function getSystemTheme(): ResolvedTheme {
+function readStoredTheme(): Theme {
   if (typeof window === "undefined") return "light"
-  return window.matchMedia(MEDIA_QUERY).matches ? "dark" : "light"
-}
-
-function getServerSystemTheme(): ResolvedTheme {
-  return "light"
-}
-
-function subscribeSystemTheme(callback: () => void) {
-  const media = window.matchMedia(MEDIA_QUERY)
-  media.addEventListener("change", callback)
-  return () => media.removeEventListener("change", callback)
-}
-
-function readStoredTheme(): string {
-  if (typeof window === "undefined") return "system"
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) || "system"
+    return parseStoredTheme(window.localStorage.getItem(THEME_STORAGE_KEY))
   } catch {
-    return "system"
+    return "light"
   }
 }
 
-function getServerStoredTheme(): string {
-  return "system"
+function getServerStoredTheme(): Theme {
+  return "light"
 }
 
 function subscribeStoredTheme(callback: () => void) {
@@ -137,18 +120,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     readStoredTheme,
     getServerStoredTheme
   )
-  const systemTheme = React.useSyncExternalStore(
-    subscribeSystemTheme,
-    getSystemTheme,
-    getServerSystemTheme
-  )
   const glassEffects = React.useSyncExternalStore(
     subscribeStoredGlassEffects,
     readStoredGlassEffects,
     getServerStoredGlassEffects
   )
 
-  const resolvedTheme = resolveThemeValue(theme, systemTheme === "dark")
+  const resolvedTheme = resolveThemeValue(theme)
 
   React.useEffect(() => {
     syncThemeToDocument(resolvedTheme)
@@ -159,8 +137,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [glassEffects])
 
   const setTheme = React.useCallback((nextTheme: string) => {
+    const normalized = parseStoredTheme(nextTheme)
     try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme)
+      window.localStorage.setItem(THEME_STORAGE_KEY, normalized)
     } catch {
       // ignore storage errors
     }
@@ -186,11 +165,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setTheme,
       resolvedTheme,
       themes: THEMES,
-      systemTheme,
       glassEffects,
       setGlassEffects,
     }),
-    [theme, setTheme, resolvedTheme, systemTheme, glassEffects, setGlassEffects]
+    [theme, setTheme, resolvedTheme, glassEffects, setGlassEffects]
   )
 
   return (

@@ -1,15 +1,33 @@
 "use client"
 
 import * as React from "react"
+import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
-import { Card } from "@workspace/ui/components/ui/card"
+import { Button } from "@workspace/ui/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/ui/card"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@workspace/ui/components/ui/chart"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import {
+  SegmentedBreakdownBar,
+  SummaryMiniStatStrip,
+  type SegmentedBreakdownItem,
+} from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { formatMoney } from "@/lib/hangbong-types"
+import { formatMoney, type Currency } from "@/lib/hangbong-types"
 import { computeSkuMargins } from "@/lib/static-mvp-helpers"
 import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
@@ -26,6 +44,49 @@ const TIMEFRAME_OPTIONS: ReadonlyArray<{
   { value: "7d", label: "Last 7 days", days: 7, scaleFactor: 0.32 },
   { value: "30d", label: "Last 30 days", days: 30, scaleFactor: 1 },
 ]
+
+const WATERFALL_CHART_CONFIG = {
+  amount: {
+    label: "Amount",
+  },
+  grossSales: {
+    label: "Gross sales",
+    color: "var(--fill-primary)",
+  },
+  discounts: {
+    label: "Discounts & promotions",
+    color: "var(--fill-amber)",
+  },
+  refunds: {
+    label: "Refunds",
+    color: "var(--fill-red)",
+  },
+  cogs: {
+    label: "Cost of goods (COGS)",
+    color: "var(--fill-secondary)",
+  },
+  netProfit: {
+    label: "Net gross profit",
+    color: "var(--fill-green)",
+  },
+} satisfies ChartConfig
+
+const COMPACT_NUMBER_FORMATTER = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+})
+
+function formatCompactMoney(
+  amountMinorUsd: number,
+  currency: Currency
+): string {
+  if (currency === "KHR") {
+    const riels = Math.round((amountMinorUsd / 100) * 4000)
+    return `${COMPACT_NUMBER_FORMATTER.format(riels)}៛`
+  }
+  const dollars = amountMinorUsd / 100
+  return `$${COMPACT_NUMBER_FORMATTER.format(dollars)}`
+}
 
 const SEED_SKU_LINES: ReadonlyArray<{
   sku: string
@@ -364,67 +425,148 @@ export default function AnalyticsPage() {
     return { revenueMinor, cogsMinor, grossProfitMinor, marginPct }
   }, [branchRows])
 
+  const retentionCohortSegments = React.useMemo<SegmentedBreakdownItem[]>(
+    () => [
+      {
+        key: "new",
+        label: "1 order (New)",
+        value: retention.oneOrder,
+        formattedValue: `${retention.oneOrder}`,
+        dotClass: "bg-fill-secondary",
+        colorVar: "var(--fill-secondary)",
+        toneClass: "text-text-secondary",
+      },
+      {
+        key: "returning",
+        label: "2–4 orders (Returning)",
+        value: retention.twoToFour,
+        formattedValue: `${retention.twoToFour}`,
+        dotClass: "bg-fill-blue",
+        colorVar: "var(--fill-blue)",
+        toneClass: "text-blue-emphasis",
+      },
+      {
+        key: "vip",
+        label: "5+ orders (VIP)",
+        value: retention.fivePlus,
+        formattedValue: `${retention.fivePlus}`,
+        dotClass: "bg-fill-green",
+        colorVar: "var(--fill-green)",
+        toneClass: "text-green-emphasis",
+      },
+    ],
+    [retention.fivePlus, retention.oneOrder, retention.twoToFour]
+  )
+
+  const branchShareSegments = React.useMemo<SegmentedBreakdownItem[]>(() => {
+    const palette = [
+      { dotClass: "bg-fill-primary", colorVar: "var(--fill-primary)" },
+      { dotClass: "bg-fill-green", colorVar: "var(--fill-green)" },
+      { dotClass: "bg-fill-blue", colorVar: "var(--fill-blue)" },
+      { dotClass: "bg-fill-amber", colorVar: "var(--fill-amber)" },
+      { dotClass: "bg-fill-purple", colorVar: "var(--fill-purple)" },
+    ]
+    return branchRows.map((branch, idx) => {
+      const color = palette[idx % palette.length]!
+      return {
+        key: branch.id,
+        label: branch.name,
+        value: branch.revenueMinor,
+        formattedValue: formatMoney(branch.revenueMinor, currency),
+        sublabel: `${branch.marginPct.toFixed(1)}% margin`,
+        dotClass: color.dotClass,
+        colorVar: color.colorVar,
+      }
+    })
+  }, [branchRows, currency])
+
   const activeBranchLabel =
     branchFilter === "all"
       ? "All branches (Consolidated)"
       : (branches.find((b) => b.id === branchFilter)?.name ??
         "All branches (Consolidated)")
 
-  const waterfallRows = [
-    {
-      label: "Gross sales",
-      amountMinor: metrics.grossSalesMinor,
-      pct: metrics.grossSalesMinor > 0 ? 100 : 0,
-      fill: "bg-fill-primary",
-      prefix: "",
-      tone: "text-text-primary",
-    },
-    {
-      label: "Discounts & promotions",
-      amountMinor: metrics.discountsMinor,
-      pct:
-        metrics.grossSalesMinor > 0
-          ? (metrics.discountsMinor / metrics.grossSalesMinor) * 100
-          : 0,
-      fill: "bg-fill-amber",
-      prefix: "-",
-      tone: "text-amber-emphasis",
-    },
-    {
-      label: "Refunds",
-      amountMinor: metrics.refundsMinor,
-      pct:
-        metrics.grossSalesMinor > 0
-          ? (metrics.refundsMinor / metrics.grossSalesMinor) * 100
-          : 0,
-      fill: "bg-fill-red",
-      prefix: "-",
-      tone: "text-red-emphasis",
-    },
-    {
-      label: "Cost of goods (COGS)",
-      amountMinor: metrics.cogsMinor,
-      pct:
-        metrics.grossSalesMinor > 0
-          ? (metrics.cogsMinor / metrics.grossSalesMinor) * 100
-          : 0,
-      fill: "bg-fill-secondary",
-      prefix: "-",
-      tone: "text-text-secondary",
-    },
-    {
-      label: "Net gross profit",
-      amountMinor: Math.max(0, metrics.grossProfitMinor),
-      pct:
-        metrics.grossSalesMinor > 0
-          ? (Math.max(0, metrics.grossProfitMinor) / metrics.grossSalesMinor) *
-            100
-          : 0,
-      fill: "bg-fill-green",
-      prefix: "",
-      tone: "text-green-emphasis",
-    },
-  ]
+  const waterfallRows = React.useMemo(() => {
+    const gross = Math.max(0, metrics.grossSalesMinor)
+    const discounts = Math.max(0, metrics.discountsMinor)
+    const refunds = Math.max(0, metrics.refundsMinor)
+    const cogs = Math.max(0, metrics.cogsMinor)
+    const netProfit = Math.max(0, metrics.grossProfitMinor)
+
+    const afterDiscounts = Math.max(0, gross - discounts)
+    const afterRefunds = Math.max(0, afterDiscounts - refunds)
+    const afterCogs = Math.max(0, afterRefunds - cogs)
+
+    const pctOfGross = (value: number) => (gross > 0 ? (value / gross) * 100 : 0)
+
+    return [
+      {
+        key: "grossSales",
+        label: "Gross sales",
+        shortLabel: "Gross sales",
+        base: 0,
+        amount: gross,
+        amountMinor: metrics.grossSalesMinor,
+        pct: gross > 0 ? 100 : 0,
+        fillVar: "var(--color-grossSales)",
+        dotClass: "bg-fill-primary",
+        prefix: "",
+        tone: "text-text-primary",
+      },
+      {
+        key: "discounts",
+        label: "Discounts & promotions",
+        shortLabel: "Discounts",
+        base: afterDiscounts,
+        amount: discounts,
+        amountMinor: metrics.discountsMinor,
+        pct: pctOfGross(metrics.discountsMinor),
+        fillVar: "var(--color-discounts)",
+        dotClass: "bg-fill-amber",
+        prefix: "-",
+        tone: "text-amber-emphasis",
+      },
+      {
+        key: "refunds",
+        label: "Refunds",
+        shortLabel: "Refunds",
+        base: afterRefunds,
+        amount: refunds,
+        amountMinor: metrics.refundsMinor,
+        pct: pctOfGross(metrics.refundsMinor),
+        fillVar: "var(--color-refunds)",
+        dotClass: "bg-fill-red",
+        prefix: "-",
+        tone: "text-red-emphasis",
+      },
+      {
+        key: "cogs",
+        label: "Cost of goods (COGS)",
+        shortLabel: "COGS",
+        base: afterCogs,
+        amount: cogs,
+        amountMinor: metrics.cogsMinor,
+        pct: pctOfGross(metrics.cogsMinor),
+        fillVar: "var(--color-cogs)",
+        dotClass: "bg-fill-secondary",
+        prefix: "-",
+        tone: "text-text-secondary",
+      },
+      {
+        key: "netProfit",
+        label: "Net gross profit",
+        shortLabel: "Net profit",
+        base: 0,
+        amount: netProfit,
+        amountMinor: netProfit,
+        pct: pctOfGross(netProfit),
+        fillVar: "var(--color-netProfit)",
+        dotClass: "bg-fill-green",
+        prefix: "",
+        tone: "text-green-emphasis",
+      },
+    ]
+  }, [metrics])
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
@@ -494,113 +636,196 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="shadow-none border border-border-gray flex flex-col gap-1 p-4">
-          <span className="text-body-mini-medium text-text-secondary">
-            Gross revenue
-          </span>
-          <span className="text-title-small-medium text-text-primary tabular-nums">
-            {formatMoney(metrics.grossSalesMinor, currency)}
-          </span>
-          <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-            Net {formatMoney(metrics.netRevenueMinor, currency)} after discounts
-          </span>
-        </Card>
-
-        <Card className="shadow-none border border-border-gray flex flex-col gap-1 p-4">
-          <span className="text-body-mini-medium text-text-secondary">
-            Cost of goods (COGS)
-          </span>
-          <span className="text-title-small-medium text-text-primary tabular-nums">
-            {formatMoney(metrics.cogsMinor, currency)}
-          </span>
-          <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-            {metrics.cogsSharePct.toFixed(1)}% of net revenue
-          </span>
-        </Card>
-
-        <Card className="shadow-none border border-border-gray flex flex-col gap-1 p-4">
-          <span className="text-body-mini-medium text-text-secondary">
-            Gross profit & margin
-          </span>
-          <span
-            className={cn(
-              "text-title-small-medium tabular-nums",
-              metrics.grossProfitMinor >= 0
-                ? "text-green-emphasis"
-                : "text-red-emphasis"
-            )}
-          >
-            {formatMoney(metrics.grossProfitMinor, currency)}
-          </span>
-          <span className="text-body-mini-regular text-green-emphasis tabular-nums">
-            {metrics.grossMarginPct.toFixed(1)}% gross margin
-          </span>
-        </Card>
-
-        <Card className="shadow-none border border-border-gray flex flex-col gap-1 p-4">
-          <span className="text-body-mini-medium text-text-secondary">
-            Repeat customer rate
-          </span>
-          <span className="text-title-small-medium text-text-primary tabular-nums">
-            {retention.repeatRatePct.toFixed(1)}%
-          </span>
-          <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-            {retention.repeatCount} of {retention.total} active buyers
-          </span>
-        </Card>
-      </div>
-
       {/* Profit margin waterfall / breakdown */}
-      <Card className="shadow-none border border-border-gray flex flex-col gap-4 p-4 md:p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-body-regular-medium text-text-primary">
-            Profit margin waterfall
-          </h2>
-          <span className="text-body-mini-regular text-text-secondary tabular-nums">
-            {activeTimeframe.label} · {activeBranchLabel}
-          </span>
-        </div>
+      <Card className="shadow-none border border-border-gray">
+        <CardHeader className="px-4 pt-4 md:px-5 md:pt-5">
+          <CardTitle>
+            <h2 className="text-body-regular-medium text-text-primary">
+              Profit margin waterfall
+            </h2>
+          </CardTitle>
+          <CardAction>
+            <span className="text-body-mini-regular text-text-secondary tabular-nums">
+              {activeTimeframe.label} · {activeBranchLabel}
+            </span>
+          </CardAction>
+        </CardHeader>
 
-        <div className="flex flex-col gap-3.5">
-          {waterfallRows.map((row) => (
-            <div key={row.label} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-body-small-regular text-text-primary">
-                  {row.label}
-                </span>
-                <div className="flex items-baseline gap-2.5 tabular-nums">
-                  <span className="text-body-mini-regular text-text-tertiary">
-                    {row.pct.toFixed(1)}%
-                  </span>
-                  <span className={cn("text-body-small-medium", row.tone)}>
-                    {row.prefix}
-                    {formatMoney(row.amountMinor, currency)}
-                  </span>
-                </div>
+        <CardContent className="gap-4 px-4 pb-4 md:px-5 md:pb-5">
+          <SummaryMiniStatStrip
+            className="grid-cols-2 lg:grid-cols-4"
+            items={[
+              {
+                label: "Gross revenue",
+                value: formatMoney(metrics.grossSalesMinor, currency),
+              },
+              {
+                label: "Cost of goods (COGS)",
+                value: `${formatMoney(metrics.cogsMinor, currency)} (${metrics.cogsSharePct.toFixed(1)}%)`,
+              },
+              {
+                label: "Gross profit & margin",
+                value: `${formatMoney(metrics.grossProfitMinor, currency)} (${metrics.grossMarginPct.toFixed(1)}%)`,
+                toneClass:
+                  metrics.grossProfitMinor >= 0
+                    ? "text-green-emphasis"
+                    : "text-red-emphasis",
+              },
+              {
+                label: "Repeat customer rate",
+                value: `${retention.repeatRatePct.toFixed(1)}% (${retention.repeatCount}/${retention.total})`,
+              },
+            ]}
+          />
+
+          <Separator />
+
+          {metrics.grossSalesMinor <= 0 ? (
+            <EmptyState
+              size="inline"
+              icon="chart-line"
+              title="No revenue data in this period"
+              description="Completed Telegram and Counter POS orders populate margin breakdown here."
+            />
+          ) : (
+            <>
+              <ChartContainer
+                config={WATERFALL_CHART_CONFIG}
+                className="aspect-auto h-64 w-full"
+              >
+                <BarChart
+                  accessibilityLayer
+                  data={waterfallRows}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid vertical={false} />
+                  <XAxis
+                    dataKey="shortLabel"
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={8}
+                    interval={0}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    width={56}
+                    tickFormatter={(value) =>
+                      formatCompactMoney(Number(value), currency)
+                    }
+                  />
+                  <ChartTooltip
+                    cursor={{ fill: "var(--control-hover)", opacity: 0.4 }}
+                    content={
+                      <ChartTooltipContent
+                        labelFormatter={(_, items) => {
+                          const row = items?.[0]?.payload as
+                            | (typeof waterfallRows)[number]
+                            | undefined
+                          return row?.label ?? ""
+                        }}
+                        formatter={(_value, _name, item) => {
+                          const row = item.payload as
+                            | (typeof waterfallRows)[number]
+                            | undefined
+                          if (!row) return null
+                          return (
+                            <div className="flex w-full items-center justify-between gap-3">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={cn(
+                                    "size-2 shrink-0 rounded-full",
+                                    row.dotClass
+                                  )}
+                                />
+                                <span className="text-text-secondary tabular-nums">
+                                  {row.pct.toFixed(1)}% of gross
+                                </span>
+                              </div>
+                              <span
+                                className={cn(
+                                  "font-medium tabular-nums",
+                                  row.tone
+                                )}
+                              >
+                                {row.prefix}
+                                {formatMoney(row.amountMinor, currency)}
+                              </span>
+                            </div>
+                          )
+                        }}
+                      />
+                    }
+                  />
+                  <Bar
+                    dataKey="base"
+                    stackId="waterfall"
+                    fill="transparent"
+                    tooltipType="none"
+                    legendType="none"
+                    isAnimationActive={false}
+                  />
+                  <Bar
+                    dataKey="amount"
+                    stackId="waterfall"
+                    radius={6}
+                    maxBarSize={56}
+                    isAnimationActive={false}
+                  >
+                    {waterfallRows.map((entry) => (
+                      <Cell key={entry.key} fill={entry.fillVar} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ChartContainer>
+
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-5">
+                {waterfallRows.map((row) => (
+                  <div key={row.key} className="flex flex-col gap-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={cn(
+                          "size-2 shrink-0 rounded-full",
+                          row.dotClass
+                        )}
+                      />
+                      <span className="truncate text-body-mini-regular text-text-secondary">
+                        {row.label}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-1.5 pl-3.5 tabular-nums">
+                      <span className={cn("text-body-small-medium", row.tone)}>
+                        {row.prefix}
+                        {formatMoney(row.amountMinor, currency)}
+                      </span>
+                      <span className="text-body-mini-regular text-text-tertiary">
+                        {row.pct.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <LinearProgress
-                value={row.pct}
-                size="md"
-                fill={row.fill}
-                label={row.label}
-              />
-            </div>
-          ))}
-        </div>
+            </>
+          )}
+        </CardContent>
       </Card>
 
       {/* Top-selling SKU breakdown */}
-      <Card className="shadow-none border border-border-gray flex flex-col gap-4 p-4 md:p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-body-regular-medium text-text-primary">
-            Top-selling SKU breakdown
-          </h2>
-          <span className="text-body-mini-regular text-text-secondary tabular-nums">
-            {metrics.skuMargins.length} SKUs ranked by revenue
-          </span>
-        </div>
+      <Card className="shadow-none border border-border-gray">
+        <CardHeader className="px-4 pt-4 md:px-5 md:pt-5">
+          <CardTitle>
+            <h2 className="text-body-regular-medium text-text-primary">
+              Top-selling SKU breakdown
+            </h2>
+          </CardTitle>
+          <CardAction>
+            <span className="text-body-mini-regular text-text-secondary tabular-nums">
+              {metrics.skuMargins.length} SKUs ranked by revenue
+            </span>
+          </CardAction>
+        </CardHeader>
+
+        <CardContent className="px-4 pb-4 md:px-5 md:pb-5">
 
         {metrics.skuMargins.length === 0 ? (
           <EmptyState
@@ -713,92 +938,81 @@ export default function AnalyticsPage() {
             </div>
           </>
         )}
+        </CardContent>
       </Card>
 
       {/* Repeat-customer & Multi-Branch Comparison */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="shadow-none border border-border-gray flex flex-col gap-4 p-4 md:p-5 lg:col-span-5">
-          <h2 className="text-body-regular-medium text-text-primary">
-            Repeat-customer retention
-          </h2>
+        <Card className="shadow-none border border-border-gray lg:col-span-5">
+          <CardHeader className="px-4 pt-4 md:px-5 md:pt-5">
+            <CardTitle>
+              <h2 className="text-body-regular-medium text-text-primary">
+                Repeat-customer retention
+              </h2>
+            </CardTitle>
+            <CardAction>
+              <Button mode="ghost" size="small" href="/dashboard/customers">
+                View CRM
+              </Button>
+            </CardAction>
+          </CardHeader>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between gap-2 text-body-small-regular tabular-nums">
-              <span className="text-text-secondary">
-                Repeat buyers ({retention.repeatCount})
-              </span>
-              <span className="text-text-primary font-medium">
-                {retention.repeatRatePct.toFixed(1)}%
-              </span>
-            </div>
-            <LinearProgress
-              value={retention.repeatRatePct}
-              size="md"
-              fill="bg-fill-primary"
-              label="Repeat buyer share"
+          <CardContent className="gap-4 px-4 pb-4 md:px-5 md:pb-5">
+            <SummaryMiniStatStrip
+              items={[
+                {
+                  label: "Repeat buyers",
+                  value: `${retention.repeatCount} (${retention.repeatRatePct.toFixed(0)}%)`,
+                  toneClass: "text-green-emphasis",
+                },
+                {
+                  label: "New buyers",
+                  value: retention.newCount,
+                },
+                {
+                  label: "Active CRM",
+                  value: retention.total,
+                },
+              ]}
             />
-            <div className="flex items-center justify-between text-body-mini-regular text-text-tertiary tabular-nums">
-              <span>New buyers: {retention.newCount}</span>
-              <span>Active CRM profiles: {retention.total}</span>
+
+            <Separator />
+
+            <div className="flex flex-col gap-3">
+              <span className="text-body-mini-medium text-text-secondary">
+                Order frequency cohorts
+              </span>
+              <SegmentedBreakdownBar
+                segments={retentionCohortSegments}
+                ariaLabel="Customer retention frequency cohorts"
+                columnsClassName="grid-cols-1 sm:grid-cols-3"
+              />
             </div>
-          </div>
-
-          <Separator />
-
-          <div className="flex flex-col gap-3">
-            <span className="text-body-mini-medium text-text-secondary">
-              Order frequency cohorts
-            </span>
-            {[
-              {
-                label: "1 order (New)",
-                count: retention.oneOrder,
-                fill: "bg-fill-secondary",
-              },
-              {
-                label: "2–4 orders (Returning)",
-                count: retention.twoToFour,
-                fill: "bg-fill-blue",
-              },
-              {
-                label: "5+ orders (VIP)",
-                count: retention.fivePlus,
-                fill: "bg-fill-green",
-              },
-            ].map((cohort) => {
-              const pct =
-                retention.total > 0
-                  ? (cohort.count / retention.total) * 100
-                  : 0
-              return (
-                <div key={cohort.label} className="flex flex-col gap-1">
-                  <div className="flex items-baseline justify-between text-body-small-regular tabular-nums">
-                    <span className="text-text-primary">{cohort.label}</span>
-                    <span className="text-text-secondary">
-                      {cohort.count} ({pct.toFixed(0)}%)
-                    </span>
-                  </div>
-                  <LinearProgress
-                    value={pct}
-                    size="sm"
-                    fill={cohort.fill}
-                    label={cohort.label}
-                  />
-                </div>
-              )
-            })}
-          </div>
+          </CardContent>
         </Card>
 
-        <Card className="shadow-none border border-border-gray flex flex-col gap-4 p-4 md:p-5 lg:col-span-7">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-body-regular-medium text-text-primary">
-              Consolidated multi-branch performance
-            </h2>
-            <span className="text-body-mini-regular text-text-secondary tabular-nums">
-              {branches.length} branches · {activeTimeframe.label}
-            </span>
-          </div>
+        <Card className="shadow-none border border-border-gray lg:col-span-7">
+          <CardHeader className="px-4 pt-4 md:px-5 md:pt-5">
+            <CardTitle>
+              <h2 className="text-body-regular-medium text-text-primary">
+                Consolidated multi-branch performance
+              </h2>
+            </CardTitle>
+            <CardAction>
+              <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                {branches.length} branches · {activeTimeframe.label}
+              </span>
+            </CardAction>
+          </CardHeader>
+
+          <CardContent className="gap-4 px-4 pb-4 md:px-5 md:pb-5">
+            {branchRows.length > 1 ? (
+              <SegmentedBreakdownBar
+                segments={branchShareSegments}
+                ariaLabel="Revenue share by branch"
+                columnsClassName="grid-cols-2 sm:grid-cols-3"
+              />
+            ) : null}
 
           <div className="divide-y divide-border-gray sm:hidden">
             {branchRows.map((branch) => (
@@ -900,6 +1114,7 @@ export default function AnalyticsPage() {
               </tbody>
             </table>
           </div>
+          </CardContent>
         </Card>
       </div>
     </div>

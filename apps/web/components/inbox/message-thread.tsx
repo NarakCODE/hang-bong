@@ -44,6 +44,7 @@ import {
   BubbleReactions,
 } from "@workspace/ui/components/ui/bubble"
 import { ReactionButton } from "@workspace/ui/components/ui/c-bubble-4"
+import { QuickReplyBubbleGroup } from "@workspace/ui/components/ui/c-bubble-6"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
   Composer,
@@ -74,7 +75,6 @@ import {
 } from "@workspace/ui/components/ui/emoji-picker"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Kbd, KbdGroup } from "@workspace/ui/components/ui/kbd"
-import { Marker, MarkerContent } from "@workspace/ui/components/ui/marker"
 import {
   Message,
   MessageAvatar,
@@ -137,10 +137,10 @@ import {
   normalizeReactionEmoji,
   resolveNextStaffReaction,
 } from "@/lib/inbox-reactions"
+import { ChannelBadge } from "@/components/inbox/channel-badge"
 import {
   canRetryDeliveryStatus,
   filterQuickReplies,
-  formatChannelProviderLabel,
   formatCustomerChannelIdentity,
   isConversationComposerBlocked,
   privateAttachmentUrl,
@@ -166,7 +166,7 @@ import { toSafeMediaUrl } from "@/lib/media-url"
 import { generateQrMatrix } from "@/lib/qr-svg"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon, ArrowDownIcon, ArrowLeft02Icon, RoboticIcon, Tick02Icon, ArrowDown01Icon, ArrowUp01Icon, Clock01Icon, Copy01Icon, LinkSquare02Icon, HelpCircleIcon, AttachmentIcon, RepeatIcon, SearchIcon, ShoppingBag01Icon, SmileIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ArrowDownIcon, ArrowLeft02Icon, Tick02Icon, ArrowDown01Icon, ArrowUp01Icon, Clock01Icon, Copy01Icon, LinkSquare02Icon, HelpCircleIcon, AttachmentIcon, RepeatIcon, SearchIcon, ShoppingBag01Icon, SmileIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export type PendingAttachmentPreview = {
   id: string
@@ -1152,7 +1152,6 @@ function MessageThreadInner({
   }
 
   const customerName = formatCustomerName(conversation.customer)
-  const channelLabel = formatChannelProviderLabel(conversation.channel, locale)
   const customerIdentity = formatCustomerChannelIdentity(
     conversation.customer,
     conversation.channel
@@ -1279,10 +1278,15 @@ function MessageThreadInner({
     }
     if (msg.deliveryStatus === "unknown") {
       return (
-        <HugeiconsIcon icon={HelpCircleIcon} strokeWidth={2} aria-label="Delivery status unknown" className={cn(
-                      "size-3 shrink-0",
-                      onSolid ? "text-text-white" : "text-amber-emphasis"
-                    )} />
+        <HugeiconsIcon
+          icon={HelpCircleIcon}
+          strokeWidth={2}
+          aria-label="Delivery status unknown"
+          className={cn(
+            "size-3 shrink-0",
+            onSolid ? "text-text-white" : "text-amber-emphasis"
+          )}
+        />
       )
     }
     if (
@@ -1290,9 +1294,14 @@ function MessageThreadInner({
       msg.deliveryStatus === "blocked"
     ) {
       return (
-        <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-label={
-                      msg.deliveryStatus === "blocked" ? "Blocked by policy" : "Failed to send"
-                    } className="size-3 shrink-0 text-red-emphasis" />
+        <HugeiconsIcon
+          icon={AlertCircleIcon}
+          strokeWidth={2}
+          aria-label={
+            msg.deliveryStatus === "blocked" ? "Blocked by policy" : "Failed to send"
+          }
+          className="size-3 shrink-0 text-red-emphasis"
+        />
       )
     }
     return null
@@ -1396,7 +1405,7 @@ function MessageThreadInner({
       const stockBadge = resolveProductStockBadge(meta, storeProduct, locale)
 
       return (
-        <div className="flex w-full max-w-sm flex-col gap-2 rounded-2xl border border-border-gray bg-bg-primary p-3 text-text-primary">
+        <div className="flex w-full flex-col gap-2">
           <div className="flex items-center gap-3">
             {imageUrl ? (
               <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
@@ -1443,7 +1452,7 @@ function MessageThreadInner({
               {canReply && productId && onAddProductToOrder ? (
                 <Button
                   type="button"
-                  mode="primary"
+                  mode="secondary"
                   size="micro"
                   onClick={() => onAddProductToOrder(productId)}
                 >
@@ -1524,7 +1533,7 @@ function MessageThreadInner({
         (status === "pending" || status === "review_required")
 
       return (
-        <div className="flex w-full max-w-sm flex-col gap-2 rounded-2xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-text-primary">
+        <div className="flex w-full flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="shrink-0 rounded bg-red-muted-fill px-1.5 py-0.5 text-body-micro-medium text-red-emphasis">
@@ -1686,7 +1695,7 @@ function MessageThreadInner({
       linkedPaymentRequest?.providerTxRef ?? readMetaString(meta, "providerTxRef")
 
     return (
-      <div className="flex w-full max-w-sm flex-col gap-2 rounded-2xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-text-primary">
+      <div className="flex w-full flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="rounded bg-green-muted-fill px-1.5 py-0.5 text-body-micro-medium text-green-emphasis">
@@ -1771,6 +1780,8 @@ function MessageThreadInner({
       msg.type === "payment_request" ||
       msg.type === "receipt"
     const isOutbound = msg.direction === "outbound"
+    const isAiMessage = isAiAuthoredMessage(msg)
+    const alignEnd = isOutbound && !isAiMessage
     const isFailed =
       isOutbound &&
       (msg.deliveryStatus === "failed" || msg.deliveryStatus === "blocked")
@@ -1810,29 +1821,27 @@ function MessageThreadInner({
 
     const bubbleVariant = isFailed
       ? ("destructive" as const)
-      : isOutbound
+      : alignEnd
         ? ("default" as const)
-        : ("muted" as const)
+        : isAiMessage
+          ? ("secondary" as const)
+          : ("muted" as const)
     const isSolidOutboundBubble = bubbleVariant === "default"
 
     const bubbleContentNode = isRichCard ? (
       <Bubble
-        variant="ghost"
-        align={isOutbound ? "end" : "start"}
-        className={cn(
-          "w-full max-w-full sm:max-w-full",
-          searchRingClass && "rounded-2xl",
-          searchRingClass
-        )}
+        variant="outline"
+        align={alignEnd ? "end" : "start"}
+        className="w-full max-w-full sm:max-w-full"
       >
-        <BubbleContent asChild>
+        <BubbleContent className={cn("w-full p-3", searchRingClass)}>
           {renderMessageRichCard(msg, linkedPaymentRequest)}
         </BubbleContent>
       </Bubble>
     ) : attachments.length > 0 ? (
       <Bubble
         variant={bubbleVariant}
-        align={isOutbound ? "end" : "start"}
+        align={alignEnd ? "end" : "start"}
         position={position}
         className="max-w-full sm:max-w-full"
       >
@@ -1895,7 +1904,7 @@ function MessageThreadInner({
     ) : msg.body ? (
       <Bubble
         variant={bubbleVariant}
-        align={isOutbound ? "end" : "start"}
+        align={alignEnd ? "end" : "start"}
         position={position}
         className="max-w-full sm:max-w-full"
       >
@@ -1916,7 +1925,7 @@ function MessageThreadInner({
     ) : (
       <Bubble
         variant="secondary"
-        align={isOutbound ? "end" : "start"}
+        align={alignEnd ? "end" : "start"}
         position={position}
         className="max-w-full sm:max-w-full"
       >
@@ -1944,7 +1953,7 @@ function MessageThreadInner({
     const reactPickerOpen = reactPopoverMsgId === msg.id
 
     const reactionsNode = hasReactions ? (
-      <BubbleReactions align={isOutbound ? "end" : "start"} side="bottom">
+      <BubbleReactions align={alignEnd ? "end" : "start"} side="bottom">
         {reactions.map((reaction) =>
           canReactMsg ? (
             <ReactionButton
@@ -1982,7 +1991,7 @@ function MessageThreadInner({
           isRichCard
             ? "w-full max-w-sm"
             : "w-fit max-w-[85%] sm:max-w-[76%]",
-          isOutbound ? "self-end" : "self-start",
+          alignEnd ? "self-end" : "self-start",
           hasReactions && "mb-4"
         )}
       >
@@ -2004,7 +2013,7 @@ function MessageThreadInner({
         id={`inbox-msg-${msg.id}`}
         className={cn(
           "group/row flex w-full min-w-0 items-end gap-1.5",
-          isOutbound ? "flex-row-reverse" : "flex-row"
+          alignEnd ? "flex-row-reverse" : "flex-row"
         )}
       >
         {bubbleWithReactionsNode}
@@ -2037,7 +2046,7 @@ function MessageThreadInner({
                   </PopoverTrigger>
                 </Tooltip>
                 <PopoverContent
-                  align={isOutbound ? "end" : "start"}
+                  align={alignEnd ? "end" : "start"}
                   side="top"
                   sideOffset={6}
                   className="w-auto rounded-full p-1"
@@ -2272,10 +2281,9 @@ function MessageThreadInner({
                   >
                     {customerName}
                   </span>
-                  <Badge
-                    title={channelLabel}
-                    type={conversation.channel === "messenger" ? "cyan" : "blue"}
-                    size="micro"
+                  <ChannelBadge
+                    channel={conversation.channel}
+                    locale={locale}
                   />
                 </div>
                 <span
@@ -2581,10 +2589,10 @@ function MessageThreadInner({
           </div>
         ) : null}
 
-        <div className="relative flex min-h-0 flex-1 flex-col bg-bg-secondary/60">
+        <div className="relative flex min-h-0 flex-1 flex-col bg-bg-base">
           <MessageScroller className="min-h-0 flex-1">
             <MessageScrollerViewport preserveScrollOnPrepend>
-              <MessageScrollerContent className="px-3 py-4 md:px-4">
+              <MessageScrollerContent className="justify-end gap-3 px-3 py-4 md:px-4">
                 {hasMoreOlder ? (
                   <div className="flex justify-center pb-1">
                     <Button
@@ -2603,13 +2611,13 @@ function MessageThreadInner({
                 ) : null}
 
                 {messagesLoading && messages.length === 0 ? (
-                  <div className="flex flex-col gap-3 py-4">
+                  <div className="mt-auto flex flex-col gap-3 py-2">
                     <Skeleton className="h-12 w-56 rounded-2xl" />
                     <Skeleton className="ml-auto h-12 w-64 rounded-2xl" />
                     <Skeleton className="h-16 w-60 rounded-2xl" />
                   </div>
                 ) : messages.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center py-8">
+                  <div className="my-auto flex items-center justify-center py-8">
                     <EmptyState
                       size="inline"
                       icon="message-square"
@@ -2618,182 +2626,247 @@ function MessageThreadInner({
                     />
                   </div>
                 ) : (
-                  renderItems.map((item, idx) => {
-                    const isLastItem = idx === renderItems.length - 1
+                  <>
+                    {renderItems.map((item, idx) => {
+                      const isLastItem = idx === renderItems.length - 1
 
-                    if (item.kind === "date_marker") {
-                      return (
-                        <MessageScrollerItem
-                          key={item.key}
-                          scrollAnchor={isLastItem}
-                        >
-                          <Marker variant="default" className="my-1.5 justify-center">
-                            <MarkerContent
-                              className={cn(
-                                "rounded-full border border-border-gray bg-bg-primary px-3 py-0.5 text-body-micro-medium text-text-secondary",
-                                locale === "km" && "leading-relaxed"
-                              )}
-                            >
-                              {item.label}
-                            </MarkerContent>
-                          </Marker>
-                        </MessageScrollerItem>
-                      )
-                    }
-
-                    if (item.kind === "unread_marker") {
-                      return (
-                        <MessageScrollerItem
-                          key={item.key}
-                          scrollAnchor={isLastItem}
-                        >
-                          <Marker
-                            variant="separator"
-                            className="my-1 text-blue-emphasis before:bg-blue-border after:bg-blue-border"
+                      if (item.kind === "date_marker") {
+                        return (
+                          <MessageScrollerItem
+                            key={item.key}
+                            scrollAnchor={isLastItem}
                           >
-                            <MarkerContent
-                              className={cn(
-                                "rounded-full bg-blue-muted-fill px-2.5 py-0.5 text-body-micro-medium text-blue-emphasis",
-                                locale === "km" && "leading-relaxed"
-                              )}
+                            <div
+                              role="separator"
+                              aria-label={item.label}
+                              className="my-2 flex items-center gap-3"
                             >
-                              {locale === "km" ? "សារថ្មី" : "New messages"}
-                            </MarkerContent>
-                          </Marker>
-                        </MessageScrollerItem>
-                      )
-                    }
+                              <div className="h-px flex-1 bg-border-gray" />
+                              <span
+                                className={cn(
+                                  "shrink-0 text-body-micro-medium text-text-tertiary",
+                                  locale === "km" && "leading-relaxed"
+                                )}
+                              >
+                                {item.label}
+                              </span>
+                              <div className="h-px flex-1 bg-border-gray" />
+                            </div>
+                          </MessageScrollerItem>
+                        )
+                      }
 
-                    if (item.kind === "event_marker") {
+                      if (item.kind === "unread_marker") {
+                        return (
+                          <MessageScrollerItem
+                            key={item.key}
+                            scrollAnchor={isLastItem}
+                          >
+                            <div
+                              role="separator"
+                              className="my-1.5 flex items-center gap-3"
+                            >
+                              <div className="h-px flex-1 bg-blue-border" />
+                              <span
+                                className={cn(
+                                  "shrink-0 rounded-md bg-blue-muted-fill px-2 py-0.5 text-body-micro-medium text-blue-emphasis",
+                                  locale === "km" && "leading-relaxed"
+                                )}
+                              >
+                                {locale === "km" ? "សារថ្មី" : "New messages"}
+                              </span>
+                              <div className="h-px flex-1 bg-blue-border" />
+                            </div>
+                          </MessageScrollerItem>
+                        )
+                      }
+
+                      if (item.kind === "event_marker") {
+                        return (
+                          <MessageScrollerItem
+                            key={item.key}
+                            scrollAnchor={isLastItem}
+                          >
+                            <div
+                              role="separator"
+                              className="my-1.5 flex items-center gap-3"
+                            >
+                              <div
+                                className={cn(
+                                  "h-px flex-1",
+                                  item.tone === "amber"
+                                    ? "bg-amber-border"
+                                    : item.tone === "green"
+                                      ? "bg-green-border"
+                                      : "bg-border-gray"
+                                )}
+                              />
+                              <span
+                                className={cn(
+                                  "shrink-0 text-body-micro-medium",
+                                  item.tone === "amber"
+                                    ? "text-amber-emphasis"
+                                    : item.tone === "green"
+                                      ? "text-green-emphasis"
+                                      : "text-text-tertiary",
+                                  containsKhmer(item.label) && "leading-relaxed"
+                                )}
+                              >
+                                {item.label}
+                              </span>
+                              <div
+                                className={cn(
+                                  "h-px flex-1",
+                                  item.tone === "amber"
+                                    ? "bg-amber-border"
+                                    : item.tone === "green"
+                                      ? "bg-green-border"
+                                      : "bg-border-gray"
+                                )}
+                              />
+                            </div>
+                          </MessageScrollerItem>
+                        )
+                      }
+
+                      // item.kind === "message_group"
+                      const isOutbound = item.direction === "outbound"
+                      const isInbound = item.direction === "inbound"
+                      const isAiGroup = item.senderType === "ai"
+                      const alignEnd = isOutbound && !isAiGroup
+                      const singleAiNeedsHuman =
+                        isAiGroup &&
+                        item.messages.length === 1 &&
+                        isAiNeedsHumanMessage(item.messages[0]!)
+                      const lastMsg = item.messages[item.messages.length - 1]!
+
                       return (
                         <MessageScrollerItem
                           key={item.key}
+                          messageId={lastMsg.id}
                           scrollAnchor={isLastItem}
                         >
-                          <Marker
-                            variant="separator"
-                            className={cn(
-                              "my-1",
-                              item.tone === "amber" &&
-                                "text-amber-emphasis before:bg-amber-border after:bg-amber-border",
-                              item.tone === "green" &&
-                                "text-green-emphasis before:bg-green-border after:bg-green-border"
-                            )}
-                          >
-                            <MarkerContent
-                              className={cn(
-                                "rounded-full px-2.5 py-0.5 text-body-micro-medium",
-                                item.tone === "amber"
-                                  ? "bg-amber-muted-fill text-amber-emphasis"
-                                  : item.tone === "green"
-                                    ? "bg-green-muted-fill text-green-emphasis"
-                                    : "bg-bg-primary text-text-tertiary",
-                                containsKhmer(item.label) && "leading-relaxed"
-                              )}
-                            >
-                              {item.label}
-                            </MarkerContent>
-                          </Marker>
-                        </MessageScrollerItem>
-                      )
-                    }
-
-                    // item.kind === "message_group"
-                    const isOutbound = item.direction === "outbound"
-                    const isInbound = item.direction === "inbound"
-                    const isAiGroup = item.senderType === "ai"
-                    const singleAiNeedsHuman =
-                      isAiGroup &&
-                      item.messages.length === 1 &&
-                      isAiNeedsHumanMessage(item.messages[0]!)
-                    const lastMsg = item.messages[item.messages.length - 1]!
-
-                    return (
-                      <MessageScrollerItem
-                        key={item.key}
-                        messageId={lastMsg.id}
-                        scrollAnchor={isLastItem}
-                      >
-                        <MessageGroup>
-                          <Message align={isOutbound ? "end" : "start"}>
-                            {isInbound ? (
-                              <MessageAvatar>
-                                <Avatar
-                                  src={safeCustomerAvatar(
-                                    conversation.customer.avatarUrl,
-                                    avatarSeed
-                                  )}
-                                  fallbackText={customerName}
-                                  imageAlt={customerName}
-                                  size={28}
-                                  textSize="small"
-                                  className="rounded-full"
-                                />
-                              </MessageAvatar>
-                            ) : null}
-
-                            <MessageContent>
-                              {isAiGroup ? (
-                                <MessageHeader>
-                                  <Badge
-                                    title={
-                                      locale === "km"
-                                        ? "ការឆ្លើយតប AI"
-                                        : "AI reply"
-                                    }
-                                    type="purple"
-                                    size="micro"
+                          <MessageGroup>
+                            <Message align={alignEnd ? "end" : "start"}>
+                              {isInbound ? (
+                                <MessageAvatar>
+                                  <Avatar
+                                    src={safeCustomerAvatar(
+                                      conversation.customer.avatarUrl,
+                                      avatarSeed
+                                    )}
+                                    fallbackText={customerName}
+                                    imageAlt={customerName}
+                                    size={28}
+                                    textSize="small"
+                                    className="rounded-full"
                                   />
-                                  {singleAiNeedsHuman ? (
+                                </MessageAvatar>
+                              ) : isAiGroup ? (
+                                <MessageAvatar>
+                                  <Avatar
+                                    fallback={
+                                      <span
+                                        aria-hidden="true"
+                                        className="size-full rounded-full bg-bot-orb"
+                                      />
+                                    }
+                                    fallbackText={
+                                      locale === "km"
+                                        ? "ជំនួយការ AI"
+                                        : "AI assistant"
+                                    }
+                                    size={28}
+                                    className="rounded-full"
+                                  />
+                                </MessageAvatar>
+                              ) : null}
+
+                              <MessageContent>
+                                {isAiGroup ? (
+                                  <MessageHeader>
                                     <Badge
                                       title={
                                         locale === "km"
-                                          ? "ត្រូវការបុគ្គលិក"
-                                          : "Needs human"
+                                          ? "ការឆ្លើយតប AI"
+                                          : "AI reply"
                                       }
-                                      variant="warning"
-                                      iconStart="warning"
+                                      type="purple"
                                       size="micro"
                                     />
-                                  ) : null}
-                                </MessageHeader>
-                              ) : null}
-                              <BubbleGroup>
-                                {item.messages.map((msg, msgIdx) => {
-                                  const showPerMessageNeedsHuman =
-                                    !singleAiNeedsHuman &&
-                                    isAiNeedsHumanMessage(msg)
-                                  return (
-                                    <React.Fragment key={msg.id}>
-                                      {renderSingleMessageWithMenu(msg, {
-                                        index: msgIdx,
-                                        groupSize: item.messages.length,
-                                      })}
-                                      {showPerMessageNeedsHuman ? (
-                                        <MessageFooter className="py-0.5">
-                                          <Badge
-                                            title={
-                                              locale === "km"
-                                                ? "ត្រូវការបុគ្គលិក"
-                                                : "Needs human"
-                                            }
-                                            variant="warning"
-                                            iconStart="warning"
-                                            size="micro"
-                                          />
-                                        </MessageFooter>
-                                      ) : null}
-                                      {renderFailedDeliveryFooter(msg)}
-                                    </React.Fragment>
-                                  )
-                                })}
-                              </BubbleGroup>
-                            </MessageContent>
-                          </Message>
-                        </MessageGroup>
+                                    {singleAiNeedsHuman ? (
+                                      <Badge
+                                        title={
+                                          locale === "km"
+                                            ? "ត្រូវការបុគ្គលិក"
+                                            : "Needs human"
+                                        }
+                                        variant="warning"
+                                        iconStart="warning"
+                                        size="micro"
+                                      />
+                                    ) : null}
+                                  </MessageHeader>
+                                ) : null}
+                                <BubbleGroup>
+                                  {item.messages.map((msg, msgIdx) => {
+                                    const showPerMessageNeedsHuman =
+                                      !singleAiNeedsHuman &&
+                                      isAiNeedsHumanMessage(msg)
+                                    return (
+                                      <React.Fragment key={msg.id}>
+                                        {renderSingleMessageWithMenu(msg, {
+                                          index: msgIdx,
+                                          groupSize: item.messages.length,
+                                        })}
+                                        {showPerMessageNeedsHuman ? (
+                                          <MessageFooter className="py-0.5">
+                                            <Badge
+                                              title={
+                                                locale === "km"
+                                                  ? "ត្រូវការបុគ្គលិក"
+                                                  : "Needs human"
+                                              }
+                                              variant="warning"
+                                              iconStart="warning"
+                                              size="micro"
+                                            />
+                                          </MessageFooter>
+                                        ) : null}
+                                        {renderFailedDeliveryFooter(msg)}
+                                      </React.Fragment>
+                                    )
+                                  })}
+                                </BubbleGroup>
+                              </MessageContent>
+                            </Message>
+                          </MessageGroup>
+                        </MessageScrollerItem>
+                      )
+                    })}
+                    {!messagesLoading &&
+                    messages[messages.length - 1]?.direction === "inbound" &&
+                    canReply &&
+                    !composerBlock.blocked &&
+                    quickReplies.length > 0 ? (
+                      <MessageScrollerItem scrollAnchor={false}>
+                        <QuickReplyBubbleGroup
+                          options={quickReplies
+                            .slice(0, 3)
+                            .map((reply) => ({
+                              id: reply.id,
+                              label: quickReplyBodyForLocale(reply, locale),
+                            }))
+                            .filter((option) => option.label.length > 0)}
+                          onSelect={(option) => {
+                            onDraftTextChange(option.label)
+                            focusComposer()
+                          }}
+                          className="pt-1"
+                        />
                       </MessageScrollerItem>
-                    )
-                  })
+                    ) : null}
+                  </>
                 )}
               </MessageScrollerContent>
             </MessageScrollerViewport>
@@ -2815,7 +2888,7 @@ function MessageThreadInner({
           </MessageScroller>
 
           {isDragOver && canReply ? (
-            <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-border bg-bg-primary/90 p-6 text-center">
+            <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-border bg-bg-primary p-6 text-center">
               <ImagePlusIcon
                 aria-hidden="true"
                 className="size-6 text-blue-emphasis"
@@ -2833,7 +2906,7 @@ function MessageThreadInner({
         </div>
 
         {canReply ? (
-          <div className="relative shrink-0 bg-bg-secondary/60 px-3 pt-1 pb-3">
+          <div className="sticky bottom-0 z-10 shrink-0 border-t border-border-gray bg-bg-base px-3 py-2 md:px-5 md:py-2.5">
             <input
               ref={fileInputRef}
               type="file"
@@ -2852,10 +2925,15 @@ function MessageThreadInner({
                     sendLoading={sending}
                     sendLabel={locale === "km" ? "ផ្ញើសារ" : "Send message"}
                     onSubmit={() => void triggerSend()}
+                    cardProps={{
+                      className:
+                        "rounded-xl border border-border-gray bg-bg-primary shadow-none focus-within:border-blue-border",
+                    }}
+                    className="[&_[data-slot=composer-editor]]:px-3 [&_[data-slot=composer-editor]]:pt-2.5 [&_[data-slot=composer-editor]]:pb-1 [&_[data-slot=composer-footer]]:px-2 [&_[data-slot=composer-footer]]:pt-0.5 [&_[data-slot=composer-footer]]:pb-1.5"
                     topElement={
                       isPaused || composerBlock.blocked ? (
                         <>
-                          <ComposerAttachedWash />
+                          <ComposerAttachedWash className="rounded-2xl" />
                           {isPaused ? (
                             <div
                               role="status"
@@ -2864,7 +2942,10 @@ function MessageThreadInner({
                                 composerBlock.blocked ? "pb-2" : "-mb-3 pb-6"
                               )}
                             >
-                              <HugeiconsIcon icon={RoboticIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-orange-emphasis" />
+                              <span
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 rounded-full bg-bot-orb"
+                              />
                               <div className="min-w-0 flex-1">
                                 <div
                                   className={cn(
@@ -2929,7 +3010,7 @@ function MessageThreadInner({
                                 <Button
                                   mode="secondary"
                                   size="micro"
-                                  href="/dashboard/settings?tab=channels"
+                                  href="/settings/channels"
                                 >
                                   {locale === "km"
                                     ? "ភ្ជាប់ឡើងវិញ"
@@ -3341,7 +3422,7 @@ function MessageThreadInner({
                   >
                     <textarea
                       ref={textareaRef}
-                      rows={2}
+                      rows={1}
                       aria-label={
                         locale === "km" ? "ប្រអប់សរសេរសារ" : "Message editor"
                       }
@@ -3364,7 +3445,7 @@ function MessageThreadInner({
                       onKeyDown={handleTextareaKeyDown}
                       onPaste={handleComposerPaste}
                       className={cn(
-                        "scrollbar-custom field-sizing-content max-h-36 min-h-11 w-full resize-none bg-transparent text-body-regular text-text-primary placeholder:text-text-tertiary outline-none disabled:cursor-not-allowed",
+                        "scrollbar-custom field-sizing-content max-h-32 min-h-8 w-full resize-none bg-transparent text-body-small-regular text-text-primary placeholder:text-text-tertiary outline-none disabled:cursor-not-allowed",
                         (locale === "km" || containsKhmer(draftText)) &&
                           "leading-relaxed"
                       )}

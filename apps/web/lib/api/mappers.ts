@@ -135,6 +135,7 @@ export function mapStoreRecordToWorkspace(
     name: store.name,
     slug: store.slug,
     location: store.location ?? "",
+    locationDetail: store.locationDetail ?? null,
     logoUrl: toSafeMediaUrl(store.logoUrl) || getStoreLogoUrl(store.slug),
     currency: store.currency,
     businessType: store.businessType,
@@ -229,6 +230,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     customerLanguage: order.customer?.languageCode ?? undefined,
     phone,
     address: order.checkoutAddress ?? "",
+    deliveryLocation: order.deliveryLocation ?? null,
     note: order.checkoutNote ?? undefined,
     items: order.items.map((item) => ({
       id: item.id,

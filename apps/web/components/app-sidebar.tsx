@@ -276,7 +276,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     },
     {
       key: "settings",
-      href: "/dashboard/settings",
+      href: "/settings",
       icon: <HugeiconsIcon icon={SettingsIcon} strokeWidth={2} aria-hidden="true" />,
       anyOfPermissions: [
         "settings:payment",
@@ -446,7 +446,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 stores={storeOptions}
                 value={activeStore.id}
                 onValueChange={setActiveStoreId}
-                settingsHref={canOpenSettings ? "/dashboard/settings" : undefined}
+                settingsHref={canOpenSettings ? "/settings" : undefined}
                 inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
                 onSettingsClick={
                   canOpenSettings
