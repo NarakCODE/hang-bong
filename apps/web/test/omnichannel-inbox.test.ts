@@ -14,6 +14,7 @@ import {
 } from "@workspace/ui/components/ui/resizable"
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
+import { ConversationList } from "@/components/inbox/conversation-list"
 import { formatCustomerName } from "@/components/inbox/inbox-utils"
 import { inboxMock, resetInboxMock } from "@/lib/api/inbox-mock"
 import { ApiClientError } from "@/lib/api/result"
@@ -216,4 +217,34 @@ test("ChannelBadge renders Iconify brand SVGs instead of FB/TG/IG abbreviations"
   assert.match(html, /aria-label="WhatsApp"/)
   assert.match(html, /<svg[^>]*viewBox="0 0 24 24"/)
   assert.doesNotMatch(html, />(TG|FB|IG)</)
+})
+
+test("ConversationList places the channel icon badge on the avatar bottom-right", () => {
+  resetInboxMock()
+  const conversations = inboxMock.listConversations(STORE_ID, { limit: 5 }).data
+  const html = renderToStaticMarkup(
+    React.createElement(ConversationList, {
+      conversations,
+      selectedId: conversations[0]?.id ?? null,
+      statusFilter: "all",
+      search: "",
+      unreadTotal: 1,
+      loading: false,
+      loadingMore: false,
+      hasMore: false,
+      error: null,
+      locale: "en",
+      onStatusFilterChange: () => {},
+      onSearchChange: () => {},
+      onSelectConversation: () => {},
+      onLoadMore: () => {},
+      onRetry: () => {},
+      onOpenEntryKit: () => {},
+    })
+  )
+  assert.match(
+    html,
+    /data-slot="avatar"[\s\S]*?-right-0\.5 -bottom-0\.5[\s\S]*?data-channel="/
+  )
+  resetInboxMock()
 })

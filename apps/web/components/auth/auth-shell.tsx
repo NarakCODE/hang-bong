@@ -5,6 +5,7 @@ import Link from "next/link"
 
 import { AuthAside } from "@/components/auth/auth-aside"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
+import { ModeToggle } from "@/components/mode-toggle"
 
 export interface AuthShellProps {
   mainLabel: string
@@ -25,7 +26,7 @@ export function AuthShell({
         aria-label={mainLabel}
         className="flex min-h-screen flex-col justify-between border-border-gray bg-bg-base px-6 pt-8 pb-8 sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
       >
-        <div className="mx-auto flex w-full max-w-sm items-center lg:hidden">
+        <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3 lg:hidden">
           <Link
             href={logoHref}
             aria-label="HangBong home"
@@ -33,6 +34,7 @@ export function AuthShell({
           >
             <HangBongLogo className="h-5 w-auto text-text-primary" />
           </Link>
+          <ModeToggle />
         </div>
 
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-8 lg:py-12">
