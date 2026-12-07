@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import type { Currency, DeliveryZoneDto } from "@hangbong/contracts"
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
@@ -26,6 +24,8 @@ import {
   updateDeliveryZone,
 } from "@/lib/api/finance"
 import { formatDeliveryZoneSummary } from "@/lib/finance-helpers"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 
 function formatMinorInput(minor: number | null, currency: Currency): string {
   if (minor === null) return ""
@@ -268,7 +268,7 @@ export function SettingsDeliveryZonesSection({
                     disabled={readOnly}
                     onClick={() => openEditDialog(zone)}
                   >
-                    <PencilIcon aria-hidden="true" className="size-3.5" />
+                    <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                   </Button>
                   <Button
                     type="button"
@@ -279,7 +279,7 @@ export function SettingsDeliveryZonesSection({
                     className="text-red-emphasis"
                     onClick={() => setDeleteTarget(zone)}
                   >
-                    <Trash2Icon aria-hidden="true" className="size-3.5" />
+                    <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                   </Button>
                 </>
               }
@@ -292,7 +292,7 @@ export function SettingsDeliveryZonesSection({
             type="button"
             mode="secondary"
             size="small"
-            iconStart={<PlusIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
             disabled={readOnly || status.loading}
             onClick={openCreateDialog}
           >

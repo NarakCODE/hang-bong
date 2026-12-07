@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { RotateCcwIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { RotateCcwIcon, UploadIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge } from "@workspace/ui/components/ui/badge"
@@ -18,6 +18,8 @@ import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import type { SessionUser } from "@/lib/models/session"
 import { uploadValidatedImages } from "@/lib/upload-image"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
 
 function avatarSourceLabel(user: SessionUser): string {
   switch (user.avatarSource) {
@@ -251,7 +253,7 @@ export function SettingsProfileSection({
                 type="button"
                 mode="ghost"
                 size="small"
-                iconStart={<Trash2Icon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: busyAction === "remove" }}
                 disabled={busy || readOnly}
                 onClick={handleRemoveAvatar}

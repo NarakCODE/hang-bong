@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { buildProductDeepLink } from "@hangbong/contracts"
-import { EllipsisIcon, SendIcon } from "lucide-react"
+import { EllipsisIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -15,6 +15,8 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu"
 import { toast } from "@workspace/ui/components/ui/toast"
 import type { ProductRecord, ProductVariant } from "@/lib/hangbong-types"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { SentIcon } from "@hugeicons/core-free-icons";
 
 export interface ProductRowActionsProps {
   product: ProductRecord
@@ -132,7 +134,7 @@ export function ProductRowActions({
             ) : null}
             {canPostChannel ? (
               <DropdownMenuItem
-                start={<SendIcon aria-hidden="true" className="size-4" />}
+                start={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" className="size-4" />}
                 disabled={postingChannel}
                 onSelect={handlePostChannel}
               >

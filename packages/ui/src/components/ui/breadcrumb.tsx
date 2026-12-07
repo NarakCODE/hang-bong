@@ -16,7 +16,6 @@ import {
 import {
   Bot,
   Check,
-  ChevronRight,
   Code,
   FileText,
   Folder,
@@ -33,6 +32,8 @@ import {
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/ui/tooltip';
 import { cn } from '@workspace/ui/lib/utils';
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 
 const BREADCRUMB_ICONS = {
   library: Library,
@@ -150,10 +151,7 @@ function Breadcrumb({
             className="flex min-w-0 shrink items-center gap-0.5"
           >
             {index > 0 ? (
-              <ChevronRight
-                aria-hidden="true"
-                className={cn('size-3.5 shrink-0 text-text-quaternary', separatorClassName)}
-              />
+              <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className={cn('size-3.5 shrink-0 text-text-quaternary', separatorClassName)} />
             ) : null}
             {child}
           </li>

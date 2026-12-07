@@ -27,9 +27,6 @@ import {
 } from "@telegram-apps/telegram-ui"
 import { Icon24Close } from "@telegram-apps/telegram-ui/dist/icons/24/close"
 import {
-  AlertTriangleIcon,
-  CheckIcon,
-  ExternalLinkIcon,
   TagIcon,
   TruckIcon,
 } from "lucide-react"
@@ -48,6 +45,8 @@ import type {
 } from "@/lib/api/storefront"
 import { formatMoney } from "@/lib/hangbong-types"
 import type { CartSummary, TelegramPlatform } from "@/lib/storefront-helpers"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon, Tick02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 
 export type AbaPaywaySubOption = "abapay_khqr" | "abapay_deeplink" | "cards"
 
@@ -300,7 +299,7 @@ export function CheckoutModal({
           after={
             <span className="flex size-4 shrink-0 items-center justify-center">
               {selected ? (
-                <CheckIcon aria-hidden="true" className="size-4" />
+                <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
               ) : null}
             </span>
           }
@@ -333,7 +332,7 @@ export function CheckoutModal({
               after={
                 <span className="flex size-4 shrink-0 items-center justify-center">
                   {selected ? (
-                    <CheckIcon aria-hidden="true" className="size-4" />
+                    <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
                   ) : null}
                 </span>
               }
@@ -509,6 +508,7 @@ export function CheckoutModal({
         key="note"
         header="Order note"
         aria-label="Order note"
+        enterKeyHint="done"
         rows={2}
         placeholder="Order note (optional delivery instructions)"
         value={note}
@@ -652,7 +652,7 @@ export function CheckoutModal({
         onSubmit={onSubmit}
         className="mx-auto flex w-full max-w-lg flex-col"
       >
-        <div className="flex flex-col gap-4 px-4 pb-5 pt-2">
+        <div className="hangbong-tma-sheet-scroll flex flex-col gap-4 px-4 pb-5 pt-2">
           <div className="flex flex-col gap-0.5">
             {platform !== "ios" ? (
               <Title level="3" weight="2" Component="h2">
@@ -670,10 +670,7 @@ export function CheckoutModal({
             <Banner
               type="inline"
               before={
-                <AlertTriangleIcon
-                  aria-hidden="true"
-                  className="hangbong-tma-tone-warning size-5 shrink-0"
-                />
+                <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="hangbong-tma-tone-warning size-5 shrink-0" />
               }
               header="Open inside Telegram to place an order"
               description="Send /start to the store bot in Telegram, then open the Mini App from the chat menu."
@@ -687,7 +684,7 @@ export function CheckoutModal({
                   mode="bezeled"
                   size="s"
                   after={
-                    <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+                    <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                   }
                 >
                   Start bot in Telegram
@@ -816,7 +813,7 @@ export function CheckoutModal({
                         )}
                         <span className="flex size-4 shrink-0 items-center justify-center">
                           {selected ? (
-                            <CheckIcon aria-hidden="true" className="size-4" />
+                            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
                           ) : null}
                         </span>
                       </div>
@@ -896,7 +893,7 @@ export function CheckoutModal({
                         )}
                         <span className="flex size-4 shrink-0 items-center justify-center">
                           {selected ? (
-                            <CheckIcon aria-hidden="true" className="size-4" />
+                            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
                           ) : null}
                         </span>
                       </div>
@@ -945,6 +942,10 @@ export function CheckoutModal({
               <div className="min-w-0 flex-1">
                 <Input
                   aria-label="Promo code"
+                  enterKeyHint="done"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="Enter code (e.g. WELCOME10)"
                   value={promoInput}
                   disabled={submitting}
@@ -1043,7 +1044,7 @@ export function CheckoutModal({
               cartSummary.count === 0
             }
             loading={submitting}
-            before={<CheckIcon aria-hidden="true" className="size-4" />}
+            before={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />}
             className="tabular-nums"
           >
             {payway.allowDeposits && useDeposit

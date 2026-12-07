@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { Check, ChevronLeft, ChevronRight } from "lucide-react"
-
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
@@ -10,6 +8,8 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { getUserAvatarUrl } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 
 export type CompanyId = "ramp" | "vercel" | "plaid"
 
@@ -291,7 +291,7 @@ export function LoginTestimonialsPane() {
             size="icon-sm"
             aria-label="Previous testimonial"
             onClick={prevSlide}
-            iconStart={<ChevronLeft className="size-3.5" />}
+            iconStart={<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-3.5" />}
           />
           <Button
             mode="secondary"
@@ -299,7 +299,7 @@ export function LoginTestimonialsPane() {
             size="icon-sm"
             aria-label="Next testimonial"
             onClick={nextSlide}
-            iconStart={<ChevronRight className="size-3.5" />}
+            iconStart={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-3.5" />}
           />
         </div>
       </div>
@@ -448,7 +448,7 @@ export function DemoBookingDialog({
         {submitted ? (
           <Dialog.Body className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-body-small-medium text-green-emphasis">
-              <Check className="size-4 shrink-0" aria-hidden="true" />
+              <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-4 shrink-0" aria-hidden="true" />
               <span>Walkthrough request received</span>
             </div>
             <p className="text-body-small-regular text-text-secondary">

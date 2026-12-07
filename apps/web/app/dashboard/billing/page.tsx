@@ -11,9 +11,7 @@ import {
   type SubscriptionInvoiceStatus,
 } from "@hangbong/contracts"
 import {
-  FileTextIcon,
   QrCodeIcon,
-  RefreshCwIcon,
   UploadIcon,
 } from "lucide-react"
 
@@ -52,6 +50,8 @@ import { computeYearlySavingsPercent } from "@/lib/billing-plan-matrix"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { toSafeMediaUrl } from "@/lib/media-url"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { File01Icon, RepeatIcon } from "@hugeicons/core-free-icons";
 
 const INVOICE_STATUS_META: Record<
   SubscriptionInvoiceStatus,
@@ -214,7 +214,7 @@ export default function BillingPage() {
             type="button"
             mode="secondary"
             size="small"
-            iconStart={<RefreshCwIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
             loading={{ isLoading: billingQuery.refreshing }}
             onClick={() => void billingQuery.refresh()}
           >
@@ -443,7 +443,7 @@ export default function BillingPage() {
             type="button"
             mode="ghost"
             size="small"
-            iconStart={<RefreshCwIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
             loading={{ isLoading: billingQuery.refreshing }}
             onClick={() => void billingQuery.refresh()}
           >
@@ -532,7 +532,7 @@ export default function BillingPage() {
                             canPay ? (
                               <QrCodeIcon aria-hidden="true" />
                             ) : (
-                              <FileTextIcon aria-hidden="true" />
+                              <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" />
                             )
                           }
                           onClick={() => setActiveInvoice(inv)}

@@ -12,17 +12,12 @@ import type {
 } from "@hangbong/contracts"
 import {
   ArrowDownRightIcon,
-  ArrowUpRightIcon,
   BarChart3Icon,
-  CheckIcon,
   CreditCardIcon,
-  EyeIcon,
   GlobeIcon,
   InboxIcon,
-  MinusIcon,
   PackageIcon,
   QrCodeIcon,
-  RefreshCwIcon,
   StoreIcon,
   UsersIcon,
   type LucideIcon,
@@ -51,6 +46,8 @@ import {
   type PlanMatrixCategoryId,
 } from "@/lib/billing-plan-matrix"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowUpRightIcon, Tick02Icon, EyeIcon, MinusSignIcon, RepeatIcon } from "@hugeicons/core-free-icons";
 
 const CATEGORY_ICONS: Record<PlanMatrixCategoryId, LucideIcon> = {
   store_management: StoreIcon,
@@ -84,15 +81,15 @@ export interface SubscriptionPlanMatrixProps {
 function resolveActionIcon(column: PlanColumnModel): React.ReactNode {
   switch (column.actionKind) {
     case "upgrade":
-      return <ArrowUpRightIcon aria-hidden="true" />
+      return <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" />
     case "downgrade":
       return <ArrowDownRightIcon aria-hidden="true" />
     case "renew":
-      return <RefreshCwIcon aria-hidden="true" />
+      return <HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />
     case "pending_payment":
       return <QrCodeIcon aria-hidden="true" />
     case "pending_review":
-      return <EyeIcon aria-hidden="true" />
+      return <HugeiconsIcon icon={EyeIcon} strokeWidth={2} aria-hidden="true" />
     default:
       return undefined
   }
@@ -205,18 +202,12 @@ function FeatureValueCell({
       {value.kind === "boolean" ? (
         value.included ? (
           <span className="inline-flex items-center justify-center">
-            <CheckIcon
-              aria-hidden="true"
-              className="size-4 text-green-emphasis"
-            />
+            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-green-emphasis" />
             <span className="sr-only">Included in {planName}</span>
           </span>
         ) : (
           <span className="inline-flex items-center justify-center">
-            <MinusIcon
-              aria-hidden="true"
-              className="size-4 text-text-quaternary"
-            />
+            <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-4 text-text-quaternary" />
             <span className="sr-only">Not included in {planName}</span>
           </span>
         )

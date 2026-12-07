@@ -12,18 +12,22 @@ export interface AuthShellProps {
   children: React.ReactNode
 }
 
-export function AuthShell({ mainLabel, children }: AuthShellProps) {
+export function AuthShell({
+  mainLabel,
+  logoHref = "/",
+  children,
+}: AuthShellProps) {
   return (
-    <div className="dark min-h-screen bg-bg-base text-text-primary lg:grid lg:grid-cols-12">
-      <AuthAside />
+    <div className="min-h-screen bg-bg-base text-text-primary lg:grid lg:grid-cols-12">
+      <AuthAside logoHref={logoHref} />
 
       <main
         aria-label={mainLabel}
-        className="flex min-h-screen flex-col justify-between border-border-gray px-6 pt-8 pb-8 sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
+        className="flex min-h-screen flex-col justify-between border-border-gray bg-bg-base px-6 pt-8 pb-8 sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
       >
         <div className="mx-auto flex w-full max-w-sm items-center lg:hidden">
           <Link
-            href="/"
+            href={logoHref}
             aria-label="HangBong home"
             className="inline-flex items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -31,11 +35,11 @@ export function AuthShell({ mainLabel, children }: AuthShellProps) {
           </Link>
         </div>
 
-        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-start pt-8 pb-12 sm:pt-14 lg:pt-[12vh]">
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-8 lg:py-12">
           <div className="foundation-row-enter">{children}</div>
         </div>
 
-        <footer className="mx-auto w-full max-w-sm">
+        <footer className="mx-auto w-full max-w-sm text-center">
           <p className="text-body-mini-regular text-text-tertiary">
             Copyright 2026 HangBong. All rights reserved.
           </p>

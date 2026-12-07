@@ -273,6 +273,8 @@ export function NotificationsProvider({
   const bufferedFramesRef = React.useRef<NotificationItem[]>([])
   const reconnectTimerRef = React.useRef<number | null>(null)
   const syncTimerRef = React.useRef<number | null>(null)
+  const directHandshakeTimerRef = React.useRef<number | null>(null)
+  const directDropCountRef = React.useRef(0)
   const storeListenersRef = React.useRef<
     Map<string, Set<StoreSubscriptionEntry>>
   >(new Map())
@@ -322,6 +324,10 @@ export function NotificationsProvider({
     if (syncTimerRef.current !== null) {
       window.clearTimeout(syncTimerRef.current)
       syncTimerRef.current = null
+    }
+    if (directHandshakeTimerRef.current !== null) {
+      window.clearTimeout(directHandshakeTimerRef.current)
+      directHandshakeTimerRef.current = null
     }
   }, [])
 
@@ -511,6 +517,10 @@ export function NotificationsProvider({
       esRef.current.close()
       esRef.current = null
     }
+    if (directHandshakeTimerRef.current !== null) {
+      window.clearTimeout(directHandshakeTimerRef.current)
+      directHandshakeTimerRef.current = null
+    }
 
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current)
@@ -551,9 +561,36 @@ export function NotificationsProvider({
       ) {
         return
       }
-      let opened = false
+      let receivedFrame = false
       const es = new EventSource(url, { withCredentials: !usingDirectTicket })
       esRef.current = es
+
+      const clearDirectHandshakeTimer = () => {
+        if (directHandshakeTimerRef.current !== null) {
+          window.clearTimeout(directHandshakeTimerRef.current)
+          directHandshakeTimerRef.current = null
+        }
+      }
+
+      if (usingDirectTicket) {
+        clearDirectHandshakeTimer()
+        directHandshakeTimerRef.current = window.setTimeout(() => {
+          directHandshakeTimerRef.current = null
+          if (
+            unmountedRef.current ||
+            stoppedRef.current ||
+            esRef.current !== es ||
+            receivedFrame
+          ) {
+            return
+          }
+          es.close()
+          esRef.current = null
+          activeStreamKeyRef.current = null
+          forceProxyFallbackRef.current = true
+          connectSseRef.current()
+        }, 6_000)
+      }
 
       const handleFrameEvent = (event: MessageEvent<string>) => {
         if (unmountedRef.current || esRef.current !== es) return
@@ -568,6 +605,14 @@ export function NotificationsProvider({
         }
         const parsed = realtimeSseEventSchema.safeParse(raw)
         if (!parsed.success) return
+
+        if (!receivedFrame) {
+          receivedFrame = true
+          clearDirectHandshakeTimer()
+          if (usingDirectTicket) {
+            directDropCountRef.current = 0
+          }
+        }
 
         const frame = parsed.data
         switch (frame.type) {
@@ -751,22 +796,21 @@ export function NotificationsProvider({
 
       es.addEventListener("open", () => {
         if (unmountedRef.current || esRef.current !== es) return
-        opened = true
-        if (usingDirectTicket) {
-          forceProxyFallbackRef.current = false
+        if (!usingDirectTicket) {
+          attemptRef.current = 0
+          setReconnectAttempt(0)
+          setNextReconnectAt(null)
+          setLastError(null)
+          setLastConnectedAt(Date.now())
+          setStreamConnectionState("connected")
         }
-        attemptRef.current = 0
-        setReconnectAttempt(0)
-        setNextReconnectAt(null)
-        setLastError(null)
-        setLastConnectedAt(Date.now())
-        setStreamConnectionState("connected")
       })
 
       es.addEventListener("error", () => {
         if (unmountedRef.current || stoppedRef.current || esRef.current !== es) {
           return
         }
+        clearDirectHandshakeTimer()
         if (typeof navigator !== "undefined" && !navigator.onLine) {
           es.close()
           esRef.current = null
@@ -778,16 +822,18 @@ export function NotificationsProvider({
           setStreamConnectionState("offline")
           return
         }
-        setLastError("Realtime stream disconnected")
-        setLastDisconnectAt((prev) => prev ?? Date.now())
         if (usingDirectTicket) {
           es.close()
           esRef.current = null
-          if (!opened) {
+          activeStreamKeyRef.current = null
+          directDropCountRef.current += 1
+          if (!receivedFrame || directDropCountRef.current >= 2) {
             forceProxyFallbackRef.current = true
             connectSseRef.current()
             return
           }
+          setLastError("Realtime stream disconnected")
+          setLastDisconnectAt((prev) => prev ?? Date.now())
           void runServerAction(() => listNotifications({ limit: 1 })).then((res) => {
             if (unmountedRef.current || stoppedRef.current) return
             if (!res.ok && res.code === "UNAUTHENTICATED") {
@@ -930,7 +976,17 @@ export function NotificationsProvider({
   const scheduleStreamSync = React.useCallback(() => {
     if (unmountedRef.current || stoppedRef.current) return
     const desc = computeSubscriptionDescriptor()
-    if (desc.key === activeStreamKeyRef.current && esRef.current) return
+    if (
+      desc.key === activeStreamKeyRef.current &&
+      esRef.current &&
+      esRef.current.readyState !== EventSource.CLOSED
+    ) {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current)
+        syncTimerRef.current = null
+      }
+      return
+    }
     if (syncTimerRef.current !== null) {
       window.clearTimeout(syncTimerRef.current)
     }

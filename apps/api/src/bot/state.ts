@@ -1,8 +1,10 @@
 import { redis } from "../lib/redis.js"
 
 import {
+  AI_SUPPORT_SESSION_TTL_MS,
   DEFAULT_SCREEN,
   applyCartDelta,
+  isAiSupportSessionActive,
   sanitizeCart,
   sanitizeScreen,
   totalCartQty,
@@ -12,8 +14,10 @@ import {
 } from "./state-pure.js"
 
 export {
+  AI_SUPPORT_SESSION_TTL_MS,
   DEFAULT_SCREEN,
   applyCartDelta,
+  isAiSupportSessionActive,
   sanitizeCart,
   sanitizeScreen,
   totalCartQty,

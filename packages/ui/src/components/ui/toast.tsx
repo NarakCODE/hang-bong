@@ -6,7 +6,6 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { AlertCircle, Check, Info, TriangleAlert, X } from 'lucide-react';
 import {
   Toaster as SonnerToaster,
   toast as sonnerToast,
@@ -18,6 +17,8 @@ import {
 import { Button } from '@workspace/ui/components/ui/button';
 import { Spinner } from '@workspace/ui/components/ui/spinner';
 import { cn } from '@workspace/ui/lib/utils';
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AlertCircleIcon, Tick02Icon, Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export const DEFAULT_TOAST_DURATION = 3500;
 
@@ -221,31 +222,28 @@ function ToastTypeIcon({
   if (type === 'success') {
     return (
       <div className="flex h-5 shrink-0 items-center justify-center">
-        <Check aria-hidden="true" className="size-4 text-green-emphasis" />
+        <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-green-emphasis" />
       </div>
     );
   }
   if (type === 'warning') {
     return (
       <div className="flex h-5 shrink-0 items-center justify-center">
-        <TriangleAlert
-          aria-hidden="true"
-          className="size-4 text-amber-emphasis"
-        />
+        <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-amber-emphasis" />
       </div>
     );
   }
   if (type === 'error') {
     return (
       <div className="flex h-5 shrink-0 items-center justify-center">
-        <AlertCircle aria-hidden="true" className="size-4 text-red-emphasis" />
+        <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="size-4 text-red-emphasis" />
       </div>
     );
   }
   if (type === 'info') {
     return (
       <div className="flex h-5 shrink-0 items-center justify-center">
-        <Info aria-hidden="true" className="size-4 text-blue-emphasis" />
+        <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} aria-hidden="true" className="size-4 text-blue-emphasis" />
       </div>
     );
   }
@@ -479,7 +477,7 @@ function ToastCard({
             onClick={() => sonnerToast.dismiss(toastId)}
             className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-tertiary opacity-70 transition-[background-color,color,opacity] duration-150 ease-out hover:bg-bg-secondary hover:text-text-primary hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-hover:opacity-100 motion-reduce:transition-none"
           >
-            <X aria-hidden="true" className="size-3.5" />
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
           </button>
         ) : null}
       </div>

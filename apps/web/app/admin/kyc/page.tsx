@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, FileTextIcon } from "lucide-react"
-
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -29,6 +27,8 @@ import {
   type KycSubmissionRecord,
 } from "@/lib/admin-types"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, File01Icon } from "@hugeicons/core-free-icons";
 
 type KycFilter = "pending" | "approved" | "rejected" | "all"
 
@@ -364,10 +364,7 @@ export default function AdminKycPage() {
                         className="flex items-center justify-between gap-3 py-2.5"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <FileTextIcon
-                            aria-hidden="true"
-                            className="size-4 shrink-0 text-text-secondary"
-                          />
+                          <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                           <div className="flex min-w-0 flex-col">
                             <span className="truncate text-body-small-medium text-text-primary">
                               {doc.label}
@@ -414,7 +411,7 @@ export default function AdminKycPage() {
                           isLoading:
                             activeReviewPending && activeDecision === "approved",
                         }}
-                        iconStart={<CheckIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                         onClick={() => void handleApprove(activeSubmission.id)}
                       >
                         Approve KYC

@@ -22,8 +22,9 @@ import {
   type InputValueChangeReason,
 } from '@ui-sdk/react/input';
 import type { PartProps } from '@ui-sdk/react/primitive';
-import { Search, X } from 'lucide-react';
 import { cn } from '@workspace/ui/lib/utils';
+import { HugeiconsIcon } from "@hugeicons/react";
+import { SearchIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 export type SearchFieldSize = 'mini' | 'micro' | 'small' | 'regular' | 'large';
 export type SearchFieldVariant = 'control' | 'chromeless';
@@ -180,7 +181,7 @@ function SearchFieldClear({
       className={mergePartClassName(clearClasses, className)}
       {...props}
     >
-      {children ?? <X aria-hidden="true" />}
+      {children ?? <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
     </InputClear>
   );
 }
@@ -238,7 +239,7 @@ function SearchField({
   const showStartIcon = iconStart !== false && iconStart !== null;
   const startIconContent =
     iconStart === undefined || iconStart === true ? (
-      <Search aria-hidden="true" className="size-4 shrink-0" />
+      <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
     ) : (
       iconStart
     );

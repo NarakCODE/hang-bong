@@ -3,8 +3,6 @@
 import * as React from "react"
 import Link from "next/link"
 import type { InboxConversationItem } from "@hangbong/contracts"
-import { ArrowUpRightIcon } from "lucide-react"
-
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -27,6 +25,8 @@ import {
   formatCustomerChannelIdentity,
 } from "@/lib/inbox-state"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ArrowUpRightIcon } from "@hugeicons/core-free-icons";
 
 const ORDER_BADGE: Record<string, { label: string; type: BadgeType }> = {
   awaiting_verification: { label: "Awaiting slip", type: "amber" },
@@ -242,10 +242,7 @@ export function CustomerContextBody({
                     <span className="text-body-small-medium text-text-primary tabular-nums">
                       {formatMoney(order.totalMinor, currency)}
                     </span>
-                    <ArrowUpRightIcon
-                      aria-hidden="true"
-                      className="size-3.5 text-text-tertiary"
-                    />
+                    <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-text-tertiary" />
                   </div>
                 </Link>
               )

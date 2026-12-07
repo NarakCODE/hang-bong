@@ -1,17 +1,12 @@
 "use client"
 
-import {
-  AppRoot,
-  Cell,
-  List,
-  Section,
-  Skeleton,
-  Tabbar,
-} from "@telegram-apps/telegram-ui"
-import { ReceiptTextIcon, ShoppingBagIcon, ShoppingCartIcon } from "lucide-react"
+import { AppRoot, Skeleton, Tabbar } from "@telegram-apps/telegram-ui"
+import { ReceiptTextIcon } from "lucide-react"
 
 import { useTelegramWebApp } from "@/components/storefront/telegram-webapp"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { ShoppingBag01Icon, ShoppingCart01Icon } from "@hugeicons/core-free-icons";
 
 export default function StorefrontLoading() {
   const tg = useTelegramWebApp()
@@ -27,45 +22,41 @@ export default function StorefrontLoading() {
       )}
     >
       <div className="hangbong-tma-shell mx-auto flex w-full max-w-lg flex-col">
-        <List>
-          <Section>
-            <Cell
-              Component="div"
-              readOnly
-              before={
-                <Skeleton visible className="size-12 rounded-full" />
-              }
-              subtitle={
-                <Skeleton visible className="mt-1 h-3.5 w-44 rounded-md" />
-              }
+        <div className="flex items-center gap-3 px-4 pt-3 pb-2.5">
+          <Skeleton visible className="size-10 shrink-0 rounded-full" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton visible className="h-4 w-36 rounded-md" />
+            <Skeleton visible className="h-3 w-44 rounded-md" />
+          </div>
+        </div>
+
+        <div className="hangbong-tma-sticky-bar flex flex-col gap-2 py-2.5">
+          <div className="px-4">
+            <Skeleton visible className="h-10 w-full rounded-lg" />
+          </div>
+          <div className="hangbong-tma-chips hangbong-tma-scroll-rail">
+            <Skeleton visible className="h-9 w-14 rounded-full" />
+            <Skeleton visible className="h-9 w-24 rounded-full" />
+            <Skeleton visible className="h-9 w-20 rounded-full" />
+            <Skeleton visible className="h-9 w-24 rounded-full" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 px-4 pt-3">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="flex flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
             >
-              <Skeleton visible className="h-4 w-36 rounded-md" />
-            </Cell>
-          </Section>
-
-          <Skeleton visible className="h-11 w-full rounded-xl" />
-
-          <div className="hangbong-tma-chips">
-            <Skeleton visible className="h-9 w-16 rounded-lg" />
-            <Skeleton visible className="h-9 w-24 rounded-lg" />
-            <Skeleton visible className="h-9 w-20 rounded-lg" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <Section key={index}>
-                <Skeleton visible className="aspect-square w-full" />
-                <Cell
-                  Component="div"
-                  readOnly
-                  subtitle={<Skeleton visible className="mt-1 h-3.5 w-16 rounded-md" />}
-                >
-                  <Skeleton visible className="h-4 w-24 rounded-md" />
-                </Cell>
-              </Section>
-            ))}
-          </div>
-        </List>
+              <Skeleton visible className="aspect-square w-full" />
+              <div className="flex flex-col gap-2 p-2.5">
+                <Skeleton visible className="h-4 w-24 rounded-md" />
+                <Skeleton visible className="h-3.5 w-14 rounded-md" />
+                <Skeleton visible className="h-9 w-full rounded-lg" />
+              </div>
+            </div>
+          ))}
+        </div>
 
         <Tabbar
           role="navigation"
@@ -73,10 +64,10 @@ export default function StorefrontLoading() {
           className="hangbong-tma-tabbar"
         >
           <Tabbar.Item text="Shop" selected disabled>
-            <ShoppingBagIcon aria-hidden="true" className="size-7" />
+            <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
           </Tabbar.Item>
           <Tabbar.Item text="Cart" disabled>
-            <ShoppingCartIcon aria-hidden="true" className="size-7" />
+            <HugeiconsIcon icon={ShoppingCart01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
           </Tabbar.Item>
           <Tabbar.Item text="Order" disabled>
             <ReceiptTextIcon aria-hidden="true" className="size-7" />

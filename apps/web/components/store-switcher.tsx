@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react"
 import Image from "next/image"
-import { CheckIcon, LogOutIcon, StoreIcon } from "lucide-react"
+import { StoreIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
@@ -11,6 +11,8 @@ import { HangBongMark } from "@/components/brand/hangbong-logo"
 import { getStoreLogoUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, Logout01Icon } from "@hugeicons/core-free-icons";
 
 export interface StoreOption {
   id: string
@@ -296,10 +298,7 @@ export function StoreSwitcher({
                       start={<StoreThumb src={store.logoUrl} size="sm" />}
                       end={
                         isActive ? (
-                          <CheckIcon
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0 text-blue-base"
-                          />
+                          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-base" />
                         ) : undefined
                       }
                       disableTooltip
@@ -358,7 +357,7 @@ export function StoreSwitcher({
                 type="button"
                 mode="ghost"
                 size="regular"
-                iconStart={<LogOutIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: logoutPending }}
                 onClick={() => {
                   void handleLogoutClick()

@@ -29,8 +29,8 @@ const columns = [
   {
     title: "Company",
     links: [
-      { label: "Privacy", href: "#features" },
-      { label: "Terms", href: "#pricing" },
+      { label: "Privacy", href: "/privacy" },
+      { label: "Terms", href: "/terms" },
     ],
   },
 ] as const

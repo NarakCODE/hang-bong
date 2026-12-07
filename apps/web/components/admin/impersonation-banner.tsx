@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { EyeIcon } from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { StoreLogo } from "@/components/brand/store-logo"
@@ -11,6 +9,8 @@ import {
   clearImpersonationSession,
   useImpersonationSession,
 } from "@/lib/impersonation-session"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { EyeIcon } from "@hugeicons/core-free-icons";
 
 function formatRemaining(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -55,7 +55,7 @@ export function ImpersonationBanner() {
       className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-border bg-amber-muted-fill px-4 py-2 text-amber-emphasis"
     >
       <div className="flex min-w-0 items-center gap-2 text-body-mini-medium">
-        <EyeIcon aria-hidden="true" className="size-4 shrink-0" />
+        <HugeiconsIcon icon={EyeIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
         <StoreLogo
           src={impersonation.storeLogoUrl}
           name={impersonation.storeName}

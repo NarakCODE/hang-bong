@@ -2,16 +2,23 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Check } from "lucide-react"
-
+import { REGEXP_ONLY_DIGITS } from "input-otp"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
 import { Input } from "@workspace/ui/components/ui/input"
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+} from "@workspace/ui/components/ui/input-otp"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
 import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
 import { signInAction, type LoginFormState } from "@/lib/auth/actions"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 
 export function LoginForm({
   nextPath,
@@ -39,6 +46,7 @@ export function LoginForm({
   )
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
+  const [mfaCode, setMfaCode] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
 
   const showSocial = (googleEnabled || telegramEnabled) && !state.mfaRequired
@@ -51,12 +59,12 @@ export function LoginForm({
 
   return (
     <AuthShell mainLabel="Sign in">
-      <h1 className="text-title-small-medium text-text-primary">
+      <h1 className="text-center text-title-small-medium text-text-primary">
         {state.mfaRequired
           ? "Verification code"
           : "Sign in to your workspace"}
       </h1>
-      <p className="mt-2 max-w-prose text-body-small-regular text-text-secondary">
+      <p className="mx-auto mt-2 max-w-prose text-center text-body-small-regular text-text-secondary">
         {state.mfaRequired
           ? "Enter the 6-digit code from your authenticator app."
           : "Enter your work email and password to access your stores."}
@@ -73,7 +81,7 @@ export function LoginForm({
           role="status"
           className="mt-4 flex items-start gap-2.5 rounded-md border border-green-border bg-green-muted-fill px-3 py-2 text-body-small-regular text-green-emphasis"
         >
-          <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
             Your password was updated. Sign in with your new password.
           </span>
@@ -99,25 +107,41 @@ export function LoginForm({
         ) : null}
 
         {state.mfaRequired ? (
-          <div className="starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
+          <div className="flex items-center justify-center starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none">
             <input
               type="hidden"
               name="challengeToken"
               value={state.challengeToken ?? ""}
             />
-            <Input
-              label="Code"
-              name="code"
-              iconStart="hash"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              autoFocus
-              required
-              reserveFeedbackSpace
-              error={Boolean(state.error)}
-              errorMessage={state.error}
-            />
+            <Field
+              data-invalid={Boolean(state.error) || undefined}
+              className="items-center"
+            >
+              <FieldLabel htmlFor="login-mfa-code">Verification code</FieldLabel>
+              <InputOTP
+                id="login-mfa-code"
+                name="code"
+                maxLength={6}
+                pattern={REGEXP_ONLY_DIGITS}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={setMfaCode}
+                autoFocus
+                required
+                aria-invalid={Boolean(state.error) || undefined}
+              >
+                <InputOTPGroup>
+                  <InputOTPSlot index={0} />
+                  <InputOTPSlot index={1} />
+                  <InputOTPSlot index={2} />
+                  <InputOTPSlot index={3} />
+                  <InputOTPSlot index={4} />
+                  <InputOTPSlot index={5} />
+                </InputOTPGroup>
+              </InputOTP>
+              <FieldError className="text-center">{state.error}</FieldError>
+            </Field>
           </div>
         ) : (
           <>
@@ -192,7 +216,7 @@ export function LoginForm({
 
       <p
         className={cn(
-          "text-body-small-regular text-text-secondary",
+          "text-center text-body-small-regular text-text-secondary",
           showSocial ? "mt-5" : "mt-6"
         )}
       >

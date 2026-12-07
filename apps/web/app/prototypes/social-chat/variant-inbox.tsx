@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { SendIcon } from "lucide-react"
-
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import {
@@ -29,6 +27,8 @@ import {
   type InboxThread,
   type MetaChannel,
 } from "./mock-data"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { SentIcon } from "@hugeicons/core-free-icons";
 
 type ChannelFilter = "all" | MetaChannel
 
@@ -380,7 +380,7 @@ export function VariantInbox() {
                   type="submit"
                   mode="primary"
                   size="small"
-                  iconStart={<SendIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                 >
                   Reply
                 </Button>

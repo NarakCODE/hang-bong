@@ -183,7 +183,7 @@ export function DashboardHeader() {
             />
           </>
         ) : null}
-        <Breadcrumb className="[&_ol>li:first-child]:hidden [&_ol>li:nth-child(2)>svg]:hidden md:[&_ol>li:first-child]:flex md:[&_ol>li:nth-child(2)>svg]:block">
+        <Breadcrumb className="[&_ol>li:not(:last-child)]:hidden [&_ol>li:last-child>svg]:hidden md:[&_ol>li:not(:last-child)]:flex md:[&_ol>li:last-child>svg]:block">
           <BreadcrumbItem
             label={activeStore.name}
             href="/dashboard?view=overview"

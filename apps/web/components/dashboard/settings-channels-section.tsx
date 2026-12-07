@@ -7,8 +7,6 @@ import type {
   ConnectionStatus,
   MessengerPageOption,
 } from "@hangbong/contracts"
-import { ExternalLinkIcon, RefreshCwIcon, XIcon } from "lucide-react"
-
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -43,6 +41,8 @@ import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { LinkSquare02Icon, RepeatIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 interface SettingsChannelsSectionProps {
   storeId: string
@@ -337,7 +337,7 @@ export function SettingsChannelsSection({
               clearMessengerQueryParams()
             }}
           >
-            <XIcon aria-hidden="true" />
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
           </Button>
         </div>
       ) : null}
@@ -349,7 +349,7 @@ export function SettingsChannelsSection({
             type="button"
             mode="ghost"
             size="micro"
-            iconStart={<RefreshCwIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
             onClick={() => void channelsQuery.refresh()}
           >
             Retry
@@ -507,7 +507,7 @@ export function SettingsChannelsSection({
                   type="button"
                   mode="secondary"
                   size="small"
-                  iconStart={<ExternalLinkIcon aria-hidden="true" />}
+                  iconStart={<HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" />}
                   loading={{ isLoading: connectingMessenger }}
                   disabled={
                     readOnly || connectingMessenger || messengerQuotaReached
@@ -556,7 +556,7 @@ export function SettingsChannelsSection({
                           type="button"
                           mode="secondary"
                           size="small"
-                          iconStart={<RefreshCwIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                           loading={{ isLoading: connectingMessenger }}
                           disabled={readOnly || connectingMessenger}
                           onClick={() => void handleStartMessengerOAuth()}
@@ -569,7 +569,7 @@ export function SettingsChannelsSection({
                           type="button"
                           mode="ghost"
                           size="small"
-                          iconStart={<XIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
                           disabled={readOnly || disconnecting}
                           onClick={() => setDisconnectTarget(conn)}
                         >

@@ -3,7 +3,6 @@ import { Geist_Mono, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
 import localFont from "next/font/local"
 
 import "@workspace/ui/globals.css"
-import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
 import { AppToaster } from "@/components/app-toaster"
 import { BrowserTabController } from "@/components/browser-tab-controller"
@@ -110,7 +109,6 @@ export default function RootLayout({
             <BrowserTabController />
             <TooltipProvider>
               {children}
-              <DrawerProvider />
               <AppToaster />
             </TooltipProvider>
           </QueryProvider>

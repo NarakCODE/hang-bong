@@ -541,6 +541,8 @@ export function MerchantHangBongProvider({
     lastQueryUpdatedAt: rawLastSyncedAt,
   })
 
+  const { notifyOrderChanged } = sync
+
   React.useEffect(() => {
     if (!storeId || !canViewOrders) return
     return subscribeStore(
@@ -549,7 +551,7 @@ export function MerchantHangBongProvider({
       (event) => {
         setOrdersRevision((n) => n + 1)
         if (event?.orderId) {
-          sync.notifyOrderChanged(event.orderId)
+          notifyOrderChanged(event.orderId)
         }
         if (principalId) {
           void queryClient.invalidateQueries({
@@ -580,11 +582,11 @@ export function MerchantHangBongProvider({
     canViewOrders,
     impersonationSessionId,
     merchantScope,
+    notifyOrderChanged,
     principalId,
     queryClient,
     storeId,
     subscribeStore,
-    sync,
   ])
 
   React.useEffect(() => {

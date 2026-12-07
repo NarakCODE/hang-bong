@@ -98,7 +98,7 @@ test("CambodiaDotMap animates dots and targets multiple cities cleanly", () => {
   assert.doesNotMatch(backdropHtml, /<div[^>]*style="transform:/)
 })
 
-test("CambodiaCoverage and AuthAside render Cambodia map integration", () => {
+test("CambodiaCoverage renders Cambodia map integration and AuthAside renders background panel", () => {
   const coverageHtml = renderToStaticMarkup(createElement(CambodiaCoverage))
   assert.match(coverageHtml, />Built for Cambodia commerce</)
   assert.match(coverageHtml, /Roast &amp; Co\. BKK1/)
@@ -108,21 +108,30 @@ test("CambodiaCoverage and AuthAside render Cambodia map integration", () => {
   assert.match(coverageHtml, /Kampot/)
   assert.match(coverageHtml, /Sihanoukville/)
 
-  const asideHtml = renderToStaticMarkup(createElement(AuthAside))
-  assert.match(asideHtml, /aria-label="Merchant stories"/)
-  assert.doesNotMatch(asideHtml, /aria-label="Cambodia merchant hubs"/)
+  const asideHtml = renderToStaticMarkup(
+    createElement(AuthAside, { logoHref: "/login" })
+  )
+  assert.match(asideHtml, /aria-label="Workspace overview"/)
   assert.match(asideHtml, /aria-label="HangBong home"/)
+  assert.match(asideHtml, /href="\/login"/)
   assert.match(asideHtml, /M0 28H20A60 60 0 0 1 80 88/)
   assert.match(asideHtml, /rx="56"/)
-  assert.match(asideHtml, /Roast &amp; Co\. BKK1/)
-  assert.match(asideHtml, /stroke-dasharray="2 4"/)
+  assert.doesNotMatch(asideHtml, /auth-marquee-mask/)
+  assert.doesNotMatch(asideHtml, /auth-marquee-track/)
+  assert.doesNotMatch(asideHtml, /New order #3531/)
+  assert.doesNotMatch(asideHtml, /cambodia-dot-pulse/)
+  assert.doesNotMatch(asideHtml, /stroke-dasharray="2 4"/)
+  assert.doesNotMatch(asideHtml, /<img\b/)
+  assert.match(asideHtml, /auth-aside-bg\.jpg/)
 
   const shellHtml = renderToStaticMarkup(
     createElement(AuthShell, {
       mainLabel: "Sign in",
+      logoHref: "/login",
       children: createElement("div", null, "Form content"),
     })
   )
+  assert.doesNotMatch(shellHtml, /class="dark min-h-screen/)
   assert.match(shellHtml, /lg:grid-cols-12/)
   assert.match(shellHtml, /lg:col-span-7/)
   assert.match(shellHtml, /xl:col-span-8/)

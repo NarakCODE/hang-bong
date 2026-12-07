@@ -3,6 +3,7 @@ import type { Locale, OnboardingStepId } from "@/lib/hangbong-types"
 export interface OnboardingCopy {
   header: {
     backToDashboard: string
+    logout: string
     skipToDemo: string
     fillMockup: string
     clearForm: string
@@ -35,9 +36,6 @@ export interface OnboardingCopy {
       passwordShort: string
       passwordMismatch: string
     }
-  }
-  businessType: {
-    previewCategoriesLabel: string
   }
   basics: {
     storeNameLabel: string
@@ -105,6 +103,7 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
   en: {
     header: {
       backToDashboard: "Back to dashboard",
+      logout: "Log out",
       skipToDemo: "Open demo store",
       fillMockup: "Fill mockup",
       clearForm: "Clear form",
@@ -155,9 +154,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
         passwordShort: "Password must be at least 10 characters.",
         passwordMismatch: "Passwords do not match.",
       },
-    },
-    businessType: {
-      previewCategoriesLabel: "Starter categories:",
     },
     basics: {
       storeNameLabel: "Store name",
@@ -232,6 +228,7 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
   km: {
     header: {
       backToDashboard: "ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង",
+      logout: "ចាកចេញ",
       skipToDemo: "បើកហាងសាកល្បង",
       fillMockup: "បំពេញទិន្នន័យសាកល្បង",
       clearForm: "សម្អាតទិន្នន័យ",
@@ -282,9 +279,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
         passwordShort: "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច ១០ តួអក្សរ។",
         passwordMismatch: "ពាក្យសម្ងាត់ទាំងពីរមិនដូចគ្នាទេ។",
       },
-    },
-    businessType: {
-      previewCategoriesLabel: "ប្រភេទទំនិញដំបូង៖",
     },
     basics: {
       storeNameLabel: "ឈ្មោះហាង",

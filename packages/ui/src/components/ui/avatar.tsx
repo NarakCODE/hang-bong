@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { User } from 'lucide-react';
 import { Skeleton } from '@workspace/ui/components/ui/skeleton';
 import { cn } from '@workspace/ui/lib/utils';
+import { HugeiconsIcon } from "@hugeicons/react";
+import { UserIcon } from "@hugeicons/core-free-icons";
 
 export type AvatarSrc = string | { src: string };
 export type AvatarImageRole = 'presentation' | 'none';
@@ -167,7 +168,7 @@ function UserAvatar({ alt, src, size = 20, className, ...props }: UserAvatarProp
       imageAlt={alt}
       size={size}
       className={cn('rounded-full', className)}
-      fallback={<User aria-hidden="true" className="size-[60%] text-text-secondary" />}
+      fallback={<HugeiconsIcon icon={UserIcon} strokeWidth={2} aria-hidden="true" className="size-[60%] text-text-secondary" />}
       {...props}
     />
   );

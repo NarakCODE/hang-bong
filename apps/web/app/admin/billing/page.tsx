@@ -11,16 +11,8 @@ import {
   type SubscriptionSubmissionStatus,
 } from "@hangbong/contracts"
 import {
-  CheckIcon,
-  DownloadIcon,
-  PencilIcon,
-  PlusIcon,
   QrCodeIcon,
-  RefreshCwIcon,
-  StarIcon,
-  Trash2Icon,
-  UploadIcon,
-  XIcon,
+  UploadIcon
 } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -68,6 +60,8 @@ import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { cn } from "@/lib/utils"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon, DownloadIcon, EditIcon, Add01Icon, RepeatIcon, StarIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 type BillingTab = "queue" | "qrs" | "revenue"
 type QueueStatusFilter = "pending" | "approved" | "rejected" | "all"
@@ -383,7 +377,7 @@ function VerificationQueueTab({
           type="button"
           mode="ghost"
           size="small"
-          iconStart={<RefreshCwIcon aria-hidden="true" />}
+          iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
           loading={{ isLoading: refreshing }}
           onClick={onRefresh}
         >
@@ -463,7 +457,7 @@ function VerificationQueueTab({
                 type="button"
                 mode="secondary"
                 size="small"
-                iconStart={<RefreshCwIcon aria-hidden="true" />}
+                iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: loadingMore }}
                 onClick={onLoadMore}
               >
@@ -616,7 +610,7 @@ function VerificationQueueTab({
                         type="button"
                         mode="secondary"
                         size="small"
-                        iconStart={<XIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
                         loading={{ isLoading: submitting === "rejected" }}
                         disabled={Boolean(submitting)}
                         className="text-red-emphasis"
@@ -628,7 +622,7 @@ function VerificationQueueTab({
                         type="button"
                         mode="primary"
                         size="small"
-                        iconStart={<CheckIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                         loading={{ isLoading: submitting === "approved" }}
                         disabled={Boolean(submitting)}
                         onClick={() => void handleReview("approved")}
@@ -753,7 +747,7 @@ function PlatformQrsTab({
             type="button"
             mode="primary"
             size="small"
-            iconStart={<PlusIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
             onClick={() => {
               setEditing(null)
               setDialogOpen(true)
@@ -855,7 +849,7 @@ function PlatformQrsTab({
                         type="button"
                         mode="ghost"
                         size="micro"
-                        iconStart={<StarIcon aria-hidden="true" />}
+                        iconStart={<HugeiconsIcon icon={StarIcon} strokeWidth={2} aria-hidden="true" />}
                         loading={{ isLoading: isBusy }}
                         disabled={Boolean(busyId)}
                         onClick={() => void handleSetDefault(account)}
@@ -882,7 +876,7 @@ function PlatformQrsTab({
                         setDialogOpen(true)
                       }}
                     >
-                      <PencilIcon aria-hidden="true" className="size-4" />
+                      <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
                     </Button>
                     <Button
                       type="button"
@@ -892,10 +886,7 @@ function PlatformQrsTab({
                       disabled={Boolean(busyId)}
                       onClick={() => setArchiveTarget(account)}
                     >
-                      <Trash2Icon
-                        aria-hidden="true"
-                        className="size-4 text-red-emphasis"
-                      />
+                      <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-red-emphasis" />
                     </Button>
                   </div>
                 ) : null}
@@ -1311,7 +1302,7 @@ function RevenueAndPlansTab({
         <Button
           mode="secondary"
           size="small"
-          iconStart={<DownloadIcon aria-hidden="true" />}
+          iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
           asChild
         >
           <a href={exportHref} download>
@@ -1459,7 +1450,7 @@ function RevenueAndPlansTab({
                           type="button"
                           mode="ghost"
                           size="micro"
-                          iconStart={<PencilIcon aria-hidden="true" />}
+                          iconStart={<HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() => setEditingPlan(plan)}
                         >
                           Edit
@@ -1723,7 +1714,7 @@ function PlanEditorForm({
           <Button
             type="submit"
             mode="primary"
-            iconStart={<CheckIcon aria-hidden="true" />}
+            iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
             loading={{ isLoading: saving }}
             disabled={saving}
           >
