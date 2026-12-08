@@ -18,6 +18,7 @@ jobs:
     uses: ./.github/workflows/_ci.yml
     permissions:
       contents: read
+      pull-requests: read
     with:
       run_all: false
       allow_destructive_migration: ${{ contains(github.event.pull_request.labels.*.name, 'allow-destructive-migration') }}
