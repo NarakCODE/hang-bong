@@ -21,6 +21,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -887,10 +888,14 @@ export function BatchEditDialog({
                 </div>
               </div>
 
-              <div className="max-h-72 overflow-y-auto rounded-lg border border-border-gray">
+              <ScrollArea
+                className="rounded-lg border border-border-gray"
+                viewportClassName="max-h-72"
+                viewportLabel="Batch edit variants list"
+              >
                 <table className="w-full table-fixed border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-border-gray bg-bg-secondary text-body-mini-medium text-text-secondary">
+                  <thead className="sticky top-0 z-10 bg-bg-secondary">
+                    <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
                       <th className="w-[8%] px-3 py-2 font-medium">Pick</th>
                       <th className="w-[38%] px-3 py-2 font-medium">
                         Product & variant
@@ -944,7 +949,7 @@ export function BatchEditDialog({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollArea>
             </div>
           </div>
         </DialogBody>
