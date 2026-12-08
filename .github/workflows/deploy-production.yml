@@ -45,6 +45,7 @@ jobs:
     needs: [prepare-tag]
     uses: ./.github/workflows/_build-push-images.yml
     permissions:
+      actions: read
       contents: read
       packages: write
       id-token: write

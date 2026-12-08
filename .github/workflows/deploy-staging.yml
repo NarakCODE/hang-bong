@@ -28,6 +28,7 @@ jobs:
     needs: [ci]
     uses: ./.github/workflows/_build-push-images.yml
     permissions:
+      actions: read
       contents: read
       packages: write
       id-token: write
