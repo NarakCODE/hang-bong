@@ -1,10 +1,6 @@
 "use client"
 
-import {
-  listAdminKyc,
-  listAdminStores,
-  listAuditLogs,
-} from "@/lib/api/admin"
+import { clientReads } from "@/lib/api/client-reads"
 import { impersonationCall, type ReadScope } from "@/hooks/use-server-call"
 import {
   useAdminQueryScope,
@@ -31,7 +27,7 @@ export function useAdminStores(scope?: AdminStoreScope) {
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
     load: (cursor) =>
-      listAdminStores(
+      clientReads.listAdminStores(
         { cursor, limit, q, status },
         impersonationCall(scope?.impersonationSessionId)
       ),
@@ -50,7 +46,7 @@ export function useAuditLogs(
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
     load: (cursor) =>
-      listAuditLogs(
+      clientReads.listAuditLogs(
         { cursor, limit, storeId },
         impersonationCall(scope?.impersonationSessionId)
       ),
@@ -64,6 +60,6 @@ export function useAdminKyc(scope?: ReadScope) {
     enabled,
     staleTime: QUERY_POLICIES.adminKyc.staleTime,
     gcTime: QUERY_POLICIES.adminKyc.gcTime,
-    query: () => listAdminKyc(impersonationCall(scope?.impersonationSessionId)),
+    query: () => clientReads.listAdminKyc(impersonationCall(scope?.impersonationSessionId)),
   })
 }

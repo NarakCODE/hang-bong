@@ -1,7 +1,6 @@
 "use client"
 
-import { listOrderTransactions } from "@/lib/api/finance"
-import { getStoreAnalytics, listOrders } from "@/lib/api/orders"
+import { clientReads } from "@/lib/api/client-reads"
 import type { OrderStatus } from "@/lib/api/schemas"
 import {
   impersonationCall,
@@ -34,7 +33,7 @@ export function useStoreAnalytics(
     gcTime: QUERY_POLICIES.analytics.gcTime,
     query: () =>
       storeId
-        ? getStoreAnalytics(
+        ? clientReads.getStoreAnalytics(
             storeId,
             range,
             impersonationCall(scope?.impersonationSessionId)
@@ -54,7 +53,7 @@ export function useOrders(storeId?: string, scope?: OrderListScope) {
     gcTime: QUERY_POLICIES.orders.gcTime,
     load: (cursor) =>
       storeId
-        ? listOrders(
+        ? clientReads.listOrders(
             storeId,
             { cursor, limit, status },
             impersonationCall(scope?.impersonationSessionId)
@@ -81,7 +80,7 @@ export function useOrderTransactions(
     gcTime: QUERY_POLICIES.orders.gcTime,
     query: () =>
       storeId && validOrderId
-        ? listOrderTransactions(
+        ? clientReads.listOrderTransactions(
             storeId,
             validOrderId,
             impersonationCall(scope?.impersonationSessionId)

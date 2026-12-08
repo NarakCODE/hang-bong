@@ -27,11 +27,9 @@ import {
   Title,
 } from "@telegram-apps/telegram-ui"
 import { Icon24Close } from "@telegram-apps/telegram-ui/dist/icons/24/close"
-import {
-  TagIcon,
-  TruckIcon,
-} from "lucide-react"
+import { TruckIcon } from "lucide-react"
 
+import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
 import { LocationPicker } from "@/components/location/location-picker"
 import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
@@ -106,14 +104,6 @@ interface CheckoutModalProps {
   freeShippingThresholdMinor: number | null
   freeShippingRemainingMinor: number | null
   selectedRateSupportsCod: boolean
-  promoInput: string
-  onPromoInputChange: (next: string) => void
-  appliedPromoCode: string | null
-  onApplyPromo: () => void
-  onClearPromo: () => void
-  promoError: string | null
-  appliedPromotionLabel: string | null
-  discountMinor: number
   khrEquivalentMinor: number
   paymentMethod: StorefrontPaymentMethod
   onPaymentMethodChange: (method: StorefrontPaymentMethod) => void
@@ -131,8 +121,6 @@ interface CheckoutModalProps {
   walletLoading: boolean
   walletError: string | null
   onRetryWallet: () => void
-  toppingUpAmount: number | null
-  onStaticTopup: (amountMinor: number) => void
   phone: string
   onPhoneChange: (next: string) => void
   address: string
@@ -172,14 +160,6 @@ export function CheckoutModal({
   freeShippingThresholdMinor,
   freeShippingRemainingMinor,
   selectedRateSupportsCod,
-  promoInput,
-  onPromoInputChange,
-  appliedPromoCode,
-  onApplyPromo,
-  onClearPromo,
-  promoError,
-  appliedPromotionLabel,
-  discountMinor,
   khrEquivalentMinor,
   paymentMethod,
   onPaymentMethodChange,
@@ -197,8 +177,6 @@ export function CheckoutModal({
   walletLoading,
   walletError,
   onRetryWallet,
-  toppingUpAmount,
-  onStaticTopup,
   phone,
   onPhoneChange,
   address,
@@ -213,7 +191,6 @@ export function CheckoutModal({
   onSubmit,
 }: CheckoutModalProps) {
   const ui = store.uiConfig
-  const topupOptions = store.currency === "KHR" ? [40_000, 200_000] : [1000, 5000]
 
   useTelegramBackButton(
     open && !submitting,
@@ -276,17 +253,13 @@ export function CheckoutModal({
     deliveryZones.find((zone) => zone.id === selectedZoneId) ??
     deliveryZones[0] ??
     null
-  const discountedSubtotalMinor = Math.max(
-    0,
-    cartSummary.subtotalMinor - discountMinor
-  )
   const freeShippingThreshold =
     freeShippingThresholdMinor ?? selectedZone?.freeShippingThresholdMinor ?? null
   const freeShippingProgress =
     freeShippingThreshold !== null && freeShippingThreshold > 0
       ? Math.min(
           100,
-          Math.round((discountedSubtotalMinor / freeShippingThreshold) * 100)
+          Math.round((cartSummary.subtotalMinor / freeShippingThreshold) * 100)
         )
       : 0
 
@@ -409,29 +382,6 @@ export function CheckoutModal({
             </Skeleton>
           </div>
         )}
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {topupOptions.map((amt) => (
-            <Button
-              key={amt}
-              type="button"
-              mode="bezeled"
-              size="s"
-              disabled={
-                walletLoading ||
-                (toppingUpAmount !== null && toppingUpAmount !== amt)
-              }
-              loading={toppingUpAmount === amt}
-              className="tabular-nums"
-              onClick={() => {
-                triggerHaptic("light")
-                onStaticTopup(amt)
-              }}
-            >
-              +{formatMoney(amt, store.currency)}
-            </Button>
-          ))}
-        </div>
       </div>
     )
   }
@@ -553,24 +503,6 @@ export function CheckoutModal({
       Subtotal
     </Cell>,
   ]
-
-  if (discountMinor > 0) {
-    summaryChildren.push(
-      <Cell
-        key="discount"
-        Component="div"
-        readOnly
-        subtitle={appliedPromotionLabel ?? undefined}
-        after={
-          <Text className="hangbong-tma-tone-success tabular-nums">
-            -{formatMoney(discountMinor, store.currency)}
-          </Text>
-        }
-      >
-        Discount
-      </Cell>
-    )
-  }
 
   summaryChildren.push(
     <Cell
@@ -764,7 +696,7 @@ export function CheckoutModal({
                 const selected = rate.rateId === selectedRate?.rateId
                 const rateQuote = calculateOrderDeliveryFee({
                   orderCurrency: store.currency,
-                  subtotalMinor: discountedSubtotalMinor,
+                  subtotalMinor: cartSummary.subtotalMinor,
                   usdToKhrRate: payway.usdToKhrRate,
                   fulfillmentMode: "delivery",
                   settings: {
@@ -815,6 +747,13 @@ export function CheckoutModal({
                     key={rate.rateId}
                     Component="button"
                     type="button"
+                    before={
+                      <DeliveryProviderLogo
+                        code={rate.providerCode}
+                        name={rate.providerName}
+                        size="md"
+                      />
+                    }
                     subtitle={
                       hintParts.length > 0 ? hintParts.join(" · ") : undefined
                     }
@@ -883,7 +822,7 @@ export function CheckoutModal({
                 const selected = zone.id === selectedZone?.id
                 const isFreeForSubtotal =
                   zone.freeShippingThresholdMinor !== null &&
-                  discountedSubtotalMinor >= zone.freeShippingThresholdMinor
+                  cartSummary.subtotalMinor >= zone.freeShippingThresholdMinor
                 const thresholdHint =
                   zone.freeShippingThresholdMinor !== null
                     ? `Free over ${formatMoney(zone.freeShippingThresholdMinor, store.currency)}`
@@ -959,83 +898,6 @@ export function CheckoutModal({
             </Section>
           ) : null}
 
-          <Section header="Promo code">
-            <div className="flex items-center gap-2 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <Input
-                  aria-label="Promo code"
-                  enterKeyHint="done"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="Enter code (e.g. WELCOME10)"
-                  value={promoInput}
-                  disabled={submitting}
-                  onChange={(event) => onPromoInputChange(event.target.value)}
-                />
-              </div>
-              {appliedPromoCode ? (
-                <Button
-                  type="button"
-                  mode="gray"
-                  size="s"
-                  disabled={submitting}
-                  onClick={() => {
-                    triggerHaptic("selection")
-                    onClearPromo()
-                  }}
-                >
-                  Remove
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  mode="bezeled"
-                  size="s"
-                  disabled={submitting || !promoInput.trim()}
-                  onClick={() => {
-                    triggerHaptic("light")
-                    onApplyPromo()
-                  }}
-                >
-                  Apply
-                </Button>
-              )}
-            </div>
-
-            {promoError ? (
-              <div className="px-4 pb-3">
-                <Caption level="1" className="hangbong-tma-tone-warning">
-                  {promoError}
-                </Caption>
-              </div>
-            ) : discountMinor > 0 && appliedPromotionLabel ? (
-              <div className="flex items-center justify-between gap-2 px-4 pb-3">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <TagIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                  <Caption
-                    level="1"
-                    className="hangbong-tma-tone-success truncate"
-                  >
-                    {appliedPromotionLabel}
-                  </Caption>
-                </div>
-                <Caption
-                  level="1"
-                  className="hangbong-tma-tone-success shrink-0 tabular-nums"
-                >
-                  -{formatMoney(discountMinor, store.currency)}
-                </Caption>
-              </div>
-            ) : (
-              <div className="px-4 pb-3">
-                <Caption level="1">
-                  Codes: WELCOME10, PP2OFF. Bundle discounts apply automatically.
-                </Caption>
-              </div>
-            )}
-          </Section>
-
           <Section header="Payment method">{paymentChildren}</Section>
 
           {deliveryChildren.length > 0 ? (
@@ -1060,11 +922,7 @@ export function CheckoutModal({
             mode="filled"
             size="l"
             stretched
-            disabled={
-              !initData ||
-              toppingUpAmount !== null ||
-              cartSummary.count === 0
-            }
+            disabled={!initData || cartSummary.count === 0}
             loading={submitting}
             before={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />}
             className="tabular-nums"

@@ -44,6 +44,19 @@ describe("user profile avatar helpers", () => {
       linkedProviders: ["google"],
       avatarSource: "none",
     })
+
+    for (const stored of [
+      "users/u1/custom.webp",
+      "http://api:4000/media/users/u1/custom.webp",
+      "/api/media/users/u1/custom.webp",
+    ]) {
+      assert.deepEqual(resolveUserProfileMedia(stored, [googleRow]), {
+        avatarUrl: "/media/users/u1/custom.webp",
+        googleAvatarUrl: "https://lh3.googleusercontent.com/a/google-photo",
+        linkedProviders: ["google"],
+        avatarSource: "custom",
+      })
+    }
   })
 
   it("validates avatar patch ownership and safe origins", () => {

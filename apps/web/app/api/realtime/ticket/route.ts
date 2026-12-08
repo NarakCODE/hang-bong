@@ -1,6 +1,5 @@
 import { wsTicketResponseSchema } from "@hangbong/contracts"
 
-import { isInboxMockEnabled } from "@/lib/api/inbox-mock"
 import {
   apiBaseUrl,
   applyNgrokBypassHeader,
@@ -35,13 +34,6 @@ export async function POST() {
     return Response.json(
       { error: "Sign in required" },
       { status: 401, headers: NO_STORE_HEADERS }
-    )
-  }
-
-  if (isInboxMockEnabled()) {
-    return Response.json(
-      { ticket: null, expiresInSeconds: 0, streamOrigin: null },
-      { status: 200, headers: NO_STORE_HEADERS }
     )
   }
 

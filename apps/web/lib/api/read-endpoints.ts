@@ -1,0 +1,744 @@
+import {
+  adminBillingSubmissionsQuerySchema,
+  adminStoreQuerySchema,
+  analyticsQuerySchema,
+  channelConnectionDtoSchema,
+  channelEntitlementSummarySchema,
+  channelProviderSchema,
+  conversationListQuerySchema,
+  deliveryProviderPresetSchema,
+  deliveryZoneSchema,
+  inboxConversationItemSchema,
+  inboxConversationListMetaSchema,
+  inboxEntryKitSchema,
+  inboxMessageListMetaSchema,
+  inboxMessageSchema,
+  inboxProductItemSchema,
+  inboxProductSearchQuerySchema,
+  inboxQuickReplySchema,
+  messageListQuerySchema,
+  messengerPageOptionSchema,
+  notificationItemSchema,
+  notificationListMetaSchema,
+  notificationListQuerySchema,
+  numberedPageMetaSchema,
+  orderDraftSchema,
+  orderListQuerySchema,
+  orderPaymentProofSchema,
+  paymentRequestListMetaSchema,
+  paymentRequestListQuerySchema,
+  paymentRequestSchema,
+  platformQrAccountSchema,
+  platformRevenueQuerySchema,
+  platformRevenueResponseSchema,
+  productListMetaSchema,
+  productListQuerySchema,
+  reconciliationQuerySchema,
+  reconciliationResponseSchema,
+  stockAdjustmentListQuerySchema,
+  storeBillingOverviewSchema,
+  storeDeliverySettingsBundleSchema,
+  storePaywayConfigDtoSchema,
+  storeQrAccountSchema,
+  subscriptionPlanSchema,
+  subscriptionPaymentSubmissionSchema,
+  type AdminBillingSubmissionsQuery,
+  type ConversationListQuery,
+  type InboxProductSearchQuery,
+  type MessageListQuery,
+  type NotificationListQuery,
+  type PaymentRequestListQuery,
+  type PlatformRevenueQuery,
+} from "@hangbong/contracts"
+import { z } from "zod"
+
+import type { ReadTransport } from "@/lib/api/client-http"
+import {
+  invalidInput,
+  requireUuid,
+  settle,
+  type ApiCall,
+} from "@/lib/api/result"
+import {
+  adminStoreRecordSchema,
+  auditLogSchema,
+  categorySchema,
+  invitationSchema,
+  kycSubmissionSchema,
+  memberSchema,
+  orderSchema,
+  orderTransactionSchema,
+  productSchema,
+  stockAdjustmentLogSchema,
+  storeAnalyticsSchema,
+  storeRecordSchema,
+  type OrderStatus,
+} from "@/lib/api/schemas"
+import { rawMembershipSchema } from "@/lib/models/membership"
+
+const channelFlagsSchema = z.object({
+  telegramAdapterEnabled: z.boolean(),
+  durableInboundEnabled: z.boolean(),
+  messengerEnabled: z.boolean(),
+})
+
+const storeChannelsOverviewSchema = z.object({
+  connections: z.array(channelConnectionDtoSchema),
+  supportedProviders: z.array(channelProviderSchema),
+  entitlements: channelEntitlementSummarySchema,
+  flags: channelFlagsSchema,
+})
+
+const customerOrderSummarySchema = z.object({
+  id: z.string(),
+  orderNumber: z.string(),
+  status: z.string(),
+  paymentMethod: z.string(),
+  totalMinor: z.number().int(),
+  currency: z.string(),
+  createdAt: z.string(),
+})
+
+const customerStatsSchema = z.object({
+  totalOrders: z.number().int().nonnegative(),
+  paidOrders: z.number().int().nonnegative(),
+  totalSpentMinor: z.number().int().nonnegative(),
+})
+
+const conversationDetailSchema = z.object({
+  conversation: inboxConversationItemSchema,
+  customerOrders: z.array(customerOrderSummarySchema),
+  customerStats: customerStatsSchema,
+})
+
+const entryKitProductLinkSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  nameKm: z.string().default(""),
+  deepLink: z.string().nullable(),
+})
+
+const entryKitResponseSchema = inboxEntryKitSchema.extend({
+  productLinks: z.array(entryKitProductLinkSchema).optional(),
+  products: z.array(entryKitProductLinkSchema).optional(),
+})
+
+const auditQuerySchema = z.object({
+  cursor: z.string().min(1).max(256).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  storeId: z.uuid().optional(),
+})
+
+type InboxEntryKitData = z.infer<typeof inboxEntryKitSchema> & {
+  productLinks: z.infer<typeof entryKitProductLinkSchema>[]
+}
+
+function storePath(storeId: string, suffix = ""): string {
+  return `/api/v1/stores/${requireUuid(storeId, "Store id")}${suffix}`
+}
+
+function orderPath(storeId: string, orderId: string, suffix = ""): string {
+  return `${storePath(storeId)}/orders/${requireUuid(orderId, "Order id")}${suffix}`
+}
+
+function inboxPath(storeId: string, suffix = ""): string {
+  return `${storePath(storeId)}/inbox${suffix}`
+}
+
+function conversationPath(
+  storeId: string,
+  conversationId: string,
+  suffix = ""
+): string {
+  return `${inboxPath(storeId, "/conversations")}/${requireUuid(conversationId, "Conversation id")}${suffix}`
+}
+
+function adminStorePath(storeId: string, suffix = ""): string {
+  return `/api/v1/admin/stores/${requireUuid(storeId, "Store id")}${suffix}`
+}
+
+export function createReadApi(transport: ReadTransport) {
+  return {
+    listMyStores(call?: ApiCall) {
+      return settle(() =>
+        transport.data("/api/v1/stores", rawMembershipSchema.array(), call)
+      )
+    },
+
+    getStoreRecord(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(storePath(storeId), storeRecordSchema, call)
+      )
+    },
+
+    listCategories(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(storePath(storeId, "/categories"), z.array(categorySchema), call)
+      )
+    },
+
+    listProducts(
+      storeId: string,
+      query?: z.input<typeof productListQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = productListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        const { cursor, limit, q, page, status, updatedAfter } = parsed.data
+        return transport.page(storePath(storeId, "/products"), productSchema, {
+          ...call,
+          metaSchema: productListMetaSchema,
+          query: {
+            cursor,
+            limit,
+            q: q || undefined,
+            page,
+            status: status === "all" ? undefined : status,
+            updatedAfter,
+          },
+        })
+      })
+    },
+
+    getProduct(storeId: string, productId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          `${storePath(storeId)}/products/${requireUuid(productId, "Product id")}`,
+          productSchema,
+          call
+        )
+      )
+    },
+
+    listStockAdjustments(
+      storeId: string,
+      query?: z.input<typeof stockAdjustmentListQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = stockAdjustmentListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        const { cursor, page, limit } = parsed.data
+        return transport.page(
+          storePath(storeId, "/stock-adjustments"),
+          stockAdjustmentLogSchema,
+          {
+            ...call,
+            metaSchema: numberedPageMetaSchema,
+            query: { cursor, page, limit },
+          }
+        )
+      })
+    },
+
+    getStoreAnalytics(
+      storeId: string,
+      range: "today" | "7d" | "30d" = "today",
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = analyticsQuerySchema.safeParse({ range })
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(storePath(storeId, "/analytics"), storeAnalyticsSchema, {
+          ...call,
+          query: { range: parsed.data.range },
+        })
+      })
+    },
+
+    listOrders(
+      storeId: string,
+      query?: {
+        cursor?: string
+        limit?: number
+        status?: OrderStatus
+        updatedAfter?: string
+      },
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = orderListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page(storePath(storeId, "/orders"), orderSchema, {
+          ...call,
+          query: {
+            cursor: parsed.data.cursor,
+            limit: parsed.data.limit,
+            status: parsed.data.status,
+            updatedAfter: parsed.data.updatedAfter,
+          },
+        })
+      })
+    },
+
+    getOrder(storeId: string, orderId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(orderPath(storeId, orderId), orderSchema, call)
+      )
+    },
+
+    listOrderTransactions(storeId: string, orderId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          orderPath(storeId, orderId, "/transactions"),
+          orderTransactionSchema.array(),
+          call
+        )
+      )
+    },
+
+    getStoreReconciliation(
+      storeId: string,
+      query: z.input<typeof reconciliationQuerySchema> = {},
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = reconciliationQuerySchema.safeParse(query)
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          storePath(storeId, "/finance/reconciliation"),
+          reconciliationResponseSchema,
+          {
+            query: parsed.data,
+            ...call,
+          }
+        )
+      })
+    },
+
+    getStorePaywayConfig(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/payment-config/payway"),
+          storePaywayConfigDtoSchema,
+          call
+        )
+      )
+    },
+
+    listDeliveryZones(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/delivery-zones"),
+          deliveryZoneSchema.array(),
+          call
+        )
+      )
+    },
+
+    getDeliveryPresets(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/delivery-providers/presets"),
+          deliveryProviderPresetSchema.array(),
+          call
+        )
+      )
+    },
+
+    getStoreDeliverySettings(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/delivery-settings"),
+          storeDeliverySettingsBundleSchema,
+          call
+        )
+      )
+    },
+
+    listStoreChannels(storeId: string, impersonationSessionId?: string) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/channels"),
+          storeChannelsOverviewSchema,
+          { impersonationSessionId }
+        )
+      )
+    },
+
+    listMessengerSelectablePages(
+      storeId: string,
+      selectionToken: string,
+      impersonationSessionId?: string
+    ) {
+      return settle(() => {
+        const parsed = z.string().trim().min(16).max(4000).safeParse(selectionToken)
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          storePath(storeId, "/channels/messenger/pages"),
+          z.array(messengerPageOptionSchema),
+          {
+            query: { selectionToken: parsed.data },
+            impersonationSessionId,
+          }
+        )
+      })
+    },
+
+    listConversations(
+      storeId: string,
+      query?: Partial<ConversationListQuery>,
+      impersonationSessionId?: string
+    ) {
+      return settle(() => {
+        const parsed = conversationListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page(
+          inboxPath(storeId, "/conversations"),
+          inboxConversationItemSchema,
+          {
+            impersonationSessionId,
+            metaSchema: inboxConversationListMetaSchema,
+            query: {
+              status: parsed.data.status,
+              provider: parsed.data.provider,
+              connectionId: parsed.data.connectionId,
+              search: parsed.data.search || undefined,
+              cursor: parsed.data.cursor,
+              limit: parsed.data.limit,
+            },
+          }
+        )
+      })
+    },
+
+    getConversation(
+      storeId: string,
+      conversationId: string,
+      impersonationSessionId?: string
+    ) {
+      return settle(() =>
+        transport.data(
+          conversationPath(storeId, conversationId),
+          conversationDetailSchema,
+          { impersonationSessionId }
+        )
+      )
+    },
+
+    listConversationMessages(
+      storeId: string,
+      conversationId: string,
+      query?: Partial<MessageListQuery>,
+      impersonationSessionId?: string
+    ) {
+      return settle(() => {
+        const parsed = messageListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page(
+          conversationPath(storeId, conversationId, "/messages"),
+          inboxMessageSchema,
+          {
+            impersonationSessionId,
+            metaSchema: inboxMessageListMetaSchema,
+            query: {
+              beforeSeq: parsed.data.beforeSeq,
+              afterSeq: parsed.data.afterSeq,
+              limit: parsed.data.limit,
+            },
+          }
+        )
+      })
+    },
+
+    listQuickReplies(storeId: string, impersonationSessionId?: string) {
+      return settle(() =>
+        transport.data(
+          inboxPath(storeId, "/quick-replies"),
+          z.array(inboxQuickReplySchema),
+          { impersonationSessionId }
+        )
+      )
+    },
+
+    getEntryKit(storeId: string, impersonationSessionId?: string) {
+      return settle(async (): Promise<InboxEntryKitData> => {
+        const raw = await transport.data(
+          inboxPath(storeId, "/entry-kit"),
+          entryKitResponseSchema,
+          { impersonationSessionId }
+        )
+        return {
+          storeId: raw.storeId,
+          botUsername: raw.botUsername,
+          deepLink: raw.deepLink,
+          qrPayload: raw.qrPayload,
+          botConnected: raw.botConnected,
+          productLinks: raw.productLinks ?? raw.products ?? [],
+        }
+      })
+    },
+
+    searchInboxProducts(
+      storeId: string,
+      query?: string | Partial<InboxProductSearchQuery>,
+      impersonationSessionId?: string
+    ) {
+      return settle(() => {
+        const rawQuery =
+          typeof query === "string" ? { search: query } : (query ?? {})
+        const parsed = inboxProductSearchQuerySchema.safeParse(rawQuery)
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          inboxPath(storeId, "/products"),
+          z.array(inboxProductItemSchema),
+          {
+            impersonationSessionId,
+            query: {
+              search: parsed.data.search || undefined,
+              limit: parsed.data.limit,
+            },
+          }
+        )
+      })
+    },
+
+    listConversationOrderDrafts(
+      storeId: string,
+      conversationId: string,
+      impersonationSessionId?: string
+    ) {
+      return settle(() =>
+        transport.data(
+          conversationPath(storeId, conversationId, "/order-drafts"),
+          z.array(orderDraftSchema),
+          { impersonationSessionId }
+        )
+      )
+    },
+
+    listStorePaymentRequests(
+      storeId: string,
+      query?: Partial<PaymentRequestListQuery>,
+      impersonationSessionId?: string
+    ) {
+      return settle(() => {
+        const parsed = paymentRequestListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page(
+          inboxPath(storeId, "/payment-requests"),
+          paymentRequestSchema,
+          {
+            impersonationSessionId,
+            metaSchema: paymentRequestListMetaSchema,
+            query: {
+              status: parsed.data.status,
+              conversationId: parsed.data.conversationId,
+              currency: parsed.data.currency,
+              cursor: parsed.data.cursor,
+              limit: parsed.data.limit,
+            },
+          }
+        )
+      })
+    },
+
+    listMembers(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(storePath(storeId, "/members"), memberSchema.array(), call)
+      )
+    },
+
+    listInvitations(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/invitations"),
+          invitationSchema.array(),
+          call
+        )
+      )
+    },
+
+    listStoreQrAccounts(
+      storeId: string,
+      query?: { activeOnly?: boolean; currency?: "USD" | "KHR" },
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/qr-accounts"),
+          z.array(storeQrAccountSchema),
+          {
+            ...call,
+            query: {
+              activeOnly: query?.activeOnly,
+              currency: query?.currency,
+            },
+          }
+        )
+      )
+    },
+
+    listOrderPaymentProofs(storeId: string, orderId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          orderPath(storeId, orderId, "/proofs"),
+          z.array(orderPaymentProofSchema),
+          call
+        )
+      )
+    },
+
+    listPaymentRequestProofs(
+      storeId: string,
+      paymentRequestId: string,
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          `${inboxPath(storeId, "/payment-requests")}/${requireUuid(paymentRequestId, "Payment request id")}/proofs`,
+          z.array(orderPaymentProofSchema),
+          call
+        )
+      )
+    },
+
+    getStoreBillingOverview(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/billing"),
+          storeBillingOverviewSchema,
+          call
+        )
+      )
+    },
+
+    listNotifications(query?: Partial<NotificationListQuery>) {
+      return settle(() => {
+        const parsed = notificationListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page("/api/v1/notifications", notificationItemSchema, {
+          query: {
+            beforeSeq: parsed.data.beforeSeq,
+            afterSeq: parsed.data.afterSeq,
+            limit: parsed.data.limit,
+            unreadOnly: parsed.data.unreadOnly,
+            storeId: parsed.data.storeId,
+          },
+          metaSchema: notificationListMetaSchema,
+        })
+      })
+    },
+
+    listAdminStores(
+      query?: {
+        cursor?: string
+        limit?: number
+        q?: string
+        status?: "draft" | "active" | "suspended"
+      },
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = adminStoreQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page("/api/v1/admin/stores", adminStoreRecordSchema, {
+          ...call,
+          query: {
+            cursor: parsed.data.cursor,
+            limit: parsed.data.limit,
+            q: parsed.data.q ? parsed.data.q : undefined,
+            status: parsed.data.status,
+          },
+        })
+      })
+    },
+
+    getAdminStore(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(adminStorePath(storeId), adminStoreRecordSchema, call)
+      )
+    },
+
+    listAdminKyc(call?: ApiCall) {
+      return settle(() =>
+        transport.data("/api/v1/admin/kyc", z.array(kycSubmissionSchema), call)
+      )
+    },
+
+    listAuditLogs(
+      query?: { cursor?: string; limit?: number; storeId?: string },
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = auditQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page("/api/v1/admin/audit-logs", auditLogSchema, {
+          ...call,
+          query: parsed.data,
+        })
+      })
+    },
+
+    listAdminPlatformQrAccounts(
+      query?: { activeOnly?: boolean; currency?: "USD" | "KHR" },
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          "/api/v1/admin/platform-qr-accounts",
+          z.array(platformQrAccountSchema),
+          {
+            ...call,
+            query: {
+              activeOnly: query?.activeOnly,
+              currency: query?.currency,
+            },
+          }
+        )
+      )
+    },
+
+    listAdminSubscriptionPlans(call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          "/api/v1/admin/plans",
+          z.array(subscriptionPlanSchema),
+          call
+        )
+      )
+    },
+
+    listAdminBillingSubmissions(
+      query?: Partial<AdminBillingSubmissionsQuery>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = adminBillingSubmissionsQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page(
+          "/api/v1/admin/billing/submissions",
+          subscriptionPaymentSubmissionSchema,
+          {
+            ...call,
+            query: {
+              status: parsed.data.status,
+              storeId: parsed.data.storeId,
+              cursor: parsed.data.cursor,
+              limit: parsed.data.limit,
+            },
+          }
+        )
+      })
+    },
+
+    getAdminPlatformRevenue(query?: PlatformRevenueQuery, call?: ApiCall) {
+      return settle(() => {
+        const parsed = platformRevenueQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          "/api/v1/admin/billing/revenue",
+          platformRevenueResponseSchema,
+          {
+            ...call,
+            query: {
+              from: parsed.data.from,
+              to: parsed.data.to,
+            },
+          }
+        )
+      })
+    },
+  }
+}

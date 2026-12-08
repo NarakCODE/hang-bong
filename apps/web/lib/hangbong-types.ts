@@ -213,6 +213,7 @@ export interface StaffMember {
   id: string
   name: string
   email: string
+  avatarUrl?: string | null
   role: StoreRole
   telegramHandle?: string
   telegramLinked: boolean
@@ -327,17 +328,11 @@ export const NAV_LABELS: Record<
   {
     inbox: string
     overview: string
-    pos: string
     orders: string
     finance: string
-    analytics: string
     products: string
     categories: string
-    promotions: string
-    customers: string
-    broadcasts: string
     builder: string
-    stores: string
     team: string
     billing: string
     settings: string
@@ -347,17 +342,11 @@ export const NAV_LABELS: Record<
   en: {
     inbox: "Inbox",
     overview: "Overview",
-    pos: "Counter POS",
     orders: "Orders",
     finance: "Finance",
-    analytics: "Analytics",
     products: "Products",
     categories: "Categories",
-    promotions: "Promotions",
-    customers: "Customers",
-    broadcasts: "Broadcasts",
     builder: "Telegram chat shop",
-    stores: "Stores & branches",
     team: "Team",
     billing: "Billing",
     settings: "Settings",
@@ -366,17 +355,11 @@ export const NAV_LABELS: Record<
   km: {
     inbox: "ប្រអប់សារ",
     overview: "ទិដ្ឋភាពទូទៅ",
-    pos: "បញ្ជរលក់ POS",
     orders: "ការបញ្ជាទិញ",
     finance: "ហិរញ្ញវត្ថុ",
-    analytics: "របាយការណ៍",
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
-    promotions: "ប្រូម៉ូសិន",
-    customers: "អតិថិជន",
-    broadcasts: "ផ្សព្វផ្សាយ",
     builder: "ហាងជជែក Telegram",
-    stores: "ហាង និងសាខា",
     team: "ក្រុមការងារ",
     billing: "គម្រោងសេវា",
     settings: "ការកំណត់",

@@ -15,6 +15,7 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
 import {
   SETTINGS_CONTROL_CLASS,
+  SETTINGS_DROPDOWN_CLASS,
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
@@ -362,12 +363,12 @@ export function SettingsPaywaySection({
                 buttonWithChevron
                 size="small"
                 aria-label="ABA PayWay environment"
-                className={`${SETTINGS_CONTROL_CLASS} justify-between`}
+                className={SETTINGS_DROPDOWN_CLASS}
                 disabled={busy}
               >
                 {environment === "production" ? "Production" : "Sandbox"}
               </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={288}>
+              <Dropdown.Content align="end" size={180}>
                 <Dropdown.RadioGroup
                   value={environment}
                   onValueChange={(next) => {

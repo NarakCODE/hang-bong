@@ -9,7 +9,6 @@ import {
   createStorefrontOrder,
   getStorefrontWallet,
   loadPublicStorefront,
-  staticTopupStorefrontWallet,
   uploadStorefrontOrderSlip,
   type PublicStorefrontData,
   type StorefrontPaymentMethod,
@@ -101,13 +100,6 @@ export function useStorefrontWallet(
       refetch: query.refetch,
     }),
     [enabled, error, query.data, query.isPending, query.refetch, setWallet]
-  )
-}
-
-export function useStaticTopupStorefrontWallet() {
-  return useApiMutation(
-    (input: { slug: string; initData: string; amountMinor: number }) =>
-      staticTopupStorefrontWallet(input.slug, input.initData, input.amountMinor)
   )
 }
 

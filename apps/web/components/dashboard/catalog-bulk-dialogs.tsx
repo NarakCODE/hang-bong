@@ -33,24 +33,129 @@ import {
   type ProductRecord,
   type ProductVariant,
 } from "@/lib/hangbong-types"
-import {
-  parseCatalogCsvImport,
-  serializeCatalogToCsv,
-  type ProductCatalogExtras,
-} from "@/lib/static-mvp-helpers"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon, DownloadIcon } from "@hugeicons/core-free-icons";
 
+interface CsvImportRowPreview {
+  rowNumber: number
+  sku: string
+  name: string
+  nameKm: string
+  variantTitle: string
+  priceMinor: number
+  stockQty: number
+  lowStockThreshold: number
+  error: string | null
+}
+
+function parseCatalogCsvImport(
+  csvText: string,
+  currency: Currency
+): CsvImportRowPreview[] {
+  const lines = csvText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  if (lines.length === 0) return []
+  const firstLower = lines[0]!.toLowerCase()
+  const hasHeader =
+    firstLower.includes("sku") &&
+    (firstLower.includes("name") || firstLower.includes("price"))
+  const dataLines = hasHeader ? lines.slice(1) : lines
+  const seenSkus = new Set<string>()
+
+  return dataLines.map((line, idx) => {
+    const cols = line.split(",").map((part) => part.trim().replace(/^"|"$/g, ""))
+    const [
+      sku = "",
+      name = "",
+      nameKm = "",
+      variantTitle = "Standard",
+      priceRaw = "",
+      stockRaw = "0",
+      thresholdRaw = "5",
+    ] = cols
+    const rowNumber = hasHeader ? idx + 2 : idx + 1
+    const parsedPrice = Number.parseFloat(priceRaw)
+    const parsedStock = Number.parseInt(stockRaw || "0", 10)
+    const parsedThreshold = Number.parseInt(thresholdRaw || "5", 10)
+
+    let error: string | null = null
+    if (!sku || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(sku)) {
+      error = "Invalid SKU format"
+    } else if (seenSkus.has(sku.toUpperCase())) {
+      error = "Duplicate SKU in CSV"
+    } else if (!name) {
+      error = "Product name is required"
+    } else if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      error = "Price must be a non-negative number"
+    } else if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+      error = "Stock quantity must be a non-negative integer"
+    }
+    seenSkus.add(sku.toUpperCase())
+
+    const toMinor = (val: number) =>
+      currency === "KHR" ? Math.round(val) : Math.round(val * 100)
+
+    return {
+      rowNumber,
+      sku,
+      name,
+      nameKm,
+      variantTitle: variantTitle || "Standard",
+      priceMinor: Number.isFinite(parsedPrice) ? toMinor(parsedPrice) : 0,
+      stockQty: Number.isInteger(parsedStock) ? parsedStock : 0,
+      lowStockThreshold:
+        Number.isInteger(parsedThreshold) && parsedThreshold >= 0
+          ? parsedThreshold
+          : 5,
+      error,
+    }
+  })
+}
+
+function serializeCatalogToCsv(
+  rows: ReadonlyArray<{
+    sku: string
+    name: string
+    nameKm: string
+    variantTitle: string
+    priceMinor: number
+    stockQty: number
+    lowStockThreshold: number
+  }>,
+  currency: Currency
+): string {
+  const escapeCsv = (val: string) =>
+    /[,"\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val
+  const fromMinor = (minor: number) =>
+    currency === "KHR" ? String(minor) : (minor / 100).toFixed(2)
+  const header =
+    "sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold"
+  const body = rows.map((row) =>
+    [
+      escapeCsv(row.sku),
+      escapeCsv(row.name),
+      escapeCsv(row.nameKm),
+      escapeCsv(row.variantTitle),
+      fromMinor(row.priceMinor),
+      String(row.stockQty),
+      String(row.lowStockThreshold),
+    ].join(",")
+  )
+  return [header, ...body].join("\n")
+}
+
 const SAMPLE_CSV_USD = [
-  "sku,name,name_km,variant_title,price,cost_cogs,stock_qty,low_stock_threshold",
-  "MK-ARB-500,Mondulkiri Arabica Roast,កាហ្វេមណ្ឌលគិរីលីង,500g Whole Bean,12.00,6.20,40,8",
-  "PDN-LAT-16,Iced Pandan Latte,កាហ្វេតើយទឹកកក,Regular 16oz,3.50,1.35,25,5",
+  "sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold",
+  "MK-ARB-500,Mondulkiri Arabica Roast,កាហ្វេមណ្ឌលគិរីលីង,500g Whole Bean,12.00,40,8",
+  "PDN-LAT-16,Iced Pandan Latte,កាហ្វេតើយទឹកកក,Regular 16oz,3.50,25,5",
 ].join("\n")
 
 const SAMPLE_CSV_KHR = [
-  "sku,name,name_km,variant_title,price,cost_cogs,stock_qty,low_stock_threshold",
-  "MK-ARB-500,Mondulkiri Arabica Roast,កាហ្វេមណ្ឌលគិរីលីង,500g Whole Bean,48000,24800,40,8",
-  "PDN-LAT-16,Iced Pandan Latte,កាហ្វេតើយទឹកកក,Regular 16oz,14000,5400,25,5",
+  "sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold",
+  "MK-ARB-500,Mondulkiri Arabica Roast,កាហ្វេមណ្ឌលគិរីលីង,500g Whole Bean,48000,40,8",
+  "PDN-LAT-16,Iced Pandan Latte,កាហ្វេតើយទឹកកក,Regular 16oz,14000,25,5",
 ].join("\n")
 
 function downloadCsvFile(filename: string, content: string) {
@@ -85,17 +190,6 @@ export function BulkImportExportDialog({
   onImportComplete,
 }: BulkImportExportDialogProps) {
   const { activeStore, addProduct, updateProduct } = useHangBong()
-  const [productExtras, setProductExtras] = React.useState<
-    Record<string, ProductCatalogExtras>
-  >({})
-  const getVariantCostMinor = React.useCallback(
-    (productId: string, variantId: string, fallbackPriceMinor: number) => {
-      const saved = productExtras[productId]?.costByVariantId[variantId]
-      if (typeof saved === "number" && Number.isFinite(saved)) return saved
-      return Math.round(fallbackPriceMinor * 0.48)
-    },
-    [productExtras]
-  )
 
   const [csvText, setCsvText] = React.useState("")
   const [applying, setApplying] = React.useState(false)
@@ -122,11 +216,6 @@ export function BulkImportExportDialog({
         nameKm: product.nameKm,
         variantTitle: variant.title,
         priceMinor: variant.priceMinor,
-        costMinor: getVariantCostMinor(
-          product.id,
-          variant.id,
-          variant.priceMinor
-        ),
         stockQty: variant.onHand,
         lowStockThreshold: variant.lowStockThreshold,
       }))
@@ -180,25 +269,6 @@ export function BulkImportExportDialog({
       for (const row of validRows) {
         const match = existingBySku.get(row.sku.toUpperCase())
         if (match) {
-          setProductExtras((prev) => {
-            const prevExtras = prev[match.product.id]
-            return {
-              ...prev,
-              [match.product.id]: {
-                productId: match.product.id,
-                isPreorder: prevExtras?.isPreorder ?? false,
-                preorderEta: prevExtras?.preorderEta ?? "",
-                publishAt: prevExtras?.publishAt ?? null,
-                modifierGroups: prevExtras?.modifierGroups ?? [],
-                costByVariantId: {
-                  ...(prevExtras?.costByVariantId ?? {}),
-                  [match.variant.id]: row.costMinor,
-                },
-                priceTiersByVariantId: prevExtras?.priceTiersByVariantId ?? {},
-              },
-            }
-          })
-
           await updateProduct(match.product.id, {
             name: row.name,
             nameKm: row.nameKm || match.product.nameKm,
@@ -280,7 +350,7 @@ export function BulkImportExportDialog({
                   Catalog spreadsheet tools
                 </span>
                 <span className="text-body-mini-regular text-text-secondary">
-                  Export active variants with COGS & stock or grab the import header.
+                  Export active variants with stock or grab the import header.
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -350,7 +420,7 @@ export function BulkImportExportDialog({
                 rows={5}
                 value={csvText}
                 onChange={(event) => setCsvText(event.target.value)}
-                placeholder="sku,name,name_km,variant_title,price,cost_cogs,stock_qty,low_stock_threshold"
+                placeholder="sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold"
                 className="font-mono text-body-mini-regular"
               />
             </div>
@@ -384,19 +454,16 @@ export function BulkImportExportDialog({
                       <tr className="border-b border-border-gray bg-bg-secondary text-body-mini-medium text-text-secondary">
                         <th className="w-[8%] px-3 py-2 font-medium">Row</th>
                         <th className="w-[16%] px-3 py-2 font-medium">SKU</th>
-                        <th className="w-[26%] px-3 py-2 font-medium">
+                        <th className="w-[30%] px-3 py-2 font-medium">
                           Product & variant
                         </th>
-                        <th className="w-[12%] px-3 py-2 text-right font-medium">
+                        <th className="w-[16%] px-3 py-2 text-right font-medium">
                           Price
                         </th>
-                        <th className="w-[12%] px-3 py-2 text-right font-medium">
-                          COGS
-                        </th>
-                        <th className="w-[8%] px-3 py-2 text-right font-medium">
+                        <th className="w-[10%] px-3 py-2 text-right font-medium">
                           Stock
                         </th>
-                        <th className="w-[18%] px-3 py-2 font-medium">
+                        <th className="w-[20%] px-3 py-2 font-medium">
                           Validation
                         </th>
                       </tr>
@@ -419,9 +486,6 @@ export function BulkImportExportDialog({
                           </td>
                           <td className="px-3 py-2 text-right text-text-primary tabular-nums">
                             {formatMoney(row.priceMinor, currency)}
-                          </td>
-                          <td className="px-3 py-2 text-right text-text-secondary tabular-nums">
-                            {formatMoney(row.costMinor, currency)}
                           </td>
                           <td className="px-3 py-2 text-right text-text-primary tabular-nums">
                             {row.stockQty}
@@ -479,7 +543,6 @@ type BatchActionMode =
   | "price_pct_up"
   | "price_pct_down"
   | "price_set"
-  | "cost_set"
   | "stock_delta"
 
 const BATCH_ACTION_OPTIONS: ReadonlyArray<{
@@ -489,7 +552,6 @@ const BATCH_ACTION_OPTIONS: ReadonlyArray<{
   { id: "price_pct_up", label: "Increase price by %" },
   { id: "price_pct_down", label: "Decrease price by %" },
   { id: "price_set", label: "Set fixed price" },
-  { id: "cost_set", label: "Set cost (COGS)" },
   { id: "stock_delta", label: "Adjust stock (+/-)" },
 ]
 
@@ -513,17 +575,6 @@ export function BatchEditDialog({
   onBatchComplete,
 }: BatchEditDialogProps) {
   const { updateProduct, adjustStock } = useHangBong()
-  const [productExtras, setProductExtras] = React.useState<
-    Record<string, ProductCatalogExtras>
-  >({})
-  const getVariantCostMinor = React.useCallback(
-    (productId: string, variantId: string, fallbackPriceMinor: number) => {
-      const saved = productExtras[productId]?.costByVariantId[variantId]
-      if (typeof saved === "number" && Number.isFinite(saved)) return saved
-      return Math.round(fallbackPriceMinor * 0.48)
-    },
-    [productExtras]
-  )
 
   const [filter, setFilter] = React.useState("")
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
@@ -561,12 +612,7 @@ export function BatchEditDialog({
   const hasValidValue = Number.isFinite(parsedNum)
 
   const computeNextMetric = React.useCallback(
-    (product: ProductRecord, variant: ProductVariant) => {
-      const currentCost = getVariantCostMinor(
-        product.id,
-        variant.id,
-        variant.priceMinor
-      )
+    (_product: ProductRecord, variant: ProductVariant) => {
       const toMinor = (n: number) =>
         currency === "KHR" ? Math.round(n) : Math.round(n * 100)
 
@@ -579,7 +625,6 @@ export function BatchEditDialog({
           currentLabel: formatMoney(variant.priceMinor, currency),
           nextLabel: formatMoney(nextPrice, currency),
           nextPriceMinor: nextPrice,
-          nextCostMinor: currentCost,
           stockDelta: 0,
         }
       }
@@ -592,7 +637,6 @@ export function BatchEditDialog({
           currentLabel: formatMoney(variant.priceMinor, currency),
           nextLabel: formatMoney(nextPrice, currency),
           nextPriceMinor: nextPrice,
-          nextCostMinor: currentCost,
           stockDelta: 0,
         }
       }
@@ -602,17 +646,6 @@ export function BatchEditDialog({
           currentLabel: formatMoney(variant.priceMinor, currency),
           nextLabel: formatMoney(nextPrice, currency),
           nextPriceMinor: nextPrice,
-          nextCostMinor: currentCost,
-          stockDelta: 0,
-        }
-      }
-      if (actionMode === "cost_set") {
-        const nextCost = Math.max(0, toMinor(parsedNum || 0))
-        return {
-          currentLabel: formatMoney(currentCost, currency),
-          nextLabel: formatMoney(nextCost, currency),
-          nextPriceMinor: variant.priceMinor,
-          nextCostMinor: nextCost,
           stockDelta: 0,
         }
       }
@@ -622,11 +655,10 @@ export function BatchEditDialog({
         currentLabel: `${variant.onHand} on hand`,
         nextLabel: `${nextStock} on hand`,
         nextPriceMinor: variant.priceMinor,
-        nextCostMinor: currentCost,
         stockDelta: nextStock - variant.onHand,
       }
     },
-    [actionMode, currency, getVariantCostMinor, parsedNum]
+    [actionMode, currency, parsedNum]
   )
 
   const toggleVariant = (variantId: string) => {
@@ -660,28 +692,7 @@ export function BatchEditDialog({
 
       for (const [productId, group] of byProduct.entries()) {
         const product = group[0]!.product
-        if (actionMode === "cost_set") {
-          setProductExtras((prev) => {
-            const prevExtras = prev[productId]
-            const nextCostMap = { ...(prevExtras?.costByVariantId ?? {}) }
-            for (const { variant } of group) {
-              const calc = computeNextMetric(product, variant)
-              nextCostMap[variant.id] = calc.nextCostMinor
-            }
-            return {
-              ...prev,
-              [productId]: {
-                productId,
-                isPreorder: prevExtras?.isPreorder ?? false,
-                preorderEta: prevExtras?.preorderEta ?? "",
-                publishAt: prevExtras?.publishAt ?? null,
-                modifierGroups: prevExtras?.modifierGroups ?? [],
-                costByVariantId: nextCostMap,
-                priceTiersByVariantId: prevExtras?.priceTiersByVariantId ?? {},
-              },
-            }
-          })
-        } else if (actionMode === "stock_delta") {
+        if (actionMode === "stock_delta") {
           for (const { variant } of group) {
             const calc = computeNextMetric(product, variant)
             if (calc.stockDelta === 0) continue
@@ -737,7 +748,7 @@ export function BatchEditDialog({
             Batch edit variants
           </DialogTitle>
           <DialogDescription className="text-body-mini-regular text-text-secondary">
-            Select variants and apply price, COGS, or stock updates atomically.
+            Select variants and apply price or stock updates atomically.
           </DialogDescription>
         </DialogHeader>
 
@@ -792,9 +803,7 @@ export function BatchEditDialog({
                 step={
                   actionMode === "stock_delta"
                     ? "1"
-                    : currency === "KHR" &&
-                        (actionMode === "price_set" ||
-                          actionMode === "cost_set")
+                    : currency === "KHR" && actionMode === "price_set"
                       ? "100"
                       : "0.01"
                 }

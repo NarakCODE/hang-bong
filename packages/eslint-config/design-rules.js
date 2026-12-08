@@ -553,8 +553,6 @@ export const designRulesPlugin = {
         schema: [],
       },
       create(context) {
-        const filename = (context.filename ?? "").replace(/\\/g, "/")
-        if (filename.includes("/app/prototypes/")) return {}
         return {
           JSXOpeningElement(node) {
             if (!isInsideAsideElement(node)) return
@@ -589,8 +587,6 @@ export const designRulesPlugin = {
         schema: [],
       },
       create(context) {
-        const filename = (context.filename ?? "").replace(/\\/g, "/")
-        if (filename.includes("/app/prototypes/")) return {}
         return {
           JSXOpeningElement(node) {
             if (getJsxElementName(node.name) !== "Badge") return

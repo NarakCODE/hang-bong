@@ -5,9 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   ArrowLeft01Icon,
-  Award01Icon,
   CreditCardIcon,
-  Logout01Icon,
   Message01Icon,
   Notification03Icon,
   SettingsIcon,
@@ -23,7 +21,6 @@ import {
 } from "lucide-react"
 
 import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
-import { Button } from "@workspace/ui/components/ui/button"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import {
@@ -34,7 +31,7 @@ import {
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { useSettingsWorkspace } from "@/components/dashboard/settings-workspace-provider"
 import { ModeToggle } from "@/components/mode-toggle"
-import { logoutAction } from "@/lib/auth/actions"
+import { PageSearchTrigger } from "@/components/search/page-search"
 import {
   formatBrowserTabTitle,
   isLocalRuntime,
@@ -42,8 +39,6 @@ import {
 } from "@/lib/browser-tab"
 import { hasStorePermission, NAV_LABELS } from "@/lib/hangbong-types"
 import { firstMerchantHref } from "@/lib/models/access"
-import { getBrowserQueryClient } from "@/lib/query/client"
-import { resetPrivateQueries } from "@/lib/query/invalidation"
 import {
   getVisibleSettingsNavItems,
   resolveSettingsSectionByPathname,
@@ -98,14 +93,6 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   channels: <MessageSquareIcon aria-hidden="true" className="size-4 shrink-0" />,
   payments: <QrCodeIcon aria-hidden="true" className="size-4 shrink-0" />,
   delivery: <TruckIcon aria-hidden="true" className="size-4 shrink-0" />,
-  loyalty: (
-    <HugeiconsIcon
-      icon={Award01Icon}
-      strokeWidth={2}
-      aria-hidden="true"
-      className="size-4 shrink-0"
-    />
-  ),
   "quick-replies": (
     <HugeiconsIcon
       icon={Message01Icon}
@@ -148,8 +135,6 @@ export function SettingsShell({
     "pointer"
   )
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [isLoggingOut, startLogoutTransition] = React.useTransition()
-  const logoutLockRef = React.useRef(false)
   const navLinkRefs = React.useRef<Array<HTMLAnchorElement | null>>([])
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null)
 
@@ -277,17 +262,6 @@ export function SettingsShell({
     router.prefetch(href)
   }
 
-  const handleLogout = () => {
-    if (logoutLockRef.current || isLoggingOut) return
-    logoutLockRef.current = true
-    resetPrivateQueries(getBrowserQueryClient())
-    startLogoutTransition(() => {
-      void logoutAction().finally(() => {
-        logoutLockRef.current = false
-      })
-    })
-  }
-
   const saveStatusText =
     saveStatus === "saving"
       ? locale === "km"
@@ -370,9 +344,12 @@ export function SettingsShell({
             </span>
           </Link>
 
-          <span className="px-2 text-body-regular-medium text-text-primary">
-            {locale === "km" ? "ការកំណត់ទាំងអស់" : "All settings"}
-          </span>
+          <div className="flex items-center justify-between gap-2 px-2">
+            <span className="text-body-regular-medium text-text-primary">
+              {locale === "km" ? "ការកំណត់ទាំងអស់" : "All settings"}
+            </span>
+            <PageSearchTrigger variant="icon" />
+          </div>
 
           <div ref={searchContainerRef} className="relative px-0.5">
             <SearchField
@@ -445,33 +422,6 @@ export function SettingsShell({
             })
           )}
         </nav>
-
-        <div className="mt-4 flex flex-col gap-2 border-t border-border-gray pt-3">
-          <div className="flex items-center justify-between gap-2 px-2">
-            <span className="truncate text-body-mini-medium text-text-secondary">
-              {activeStore.name}
-            </span>
-            <ModeToggle />
-          </div>
-          <Button
-            type="button"
-            mode="ghost"
-            size="small"
-            iconStart={
-              <HugeiconsIcon
-                icon={Logout01Icon}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            }
-            loading={{ isLoading: isLoggingOut }}
-            disabled={isLoggingOut}
-            onClick={handleLogout}
-            className="justify-start px-2 text-text-secondary hover:text-text-primary"
-          >
-            {locale === "km" ? "ចាកចេញ" : "Log out"}
-          </Button>
-        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -509,6 +459,7 @@ export function SettingsShell({
               >
                 {saveStatusText}
               </span>
+              <PageSearchTrigger variant="icon" />
               <ModeToggle />
             </div>
           </div>

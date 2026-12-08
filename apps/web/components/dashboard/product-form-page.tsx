@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   SlidersHorizontalIcon,
@@ -33,13 +34,9 @@ import {
   type ProductRecord,
   type ProductVariant,
 } from "@/lib/hangbong-types"
+import { DEFAULT_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import type {
-  ModifierGroup,
-  PriceTier,
-  ProductCatalogExtras,
-} from "@/lib/static-mvp-helpers"
-import { uploadValidatedImages } from "@/lib/upload-image"
+import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Copy01Icon, Add01Icon, SentIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -76,20 +73,6 @@ function parsePriceInput(
 
 function defaultPriceInput(storeCurrency: "USD" | "KHR"): string {
   return storeCurrency === "KHR" ? "14000" : "3.50"
-}
-
-type TierDraft = {
-  id: string
-  minQty: string
-  unitPriceInput: string
-}
-
-function toDatetimeLocalValue(iso: string | null | undefined): string {
-  if (!iso) return ""
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ""
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 function buildInitialVariantDrafts(
@@ -146,15 +129,6 @@ export function ProductFormPage({
     postProductToChannel,
     adjustStock,
   } = useHangBong()
-  const [productExtras, setProductExtras] = React.useState<
-    Record<string, ProductCatalogExtras>
-  >({})
-  const saveProductExtras = React.useCallback((extras: ProductCatalogExtras) => {
-    setProductExtras((prev) => ({
-      ...prev,
-      [extras.productId]: extras,
-    }))
-  }, [])
 
   const canEditCatalog = hasStorePermission(role, "catalog:edit")
   const canAdjustStock = hasStorePermission(role, "inventory:adjust")
@@ -192,123 +166,8 @@ export function ProductFormPage({
     buildInitialVariantDrafts(product, activeStore.currency)
   )
 
-  const initialExtras = React.useMemo(() => {
-    if (!product) return undefined
-    return (
-      productExtras[product.id] ??
-      (product.variants[0]?.sku
-        ? productExtras[product.variants[0].sku]
-        : undefined)
-    )
-  }, [product, productExtras])
-
-  const [costInputByVariant, setCostInputByVariant] = React.useState<
-    Record<string, string>
-  >(() => {
-    const map: Record<string, string> = {}
-    if (product) {
-      for (const variant of product.variants) {
-        const saved = initialExtras?.costByVariantId?.[variant.id]
-        if (typeof saved === "number" && Number.isFinite(saved)) {
-          map[variant.id] = formatPriceInput(saved, activeStore.currency)
-        }
-      }
-    }
-    return map
-  })
-
-  const [tiersByVariant, setTiersByVariant] = React.useState<
-    Record<string, TierDraft[]>
-  >(() => {
-    const map: Record<string, TierDraft[]> = {}
-    if (initialExtras?.priceTiersByVariantId) {
-      for (const [vid, tiers] of Object.entries(
-        initialExtras.priceTiersByVariantId
-      )) {
-        map[vid] = tiers.map((tier) => ({
-          id: tier.id,
-          minQty: String(tier.minQty),
-          unitPriceInput: formatPriceInput(
-            tier.unitPriceMinor,
-            activeStore.currency
-          ),
-        }))
-      }
-    }
-    return map
-  })
-
-  const [modifierGroups, setModifierGroups] = React.useState<ModifierGroup[]>(
-    () => initialExtras?.modifierGroups ?? []
-  )
-  const [isPreorder, setIsPreorder] = React.useState(
-    () => initialExtras?.isPreorder ?? false
-  )
-  const [preorderEta, setPreorderEta] = React.useState(
-    () => initialExtras?.preorderEta ?? ""
-  )
-  const [publishAtInput, setPublishAtInput] = React.useState(() =>
-    toDatetimeLocalValue(initialExtras?.publishAt)
-  )
-  const [extrasDirty, setExtrasDirty] = React.useState(false)
-
-  const buildExtrasPayload = React.useCallback(
-    (targetProductId: string, drafts: VariantDraft[]): ProductCatalogExtras => {
-      const costByVariantId: Record<string, number> = {}
-      const priceTiersByVariantId: Record<string, PriceTier[]> = {}
-      for (const draft of drafts) {
-        const rawCost = costInputByVariant[draft.id]
-        if (rawCost !== undefined && rawCost.trim() !== "") {
-          costByVariantId[draft.id] = parsePriceInput(
-            rawCost,
-            activeStore.currency
-          )
-        }
-        const draftTiers = tiersByVariant[draft.id] ?? []
-        const cleanedTiers = draftTiers
-          .map((tier) => ({
-            id: tier.id,
-            minQty: Math.max(2, Number.parseInt(tier.minQty, 10) || 2),
-            unitPriceMinor: parsePriceInput(
-              tier.unitPriceInput,
-              activeStore.currency
-            ),
-          }))
-          .filter((tier) => tier.unitPriceMinor >= 0)
-          .sort((a, b) => a.minQty - b.minQty)
-        if (cleanedTiers.length > 0) {
-          priceTiersByVariantId[draft.id] = cleanedTiers
-        }
-      }
-
-      const publishAtIso = publishAtInput
-        ? Number.isNaN(Date.parse(publishAtInput))
-          ? null
-          : new Date(publishAtInput).toISOString()
-        : null
-
-      return {
-        productId: targetProductId,
-        isPreorder,
-        preorderEta: preorderEta.trim(),
-        publishAt: publishAtIso,
-        modifierGroups,
-        costByVariantId,
-        priceTiersByVariantId,
-      }
-    },
-    [
-      activeStore.currency,
-      costInputByVariant,
-      isPreorder,
-      modifierGroups,
-      preorderEta,
-      publishAtInput,
-      tiersByVariant,
-    ]
-  )
-
   const [uploadingImage, setUploadingImage] = React.useState(false)
+  const [cropImageFile, setCropImageFile] = React.useState<File | null>(null)
   const [savingAction, setSavingAction] = React.useState<
     "publish" | "draft" | null
   >(null)
@@ -365,11 +224,9 @@ export function ProductFormPage({
         name.trim() ||
           nameKm.trim() ||
           description.trim() ||
-          images.length > 0 ||
-          extrasDirty
+          images.length > 0
       )
-    : extrasDirty ||
-      currentSnapshot !== initialSnapshot ||
+    : currentSnapshot !== initialSnapshot ||
       variantDrafts.some((draft) => draft.isNew) ||
       variantDrafts.length !== (product?.variants.length ?? 0) ||
       variantDrafts.some((draft, index) => {
@@ -406,11 +263,7 @@ export function ProductFormPage({
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [isReadOnly])
 
-  const handleImageFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = Array.from(event.target.files ?? [])
-    event.target.value = ""
+  const uploadProductFiles = async (files: File[]) => {
     if (files.length === 0 || uploadingRef.current) return
     uploadingRef.current = true
     setUploadingImage(true)
@@ -434,6 +287,26 @@ export function ProductFormPage({
       uploadingRef.current = false
       setUploadingImage(false)
     }
+  }
+
+  const handleImageFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ""
+    if (files.length === 0 || uploadingRef.current) return
+    if (files.length === 1 && 10 - images.length > 0) {
+      const candidate = files[0]!
+      if (!inferImageMimeType(candidate)) {
+        toast.warning({
+          heading: `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
+        })
+        return
+      }
+      setCropImageFile(candidate)
+      return
+    }
+    await uploadProductFiles(files)
   }
 
   const handleVariantModeChange = (nextMode: string) => {
@@ -538,11 +411,6 @@ export function ProductFormPage({
           variants: cleanedVariants,
         })
         if (ok) {
-          const fallbackKey = cleanedVariants[0]?.sku
-          if (fallbackKey) {
-            saveProductExtras(buildExtrasPayload(fallbackKey, activeDrafts))
-          }
-          setExtrasDirty(false)
           router.push("/dashboard/products")
         }
       } else if (product) {
@@ -557,8 +425,6 @@ export function ProductFormPage({
           variants: cleanedVariants,
         })
         if (ok) {
-          saveProductExtras(buildExtrasPayload(product.id, activeDrafts))
-          setExtrasDirty(false)
           router.push("/dashboard/products")
         }
       }
@@ -1247,784 +1113,6 @@ export function ProductFormPage({
                 </div>
               )}
             </section>
-
-            {/* Pricing, COGS, modifiers & launch */}
-            <section className="flex flex-col gap-5 rounded-xl border border-border-gray bg-bg-primary p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-col gap-0.5">
-                  <h2 className="text-body-regular-medium text-text-primary">
-                    Pricing, COGS, modifiers & launch
-                  </h2>
-                  <p className="text-body-mini-regular text-text-secondary">
-                    Unit cost margins, wholesale quantity tiers, customizable add-ons, and launch timing.
-                  </p>
-                </div>
-                {!isCreate && product && canEditCatalog ? (
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="small"
-                    onClick={() => {
-                      saveProductExtras(
-                        buildExtrasPayload(product.id, displayedDrafts)
-                      )
-                      setExtrasDirty(false)
-                      toast.success({
-                        heading: "Pricing & modifiers saved",
-                      })
-                    }}
-                  >
-                    Save pricing & modifiers
-                  </Button>
-                ) : null}
-              </div>
-
-              {/* Per-variant COGS & gross margin */}
-              <div className="flex flex-col gap-3">
-                <h3 className="text-body-small-medium text-text-primary">
-                  Cost (COGS) & gross margin
-                </h3>
-                <div className="flex flex-col divide-y divide-border-gray">
-                  {displayedDrafts.map((draft, idx) => {
-                    const priceMinor = parsePriceInput(
-                      draft.priceInput,
-                      activeStore.currency
-                    )
-                    const costRaw = costInputByVariant[draft.id] ?? ""
-                    const hasCost = costRaw.trim() !== ""
-                    const costMinor = hasCost
-                      ? parsePriceInput(costRaw, activeStore.currency)
-                      : Math.round(priceMinor * 0.48)
-                    const profitMinor = priceMinor - costMinor
-                    const marginPct =
-                      priceMinor > 0
-                        ? Math.round((profitMinor / priceMinor) * 1000) / 10
-                        : 0
-                    const marginBadgeType =
-                      marginPct >= 35
-                        ? "green"
-                        : marginPct >= 15
-                          ? "amber"
-                          : "red"
-
-                    return (
-                      <div
-                        key={`cogs-${draft.id}`}
-                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-end sm:justify-between"
-                      >
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate text-body-small-medium text-text-primary">
-                            {draft.title.trim() || `Option ${idx + 1}`}
-                          </span>
-                          <span className="font-mono text-body-micro-regular text-text-tertiary tabular-nums">
-                            {draft.sku || "SKU"} · Sell{" "}
-                            {formatMoney(priceMinor, currency)}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-end gap-3">
-                          <Input
-                            size="small"
-                            label={`Cost (${activeStore.currency})`}
-                            type="number"
-                            min="0"
-                            step={activeStore.currency === "KHR" ? "100" : "0.01"}
-                            placeholder={formatPriceInput(
-                              Math.round(priceMinor * 0.48),
-                              activeStore.currency
-                            )}
-                            value={costRaw}
-                            disabled={isReadOnly}
-                            onChange={(event) => {
-                              setCostInputByVariant((prev) => ({
-                                ...prev,
-                                [draft.id]: event.target.value,
-                              }))
-                              setExtrasDirty(true)
-                            }}
-                            className="w-36"
-                            inputClassName="font-mono tabular-nums"
-                          />
-                          <div className="flex min-w-28 flex-col items-end gap-1 pb-0.5">
-                            <Badge
-                              title={`${marginPct.toFixed(1)}% margin`}
-                              type={marginBadgeType}
-                              size="small"
-                            />
-                            <span className="text-body-micro-regular text-text-secondary tabular-nums">
-                              {profitMinor >= 0 ? "+" : "-"}
-                              {formatMoney(Math.abs(profitMinor), currency)} / unit
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <Separator />
-
-              {/* Wholesale & tiered quantity pricing */}
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-0.5">
-                  <h3 className="text-body-small-medium text-text-primary">
-                    Wholesale & tiered quantity pricing
-                  </h3>
-                  <p className="text-body-mini-regular text-text-secondary">
-                    Automatically lower unit price in POS and checkout when buyers hit minimum quantities.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-4">
-                  {displayedDrafts.map((draft, idx) => {
-                    const baseMinor = parsePriceInput(
-                      draft.priceInput,
-                      activeStore.currency
-                    )
-                    const variantTiers = tiersByVariant[draft.id] ?? []
-                    return (
-                      <div
-                        key={`tiers-${draft.id}`}
-                        className="flex flex-col gap-2.5 rounded-lg bg-bg-secondary p-3.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-body-mini-medium text-text-primary">
-                            {draft.title.trim() || `Option ${idx + 1}`} (Base{" "}
-                            {formatMoney(baseMinor, currency)})
-                          </span>
-                          {canEditCatalog ? (
-                            <Button
-                              type="button"
-                              mode="secondary"
-                              size="micro"
-                              iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                              onClick={() => {
-                                const suggestedQty =
-                                  variantTiers.length === 0
-                                    ? "5"
-                                    : String(
-                                        (Number.parseInt(
-                                          variantTiers[variantTiers.length - 1]
-                                            ?.minQty ?? "5",
-                                          10
-                                        ) || 5) + 5
-                                      )
-                                const suggestedMinor = Math.max(
-                                  0,
-                                  Math.round(baseMinor * 0.9)
-                                )
-                                setTiersByVariant((prev) => ({
-                                  ...prev,
-                                  [draft.id]: [
-                                    ...(prev[draft.id] ?? []),
-                                    {
-                                      id: `tier_${Date.now()}_${variantTiers.length}`,
-                                      minQty: suggestedQty,
-                                      unitPriceInput: formatPriceInput(
-                                        suggestedMinor,
-                                        activeStore.currency
-                                      ),
-                                    },
-                                  ],
-                                }))
-                                setExtrasDirty(true)
-                              }}
-                            >
-                              Add tier
-                            </Button>
-                          ) : null}
-                        </div>
-
-                        {variantTiers.length === 0 ? (
-                          <p className="text-body-micro-regular text-text-tertiary">
-                            No wholesale tiers configured for this variant.
-                          </p>
-                        ) : (
-                          <div className="flex flex-col gap-2">
-                            {variantTiers.map((tier) => {
-                              const tierPriceMinor = parsePriceInput(
-                                tier.unitPriceInput,
-                                activeStore.currency
-                              )
-                              const savingsPct =
-                                baseMinor > 0 && tierPriceMinor < baseMinor
-                                  ? Math.round(
-                                      ((baseMinor - tierPriceMinor) /
-                                        baseMinor) *
-                                        100
-                                    )
-                                  : 0
-                              return (
-                                <div
-                                  key={tier.id}
-                                  className="grid items-end gap-2 sm:grid-cols-12"
-                                >
-                                  <Input
-                                    size="small"
-                                    label="Min qty"
-                                    type="number"
-                                    min="2"
-                                    disabled={isReadOnly}
-                                    value={tier.minQty}
-                                    onChange={(event) => {
-                                      setTiersByVariant((prev) => ({
-                                        ...prev,
-                                        [draft.id]: (prev[draft.id] ?? []).map(
-                                          (item) =>
-                                            item.id === tier.id
-                                              ? {
-                                                  ...item,
-                                                  minQty: event.target.value,
-                                                }
-                                              : item
-                                        ),
-                                      }))
-                                      setExtrasDirty(true)
-                                    }}
-                                    className="sm:col-span-4"
-                                    inputClassName="font-mono tabular-nums"
-                                  />
-                                  <Input
-                                    size="small"
-                                    label={`Unit price (${activeStore.currency})`}
-                                    type="number"
-                                    min="0"
-                                    step={
-                                      activeStore.currency === "KHR"
-                                        ? "100"
-                                        : "0.01"
-                                    }
-                                    disabled={isReadOnly}
-                                    value={tier.unitPriceInput}
-                                    onChange={(event) => {
-                                      setTiersByVariant((prev) => ({
-                                        ...prev,
-                                        [draft.id]: (prev[draft.id] ?? []).map(
-                                          (item) =>
-                                            item.id === tier.id
-                                              ? {
-                                                  ...item,
-                                                  unitPriceInput:
-                                                    event.target.value,
-                                                }
-                                              : item
-                                        ),
-                                      }))
-                                      setExtrasDirty(true)
-                                    }}
-                                    className="sm:col-span-5"
-                                    inputClassName="font-mono tabular-nums"
-                                  />
-                                  <div className="flex items-center justify-between gap-2 pb-1 sm:col-span-3 sm:justify-end">
-                                    {savingsPct > 0 ? (
-                                      <Badge
-                                        title={`-${savingsPct}%`}
-                                        type="blue"
-                                        size="micro"
-                                      />
-                                    ) : null}
-                                    {canEditCatalog ? (
-                                      <Button
-                                        type="button"
-                                        mode="ghost"
-                                        size="micro"
-                                        aria-label="Remove tier"
-                                        onClick={() => {
-                                          setTiersByVariant((prev) => ({
-                                            ...prev,
-                                            [draft.id]: (
-                                              prev[draft.id] ?? []
-                                            ).filter((item) => item.id !== tier.id),
-                                          }))
-                                          setExtrasDirty(true)
-                                        }}
-                                      >
-                                        <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                                      </Button>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <Separator />
-
-              {/* Product modifiers & add-on options builder */}
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-col gap-0.5">
-                    <h3 className="text-body-small-medium text-text-primary">
-                      Modifiers & add-on options
-                    </h3>
-                    <p className="text-body-mini-regular text-text-secondary">
-                      Let shoppers pick add-ons, packaging, gift wrap, or custom upgrades.
-                    </p>
-                  </div>
-                  {canEditCatalog ? (
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="micro"
-                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                      onClick={() => {
-                        setModifierGroups((prev) => [
-                          ...prev,
-                          {
-                            id: `mod_grp_${Date.now()}_${prev.length}`,
-                            name: "Add-ons",
-                            nameKm: "បន្ថែម",
-                            required: false,
-                            minSelect: 0,
-                            maxSelect: 2,
-                            options: [
-                              {
-                                id: `mod_opt_${Date.now()}_0`,
-                                name: "Gift wrap",
-                                nameKm: "បន្ថែមកាហ្វេ",
-                                priceDeltaMinor:
-                                  activeStore.currency === "KHR" ? 2000 : 50,
-                                active: true,
-                              },
-                            ],
-                          },
-                        ])
-                        setExtrasDirty(true)
-                      }}
-                    >
-                      Add modifier group
-                    </Button>
-                  ) : null}
-                </div>
-
-                {modifierGroups.length === 0 ? (
-                  <p className="text-body-mini-regular text-text-tertiary">
-                    No modifier groups added yet.
-                  </p>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    {modifierGroups.map((group) => (
-                      <div
-                        key={group.id}
-                        className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-body-small-medium text-text-primary">
-                            {group.name || "Untitled modifier group"}
-                          </span>
-                          {canEditCatalog ? (
-                            <Button
-                              type="button"
-                              mode="ghost"
-                              size="micro"
-                              iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
-                              onClick={() => {
-                                setModifierGroups((prev) =>
-                                  prev.filter((item) => item.id !== group.id)
-                                )
-                                setExtrasDirty(true)
-                              }}
-                            >
-                              Remove group
-                            </Button>
-                          ) : null}
-                        </div>
-
-                        <div className="flex flex-col gap-1.5">
-                          <span className="text-body-small-medium text-text-primary">
-                            Group name
-                          </span>
-                          <div className="grid items-start gap-2.5 sm:grid-cols-2">
-                            <Input
-                              size="small"
-                              label={
-                                <span className="text-body-mini-medium text-text-secondary">
-                                  English
-                                </span>
-                              }
-                              disabled={isReadOnly}
-                              value={group.name}
-                              onChange={(event) => {
-                                setModifierGroups((prev) =>
-                                  prev.map((item) =>
-                                    item.id === group.id
-                                      ? { ...item, name: event.target.value }
-                                      : item
-                                  )
-                                )
-                                setExtrasDirty(true)
-                              }}
-                            />
-                            <Input
-                              size="small"
-                              label={
-                                <span className="text-body-mini-medium text-text-secondary">
-                                  Khmer
-                                </span>
-                              }
-                              disabled={isReadOnly}
-                              value={group.nameKm}
-                              onChange={(event) => {
-                                setModifierGroups((prev) =>
-                                  prev.map((item) =>
-                                    item.id === group.id
-                                      ? { ...item, nameKm: event.target.value }
-                                      : item
-                                  )
-                                )
-                                setExtrasDirty(true)
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-end gap-4">
-                          <div className="flex items-center gap-2 pb-1.5">
-                            <Switch
-                              size="sm"
-                              checked={group.required}
-                              disabled={isReadOnly}
-                              aria-label={`Require ${group.name}`}
-                              onCheckedChange={(checked) => {
-                                setModifierGroups((prev) =>
-                                  prev.map((item) =>
-                                    item.id === group.id
-                                      ? {
-                                          ...item,
-                                          required: checked,
-                                          minSelect: checked
-                                            ? Math.max(1, item.minSelect)
-                                            : 0,
-                                        }
-                                      : item
-                                  )
-                                )
-                                setExtrasDirty(true)
-                              }}
-                            />
-                            <span className="text-body-mini-medium text-text-primary">
-                              Required selection
-                            </span>
-                          </div>
-                          <Input
-                            size="small"
-                            label="Min select"
-                            type="number"
-                            min="0"
-                            disabled={isReadOnly}
-                            value={String(group.minSelect)}
-                            onChange={(event) => {
-                              const parsed = Math.max(
-                                0,
-                                Number.parseInt(event.target.value, 10) || 0
-                              )
-                              setModifierGroups((prev) =>
-                                prev.map((item) =>
-                                  item.id === group.id
-                                    ? { ...item, minSelect: parsed }
-                                    : item
-                                )
-                              )
-                              setExtrasDirty(true)
-                            }}
-                            className="w-24"
-                            inputClassName="font-mono tabular-nums"
-                          />
-                          <Input
-                            size="small"
-                            label="Max select"
-                            type="number"
-                            min="1"
-                            disabled={isReadOnly}
-                            value={String(group.maxSelect)}
-                            onChange={(event) => {
-                              const parsed = Math.max(
-                                1,
-                                Number.parseInt(event.target.value, 10) || 1
-                              )
-                              setModifierGroups((prev) =>
-                                prev.map((item) =>
-                                  item.id === group.id
-                                    ? { ...item, maxSelect: parsed }
-                                    : item
-                                )
-                              )
-                              setExtrasDirty(true)
-                            }}
-                            className="w-24"
-                            inputClassName="font-mono tabular-nums"
-                          />
-                        </div>
-
-                        <div className="flex flex-col gap-2 border-t border-border-gray pt-3">
-                          {group.options.map((opt) => (
-                            <div
-                              key={opt.id}
-                              className="grid items-end gap-2 sm:grid-cols-12"
-                            >
-                              <Input
-                                size="small"
-                                label="Option name"
-                                disabled={isReadOnly}
-                                value={opt.name}
-                                onChange={(event) => {
-                                  setModifierGroups((prev) =>
-                                    prev.map((item) =>
-                                      item.id === group.id
-                                        ? {
-                                            ...item,
-                                            options: item.options.map((o) =>
-                                              o.id === opt.id
-                                                ? {
-                                                    ...o,
-                                                    name: event.target.value,
-                                                  }
-                                                : o
-                                            ),
-                                          }
-                                        : item
-                                    )
-                                  )
-                                  setExtrasDirty(true)
-                                }}
-                                className="sm:col-span-4"
-                              />
-                              <Input
-                                size="small"
-                                label="Khmer name"
-                                disabled={isReadOnly}
-                                value={opt.nameKm}
-                                onChange={(event) => {
-                                  setModifierGroups((prev) =>
-                                    prev.map((item) =>
-                                      item.id === group.id
-                                        ? {
-                                            ...item,
-                                            options: item.options.map((o) =>
-                                              o.id === opt.id
-                                                ? {
-                                                    ...o,
-                                                    nameKm: event.target.value,
-                                                  }
-                                                : o
-                                            ),
-                                          }
-                                        : item
-                                    )
-                                  )
-                                  setExtrasDirty(true)
-                                }}
-                                className="sm:col-span-3"
-                              />
-                              <Input
-                                size="small"
-                                label={`Price +(${activeStore.currency})`}
-                                type="number"
-                                min="0"
-                                step={
-                                  activeStore.currency === "KHR"
-                                    ? "100"
-                                    : "0.01"
-                                }
-                                disabled={isReadOnly}
-                                value={formatPriceInput(
-                                  opt.priceDeltaMinor,
-                                  activeStore.currency
-                                )}
-                                onChange={(event) => {
-                                  const delta = parsePriceInput(
-                                    event.target.value,
-                                    activeStore.currency
-                                  )
-                                  setModifierGroups((prev) =>
-                                    prev.map((item) =>
-                                      item.id === group.id
-                                        ? {
-                                            ...item,
-                                            options: item.options.map((o) =>
-                                              o.id === opt.id
-                                                ? { ...o, priceDeltaMinor: delta }
-                                                : o
-                                            ),
-                                          }
-                                        : item
-                                    )
-                                  )
-                                  setExtrasDirty(true)
-                                }}
-                                className="sm:col-span-3"
-                                inputClassName="font-mono tabular-nums"
-                              />
-                              <div className="flex items-center justify-end gap-2 pb-1 sm:col-span-2">
-                                <Switch
-                                  size="sm"
-                                  checked={opt.active}
-                                  disabled={isReadOnly}
-                                  aria-label={`Enable ${opt.name}`}
-                                  onCheckedChange={(checked) => {
-                                    setModifierGroups((prev) =>
-                                      prev.map((item) =>
-                                        item.id === group.id
-                                          ? {
-                                              ...item,
-                                              options: item.options.map((o) =>
-                                                o.id === opt.id
-                                                  ? { ...o, active: checked }
-                                                  : o
-                                              ),
-                                            }
-                                          : item
-                                      )
-                                    )
-                                    setExtrasDirty(true)
-                                  }}
-                                />
-                                {canEditCatalog ? (
-                                  <Button
-                                    type="button"
-                                    mode="ghost"
-                                    size="micro"
-                                    aria-label={`Remove option ${opt.name}`}
-                                    onClick={() => {
-                                      setModifierGroups((prev) =>
-                                        prev.map((item) =>
-                                          item.id === group.id
-                                            ? {
-                                                ...item,
-                                                options: item.options.filter(
-                                                  (o) => o.id !== opt.id
-                                                ),
-                                              }
-                                            : item
-                                        )
-                                      )
-                                      setExtrasDirty(true)
-                                    }}
-                                  >
-                                    <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                                  </Button>
-                                ) : null}
-                              </div>
-                            </div>
-                          ))}
-
-                          {canEditCatalog ? (
-                            <div className="pt-1">
-                              <Button
-                                type="button"
-                                mode="ghost"
-                                size="micro"
-                                iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                                onClick={() => {
-                                  setModifierGroups((prev) =>
-                                    prev.map((item) =>
-                                      item.id === group.id
-                                        ? {
-                                            ...item,
-                                            options: [
-                                              ...item.options,
-                                              {
-                                                id: `mod_opt_${Date.now()}_${item.options.length}`,
-                                                name: `Option ${item.options.length + 1}`,
-                                                nameKm: "",
-                                                priceDeltaMinor: 0,
-                                                active: true,
-                                              },
-                                            ],
-                                          }
-                                        : item
-                                    )
-                                  )
-                                  setExtrasDirty(true)
-                                }}
-                              >
-                                Add add-on option
-                              </Button>
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <Separator />
-
-              {/* Pre-order & scheduled launch */}
-              <div className="flex flex-col gap-3">
-                <h3 className="text-body-small-medium text-text-primary">
-                  Pre-order & scheduled launch
-                </h3>
-
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-body-small-medium text-text-primary">
-                      Enable pre-orders
-                    </span>
-                    <span className="text-body-mini-regular text-text-secondary">
-                      Allow buyers to reserve this item before stock arrives.
-                    </span>
-                  </div>
-                  <Switch
-                    checked={isPreorder}
-                    disabled={isReadOnly}
-                    aria-label="Enable pre-orders"
-                    onCheckedChange={(checked) => {
-                      setIsPreorder(checked)
-                      setExtrasDirty(true)
-                    }}
-                  />
-                </div>
-
-                <div className="grid items-start gap-4 sm:grid-cols-2">
-                  <Input
-                    size="small"
-                    label="Pre-order estimated dispatch"
-                    placeholder="e.g. Ships within 5 business days"
-                    disabled={isReadOnly || !isPreorder}
-                    value={preorderEta}
-                    onChange={(event) => {
-                      setPreorderEta(event.target.value)
-                      setExtrasDirty(true)
-                    }}
-                  />
-                  <div className="flex items-end gap-2">
-                    <Input
-                      size="small"
-                      label="Scheduled launch (publish at)"
-                      type="datetime-local"
-                      disabled={isReadOnly}
-                      value={publishAtInput}
-                      onChange={(event) => {
-                        setPublishAtInput(event.target.value)
-                        setExtrasDirty(true)
-                      }}
-                      className="flex-1"
-                    />
-                    {publishAtInput && canEditCatalog ? (
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        size="small"
-                        onClick={() => {
-                          setPublishAtInput("")
-                          setExtrasDirty(true)
-                        }}
-                      >
-                        Clear
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            </section>
           </div>
 
           {/* Sidebar column */}
@@ -2224,6 +1312,20 @@ export function ProductFormPage({
           />
         </>
       ) : null}
+
+      <ImageCropperDialog
+        open={Boolean(cropImageFile)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setCropImageFile(null)
+        }}
+        file={cropImageFile}
+        title="Crop product photo"
+        shape="rect"
+        aspectPresets={DEFAULT_IMAGE_CROP_PRESETS}
+        initialAspectId="square"
+        confirmLabel="Upload photo"
+        onConfirm={(croppedFile) => uploadProductFiles([croppedFile])}
+      />
     </>
   )
 }

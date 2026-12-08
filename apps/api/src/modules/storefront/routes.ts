@@ -16,7 +16,6 @@ import {
   toPublicStoreQrAccountDto,
 } from "@hangbong/db"
 
-import { isTestWalletTopupEnabled } from "../../env.js"
 import { AppError } from "../../lib/errors.js"
 import { resolveMediaUrl } from "../../lib/media.js"
 import { requireTma } from "../../middleware/auth-tma.js"
@@ -35,7 +34,6 @@ import { loadStoreBySlugCached } from "../stores/service.js"
 import {
   checkWalletTopup,
   createWalletTopup,
-  creditStaticTestTopup,
   listWalletTransactions,
   walletSummary,
 } from "../wallet/service.js"
@@ -302,33 +300,6 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
         cursor: request.query.cursor,
         limit: request.query.limit,
       })
-    }
-  )
-
-  app.post(
-    "/api/v1/storefront/:storeSlug/wallet/static-topup",
-    {
-      preHandler: requireTma,
-      schema: { params: slugParams, body: topupBodySchema },
-    },
-    async (request, reply) => {
-      if (!isTestWalletTopupEnabled()) {
-        throw new AppError(
-          ERROR_CODES.FORBIDDEN,
-          403,
-          "Test wallet top-up is disabled in production"
-        )
-      }
-      const loaded = requireShopperContext(request)
-      if (!loaded.entitlement.walletEnabled) {
-        throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Wallet is not enabled")
-      }
-      const data = await creditStaticTestTopup({
-        store: loaded.store,
-        customer: loaded.customer,
-        amountMinor: request.body.amountMinor,
-      })
-      return reply.code(201).send({ data })
     }
   )
 

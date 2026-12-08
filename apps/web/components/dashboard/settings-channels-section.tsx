@@ -7,6 +7,9 @@ import type {
   ConnectionStatus,
   MessengerPageOption,
 } from "@hangbong/contracts"
+import { HugeiconsIcon } from "@hugeicons/react";
+import { LinkSquare02Icon, RepeatIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { EllipsisIcon } from "lucide-react"
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -21,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
@@ -41,8 +45,6 @@ import { toSafeMediaUrl } from "@/lib/media-url"
 import { useAppQueryClient, useMerchantQueryScope } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { LinkSquare02Icon, RepeatIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 interface SettingsChannelsSectionProps {
   storeId: string
@@ -366,52 +368,83 @@ export function SettingsChannelsSection({
               : "Token stays encrypted. Connect the bot from @BotFather, then add it as a channel admin."
           }
           action={
-            <>
+            activeStore.botConnected ? (
+              <>
+                <Badge
+                  title={
+                    botHealthy
+                      ? isKm
+                        ? "ដំណើរការ"
+                        : "Webhook healthy"
+                      : isKm
+                        ? "បានផ្តាច់"
+                        : "Disconnected"
+                  }
+                  type={botHealthy ? "green" : "red"}
+                  size="small"
+                />
+                {!readOnly ? (
+                  <Dropdown.Root>
+                    <Dropdown.Trigger asChild>
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="icon-sm"
+                        loading={{ isLoading: pendingAction !== null }}
+                        disabled={settingsBusy || botConnecting}
+                        aria-label="Bot connection actions"
+                        className="text-text-secondary transition-[background-color,color] duration-150 ease-out hover:text-text-primary data-[state=open]:bg-control-selected data-[state=open]:text-text-primary motion-reduce:transition-none"
+                      >
+                        <EllipsisIcon aria-hidden="true" className="size-4" />
+                      </Button>
+                    </Dropdown.Trigger>
+                    <Dropdown.Content
+                      align="end"
+                      sideOffset={6}
+                      size={180}
+                      className="border border-border-gray"
+                    >
+                      <Dropdown.Item
+                        start="refresh"
+                        disabled={settingsBusy || botConnecting}
+                        onSelect={onReconnectBot}
+                      >
+                        {isKm ? "ភ្ជាប់ឡើងវិញ" : "Reconnect"}
+                      </Dropdown.Item>
+                      <Dropdown.Item
+                        start="x"
+                        destructive
+                        disabled={settingsBusy}
+                        onSelect={onDisconnectBot}
+                      >
+                        {isKm ? "ផ្តាច់បូត" : "Disconnect"}
+                      </Dropdown.Item>
+                    </Dropdown.Content>
+                  </Dropdown.Root>
+                ) : null}
+              </>
+            ) : readOnly ? (
               <Badge
-                title={botHealthy ? "Webhook healthy" : "Disconnected"}
-                type={botHealthy ? "green" : "red"}
+                title={isKm ? "មិនទាន់ភ្ជាប់" : "Not connected"}
+                type="gray"
                 size="small"
               />
-              <span className="truncate font-mono text-body-mini-regular text-text-secondary">
-                {activeStore.botUsername || "Not connected"}
-              </span>
+            ) : (
               <Button
                 type="button"
                 mode="secondary"
                 size="small"
                 iconStart="refresh"
                 disabled={
-                  readOnly ||
                   (settingsBusy && pendingAction !== "reconnect") ||
                   botConnecting
                 }
                 loading={{ isLoading: pendingAction === "reconnect" }}
-                onClick={() => {
-                  if (activeStore.botConnected) {
-                    onReconnectBot()
-                  } else {
-                    onOpenBotConnect()
-                  }
-                }}
+                onClick={onOpenBotConnect}
               >
-                {activeStore.botConnected ? "Reconnect" : "Connect bot"}
+                {isKm ? "ភ្ជាប់បូត" : "Connect bot"}
               </Button>
-              {activeStore.botConnected ? (
-                <Button
-                  type="button"
-                  mode="ghost"
-                  size="small"
-                  iconStart="x"
-                  disabled={
-                    readOnly || (settingsBusy && pendingAction !== "disconnect")
-                  }
-                  loading={{ isLoading: pendingAction === "disconnect" }}
-                  onClick={onDisconnectBot}
-                >
-                  Disconnect
-                </Button>
-              ) : null}
-            </>
+            )
           }
         />
 

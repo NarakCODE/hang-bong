@@ -19,6 +19,7 @@ import { useAdmin } from "@/components/admin/admin-provider"
 import { HangBongMark, HangBongWordmark } from "@/components/brand/hangbong-logo"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
+import { PageSearchTrigger } from "@/components/search/page-search"
 import { logoutAction } from "@/lib/auth/actions"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
@@ -155,6 +156,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             >
               Log out
             </Button>
+
+            <PageSearchTrigger variant="header" />
 
             <NotificationBell />
 

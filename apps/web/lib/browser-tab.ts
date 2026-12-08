@@ -108,18 +108,11 @@ export function resolveDashboardRouteTitle(
     }
   }
   if (pathname.startsWith("/dashboard/inbox")) return labels.inbox
-  if (pathname.startsWith("/dashboard/pos")) return labels.pos
   if (pathname.startsWith("/dashboard/orders")) return labels.orders
   if (pathname.startsWith("/dashboard/finance")) return labels.finance
-  if (pathname.startsWith("/dashboard/analytics")) return labels.analytics
   if (pathname.startsWith("/dashboard/products")) return labels.products
   if (pathname.startsWith("/dashboard/categories")) return labels.categories
-  if (pathname.startsWith("/dashboard/promotions")) return labels.promotions
-  if (pathname.startsWith("/dashboard/customers")) return labels.customers
-  if (pathname.startsWith("/dashboard/marketing/broadcasts"))
-    return labels.broadcasts
   if (pathname.startsWith("/dashboard/builder")) return labels.builder
-  if (pathname.startsWith("/dashboard/stores")) return labels.stores
   if (pathname.startsWith("/dashboard/team")) return labels.team
   if (pathname.startsWith("/dashboard/billing")) return labels.billing
   if (
@@ -139,7 +132,6 @@ export function resolveDashboardRouteTitle(
     if (sub === "appearance") return locale === "km" ? `រូបរាង · ${labels.settings}` : `Appearance · ${labels.settings}`
     if (sub === "notifications") return locale === "km" ? `ការជូនដំណឹង · ${labels.settings}` : `Notifications · ${labels.settings}`
     if (sub === "profile") return locale === "km" ? `គណនី · ${labels.settings}` : `Profile · ${labels.settings}`
-    if (sub === "loyalty") return locale === "km" ? `ភក្ដីភាព · ${labels.settings}` : `Loyalty · ${labels.settings}`
     if (sub === "quick-replies") return locale === "km" ? `ចម្លើយរហ័ស · ${labels.settings}` : `Quick replies · ${labels.settings}`
     return labels.settings
   }

@@ -11,23 +11,25 @@ import {
   type DeliveryRateDto,
   type DeliveryZoneDto,
 } from "@hangbong/contracts"
-import {
-  TruckIcon,
-} from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
+import { Separator } from "@workspace/ui/components/ui/separator"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
+import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
 import { SettingsDeliveryZonesSection } from "@/components/dashboard/settings-delivery-zones-section"
 import {
   SETTINGS_CONTROL_CLASS,
+  SETTINGS_DROPDOWN_CLASS,
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
@@ -206,17 +208,20 @@ export function SettingsDeliverySection({
     return out
   }, [providers])
 
-  const currentDefaultLabel = React.useMemo(() => {
-    if (!settings?.defaultRateId) return "Use fallback flat fee"
-    const match = allActiveRates.find(
-      (entry) => entry.rate.id === settings.defaultRateId
+  const currentDefaultMatch = React.useMemo(() => {
+    if (!settings?.defaultRateId) return null
+    return (
+      allActiveRates.find((entry) => entry.rate.id === settings.defaultRateId) ??
+      null
     )
-    if (!match) return "Use fallback flat fee"
-    return `${match.provider.name} — ${match.rate.name} (${formatMinor(
-      match.rate.feeMinor,
-      match.rate.currency
-    )})`
   }, [allActiveRates, settings?.defaultRateId])
+
+  const currentDefaultLabel = currentDefaultMatch
+    ? `${currentDefaultMatch.provider.name} — ${currentDefaultMatch.rate.name} (${formatMinor(
+        currentDefaultMatch.rate.feeMinor,
+        currentDefaultMatch.rate.currency
+      )})`
+    : "Use fallback flat fee"
 
   const commitDefaultsPatch = async (
     patch: Parameters<typeof patchStoreDeliverySettings>[1],
@@ -272,6 +277,9 @@ export function SettingsDeliverySection({
   }
 
   // Add / Edit Provider dialog state
+  const presetLabelId = React.useId()
+  const [defaultRateOpen, setDefaultRateOpen] = React.useState(false)
+  const [presetOpen, setPresetOpen] = React.useState(false)
   const [providerDialogOpen, setProviderDialogOpen] = React.useState(false)
   const [editingProvider, setEditingProvider] =
     React.useState<DeliveryProviderDto | null>(null)
@@ -301,8 +309,14 @@ export function SettingsDeliverySection({
     setStarterRates(buildStarterRateRows(preset, currency))
   }
 
+  const selectedPreset = React.useMemo(
+    () => presets.find((item) => item.code === selectedPresetCode) ?? null,
+    [presets, selectedPresetCode]
+  )
+
   const openAddProviderDialog = () => {
     setEditingProvider(null)
+    setPresetOpen(false)
     applyPreset(presets[0]?.code ?? "custom")
     setProviderActive(true)
     setProviderSetDefault(providers.length === 0)
@@ -765,58 +779,125 @@ export function SettingsDeliverySection({
           title="Default delivery rate"
           description="Pre-selected when creating orders without a specific carrier or zone."
           action={
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                buttonWithChevron
+            <Combobox.Root
+              open={defaultRateOpen}
+              onOpenChange={setDefaultRateOpen}
+            >
+              <Combobox.Trigger
+                fullSizeAndButtonWithChevronToTheRight
                 size="small"
                 aria-label="Default delivery rate"
-                className={`${SETTINGS_CONTROL_CLASS} justify-between`}
+                className={SETTINGS_DROPDOWN_CLASS}
                 disabled={readOnly || !settings || savingDefaults}
-              >
-                <span className="truncate">{currentDefaultLabel}</span>
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={320}>
-                <Dropdown.RadioGroup
-                  value={settings?.defaultRateId ?? "none"}
-                  onValueChange={(nextValue) => {
-                    if (nextValue === "none") {
-                      void commitDefaultsPatch(
-                        { defaultProviderId: null, defaultRateId: null },
-                        "Default rate cleared"
-                      )
-                      return
+                iconStart={
+                  <DeliveryProviderLogo
+                    code={currentDefaultMatch?.provider.code}
+                    name={
+                      currentDefaultMatch?.provider.name ?? "Fallback flat fee"
                     }
-                    const found = allActiveRates.find(
-                      (entry) => entry.rate.id === nextValue
-                    )
-                    if (!found) return
-                    void commitDefaultsPatch(
-                      {
-                        defaultProviderId: found.provider.id,
-                        defaultRateId: found.rate.id,
-                      },
-                      `Default rate set to ${found.provider.name} — ${found.rate.name}`
-                    )
-                  }}
-                >
-                  <Dropdown.RadioItem value="none">
-                    Use fallback flat fee
-                  </Dropdown.RadioItem>
-                  {allActiveRates.map(({ provider, rate }) => (
-                    <Dropdown.RadioItem key={rate.id} value={rate.id}>
-                      <span className="flex w-full items-center justify-between gap-2">
-                        <span className="truncate">
-                          {provider.name} — {rate.name}
-                        </span>
-                        <span className="shrink-0 font-mono text-body-mini-regular text-text-secondary tabular-nums">
-                          {formatMinor(rate.feeMinor, rate.currency)}
-                        </span>
-                      </span>
-                    </Dropdown.RadioItem>
-                  ))}
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
+                    size="xs"
+                  />
+                }
+              >
+                {currentDefaultLabel}
+              </Combobox.Trigger>
+              <Combobox.Content
+                align="end"
+                size={320}
+                sideOffset={6}
+                className="border border-border-gray"
+              >
+                <Combobox.Command>
+                  <Combobox.Input
+                    placeholder="Search delivery rates"
+                    autoFocus
+                  />
+                  <Combobox.List height={240}>
+                    <Combobox.Empty>No delivery rates found</Combobox.Empty>
+                    <Combobox.Group>
+                      <Combobox.Item
+                        value="none"
+                        keywords={["fallback", "flat fee"]}
+                        start={
+                          <DeliveryProviderLogo
+                            code="custom"
+                            name="Use fallback flat fee"
+                            size="sm"
+                          />
+                        }
+                        end={
+                          !settings?.defaultRateId
+                            ? {
+                                name: "check",
+                                className: "text-text-secondary",
+                              }
+                            : undefined
+                        }
+                        onSelect={() => {
+                          setDefaultRateOpen(false)
+                          void commitDefaultsPatch(
+                            { defaultProviderId: null, defaultRateId: null },
+                            "Default rate cleared"
+                          )
+                        }}
+                      >
+                        Use fallback flat fee
+                      </Combobox.Item>
+                      {allActiveRates.map(({ provider, rate }) => {
+                        const selected = settings?.defaultRateId === rate.id
+                        return (
+                          <Combobox.Item
+                            key={rate.id}
+                            value={rate.id}
+                            keywords={[provider.name, provider.nameKm, rate.name]}
+                            disableTooltip
+                            start={
+                              <DeliveryProviderLogo
+                                code={provider.code}
+                                name={provider.name}
+                                size="sm"
+                              />
+                            }
+                            end={
+                              selected ? (
+                                {
+                                  name: "check",
+                                  className: "text-text-secondary",
+                                }
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="size-4 shrink-0"
+                                />
+                              )
+                            }
+                            onSelect={() => {
+                              setDefaultRateOpen(false)
+                              void commitDefaultsPatch(
+                                {
+                                  defaultProviderId: provider.id,
+                                  defaultRateId: rate.id,
+                                },
+                                `Default rate set to ${provider.name} — ${rate.name}`
+                              )
+                            }}
+                          >
+                            <span className="flex w-full items-center justify-between gap-2">
+                              <span className="truncate">
+                                {provider.name} — {rate.name}
+                              </span>
+                              <span className="shrink-0 font-mono text-body-mini-regular text-text-secondary tabular-nums">
+                                {formatMinor(rate.feeMinor, rate.currency)}
+                              </span>
+                            </span>
+                          </Combobox.Item>
+                        )
+                      })}
+                    </Combobox.Group>
+                  </Combobox.List>
+                </Combobox.Command>
+              </Combobox.Content>
+            </Combobox.Root>
           }
         />
 
@@ -921,6 +1002,12 @@ export function SettingsDeliverySection({
                         <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                       )}
                     </Button>
+
+                    <DeliveryProviderLogo
+                      code={provider.code}
+                      name={provider.name}
+                      size="md"
+                    />
 
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1133,13 +1220,16 @@ export function SettingsDeliverySection({
       >
         <Dialog.Content
           variant="structured"
-          size="lg"
+          size={editingProvider ? "lg" : "xl"}
           contentPadding="regions"
           hasAccessibleTitle
           hasAccessibleDescription
         >
-          <Dialog.Header divider className="flex-row items-start justify-between">
-            <div className="flex flex-col gap-1">
+          <Dialog.Header
+            divider
+            className="flex-row items-start justify-between gap-4 px-6 pt-5 pb-4"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <Dialog.Title className="text-title-mini-medium text-text-primary">
                 {editingProvider
                   ? "Edit delivery provider"
@@ -1148,380 +1238,473 @@ export function SettingsDeliverySection({
               <Dialog.Description className="text-body-small-regular text-text-secondary">
                 {editingProvider
                   ? "Update courier details, COD availability, and tracking template."
-                  : "Select a Cambodian carrier preset or configure a custom delivery fleet with initial rates."}
+                  : "Select a Cambodian carrier preset or configure a custom delivery fleet with starter rates."}
               </Dialog.Description>
             </div>
             <Dialog.CloseButton />
           </Dialog.Header>
 
-          <form
-            id="delivery-provider-form"
-            onSubmit={(event) => void handleSaveProvider(event)}
-          >
-            <Dialog.Body className="flex max-h-[68vh] flex-col gap-4 overflow-y-auto">
-              {!editingProvider ? (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-body-small-medium text-text-primary">
-                    Carrier preset
-                  </span>
-                  <Dropdown.Root>
-                    <Dropdown.Trigger
-                      buttonWithChevron
-                      size="small"
-                      aria-label="Carrier preset"
-                      className="w-full justify-between"
+          <Dialog.Body scrollShadow viewportClassName="px-6 py-5">
+            <form
+              id="delivery-provider-form"
+              onSubmit={(event) => void handleSaveProvider(event)}
+              className="flex flex-col gap-6"
+            >
+              <div className="flex flex-col gap-4">
+                <h3 className="text-body-regular-medium text-text-primary">
+                  Provider details
+                </h3>
+
+                {!editingProvider ? (
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      id={presetLabelId}
+                      htmlFor="provider-preset-trigger"
+                      className="text-body-small-medium text-text-primary"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <TruckIcon
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-text-secondary"
-                        />
-                        <span className="truncate">
-                          {presets.find((p) => p.code === selectedPresetCode)
-                            ?.name ?? "Custom delivery provider"}
-                        </span>
-                      </span>
-                    </Dropdown.Trigger>
-                    <Dropdown.Content align="start" size={340}>
-                      <Dropdown.RadioGroup
-                        value={selectedPresetCode}
-                        onValueChange={applyPreset}
-                      >
-                        {presets.map((preset) => (
-                          <Dropdown.RadioItem
-                            key={preset.code}
-                            value={preset.code}
-                          >
-                            <span className="flex flex-col">
-                              <span className="text-body-small-medium text-text-primary">
-                                {preset.name}
-                              </span>
-                              <span className="text-body-mini-regular leading-relaxed text-text-secondary">
-                                {preset.nameKm}
-                              </span>
-                            </span>
-                          </Dropdown.RadioItem>
-                        ))}
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Content>
-                  </Dropdown.Root>
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Input
-                  id="provider-name"
-                  label="Provider name"
-                  placeholder="Vireak Buntham (VET Express)"
-                  value={providerName}
-                  onChange={(event) => setProviderName(event.target.value)}
-                  required
-                  autoFocus={Boolean(editingProvider)}
-                />
-                <Input
-                  id="provider-name-km"
-                  label="Khmer name"
-                  endLabel="Optional"
-                  placeholder="វីរៈ ប៊ុនថាំ"
-                  value={providerNameKm}
-                  onChange={(event) => setProviderNameKm(event.target.value)}
-                />
-              </div>
-
-              <Input
-                id="provider-description"
-                label="Description"
-                endLabel="Optional"
-                placeholder="Nationwide express parcel courier"
-                value={providerDesc}
-                onChange={(event) => setProviderDesc(event.target.value)}
-              />
-
-              <Input
-                id="provider-tracking-template"
-                label="Tracking URL template"
-                endLabel="Optional"
-                placeholder="https://courier.example/track?id={tracking_number}"
-                value={providerTrackingTemplate}
-                onChange={(event) =>
-                  setProviderTrackingTemplate(event.target.value)
-                }
-                inputClassName="font-mono"
-              />
-
-              <div className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-3">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex flex-col">
-                    <span className="text-body-small-medium text-text-primary">
-                      Supports Cash on Delivery (COD)
-                    </span>
-                    <span className="text-body-mini-regular text-text-secondary">
-                      Allow COD checkout when customers select this carrier.
-                    </span>
-                  </div>
-                  <Switch
-                    aria-label="Supports Cash on Delivery"
-                    checked={providerSupportsCod}
-                    onCheckedChange={setProviderSupportsCod}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-body-small-medium text-text-primary">
-                    Set as default provider
-                  </span>
-                  <Switch
-                    aria-label="Set as default provider"
-                    checked={providerSetDefault}
-                    onCheckedChange={setProviderSetDefault}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-body-small-medium text-text-primary">
-                    Active at checkout
-                  </span>
-                  <Switch
-                    aria-label="Active at checkout"
-                    checked={providerActive}
-                    onCheckedChange={setProviderActive}
-                  />
-                </div>
-              </div>
-
-              {!editingProvider ? (
-                <div className="flex flex-col gap-3 pt-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-body-small-medium text-text-primary">
-                      Initial predefined rates
-                    </span>
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="micro"
-                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                      onClick={() =>
-                        setStarterRates((prev) => [
-                          ...prev,
-                          {
-                            localId: crypto.randomUUID(),
-                            name: "",
-                            nameKm: "",
-                            currency,
-                            feeInput: currency === "KHR" ? "6000" : "1.50",
-                            thresholdInput: "",
-                            feeCollectionMode: "included_in_order",
-                            estimatedEta: "",
-                            zoneId: null,
-                            active: true,
-                          },
-                        ])
-                      }
-                    >
-                      Add rate row
-                    </Button>
-                  </div>
-
-                  {starterRates.map((row, idx) => (
-                    <div
-                      key={row.localId}
-                      className="flex flex-col gap-2.5 rounded-xl bg-bg-secondary p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-body-mini-medium text-text-secondary">
-                          Rate #{idx + 1}
-                        </span>
-                        {starterRates.length > 1 ? (
-                          <Button
-                            type="button"
-                            mode="ghost"
-                            size="micro"
-                            className="text-red-emphasis"
-                            onClick={() =>
-                              setStarterRates((prev) =>
-                                prev.filter((item) => item.localId !== row.localId)
-                              )
+                      Carrier preset
+                    </label>
+                    <Combobox.Root open={presetOpen} onOpenChange={setPresetOpen}>
+                      <Combobox.Trigger
+                        id="provider-preset-trigger"
+                        aria-labelledby={`${presetLabelId} provider-preset-trigger`}
+                        fullSizeAndButtonWithChevronToTheRight
+                        className="w-full"
+                        iconStart={
+                          <DeliveryProviderLogo
+                            code={selectedPreset?.code ?? selectedPresetCode}
+                            name={
+                              selectedPreset?.name ?? "Custom delivery provider"
                             }
-                          >
-                            Remove
-                          </Button>
-                        ) : null}
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <Input
-                          label="Rate name"
-                          placeholder="Phnom Penh"
-                          value={row.name}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            setStarterRates((prev) =>
-                              prev.map((item) =>
-                                item.localId === row.localId
-                                  ? { ...item, name: value }
-                                  : item
-                              )
-                            )
-                          }}
-                          required
-                        />
-                        <Input
-                          label="Khmer name"
-                          endLabel="Optional"
-                          placeholder="ភ្នំពេញ"
-                          value={row.nameKm}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            setStarterRates((prev) =>
-                              prev.map((item) =>
-                                item.localId === row.localId
-                                  ? { ...item, nameKm: value }
-                                  : item
-                              )
-                            )
-                          }}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <Input
-                          label={`Fee (${row.currency})`}
-                          type="number"
-                          min={0}
-                          step={row.currency === "KHR" ? "100" : "0.01"}
-                          value={row.feeInput}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            setStarterRates((prev) =>
-                              prev.map((item) =>
-                                item.localId === row.localId
-                                  ? { ...item, feeInput: value }
-                                  : item
-                              )
-                            )
-                          }}
-                          inputClassName="font-mono tabular-nums"
-                          required
-                        />
-
-                        <Input
-                          label={`Free over (${row.currency})`}
-                          endLabel="Optional"
-                          type="number"
-                          min={0}
-                          step={row.currency === "KHR" ? "100" : "0.01"}
-                          value={row.thresholdInput}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            setStarterRates((prev) =>
-                              prev.map((item) =>
-                                item.localId === row.localId
-                                  ? { ...item, thresholdInput: value }
-                                  : item
-                              )
-                            )
-                          }}
-                          inputClassName="font-mono tabular-nums"
-                        />
-
-                        <Input
-                          label="Estimated ETA"
-                          endLabel="Optional"
-                          placeholder="1 – 2 days"
-                          value={row.estimatedEta}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            setStarterRates((prev) =>
-                              prev.map((item) =>
-                                item.localId === row.localId
-                                  ? { ...item, estimatedEta: value }
-                                  : item
-                              )
-                            )
-                          }}
-                        />
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <Dropdown.Root>
-                          <Dropdown.Trigger
-                            buttonWithChevron
-                            size="micro"
-                            aria-label={`Collection mode for rate ${idx + 1}`}
-                          >
-                            {row.feeCollectionMode === "pay_to_courier"
-                              ? "Pay to courier"
-                              : "Included in order"}
-                          </Dropdown.Trigger>
-                          <Dropdown.Content align="start" size={200}>
-                            <Dropdown.RadioGroup
-                              value={row.feeCollectionMode}
-                              onValueChange={(nextValue) =>
-                                setStarterRates((prev) =>
-                                  prev.map((item) =>
-                                    item.localId === row.localId
+                            size="xs"
+                          />
+                        }
+                      >
+                        {selectedPreset?.name ?? "Custom delivery provider"}
+                      </Combobox.Trigger>
+                      <Combobox.Content
+                        align="start"
+                        fullWidth
+                        sideOffset={6}
+                        className="border border-border-gray"
+                      >
+                        <Combobox.Command>
+                          <Combobox.Input
+                            placeholder="Search carrier presets"
+                            autoFocus
+                          />
+                          <Combobox.List height={240}>
+                            <Combobox.Empty>
+                              No carrier presets found
+                            </Combobox.Empty>
+                            <Combobox.Group>
+                              {presets.map((preset) => (
+                                <Combobox.Item
+                                  key={preset.code}
+                                  value={preset.code}
+                                  keywords={[
+                                    preset.name,
+                                    preset.nameKm,
+                                    preset.code,
+                                  ]}
+                                  disableTooltip
+                                  start={
+                                    <DeliveryProviderLogo
+                                      code={preset.code}
+                                      name={preset.name}
+                                      size="sm"
+                                    />
+                                  }
+                                  end={
+                                    preset.code === selectedPresetCode
                                       ? {
-                                          ...item,
-                                          feeCollectionMode:
-                                            nextValue as DeliveryFeeCollectionMode,
+                                          name: "check",
+                                          className: "text-text-secondary",
                                         }
-                                      : item
-                                  )
-                                )
-                              }
-                            >
-                              <Dropdown.RadioItem value="included_in_order">
-                                Included in order total
-                              </Dropdown.RadioItem>
-                              <Dropdown.RadioItem value="pay_to_courier">
-                                Pay directly to courier
-                              </Dropdown.RadioItem>
-                            </Dropdown.RadioGroup>
-                          </Dropdown.Content>
-                        </Dropdown.Root>
+                                      : undefined
+                                  }
+                                  onSelect={() => {
+                                    applyPreset(preset.code)
+                                    setPresetOpen(false)
+                                  }}
+                                >
+                                  <span className="flex flex-col gap-0.5">
+                                    <span className="text-body-small-medium text-text-primary">
+                                      {preset.name}
+                                    </span>
+                                    {preset.nameKm ? (
+                                      <span className="text-body-mini-regular leading-relaxed text-text-secondary">
+                                        {preset.nameKm}
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                </Combobox.Item>
+                              ))}
+                            </Combobox.Group>
+                          </Combobox.List>
+                        </Combobox.Command>
+                      </Combobox.Content>
+                    </Combobox.Root>
+                  </div>
+                ) : null}
 
-                        <Dropdown.Root>
-                          <Dropdown.Trigger
-                            buttonWithChevron
-                            size="micro"
-                            aria-label={`Currency for rate ${idx + 1}`}
-                          >
-                            {row.currency}
-                          </Dropdown.Trigger>
-                          <Dropdown.Content align="start" size={120}>
-                            <Dropdown.RadioGroup
-                              value={row.currency}
-                              onValueChange={(nextValue) =>
-                                setStarterRates((prev) =>
-                                  prev.map((item) =>
-                                    item.localId === row.localId
-                                      ? {
-                                          ...item,
-                                          currency: nextValue as Currency,
-                                        }
-                                      : item
-                                  )
-                                )
-                              }
-                            >
-                              <Dropdown.RadioItem value="USD">
-                                USD
-                              </Dropdown.RadioItem>
-                              <Dropdown.RadioItem value="KHR">
-                                KHR
-                              </Dropdown.RadioItem>
-                            </Dropdown.RadioGroup>
-                          </Dropdown.Content>
-                        </Dropdown.Root>
-                      </div>
-                    </div>
-                  ))}
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                  <Input
+                    id="provider-name"
+                    label="Display name"
+                    placeholder="Vireak Buntham (VET Express)"
+                    value={providerName}
+                    onChange={(event) => setProviderName(event.target.value)}
+                    required
+                    autoFocus={Boolean(editingProvider)}
+                  />
+                  <Input
+                    id="provider-name-km"
+                    label="Khmer name"
+                    endLabel="Optional"
+                    placeholder="វីរៈ ប៊ុនថាំ"
+                    value={providerNameKm}
+                    onChange={(event) => setProviderNameKm(event.target.value)}
+                  />
                 </div>
-              ) : null}
-            </Dialog.Body>
-          </form>
 
-          <Dialog.Footer divider>
+                <Input
+                  id="provider-description"
+                  label="Description"
+                  endLabel="Optional"
+                  placeholder="Nationwide express parcel courier"
+                  value={providerDesc}
+                  onChange={(event) => setProviderDesc(event.target.value)}
+                />
+
+                <Input
+                  id="provider-tracking-template"
+                  label="Tracking URL template"
+                  endLabel="Optional"
+                  placeholder="https://courier.example/track?id={tracking_number}"
+                  hint="Include {tracking_number} where the parcel tracking code should be inserted."
+                  value={providerTrackingTemplate}
+                  onChange={(event) =>
+                    setProviderTrackingTemplate(event.target.value)
+                  }
+                  inputClassName="font-mono"
+                />
+              </div>
+
+              <Separator />
+
+              <div className="flex flex-col gap-3">
+                <h3 className="text-body-regular-medium text-text-primary">
+                  Checkout options
+                </h3>
+
+                <div className="divide-y divide-border-gray rounded-xl bg-bg-secondary">
+                  <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-body-small-medium text-text-primary">
+                        Supports Cash on Delivery (COD)
+                      </span>
+                      <span className="text-body-mini-regular text-text-secondary">
+                        Allow COD checkout when customers select this carrier.
+                      </span>
+                    </div>
+                    <Switch
+                      aria-label="Supports Cash on Delivery"
+                      checked={providerSupportsCod}
+                      onCheckedChange={setProviderSupportsCod}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-body-small-medium text-text-primary">
+                        Set as default provider
+                      </span>
+                      <span className="text-body-mini-regular text-text-secondary">
+                        Pre-select this carrier for new orders when available.
+                      </span>
+                    </div>
+                    <Switch
+                      aria-label="Set as default provider"
+                      checked={providerSetDefault}
+                      onCheckedChange={setProviderSetDefault}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-body-small-medium text-text-primary">
+                        Active at checkout
+                      </span>
+                      <span className="text-body-mini-regular text-text-secondary">
+                        Make this carrier visible in storefront and chat checkout.
+                      </span>
+                    </div>
+                    <Switch
+                      aria-label="Active at checkout"
+                      checked={providerActive}
+                      onCheckedChange={setProviderActive}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {!editingProvider ? (
+                <>
+                  <Separator />
+
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <h3 className="text-body-regular-medium text-text-primary">
+                          Initial rates
+                        </h3>
+                        <p className="text-body-mini-regular text-text-secondary">
+                          Created alongside this provider. You can edit or add more anytime.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        mode="secondary"
+                        size="small"
+                        iconStart={
+                          <HugeiconsIcon
+                            icon={Add01Icon}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        }
+                        onClick={() =>
+                          setStarterRates((prev) => [
+                            ...prev,
+                            {
+                              localId: crypto.randomUUID(),
+                              name: "",
+                              nameKm: "",
+                              currency,
+                              feeInput: currency === "KHR" ? "6000" : "1.50",
+                              thresholdInput: "",
+                              feeCollectionMode: "included_in_order",
+                              estimatedEta: "",
+                              zoneId: null,
+                              active: true,
+                            },
+                          ])
+                        }
+                      >
+                        Add rate
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-col gap-4">
+                      {starterRates.map((row, idx) => (
+                        <div
+                          key={row.localId}
+                          className="flex flex-col gap-4 rounded-xl bg-bg-secondary p-5"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-body-small-medium text-text-primary tabular-nums">
+                              Rate #{idx + 1}
+                            </span>
+                            {starterRates.length > 1 ? (
+                              <Button
+                                type="button"
+                                mode="ghost"
+                                size="small"
+                                className="text-red-emphasis"
+                                onClick={() =>
+                                  setStarterRates((prev) =>
+                                    prev.filter(
+                                      (item) => item.localId !== row.localId
+                                    )
+                                  )
+                                }
+                              >
+                                Remove
+                              </Button>
+                            ) : null}
+                          </div>
+
+                          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                            <Input
+                              label="Name"
+                              placeholder="Phnom Penh"
+                              value={row.name}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                setStarterRates((prev) =>
+                                  prev.map((item) =>
+                                    item.localId === row.localId
+                                      ? { ...item, name: value }
+                                      : item
+                                  )
+                                )
+                              }}
+                              required
+                            />
+                            <Input
+                              label="Khmer name"
+                              endLabel="Optional"
+                              placeholder="ភ្នំពេញ"
+                              value={row.nameKm}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                setStarterRates((prev) =>
+                                  prev.map((item) =>
+                                    item.localId === row.localId
+                                      ? { ...item, nameKm: value }
+                                      : item
+                                  )
+                                )
+                              }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                            <div className="flex flex-col gap-1.5">
+                              <span className="text-body-small-medium text-text-primary">
+                                Currency
+                              </span>
+                              <RadioGroup
+                                orientation="horizontal"
+                                aria-label={`Currency for rate ${idx + 1}`}
+                                value={row.currency}
+                                onValueChange={(nextValue) =>
+                                  setStarterRates((prev) =>
+                                    prev.map((item) =>
+                                      item.localId === row.localId
+                                        ? {
+                                            ...item,
+                                            currency: nextValue as Currency,
+                                          }
+                                        : item
+                                    )
+                                  )
+                                }
+                                className="min-h-8 items-center gap-4"
+                              >
+                                <RadioGroupItem value="USD">
+                                  USD ($)
+                                </RadioGroupItem>
+                                <RadioGroupItem value="KHR">
+                                  KHR (៛)
+                                </RadioGroupItem>
+                              </RadioGroup>
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                              <span className="text-body-small-medium text-text-primary">
+                                Fee collection
+                              </span>
+                              <Dropdown.Root>
+                                <Dropdown.Trigger
+                                  fullSizeAndButtonWithChevronToTheRight
+                                  mode="secondary"
+                                  size="regular"
+                                  aria-label={`Collection mode for rate ${idx + 1}`}
+                                  className="w-full"
+                                >
+                                  {row.feeCollectionMode === "pay_to_courier"
+                                    ? "Pay directly to courier"
+                                    : "Included in order total"}
+                                </Dropdown.Trigger>
+                                <Dropdown.Content align="start" size={240}>
+                                  <Dropdown.RadioGroup
+                                    value={row.feeCollectionMode}
+                                    onValueChange={(nextValue) =>
+                                      setStarterRates((prev) =>
+                                        prev.map((item) =>
+                                          item.localId === row.localId
+                                            ? {
+                                                ...item,
+                                                feeCollectionMode:
+                                                  nextValue as DeliveryFeeCollectionMode,
+                                              }
+                                            : item
+                                        )
+                                      )
+                                    }
+                                  >
+                                    <Dropdown.RadioItem value="included_in_order">
+                                      Included in order total
+                                    </Dropdown.RadioItem>
+                                    <Dropdown.RadioItem value="pay_to_courier">
+                                      Pay directly to courier
+                                    </Dropdown.RadioItem>
+                                  </Dropdown.RadioGroup>
+                                </Dropdown.Content>
+                              </Dropdown.Root>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+                            <Input
+                              label={`Fee (${row.currency})`}
+                              type="number"
+                              min={0}
+                              step={row.currency === "KHR" ? "100" : "0.01"}
+                              value={row.feeInput}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                setStarterRates((prev) =>
+                                  prev.map((item) =>
+                                    item.localId === row.localId
+                                      ? { ...item, feeInput: value }
+                                      : item
+                                  )
+                                )
+                              }}
+                              inputClassName="font-mono tabular-nums"
+                              required
+                            />
+
+                            <Input
+                              label={`Free over (${row.currency})`}
+                              endLabel="Optional"
+                              type="number"
+                              min={0}
+                              step={row.currency === "KHR" ? "100" : "0.01"}
+                              value={row.thresholdInput}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                setStarterRates((prev) =>
+                                  prev.map((item) =>
+                                    item.localId === row.localId
+                                      ? { ...item, thresholdInput: value }
+                                      : item
+                                  )
+                                )
+                              }}
+                              inputClassName="font-mono tabular-nums"
+                            />
+
+                            <Input
+                              label="Estimated ETA"
+                              endLabel="Optional"
+                              placeholder="1 – 2 days"
+                              value={row.estimatedEta}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                setStarterRates((prev) =>
+                                  prev.map((item) =>
+                                    item.localId === row.localId
+                                      ? { ...item, estimatedEta: value }
+                                      : item
+                                  )
+                                )
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : null}
+            </form>
+          </Dialog.Body>
+
+          <Dialog.Footer divider className="gap-3 px-6 py-4">
             <Button
               type="button"
               mode="ghost"

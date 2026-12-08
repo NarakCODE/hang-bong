@@ -5,7 +5,6 @@ import { ERROR_CODES, formatMinor, type Currency } from "@hangbong/contracts"
 import {
   RESERVATION_TTL_MS,
   checkTransactionByMd5,
-  creditWallet,
   ensureWallet,
   getDb,
   markPaymentRaw,
@@ -86,67 +85,6 @@ export async function listWalletTransactions(
         rows.length > query.limit && last
           ? encodeCursor(last.createdAt, last.id)
           : null,
-    },
-  }
-}
-
-export async function creditStaticTestTopup(input: {
-  store: Store
-  customer: Customer
-  amountMinor: number
-}) {
-  if (input.store.status !== "active") {
-    throw new AppError(
-      ERROR_CODES.STORE_NOT_SHOPPABLE,
-      403,
-      "This store is not accepting payments"
-    )
-  }
-  const result = await db.transaction(async (tx) => {
-    const wallet = await ensureWallet(tx, {
-      storeId: input.store.id,
-      customerId: input.customer.id,
-      currency: input.store.currency,
-    })
-    const [payment] = await tx
-      .insert(paymentTransactions)
-      .values({
-        storeId: input.store.id,
-        customerId: input.customer.id,
-        walletId: wallet.id,
-        purpose: "wallet_topup",
-        method: "wallet",
-        provider: "wallet",
-        tier: "tier1",
-        amountMinor: input.amountMinor,
-        currency: input.store.currency,
-        status: "succeeded",
-      })
-      .returning()
-    if (!payment) {
-      throw new AppError(ERROR_CODES.INTERNAL, 500, "Top-up was not created")
-    }
-    const credited = await creditWallet(tx, {
-      walletId: wallet.id,
-      amountMinor: input.amountMinor,
-      paymentTransactionId: payment.id,
-      note: "Static test wallet top-up",
-    })
-    return {
-      walletId: wallet.id,
-      currency: wallet.currency,
-      balanceMinor: credited.balanceAfterMinor,
-    }
-  })
-
-  return {
-    amountMinor: input.amountMinor,
-    amountLabel: formatMinor(input.amountMinor, input.store.currency),
-    wallet: {
-      id: result.walletId,
-      currency: result.currency,
-      balanceMinor: result.balanceMinor,
-      balanceLabel: formatMinor(result.balanceMinor, result.currency),
     },
   }
 }

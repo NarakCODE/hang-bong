@@ -36,20 +36,73 @@ import {
   RolePermissionsMatrix,
   type PermissionGroupDef,
 } from "@/components/dashboard/role-permissions-matrix"
-import { useStoreBilling } from "@/hooks"
 import {
-  getUserAvatarUrl,
   hasStorePermission,
+  resolveUserAvatarUrl,
   STORE_ROLE_META,
+  type StaffMember,
   type StorePermission,
   type StoreRole,
 } from "@/lib/hangbong-types"
-import { PLAN_CATALOG } from "@/lib/static-mvp-helpers"
 import { cn } from "@/lib/utils"
 
 type TeamTab = "members" | "roles"
 
 const BUILTIN_ROLE_COUNT = 5
+
+function getMemberInitials(name: string, email: string): string {
+  const source = name.trim() || email.trim() || "M"
+  const parts = source.split(/\s+/).filter(Boolean)
+  if (parts.length <= 1) return source.slice(0, 2).toUpperCase()
+  return `${parts[0]?.slice(0, 1) ?? ""}${parts[parts.length - 1]?.slice(0, 1) ?? ""}`.toUpperCase()
+}
+
+function MemberIdentity({
+  member,
+  compact = false,
+}: {
+  member: StaffMember
+  compact?: boolean
+}) {
+  const avatarSrc = resolveUserAvatarUrl(
+    member.avatarUrl,
+    member.email || member.id || member.name
+  )
+  const initials = getMemberInitials(member.name, member.email)
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 items-center",
+        compact ? "gap-2.5" : "gap-3"
+      )}
+    >
+      <Avatar
+        src={avatarSrc}
+        fallbackText={member.name || member.email}
+        imageAlt={member.name || member.email}
+        fallback={
+          <span
+            aria-hidden="true"
+            className="text-body-mini-medium text-text-primary"
+          >
+            {initials}
+          </span>
+        }
+        size={36}
+        textSize="small"
+        className="shrink-0 rounded-full"
+      />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate text-body-small-medium text-text-primary">
+          {member.name}
+        </span>
+        <span className="truncate text-body-mini-regular text-text-tertiary">
+          {member.email}
+        </span>
+      </div>
+    </div>
+  )
+}
 
 const ROLE_BADGE_TYPES: Record<StoreRole, BadgeType> = {
   owner: "blue",
@@ -154,12 +207,6 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
     inviteStaff,
     isActionPending,
   } = useHangBong()
-  const billingQuery = useStoreBilling(activeStore.id)
-  const activePlanDef = React.useMemo(() => {
-    const planCode = billingQuery.data?.entitlement.plan ?? "starter"
-    if (planCode === "pro" || planCode === "growth") return PLAN_CATALOG[1]!
-    return PLAN_CATALOG[0]!
-  }, [billingQuery.data?.entitlement.plan])
 
   const canViewTeam = hasStorePermission(role, "team:view")
   const canInviteAll = hasStorePermission(role, "team:invite_all")
@@ -173,7 +220,6 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
     : ["cashier", "fulfillment", "catalog_editor"]
 
   const [activeTab, setActiveTab] = React.useState<TeamTab>("members")
-
   const [inviteOpen, setInviteOpen] = React.useState(
     () => searchParams.get("invite") === "1" && canInviteBelowManager
   )
@@ -246,18 +292,14 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
               </h1>
             ) : null}
             <Badge
-              title={`${staff.length} / ${activePlanDef.maxStaffPerStore} seats`}
-              type={
-                staff.length >= activePlanDef.maxStaffPerStore
-                  ? "amber"
-                  : "gray"
-              }
+              title={`${staff.length} ${staff.length === 1 ? "member" : "members"}`}
+              type="gray"
               size="small"
               className="tabular-nums"
             />
           </div>
 
-          {activeTab === "members" && canInviteBelowManager ? (
+          {canInviteBelowManager ? (
             <Button
               mode="primary"
               size="small"
@@ -329,26 +371,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                   {staff.map((member) => (
                     <div key={member.id} className="flex flex-col gap-3 p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <Avatar
-                            src={getUserAvatarUrl(
-                              member.email || member.id || member.name
-                            )}
-                            fallbackText={member.name}
-                            imageAlt={member.name}
-                            size={36}
-                            textSize="small"
-                            className="rounded-full"
-                          />
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="truncate text-body-small-medium text-text-primary">
-                              {member.name}
-                            </span>
-                            <span className="truncate text-body-mini-regular text-text-tertiary">
-                              {member.email}
-                            </span>
-                          </div>
-                        </div>
+                        <MemberIdentity member={member} compact />
                         <Badge
                           title={STORE_ROLE_META[member.role].label}
                           type={ROLE_BADGE_TYPES[member.role]}
@@ -415,26 +438,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                           className="transition-none hover:bg-control-hover/40"
                         >
                           <td className="px-4 py-3">
-                            <div className="flex items-center gap-3">
-                              <Avatar
-                                src={getUserAvatarUrl(
-                                  member.email || member.id || member.name
-                                )}
-                                fallbackText={member.name}
-                                imageAlt={member.name}
-                                size={36}
-                                textSize="small"
-                                className="rounded-full"
-                              />
-                              <div className="flex min-w-0 flex-col gap-0.5">
-                                <span className="truncate text-body-small-medium text-text-primary">
-                                  {member.name}
-                                </span>
-                                <span className="truncate text-body-mini-regular text-text-tertiary">
-                                  {member.email}
-                                </span>
-                              </div>
-                            </div>
+                            <MemberIdentity member={member} />
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <Badge
@@ -592,7 +596,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
               disabled={!inviteEmail.trim() || !inviteName.trim()}
               loading={{ isLoading: inviting }}
             >
-              Invite
+              Send invitation
             </Button>
           </DialogFooter>
         </DialogContent>

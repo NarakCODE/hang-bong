@@ -56,7 +56,7 @@ jobs:
 
   deploy:
     name: Deploy Production Environment
-    needs: [prepare-tag, images]
+    needs: [prepare-tag, images, deploy-vps]
     uses: ./.github/workflows/_deploy-env.yml
     permissions:
       contents: read

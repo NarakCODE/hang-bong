@@ -12,6 +12,7 @@ import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { StoreLogo } from "@/components/brand/store-logo"
 import {
   SETTINGS_CONTROL_CLASS,
+  SETTINGS_DROPDOWN_CLASS,
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
@@ -68,7 +69,7 @@ function LocationDivisionRow({
             size="small"
             disabled={disabled || loading}
             aria-label={title}
-            className={cn(SETTINGS_CONTROL_CLASS, "justify-between")}
+            className={SETTINGS_DROPDOWN_CLASS}
           >
             <span
               className={cn(
@@ -511,11 +512,11 @@ export default function SettingsStorePage() {
               buttonWithChevron
               size="small"
               aria-label="Primary currency"
-              className={cn(SETTINGS_CONTROL_CLASS, "justify-between")}
+              className={SETTINGS_DROPDOWN_CLASS}
             >
               {storeCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
             </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={288}>
+            <Dropdown.Content align="end" size={160}>
               <Dropdown.RadioGroup
                 value={storeCurrency}
                 onValueChange={(next) => {

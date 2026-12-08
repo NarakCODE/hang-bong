@@ -181,7 +181,6 @@ export function startPaywayReconcileWorker(): Worker {
             merchantId: creds.merchantId,
             apiKey: creds.apiKey,
             baseUrl: env.PAYWAY_API_BASE_URL,
-            mockMode: env.PAYWAY_MOCK_MODE,
           })
           return client.checkTransaction({
             tranId: tx.tranId!,

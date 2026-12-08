@@ -38,7 +38,7 @@ jobs:
 
   deploy:
     name: Deploy Staging Environment
-    needs: [images]
+    needs: [images, deploy-vps]
     uses: ./.github/workflows/_deploy-env.yml
     permissions:
       contents: read

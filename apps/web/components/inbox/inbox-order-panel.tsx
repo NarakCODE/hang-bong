@@ -24,6 +24,7 @@ import {
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Checkbox } from "@workspace/ui/components/ui/checkbox"
+import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
@@ -36,6 +37,7 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { CustomerContextBody } from "@/components/inbox/customer-context-panel"
+import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
 import {
   containsKhmer,
   formatCustomerName,
@@ -47,9 +49,9 @@ import {
   confirmOrderDraft,
   createConversationOrderDraft,
   createStorePaymentRequest,
-  searchInboxProducts,
   updateConversationOrderDraft,
 } from "@/lib/api/chat-commerce"
+import { clientReads } from "@/lib/api/client-reads"
 import type {
   InboxCustomerOrderSummary,
   InboxCustomerStats,
@@ -523,6 +525,9 @@ function InboxRightPaneContent({
     rateOptions,
   ])
 
+  const deliveryLabelId = React.useId()
+  const deliveryTriggerId = React.useId()
+  const [deliveryComboboxOpen, setDeliveryComboboxOpen] = React.useState(false)
   const [pastOrdersExpanded, setPastOrdersExpanded] = React.useState(false)
   const [customExpanded, setCustomExpanded] = React.useState(false)
   const [customTitle, setCustomTitle] = React.useState("")
@@ -564,7 +569,7 @@ function InboxRightPaneContent({
     void (async () => {
       setLoadingCatalog(true)
       const res = await runServerAction(() =>
-        searchInboxProducts(
+        clientReads.searchInboxProducts(
           storeId,
           { search: debouncedSearch || undefined, limit: 20 },
           impersonationSessionId
@@ -1335,102 +1340,268 @@ function InboxRightPaneContent({
                       onChange={(e) => setAddress(e.target.value)}
                     />
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-body-mini-medium text-text-secondary">
+                      <label
+                        id={deliveryLabelId}
+                        htmlFor={deliveryTriggerId}
+                        className="text-body-mini-medium text-text-secondary"
+                      >
                         {isKm ? "ក្រុមហ៊ុនដឹក និងតម្លៃ" : "Delivery carrier & rate"}
-                      </span>
-                      <Dropdown.Root>
-                        <Dropdown.Trigger
+                      </label>
+                      <Combobox.Root
+                        open={deliveryComboboxOpen}
+                        onOpenChange={setDeliveryComboboxOpen}
+                      >
+                        <Combobox.Trigger
+                          id={deliveryTriggerId}
+                          aria-labelledby={`${deliveryLabelId} ${deliveryTriggerId}`}
                           fullSizeAndButtonWithChevronToTheRight
                           size="small"
-                          aria-label="Delivery carrier and rate"
+                          className="w-full"
+                          iconStart={
+                            selectedRateEntry ? (
+                              <DeliveryProviderLogo
+                                code={selectedRateEntry.provider.code}
+                                name={selectedRateEntry.provider.name}
+                                size="xs"
+                              />
+                            ) : (
+                              <TruckIcon
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-text-tertiary"
+                              />
+                            )
+                          }
                         >
-                          <span className="flex items-center gap-1.5 truncate">
-                            <TruckIcon
-                              aria-hidden="true"
-                              className="size-3.5 shrink-0 text-text-tertiary"
-                            />
-                            <span className="truncate">
-                              {selectedRateEntry
-                                ? `${selectedRateEntry.provider.name} — ${selectedRateEntry.rate.name}`
-                                : selectedZone
-                                  ? `Zone: ${selectedZone.name}`
-                                  : deliveryChoice === "manual" &&
-                                      canOverrideDeliveryFee
-                                    ? isKm
-                                      ? "កំណត់តម្លៃដឹកដោយដៃ"
-                                      : "Manual override"
-                                    : isKm
-                                      ? "ថ្លៃដឹកស្តង់ដារ"
-                                      : "Store flat delivery rate"}
-                            </span>
-                          </span>
-                        </Dropdown.Trigger>
-                        <Dropdown.Content align="start" fullWidth>
-                          <Dropdown.RadioGroup
-                            value={deliveryChoice}
-                            onValueChange={(next) => {
-                              setDeliveryChoice(next)
-                              setFreeShipping(false)
-                            }}
-                          >
-                            {rateOptions.map(({ provider, rate }) => (
-                              <Dropdown.RadioItem
-                                key={rate.id}
-                                value={`rate:${rate.id}`}
-                              >
-                                <span className="flex w-full items-center justify-between gap-2">
-                                  <span className="truncate">
-                                    {provider.name} — {rate.name}
-                                  </span>
-                                  <span className="shrink-0 text-text-tertiary tabular-nums">
-                                    {formatMinor(rate.feeMinor, rate.currency)}
-                                    {rate.feeCollectionMode === "pay_to_courier"
-                                      ? " (courier)"
-                                      : ""}
-                                  </span>
-                                </span>
-                              </Dropdown.RadioItem>
-                            ))}
-                            {effectiveZones.map((zone) => (
-                              <Dropdown.RadioItem
-                                key={zone.id}
-                                value={`zone:${zone.id}`}
-                              >
-                                <span className="flex w-full items-center justify-between gap-2">
-                                  <span className="truncate">Zone: {zone.name}</span>
-                                  <span className="shrink-0 text-text-tertiary tabular-nums">
-                                    {formatMinor(
-                                      zone.feeMinor,
-                                      zone.currency ?? activeCurrency
-                                    )}
-                                  </span>
-                                </span>
-                              </Dropdown.RadioItem>
-                            ))}
-                            <Dropdown.RadioItem value="fallback">
-                              <span className="flex w-full items-center justify-between gap-2">
-                                <span className="truncate">
-                                  Store flat rate
-                                </span>
-                                <span className="shrink-0 text-text-tertiary tabular-nums">
-                                  {formatMinor(
-                                    deliverySettings?.fallbackFlatFeeMinor ?? 0,
-                                    deliverySettings?.fallbackCurrency ??
-                                      activeCurrency
-                                  )}
-                                </span>
-                              </span>
-                            </Dropdown.RadioItem>
-                            {canOverrideDeliveryFee ? (
-                              <Dropdown.RadioItem value="manual">
-                                {isKm
+                          {selectedRateEntry
+                            ? `${selectedRateEntry.provider.name} — ${selectedRateEntry.rate.name}`
+                            : selectedZone
+                              ? `Zone: ${selectedZone.name}`
+                              : deliveryChoice === "manual" &&
+                                  canOverrideDeliveryFee
+                                ? isKm
                                   ? "កំណត់តម្លៃដឹកដោយដៃ"
-                                  : "Custom manual fee"}
-                              </Dropdown.RadioItem>
-                            ) : null}
-                          </Dropdown.RadioGroup>
-                        </Dropdown.Content>
-                      </Dropdown.Root>
+                                  : "Manual override"
+                                : isKm
+                                  ? "ថ្លៃដឹកស្តង់ដារ"
+                                  : "Store flat delivery rate"}
+                        </Combobox.Trigger>
+                        <Combobox.Content
+                          align="start"
+                          fullWidth
+                          sideOffset={6}
+                          className="border border-border-gray"
+                        >
+                          <Combobox.Command>
+                            <Combobox.Input
+                              placeholder={
+                                isKm
+                                  ? "ស្វែងរកក្រុមហ៊ុនដឹក..."
+                                  : "Search carriers or rates"
+                              }
+                              autoFocus
+                            />
+                            <Combobox.List height={240}>
+                              <Combobox.Empty>
+                                {isKm
+                                  ? "រកមិនឃើញក្រុមហ៊ុនដឹកទេ"
+                                  : "No carriers or rates found"}
+                              </Combobox.Empty>
+                              <Combobox.Group>
+                                {rateOptions.map(({ provider, rate }) => {
+                                  const optionValue = `rate:${rate.id}`
+                                  const selected =
+                                    deliveryChoice === optionValue
+                                  return (
+                                    <Combobox.Item
+                                      key={rate.id}
+                                      value={optionValue}
+                                      keywords={[
+                                        provider.name,
+                                        provider.nameKm,
+                                        rate.name,
+                                      ]}
+                                      disableTooltip
+                                      start={
+                                        <DeliveryProviderLogo
+                                          code={provider.code}
+                                          name={provider.name}
+                                          size="sm"
+                                        />
+                                      }
+                                      end={
+                                        selected ? (
+                                          {
+                                            name: "check",
+                                            className: "text-text-secondary",
+                                          }
+                                        ) : (
+                                          <span
+                                            aria-hidden="true"
+                                            className="size-4 shrink-0"
+                                          />
+                                        )
+                                      }
+                                      onSelect={() => {
+                                        setDeliveryChoice(optionValue)
+                                        setFreeShipping(false)
+                                        setDeliveryComboboxOpen(false)
+                                      }}
+                                    >
+                                      <span className="flex w-full items-center justify-between gap-2">
+                                        <span className="truncate">
+                                          {provider.name} — {rate.name}
+                                        </span>
+                                        <span className="shrink-0 text-text-tertiary tabular-nums">
+                                          {formatMinor(
+                                            rate.feeMinor,
+                                            rate.currency
+                                          )}
+                                          {rate.feeCollectionMode ===
+                                          "pay_to_courier"
+                                            ? " (courier)"
+                                            : ""}
+                                        </span>
+                                      </span>
+                                    </Combobox.Item>
+                                  )
+                                })}
+                                {effectiveZones.map((zone) => {
+                                  const optionValue = `zone:${zone.id}`
+                                  const selected =
+                                    deliveryChoice === optionValue
+                                  return (
+                                    <Combobox.Item
+                                      key={zone.id}
+                                      value={optionValue}
+                                      keywords={[zone.name, "zone"]}
+                                      disableTooltip
+                                      start={
+                                        <span className="inline-flex size-5 shrink-0 items-center justify-center text-text-tertiary">
+                                          <TruckIcon
+                                            aria-hidden="true"
+                                            className="size-4 shrink-0"
+                                          />
+                                        </span>
+                                      }
+                                      end={
+                                        selected ? (
+                                          {
+                                            name: "check",
+                                            className: "text-text-secondary",
+                                          }
+                                        ) : (
+                                          <span
+                                            aria-hidden="true"
+                                            className="size-4 shrink-0"
+                                          />
+                                        )
+                                      }
+                                      onSelect={() => {
+                                        setDeliveryChoice(optionValue)
+                                        setFreeShipping(false)
+                                        setDeliveryComboboxOpen(false)
+                                      }}
+                                    >
+                                      <span className="flex w-full items-center justify-between gap-2">
+                                        <span className="truncate">
+                                          Zone: {zone.name}
+                                        </span>
+                                        <span className="shrink-0 text-text-tertiary tabular-nums">
+                                          {formatMinor(
+                                            zone.feeMinor,
+                                            zone.currency ?? activeCurrency
+                                          )}
+                                        </span>
+                                      </span>
+                                    </Combobox.Item>
+                                  )
+                                })}
+                                <Combobox.Item
+                                  value="fallback"
+                                  keywords={["store flat rate", "fallback"]}
+                                  disableTooltip
+                                  start={
+                                    <span className="inline-flex size-5 shrink-0 items-center justify-center text-text-tertiary">
+                                      <TruckIcon
+                                        aria-hidden="true"
+                                        className="size-4 shrink-0"
+                                      />
+                                    </span>
+                                  }
+                                  end={
+                                    deliveryChoice === "fallback" ? (
+                                      {
+                                        name: "check",
+                                        className: "text-text-secondary",
+                                      }
+                                    ) : (
+                                      <span
+                                        aria-hidden="true"
+                                        className="size-4 shrink-0"
+                                      />
+                                    )
+                                  }
+                                  onSelect={() => {
+                                    setDeliveryChoice("fallback")
+                                    setFreeShipping(false)
+                                    setDeliveryComboboxOpen(false)
+                                  }}
+                                >
+                                  <span className="flex w-full items-center justify-between gap-2">
+                                    <span className="truncate">
+                                      Store flat rate
+                                    </span>
+                                    <span className="shrink-0 text-text-tertiary tabular-nums">
+                                      {formatMinor(
+                                        deliverySettings?.fallbackFlatFeeMinor ??
+                                          0,
+                                        deliverySettings?.fallbackCurrency ??
+                                          activeCurrency
+                                      )}
+                                    </span>
+                                  </span>
+                                </Combobox.Item>
+                                {canOverrideDeliveryFee ? (
+                                  <Combobox.Item
+                                    value="manual"
+                                    keywords={[
+                                      "manual",
+                                      "custom",
+                                      "override",
+                                      "កំណត់តម្លៃដឹកដោយដៃ",
+                                    ]}
+                                    start={
+                                      <span className="inline-flex size-5 shrink-0 items-center justify-center text-text-tertiary">
+                                        <TruckIcon
+                                          aria-hidden="true"
+                                          className="size-4 shrink-0"
+                                        />
+                                      </span>
+                                    }
+                                    end={
+                                      deliveryChoice === "manual"
+                                        ? {
+                                            name: "check",
+                                            className: "text-text-secondary",
+                                          }
+                                        : undefined
+                                    }
+                                    onSelect={() => {
+                                      setDeliveryChoice("manual")
+                                      setFreeShipping(false)
+                                      setDeliveryComboboxOpen(false)
+                                    }}
+                                  >
+                                    {isKm
+                                      ? "កំណត់តម្លៃដឹកដោយដៃ"
+                                      : "Custom manual fee"}
+                                  </Combobox.Item>
+                                ) : null}
+                              </Combobox.Group>
+                            </Combobox.List>
+                          </Combobox.Command>
+                        </Combobox.Content>
+                      </Combobox.Root>
                     </div>
 
                     {canOverrideDeliveryFee ? (

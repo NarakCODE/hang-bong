@@ -2,9 +2,16 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { useQueryClient } from "@tanstack/react-query"
+import {
+  HydrationBoundary,
+  QueryClientProvider,
+  dehydrate,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 
 import { QueryProvider } from "@/components/providers/query-provider"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   QueryApiError,
   runQueryCall,
@@ -191,4 +198,116 @@ test("QueryProvider provides a QueryClient during SSR render", () => {
     React.createElement(QueryProvider, null, React.createElement(Probe))
   )
   assert.match(html, /qc-ok/)
+})
+
+test("GET /api/proxy, clientReads parallel GETs, and HydrationBoundary hydrate SSR cleanly", async () => {
+  const headersStub = (await import("next/headers")) as unknown as {
+    __resetCookies: () => void
+    __seedCookie: (name: string, value: string) => void
+  }
+  const { GET } = await import("@/app/api/proxy/[...path]/route")
+  const storeId = "11111111-1111-4111-8111-111111111111"
+  const impId = "22222222-2222-4222-8222-222222222222"
+
+  headersStub.__resetCookies()
+  const unauthRes = await GET(
+    new Request(`http://localhost:3000/api/proxy/stores/${storeId}/categories`),
+    { params: Promise.resolve({ path: ["stores", storeId, "categories"] }) }
+  )
+  assert.equal(unauthRes.status, 401)
+
+  headersStub.__seedCookie("hb_session", "test.jwt.token")
+  const badRoot = await GET(
+    new Request("http://localhost:3000/api/proxy/auth/me"),
+    { params: Promise.resolve({ path: ["auth", "me"] }) }
+  )
+  assert.equal(badRoot.status, 400)
+
+  const seen: Array<{ method: string; url: string; imp: string | null }> = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async (input, init) => {
+    const url = String(input)
+    const headers = new Headers(init?.headers)
+    seen.push({
+      method: init?.method ?? "GET",
+      url,
+      imp: headers.get("x-impersonation-session"),
+    })
+    if (url.includes("/categories")) {
+      return Response.json({
+        data: [
+          {
+            id: "33333333-3333-4333-8333-333333333333",
+            name: "Drinks",
+            nameKm: "",
+            active: true,
+            sortOrder: 0,
+            createdAt: "2026-12-08T00:00:00.000Z",
+            updatedAt: "2026-12-08T00:00:00.000Z",
+          },
+        ],
+      })
+    }
+    return Response.json({ data: [] })
+  }) as typeof fetch
+
+  try {
+    const proxied = await GET(
+      new Request(`http://localhost:3000/api/proxy/stores/${storeId}/categories`, {
+        headers: { "x-impersonation-session": impId },
+      }),
+      { params: Promise.resolve({ path: ["stores", storeId, "categories"] }) }
+    )
+    assert.equal(proxied.status, 200)
+    assert.equal(seen[0]?.method, "GET")
+    assert.equal(seen[0]?.imp, impId)
+    assert.match(seen[0]?.url ?? "", new RegExp(`/api/v1/stores/${storeId}/categories$`))
+
+    seen.length = 0
+    const [cats, members] = await Promise.all([
+      clientReads.listCategories(storeId, { impersonationSessionId: impId }),
+      clientReads.listMembers(storeId),
+    ])
+    assert.equal(cats.ok, true)
+    assert.equal(members.ok, true)
+    assert.deepEqual(
+      seen.map((entry) => [entry.method, entry.url]),
+      [
+        ["GET", `/api/proxy/stores/${storeId}/categories`],
+        ["GET", `/api/proxy/stores/${storeId}/members`],
+      ]
+    )
+
+    const serverQc = makeServerQueryClient()
+    const scope = createMerchantScope({ principalId: "u1", storeId })
+    const key = queryKeys.categories(scope)
+    if (cats.ok) serverQc.setQueryData(key, cats.data)
+    const dehydrated = dehydrate(serverQc)
+
+    function HydratedProbe() {
+      const { data } = useQuery({
+        queryKey: key,
+        queryFn: async () => [],
+      })
+      return React.createElement("span", null, data?.[0]?.name ?? "empty")
+    }
+    const clientQc = makeServerQueryClient()
+    const html = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: clientQc },
+        React.createElement(
+          HydrationBoundary,
+          { state: dehydrated },
+          React.createElement(HydratedProbe)
+        )
+      )
+    )
+    assert.match(html, /Drinks/)
+    serverQc.clear()
+    clientQc.clear()
+  } finally {
+    globalThis.fetch = originalFetch
+    headersStub.__resetCookies()
+  }
 })

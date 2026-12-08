@@ -37,7 +37,6 @@ export const env = {
   BAKONG_API_BASE_URL:
     process.env.BAKONG_API_BASE_URL?.trim() || "https://api-bakong.nbc.gov.kh",
   PAYWAY_API_BASE_URL: process.env.PAYWAY_API_BASE_URL?.trim() || undefined,
-  PAYWAY_MOCK_MODE: process.env.PAYWAY_MOCK_MODE === "true",
   TELEGRAM_NOTIFY_BOT_TOKEN:
     process.env.TELEGRAM_NOTIFY_BOT_TOKEN?.trim() || undefined,
   TELEGRAM_NOTIFY_CHAT_ID:

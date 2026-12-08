@@ -7,6 +7,7 @@ import type {
   ChannelConnectionDto,
   InboxConversationItem,
 } from "@hangbong/contracts"
+import { getDefaultChannelCapabilities } from "@hangbong/contracts"
 import {
   ResizableHandle,
   ResizablePanel,
@@ -16,8 +17,6 @@ import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
 import { ConversationList } from "@/components/inbox/conversation-list"
 import { formatCustomerName } from "@/components/inbox/inbox-utils"
-import { inboxMock, resetInboxMock } from "@/lib/api/inbox-mock"
-import { ApiClientError } from "@/lib/api/result"
 import {
   applyChannelConnectionUpdated,
   canRetryDeliveryStatus,
@@ -30,6 +29,76 @@ import {
 } from "@/lib/inbox-state"
 
 const STORE_ID = "11111111-1111-4111-8111-111111111111"
+
+function makeTestConversation(
+  overrides: Partial<InboxConversationItem> = {}
+): InboxConversationItem {
+  const id = overrides.id ?? "33333333-3333-4333-8333-333333333331"
+  const channel = overrides.channel ?? "telegram"
+  return {
+    id,
+    storeId: STORE_ID,
+    customerId: "55555555-5555-4555-8555-555555555551",
+    channel,
+    connectionId: "44444444-4444-4444-8444-444444444441",
+    contactId: "55555555-5555-4555-8555-555555555552",
+    externalThreadId: `${channel}-thread-${id}`,
+    connectionStatus: "active",
+    capabilities: getDefaultChannelCapabilities(channel),
+    messagingWindow: {
+      status: "open",
+      expiresAt: null,
+      canSend: true,
+      blockCode: null,
+      blockReason: null,
+    },
+    status: "open",
+    automationPausedAt: null,
+    automationPausedBy: null,
+    lastMessageSeq: 1,
+    lastMessagePreview: "Hi",
+    lastMessageAt: "2026-12-05T05:00:00.000Z",
+    customer: {
+      id: "55555555-5555-4555-8555-555555555551",
+      telegramUserId: channel === "telegram" ? 12345 : null,
+      telegramUsername: channel === "telegram" ? "shopper" : null,
+      externalUserId: channel === "messenger" ? "psid_1" : null,
+      firstName: "Test",
+      lastName: "Customer",
+      phone: null,
+      avatarUrl: null,
+      languageCode: "en",
+    },
+    createdAt: "2026-12-05T05:00:00.000Z",
+    updatedAt: "2026-12-05T05:00:00.000Z",
+    unreadCount: 0,
+    ...overrides,
+  }
+}
+
+function makeTestConnection(
+  overrides: Partial<ChannelConnectionDto> = {}
+): ChannelConnectionDto {
+  const provider = overrides.provider ?? "messenger"
+  return {
+    id: "44444444-4444-4444-8444-444444444442",
+    storeId: STORE_ID,
+    provider,
+    externalAccountId: "page-1",
+    displayName: "HangBong Page",
+    handle: "@hangbong",
+    status: "active",
+    capabilitiesVersion: 1,
+    capabilities: getDefaultChannelCapabilities(provider),
+    metadata: {},
+    lastWebhookAt: null,
+    lastSyncAt: null,
+    lastErrorCode: null,
+    createdAt: "2026-12-05T05:00:00.000Z",
+    updatedAt: "2026-12-05T05:00:00.000Z",
+    ...overrides,
+  }
+}
 
 test("delivery status retry rules guard unknown and blocked states", () => {
   assert.equal(canRetryDeliveryStatus("pending"), "none")
@@ -89,55 +158,36 @@ test("channel-neutral formatting and filters handle non-Telegram contacts", () =
   assert.equal(formatCustomerChannelIdentity(fbCustomer, "messenger"), "psid_998877")
   assert.equal(formatChannelProviderLabel("messenger"), "Messenger")
 
-  resetInboxMock()
-  const all = inboxMock.listConversations(STORE_ID, { limit: 30 }).data
+  const all: InboxConversationItem[] = [
+    makeTestConversation({
+      id: "33333333-3333-4333-8333-333333333331",
+      channel: "telegram",
+    }),
+    makeTestConversation({
+      id: "33333333-3333-4333-8333-333333333332",
+      channel: "messenger",
+    }),
+    makeTestConversation({
+      id: "33333333-3333-4333-8333-333333333333",
+      channel: "messenger",
+      messagingWindow: {
+        status: "closed",
+        expiresAt: "2026-12-01T00:00:00.000Z",
+        canSend: false,
+        blockCode: "CHANNEL_WINDOW_CLOSED",
+        blockReason: "24h window expired",
+      },
+    }),
+  ]
   const fbOnly = filterConversationsByChannel(all, { provider: "messenger" })
   assert.equal(fbOnly.length, 2)
   assert.ok(fbOnly.every((item: InboxConversationItem) => item.channel === "messenger"))
-
-  const openMessenger = fbOnly.find((c) => c.messagingWindow?.canSend === true)
-  const closedMessenger = fbOnly.find((c) => c.messagingWindow?.canSend === false)
-  assert.ok(openMessenger && closedMessenger)
-
-  const closedMsgs = inboxMock.listMessages(STORE_ID, closedMessenger.id, { limit: 50 }).data
-  const blockedMsg = closedMsgs.find((m) => m.deliveryStatus === "blocked")
-  assert.ok(blockedMsg)
-  assert.throws(
-    () => inboxMock.retryMessage(STORE_ID, closedMessenger.id, blockedMsg.id),
-    (err: unknown) => err instanceof ApiClientError && err.status === 409
-  )
-
-  const openMsgs = inboxMock.listMessages(STORE_ID, openMessenger.id, { limit: 50 }).data
-  const unknownMsg = openMsgs.find((m) => m.deliveryStatus === "unknown")
-  assert.ok(unknownMsg)
-  assert.throws(
-    () => inboxMock.retryMessage(STORE_ID, openMessenger.id, unknownMsg.id),
-    (err: unknown) => err instanceof ApiClientError && err.status === 409
-  )
-  const retried = inboxMock.retryMessage(STORE_ID, openMessenger.id, unknownMsg.id, {
-    confirmDuplicate: true,
-  })
-  assert.equal(retried.deliveryStatus, "sent")
-
-  // Payment link creation succeeds even when Messenger 24h window is closed
-  const paymentRes = inboxMock.createPayment(
-    STORE_ID,
-    {
-      conversationId: closedMessenger.id,
-      title: "Closed window KHQR",
-      amountMinor: 350,
-      expiresInMinutes: 15,
-    },
-    "idem-closed-window-pay"
-  )
-  assert.equal(paymentRes.paymentRequest.status, "pending")
-  assert.equal(paymentRes.message, null)
-  resetInboxMock()
 })
 
 test("channel connection state helpers support non-Telegram active channels", () => {
-  const channels = inboxMock.listChannels(STORE_ID)
-  assert.equal(hasActiveChannelConnection(channels.connections, false), true)
+  const fbConn = makeTestConnection({ provider: "messenger", status: "active" })
+  const connections = [fbConn]
+  assert.equal(hasActiveChannelConnection(connections, false), true)
   assert.equal(
     shouldRedirectDashboardToInbox({
       botConnected: false,
@@ -148,9 +198,8 @@ test("channel connection state helpers support non-Telegram active channels", ()
     true
   )
 
-  const fbConn = channels.connections.find((c) => c.provider === "messenger")!
   const updatedConn: ChannelConnectionDto = { ...fbConn, status: "reauth_required" }
-  const merged = applyChannelConnectionUpdated(channels.connections, updatedConn)
+  const merged = applyChannelConnectionUpdated(connections, updatedConn)
   assert.equal(merged.find((c) => c.id === fbConn.id)?.status, "reauth_required")
 })
 
@@ -220,8 +269,17 @@ test("ChannelBadge renders Iconify brand SVGs instead of FB/TG/IG abbreviations"
 })
 
 test("ConversationList places the channel icon badge on the avatar bottom-right", () => {
-  resetInboxMock()
-  const conversations = inboxMock.listConversations(STORE_ID, { limit: 5 }).data
+  const conversations = [
+    makeTestConversation({
+      id: "33333333-3333-4333-8333-333333333331",
+      channel: "telegram",
+      unreadCount: 1,
+    }),
+    makeTestConversation({
+      id: "33333333-3333-4333-8333-333333333332",
+      channel: "messenger",
+    }),
+  ]
   const html = renderToStaticMarkup(
     React.createElement(ConversationList, {
       conversations,
@@ -246,5 +304,4 @@ test("ConversationList places the channel icon badge on the avatar bottom-right"
     html,
     /data-slot="avatar"[\s\S]*?-right-0\.5 -bottom-0\.5[\s\S]*?data-channel="/
   )
-  resetInboxMock()
 })

@@ -4,21 +4,14 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  BarChart3Icon,
   LandmarkIcon,
-  MegaphoneIcon,
   PackageIcon,
-  PercentIcon,
   ReceiptTextIcon,
-  StoreIcon,
   TagsIcon,
-  UserRoundIcon,
-  WalletCardsIcon,
 } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
-import { SearchField } from "@workspace/ui/components/ui/search-field"
 import {
   Sidebar,
   SidebarContent,
@@ -46,6 +39,7 @@ import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { StoreSetupCard } from "@/components/dashboard/store-setup-card"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
 import { NavUser } from "@/components/nav-user"
+import { PageSearchTrigger } from "@/components/search/page-search"
 import { StoreSwitcher } from "@/components/store-switcher"
 import {
   hasStorePermission,
@@ -84,13 +78,6 @@ const SECTION_TITLES: Record<SidebarSectionId, { en: string; km: string }> = {
   store: { en: "Store & team", km: "ហាង និងក្រុម" },
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  const tag = target.tagName
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
-}
-
 function matchRouteHref(
   pathname: string,
   items: readonly NavItemConfig[]
@@ -108,10 +95,9 @@ function matchRouteHref(
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname()
   const router = useRouter()
-  const { isMobile, open, setOpen, setOpenMobile } = useSidebar()
-  const searchInputRef = React.useRef<HTMLInputElement | null>(null)
+  const { isMobile, setOpen, setOpenMobile } = useSidebar()
+  const prevPathRef = React.useRef(pathname)
 
-  const [navQuery, setNavQuery] = React.useState("")
   const [pendingNav, setPendingNav] = React.useState<{
     from: string
     to: string
@@ -179,22 +165,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       keywords: "sales slips receipts fulfillment",
     },
     {
-      key: "pos",
-      href: "/dashboard/pos",
-      icon: <WalletCardsIcon aria-hidden="true" />,
-      permission: "orders:view",
-      section: "desk",
-      keywords: "register walkin counter cashier",
-    },
-    {
-      key: "customers",
-      href: "/dashboard/customers",
-      icon: <UserRoundIcon aria-hidden="true" />,
-      permission: "orders:view",
-      section: "desk",
-      keywords: "buyers crm contacts",
-    },
-    {
       key: "products",
       href: "/dashboard/products",
       icon: <PackageIcon aria-hidden="true" />,
@@ -211,14 +181,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       keywords: "collections menu groups",
     },
     {
-      key: "promotions",
-      href: "/dashboard/promotions",
-      icon: <PercentIcon aria-hidden="true" />,
-      permission: "catalog:view",
-      section: "catalog",
-      keywords: "discounts coupons codes",
-    },
-    {
       key: "builder",
       href: "/dashboard/builder",
       icon: <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />,
@@ -227,36 +189,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       keywords: "bot auto reply mini app flow",
     },
     {
-      key: "broadcasts",
-      href: "/dashboard/marketing/broadcasts",
-      icon: <MegaphoneIcon aria-hidden="true" />,
-      permission: "inbox:reply",
-      section: "telegram",
-      keywords: "campaigns announcements",
-    },
-    {
       key: "finance",
       href: "/dashboard/finance",
       icon: <LandmarkIcon aria-hidden="true" />,
       permission: "finance:view",
       section: "insights",
       keywords: "payway settlements payouts delivery zones",
-    },
-    {
-      key: "analytics",
-      href: "/dashboard/analytics",
-      icon: <BarChart3Icon aria-hidden="true" />,
-      permission: "analytics:view",
-      section: "insights",
-      keywords: "revenue conversion metrics",
-    },
-    {
-      key: "stores",
-      href: "/dashboard/stores",
-      icon: <StoreIcon aria-hidden="true" />,
-      permission: "analytics:view",
-      section: "store",
-      keywords: "branches outlets",
     },
     {
       key: "team",
@@ -308,36 +246,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     pendingNav && pendingNav.from === pathname ? pendingNav.to : matchedRouteHref
 
   React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        if (!isMobile && !open) return
-        if (isEditableTarget(event.target) && document.activeElement !== searchInputRef.current) {
-          return
-        }
-        event.preventDefault()
-        searchInputRef.current?.focus()
-        searchInputRef.current?.select()
-      }
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname
+      if (isMobile) setOpenMobile(false)
     }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [isMobile, open])
-
-  const normalizedQuery = navQuery.trim().toLowerCase()
-  const filteredItems = React.useMemo(() => {
-    if (!normalizedQuery) return []
-    return visibleItems.filter((item) => {
-      const en = NAV_LABELS.en[item.key].toLowerCase()
-      const km = NAV_LABELS.km[item.key].toLowerCase()
-      const kw = (item.keywords ?? "").toLowerCase()
-      return (
-        en.includes(normalizedQuery) ||
-        km.includes(normalizedQuery) ||
-        item.href.toLowerCase().includes(normalizedQuery) ||
-        kw.includes(normalizedQuery)
-      )
-    })
-  }, [normalizedQuery, visibleItems])
+  }, [isMobile, pathname, setOpenMobile])
 
   const handleCollapse = () => {
     if (isMobile) {
@@ -356,7 +269,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const handlePrefetch = React.useCallback(
     (href: string) => {
       router.prefetch(href)
-      if (!catalogScope.enabled) return
+      if (!catalogScope.storeId || !catalogScope.principalId) return
       prefetchDashboardRoute({
         href,
         queryClient: getBrowserQueryClient(),
@@ -370,7 +283,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       })
     },
     [
-      catalogScope.enabled,
       catalogScope.impersonationSessionId,
       catalogScope.principalId,
       catalogScope.storeId,
@@ -497,96 +409,39 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </Tooltip>
         </div>
 
-        <div className="relative px-0.5">
-          <SearchField
-            ref={searchInputRef}
-            size="small"
-            value={navQuery}
-            onChange={(event) => setNavQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setNavQuery("")
-                searchInputRef.current?.blur()
-              } else if (event.key === "Enter" && filteredItems[0]) {
-                event.preventDefault()
-                const targetHref = filteredItems[0].href
-                setNavQuery("")
-                router.push(targetHref)
-                if (isMobile) setOpenMobile(false)
-              }
-            }}
-            placeholder={locale === "km" ? "ស្វែងរកម៉ឺនុយ..." : "Search pages"}
-            aria-label={
-              locale === "km" ? "ស្វែងរកម៉ឺនុយ" : "Search dashboard pages"
-            }
-            clearLabel={locale === "km" ? "សម្អាតការស្វែងរក" : "Clear page search"}
-            inputClassName={cn(!navQuery && "pr-11")}
-          />
-          {!navQuery ? (
-            <Kbd
-              keys={["mod", "K"]}
-              className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2"
-            />
-          ) : null}
+        <div className="px-0.5 group-data-[collapsible=icon]:hidden">
+          <PageSearchTrigger variant="sidebar" />
+        </div>
+        <div className="hidden justify-center group-data-[collapsible=icon]:flex">
+          <PageSearchTrigger variant="icon" />
         </div>
       </SidebarHeader>
 
       <SidebarContent>
-        {normalizedQuery ? (
-          <SidebarGroup>
-            <SidebarGroupLabel>
-              {locale === "km" ? "លទ្ធផលស្វែងរក" : "Matches"}
-            </SidebarGroupLabel>
-            {filteredItems.length > 0 ? (
-              <SidebarMenu>
-                {filteredItems.map(renderNavLink)}
-              </SidebarMenu>
-            ) : (
-              <div className="flex flex-col items-start gap-1.5 px-2.5 py-3 text-body-mini-regular text-text-tertiary">
-                <span>
-                  {locale === "km"
-                    ? "រកមិនឃើញម៉ឺនុយទេ"
-                    : "No pages match that search"}
-                </span>
-                <Button
-                  type="button"
-                  mode="ghost"
-                  size="micro"
-                  onClick={() => setNavQuery("")}
-                >
-                  {locale === "km" ? "សម្អាត" : "Reset filter"}
-                </Button>
-              </div>
-            )}
-          </SidebarGroup>
-        ) : (
-          SECTION_ORDER.map((sectionId) => {
-            const sectionItems = visibleItems.filter(
-              (item) => item.section === sectionId
-            )
-            if (sectionItems.length === 0) return null
-            const meta = SECTION_TITLES[sectionId]
+        {SECTION_ORDER.map((sectionId) => {
+          const sectionItems = visibleItems.filter(
+            (item) => item.section === sectionId
+          )
+          if (sectionItems.length === 0) return null
+          const meta = SECTION_TITLES[sectionId]
 
-            return (
-              <SidebarGroup key={sectionId}>
-                <SidebarGroupLabel
-                  className={locale === "km" ? "leading-relaxed" : undefined}
-                >
-                  {locale === "km" ? meta.km : meta.en}
-                </SidebarGroupLabel>
-                <SidebarMenu>
-                  {sectionItems.map(renderNavLink)}
-                </SidebarMenu>
-              </SidebarGroup>
-            )
-          })
-        )}
-        <div className="px-2 pb-2">
-          <StoreSetupCard />
-        </div>
+          return (
+            <SidebarGroup key={sectionId}>
+              <SidebarGroupLabel
+                className={locale === "km" ? "leading-relaxed" : undefined}
+              >
+                {locale === "km" ? meta.km : meta.en}
+              </SidebarGroupLabel>
+              <SidebarMenu>
+                {sectionItems.map(renderNavLink)}
+              </SidebarMenu>
+            </SidebarGroup>
+          )
+        })}
       </SidebarContent>
 
       <SidebarFooter>
+        <StoreSetupCard />
         {activeStore.slug ? (
           <div className="px-1">
             <Link

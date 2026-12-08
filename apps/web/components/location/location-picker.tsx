@@ -36,6 +36,7 @@ interface DivisionComboboxProps<
   disabled?: boolean
   loading?: boolean
   locale?: "en" | "km"
+  layout?: "stack" | "row"
 }
 
 function DivisionCombobox<
@@ -53,6 +54,7 @@ function DivisionCombobox<
   disabled = false,
   loading = false,
   locale = "en",
+  layout = "stack",
 }: DivisionComboboxProps<T>) {
   const [open, setOpen] = React.useState(false)
   const [search, setSearch] = React.useState("")
@@ -75,8 +77,19 @@ function DivisionCombobox<
     : placeholder
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2">
+    <div
+      className={cn(
+        layout === "row"
+          ? "flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
+          : "flex flex-col gap-1.5"
+      )}
+    >
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2",
+          layout === "row" && "sm:w-36 sm:shrink-0"
+        )}
+      >
         <label
           htmlFor={id}
           className={cn(
@@ -96,13 +109,14 @@ function DivisionCombobox<
           </button>
         ) : null}
       </div>
-      <Combobox.Root
-        open={open}
-        onOpenChange={(nextOpen) => {
-          setOpen(nextOpen)
-          if (!nextOpen) setSearch("")
-        }}
-      >
+      <div className={layout === "row" ? "min-w-0 flex-1" : undefined}>
+        <Combobox.Root
+          open={open}
+          onOpenChange={(nextOpen) => {
+            setOpen(nextOpen)
+            if (!nextOpen) setSearch("")
+          }}
+        >
         <Combobox.Trigger
           id={id}
           fullSizeAndButtonWithChevronToTheRight
@@ -193,6 +207,7 @@ function DivisionCombobox<
           </Combobox.Command>
         </Combobox.Content>
       </Combobox.Root>
+      </div>
     </div>
   )
 }
@@ -758,22 +773,43 @@ export function ZoneCoverageSelector({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border-gray bg-bg-secondary p-3">
+    <div className="flex flex-col gap-3 border-t border-border-gray pt-4">
       <div className="flex flex-col gap-0.5">
-        <span className="text-body-small-medium text-text-primary">
-          {isKm
-            ? "តំបន់គ្របដណ្តប់ស្វ័យប្រវត្តិ (ជម្រើស)"
-            : "Cambodia division matching (optional)"}
-        </span>
-        <span className="text-body-mini-regular text-text-secondary">
+        <div className="flex items-baseline justify-between gap-2">
+          <span
+            className={cn(
+              "text-body-small-medium text-text-primary",
+              isKm && "leading-relaxed"
+            )}
+          >
+            {isKm
+              ? "តំបន់គ្របដណ្តប់ស្វ័យប្រវត្តិ"
+              : "Cambodia division matching"}
+          </span>
+          <span
+            className={cn(
+              "shrink-0 text-body-mini-regular text-text-tertiary",
+              isKm && "leading-relaxed"
+            )}
+          >
+            {isKm ? "ជម្រើស" : "Optional"}
+          </span>
+        </div>
+        <span
+          className={cn(
+            "max-w-prose text-body-mini-regular text-text-secondary",
+            isKm && "leading-relaxed"
+          )}
+        >
           {isKm
             ? "ភ្ជាប់ខេត្ត ខណ្ឌ ឬសង្កាត់ ដើម្បីផ្គូផ្គងថ្លៃដឹកជញ្ជូនដោយស្វ័យប្រវត្តិ។"
             : "Bind provinces, districts, or communes so checkout matches this zone automatically."}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="flex flex-col gap-2.5">
         <DivisionCombobox
+          layout="row"
           id="zone-cov-province"
           label={isKm ? "បន្ថែមខេត្ត" : "Add province"}
           placeholder={isKm ? "ជ្រើសរើសខេត្ត" : "Toggle province"}
@@ -790,6 +826,7 @@ export function ZoneCoverageSelector({
           }}
         />
         <DivisionCombobox
+          layout="row"
           id="zone-cov-district"
           label={isKm ? "បន្ថែមខណ្ឌ / ស្រុក" : "Add district"}
           placeholder={isKm ? "ជ្រើសរើសស្រុក" : "Toggle district"}
@@ -805,6 +842,7 @@ export function ZoneCoverageSelector({
           }}
         />
         <DivisionCombobox
+          layout="row"
           id="zone-cov-commune"
           label={isKm ? "បន្ថែមសង្កាត់ / ឃុំ" : "Add commune"}
           placeholder={

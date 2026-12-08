@@ -15,13 +15,6 @@ export function normalizeDirectSseOrigin(
 }
 
 export function resolveServerDirectSseOrigin(): string | null {
-  if (
-    process.env.INBOX_MOCK === "true" &&
-    process.env.NODE_ENV !== "production"
-  ) {
-    return null
-  }
-
   const explicit = normalizeDirectSseOrigin(process.env.NEXT_PUBLIC_SSE_ORIGIN)
   if (explicit) return explicit
 

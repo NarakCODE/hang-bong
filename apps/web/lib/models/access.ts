@@ -17,20 +17,11 @@ type MerchantRule = {
 /** Longer prefixes are listed before `/dashboard` so overview stays exact. */
 export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   { prefix: "/dashboard/inbox", anyOf: ["inbox:view"] },
-  { prefix: "/dashboard/pos", anyOf: ["orders:view", "orders:fulfill"] },
   { prefix: "/dashboard/orders", anyOf: ["orders:view"] },
   { prefix: "/dashboard/finance", anyOf: ["finance:view"] },
-  { prefix: "/dashboard/analytics", anyOf: ["analytics:view"] },
   { prefix: "/dashboard/products", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
-  { prefix: "/dashboard/promotions", anyOf: ["catalog:view", "catalog:edit"] },
-  { prefix: "/dashboard/customers", anyOf: ["orders:view", "inbox:view"] },
-  {
-    prefix: "/dashboard/marketing/broadcasts",
-    anyOf: ["analytics:view", "inbox:reply"],
-  },
   { prefix: "/dashboard/builder", anyOf: ["builder:edit"] },
-  { prefix: "/dashboard/stores", anyOf: ["analytics:view", "settings:payment"] },
   { prefix: "/dashboard/team", anyOf: ["team:view"] },
   {
     prefix: "/dashboard/billing",
@@ -48,7 +39,6 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     anyOf: ["settings:channels", "settings:bot"],
   },
   { prefix: "/settings/delivery", anyOf: ["settings:delivery"] },
-  { prefix: "/settings/loyalty", anyOf: ["orders:view", "inbox:view"] },
   { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
   {
     prefix: "/settings",

@@ -57,39 +57,31 @@ jobs:
         env:
           CD_DEPLOY_ENABLED: ${{ vars.CD_DEPLOY_ENABLED }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
-          NORTHFLANK_API_SERVICE_ID: ${{ vars.NORTHFLANK_API_SERVICE_ID }}
-          NORTHFLANK_WORKER_SERVICE_ID: ${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}
         run: |
           if [[ "${CD_DEPLOY_ENABLED:-false}" != "true" ]]; then
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "has_database_url=false" >> "$GITHUB_OUTPUT"
             echo "CD deploy skipped: vars.CD_DEPLOY_ENABLED is not 'true' for '${{ inputs.environment }}'."
             {
               echo "### Automated CD skipped for \`${{ inputs.environment }}\`"
               echo ""
               echo "- CI checks and immutable GHCR image builds succeeded (\`${{ inputs.api_image_ref }}\`, \`${{ inputs.worker_image_ref }}\`)."
-              echo "- Pre-deploy DB migrations, Northflank rollout, and Vercel \`--prebuilt\` deploy were skipped because \`vars.CD_DEPLOY_ENABLED\` is not set to \`true\` on environment \`${{ inputs.environment }}\`."
-              echo "- Configure required secrets (\`DATABASE_URL\`, \`NORTHFLANK_API_TOKEN\`, \`VERCEL_TOKEN\`) and variables (\`API_PUBLIC_URL\`, \`VERCEL_ORG_ID\`, \`VERCEL_PROJECT_ID\`, \`NORTHFLANK_PROJECT_ID\`, \`NORTHFLANK_API_SERVICE_ID\`, \`NORTHFLANK_WORKER_SERVICE_ID\`), then set variable \`CD_DEPLOY_ENABLED=true\` to enable automated deployment."
+              echo "- Vercel \`--prebuilt\` deploy and smoke checks were skipped because \`vars.CD_DEPLOY_ENABLED\` is not set to \`true\` on environment \`${{ inputs.environment }}\`."
+              echo "- Configure required secrets (\`VERCEL_TOKEN\`) and variables (\`API_PUBLIC_URL\`, \`VERCEL_ORG_ID\`, \`VERCEL_PROJECT_ID\`), then set variable \`CD_DEPLOY_ENABLED=true\` to enable automated deployment."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
           MISSING=()
           for key in \
-            DATABASE_URL \
-            NORTHFLANK_API_TOKEN \
             VERCEL_TOKEN \
             API_PUBLIC_URL \
             VERCEL_ORG_ID \
-            VERCEL_PROJECT_ID \
-            NORTHFLANK_PROJECT_ID \
-            NORTHFLANK_API_SERVICE_ID \
-            NORTHFLANK_WORKER_SERVICE_ID
+            VERCEL_PROJECT_ID
           do
             if [[ -z "${!key:-}" ]]; then
               MISSING+=("$key")
@@ -99,6 +91,12 @@ jobs:
           if (( ${#MISSING[@]} > 0 )); then
             echo "::error::CD_DEPLOY_ENABLED=true on '${{ inputs.environment }}', but required secrets/variables are missing: ${MISSING[*]}"
             exit 1
+          fi
+
+          if [[ -n "${DATABASE_URL:-}" ]]; then
+            echo "has_database_url=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_database_url=false" >> "$GITHUB_OUTPUT"
           fi
 
           echo "should_deploy=true" >> "$GITHUB_OUTPUT"
@@ -129,14 +127,14 @@ jobs:
             return id;
 
       - name: Create pre-migration Neon branch snapshot (optional)
-        if: steps.preflight.outputs.should_deploy == 'true' && inputs.run_db_backup == true
+        if: steps.preflight.outputs.should_deploy == 'true' && inputs.run_db_backup == true && steps.preflight.outputs.has_database_url == 'true'
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           NEON_PARENT_BRANCH_ID: ${{ vars.NEON_PARENT_BRANCH_ID }}
         run: |
           if [[ -z "${NEON_API_KEY:-}" || -z "${NEON_PROJECT_ID:-}" ]]; then
-            echo "NEON_API_KEY / NEON_PROJECT_ID not set; relying on managed Postgres PITR."
+            echo "NEON_API_KEY / NEON_PROJECT_ID not set; skipping Neon snapshot."
             exit 0
           fi
           BRANCH_NAME="pre-deploy-${GITHUB_SHA::12}-${GITHUB_RUN_ID}"
@@ -162,8 +160,8 @@ jobs:
           node-version: ${{ vars.NODE_VERSION || '24' }}
           pnpm-version: ${{ vars.PNPM_VERSION || '11.25.0' }}
 
-      - name: Build @hangbong/db and run pre-deploy migrations
-        if: steps.preflight.outputs.should_deploy == 'true'
+      - name: Build @hangbong/db and run external pre-deploy migrations (optional)
+        if: steps.preflight.outputs.should_deploy == 'true' && steps.preflight.outputs.has_database_url == 'true'
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_SSL_CA: ${{ secrets.DATABASE_SSL_CA }}
@@ -172,18 +170,7 @@ jobs:
           pnpm --filter @hangbong/db build
           pnpm --filter @hangbong/db db:migrate:prod
 
-      - name: Deploy API to Northflank
-        id: deploy_api
-        if: steps.preflight.outputs.should_deploy == 'true'
-        env:
-          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
-          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
-          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_API_SERVICE_ID }}
-          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
-          IMAGE_PATH: ${{ inputs.api_image_ref }}
-        run: node scripts/ci/deploy-northflank.mjs deploy
-
-      - name: Verify API readiness before Worker and Web cutover
+      - name: Verify API readiness before Web cutover
         if: steps.preflight.outputs.should_deploy == 'true'
         env:
           API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
@@ -198,17 +185,6 @@ jobs:
           done
           echo "API /ready check failed"
           exit 1
-
-      - name: Deploy Worker to Northflank
-        id: deploy_worker
-        if: steps.preflight.outputs.should_deploy == 'true'
-        env:
-          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
-          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
-          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}
-          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
-          IMAGE_PATH: ${{ inputs.worker_image_ref }}
-        run: node scripts/ci/deploy-northflank.mjs deploy
 
       - name: Deploy Web to Vercel (--prebuilt)
         id: vercel
@@ -248,25 +224,6 @@ jobs:
           verify_sse: "true"
           metrics_token: ${{ secrets.METRICS_TOKEN }}
 
-      - name: Auto-rollback API & Worker on deploy/smoke failure
-        if: failure() && steps.preflight.outputs.should_deploy == 'true' && (steps.deploy_api.outputs.previous_image != '' || steps.deploy_worker.outputs.previous_image != '')
-        env:
-          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
-          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
-          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
-          PREV_API: ${{ steps.deploy_api.outputs.previous_image }}
-          PREV_WORKER: ${{ steps.deploy_worker.outputs.previous_image }}
-          ALLOW_MUTABLE_TAG: "true"
-        run: |
-          if [[ -n "${PREV_API:-}" ]]; then
-            echo "Rolling back API to ${PREV_API}"
-            NORTHFLANK_SERVICE_ID="${{ vars.NORTHFLANK_API_SERVICE_ID }}" IMAGE_PATH="$PREV_API" node scripts/ci/deploy-northflank.mjs deploy || true
-          fi
-          if [[ -n "${PREV_WORKER:-}" ]]; then
-            echo "Rolling back Worker to ${PREV_WORKER}"
-            NORTHFLANK_SERVICE_ID="${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}" IMAGE_PATH="$PREV_WORKER" node scripts/ci/deploy-northflank.mjs deploy || true
-          fi
-
       - name: Update GitHub Deployment status
         if: always() && steps.preflight.outputs.should_deploy == 'true' && steps.gh_deploy.outputs.result != ''
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
@@ -290,7 +247,7 @@ jobs:
           bot_token: ${{ secrets.TELEGRAM_NOTIFY_BOT_TOKEN }}
           chat_id: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
           status: ${{ steps.preflight.outputs.should_deploy != 'true' && 'info' || job.status == 'success' && 'success' || 'failure' }}
-          title: ${{ steps.preflight.outputs.should_deploy != 'true' && format('Images built; CD skipped ({0})', inputs.environment) || format('Deployment {0} ({1})', job.status, inputs.environment) }}
+          title: ${{ steps.preflight.outputs.should_deploy != 'true' && format('Images built; Web CD skipped ({0})', inputs.environment) || format('Deployment {0} ({1})', job.status, inputs.environment) }}
           environment: ${{ inputs.environment }}
           details: |
             API: ${{ inputs.api_image_ref }}

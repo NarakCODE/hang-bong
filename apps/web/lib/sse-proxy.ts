@@ -1,6 +1,5 @@
 import { z } from "zod"
 
-import { isInboxMockEnabled } from "@/lib/api/inbox-mock"
 import {
   apiBaseUrl,
   applyNgrokBypassHeader,
@@ -33,82 +32,17 @@ function readUpstreamErrorMessage(payload: unknown, fallback: string): string {
   return fallback
 }
 
-function createMockSseResponse(
-  request: Request,
-  initialEvent: { event: string; data: unknown }
-): Response {
-  const encoder = new TextEncoder()
-  let timer: ReturnType<typeof setInterval> | null = null
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      if (request.signal.aborted) {
-        try {
-          controller.close()
-        } catch {
-          // Ignore close errors.
-        }
-        return
-      }
-      const payload =
-        `event: ${initialEvent.event}\n` +
-        `retry: 30000\n` +
-        `data: ${JSON.stringify(initialEvent.data)}\n\n`
-      controller.enqueue(encoder.encode(payload))
-
-      timer = setInterval(() => {
-        try {
-          controller.enqueue(encoder.encode(": heartbeat\n\n"))
-        } catch {
-          if (timer) {
-            clearInterval(timer)
-            timer = null
-          }
-        }
-      }, 25_000)
-
-      request.signal.addEventListener(
-        "abort",
-        () => {
-          if (timer) {
-            clearInterval(timer)
-            timer = null
-          }
-          try {
-            controller.close()
-          } catch {
-            // Ignore close errors.
-          }
-        },
-        { once: true }
-      )
-    },
-    cancel() {
-      if (timer) {
-        clearInterval(timer)
-        timer = null
-      }
-    },
-  })
-
-  return new Response(stream, {
-    status: 200,
-    headers: SSE_RESPONSE_HEADERS,
-  })
-}
-
 export async function proxySseRequest(options: {
   request: Request
   upstreamPath: string
   forwardQueryParams?: readonly string[]
   requireAuth?: boolean
-  mockEvent?: { event: string; data: unknown }
 }): Promise<Response> {
   const {
     request,
     upstreamPath,
     forwardQueryParams = [],
     requireAuth = true,
-    mockEvent,
   } = options
 
   let token: string | undefined
@@ -134,10 +68,6 @@ export async function proxySseRequest(options: {
       { error: "Invalid impersonation session" },
       { status: 400, headers: NO_STORE_HEADERS }
     )
-  }
-
-  if (mockEvent && isInboxMockEnabled()) {
-    return createMockSseResponse(request, mockEvent)
   }
 
   const baseUrl = apiBaseUrl()

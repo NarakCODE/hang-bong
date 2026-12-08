@@ -12,8 +12,8 @@ import {
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { runServerAction, useNotificationsFeed } from "@/hooks"
+import { clientReads } from "@/lib/api/client-reads"
 import {
-  listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
 } from "@/lib/api/notifications"
@@ -377,7 +377,7 @@ export function NotificationsProvider({
 
       try {
         const res = await runServerAction(() =>
-          listNotifications({ afterSeq, limit: 100 })
+          clientReads.listNotifications({ afterSeq, limit: 100 })
         )
         if (!res.ok || unmountedRef.current) return
 
@@ -387,7 +387,7 @@ export function NotificationsProvider({
 
         if (res.data.meta.truncated) {
           const fresh = await runServerAction(() =>
-            listNotifications({ limit: 20 })
+            clientReads.listNotifications({ limit: 20 })
           )
           if (fresh.ok && !unmountedRef.current) {
             commitState(() =>
@@ -834,7 +834,7 @@ export function NotificationsProvider({
           }
           setLastError("Realtime stream disconnected")
           setLastDisconnectAt((prev) => prev ?? Date.now())
-          void runServerAction(() => listNotifications({ limit: 1 })).then((res) => {
+          void runServerAction(() => clientReads.listNotifications({ limit: 1 })).then((res) => {
             if (unmountedRef.current || stoppedRef.current) return
             if (!res.ok && res.code === "UNAUTHENTICATED") {
               stoppedRef.current = true
@@ -857,7 +857,7 @@ export function NotificationsProvider({
         }
         es.close()
         esRef.current = null
-        void runServerAction(() => listNotifications({ limit: 1 })).then((res) => {
+        void runServerAction(() => clientReads.listNotifications({ limit: 1 })).then((res) => {
           if (unmountedRef.current || stoppedRef.current) return
           if (!res.ok && res.code === "UNAUTHENTICATED") {
             stoppedRef.current = true

@@ -24,8 +24,8 @@ import {
 import { REGEXP_ONLY_DIGITS } from "input-otp"
 
 import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
-import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
 import { Input } from "@workspace/ui/components/ui/input"
 import {
@@ -838,12 +838,9 @@ export function OnboardingWizard({
         <span className="text-body-mini-medium text-text-secondary">
           Setup steps
         </span>
-        <Badge
-          title={`${stepIndex + 1} / ${steps.length}`}
-          type="blue"
-          size="micro"
-          className="min-w-10 justify-center tabular-nums"
-        />
+        <Tag className="min-w-10 justify-center border border-blue-border bg-blue-muted-fill text-body-micro-medium text-blue-emphasis tabular-nums">
+          {stepIndex + 1} / {steps.length}
+        </Tag>
       </div>
 
       <nav aria-label="Onboarding steps">
@@ -1082,12 +1079,9 @@ export function OnboardingWizard({
           )
         })}
       </nav>
-      <Badge
-        title={`${stepIndex + 1} / ${steps.length}`}
-        type="blue"
-        size="micro"
-        className="shrink-0 min-w-10 justify-center tabular-nums"
-      />
+      <Tag className="min-w-10 shrink-0 justify-center border border-blue-border bg-blue-muted-fill text-body-micro-medium text-blue-emphasis tabular-nums">
+        {stepIndex + 1} / {steps.length}
+      </Tag>
     </div>
   )
 
@@ -1273,12 +1267,15 @@ export function OnboardingWizard({
                         {accountEmail}
                       </span>
                     </div>
-                    <Badge
-                      title={copy.password.emailVerifiedBadge}
-                      type="green"
-                      size="micro"
-                      iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-                    />
+                    <Tag className="shrink-0 gap-1 border border-green-border bg-green-muted-fill text-body-micro-medium text-green-emphasis">
+                      <HugeiconsIcon
+                        icon={Tick02Icon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        className="size-2.5 text-green-base"
+                      />
+                      <span>{copy.password.emailVerifiedBadge}</span>
+                    </Tag>
                   </div>
 
                   <div className="flex flex-col gap-2">
@@ -1372,9 +1369,9 @@ export function OnboardingWizard({
                     aria-checked={selected}
                     onClick={() => handleSelectBusinessType(preset.id)}
                     className={cn(
-                      "flex min-w-0 items-center justify-between gap-2 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3.5",
+                      "flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3.5",
                       selected
-                        ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                        ? "border-fill-secondary bg-control-selected text-text-primary"
                         : "border-border-gray bg-bg-primary text-text-primary hover:bg-control-hover"
                     )}
                   >
@@ -1383,13 +1380,18 @@ export function OnboardingWizard({
                         aria-hidden={true}
                         className={cn(
                           "size-4 shrink-0",
-                          selected ? "text-blue-base" : "text-text-secondary"
+                          selected ? "text-text-primary" : "text-text-secondary"
                         )}
                       />
                       <span className="leading-snug">{preset.label}</span>
                     </span>
                     {selected ? (
-                      <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-blue-emphasis" />
+                      <HugeiconsIcon
+                        icon={Tick02Icon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 text-text-primary"
+                      />
                     ) : null}
                   </button>
                 )
@@ -1398,8 +1400,8 @@ export function OnboardingWizard({
           ) : null}
 
           {activeStep === "basics" ? (
-            <div className="flex flex-col gap-5">
-              <div className="grid gap-4 sm:grid-cols-2 sm:items-start">
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-1">
                 <Input
                   ref={primaryFieldRef}
                   label={copy.basics.storeNameLabel}
@@ -1411,71 +1413,69 @@ export function OnboardingWizard({
                   onChange={(event) => handleStoreNameChange(event.target.value)}
                 />
 
-                <LocationPicker
-                  idPrefix="onboarding-location"
-                  value={locationDetail}
-                  onChange={(next) => {
-                    setLocationDetail(next)
-                    if (next) {
-                      const prov = getProvinceByCode(next.provinceCode)
-                      if (prov) setLocation(prov.nameEn)
-                    }
-                  }}
-                  locale={locale}
-                  showDistrict
-                  showCommune={false}
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3.5 py-2">
-                  <div className="flex min-w-0 items-center gap-1.5 font-mono text-body-mini-regular text-text-secondary">
-                    <span className="shrink-0 text-text-tertiary">
-                      {copy.basics.slugPrefix}
-                    </span>
-                    <span className="truncate font-medium text-text-primary">
-                      {displaySlug}
-                    </span>
-                  </div>
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    size="small"
-                    onClick={() => setShowSlugEditor((prev) => !prev)}
-                  >
-                    {showSlugEditor
-                      ? copy.basics.hideLinkAction
-                      : copy.basics.editLinkAction}
-                  </Button>
-                </div>
-
-                {showSlugEditor ? (
-                  <Input
-                    label={copy.basics.slugLabel}
-                    endLabel={
-                      isValidSlug(slug) ? (
-                        <Badge
-                          title={copy.basics.slugAvailable}
-                          type="green"
-                          size="micro"
-                        />
-                      ) : null
-                    }
-                    preInputNode={
-                      <span className="px-1.5 font-mono text-body-mini-regular text-text-tertiary select-none">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3.5 py-2">
+                    <div className="flex min-w-0 items-center gap-1.5 font-mono text-body-mini-regular text-text-secondary">
+                      <span className="shrink-0 text-text-tertiary">
                         {copy.basics.slugPrefix}
                       </span>
-                    }
-                    placeholder="roastco"
-                    hint={copy.basics.slugHint}
-                    value={slug}
-                    reserveFeedbackSpace
-                    error={Boolean(errors.slug)}
-                    errorMessage={errors.slug}
-                    onChange={(event) => handleSlugChange(event.target.value)}
-                  />
-                ) : null}
+                      <span className="truncate font-medium text-text-primary">
+                        {displaySlug}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="small"
+                      onClick={() => setShowSlugEditor((prev) => !prev)}
+                    >
+                      {showSlugEditor
+                        ? copy.basics.hideLinkAction
+                        : copy.basics.editLinkAction}
+                    </Button>
+                  </div>
+
+                  {showSlugEditor ? (
+                    <Input
+                      label={copy.basics.slugLabel}
+                      endLabel={
+                        isValidSlug(slug) ? (
+                          <Tag className="border border-green-border bg-green-muted-fill text-body-micro-medium text-green-emphasis">
+                            {copy.basics.slugAvailable}
+                          </Tag>
+                        ) : null
+                      }
+                      preInputNode={
+                        <span className="px-1.5 font-mono text-body-mini-regular text-text-tertiary select-none">
+                          {copy.basics.slugPrefix}
+                        </span>
+                      }
+                      placeholder="roastco"
+                      hint={copy.basics.slugHint}
+                      value={slug}
+                      reserveFeedbackSpace
+                      error={Boolean(errors.slug)}
+                      errorMessage={errors.slug}
+                      onChange={(event) => handleSlugChange(event.target.value)}
+                    />
+                  ) : null}
+                </div>
               </div>
+
+              <LocationPicker
+                idPrefix="onboarding-location"
+                value={locationDetail}
+                onChange={(next) => {
+                  setLocationDetail(next)
+                  if (next) {
+                    const prov = getProvinceByCode(next.provinceCode)
+                    if (prov) setLocation(prov.nameEn)
+                  }
+                }}
+                locale={locale}
+                showDistrict
+                showCommune={false}
+              />
 
               <div className="flex flex-col gap-2">
                 <span className="text-body-small-medium text-text-primary">
@@ -1486,66 +1486,17 @@ export function OnboardingWizard({
                   aria-label={copy.basics.currencyLabel}
                   value={currency}
                   onValueChange={(next) => setCurrency(next as Currency)}
-                  className="gap-2.5"
                 >
-                  <RadioGroupItem
-                    value="USD"
-                    className="h-auto w-full items-start py-1.5"
-                    childrenWrapperClassName="flex-col items-start gap-0.5"
-                  >
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <span>USD ($)</span>
-                      <span
-                        className={cn(
-                          "font-mono text-body-small-medium tabular-nums",
-                          currency === "USD"
-                            ? "text-blue-emphasis"
-                            : "text-text-primary"
-                        )}
-                      >
-                        $4.50
-                      </span>
-                    </div>
-                    <span className="text-body-mini-regular text-text-secondary leading-relaxed">
-                      {copy.basics.usdDescription}
-                    </span>
-                  </RadioGroupItem>
-                  <RadioGroupItem
-                    value="KHR"
-                    className="h-auto w-full items-start py-1.5"
-                    childrenWrapperClassName="flex-col items-start gap-0.5"
-                  >
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <span>KHR (៛)</span>
-                      <span
-                        className={cn(
-                          "font-mono text-body-small-medium tabular-nums",
-                          currency === "KHR"
-                            ? "text-blue-emphasis"
-                            : "text-text-primary"
-                        )}
-                      >
-                        18,000៛
-                      </span>
-                    </div>
-                    <span className="text-body-mini-regular text-text-secondary leading-relaxed">
-                      {copy.basics.khrDescription}
-                    </span>
-                  </RadioGroupItem>
+                  <RadioGroupItem value="USD">USD ($)</RadioGroupItem>
+                  <RadioGroupItem value="KHR">KHR (៛)</RadioGroupItem>
                 </RadioGroup>
               </div>
 
               {!createdStoreId ? (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-body-small-medium text-text-primary">
-                      {copy.basics.starterCategoriesLabel}
-                    </span>
-                    <span className="text-body-micro-regular text-text-tertiary tabular-nums">
-                      {selectedCategories.length}/
-                      {activePreset.starterCategories.length}
-                    </span>
-                  </div>
+                  <span className="text-body-small-medium text-text-primary">
+                    {copy.basics.starterCategoriesLabel}
+                  </span>
                   <p className="text-body-mini-regular text-text-secondary">
                     {copy.basics.starterCategoriesHint}
                   </p>
@@ -1558,17 +1509,18 @@ export function OnboardingWizard({
                           type="button"
                           aria-pressed={active}
                           onClick={() => toggleStarterCategory(cat.name)}
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-body-mini-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                            active
-                              ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                              : "border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover"
-                          )}
+                          className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          {active ? (
-                            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
-                          ) : null}
-                          <span>{cat.name}</span>
+                          <Tag
+                            className={cn(
+                              "px-3 py-1 text-body-mini-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
+                              active
+                                ? "border border-transparent bg-fill-primary text-text-inverse hover:bg-fill-primary-hover"
+                                : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
+                            )}
+                          >
+                            {cat.name}
+                          </Tag>
                         </button>
                       )
                     })}
@@ -1624,12 +1576,15 @@ export function OnboardingWizard({
                       <span className="font-mono text-body-small-medium text-text-primary">
                         {botUsername}
                       </span>
-                      <Badge
-                        title={copy.bot.webhookStatus}
-                        type="green"
-                        size="small"
-                        iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-                      />
+                      <Tag className="shrink-0 gap-1 border border-green-border bg-green-muted-fill text-body-mini-medium text-green-emphasis">
+                        <HugeiconsIcon
+                          icon={Tick02Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                          className="size-3 text-green-base"
+                        />
+                        <span>{copy.bot.webhookStatus}</span>
+                      </Tag>
                     </div>
                   ) : (
                     <span />
@@ -1660,12 +1615,15 @@ export function OnboardingWizard({
                         {copy.khqr.telegramCardTitle}
                       </span>
                       {ownerTelegramLinked ? (
-                        <Badge
-                          title={copy.khqr.linkedBadge}
-                          type="green"
-                          size="micro"
-                          iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-                        />
+                        <Tag className="shrink-0 gap-1 border border-green-border bg-green-muted-fill text-body-micro-medium text-green-emphasis">
+                          <HugeiconsIcon
+                            icon={Tick02Icon}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                            className="size-2.5 text-green-base"
+                          />
+                          <span>{copy.khqr.linkedBadge}</span>
+                        </Tag>
                       ) : null}
                     </div>
                     <p className="text-body-mini-regular text-text-secondary">

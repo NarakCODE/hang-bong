@@ -72,7 +72,6 @@ export {
   useCancelStorefrontOrder,
   useCheckStorefrontOrderPayment,
   useCreateStorefrontOrder,
-  useStaticTopupStorefrontWallet,
   useStorefrontCatalog,
   useStorefrontWallet,
   useUploadStorefrontOrderSlip,

@@ -7,7 +7,7 @@ import {
   missingId,
   type ReadScope,
 } from "@/hooks/use-server-call"
-import { getStoreDeliverySettings } from "@/lib/api/delivery"
+import { clientReads } from "@/lib/api/client-reads"
 import { useApiQuery, useMerchantQueryScope } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { QUERY_POLICIES } from "@/lib/query/policies"
@@ -21,7 +21,7 @@ export function useDeliverySettings(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
-        ? getStoreDeliverySettings(
+        ? clientReads.getStoreDeliverySettings(
             storeId,
             impersonationCall(scope?.impersonationSessionId)
           )
