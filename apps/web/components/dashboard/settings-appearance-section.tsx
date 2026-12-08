@@ -4,9 +4,13 @@ import * as React from "react"
 import { MoonIcon, Sun03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Switch } from "@workspace/ui/components/ui/switch"
-import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
+import {
+  SETTINGS_DROPDOWN_CLASS,
+  SettingsGroup,
+  SettingsRow,
+} from "@/components/dashboard/settings-group"
 import { useTheme } from "@/components/theme-provider"
 import type { AppearanceTheme } from "@/lib/appearance"
 import type { Currency, Locale } from "@/lib/hangbong-types"
@@ -33,6 +37,9 @@ export function SettingsAppearanceSection({
   const isKm = locale === "km"
   const currentTheme: AppearanceTheme =
     resolvedTheme === "dark" ? "dark" : "light"
+  const currentThemeLabel = isKm
+    ? THEME_LABELS[currentTheme].km
+    : THEME_LABELS[currentTheme].en
 
   return (
     <div className="flex flex-col gap-8">
@@ -46,44 +53,61 @@ export function SettingsAppearanceSection({
         <SettingsRow
           title={isKm ? "ពណ៌ផ្ទៃ" : "Color theme"}
           action={
-            <div
-              role="group"
-              aria-label="Color theme"
-              className="inline-flex items-center gap-1"
-            >
-              <Button
-                type="button"
+            <Dropdown.Root>
+              <Dropdown.Trigger
+                buttonWithChevron
                 size="small"
-                mode={currentTheme === "light" ? "secondary" : "ghost"}
-                aria-pressed={currentTheme === "light"}
+                aria-label="Color theme"
+                className={SETTINGS_DROPDOWN_CLASS}
                 iconStart={
                   <HugeiconsIcon
-                    icon={Sun03Icon}
+                    icon={currentTheme === "dark" ? MoonIcon : Sun03Icon}
                     strokeWidth={2}
                     aria-hidden="true"
+                    className="size-4 shrink-0 text-text-secondary"
                   />
                 }
-                onClick={() => setTheme("light")}
               >
-                {isKm ? THEME_LABELS.light.km : THEME_LABELS.light.en}
-              </Button>
-              <Button
-                type="button"
-                size="small"
-                mode={currentTheme === "dark" ? "secondary" : "ghost"}
-                aria-pressed={currentTheme === "dark"}
-                iconStart={
-                  <HugeiconsIcon
-                    icon={MoonIcon}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                }
-                onClick={() => setTheme("dark")}
-              >
-                {isKm ? THEME_LABELS.dark.km : THEME_LABELS.dark.en}
-              </Button>
-            </div>
+                {currentThemeLabel}
+              </Dropdown.Trigger>
+              <Dropdown.Content align="end" size={160}>
+                <Dropdown.RadioGroup
+                  value={currentTheme}
+                  onValueChange={(next) => {
+                    if (next === "light" || next === "dark") {
+                      setTheme(next)
+                    }
+                  }}
+                >
+                  <Dropdown.RadioItem
+                    value="light"
+                    start={
+                      <HugeiconsIcon
+                        icon={Sun03Icon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-text-secondary"
+                      />
+                    }
+                  >
+                    {isKm ? THEME_LABELS.light.km : THEME_LABELS.light.en}
+                  </Dropdown.RadioItem>
+                  <Dropdown.RadioItem
+                    value="dark"
+                    start={
+                      <HugeiconsIcon
+                        icon={MoonIcon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-text-secondary"
+                      />
+                    }
+                  >
+                    {isKm ? THEME_LABELS.dark.km : THEME_LABELS.dark.en}
+                  </Dropdown.RadioItem>
+                </Dropdown.RadioGroup>
+              </Dropdown.Content>
+            </Dropdown.Root>
           }
         />
 
@@ -112,30 +136,37 @@ export function SettingsAppearanceSection({
             <SettingsRow
               title={isKm ? "ភាសា" : "Language"}
               action={
-                <div
-                  role="group"
-                  aria-label="Language"
-                  className="inline-flex items-center gap-1"
-                >
-                  <Button
-                    type="button"
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    buttonWithChevron
                     size="small"
-                    mode={locale === "en" ? "secondary" : "ghost"}
-                    aria-pressed={locale === "en"}
-                    onClick={() => onLocaleChange("en")}
+                    aria-label="Language"
+                    className={SETTINGS_DROPDOWN_CLASS}
                   >
-                    English
-                  </Button>
-                  <Button
-                    type="button"
-                    size="small"
-                    mode={locale === "km" ? "secondary" : "ghost"}
-                    aria-pressed={locale === "km"}
-                    onClick={() => onLocaleChange("km")}
-                  >
-                    <span className="leading-relaxed">ខ្មែរ</span>
-                  </Button>
-                </div>
+                    {locale === "km" ? (
+                      <span className="leading-relaxed">ខ្មែរ</span>
+                    ) : (
+                      "English"
+                    )}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content align="end" size={160}>
+                    <Dropdown.RadioGroup
+                      value={locale}
+                      onValueChange={(next) => {
+                        if (next === "en" || next === "km") {
+                          onLocaleChange(next)
+                        }
+                      }}
+                    >
+                      <Dropdown.RadioItem value="en">
+                        English
+                      </Dropdown.RadioItem>
+                      <Dropdown.RadioItem value="km">
+                        <span className="leading-relaxed">ខ្មែរ</span>
+                      </Dropdown.RadioItem>
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Content>
+                </Dropdown.Root>
               }
             />
           ) : null}
@@ -149,30 +180,33 @@ export function SettingsAppearanceSection({
                   : "Preview amounts in USD ($) or Khmer Riel (៛)."
               }
               action={
-                <div
-                  role="group"
-                  aria-label="Display currency"
-                  className="inline-flex items-center gap-1"
-                >
-                  <Button
-                    type="button"
+                <Dropdown.Root>
+                  <Dropdown.Trigger
+                    buttonWithChevron
                     size="small"
-                    mode={currency === "USD" ? "secondary" : "ghost"}
-                    aria-pressed={currency === "USD"}
-                    onClick={() => onCurrencyChange("USD")}
+                    aria-label="Display currency"
+                    className={SETTINGS_DROPDOWN_CLASS}
                   >
-                    USD ($)
-                  </Button>
-                  <Button
-                    type="button"
-                    size="small"
-                    mode={currency === "KHR" ? "secondary" : "ghost"}
-                    aria-pressed={currency === "KHR"}
-                    onClick={() => onCurrencyChange("KHR")}
-                  >
-                    KHR (៛)
-                  </Button>
-                </div>
+                    {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content align="end" size={160}>
+                    <Dropdown.RadioGroup
+                      value={currency}
+                      onValueChange={(next) => {
+                        if (next === "USD" || next === "KHR") {
+                          onCurrencyChange(next)
+                        }
+                      }}
+                    >
+                      <Dropdown.RadioItem value="USD">
+                        USD ($)
+                      </Dropdown.RadioItem>
+                      <Dropdown.RadioItem value="KHR">
+                        KHR (៛)
+                      </Dropdown.RadioItem>
+                    </Dropdown.RadioGroup>
+                  </Dropdown.Content>
+                </Dropdown.Root>
               }
             />
           ) : null}

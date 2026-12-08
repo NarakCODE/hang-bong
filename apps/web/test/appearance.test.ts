@@ -92,19 +92,29 @@ test("appearance helpers parse storage for light and dark only and toggle docume
   assert.doesNotMatch(APPEARANCE_INIT_SCRIPT, /prefers-color-scheme/)
 })
 
-test("SettingsAppearanceSection and ModeToggle render light/dark button toggles without system option", () => {
+test("SettingsAppearanceSection uses dropdown menus for theme, language, and currency without system option, while ModeToggle stays a direct button", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       ThemeProvider,
       null,
-      React.createElement(SettingsAppearanceSection, { locale: "en" })
+      React.createElement(SettingsAppearanceSection, {
+        locale: "en",
+        onLocaleChange: () => {},
+        currency: "USD",
+        onCurrencyChange: () => {},
+      })
     )
   )
   assert.doesNotMatch(html, />Appearance</)
   assert.match(html, /Color theme/)
+  assert.match(html, /aria-label="Color theme"/)
   assert.match(html, /Light/)
-  assert.match(html, /Dark/)
   assert.doesNotMatch(html, />System</)
+  assert.match(html, /Language &amp; display/)
+  assert.match(html, /aria-label="Language"/)
+  assert.match(html, /English/)
+  assert.match(html, /aria-label="Display currency"/)
+  assert.match(html, /USD \(\$\)/)
   assert.match(html, /Glass effects/)
   assert.match(html, /Enable glass effects/)
   assert.match(html, /role="switch"/)
@@ -319,8 +329,6 @@ test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens,
   for (const relPath of [
     "apps/web/app/settings/quick-replies/page.tsx",
     "apps/web/components/inbox/quick-replies-dialog.tsx",
-    "apps/web/app/dashboard/marketing/broadcasts/page.tsx",
-    "apps/web/components/inbox/faq-rules-dialog.tsx",
   ]) {
     const content = fs.readFileSync(path.join(repoRoot, relPath), "utf8")
     assert.doesNotMatch(

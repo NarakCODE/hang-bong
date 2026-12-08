@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import {
   LightboxImage,
   type LightboxMediaItem,
@@ -28,8 +29,9 @@ import {
   type ProductRecord,
   type ProductVariant,
 } from "@/lib/hangbong-types"
+import { DEFAULT_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { uploadValidatedImages } from "@/lib/upload-image"
+import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Copy01Icon, Add01Icon, SentIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
@@ -145,11 +147,8 @@ function ProductDetailsDrawerInner({
     [categories]
   )
 
-  const handleFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = Array.from(event.target.files ?? [])
-    event.target.value = ""
+  const [cropImageFile, setCropImageFile] = React.useState<File | null>(null)
+  const uploadProductFiles = async (files: File[]) => {
     if (files.length === 0 || uploadingRef.current) return
     uploadingRef.current = true
     setUploadingImage(true)
@@ -173,6 +172,26 @@ function ProductDetailsDrawerInner({
       uploadingRef.current = false
       setUploadingImage(false)
     }
+  }
+
+  const handleFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ""
+    if (files.length === 0 || uploadingRef.current) return
+    if (files.length === 1 && 10 - images.length > 0) {
+      const candidate = files[0]!
+      if (!inferImageMimeType(candidate)) {
+        toast.warning({
+          heading: `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
+        })
+        return
+      }
+      setCropImageFile(candidate)
+      return
+    }
+    await uploadProductFiles(files)
   }
 
   const handleSave = async (event: React.FormEvent) => {
@@ -869,6 +888,7 @@ function ProductDetailsDrawerInner({
   }, [])
 
   return (
+    <>
       <ConfirmDialog
         open={deleteConfirmOpen}
         onOpenChange={(nextOpen) => {
@@ -882,5 +902,21 @@ function ProductDetailsDrawerInner({
         isLoading={deleting}
         onConfirm={() => void handleConfirmDelete()}
       />
+
+      <ImageCropperDialog
+        open={Boolean(cropImageFile)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setCropImageFile(null)
+        }}
+        file={cropImageFile}
+        title="Crop product photo"
+        shape="rect"
+        aspectPresets={DEFAULT_IMAGE_CROP_PRESETS}
+        initialAspectId="square"
+        confirmLabel="Upload photo"
+        overlayZIndex="drawer"
+        onConfirm={(croppedFile) => uploadProductFiles([croppedFile])}
+      />
+    </>
   )
 }

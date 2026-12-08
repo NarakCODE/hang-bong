@@ -8,6 +8,7 @@ import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { useAccess } from "@/components/auth/access-provider"
 import {
   SETTINGS_CONTROL_CLASS,
@@ -18,7 +19,7 @@ import { useUpdateMyProfile, useUploadMyAvatar } from "@/hooks"
 import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import type { SessionUser } from "@/lib/models/session"
-import { uploadValidatedImages } from "@/lib/upload-image"
+import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 
@@ -56,6 +57,7 @@ export function SettingsProfileSection({
   const [busyAction, setBusyAction] = React.useState<
     "upload" | "google" | "remove" | null
   >(null)
+  const [cropFile, setCropFile] = React.useState<File | null>(null)
   const busyRef = React.useRef(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const lastSyncedNameRef = React.useRef(user?.displayName ?? "")
@@ -79,7 +81,6 @@ export function SettingsProfileSection({
   const trimmedName = displayName.trim()
   const busy = busyAction !== null
   const previewSrc = toSafeMediaUrl(user.avatarUrl) ?? undefined
-  const providers = user.linkedProviders ?? []
   const canRestoreGoogle =
     Boolean(user.googleAvatarUrl) && user.avatarSource !== "google"
 
@@ -98,16 +99,11 @@ export function SettingsProfileSection({
     }
   }
 
-  const handleAvatarUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
+  const uploadCroppedAvatar = async (croppedFile: File) => {
     await runAction("upload", async () => {
       const uploaded: { user?: SessionUser } = {}
       const urls = await uploadValidatedImages({
-        files: [file],
+        files: [croppedFile],
         maxRemaining: 1,
         maxReachedMessage: "Select one image",
         upload: async (payload) => {
@@ -130,6 +126,19 @@ export function SettingsProfileSection({
         toast.success({ heading: "Profile photo updated" })
       }
     })
+  }
+
+  const handleAvatarUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file || readOnly || busyRef.current) return
+    if (!inferImageMimeType(file)) {
+      toast.warning({
+        heading: `Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
+      })
+      return
+    }
+    setCropFile(file)
   }
 
   const handleUseGooglePhoto = () => {
@@ -315,25 +324,6 @@ export function SettingsProfileSection({
         }
       />
       <SettingsRow
-        title="Sign-in methods"
-        action={
-          <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
-            {providers.includes("google") ? (
-              <Badge title="Google" type="blue" size="small" />
-            ) : null}
-            {providers.includes("telegram") ? (
-              <Badge title="Telegram" type="cyan" size="small" />
-            ) : null}
-            {user.hasPassword ? (
-              <Badge title="Password" type="gray" size="small" />
-            ) : null}
-            {!providers.length && !user.hasPassword ? (
-              <Badge title="Session" type="gray" size="small" />
-            ) : null}
-          </div>
-        }
-      />
-      <SettingsRow
         title="Two-factor authentication"
         description="Extra verification step at sign-in."
         action={
@@ -343,6 +333,18 @@ export function SettingsProfileSection({
             size="small"
           />
         }
+      />
+      <ImageCropperDialog
+        open={Boolean(cropFile)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setCropFile(null)
+        }}
+        file={cropFile}
+        title="Crop profile photo"
+        shape="circle"
+        maxOutputDimension={1024}
+        confirmLabel="Save photo"
+        onConfirm={uploadCroppedAvatar}
       />
     </SettingsGroup>
   )

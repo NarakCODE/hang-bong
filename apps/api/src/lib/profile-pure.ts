@@ -25,17 +25,26 @@ export function resolveSafeAvatarUrl(
   if (!value) return null
   const trimmed = value.trim()
   if (!trimmed) return null
-  if (trimmed.startsWith("r2:") || trimmed.startsWith("/media/") || trimmed.startsWith("users/")) {
+  if (trimmed.startsWith("r2:") || trimmed.startsWith("/media/")) {
     return resolveStoredMedia(trimmed)
+  }
+  if (trimmed.startsWith("/api/media/users/")) {
+    return resolveStoredMedia(`/media/${trimmed.slice("/api/media/".length)}`)
+  }
+  if (trimmed.startsWith("users/")) {
+    const resolved = resolveStoredMedia(`r2:${trimmed}`)
+    return resolved && !resolved.startsWith("r2:") ? resolved : `/media/${trimmed}`
   }
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol === "https:") return trimmed
-    if (
-      parsed.protocol === "http:" &&
-      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
-    ) {
-      return trimmed
+    if (parsed.protocol === "http:") {
+      if (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") {
+        return trimmed
+      }
+      if (/^\/media\/users\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(parsed.pathname)) {
+        return parsed.pathname
+      }
     }
     return null
   } catch {

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import type {
-  InboxConversationItem,
-  InboxMessage,
-  PaymentRequest,
+import {
+  getDefaultChannelCapabilities,
+  type InboxConversationItem,
+  type InboxMessage,
+  type PaymentRequest,
 } from "@hangbong/contracts"
 
-import { inboxMock, resetInboxMock } from "@/lib/api/inbox-mock"
+import type { StoreChannelsOverview } from "@/lib/api/channels"
 import { createOptimisticOutboundMessage } from "@/lib/inbox-state"
 import { makeServerQueryClient } from "@/lib/query/client"
 import { queryKeys } from "@/lib/query/keys"
@@ -81,10 +82,75 @@ function makeMsg(convId: string, overrides: Partial<InboxMessage> = {}): InboxMe
   }
 }
 
+function makeConv(overrides: Partial<InboxConversationItem> = {}): InboxConversationItem {
+  return {
+    id: CONV_ID,
+    storeId: STORE_ID,
+    customerId: CUST_ID,
+    channel: "telegram",
+    connectionId: "44444444-4444-4444-8444-444444444441",
+    contactId: "55555555-5555-4555-8555-555555555552",
+    externalThreadId: "tg-1001",
+    status: "open",
+    automationPausedAt: null,
+    automationPausedBy: null,
+    lastMessageSeq: 1,
+    lastMessagePreview: "Hi",
+    lastMessageAt: "2026-12-05T05:00:00.000Z",
+    customer: {
+      id: CUST_ID,
+      telegramUserId: 1001,
+      telegramUsername: "sokha",
+      firstName: "Sokha",
+      lastName: "Chan",
+      phone: null,
+      avatarUrl: null,
+      languageCode: "en",
+    },
+    createdAt: "2026-12-05T05:00:00.000Z",
+    updatedAt: "2026-12-05T05:00:00.000Z",
+    unreadCount: 0,
+    ...overrides,
+  }
+}
+
+function makeChannels(): StoreChannelsOverview {
+  return {
+    connections: [
+      {
+        id: "44444444-4444-4444-8444-444444444441",
+        storeId: STORE_ID,
+        provider: "telegram",
+        externalAccountId: "bot-1",
+        displayName: "HangBong Bot",
+        handle: "@hangbong_bot",
+        status: "active",
+        capabilitiesVersion: 1,
+        capabilities: getDefaultChannelCapabilities("telegram"),
+        metadata: {},
+        lastWebhookAt: null,
+        lastSyncAt: null,
+        lastErrorCode: null,
+        createdAt: "2026-12-05T05:00:00.000Z",
+        updatedAt: "2026-12-05T05:00:00.000Z",
+      },
+    ],
+    supportedProviders: ["telegram", "messenger"],
+    entitlements: {
+      plan: "pro",
+      maxConnectionsPerProvider: 5,
+    },
+    flags: {
+      telegramAdapterEnabled: true,
+      durableInboundEnabled: true,
+      messengerEnabled: true,
+    },
+  }
+}
+
 test("optimistic rollback removes only the failed message without erasing concurrent SSE messages", () => {
-  resetInboxMock()
-  const seedConvs = inboxMock.listConversations(STORE_ID, { limit: 30 }).data
-  const targetConv = seedConvs[0]!
+  const targetConv = makeConv()
+  const seedConvs = [targetConv]
   const qc = makeServerQueryClient()
   const scope = createMerchantScope({ principalId: "u1", storeId: STORE_ID })
   const convKey = queryKeys.conversations(scope, { limit: 30 })
@@ -196,14 +262,12 @@ test("optimistic rollback removes only the failed message without erasing concur
   assert.equal(updated?.providerMessageId, "tg-42")
 
   qc.clear()
-  resetInboxMock()
 })
 
 test("SSE bridge isolates stores, patches payments/channels, handles backfill, and clears on access revocation", () => {
-  resetInboxMock()
-  const seedConvs = inboxMock.listConversations(STORE_ID, { limit: 30 }).data
-  const targetConv = seedConvs[0]!
-  const channels = inboxMock.listChannels(STORE_ID)
+  const targetConv = makeConv()
+  const seedConvs = [targetConv]
+  const channels = makeChannels()
 
   const qc = makeServerQueryClient()
   const scope = createMerchantScope({ principalId: "u1", storeId: STORE_ID })
@@ -359,5 +423,4 @@ test("SSE bridge isolates stores, patches payments/channels, handles backfill, a
   assert.ok(!JSON.stringify(pageKey).includes("fb_sel_secret_token"))
 
   qc.clear()
-  resetInboxMock()
 })

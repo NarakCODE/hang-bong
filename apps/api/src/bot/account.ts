@@ -3,7 +3,6 @@ import type { Context } from "grammy"
 import { formatMinor } from "@hangbong/contracts"
 import type { Customer, Store } from "@hangbong/db"
 
-import { isTestWalletTopupEnabled } from "../env.js"
 import { escapeHtml } from "../lib/html.js"
 import {
   deliveredKeysForChat,
@@ -12,7 +11,6 @@ import {
 import {
   checkWalletTopup,
   createWalletTopup,
-  creditStaticTestTopup,
   listWalletTransactions,
   walletSummary,
 } from "../modules/wallet/service.js"
@@ -312,9 +310,6 @@ export async function showWallet(
   const summary = await walletSummary(store.id, customer.id, store.currency)
   const cfg = store.botUiConfigJson
   const khqrIconId = resolveButtonIcon(cfg, "khqr")
-  const testTopup = isTestWalletTopupEnabled()
-  const testAmounts =
-    store.currency === "KHR" ? [20_000, 50_000, 200_000] : [500, 1000, 5000]
   const rows: Array<Array<BotButtonSpec>> = [
     [
       {
@@ -325,20 +320,11 @@ export async function showWallet(
         style: khqrIconId ? "primary" : undefined,
       },
     ],
+    [
+      { text: copy.history, data: "m:transactions", icon: "transactions" },
+      { text: copy.menuButton, data: "m:home", icon: "home" },
+    ],
   ]
-  if (testTopup) {
-    rows.push(
-      testAmounts.map((amount) => ({
-        text: `➕ ${formatMinor(amount, store.currency)} (Test)`,
-        data: `ft:${amount}`,
-        icon: "plus" as const,
-      }))
-    )
-  }
-  rows.push([
-    { text: copy.history, data: "m:transactions", icon: "transactions" },
-    { text: copy.menuButton, data: "m:home", icon: "home" },
-  ])
   await renderText(
     ctx,
     [
@@ -482,50 +468,6 @@ export async function handleTopupAmountText(
     qrRows,
     caption,
     nextScreen
-  )
-}
-
-export async function handleStaticTestTopup(
-  ctx: Context,
-  botCtx: BotStoreContext,
-  customer: Customer,
-  amountMinor: number,
-  screen: BotScreen
-): Promise<void> {
-  const chat = ctx.chat?.id
-  if (!chat) return
-  if (!isTestWalletTopupEnabled()) {
-    await ctx.answerCallbackQuery({
-      text: "Test wallet top-up is disabled.",
-    })
-    return
-  }
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
-    await ctx.answerCallbackQuery({ text: "Unknown amount" })
-    return
-  }
-  const credited = await creditStaticTestTopup({
-    store: botCtx.store,
-    customer,
-    amountMinor,
-  })
-  await clearKhqrMessage(ctx, botCtx.store.id, chat, screen)
-  await ctx.answerCallbackQuery({
-    text: `Added ${credited.amountLabel} to wallet`,
-  })
-  await renderText(
-    ctx,
-    `<b>Top-up successful (+${escapeHtml(credited.amountLabel)})</b>\nWallet balance: <b>${escapeHtml(credited.wallet.balanceLabel)}</b>`,
-    inlineRows(
-      [
-        [
-          { text: "🛍 Products", data: "m:catalog", icon: "catalog" },
-          { text: "📜 Transactions", data: "m:transactions", icon: "transactions" },
-        ],
-        BACK_TO_MENU,
-      ],
-      { config: botCtx.store.botUiConfigJson }
-    )
   )
 }
 

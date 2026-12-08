@@ -8,13 +8,7 @@ import {
   missingId,
   type ReadScope,
 } from "@/hooks/use-server-call"
-import {
-  getAdminPlatformRevenue,
-  getStoreBillingOverview,
-  listAdminBillingSubmissions,
-  listAdminPlatformQrAccounts,
-  listAdminSubscriptionPlans,
-} from "@/lib/api/billing"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   useAdminQueryScope,
   useApiCursorQuery,
@@ -33,7 +27,7 @@ export function useStoreBilling(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.orders.gcTime,
     query: () =>
       storeId
-        ? getStoreBillingOverview(
+        ? clientReads.getStoreBillingOverview(
             storeId,
             impersonationCall(scope?.impersonationSessionId)
           )
@@ -67,7 +61,7 @@ export function useAdminPlatformQrs(scope?: ReadScope) {
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
     query: () =>
-      listAdminPlatformQrAccounts(
+      clientReads.listAdminPlatformQrAccounts(
         undefined,
         impersonationCall(scope?.impersonationSessionId)
       ),
@@ -82,7 +76,7 @@ export function useAdminSubscriptionPlans(scope?: ReadScope) {
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
     query: () =>
-      listAdminSubscriptionPlans(
+      clientReads.listAdminSubscriptionPlans(
         impersonationCall(scope?.impersonationSessionId)
       ),
   })
@@ -109,7 +103,7 @@ export function useAdminBillingSubmissions(
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
     load: (cursor) =>
-      listAdminBillingSubmissions(
+      clientReads.listAdminBillingSubmissions(
         { cursor, limit, status, storeId },
         impersonationCall(scope?.impersonationSessionId)
       ),
@@ -128,7 +122,7 @@ export function useAdminPlatformRevenue(
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
     query: () =>
-      getAdminPlatformRevenue(
+      clientReads.getAdminPlatformRevenue(
         { from, to },
         impersonationCall(scope?.impersonationSessionId)
       ),

@@ -4,8 +4,6 @@ export interface OnboardingCopy {
   header: {
     backToDashboard: string
     logout: string
-    skipToDemo: string
-    fillMockup: string
     clearForm: string
   }
   stages: Record<
@@ -49,8 +47,6 @@ export interface OnboardingCopy {
     locationLabel: string
     locationPlaceholder: string
     currencyLabel: string
-    usdDescription: string
-    khrDescription: string
     starterCategoriesLabel: string
     starterCategoriesHint: string
     errors: {
@@ -104,8 +100,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     header: {
       backToDashboard: "Back to dashboard",
       logout: "Log out",
-      skipToDemo: "Open demo store",
-      fillMockup: "Fill mockup",
       clearForm: "Clear form",
     },
     stages: {
@@ -123,7 +117,7 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       },
       basics: {
         pill: "Store basics",
-        title: "Configure your store workspace",
+        title: "Setup store",
         description:
           "Confirm your store name, default currency, and the starter categories to create right away.",
       },
@@ -167,8 +161,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       locationLabel: "City or neighborhood",
       locationPlaceholder: "Phnom Penh",
       currencyLabel: "Primary currency",
-      usdDescription: "Formatted as $4.50 across catalog and KHQR cards.",
-      khrDescription: "Formatted as 18,000៛ with zero decimals.",
       starterCategoriesLabel: "Starter categories",
       starterCategoriesHint:
         "Click to toggle which categories are created with your store.",
@@ -219,7 +211,7 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     actions: {
       back: "Back",
       next: "Continue",
-      createStore: "Create store & continue",
+      createStore: "Create store",
       skipToDashboard: "Skip to dashboard",
       launchStore: "Launch store",
       saveAndReturn: "Save setup",
@@ -229,8 +221,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     header: {
       backToDashboard: "ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង",
       logout: "ចាកចេញ",
-      skipToDemo: "បើកហាងសាកល្បង",
-      fillMockup: "បំពេញទិន្នន័យសាកល្បង",
       clearForm: "សម្អាតទិន្នន័យ",
     },
     stages: {
@@ -292,8 +282,6 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
       locationLabel: "ទីក្រុង ឬសង្កាត់",
       locationPlaceholder: "ភ្នំពេញ",
       currencyLabel: "រូបិយប័ណ្ណគោល",
-      usdDescription: "បង្ហាញជា $4.50 លើទំនិញ និងកាត KHQR។",
-      khrDescription: "បង្ហាញជា 18,000៛ ដោយគ្មានទសភាគ។",
       starterCategoriesLabel: "ប្រភេទទំនិញដំបូង",
       starterCategoriesHint: "ចុចដើម្បីជ្រើសរើសប្រភេទទំនិញដែលត្រូវបង្កើតជាមួយហាង។",
       errors: {
@@ -342,7 +330,7 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     actions: {
       back: "ថយក្រោយ",
       next: "បន្ត",
-      createStore: "បង្កើតហាង និងបន្ត",
+      createStore: "បង្កើតហាង",
       skipToDashboard: "ចូលផ្ទាំងគ្រប់គ្រង",
       launchStore: "បើកដំណើរការហាង",
       saveAndReturn: "រក្សាទុកការកំណត់",

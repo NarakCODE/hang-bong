@@ -1,9 +1,6 @@
 "use client"
 
-import {
-  listMessengerSelectablePages,
-  listStoreChannels,
-} from "@/lib/api/channels"
+import { clientReads } from "@/lib/api/client-reads"
 import { missingId, type ReadScope } from "@/hooks/use-server-call"
 import { useApiQuery, useMerchantQueryScope } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
@@ -19,7 +16,7 @@ export function useStoreChannels(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.channels.gcTime,
     query: () =>
       storeId
-        ? listStoreChannels(storeId, scope?.impersonationSessionId)
+        ? clientReads.listStoreChannels(storeId, scope?.impersonationSessionId)
         : Promise.resolve(missingId("Store id")),
   })
 }
@@ -45,7 +42,7 @@ export function useMessengerSelectablePages(
     gcTime: 0,
     query: () =>
       storeId && token
-        ? listMessengerSelectablePages(
+        ? clientReads.listMessengerSelectablePages(
             storeId,
             token,
             scope?.impersonationSessionId

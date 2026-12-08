@@ -4,6 +4,7 @@ import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { cn } from "@/lib/utils"
 
 export const SETTINGS_CONTROL_CLASS = "w-full sm:w-72"
+export const SETTINGS_DROPDOWN_CLASS = "w-auto max-w-full sm:max-w-72"
 
 /** Single-column settings group with header above a flat divided container. */
 export function SettingsGroup({
@@ -74,6 +75,7 @@ export function SettingsGroup({
 export function SettingsRow({
   title,
   htmlFor,
+  start,
   description,
   action,
   destructive = false,
@@ -82,6 +84,7 @@ export function SettingsRow({
 }: {
   title: string
   htmlFor?: string
+  start?: React.ReactNode
   description?: React.ReactNode
   action?: React.ReactNode
   destructive?: boolean
@@ -91,6 +94,25 @@ export function SettingsRow({
 }) {
   const TitleTag = htmlFor ? "label" : "p"
 
+  const labelBlock = (
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <TitleTag
+        {...(htmlFor ? { htmlFor } : {})}
+        className={cn(
+          "wrap-anywhere text-body-small-medium",
+          destructive ? "text-red-emphasis" : "text-text-primary"
+        )}
+      >
+        {title}
+      </TitleTag>
+      {description ? (
+        <p className="max-w-prose text-body-mini-regular text-text-secondary">
+          {description}
+        </p>
+      ) : null}
+    </div>
+  )
+
   return (
     <div
       className={cn(
@@ -99,22 +121,14 @@ export function SettingsRow({
         className
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <TitleTag
-          {...(htmlFor ? { htmlFor } : {})}
-          className={cn(
-            "wrap-anywhere text-body-small-medium",
-            destructive ? "text-red-emphasis" : "text-text-primary"
-          )}
-        >
-          {title}
-        </TitleTag>
-        {description ? (
-          <p className="max-w-prose text-body-mini-regular text-text-secondary">
-            {description}
-          </p>
-        ) : null}
-      </div>
+      {start ? (
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="shrink-0">{start}</div>
+          {labelBlock}
+        </div>
+      ) : (
+        labelBlock
+      )}
       {action ? (
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
           {action}

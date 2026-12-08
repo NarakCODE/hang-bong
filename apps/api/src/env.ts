@@ -49,7 +49,6 @@ export const env = {
   BAKONG_API_BASE_URL:
     optional("BAKONG_API_BASE_URL") ?? "https://api-bakong.nbc.gov.kh",
   PAYWAY_API_BASE_URL: optional("PAYWAY_API_BASE_URL"),
-  PAYWAY_MOCK_MODE: process.env.PAYWAY_MOCK_MODE === "true",
   GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),
   GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET"),
   GOOGLE_REDIRECT_URI: optional("GOOGLE_REDIRECT_URI"),
@@ -64,7 +63,6 @@ export const env = {
   RESEND_API_KEY: optional("RESEND_API_KEY"),
   EMAIL_FROM: optional("EMAIL_FROM") ?? "HangBong <onboarding@resend.dev>",
   EMAIL_REPLY_TO: optional("EMAIL_REPLY_TO"),
-  ALLOW_TEST_WALLET_TOPUP: process.env.ALLOW_TEST_WALLET_TOPUP === "true",
   ALLOW_TELEGRAM_DIGITAL_KHQR:
     process.env.ALLOW_TELEGRAM_DIGITAL_KHQR === "true",
   OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED:
@@ -100,10 +98,6 @@ export const env = {
     const n = raw ? Number(raw) : 400
     return Number.isFinite(n) && n > 0 ? n : 400
   })(),
-}
-
-export function isTestWalletTopupEnabled(): boolean {
-  return env.NODE_ENV !== "production" || env.ALLOW_TEST_WALLET_TOPUP
 }
 
 if (!Number.isInteger(env.PORT) || env.PORT <= 0) {

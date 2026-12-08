@@ -298,9 +298,6 @@ function SettingsWorkspaceInner({
   const canViewTeam = hasStorePermission(role, "team:view")
   const canViewBilling =
     hasStorePermission(role, "settings:billing") || canManageStore
-  const canViewLoyalty =
-    hasStorePermission(role, "orders:view") ||
-    hasStorePermission(role, "inbox:view")
   const canViewQuickReplies = hasStorePermission(role, "inbox:view")
   const canManageSettings =
     canManageStore || canManageChannels || canManageDelivery
@@ -312,7 +309,6 @@ function SettingsWorkspaceInner({
       delivery: canManageDelivery,
       team: canViewTeam,
       billing: canViewBilling,
-      loyalty: canViewLoyalty,
       quickReplies: canViewQuickReplies,
     }),
     [
@@ -321,7 +317,6 @@ function SettingsWorkspaceInner({
       canManageDelivery,
       canViewTeam,
       canViewBilling,
-      canViewLoyalty,
       canViewQuickReplies,
     ]
   )

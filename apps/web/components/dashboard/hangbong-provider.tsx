@@ -44,15 +44,15 @@ import {
   mapStockReasonToApi,
   mapStoreRecordToWorkspace,
 } from "@/lib/api/mappers"
-import { listConversations as listInboxConversationsAction } from "@/lib/api/inbox"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   connectStoreBot as connectStoreBotAction,
   createOwnerTelegramLink as createOwnerTelegramLinkAction,
   updateStoreBasics as updateStoreBasicsAction,
 } from "@/lib/api/stores"
 import { createInvitation as createInvitationAction } from "@/lib/api/team"
-import {
-  useWorkspaceSync,
+import { toSafeMediaUrl } from "@/lib/media-url"
+import { useWorkspaceSync,
   type WorkspaceSyncController,
 } from "@/lib/sync/use-workspace-sync"
 import { useImpersonationSession } from "@/lib/impersonation-session"
@@ -300,7 +300,8 @@ export function MerchantHangBongProvider({
   const needsCategories =
     pathname.startsWith("/dashboard/products") ||
     pathname.startsWith("/dashboard/categories")
-  const needsMembers = pathname.startsWith("/dashboard/team")
+  const needsMembers =
+    pathname.startsWith("/dashboard/team") || pathname.startsWith("/settings/team")
 
   const pending = usePendingKeys()
   const runAction = pending.run
@@ -449,7 +450,7 @@ export function MerchantHangBongProvider({
   const refreshInboxUnreadCount = React.useCallback(async () => {
     if (!storeId || !canViewInbox) return
     const res = await runServerAction(() =>
-      listInboxConversationsAction(storeId, { limit: 1 }, impersonationSessionId)
+      clientReads.listConversations(storeId, { limit: 1 }, impersonationSessionId)
     )
     if (res.ok) {
       setInboxUnreadState({
@@ -465,7 +466,7 @@ export function MerchantHangBongProvider({
     const seenInboundIds = new Set<string>()
     void (async () => {
       const res = await runServerAction(() =>
-        listInboxConversationsAction(
+        clientReads.listConversations(
           storeId,
           { limit: 1 },
           impersonationSessionId
@@ -679,10 +680,23 @@ export function MerchantHangBongProvider({
     [categoriesQuery.data]
   )
 
-  const staff = React.useMemo(
-    () => (membersQuery.data ?? []).map(mapApiMemberToStaff),
-    [membersQuery.data]
-  )
+  const staff = React.useMemo(() => {
+    const currentUser = merchant?.user
+    return (membersQuery.data ?? []).map((member) => {
+      const mapped = mapApiMemberToStaff(member)
+      if (
+        currentUser?.id &&
+        member.userId === currentUser.id &&
+        currentUser.avatarUrl !== undefined
+      ) {
+        return {
+          ...mapped,
+          avatarUrl: toSafeMediaUrl(currentUser.avatarUrl),
+        }
+      }
+      return mapped
+    })
+  }, [membersQuery.data, merchant?.user])
 
   const ownerProfile = React.useMemo<OwnerProfile>(() => {
     const selfMember = membersQuery.data?.find(
@@ -697,7 +711,7 @@ export function MerchantHangBongProvider({
             ? selfMember.telegramUsername
             : `@${selfMember.telegramUsername}`
           : "Telegram account"),
-      avatarUrl: merchant?.user.avatarUrl ?? null,
+      avatarUrl: toSafeMediaUrl(merchant?.user.avatarUrl) ?? null,
       telegramLinked: selfMember?.telegramLinked ?? false,
       telegramHandle: selfMember?.telegramUsername
         ? selfMember.telegramUsername.startsWith("@")

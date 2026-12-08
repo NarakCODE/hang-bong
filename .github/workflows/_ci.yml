@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       any_code: ${{ inputs.run_all || steps.filter.outputs.any_code == 'true' }}
       web: ${{ inputs.run_all || steps.filter.outputs.web == 'true' || steps.filter.outputs.root == 'true' || steps.filter.outputs.contracts == 'true' }}

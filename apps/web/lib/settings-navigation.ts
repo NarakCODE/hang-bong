@@ -10,7 +10,6 @@ export type SettingsSectionId =
   | "channels"
   | "payments"
   | "delivery"
-  | "loyalty"
   | "quick-replies"
 
 export type SettingsNavGroup = "preferences" | "store" | "features"
@@ -21,7 +20,6 @@ export interface SettingsAccess {
   delivery: boolean
   team?: boolean
   billing?: boolean
-  loyalty?: boolean
   quickReplies?: boolean
 }
 
@@ -108,14 +106,6 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     keywords: "shipping carrier zones fees free shipping",
   },
   {
-    id: "loyalty",
-    href: "/settings/loyalty",
-    group: "features",
-    labelEn: "Loyalty",
-    labelKm: "ភក្ដីភាព",
-    keywords: "points rewards vip cashback threshold",
-  },
-  {
     id: "quick-replies",
     href: "/settings/quick-replies",
     group: "features",
@@ -145,8 +135,6 @@ export function canAccessSettingsSection(
       return access.channels
     case "delivery":
       return access.delivery
-    case "loyalty":
-      return Boolean(access.loyalty)
     case "quick-replies":
       return Boolean(access.quickReplies)
   }
@@ -215,8 +203,6 @@ export function resolveSettingsSectionFromTab(
     candidate = "payments"
   } else if (normalized === "delivery") {
     candidate = "delivery"
-  } else if (normalized === "loyalty") {
-    candidate = "loyalty"
   } else if (normalized === "quick-replies" || normalized === "quick_replies") {
     candidate = "quick-replies"
   }

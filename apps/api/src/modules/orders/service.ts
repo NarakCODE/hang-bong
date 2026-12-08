@@ -467,7 +467,6 @@ export async function createCheckout(input: CheckoutInput) {
           merchantId: paywayCreds.merchantId,
           apiKey: paywayCreds.apiKey,
           baseUrl: env.PAYWAY_API_BASE_URL,
-          mockMode: env.PAYWAY_MOCK_MODE,
         })
         const checkout = await client.createCheckout({
           tranId,

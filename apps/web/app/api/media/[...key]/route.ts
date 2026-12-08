@@ -1,14 +1,18 @@
-import { NextResponse } from "next/server"
-
 import { apiBaseUrl } from "@/lib/auth/dal"
 
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/
 
 function sanitizeSegments(segments: string[] | undefined): string[] | null {
   if (!segments || segments.length < 2 || segments.length > 8) return null
-  if (segments[0] !== "stores") return null
+  if (segments[0] !== "stores" && segments[0] !== "users") return null
   for (const segment of segments) {
-    if (!segment || segment === "." || segment === ".." || !SAFE_SEGMENT.test(segment)) {
+    if (
+      !segment ||
+      segment === "." ||
+      segment === ".." ||
+      segment.toLowerCase() === "private" ||
+      !SAFE_SEGMENT.test(segment)
+    ) {
       return null
     }
   }
@@ -50,7 +54,7 @@ export async function GET(
   const { key } = await context.params
   const segments = sanitizeSegments(key)
   if (!segments) {
-    return NextResponse.json({ error: "Invalid media path" }, { status: 400 })
+    return Response.json({ error: "Invalid media path" }, { status: 400 })
   }
 
   const encodedPath = segments.map((segment) => encodeURIComponent(segment)).join("/")
@@ -66,7 +70,7 @@ export async function GET(
   }
 
   if (!upstream) {
-    return NextResponse.json({ error: "Media not found" }, { status: 404 })
+    return Response.json({ error: "Media not found" }, { status: 404 })
   }
 
   const contentType = upstream.headers.get("content-type") ?? "image/webp"
@@ -80,7 +84,7 @@ export async function GET(
     headers["content-length"] = contentLength
   }
 
-  return new NextResponse(upstream.body, {
+  return new Response(upstream.body, {
     status: 200,
     headers,
   })

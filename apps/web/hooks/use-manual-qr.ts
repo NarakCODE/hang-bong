@@ -7,10 +7,7 @@ import {
   missingId,
   type ReadScope,
 } from "@/hooks/use-server-call"
-import {
-  listOrderPaymentProofs,
-  listStoreQrAccounts,
-} from "@/lib/api/manual-qr"
+import { clientReads } from "@/lib/api/client-reads"
 import { useApiQuery, useMerchantQueryScope } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { QUERY_POLICIES } from "@/lib/query/policies"
@@ -35,7 +32,7 @@ export function useStoreQrAccounts(
     gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
-        ? listStoreQrAccounts(
+        ? clientReads.listStoreQrAccounts(
             storeId,
             { activeOnly, currency },
             impersonationCall(options?.impersonationSessionId)
@@ -60,7 +57,7 @@ export function useOrderPaymentProofs(
     gcTime: QUERY_POLICIES.orders.gcTime,
     query: () =>
       storeId && orderId
-        ? listOrderPaymentProofs(
+        ? clientReads.listOrderPaymentProofs(
             storeId,
             orderId,
             impersonationCall(scope?.impersonationSessionId)

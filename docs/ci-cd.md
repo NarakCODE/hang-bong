@@ -81,26 +81,24 @@ GitHub intentionally blocks PRs created by the default `GITHUB_TOKEN` from trigg
 ### Environment-Scoped (`staging` and `production` — completely isolated values)
 | Kind | Name | Notes |
 | --- | --- | --- |
-| Variable | `CD_DEPLOY_ENABLED` | Set to `true` once DB, Northflank, and Vercel credentials are populated; otherwise workflows pass CI and push GHCR images while skipping automated deployment |
+| Variable | `CD_DEPLOY_ENABLED` | Set to `true` once VPS (`VPS_HOST` / `VPS_SSH_KEY`) and Vercel credentials are populated; otherwise workflows pass CI and push GHCR images while skipping automated deployment |
 | Variable | `API_PUBLIC_URL` | e.g. `https://api-staging.hangbong.dev` / `https://api.hangbong.com` |
 | Variable | `WEB_PUBLIC_URL` | e.g. `https://staging.hangbong.dev` / `https://hangbong.com` |
 | Variable | `WORKER_HEALTH_URL` | *(Optional)* Public/reachable health probe URL if exposed |
 | Variable | `SMOKE_STOREFRONT_SLUG` | *(Optional)* Storefront slug probed at `/s/<slug>` (e.g. `roastco` on staging) |
 | Variable | `VERCEL_ORG_ID` | Vercel team/organization ID |
 | Variable | `VERCEL_PROJECT_ID` | Vercel project ID (separate projects or staging/prod targets) |
-| Variable | `NORTHFLANK_PROJECT_ID` | Northflank project ID (`hangbong-staging` vs `hangbong-prod`) |
-| Variable | `NORTHFLANK_API_SERVICE_ID` | Northflank service ID for `hangbong-api` |
-| Variable | `NORTHFLANK_WORKER_SERVICE_ID` | Northflank service ID for `hangbong-worker` |
-| Variable | `NORTHFLANK_REGISTRY_CREDENTIAL_ID` | *(Optional)* Northflank GHCR pull credential ID |
-| Variable | `NEON_PROJECT_ID` | *(Optional, production)* Neon project ID for pre-migration snapshot branches |
-| Variable | `NEON_PARENT_BRANCH_ID` | *(Optional, production)* Neon production branch ID |
+| Variable | `VPS_USER` | *(Optional)* SSH user for VPS Compose deploy (defaults to `root`) |
+| Variable | `NEON_PROJECT_ID` | *(Optional, external Postgres)* Neon project ID for pre-migration snapshot branches |
+| Variable | `NEON_PARENT_BRANCH_ID` | *(Optional, external Postgres)* Neon production branch ID |
+| Secret | `VPS_HOST` | VPS hostname or IP for Docker Compose + Caddy SSH deployment |
+| Secret | `VPS_SSH_KEY` | SSH private key for `/opt/hangbong` Compose deployment |
 | Secret | `VERCEL_TOKEN` | Scoped Vercel deployment token |
-| Secret | `NORTHFLANK_API_TOKEN` | Scoped Northflank API token |
-| Secret | `DATABASE_URL` | **Direct (non-pooled)** Postgres 17 URI used strictly for pre-deploy migrations |
-| Secret | `DATABASE_SSL_CA` | Base64 CA certificate when using Aiven Postgres (leave empty for Neon) |
-| Secret | `NEON_API_KEY` | *(Optional, production)* Neon API key for automated pre-migration branch snapshots |
+| Secret | `DATABASE_URL` | *(Optional)* External direct Postgres 17 URI if running migrations outside VPS Docker Compose |
+| Secret | `DATABASE_SSL_CA` | *(Optional)* Base64 CA certificate for external TLS Postgres |
+| Secret | `NEON_API_KEY` | *(Optional, external Postgres)* Neon API key for automated pre-migration branch snapshots |
 
-> Runtime secrets (`MASTER_ENCRYPTION_KEY`, `JWT_SECRET`, `REDIS_URL`, `S3_*`, `BAKONG_API_TOKEN`, `GOOGLE_CLIENT_*`, `RESEND_API_KEY`) live only inside **Northflank** and **Vercel** environment configs — not in GitHub Actions.
+> Runtime secrets (`MASTER_ENCRYPTION_KEY`, `JWT_SECRET`, `POSTGRES_PASSWORD`, `S3_*`, `BAKONG_API_TOKEN`, `GOOGLE_CLIENT_*`, `RESEND_API_KEY`) live only inside the VPS `/opt/hangbong/.env` (or Dokploy) and **Vercel** environment configs — not in GitHub Actions.
 
 ---
 
@@ -111,15 +109,14 @@ GitHub intentionally blocks PRs created by the default `GITHUB_TOKEN` from trigg
 - Disable automatic Git production deployments on `development`/`main` (or configure Vercel **Ignored Build Step** to exit `0` when `VERCEL_GIT_COMMIT_REF` is `main` or `development`) so GitHub Actions deploys `apps/web` via `vercel deploy --prebuilt` **only after** DB migrations and API `/ready` succeed.
 - PR Preview deployments can remain enabled for UI review.
 
-### Northflank (`apps/api`, `apps/worker`)
-- Configure both services to deploy **External Image** from `ghcr.io/narakcode/hang-bong-api` and `ghcr.io/narakcode/hang-bong-worker` (add GHCR pull credentials if packages are private).
-- Set `RUN_MIGRATIONS_ON_BOOT=false` on `hangbong-api` (default in `Dockerfile.api`) so container restarts and multi-replica scale-outs never race on Drizzle migrations.
+### VPS Compose Stack (`apps/api`, `apps/worker`, `postgres`, `redis`, `caddy`)
+- Deployed from immutable GHCR runtime digests (`ghcr.io/narakcode/hang-bong-runtime`) via [deploy/docker-compose.ghcr.yml](../deploy/docker-compose.ghcr.yml) + [deploy/Caddyfile](../deploy/Caddyfile) (or via Dokploy using [deploy/docker-compose.prod.yml](../deploy/docker-compose.prod.yml)).
+- `provision-roles` and `migrate` run as one-shot Compose dependencies before `api` and `worker` start (`RUN_MIGRATIONS_ON_BOOT=false` on `api`).
 - **Health / Readiness Probes:**
-  - `hangbong-api`: HTTP `GET /ready` on port `4000` (probes Postgres + Redis).
-  - `hangbong-worker`: HTTP `GET /ready` (or `/health`) on port `4001`.
+  - `api`: HTTP `GET /ready` on port `4000` (probes Postgres + Redis).
+  - `worker`: HTTP `GET /ready` on port `4001`.
 - **Production Availability:**
-  - Run `>= 2` API replicas in production so Telegram webhook deliveries (`POST /webhooks/telegram/:storeId`) stay online during rolling deploys.
-  - Set Worker termination grace period to `>= 45s` so BullMQ (`telegram-outbound`, `reservation-expiry`, `khqr-poller`) drains in-flight jobs cleanly on `SIGTERM`.
+  - `deploy-vps` runs before `_deploy-env.yml` so `api` `/ready` passes before Vercel `--prebuilt` cutover and smoke tests.
   - Never share a Telegram bot token between staging and production (`setWebhook` overwrites the URL globally per bot).
 
 ---
@@ -142,10 +139,10 @@ GitHub intentionally blocks PRs created by the default `GITHUB_TOKEN` from trigg
 2. Choose `environment` (`staging` or `production`).
 3. Enter `target_sha` (the 12+ char commit SHA of the previous healthy release, or full `sha256:...` digest from the previous GitHub Release).
 4. *(Optional)* Enter `vercel_deployment_url` (required for staging web rollback; production defaults to `vercel rollback`).
-5. Enter a concise `reason` and run. Concurrency group `deploy-<env>` serializes the rollback against any active deploy, re-points Northflank to the immutable GHCR digest, rolls back Vercel, runs smoke checks, and alerts Telegram.
+5. Enter a concise `reason` and run. Concurrency group `deploy-<env>` serializes the rollback against any active deploy, updates VPS Compose (`API_IMAGE` / `WORKER_IMAGE`) to the immutable GHCR digest, rolls back Vercel, runs smoke checks, and alerts Telegram.
 
 ### Database Rollback (Non-Backward-Compatible Migration)
 Drizzle does **not** run automatic down-migrations. If a migration corrupts schema or data:
-1. Pause/scale down `hangbong-worker` and put `hangbong-api` in maintenance mode.
+1. Stop `worker` and put `api` in maintenance mode (`docker compose stop worker api`).
 2. Prefer a **forward-fix** migration PR if existing data is intact.
-3. Otherwise restore Postgres from the pre-deploy Neon snapshot branch (`pre-deploy-<sha>-<run_id>`) or Aiven PITR timestamp, run `Rollback Environment` to restore the prior API/Worker/Web release, and let `khqr-poller` reconcile any Tier-2 Bakong payments that settled during the window.
+3. Otherwise restore Postgres from your R2/pg_dump backup (see [deploy/CUTOVER.md](../deploy/CUTOVER.md)), run `Rollback Environment` to restore the prior API/Worker/Web release, and let `khqr-poller` reconcile any Tier-2 Bakong payments that settled during the window.

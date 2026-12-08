@@ -19,7 +19,6 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     delivery: true,
     team: true,
     billing: true,
-    loyalty: true,
     quickReplies: true,
   }
   const deliveryOnly = { store: false, channels: false, delivery: true }
@@ -36,7 +35,6 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
       "channels",
       "payments",
       "delivery",
-      "loyalty",
       "quick-replies",
     ]
   )

@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { PRICING_TIERS } from "@/components/marketing/demo-data"
 import "@/components/marketing/pricing.css"
 
-export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
+export function Pricing() {
   const [period, setPeriod] = React.useState<"monthly" | "annual">("annual")
 
   return (
@@ -57,26 +58,14 @@ export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
                   </p>
                 </div>
                 <p>{tier.summary}</p>
-                {tier.ctaHref === "#demo-booking" ? (
-                  <Button
-                    type="button"
-                    mode="secondary"
-                    size="regular"
-                    onClick={onBookDemo}
-                    className="mt-auto w-full"
-                  >
-                    {tier.ctaLabel}
-                  </Button>
-                ) : (
-                  <Button
-                    mode={tier.recommended ? "primary" : "secondary"}
-                    size="regular"
-                    href={`/signup?next=/onboarding&plan=${tier.id}&billing=${period}`}
-                    className="mt-auto w-full"
-                  >
-                    {tier.ctaLabel}
-                  </Button>
-                )}
+                <Button
+                  mode={tier.recommended ? "primary" : "secondary"}
+                  size="regular"
+                  href={`/signup?next=/onboarding&plan=${tier.id}&billing=${period}`}
+                  className="mt-auto w-full"
+                >
+                  {tier.ctaLabel}
+                </Button>
               </div>
             </article>
           )
@@ -84,9 +73,9 @@ export function Pricing({ onBookDemo }: { onBookDemo?: () => void }) {
       </div>
       <p className="dh-pricing-foot">
         Running multiple branches?{" "}
-        <button type="button" onClick={onBookDemo}>
-          Book a walkthrough with an engineer
-        </button>
+        <Link href="/signup?next=/onboarding&plan=multi-branch">
+          Start your branch setup
+        </Link>
         .
       </p>
     </section>

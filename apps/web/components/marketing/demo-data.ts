@@ -277,8 +277,8 @@ export const PRICING_TIERS: readonly PricingTier[] = [
       "For store groups managing branches, cashiers, and finance audits.",
     monthlyUsd: 79,
     annualUsd: 65,
-    ctaLabel: "Book a walkthrough",
-    ctaHref: "#demo-booking",
+    ctaLabel: "Create branch account",
+    ctaHref: "/signup?next=/onboarding",
     features: [
       "Unlimited SKUs across Phnom Penh and regional branches",
       "Scoped RBAC for owners, managers, cashiers, and riders",

@@ -97,7 +97,7 @@
   margin-bottom: 0;
   color: var(--text-secondary);
 }
-.dh-pricing-foot button {
+.dh-pricing-foot a {
   padding: 0;
   border: 0;
   background: transparent;

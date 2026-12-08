@@ -40,7 +40,6 @@ export const nextJsConfig = [
   },
   {
     files: ["**/*.{js,mjs,cjs,jsx,ts,tsx}"],
-    ignores: ["components/panelo-ui/**"],
     plugins: {
       "design-rules": designRulesPlugin,
     },

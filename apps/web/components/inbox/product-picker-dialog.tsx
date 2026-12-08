@@ -26,10 +26,8 @@ import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { runServerAction } from "@/hooks"
-import {
-  searchInboxProducts,
-  sendInboxProductCard,
-} from "@/lib/api/chat-commerce"
+import { sendInboxProductCard } from "@/lib/api/chat-commerce"
+import { clientReads } from "@/lib/api/client-reads"
 import type { Locale } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
@@ -128,7 +126,7 @@ function ProductPickerDialogBody({
     setLoading(true)
     setError(null)
     const res = await runServerAction(() =>
-      searchInboxProducts(
+      clientReads.searchInboxProducts(
         storeId,
         {
           search: debouncedSearch || undefined,

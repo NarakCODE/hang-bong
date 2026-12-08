@@ -16,11 +16,7 @@ import {
   type NotificationsConnectionState,
 } from "@/components/notifications/notifications-provider"
 import { runServerAction } from "@/hooks"
-import { listStorePaymentRequests } from "@/lib/api/chat-commerce"
-import {
-  listConversationMessages,
-  listConversations,
-} from "@/lib/api/inbox"
+import { clientReads } from "@/lib/api/client-reads"
 import { isOptimisticMessage } from "@/lib/inbox-state"
 
 export type UseInboxSocketOptions = {
@@ -111,7 +107,7 @@ export function useInboxSocket({
     if (!enabled || !storeId) return
 
     const convsRes = await runServerAction(() =>
-      listConversations(storeId, { limit: 30 }, impersonationSessionId)
+      clientReads.listConversations(storeId, { limit: 30 }, impersonationSessionId)
     )
     if (convsRes.ok) {
       onConversationsBackfillRef.current(
@@ -122,7 +118,7 @@ export function useInboxSocket({
 
     if (onPaymentRequestsBackfillRef.current) {
       const paymentRes = await runServerAction(() =>
-        listStorePaymentRequests(
+        clientReads.listStorePaymentRequests(
           storeId,
           { limit: 50 },
           impersonationSessionId
@@ -142,7 +138,7 @@ export function useInboxSocket({
     if (afterSeq === undefined || afterSeq <= 0) return
 
     const msgsRes = await runServerAction(() =>
-      listConversationMessages(
+      clientReads.listConversationMessages(
         storeId,
         convId,
         { afterSeq, limit: 100 },
@@ -153,7 +149,7 @@ export function useInboxSocket({
 
     if (msgsRes.data.meta.truncated) {
       const freshRes = await runServerAction(() =>
-        listConversationMessages(
+        clientReads.listConversationMessages(
           storeId,
           convId,
           { limit: 50 },

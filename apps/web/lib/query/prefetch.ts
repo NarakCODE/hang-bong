@@ -1,9 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query"
 
-import { listCategories, listProducts } from "@/lib/api/catalog"
-import { listConversations } from "@/lib/api/inbox"
-import { getStoreAnalytics, listOrders } from "@/lib/api/orders"
-import { listMembers } from "@/lib/api/team"
+import { clientReads } from "@/lib/api/client-reads"
+import { getFinanceDatePresetRange } from "@/lib/finance-helpers"
 import { hasStorePermission, type StoreRole } from "@/lib/hangbong-types"
 import { runQueryCall } from "@/lib/query/api-result"
 import { queryKeys } from "@/lib/query/keys"
@@ -27,6 +25,33 @@ export function prefetchDashboardRoute(options: {
     Boolean(hasImpersonation) || hasStorePermission(role, permission)
   const route = href.split("?")[0] ?? href
 
+  if (route === "/dashboard") {
+    if (can("analytics:view")) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.analytics(scope, "today"),
+        staleTime: QUERY_POLICIES.analytics.staleTime,
+        queryFn: () =>
+          runQueryCall(() =>
+            clientReads.getStoreAnalytics(scope.storeId, "today", call)
+          ),
+      })
+    }
+    if (can("inbox:view")) {
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.channels(scope),
+        staleTime: QUERY_POLICIES.channels.staleTime,
+        queryFn: () =>
+          runQueryCall(() =>
+            clientReads.listStoreChannels(
+              scope.storeId,
+              scope.impersonationScope ?? undefined
+            )
+          ),
+      })
+    }
+    return
+  }
+
   if (route === "/dashboard/products" && can("catalog:view")) {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.productPage(scope, {
@@ -38,7 +63,7 @@ export function prefetchDashboardRoute(options: {
       staleTime: QUERY_POLICIES.catalog.staleTime,
       queryFn: () =>
         runQueryCall(() =>
-          listProducts(
+          clientReads.listProducts(
             scope.storeId,
             { page: 1, limit: 10, status: "all" },
             call
@@ -48,7 +73,8 @@ export function prefetchDashboardRoute(options: {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.categories(scope),
       staleTime: QUERY_POLICIES.categories.staleTime,
-      queryFn: () => runQueryCall(() => listCategories(scope.storeId, call)),
+      queryFn: () =>
+        runQueryCall(() => clientReads.listCategories(scope.storeId, call)),
     })
     return
   }
@@ -57,7 +83,8 @@ export function prefetchDashboardRoute(options: {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.categories(scope),
       staleTime: QUERY_POLICIES.categories.staleTime,
-      queryFn: () => runQueryCall(() => listCategories(scope.storeId, call)),
+      queryFn: () =>
+        runQueryCall(() => clientReads.listCategories(scope.storeId, call)),
     })
     return
   }
@@ -75,7 +102,11 @@ export function prefetchDashboardRoute(options: {
       getNextPageParam: nextPageParam,
       queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
         runQueryCall(() =>
-          listOrders(scope.storeId, { cursor: pageParam, limit: 100 }, call)
+          clientReads.listOrders(
+            scope.storeId,
+            { cursor: pageParam, limit: 100 },
+            call
+          )
         ),
     })
     return
@@ -89,9 +120,20 @@ export function prefetchDashboardRoute(options: {
       getNextPageParam: nextPageParam,
       queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
         runQueryCall(() =>
-          listConversations(
+          clientReads.listConversations(
             scope.storeId,
             { cursor: pageParam, limit: 30 },
+            scope.impersonationScope ?? undefined
+          )
+        ),
+    })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.channels(scope),
+      staleTime: QUERY_POLICIES.channels.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listStoreChannels(
+            scope.storeId,
             scope.impersonationScope ?? undefined
           )
         ),
@@ -99,21 +141,124 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
-  if (route === "/dashboard/analytics" && can("analytics:view")) {
+  if (route === "/dashboard/finance" && can("finance:view")) {
+    const range = getFinanceDatePresetRange("30d")
     void queryClient.prefetchQuery({
-      queryKey: queryKeys.analytics(scope, "today"),
+      queryKey: queryKeys.reconciliation(scope, {
+        from: range.from,
+        to: range.to,
+      }),
       staleTime: QUERY_POLICIES.analytics.staleTime,
       queryFn: () =>
-        runQueryCall(() => getStoreAnalytics(scope.storeId, "today", call)),
+        runQueryCall(() =>
+          clientReads.getStoreReconciliation(scope.storeId, range, call)
+        ),
+    })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.paywayConfig(scope),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.getStorePaywayConfig(scope.storeId, call)),
     })
     return
   }
 
-  if (route === "/dashboard/team" && can("team:view")) {
+  if (
+    (route === "/dashboard/team" || route === "/settings/team") &&
+    can("team:view")
+  ) {
     void queryClient.prefetchQuery({
       queryKey: queryKeys.members(scope),
       staleTime: QUERY_POLICIES.team.staleTime,
-      queryFn: () => runQueryCall(() => listMembers(scope.storeId, call)),
+      queryFn: () =>
+        runQueryCall(() => clientReads.listMembers(scope.storeId, call)),
+    })
+    return
+  }
+
+  if (route === "/dashboard/billing" || route === "/settings/billing") {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.storeBilling(scope),
+      staleTime: QUERY_POLICIES.orders.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.getStoreBillingOverview(scope.storeId, call)
+        ),
+    })
+    return
+  }
+
+  if (route === "/settings/payments" && can("settings:payment")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.paywayConfig(scope),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.getStorePaywayConfig(scope.storeId, call)),
+    })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.storeQrAccounts(scope, {
+        activeOnly: undefined,
+        currency: undefined,
+      }),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listStoreQrAccounts(scope.storeId, {}, call)
+        ),
+    })
+    return
+  }
+
+  if (route === "/settings/delivery" && can("settings:delivery")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.deliverySettings(scope),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.getStoreDeliverySettings(scope.storeId, call)
+        ),
+    })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.deliveryZones(scope),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listDeliveryZones(scope.storeId, call)),
+    })
+    return
+  }
+
+  if (
+    route === "/settings/channels" &&
+    (can("settings:channels") || can("settings:bot"))
+  ) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.channels(scope),
+      staleTime: QUERY_POLICIES.channels.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listStoreChannels(
+            scope.storeId,
+            scope.impersonationScope ?? undefined
+          )
+        ),
+    })
+    return
+  }
+
+  if (
+    route === "/settings/quick-replies" &&
+    (can("inbox:reply") || can("settings:bot"))
+  ) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.quickReplies(scope),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listQuickReplies(
+            scope.storeId,
+            scope.impersonationScope ?? undefined
+          )
+        ),
     })
   }
 }

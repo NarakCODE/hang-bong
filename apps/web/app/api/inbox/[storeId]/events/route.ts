@@ -21,15 +21,5 @@ export async function GET(
     request,
     upstreamPath: `/api/v1/stores/${encodeURIComponent(storeId)}/inbox/events`,
     forwardQueryParams: ["afterSeq", "lastEventId", "impersonationSessionId"],
-    mockEvent: {
-      event: "inbox.connected",
-      data: {
-        type: "inbox.connected",
-        storeId,
-        unreadTotal: 0,
-        latestSeq: 0,
-        serverTime: new Date().toISOString(),
-      },
-    },
   })
 }

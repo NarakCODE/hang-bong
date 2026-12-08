@@ -215,6 +215,7 @@ test("SettingsAiAutoReplySection renders controls, ICT schedule, cap, Khmer text
   )
 
   assert.match(afterHoursHtml, /AI auto-reply/)
+  assert.match(afterHoursHtml, /bg-bot-orb/)
   assert.match(afterHoursHtml, /After hours only/)
   assert.match(afterHoursHtml, /Asia\/Phnom_Penh/)
   assert.match(afterHoursHtml, /ICT/)
@@ -251,7 +252,7 @@ test("SettingsAiAutoReplySection renders controls, ICT schedule, cap, Khmer text
       onSave: async () => true,
     })
   )
-  assert.match(disabledHtml, /Off/)
+  assert.doesNotMatch(disabledHtml, />Off</)
   assert.match(disabledHtml, /On-demand via \/support/)
   assert.doesNotMatch(disabledHtml, /settings-ai-start-time/)
 
@@ -266,7 +267,7 @@ test("SettingsAiAutoReplySection renders controls, ICT schedule, cap, Khmer text
     })
   )
   assert.match(onDemandHtml, /On-demand via \/support/)
-  assert.match(onDemandHtml, /On-demand \(\/support\)/)
+  assert.doesNotMatch(onDemandHtml, /On-demand \(\/support\)/)
   assert.doesNotMatch(onDemandHtml, /settings-ai-start-time/)
 })
 

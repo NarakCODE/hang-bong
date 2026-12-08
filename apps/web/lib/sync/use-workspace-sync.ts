@@ -14,9 +14,9 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import type { NotificationsConnectionState } from "@/components/notifications/notifications-provider"
 import { useNotifications } from "@/components/notifications/notifications-provider"
 import { runServerAction } from "@/hooks/use-server-call"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   adjustStock,
-  listProducts,
   updateCategory,
   updateProduct,
   deleteProduct,
@@ -30,7 +30,6 @@ import {
 import {
   cancelOrder,
   fulfillOrder,
-  listOrders,
   verifyOrderPayment,
 } from "@/lib/api/orders"
 import type { ApiResult } from "@/lib/api/result"
@@ -856,7 +855,7 @@ export function useWorkspaceSync({
             )
             if (orderWatermark) {
               const ordersRes = await runServerAction(() =>
-                listOrders(
+                clientReads.listOrders(
                   activeStoreId,
                   { updatedAfter: orderWatermark, limit: 100 },
                   callScope
@@ -909,7 +908,7 @@ export function useWorkspaceSync({
             )
             if (productWatermark) {
               const productsRes = await runServerAction(() =>
-                listProducts(
+                clientReads.listProducts(
                   activeStoreId,
                   { updatedAfter: productWatermark, limit: 100 },
                   callScope

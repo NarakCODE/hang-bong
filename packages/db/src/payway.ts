@@ -608,15 +608,21 @@ export function resolvePaywayClient(opts: {
   baseUrl?: string
   mockMode?: boolean
 }): PayWayClient {
+  const allowMock =
+    opts.environment !== "production" && process.env.NODE_ENV !== "production"
   const forceMock =
-    opts.mockMode === true || process.env.PAYWAY_MOCK_MODE === "true"
+    allowMock &&
+    (opts.mockMode === true || process.env.PAYWAY_MOCK_MODE === "true")
   const merchantId = opts.merchantId?.trim() || ""
   const apiKey = opts.apiKey?.trim() || ""
-  if (forceMock || (opts.environment === "sandbox" && (!merchantId || !apiKey))) {
+  if (
+    forceMock ||
+    (allowMock && opts.environment === "sandbox" && (!merchantId || !apiKey))
+  ) {
     return createMockPaywayClient({ merchantId, apiKey })
   }
   if (!merchantId || !apiKey) {
-    throw new Error("ABA PayWay merchantId and apiKey are required in production")
+    throw new Error("ABA PayWay merchantId and apiKey are required")
   }
   const baseUrl =
     opts.baseUrl ??

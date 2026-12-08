@@ -66,7 +66,7 @@ test("SettingsProfileSection renders Google avatar, upload controls, and Google 
   assert.match(googleHtml, /Upload new/)
   assert.doesNotMatch(googleHtml, /Use Google photo/)
   assert.doesNotMatch(googleHtml, /Save profile/)
-  assert.match(googleHtml, /Google/)
+  assert.doesNotMatch(googleHtml, /Sign-in methods/)
 
   const customHtml = renderToStaticMarkup(
     React.createElement(SettingsProfileSection, {
@@ -89,5 +89,6 @@ test("SettingsProfileSection renders Google avatar, upload controls, and Google 
   assert.match(customHtml, /Custom uploaded photo\./)
   assert.match(customHtml, /\/api\/media\/users\/u1\/avatar\.jpg/)
   assert.match(customHtml, /Use Google photo/)
-  assert.match(customHtml, /Password/)
+  assert.doesNotMatch(customHtml, /Sign-in methods/)
+  assert.doesNotMatch(customHtml, /Password/)
 })

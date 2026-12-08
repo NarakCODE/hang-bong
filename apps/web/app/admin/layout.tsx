@@ -1,10 +1,16 @@
 import type { Metadata } from "next"
+import { HydrationBoundary, dehydrate } from "@tanstack/react-query"
 
 import { AdminProvider } from "@/components/admin/admin-provider"
 import { AdminShell } from "@/components/admin/admin-shell"
 import { AdminRouteGuard } from "@/components/auth/admin-route-guard"
 import { NotificationsProvider } from "@/components/notifications/notifications-provider"
-import { requireAdminSession } from "@/lib/auth/dal"
+import { AdminPageSearchProvider } from "@/components/search/page-search"
+import { makeServerQueryClient } from "@/lib/query/client"
+import {
+  getCachedAdminSession,
+  prefetchAdminLayoutQueries,
+} from "@/lib/query/server-prefetch"
 
 export const metadata: Metadata = {
   title: "Platform admin",
@@ -17,7 +23,7 @@ export default async function AdminLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const session = await requireAdminSession()
+  const session = await getCachedAdminSession()
   if (
     session.user.platformRole !== "platform_support" &&
     session.user.platformRole !== "platform_admin" &&
@@ -25,17 +31,27 @@ export default async function AdminLayout({
   ) {
     return null
   }
+  const queryClient = makeServerQueryClient()
+  await prefetchAdminLayoutQueries({
+    queryClient,
+    principalId: session.user.id,
+    role: session.user.platformRole,
+  })
   return (
-    <AdminProvider
-      principalId={session.user.id}
-      role={session.user.platformRole}
-      email={session.user.email ?? session.user.displayName}
-    >
-      <NotificationsProvider principalId={session.user.id}>
-        <AdminShell>
-          <AdminRouteGuard>{children}</AdminRouteGuard>
-        </AdminShell>
-      </NotificationsProvider>
-    </AdminProvider>
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <AdminProvider
+        principalId={session.user.id}
+        role={session.user.platformRole}
+        email={session.user.email ?? session.user.displayName}
+      >
+        <NotificationsProvider principalId={session.user.id}>
+          <AdminPageSearchProvider>
+            <AdminShell>
+              <AdminRouteGuard>{children}</AdminRouteGuard>
+            </AdminShell>
+          </AdminPageSearchProvider>
+        </NotificationsProvider>
+      </AdminProvider>
+    </HydrationBoundary>
   )
 }

@@ -15,7 +15,6 @@ import {
 import { z } from "zod"
 
 import { apiData } from "@/lib/api/http"
-import { beginInboxMock, inboxMock } from "@/lib/api/inbox-mock"
 import {
   invalidInput,
   requireUuid,
@@ -54,9 +53,6 @@ export async function listStoreChannels(
 ) {
   return settle(async (): Promise<StoreChannelsOverview> => {
     const validStoreId = requireUuid(storeId, "Store id")
-    if (await beginInboxMock()) {
-      return inboxMock.listChannels(validStoreId)
-    }
     return apiData(channelsPath(validStoreId), storeChannelsOverviewSchema, {
       impersonationSessionId,
     })
@@ -129,9 +125,6 @@ export async function disconnectChannelConnection(
   return settle(async () => {
     const validStoreId = requireUuid(storeId, "Store id")
     const validConnectionId = requireUuid(connectionId, "Connection id")
-    if (await beginInboxMock()) {
-      return inboxMock.disconnectChannel(validStoreId, validConnectionId)
-    }
     return apiData(
       channelsPath(validStoreId, `/${encodeURIComponent(validConnectionId)}/disconnect`),
       channelConnectionDtoSchema,
