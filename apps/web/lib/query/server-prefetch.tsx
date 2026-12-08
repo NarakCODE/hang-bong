@@ -58,13 +58,6 @@ export async function prefetchMerchantLayoutQueries(
       queryKey: queryKeys.notifications(user.id, null, null),
       initialPageParam: undefined as number | undefined,
       staleTime: QUERY_POLICIES.notifications.staleTime,
-      getNextPageParam: (lastPage) => {
-        if (!lastPage.meta.hasMore || !lastPage.meta.nextCursor) return undefined
-        const beforeSeq = Number(lastPage.meta.nextCursor)
-        return Number.isInteger(beforeSeq) && beforeSeq > 0
-          ? beforeSeq
-          : undefined
-      },
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
           serverReads.listNotifications(
@@ -73,6 +66,13 @@ export async function prefetchMerchantLayoutQueries(
               : { limit: 20 }
           )
         ),
+      getNextPageParam: (lastPage) => {
+        if (!lastPage.meta.hasMore || !lastPage.meta.nextCursor) return undefined
+        const beforeSeq = Number(lastPage.meta.nextCursor)
+        return Number.isInteger(beforeSeq) && beforeSeq > 0
+          ? beforeSeq
+          : undefined
+      },
     }),
   ]
 
@@ -381,10 +381,6 @@ export async function prefetchInboxPage({
       queryKey: queryKeys.messages(scope, firstConvId, { limit: 50 }),
       initialPageParam: undefined as number | undefined,
       staleTime: QUERY_POLICIES.messages.staleTime,
-      getNextPageParam: (lastPage) =>
-        lastPage.meta.hasMore && lastPage.meta.nextBeforeSeq
-          ? lastPage.meta.nextBeforeSeq
-          : undefined,
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
           serverReads.listConversationMessages(activeStore.id, firstConvId, {
@@ -392,6 +388,10 @@ export async function prefetchInboxPage({
             limit: 50,
           })
         ),
+      getNextPageParam: (lastPage) =>
+        lastPage.meta.hasMore && lastPage.meta.nextBeforeSeq
+          ? lastPage.meta.nextBeforeSeq
+          : undefined,
     }),
     queryClient.prefetchQuery({
       queryKey: queryKeys.conversationDetail(scope, firstConvId),
@@ -573,13 +573,6 @@ export async function prefetchAdminLayoutQueries(options: {
       queryKey: queryKeys.notifications(principalId, null, null),
       initialPageParam: undefined as number | undefined,
       staleTime: QUERY_POLICIES.notifications.staleTime,
-      getNextPageParam: (lastPage) => {
-        if (!lastPage.meta.hasMore || !lastPage.meta.nextCursor) return undefined
-        const beforeSeq = Number(lastPage.meta.nextCursor)
-        return Number.isInteger(beforeSeq) && beforeSeq > 0
-          ? beforeSeq
-          : undefined
-      },
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
           serverReads.listNotifications(
@@ -588,6 +581,13 @@ export async function prefetchAdminLayoutQueries(options: {
               : { limit: 20 }
           )
         ),
+      getNextPageParam: (lastPage) => {
+        if (!lastPage.meta.hasMore || !lastPage.meta.nextCursor) return undefined
+        const beforeSeq = Number(lastPage.meta.nextCursor)
+        return Number.isInteger(beforeSeq) && beforeSeq > 0
+          ? beforeSeq
+          : undefined
+      },
     }),
     queryClient.prefetchInfiniteQuery({
       queryKey: queryKeys.adminStores(adminScope, { limit: 100 }),

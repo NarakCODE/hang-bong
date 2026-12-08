@@ -287,7 +287,7 @@ test("GET /api/proxy, clientReads parallel GETs, and HydrationBoundary hydrate S
     function HydratedProbe() {
       const { data } = useQuery({
         queryKey: key,
-        queryFn: async () => [],
+        queryFn: async (): Promise<Array<{ name: string }>> => [],
       })
       return React.createElement("span", null, data?.[0]?.name ?? "empty")
     }
