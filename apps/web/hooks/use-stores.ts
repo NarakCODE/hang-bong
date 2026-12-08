@@ -4,10 +4,10 @@ import {
   connectStoreBot,
   createOwnerTelegramLink,
   createStore,
-  getStoreRecord,
   updatePaymentConfig,
   updateStoreBasics,
 } from "@/lib/api/stores"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   impersonationCall,
   missingId,
@@ -34,7 +34,7 @@ export function useStore(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
-        ? getStoreRecord(
+        ? clientReads.getStoreRecord(
             storeId,
             impersonationCall(scope?.impersonationSessionId)
           )

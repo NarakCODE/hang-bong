@@ -1,6 +1,6 @@
 "use client"
 
-import { listMembers } from "@/lib/api/team"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   impersonationCall,
   missingId,
@@ -19,7 +19,7 @@ export function useMembers(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.team.gcTime,
     query: () =>
       storeId
-        ? listMembers(storeId, impersonationCall(scope?.impersonationSessionId))
+        ? clientReads.listMembers(storeId, impersonationCall(scope?.impersonationSessionId))
         : Promise.resolve(missingId("Store id")),
   })
 }

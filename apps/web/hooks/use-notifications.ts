@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 
-import { listNotifications } from "@/lib/api/notifications"
+import { clientReads } from "@/lib/api/client-reads"
 import { isNextControlError, runQueryCall } from "@/lib/query/api-result"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
@@ -32,7 +32,7 @@ export function useNotificationsFeed(options: {
       initialPageParam: undefined as number | undefined,
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
-          listNotifications(
+          clientReads.listNotifications(
             pageParam !== undefined
               ? { beforeSeq: pageParam, limit: 20 }
               : { limit: 20 }

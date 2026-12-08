@@ -103,6 +103,7 @@ import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton } from "@workspace/ui/components/ui/skeleton"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { Tooltip, TooltipProvider } from "@workspace/ui/components/ui/tooltip"
+import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
   CONVERSATION_STATUS_META,
@@ -2764,21 +2765,7 @@ function MessageThreadInner({
                                 </MessageAvatar>
                               ) : isAiGroup ? (
                                 <MessageAvatar>
-                                  <Avatar
-                                    fallback={
-                                      <span
-                                        aria-hidden="true"
-                                        className="size-full rounded-full bg-bot-orb"
-                                      />
-                                    }
-                                    fallbackText={
-                                      locale === "km"
-                                        ? "ជំនួយការ AI"
-                                        : "AI assistant"
-                                    }
-                                    size={28}
-                                    className="rounded-full"
-                                  />
+                                  <AiBotAvatar locale={locale} size={28} />
                                 </MessageAvatar>
                               ) : null}
 

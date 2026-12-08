@@ -42,6 +42,7 @@ import {
   getStorePaywayCredentials,
   getTelegramSummaryByStoreIds,
   hashWebhookSecret,
+  oauthAccounts,
   sha256Hex,
   storeDeliverySettings,
   storeEntitlements,
@@ -60,8 +61,13 @@ import { AppError, pgErrorCode } from "../../lib/errors.js"
 import {
   isTelegramBotFileUrl,
   resolveMediaUrl,
+  resolveMediaUrlSync,
   uploadMedia,
 } from "../../lib/media.js"
+import {
+  resolveUserProfileMedia,
+  type LinkedOAuthRow,
+} from "../../lib/profile-pure.js"
 import { createRedisSubscriber, redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
@@ -962,18 +968,58 @@ export async function updatePayment(storeId: string, config: PaymentConfig) {
   return toStoreDto(updated, { ...entitlement, khqrTier: next.tier })
 }
 
+async function loadMemberOAuthRowsMap(
+  userIds: string[]
+): Promise<Map<string, LinkedOAuthRow[]>> {
+  const uniqueIds = Array.from(new Set(userIds))
+  if (uniqueIds.length === 0) return new Map()
+  const rows = await db
+    .select({
+      userId: oauthAccounts.userId,
+      provider: oauthAccounts.provider,
+      avatarUrl: oauthAccounts.avatarUrl,
+      email: oauthAccounts.email,
+      username: oauthAccounts.username,
+    })
+    .from(oauthAccounts)
+    .where(inArray(oauthAccounts.userId, uniqueIds))
+  const byUser = new Map<string, LinkedOAuthRow[]>()
+  for (const row of rows) {
+    const existing = byUser.get(row.userId)
+    if (existing) existing.push(row)
+    else byUser.set(row.userId, [row])
+  }
+  return byUser
+}
+
 export async function listMembers(storeId: string) {
   const rows = await db
     .select({
       member: storeMembers,
       email: users.email,
       displayName: users.displayName,
+      avatarUrl: users.avatarUrl,
     })
     .from(storeMembers)
     .innerJoin(users, eq(users.id, storeMembers.userId))
     .where(eq(storeMembers.storeId, storeId))
     .orderBy(storeMembers.createdAt)
-  return rows.map((row) => toMemberDto(row.member, row.email, row.displayName))
+  const oauthByUser = await loadMemberOAuthRowsMap(
+    rows.map((row) => row.member.userId)
+  )
+  return rows.map((row) => {
+    const resolved = resolveUserProfileMedia(
+      row.avatarUrl ?? null,
+      oauthByUser.get(row.member.userId) ?? [],
+      resolveMediaUrlSync
+    )
+    return toMemberDto(
+      row.member,
+      row.email,
+      row.displayName,
+      resolved.avatarUrl
+    )
+  })
 }
 
 export async function updateMember(
@@ -1015,15 +1061,28 @@ export async function updateMember(
     .where(eq(storeMembers.id, member.id))
     .returning()
   await invalidateStoreAccess(storeId)
-  const [user] = await db
-    .select({ email: users.email, displayName: users.displayName })
-    .from(users)
-    .where(eq(users.id, member.userId))
-    .limit(1)
+  const [[user], oauthByUser] = await Promise.all([
+    db
+      .select({
+        email: users.email,
+        displayName: users.displayName,
+        avatarUrl: users.avatarUrl,
+      })
+      .from(users)
+      .where(eq(users.id, member.userId))
+      .limit(1),
+    loadMemberOAuthRowsMap([member.userId]),
+  ])
+  const resolved = resolveUserProfileMedia(
+    user?.avatarUrl ?? null,
+    oauthByUser.get(member.userId) ?? [],
+    resolveMediaUrlSync
+  )
   return toMemberDto(
     updated ?? member,
     user?.email ?? "",
-    user?.displayName ?? ""
+    user?.displayName ?? "",
+    resolved.avatarUrl
   )
 }
 
@@ -1328,13 +1387,15 @@ export async function toStoreDto(
 function toMemberDto(
   member: StoreMember,
   email: string | null,
-  displayName: string
+  displayName: string,
+  avatarUrl: string | null = null
 ) {
   return {
     id: member.id,
     userId: member.userId,
     email: email ?? "",
     displayName,
+    avatarUrl,
     role: member.role,
     telegramLinked: member.telegramChatId !== null,
     telegramUsername: member.telegramUsername,

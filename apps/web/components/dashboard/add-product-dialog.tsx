@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import { UploadIcon } from "lucide-react"
 
@@ -28,8 +29,9 @@ import type {
   ProductRecord,
   ProductVariant,
 } from "@/lib/hangbong-types"
+import { DEFAULT_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import { uploadValidatedImages } from "@/lib/upload-image"
+import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
@@ -71,6 +73,7 @@ export function AddProductDialog({
   const [newDescription, setNewDescription] = React.useState("")
   const [newImages, setNewImages] = React.useState<string[]>([])
   const [uploadingImage, setUploadingImage] = React.useState(false)
+  const [cropImageFile, setCropImageFile] = React.useState<File | null>(null)
   const [submittingAction, setSubmittingAction] = React.useState<
     "publish" | "draft" | null
   >(null)
@@ -87,11 +90,7 @@ export function AddProductDialog({
     DEFAULT_VARIANT_DRAFTS
   )
 
-  const handleImageFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = Array.from(event.target.files ?? [])
-    event.target.value = ""
+  const uploadProductFiles = async (files: File[]) => {
     if (files.length === 0 || uploadingRef.current) return
     uploadingRef.current = true
     setUploadingImage(true)
@@ -115,6 +114,26 @@ export function AddProductDialog({
       uploadingRef.current = false
       setUploadingImage(false)
     }
+  }
+
+  const handleImageFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ""
+    if (files.length === 0 || uploadingRef.current) return
+    if (files.length === 1 && 10 - newImages.length > 0) {
+      const candidate = files[0]!
+      if (!inferImageMimeType(candidate)) {
+        toast.warning({
+          heading: `Skipped ${candidate.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
+        })
+        return
+      }
+      setCropImageFile(candidate)
+      return
+    }
+    await uploadProductFiles(files)
   }
 
   const submitProduct = async (targetActive: boolean) => {
@@ -516,6 +535,21 @@ export function AddProductDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <ImageCropperDialog
+        open={Boolean(cropImageFile)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setCropImageFile(null)
+        }}
+        file={cropImageFile}
+        title="Crop product photo"
+        shape="rect"
+        aspectPresets={DEFAULT_IMAGE_CROP_PRESETS}
+        initialAspectId="square"
+        confirmLabel="Upload photo"
+        overlayZIndex="drawer"
+        onConfirm={(croppedFile) => uploadProductFiles([croppedFile])}
+      />
     </Dialog>
   )
 }

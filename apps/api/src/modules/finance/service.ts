@@ -185,7 +185,6 @@ export async function initiatePaywayCheckout(
     merchantId: creds.merchantId,
     apiKey: creds.apiKey,
     baseUrl: env.PAYWAY_API_BASE_URL,
-    mockMode: env.PAYWAY_MOCK_MODE,
   })
 
   const checkout = await client.createCheckout({
@@ -282,7 +281,6 @@ export async function handlePaywayCallback(body: PaywayCallbackBody): Promise<{
     configuredApiKey: creds.apiKey,
     environment: creds.environment,
     nodeEnv: env.NODE_ENV,
-    mockMode: env.PAYWAY_MOCK_MODE,
   })
 
   if (
@@ -429,7 +427,6 @@ export async function refundStoreOrder(
       merchantId: creds.merchantId,
       apiKey: creds.apiKey,
       baseUrl: env.PAYWAY_API_BASE_URL,
-      mockMode: env.PAYWAY_MOCK_MODE,
     })
     const refundRes = await client.refundTransaction({
       tranId: parentTx.tranId,

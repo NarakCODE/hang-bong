@@ -205,12 +205,6 @@ const walletSummarySchema = z.object({
   balanceLabel: z.string(),
 })
 
-const staticTopupSchema = z.object({
-  amountMinor: z.number().int(),
-  amountLabel: z.string(),
-  wallet: walletSummarySchema,
-})
-
 export type WalletSummary = z.infer<typeof walletSummarySchema>
 
 export async function getStorefrontWallet(
@@ -250,19 +244,6 @@ export async function getStorefrontWallet(
   } catch {
     return { ok: false, message: "HangBong API is unavailable." }
   }
-}
-
-export async function staticTopupStorefrontWallet(
-  slug: string,
-  initData: string,
-  amountMinor: number
-): Promise<StorefrontResult<z.infer<typeof staticTopupSchema>>> {
-  return tmaPost(
-    `/api/v1/storefront/${encodeURIComponent(slug)}/wallet/static-topup`,
-    initData,
-    staticTopupSchema,
-    { amountMinor }
-  )
 }
 
 export async function cancelStorefrontOrder(

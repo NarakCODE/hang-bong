@@ -96,6 +96,7 @@ jobs:
         run: |
           if [[ -z "${VPS_HOST:-}" || -z "${VPS_SSH_KEY:-}" ]]; then
             echo "used=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Skipped VPS rollback: secrets.VPS_HOST or secrets.VPS_SSH_KEY is not set."
             exit 0
           fi
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -115,26 +116,6 @@ jobs:
           docker compose up -d --remove-orphans
           EOF
           echo "used=true" >> "$GITHUB_OUTPUT"
-
-      - name: Roll back API on Northflank
-        if: inputs.rollback_api == true && steps.vps_rollback.outputs.used != 'true'
-        env:
-          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
-          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
-          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_API_SERVICE_ID }}
-          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
-          IMAGE_PATH: ${{ steps.resolve.outputs.api_image_ref }}
-        run: node scripts/ci/deploy-northflank.mjs deploy
-
-      - name: Roll back Worker on Northflank
-        if: inputs.rollback_worker == true && steps.vps_rollback.outputs.used != 'true'
-        env:
-          NORTHFLANK_API_TOKEN: ${{ secrets.NORTHFLANK_API_TOKEN }}
-          NORTHFLANK_PROJECT_ID: ${{ vars.NORTHFLANK_PROJECT_ID }}
-          NORTHFLANK_SERVICE_ID: ${{ vars.NORTHFLANK_WORKER_SERVICE_ID }}
-          NORTHFLANK_REGISTRY_CREDENTIAL_ID: ${{ vars.NORTHFLANK_REGISTRY_CREDENTIAL_ID }}
-          IMAGE_PATH: ${{ steps.resolve.outputs.worker_image_ref }}
-        run: node scripts/ci/deploy-northflank.mjs deploy
 
       - name: Setup Node.js and pnpm (for Vercel CLI)
         if: inputs.rollback_web == true

@@ -1,10 +1,6 @@
 "use client"
 
-import {
-  getStorePaywayConfig,
-  getStoreReconciliation,
-  listDeliveryZones,
-} from "@/lib/api/finance"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   impersonationCall,
   missingId,
@@ -29,7 +25,7 @@ export function useStoreReconciliation(
     gcTime: QUERY_POLICIES.analytics.gcTime,
     query: () =>
       storeId
-        ? getStoreReconciliation(
+        ? clientReads.getStoreReconciliation(
             storeId,
             { from, to },
             impersonationCall(scope?.impersonationSessionId)
@@ -47,7 +43,7 @@ export function useStorePaywayConfig(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
-        ? getStorePaywayConfig(
+        ? clientReads.getStorePaywayConfig(
             storeId,
             impersonationCall(scope?.impersonationSessionId)
           )
@@ -64,7 +60,7 @@ export function useDeliveryZones(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
-        ? listDeliveryZones(
+        ? clientReads.listDeliveryZones(
             storeId,
             impersonationCall(scope?.impersonationSessionId)
           )

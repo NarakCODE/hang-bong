@@ -81,17 +81,17 @@ External consumers integrating directly with HangBong SSE endpoints **must** imp
   - `apps/web` (Vercel):
     - `API_PUBLIC_URL`: Public HTTPS origin of Fastify API (server-side proxy & fallback SSE origin in `NODE_ENV=production`).
     - `NEXT_PUBLIC_SSE_ORIGIN`: Explicit public HTTPS origin for direct browser SSE connections (`https://api.<domain>`). Clear or unset to force same-origin Next.js proxy fallback immediately.
-  - `apps/api` (Northflank):
+  - `apps/api` (VPS / Docker):
     - `CORS_ORIGIN`: Comma-separated allowed browser origins (must include exact Vercel production + preview domains for direct cross-origin `EventSource` requests). `@fastify/cors` explicitly allows `Last-Event-ID`, `X-Impersonation-Session`, `Authorization`, `Idempotency-Key`, `X-Request-Id`, and `X-Telegram-Bot-Api-Secret-Token`.
     - `METRICS_TOKEN`: High-entropy bearer secret gating `GET /metrics`, `GET /health/proxy-chain`, and detailed `realtime`/`process` fields on `GET /ready`. Without `METRICS_TOKEN` in `NODE_ENV=production`, operational endpoints only respond to direct non-forwarded loopback traffic (`403` otherwise).
     - `SSE_MEMORY_WARN_MB` (default `400`): Process RSS threshold triggering `sse_memory_high` warning alerts and Prometheus alert gauges.
     - `DATABASE_POOL_MAX`: Size per API replica so `(API replicas * DATABASE_POOL_MAX) + (Worker replicas * 3) + ops headroom < Postgres max_connections` (e.g., `15` per API pod for 2–4 pods against `max_connections >= 100`).
-  - `apps/worker` (Northflank):
+  - `apps/worker` (VPS / Docker):
     - `WORKER_HEALTH_PORT`: Worker `/health` and `/ready` probe port (`4001` default).
     - `BAKONG_API_TOKEN` & `BAKONG_API_BASE_URL`: Required by `khqrWorker` (`khqr-poller`) for Tier-2 automatic Bakong reconciliation; outbox retries still run cleanly even if polling skips.
 - **Ingress, Proxy & Redis Configuration:**
   - Fastify HTTP timeouts: `requestTimeout: 0` (unlimited stream lifetime), `keepAliveTimeout: 72000` (beats standard `60s` ingress keep-alives), `headersTimeout: 60000`.
-  - Reverse proxy / Northflank ingress read idle timeout must exceed `SSE_HEARTBEAT_INTERVAL_MS` (`25,000ms` — recommend `>= 60s`).
+  - Reverse proxy (Caddy / Traefik) read idle timeout must exceed `SSE_HEARTBEAT_INTERVAL_MS` (`25,000ms` — recommend `>= 60s` or `0s` / `flush_interval -1`).
   - Redis `maxmemory-policy` **must** be `noeviction` so single-use SSE tickets, `sse:store:{storeId}:log` replay streams (`MAXLEN ~ 1000`, `TTL = 3600s`), and rate-limit buckets are never evicted under memory pressure.
 - **Per-Route Rate Limits (`rate-limit`):**
   - `POST /api/v1/realtime/ticket`: `600 / 1 minute` per user/IP (`30s` single-use TTL, Redis-backed single-consumption atomic `GETDEL`).
@@ -128,7 +128,7 @@ External consumers integrating directly with HangBong SSE endpoints **must** imp
 2. **Zero-Restart Proxy-Only Rollback (Direct SSE Issue / CORS Misconfiguration):**
    - Unset or remove `NEXT_PUBLIC_SSE_ORIGIN` in Vercel environment variables (if `API_PUBLIC_URL` fallback should also be avoided, deploy previous `apps/web` alias) -> Next.js `POST /api/realtime/ticket` returns `{ ticket: null, streamOrigin: null }`, and clients seamlessly use `/api/realtime/events` without touching `@hangbong/api`.
 3. **Full Release Rollback:**
-   - Re-promote the prior Vercel production deployment AND roll back Northflank `@hangbong/api` and `@hangbong/worker` container tags (`SIGTERM` drains live SSE connections cleanly in `< 50ms` via `preClose`). Do not downgrade PostgreSQL migrations destructively; forward-fix any schema mismatch.
+   - Re-promote the prior Vercel production deployment AND roll back `@hangbong/api` and `@hangbong/worker` container digests via `Rollback Environment` (`SIGTERM` drains live SSE connections cleanly in `< 50ms` via `preClose`). Do not downgrade PostgreSQL migrations destructively; forward-fix any schema mismatch.
 
 ---
 
@@ -137,7 +137,7 @@ External consumers integrating directly with HangBong SSE endpoints **must** imp
 - **Redis Failover / `sse_subscriber_unhealthy`:**
   - Verify Redis connectivity (`redis-cli ping`, `CONFIG GET maxmemory-policy` == `noeviction`). `RealtimeHub` auto-reconnects Redis subscriber (`retryStrategy`); once healthy, connected clients automatically reconcile via `afterSeq` / `Last-Event-ID`. If stuck, restart affected API pod (`SIGTERM` triggers browser auto-reconnect to healthy pods).
 - **Reconnect Storm / Event Loop Saturation (`sse_event_loop_saturated`):**
-  - Check `hangbong_sse_clients_active` and `hangbong_sse_replay_total{source=...}`. Confirm DB pool isn't throttled (`DATABASE_POOL_MAX * pods < max_connections`). Scale horizontal API replicas on Northflank; sticky sessions are not required because pub/sub and replay streams live in Redis.
+  - Check `hangbong_sse_clients_active` and `hangbong_sse_replay_total{source=...}`. Confirm DB pool isn't throttled (`DATABASE_POOL_MAX * instances < max_connections`). Scale horizontal API containers behind your reverse proxy; sticky sessions are not required because pub/sub and replay streams live in Redis.
 - **Worker Crash / `outbox_backlog` / Bakong Poller Stall:**
   - Check `@hangbong/worker` logs (`worker-error`, `khqr-poller`, `worker-monitor`) and `/ready`. Verify `BAKONG_API_TOKEN` validity (`bakong_http_error` / `unauthorized` logs). Remember customer checkouts remain protected by idempotent `verifyPaymentRequestAtomically` via `POST /api/v1/pay/:token/check`, and restarting the worker drains remaining unclaimed `outbox_events` automatically (note repeated transient failures stop claiming at `MAX_OUTBOX_ATTEMPTS = 10`).
   - Inspect dead-lettered rows via guarded platform-admin API `GET /api/v1/admin/outbox/dead-letter` and reset them safely (audited in `platform_audit_logs`) via `POST /api/v1/admin/outbox/requeue` (or SQL `UPDATE outbox_events SET attempts = 0, last_error = NULL WHERE processed_at IS NULL AND attempts >= 10`) once upstream Telegram/Redis recovers.

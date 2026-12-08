@@ -26,8 +26,6 @@ const IGNORED_DIRS = new Set([
   "out",
   "build",
   "coverage",
-  // Upstream Panelo registry source. It keeps its own type scale and motion.
-  "panelo-ui",
 ])
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx"])
 
@@ -588,14 +586,6 @@ function collectFiles(targetPaths, { includeCss = false } = {}) {
       const child = path.join(absPath, entry.name)
       const rel = path.relative(ROOT_DIR, child)
       if (rel === `packages${path.sep}ui` || rel.startsWith(`packages${path.sep}ui${path.sep}`)) {
-        continue
-      }
-      if (
-        includeCss &&
-        entry.isFile() &&
-        path.extname(entry.name) === ".css" &&
-        rel.includes(`${path.sep}prototypes${path.sep}`)
-      ) {
         continue
       }
       if (entry.isDirectory()) walk(child)

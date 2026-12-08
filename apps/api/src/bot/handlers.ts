@@ -44,7 +44,6 @@ import {
   handleCheckWalletTopup,
   handleKhqrTopup,
   handleSelectLanguage,
-  handleStaticTestTopup,
   handleTopupAmountText,
   showKeys,
   showLanguage,
@@ -1329,9 +1328,6 @@ async function onCallback(
       await ctx.answerCallbackQuery({
         text: "Send your transfer slip photo in this chat.",
       })
-      return
-    } else if (data.startsWith("ft:")) {
-      await handleStaticTestTopup(ctx, botCtx, customer, Number(data.slice(3)), screen)
       return
     } else if (data.startsWith("t:")) {
       await handleKhqrTopup(ctx, botCtx, customer, Number(data.slice(2)), screen)

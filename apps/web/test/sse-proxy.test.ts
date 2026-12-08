@@ -12,7 +12,6 @@ import { __resetCookies, __seedCookie } from "./stubs/next-headers"
 test("proxySseRequest forwards auth + Last-Event-ID and aborts upstream cleanly on cancel without leaking connections", async () => {
   __resetCookies()
   const originalApiUrl = process.env.API_PUBLIC_URL
-  const originalMock = process.env.INBOX_MOCK
 
   let upstreamConnectionsOpen = 0
   let seenAuth = ""
@@ -55,7 +54,6 @@ test("proxySseRequest forwards auth + Last-Event-ID and aborts upstream cleanly 
   try {
     const addr = server.address() as { port: number }
     process.env.API_PUBLIC_URL = `http://127.0.0.1:${addr.port}`
-    process.env.INBOX_MOCK = "false"
 
     // 1. Rejects missing session when requireAuth=true
     const unauthRes = await proxySseRequest({
@@ -105,8 +103,6 @@ test("proxySseRequest forwards auth + Last-Event-ID and aborts upstream cleanly 
     __resetCookies()
     if (originalApiUrl === undefined) delete process.env.API_PUBLIC_URL
     else process.env.API_PUBLIC_URL = originalApiUrl
-    if (originalMock === undefined) delete process.env.INBOX_MOCK
-    else process.env.INBOX_MOCK = originalMock
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
@@ -114,17 +110,12 @@ test("proxySseRequest forwards auth + Last-Event-ID and aborts upstream cleanly 
 test("resolveServerDirectSseOrigin resolves explicit origin and production API fallback while filtering local origins", () => {
   const env = process.env as Record<string, string | undefined>
   const origEnv = env.NODE_ENV
-  const origMock = env.INBOX_MOCK
   const origExplicit = env.NEXT_PUBLIC_SSE_ORIGIN
   const origApi = env.API_PUBLIC_URL
 
   try {
-    env.INBOX_MOCK = "true"
     env.NODE_ENV = "development"
     env.NEXT_PUBLIC_SSE_ORIGIN = "https://api.hangbong.test/ignored-path"
-    assert.equal(resolveServerDirectSseOrigin(), null)
-
-    env.INBOX_MOCK = "false"
     assert.equal(resolveServerDirectSseOrigin(), "https://api.hangbong.test")
 
     delete env.NEXT_PUBLIC_SSE_ORIGIN
@@ -139,8 +130,6 @@ test("resolveServerDirectSseOrigin resolves explicit origin and production API f
   } finally {
     if (origEnv === undefined) delete env.NODE_ENV
     else env.NODE_ENV = origEnv
-    if (origMock === undefined) delete env.INBOX_MOCK
-    else env.INBOX_MOCK = origMock
     if (origExplicit === undefined) delete env.NEXT_PUBLIC_SSE_ORIGIN
     else env.NEXT_PUBLIC_SSE_ORIGIN = origExplicit
     if (origApi === undefined) delete env.API_PUBLIC_URL
@@ -151,7 +140,6 @@ test("resolveServerDirectSseOrigin resolves explicit origin and production API f
 test("POST /api/realtime/ticket returns 401 when signed out and mints single-use upstream ticket when direct SSE origin is enabled", async () => {
   __resetCookies()
   const env = process.env as Record<string, string | undefined>
-  const origMock = env.INBOX_MOCK
   const origExplicit = env.NEXT_PUBLIC_SSE_ORIGIN
   const origApi = env.API_PUBLIC_URL
 
@@ -174,7 +162,6 @@ test("POST /api/realtime/ticket returns 401 when signed out and mints single-use
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()))
     const addr = server.address() as { port: number }
     const origin = `http://127.0.0.1:${addr.port}`
-    env.INBOX_MOCK = "false"
     env.API_PUBLIC_URL = origin
     env.NEXT_PUBLIC_SSE_ORIGIN = origin
 
@@ -192,8 +179,6 @@ test("POST /api/realtime/ticket returns 401 when signed out and mints single-use
     })
   } finally {
     __resetCookies()
-    if (origMock === undefined) delete env.INBOX_MOCK
-    else env.INBOX_MOCK = origMock
     if (origExplicit === undefined) delete env.NEXT_PUBLIC_SSE_ORIGIN
     else env.NEXT_PUBLIC_SSE_ORIGIN = origExplicit
     if (origApi === undefined) delete env.API_PUBLIC_URL

@@ -11,13 +11,7 @@ import type {
   InboxMessageListMeta,
 } from "@hangbong/contracts"
 
-import {
-  getConversation,
-  listConversationMessages,
-  listConversations,
-  listQuickReplies,
-  getEntryKit,
-} from "@/lib/api/inbox"
+import { clientReads } from "@/lib/api/client-reads"
 import { missingId, type ReadScope } from "@/hooks/use-server-call"
 import { mergeConversationMessages, sortConversationsDesc } from "@/lib/inbox-state"
 import { isNextControlError, runQueryCall, toApiFailure } from "@/lib/query/api-result"
@@ -65,7 +59,7 @@ export function useInboxConversations(
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
           storeId
-            ? listConversations(
+            ? clientReads.listConversations(
                 storeId,
                 {
                   status,
@@ -180,7 +174,7 @@ export function useInboxConversationDetail(
     gcTime: QUERY_POLICIES.conversations.gcTime,
     query: () =>
       storeId && convId
-        ? getConversation(storeId, convId, scope?.impersonationSessionId)
+        ? clientReads.getConversation(storeId, convId, scope?.impersonationSessionId)
         : Promise.resolve(missingId("Conversation id")),
   })
 }
@@ -206,7 +200,7 @@ export function useInboxMessages(
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
           storeId && convId
-            ? listConversationMessages(
+            ? clientReads.listConversationMessages(
                 storeId,
                 convId,
                 { beforeSeq: pageParam, limit },
@@ -295,7 +289,7 @@ export function useQuickReplies(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
-        ? listQuickReplies(storeId, scope?.impersonationSessionId)
+        ? clientReads.listQuickReplies(storeId, scope?.impersonationSessionId)
         : Promise.resolve(missingId("Store id")),
   })
 }
@@ -309,7 +303,7 @@ export function useEntryKit(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.storeSettings.gcTime,
     query: () =>
       storeId
-        ? getEntryKit(storeId, scope?.impersonationSessionId)
+        ? clientReads.getEntryKit(storeId, scope?.impersonationSessionId)
         : Promise.resolve(missingId("Store id")),
   })
 }

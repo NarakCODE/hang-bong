@@ -1,11 +1,7 @@
 "use client"
 
-import {
-  listCategories,
-  listProducts,
-  listStockAdjustments,
-  uploadProductImage,
-} from "@/lib/api/catalog"
+import { uploadProductImage } from "@/lib/api/catalog"
+import { clientReads } from "@/lib/api/client-reads"
 import type { ProductStatusFilter } from "@/lib/api/schemas"
 import {
   impersonationCall,
@@ -34,7 +30,7 @@ export function useCategories(storeId?: string, scope?: ReadScope) {
     gcTime: QUERY_POLICIES.categories.gcTime,
     query: () =>
       storeId
-        ? listCategories(
+        ? clientReads.listCategories(
             storeId,
             impersonationCall(scope?.impersonationSessionId)
           )
@@ -55,7 +51,7 @@ export function useProducts(
     gcTime: QUERY_POLICIES.catalog.gcTime,
     load: (cursor) =>
       storeId
-        ? listProducts(
+        ? clientReads.listProducts(
             storeId,
             { cursor, limit },
             impersonationCall(scope?.impersonationSessionId)
@@ -85,7 +81,7 @@ export function useProductPage(
     gcTime: QUERY_POLICIES.catalog.gcTime,
     query: () =>
       storeId
-        ? listProducts(
+        ? clientReads.listProducts(
             storeId,
             { page, limit, q: q || undefined, status },
             impersonationCall(scope?.impersonationSessionId)
@@ -109,7 +105,7 @@ export function useStockHistory(
     gcTime: QUERY_POLICIES.inventory.gcTime,
     query: () =>
       storeId
-        ? listStockAdjustments(
+        ? clientReads.listStockAdjustments(
             storeId,
             { page, limit },
             impersonationCall(scope?.impersonationSessionId)

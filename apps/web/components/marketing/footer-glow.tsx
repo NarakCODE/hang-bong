@@ -35,7 +35,7 @@ const columns = [
   },
 ] as const
 
-export function FooterGlow({ onBookDemo }: { onBookDemo?: () => void }) {
+export function FooterGlow() {
   const router = useRouter()
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -81,11 +81,6 @@ export function FooterGlow({ onBookDemo }: { onBookDemo?: () => void }) {
                   {link.label}
                 </Link>
               ))}
-              {column.title === "Company" && onBookDemo ? (
-                <button type="button" onClick={onBookDemo}>
-                  Book a demo
-                </button>
-              ) : null}
             </div>
           ))}
         </div>

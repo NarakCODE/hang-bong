@@ -92,6 +92,27 @@ const SIZE_CLASSES: Record<EmptyStateSize, string> = {
   inline: 'gap-2 py-4',
 };
 
+const ICON_SIZE_CONFIG: Record<
+  EmptyStateSize,
+  { px: number; className: string; customNodeClassName: string }
+> = {
+  page: {
+    px: 48,
+    className: 'size-12',
+    customNodeClassName: '[&_svg:not([class*="size-"])]:size-12',
+  },
+  section: {
+    px: 40,
+    className: 'size-10',
+    customNodeClassName: '[&_svg:not([class*="size-"])]:size-10',
+  },
+  inline: {
+    px: 32,
+    className: 'size-8',
+    customNodeClassName: '[&_svg:not([class*="size-"])]:size-8',
+  },
+};
+
 const ANIMATE_STEP_BASE_CLASSES =
   'starting:opacity-0 starting:translate-y-1.5 transition-[opacity,translate] duration-250 ease-out motion-reduce:starting:translate-y-0 motion-reduce:transition-opacity motion-reduce:delay-0';
 
@@ -120,18 +141,23 @@ function isEmptyStateIconDescriptor(
   );
 }
 
-/** Renders a Nucleo system icon SVG from `/nucleo/` at its drawn 24px size. */
-function renderNucleoIcon(nucleoName: string, className?: string): ReactNode {
+/** Renders a Nucleo system icon SVG from `/nucleo/` scaled for the empty state size. */
+function renderNucleoIcon(
+  nucleoName: string,
+  size: EmptyStateSize,
+  className?: string,
+): ReactNode {
+  const iconConfig = ICON_SIZE_CONFIG[size];
   return (
     <img
       src={`/nucleo/${nucleoName}.svg`}
       alt=""
       aria-hidden="true"
-      width={24}
-      height={24}
+      width={iconConfig.px}
+      height={iconConfig.px}
       decoding="async"
       data-slot="empty-state-icon"
-      className={cn('shrink-0 size-6 select-none', className)}
+      className={cn('shrink-0 select-none', iconConfig.className, className)}
     />
   );
 }
@@ -139,6 +165,7 @@ function renderNucleoIcon(nucleoName: string, className?: string): ReactNode {
 /** Maps a named icon string, descriptor, or custom node into a rendered graphic. */
 function renderEmptyStateIcon(
   value: EmptyStateIconValue | undefined,
+  size: EmptyStateSize,
   extraClassName?: string,
 ): ReactNode {
   if (
@@ -154,6 +181,7 @@ function renderEmptyStateIcon(
     if (value in EMPTY_STATE_ICONS) {
       return renderNucleoIcon(
         EMPTY_STATE_ICONS[value as EmptyStateIconName],
+        size,
         extraClassName,
       );
     }
@@ -164,21 +192,25 @@ function renderEmptyStateIcon(
     if (value.name in EMPTY_STATE_ICONS) {
       return renderNucleoIcon(
         EMPTY_STATE_ICONS[value.name as EmptyStateIconName],
+        size,
         cn(value.className, extraClassName),
       );
     }
     return null;
   }
 
-  if (extraClassName) {
-    return (
-      <div className={cn('inline-flex items-center justify-center', extraClassName)}>
-        {value}
-      </div>
-    );
-  }
-
-  return value;
+  const iconConfig = ICON_SIZE_CONFIG[size];
+  return (
+    <div
+      className={cn(
+        'inline-flex items-center justify-center',
+        iconConfig.customNodeClassName,
+        extraClassName,
+      )}
+    >
+      {value}
+    </div>
+  );
 }
 
 export interface EmptyStateProps extends Omit<ComponentProps<'div'>, 'title'> {
@@ -213,6 +245,7 @@ function EmptyState({
 }: EmptyStateProps) {
   const iconNode = renderEmptyStateIcon(
     icon,
+    size,
     animate ? ANIMATE_STAGGER_CLASSES[0] : undefined,
   );
   const hasTitle = hasRenderableNode(title);
@@ -312,6 +345,7 @@ function ErrorState({
 }: ErrorStateProps) {
   const iconNode = renderEmptyStateIcon(
     icon,
+    size,
     animate ? ANIMATE_STAGGER_CLASSES[0] : undefined,
   );
   const resolvedTitle = hasRenderableNode(title)

@@ -241,7 +241,6 @@ console.log(
     event: "listening",
     port: env.WORKER_HEALTH_PORT,
     paywayReconcile: true,
-    paywayMockMode: env.PAYWAY_MOCK_MODE,
     dailyOpsAlerts: Boolean(
       env.TELEGRAM_NOTIFY_BOT_TOKEN && env.TELEGRAM_NOTIFY_CHAT_ID
     ),

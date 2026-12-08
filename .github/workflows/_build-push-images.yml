@@ -38,6 +38,7 @@ jobs:
       packages: write
       id-token: write
       attestations: write
+      actions: read
       security-events: write
     outputs:
       image_ref: ${{ steps.digest.outputs.image_ref }}
@@ -105,9 +106,18 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
-      - name: Upload Trivy SARIF (Runtime)
+      - name: Upload Trivy SARIF artifact (Runtime)
         if: always() && hashFiles('trivy-runtime.sarif') != ''
-        uses: github/codeql-action/upload-sarif@945b7d9e1ef2ede408e4a42d45f0579c33fc53ec # v3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-runtime-${{ inputs.env_tag }}-sarif
+          path: trivy-runtime.sarif
+          retention-days: 30
+
+      # Code scanning needs GitHub Code Security on private repos; set repo var CODE_SCANNING_ENABLED=true once enabled.
+      - name: Upload Trivy SARIF (Runtime)
+        if: always() && vars.CODE_SCANNING_ENABLED == 'true' && hashFiles('trivy-runtime.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-runtime.sarif
           category: trivy-runtime-${{ inputs.env_tag }}

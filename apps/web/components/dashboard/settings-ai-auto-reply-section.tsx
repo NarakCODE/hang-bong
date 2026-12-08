@@ -7,15 +7,16 @@ import {
   type AiAutoReplyMode,
 } from "@hangbong/contracts"
 
-import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { AiBotAvatar } from "@/components/brand/ai-bot-avatar"
 import {
   SETTINGS_CONTROL_CLASS,
+  SETTINGS_DROPDOWN_CLASS,
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
@@ -262,31 +263,6 @@ export function SettingsAiAutoReplySection({
 
   const scheduleState = getAiAutoReplyScheduleState(draft, ictMinutes)
 
-  const statusBadge =
-    scheduleState === "off" ? (
-      <Badge title={isKm ? "បិទ" : "Off"} type="gray" size="micro" />
-    ) : scheduleState === "on_demand" ? (
-      <Badge
-        title={isKm ? "តាម /support" : "On-demand (/support)"}
-        type="green"
-        size="micro"
-      />
-    ) : scheduleState === "active_always" ? null : scheduleState === "scheduled_pending" ? (
-      <Badge title={isKm ? "ក្រៅម៉ោងធ្វើការ" : "After hours"} type="blue" size="micro" />
-    ) : scheduleState === "active_window" ? (
-      <Badge title={isKm ? "សកម្មឥឡូវនេះ" : "Active now"} type="green" size="micro" />
-    ) : (
-      <Badge
-        title={
-          isKm
-            ? `ផ្អាកដល់ ${draft.activeStartTime} ICT`
-            : `Outside hours · starts ${draft.activeStartTime} ICT`
-        }
-        type="amber"
-        size="micro"
-      />
-    )
-
   const busy = readOnly
 
   const switchToAlwaysMode = () => {
@@ -306,7 +282,6 @@ export function SettingsAiAutoReplySection({
   return (
     <SettingsGroup
       title={isKm ? "ការឆ្លើយតបស្វ័យប្រវត្តិ AI" : "AI auto-reply"}
-      action={statusBadge}
       footer={
         isKm
           ? "AI ឆ្លើយតបដោយផ្អែកលើកាតាឡុកទំនិញ និងគោលការណ៍ហាងរបស់អ្នកប៉ុណ្ណោះ ហើយផ្អាកដោយស្វ័យប្រវត្តិពេលបុគ្គលិកចូលឆ្លើយតប។"
@@ -316,6 +291,7 @@ export function SettingsAiAutoReplySection({
       <SettingsRow
         title={isKm ? "បើកការឆ្លើយតប AI" : "Enable AI auto-reply"}
         htmlFor="settings-ai-enabled"
+        start={<AiBotAvatar locale={locale} size={32} />}
         description={
           isKm
             ? "ឆ្លើយសំណួរអតិថិជនលើ Telegram ដោយស្វ័យប្រវត្តិ។"
@@ -394,11 +370,11 @@ export function SettingsAiAutoReplySection({
               size="small"
               aria-label="AI auto-reply mode"
               disabled={busy}
-              className={`${SETTINGS_CONTROL_CLASS} justify-between`}
+              className={SETTINGS_DROPDOWN_CLASS}
             >
               {isKm ? MODE_LABELS[draft.mode].km : MODE_LABELS[draft.mode].en}
             </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={288}>
+            <Dropdown.Content align="end" size={240}>
               <Dropdown.RadioGroup
                 value={draft.mode}
                 onValueChange={(next) => {

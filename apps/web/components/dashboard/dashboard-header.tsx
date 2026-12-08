@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { ShieldCheckIcon } from "lucide-react"
 
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -12,6 +11,7 @@ import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
+import { PageSearchTrigger } from "@/components/search/page-search"
 import {
   formatBrowserTabTitle,
   isLocalRuntime,
@@ -23,7 +23,6 @@ import {
 } from "@/lib/settings-navigation"
 import {
   NAV_LABELS,
-  STORE_ROLE_META,
   type Locale,
   type ProductRecord,
 } from "@/lib/hangbong-types"
@@ -74,9 +73,7 @@ function resolveBreadcrumbItems(
   }
   if (
     pathname.startsWith("/dashboard/inbox") ||
-    pathname.startsWith("/dashboard/orders") ||
-    pathname.startsWith("/dashboard/pos") ||
-    pathname.startsWith("/dashboard/customers")
+    pathname.startsWith("/dashboard/orders")
   ) {
     return [
       { label: opsLabel, href: "/dashboard/inbox" },
@@ -85,27 +82,20 @@ function resolveBreadcrumbItems(
   }
   if (
     pathname.startsWith("/dashboard/products") ||
-    pathname.startsWith("/dashboard/categories") ||
-    pathname.startsWith("/dashboard/promotions")
+    pathname.startsWith("/dashboard/categories")
   ) {
     return [
       { label: catalogLabel, href: "/dashboard/products" },
       { label: routeTitle },
     ]
   }
-  if (
-    pathname.startsWith("/dashboard/builder") ||
-    pathname.startsWith("/dashboard/marketing/broadcasts")
-  ) {
+  if (pathname.startsWith("/dashboard/builder")) {
     return [
       { label: telegramLabel, href: "/dashboard/builder" },
       { label: routeTitle },
     ]
   }
-  if (
-    pathname.startsWith("/dashboard/finance") ||
-    pathname.startsWith("/dashboard/analytics")
-  ) {
+  if (pathname.startsWith("/dashboard/finance")) {
     return [
       { label: reportsLabel, href: "/dashboard/finance" },
       { label: routeTitle },
@@ -126,7 +116,6 @@ function resolveBreadcrumbItems(
     ]
   }
   if (
-    pathname.startsWith("/dashboard/stores") ||
     pathname.startsWith("/dashboard/team") ||
     pathname.startsWith("/dashboard/billing")
   ) {
@@ -145,7 +134,6 @@ export function DashboardHeader() {
   const showSidebarExpand = isMobile || state === "collapsed"
   const {
     activeStore,
-    role,
     locale,
     setLocale,
     currency,
@@ -220,11 +208,6 @@ export function DashboardHeader() {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <span className="inline-flex items-center gap-1.5 px-2 text-body-small-medium text-text-secondary">
-          <ShieldCheckIcon aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="hidden sm:inline">{STORE_ROLE_META[role].label}</span>
-        </span>
-
         <Button
           mode="ghost"
           size="small"
@@ -246,6 +229,8 @@ export function DashboardHeader() {
             {locale === "en" ? "EN" : "ខ្មែរ"}
           </span>
         </Button>
+
+        <PageSearchTrigger variant="icon" />
 
         <NotificationBell />
 

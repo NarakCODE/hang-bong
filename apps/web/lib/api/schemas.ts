@@ -171,6 +171,7 @@ export const memberSchema = z.object({
   userId: z.uuid(),
   email: z.string(),
   displayName: z.string(),
+  avatarUrl: z.string().nullable().optional(),
   role: z.enum(STORE_ROLES),
   telegramLinked: z.boolean(),
   telegramUsername: z.string().nullable(),

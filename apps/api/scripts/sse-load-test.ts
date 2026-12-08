@@ -1467,7 +1467,6 @@ async function main(): Promise<void> {
       env: {
         NODE_ENV: "production",
         API_PUBLIC_URL: pod1Url,
-        INBOX_MOCK: "false",
       },
       label: "next-start",
     })

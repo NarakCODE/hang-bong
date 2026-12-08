@@ -51,7 +51,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   - Floating overlays (dialogs, drawers/sheets, popovers): enter `180ms–200ms` (`duration-200`, `ease-out`), exit faster than entry at `100ms–150ms` (`duration-150` or `duration-100`).
   - Keyboard-driven focus, tab, sidebar, combobox, and table row highlights: `0ms` (`transition-none`); pointer-triggered vertical nav `<ActiveBar>` glides at `200ms ease-in-out`; never animate layout-geometry properties (`transition-[width]`, `transition-[left,right,width]`) on persistent shells such as `Sidebar`.
   - Respect `prefers-reduced-motion` (`motion-reduce:transition-none`).
-- **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`), passing `shadow-none border border-border-gray` on flat `<Card>` containers. When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
+- **Keep floating chrome & drawers consistent:** Use NarakUI primitives (`Button` with `mode`, `Pill`/`Tag` from `@workspace/ui/components/ui/pill-tag`, `Badge`, `Input`, `RadioGroup`, `Dialog`, `DropdownMenu`, `Combobox`, `SegmentedTabs`, `EmptyState`, `SearchField`), passing `shadow-none border border-border-gray` on flat `<Card>` containers. When rendering right-side `Sheet` drawers, style them with NarakUI tokens (`bg-bg-primary text-text-primary border-border-gray shadow-high`, `text-title-mini-medium`, `duration-200` enter / `duration-150` exit) so they match `Dialog` without exceeding the 300ms motion budget.
 - **Keep KHQR payment cards scannable in both themes:** Render the QR matrix dark-on-light (`bg-text-white text-text-black`) even when `.dark` is active, and verify high contrast on the KHQR header bar.
 - **Design for `375px` mobile intentionally:** Every table or toolbar must remain legible and actionable at `375px` without horizontal clipping; keep mobile bottom navigation labels concise (1 word per tab), and keep interactive primitives (`Button`, `Input`, `SuggestionInput`, `SearchField`, `Switch`) at their declared or default `size` across breakpoints.
 
@@ -101,9 +101,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: raw color literals bypass the token contract, break `.dark` mode, and cause page-to-page drift.
   <!-- 2026-11-25: unslop-ui-design.md "No raw hex codes outside token definitions — semantic tokens only"; refactor-ui-design.md "Every value comes from a defined system" -->
 
-- **Keep page and container surfaces neutral (`bg-bg-base`, `bg-bg-primary`, `bg-bg-secondary`), reserve accent/primary color for active, selected, or primary-action states, and use at most three text colors per view (`text-text-primary`, `text-text-secondary`, plus one semantic/accent color).**
-  Why: neutral surfaces let active states and primary actions carry clear hierarchy instead of competing visually.
+- **Keep page and container surfaces neutral (`bg-bg-base`, `bg-bg-primary`, `bg-bg-secondary`), reserve accent/primary color for primary-action buttons and active tag pills, use neutral selected surfaces (`border-fill-secondary bg-control-selected text-text-primary`) on radio/option card grids (such as business-type cards), and use at most three text colors per view (`text-text-primary`, `text-text-secondary`, plus one semantic/accent color).**
+  Why: neutral surfaces and neutral card selections keep multi-option grids calm and avoid competing with the step's single primary CTA button.
   <!-- 2026-11-25: unslop-ui-design.md "Surfaces stay neutral; the accent only appears on active or selected states"; refactor-ui-design.md "at most three text colors carry almost all UI hierarchy" -->
+  <!-- 2026-12-08: "Do not use primary color for active business type choice in What does your store sell?" -->
 
 - **Never place neutral grey (`text-text-secondary`), reduced-opacity white (`text-white/70`), or non-adaptive `text-brand-cobalt` on a colored or dark background — use adaptive semantic emphasis tokens (`text-blue-emphasis`, `text-amber-emphasis`, `text-green-emphasis`, `text-red-emphasis`) or `text-text-black` on bright fills, and enforce ≥ 4.5:1 contrast for normal text and ≥ 3:1 for large text.** *(Partially enforced by ESLint: `design-rules/no-raw-colors` flags `text-white/*`)*
   Why: grey, translucent white, or fixed cobalt washes out on colored fills and dark surfaces and fails WCAG contrast ratios.
@@ -155,6 +156,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: clear outer-vs-inner spacing establishes visual grouping without extra borders, and `items-start` prevents inputs without helper hints from stretching vertically.
   <!-- 2026-11-25: refactor-ui-design.md "Space around a group must exceed space within it"; "Start with too much white space and remove it" -->
 
+- **Never nest multi-column compound field pickers (such as `LocationPicker` with `showDistrict`) inside an outer `sm:grid-cols-2` form row alongside single inputs; give compound pickers their own full-width row beneath single-input groups.**
+  Why: nesting a 2-column picker inside a 2-column form row cramps inputs into quarter-width columns and misaligns `Input` vs. combobox labels.
+  <!-- 2026-12-08: "I dont prefer the form layout" + confirmed stacking full-width Store name + link above full-width 2-col LocationPicker -->
+
 - **Constrain content containers to their natural width (`max-w-6xl`) instead of stretching edge-to-edge across wide viewports, give fixed-role elements (sidebars, icons, compact cards) fixed or pixel-preserved resizable widths (using percentage `maxSize` caps only on multi-pane split workspaces) rather than free percentages, and design `375px` mobile layouts intentionally rather than only collapsing desktop columns.**
   Why: edge-to-edge stretching creates awkward voids on desktop monitors, percentage sidebars distort across breakpoints, and collapsed desktop tables clip actions on `375px` phones.
   <!-- 2026-11-25: refactor-ui-design.md "Content stretched to fill the viewport rather than sized to itself? ... Fixed-size elements (sidebars, icons, cards) given percentage widths? Was the mobile layout designed, or derived by collapsing desktop?" -->
@@ -179,7 +184,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: in CSS, `overflow-x: auto` forces `overflow-y: auto`; a 1px overhanging `before:-bottom-px` indicator or outward `focus-visible:ring-2` increases `scrollHeight` past `clientHeight` and spawns an unwanted vertical (`Y`) scrollbar.
   <!-- 2026-12-07: "Audit the tabs component have Y scroll bar. Check the design system and improve it" -->
 
-- **Keep settings in a standalone Linear-inspired `/settings/*` shell (`SettingsShell`: `bg-bg-sidebar` nav rail with `← Back to app`, `/` Quick search, `ActiveBar`, and `Log out` footer + centered `max-w-5xl` main column, `max-w-6xl` for wide `team`/`billing` tables) outside `/dashboard` chrome, always ordering universal personal sections (`My settings`: `Profile`, `Appearance`, `Notifications`) above role-gated `Store` and `Features` groups (`apps/web/lib/settings-navigation.ts`).**
+- **Keep settings in a standalone Linear-inspired `/settings/*` shell (`SettingsShell`: `bg-bg-sidebar` nav rail with `← Back to app`, `/` Quick search, and `ActiveBar` + centered `max-w-5xl` main column, `max-w-6xl` for wide `team`/`billing` tables) outside `/dashboard` chrome, always ordering universal personal sections (`My settings`: `Profile`, `Appearance`, `Notifications`) above role-gated `Store` and `Features` groups (`apps/web/lib/settings-navigation.ts`).**
   Why: placing universal personal items first keeps the top of the settings sidebar identical across roles (`owner`, `manager`, `cashier`) instead of shifting with permissions, and a dedicated `/settings` shell keeps configuration focused without dashboard header or bottom-nav clutter.
   <!-- 2026-12-07: "build a seperate settings shell ... /settings/profile not /dashboard/settings/profile ... inspiration by Linear" + "why the profile at the bottom?" + "Just Try your best" -->
 
@@ -231,19 +236,28 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: leading icons speed up scanning in compact account menus containing mixed action categories.
   <!-- 2026-12-01: "Apply icon for user session dropdown at sidebar footer." -->
 
-- **Always import shared primitives (`ActiveBar`, `Button`, `Input`, `Card`, `ConfirmDialog`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Badge`, `SegmentedTabs`, `EmptyState`, `SearchField`, `ScrollArea`, `ResizablePanelGroup`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
+- **Always import shared primitives (`ActiveBar`, `Button`, `Input`, `Card`, `ConfirmDialog`, `Dialog`, `DropdownMenu`, `Combobox`, `Tooltip`, `Pill`/`Tag`, `Badge`, `RadioGroup`, `SegmentedTabs`, `EmptyState`, `SearchField`, `ScrollArea`, `ResizablePanelGroup`) from `@workspace/ui/components/ui/*` instead of recreating page-local variants, and never add a new UI or styling library without explicit approval.**
   Why: page-local duplicates cause divergent heights, padding, borders, and interaction states across the product.
   <!-- 2026-11-25: audit-design-system-consistency.md "Identify duplicated components... Identify pages that bypass shared components... Don't introduce a new UI library without approval"; refactor-ui-design.md "Never install a dependency, never migrate a styling approach" -->
+
+- **Use `Pill` and `Tag` from `@workspace/ui/components/ui/pill-tag` (paired with contrast-safe semantic tokens such as `border-green-border bg-green-muted-fill text-green-emphasis` or `border-blue-border bg-blue-muted-fill text-blue-emphasis`) instead of `Badge` for inline status tags, validation labels, and step counters in onboarding and new UI; keep `Badge` for existing dense status tables unless migrating.**
+  Why: `Pill` and `Tag` provide lighter, uniform `rounded-full` inline labeling from `@narakui/pill-tag`.
+  <!-- 2026-12-08: "use this instead of badge : https://ui.narakcode.dev/docs/components/pill-tag" -->
+
+- **Render multi-select toggle pills with `<Tag>` (`@workspace/ui/components/ui/pill-tag`) inside `<button aria-pressed={...}>`, distinguishing active (`border-transparent bg-fill-primary text-text-inverse`) from inactive (`border-border-gray bg-control-bg text-text-secondary`) without conditionally mounting checkmark icons that change pill width on click.**
+  Why: conditional checkmark icons change chip width on click and cause sibling pills in a wrapping row to reflow, while solid fill vs. outline clearly separates active from inactive.
+  <!-- 2026-12-08: "fix the active pill too" + confirmed Tag toggle pills without width-jumping checkmarks -->
 
 - **Overflowing aside/sidebar panels and bounded nested lists inside them always use `@workspace/ui/components/ui/scroll-area` (`<ScrollArea>` with `min-h-0 flex-1` for flex panels, `viewportClassName="max-h-*"` + an inner `divide-y` wrapper for height-capped lists, and vertical `[&>div]:block!` on the viewport so `truncate` keeps working) instead of raw `overflow-y-auto` browser scrollbars.** *(Enforced as warning by ESLint: `design-rules/aside-requires-scroll-area`)*
   Why: native OS scrollbars vary in weight and clash with compact split panes, while `<ScrollArea>` renders a thin hover thumb (`bg-bg-quaternary`), clips flex overflow cleanly, and prevents Radix `display: table` viewports from breaking `truncate`.
   <!-- 2026-12-07: "Use scrollarea component for every overflow inbox aside panel instead of browser scroll." -->
 
-- **Use `@workspace/ui/components/ui/dropdown-menu` (`Dropdown.RadioGroup` / `Dropdown.RadioItem` with `buttonWithChevron` + fixed `min-w-*` or `fullSizeAndButtonWithChevronToTheRight`, `z-[60]` overlay stacking above `z-50` dialogs/drawers, and `transition-none` on menu item highlights) for single-select options, settings, and form choices (page size, timeframe, currency, pricing mode, stock direction, plan/tier, language, view mode), except binary `Light`/`Dark` theme toggles and explicit 2-choice Settings switches; reserve `<Tabs>` for `<Tabs.Content>` panels and primary directory/queue status filter bars.**
-  Why: tabs signal view switching or primary queue filters; single-select options and form enums read more cleanly, stay compact on `375px` mobile, and keep keyboard menu navigation instant (`0ms`) as a radio dropdown.
+- **Use `@workspace/ui/components/ui/dropdown-menu` (`Dropdown.RadioGroup` / `Dropdown.RadioItem` with `buttonWithChevron` + fixed `min-w-*` or `fullSizeAndButtonWithChevronToTheRight`, `z-[60]` overlay stacking above `z-50` dialogs/drawers, and `transition-none` on menu item highlights) for single-select toolbars, settings rows, and form enums with 4+ options (page size, timeframe, pricing mode, stock direction, plan/tier, language, view mode); render short 2–3 option inline form choices (such as `USD ($)` / `KHR (៛)`) with standard `<RadioGroup>` and `<RadioGroupItem>` (`@workspace/ui/components/ui/radio-group`) using concise labels without custom card-tinted wrappers or extra per-option descriptions, and reserve `<Tabs>` for `<Tabs.Content>` panels and primary directory/queue status filter bars.**
+  Why: tabs signal view switching or primary queue filters, dropdown radio groups keep dense toolbars compact, and standard `<RadioGroup>` avoids heavy card-like clutter on simple 2–3 item form choices.
   <!-- 2026-12-02: "Replace some places using /emil-design-eng skills where it is option or choice to Dropdown options instead of tabs component. Here is the resouces: https://ui.narakcode.dev/docs/components/dropdown-menu" -->
+  <!-- 2026-12-08: "use standard radio group <RadioGroup ...><RadioGroupItem value=\"...\">...</RadioGroupItem></RadioGroup>" -->
 
-- **Theme controls (`ThemeToggle`, `ModeToggle`, `SettingsAppearanceSection`, `apps/web/lib/appearance.ts`, `ThemeProvider`) support only `"light"` and `"dark"` (defaulting to `"light"`, never `"system"` or `prefers-color-scheme`) and render as direct button toggles (`ThemeToggle` icon button or `Light`/`Dark` `<Button>` pair), never a 3-option dropdown.** *(Verified by `apps/web/test/appearance.test.ts`)*
+- **Theme controls (`ThemeToggle`, `ModeToggle`, `SettingsAppearanceSection`, `apps/web/lib/appearance.ts`, `ThemeProvider`) support only `"light"` and `"dark"` (defaulting to `"light"`, never `"system"` or `prefers-color-scheme`) — `ThemeToggle` and `ModeToggle` render as direct button toggles, while `SettingsAppearanceSection` (`Color theme`, `Language`, `Display currency`) uses compact `<Dropdown>` radio menus with strict `"light"`/`"dark"` theme options.** *(Verified by `apps/web/test/appearance.test.ts`)*
   Why: direct buttons switch theme in one click with a deterministic light-mode default and no OS-sync drift or extra dropdown menu.
   <!-- 2026-12-07: "Build a button theme toggle and support only Dark and Light without System prefference." -->
 
@@ -260,6 +274,14 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
 - **Keep section headers (`SettingsGroup` / settings sections) title-only without descriptions, and omit top-group `<h2>` headings when the page `<h1>` already names that section (`Store`, `Appearance`, `Profile`, `Notifications`, `Loyalty`, `Quick replies`); drop `description` props unless an interactive shortcut or non-obvious rule (such as `/` quick-reply syntax) genuinely needs explanation.**
   Why: keeps new settings and operational sections visually consistent, avoids duplicate headings (`<h1>` + matching `<h2>`), and lets spacing calibrate directly against content cards without decorative subtitles.
   <!-- 2026-12-07: "Records \"keep section headers title-only without descriptions\" as a reusable rule in your DESIGN.md so new sections stay consistent." -->
+
+- **Never include sample money amounts (`$4.50`, `18,000៛`) inside currency selectors or non-payment setup/settings helper descriptions.**
+  Why: sample currency figures on setup controls confuse users into thinking they have to pay a fee.
+  <!-- 2026-12-08: "what is 4.5$ and 18000 riels?" -> "This is confuse the user tought they have to pay. Please remove it" -->
+
+- **Keep primary step and submit button labels to concise 1–2 word actions (`Create store`, `Continue`, `Launch store`, `Save setup`); never write compound `"X & continue"` / `"X and continue"` labels when a stepper or `iconEnd="arrow-right"` already communicates advancing.**
+  Why: compound `"X & continue"` labels are overly long and duplicate what the stepper and arrow icon already communicate.
+  <!-- 2026-12-08: "Create store & continue is a long button meaning." -->
 
 ## Audit, Visual Verification & Cut Protocol
 

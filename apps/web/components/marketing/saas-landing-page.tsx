@@ -6,7 +6,6 @@ import { Button } from "@workspace/ui/components/ui/button"
 
 import "@/components/marketing/designs-here.css"
 import "@/components/marketing/editorial-motion.css"
-import { DemoBookingDialog } from "@/components/auth/login-social-proof"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
 import { CambodiaCoverage } from "@/components/marketing/cambodia-coverage"
 import { FeatureGrid } from "@/components/marketing/feature-grid"
@@ -34,7 +33,6 @@ export function SaasLandingPage({
   editorialFontClass: string
 }) {
   const [scrolled, setScrolled] = React.useState(false)
-  const [demoDialogOpen, setDemoDialogOpen] = React.useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
   React.useEffect(() => {
@@ -232,14 +230,9 @@ export function SaasLandingPage({
         <Hero31 signedIn={signedIn} dashboardHref={dashboardHref} />
         <FeatureGrid />
         <CambodiaCoverage />
-        <Pricing onBookDemo={() => setDemoDialogOpen(true)} />
-        <FooterGlow onBookDemo={() => setDemoDialogOpen(true)} />
+        <Pricing />
+        <FooterGlow />
       </main>
-
-      <DemoBookingDialog
-        open={demoDialogOpen}
-        onOpenChange={setDemoDialogOpen}
-      />
     </div>
   )
 }

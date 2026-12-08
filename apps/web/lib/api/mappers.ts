@@ -365,6 +365,7 @@ export function mapApiMemberToStaff(member: ApiMemberRecord): StaffMember {
     id: member.id,
     name: member.displayName,
     email: member.email,
+    avatarUrl: toSafeMediaUrl(member.avatarUrl),
     role: member.role,
     telegramHandle: member.telegramUsername
       ? normalizeHandle(member.telegramUsername)

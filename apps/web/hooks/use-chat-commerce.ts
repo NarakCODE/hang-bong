@@ -7,10 +7,7 @@ import type {
   PaymentRequestCurrencyTotals,
 } from "@hangbong/contracts"
 
-import {
-  listConversationOrderDrafts,
-  listStorePaymentRequests,
-} from "@/lib/api/chat-commerce"
+import { clientReads } from "@/lib/api/client-reads"
 import { missingId, type ReadScope } from "@/hooks/use-server-call"
 import { upsertPaymentRequest } from "@/lib/chat-commerce-state"
 import { isNextControlError, runQueryCall, toApiFailure } from "@/lib/query/api-result"
@@ -47,7 +44,7 @@ export function useConversationOrderDrafts(
     gcTime: QUERY_POLICIES.orders.gcTime,
     query: () =>
       storeId && convId
-        ? listConversationOrderDrafts(
+        ? clientReads.listConversationOrderDrafts(
             storeId,
             convId,
             scope?.impersonationSessionId
@@ -71,7 +68,7 @@ export function useStorePaymentRequests(
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
           storeId
-            ? listStorePaymentRequests(
+            ? clientReads.listStorePaymentRequests(
                 storeId,
                 { cursor: pageParam, limit },
                 scope?.impersonationSessionId

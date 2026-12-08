@@ -34,11 +34,7 @@ import {
   type StorefrontDeliveryZoneOption,
 } from "@/components/storefront/checkout-modal"
 import { ProductCatalog } from "@/components/storefront/product-catalog"
-import {
-  ProductDetailModal,
-  resolveProductPreviewExtras,
-  type VariantModifierSelection,
-} from "@/components/storefront/product-detail-modal"
+import { ProductDetailModal } from "@/components/storefront/product-detail-modal"
 import { StorefrontHeader } from "@/components/storefront/storefront-header"
 import {
   triggerHaptic,
@@ -48,7 +44,6 @@ import {
   useCancelStorefrontOrder,
   useCheckStorefrontOrderPayment,
   useCreateStorefrontOrder,
-  useStaticTopupStorefrontWallet,
   useStorefrontCatalog,
   useStorefrontWallet,
   useUploadStorefrontOrderSlip,
@@ -61,10 +56,6 @@ import type {
 } from "@/lib/api/storefront"
 import { formatMoney, getStoreLogoUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import {
-  calculateOrderPricing,
-  type PromotionRule,
-} from "@/lib/static-mvp-helpers"
 import {
   buildVariantLookup,
   computeNextCartState,
@@ -87,64 +78,6 @@ interface StorefrontSnackbarState {
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-const DEFAULT_STOREFRONT_PROMOTIONS: readonly PromotionRule[] = [
-  {
-    id: "sf_promo_welcome10",
-    code: "WELCOME10",
-    name: "Welcome 10% off first order",
-    type: "percent",
-    discountValue: 1000,
-    minSpendMinor: 1000,
-    maxDiscountMinor: 500,
-    usageLimit: 200,
-    usageCount: 38,
-    perCustomerLimit: 1,
-    targetCategoryIds: [],
-    targetProductIds: [],
-    startsAt: "2026-01-01T00:00:00.000Z",
-    endsAt: null,
-    active: true,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-  {
-    id: "sf_promo_pp2off",
-    code: "PP2OFF",
-    name: "$2 voucher for Phnom Penh orders",
-    type: "fixed",
-    discountValue: 200,
-    minSpendMinor: 1500,
-    maxDiscountMinor: null,
-    usageLimit: 100,
-    usageCount: 24,
-    perCustomerLimit: 2,
-    targetCategoryIds: [],
-    targetProductIds: [],
-    startsAt: "2026-01-01T00:00:00.000Z",
-    endsAt: null,
-    active: true,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-  {
-    id: "sf_promo_bundle3",
-    code: null,
-    name: "Buy 3+ items bundle ($3 off)",
-    type: "bundle",
-    discountValue: 300,
-    minSpendMinor: 1500,
-    maxDiscountMinor: null,
-    usageLimit: null,
-    usageCount: 14,
-    perCustomerLimit: null,
-    bundleMinQty: 3,
-    targetCategoryIds: [],
-    targetProductIds: [],
-    startsAt: "2026-01-01T00:00:00.000Z",
-    endsAt: null,
-    active: true,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-]
 
 function resolveInitialPaymentMethod(
   walletEnabled: boolean,
@@ -170,37 +103,6 @@ function resolveInitialAbaSubOption(
   if (methods.has("khqr")) return "abapay_khqr"
   if (methods.has("abapay")) return "abapay_deeplink"
   return "cards"
-}
-
-function subscribeNoop(): () => void {
-  return () => {}
-}
-
-function readStoredPromotionsSnapshot(
-  storeId: string,
-  cacheRef: React.MutableRefObject<{
-    raw: string | null
-    value: readonly PromotionRule[]
-  }>
-): readonly PromotionRule[] {
-  if (typeof window === "undefined") return DEFAULT_STOREFRONT_PROMOTIONS
-  try {
-    const raw = window.localStorage.getItem(`hb_static_mvp_v1_${storeId}`)
-    if (raw === cacheRef.current.raw) return cacheRef.current.value
-    if (!raw) {
-      cacheRef.current = { raw: null, value: DEFAULT_STOREFRONT_PROMOTIONS }
-      return DEFAULT_STOREFRONT_PROMOTIONS
-    }
-    const parsed = JSON.parse(raw) as { promotions?: PromotionRule[] }
-    const nextValue =
-      Array.isArray(parsed.promotions) && parsed.promotions.length > 0
-        ? parsed.promotions
-        : DEFAULT_STOREFRONT_PROMOTIONS
-    cacheRef.current = { raw, value: nextValue }
-    return nextValue
-  } catch {
-    return DEFAULT_STOREFRONT_PROMOTIONS
-  }
 }
 
 export function MiniAppStorefront({ data: initialData }: { data: PublicStorefrontData }) {
@@ -285,11 +187,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const [activeCategory, setActiveCategory] = React.useState<string>("all")
   const [search, setSearch] = React.useState("")
   const [cart, setCart] = React.useState<Record<string, number>>({})
-  const [modifierSelectionByVariant, setModifierSelectionByVariant] =
-    React.useState<Record<string, VariantModifierSelection>>({})
-  const [backInStockAlerts, setBackInStockAlerts] = React.useState<
-    Record<string, boolean>
-  >({})
   const [detailProductId, setDetailProductId] = React.useState<string | null>(
     null
   )
@@ -306,20 +203,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   })
   const [selectedZoneId, setSelectedZoneId] = React.useState<string>(
     () => deliveryZoneOptions[0]?.id ?? ""
-  )
-  const [promoInput, setPromoInput] = React.useState("")
-  const [appliedPromoCode, setAppliedPromoCode] = React.useState<string | null>(
-    null
-  )
-  const storedPromotionsCacheRef = React.useRef<{
-    raw: string | null
-    value: readonly PromotionRule[]
-  }>({ raw: null, value: DEFAULT_STOREFRONT_PROMOTIONS })
-  const storePromotions = React.useSyncExternalStore(
-    subscribeNoop,
-    () =>
-      readStoredPromotionsSnapshot(store.id, storedPromotionsCacheRef),
-    () => DEFAULT_STOREFRONT_PROMOTIONS
   )
   const [paymentMethod, setPaymentMethod] =
     React.useState<StorefrontPaymentMethod>(() =>
@@ -344,7 +227,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const walletQuery = useStorefrontWallet(store.slug, tg.initData, {
     enabled: checkoutOpen && Boolean(tg.initData) && store.walletEnabled,
   })
-  const staticTopupMutation = useStaticTopupStorefrontWallet()
   const createOrderMutation = useCreateStorefrontOrder()
   const checkOrderPaymentMutation = useCheckStorefrontOrderPayment()
   const cancelOrderMutation = useCancelStorefrontOrder()
@@ -352,9 +234,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const wallet = walletQuery.wallet
   const walletLoading = walletQuery.loading
   const walletError = walletQuery.error
-  const [toppingUpAmount, setToppingUpAmount] = React.useState<number | null>(
-    null
-  )
   const [phone, setPhone] = React.useState("")
   const [address, setAddress] = React.useState("")
   const [deliveryLocation, setDeliveryLocation] =
@@ -372,7 +251,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const [snackbar, setSnackbar] =
     React.useState<StorefrontSnackbarState | null>(null)
 
-  const toppingUpRef = React.useRef(false)
   const submittingRef = React.useRef(false)
   const orderActionRef = React.useRef(false)
   const snackbarSeqRef = React.useRef(0)
@@ -389,11 +267,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     () => buildVariantLookup(products),
     [products]
   )
-
-  const productById = React.useMemo(() => {
-    const map = new Map(products.map((product) => [product.id, product]))
-    return map
-  }, [products])
 
   const visibleProducts = React.useMemo(
     () =>
@@ -459,36 +332,25 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       .map(([variantId, quantity]) => {
         const info = variantLookup.get(variantId)
         if (!info) return null
-        const product = productById.get(info.productId)
-        const extras = product
-          ? resolveProductPreviewExtras(product, store.currency)
-          : null
-        const priceTiers = extras?.priceTiersByVariantId[variantId]
-        const modSelection = modifierSelectionByVariant[variantId]
         return {
           variantId,
           productId: info.productId,
           quantity,
-          baseUnitPriceMinor: info.priceMinor,
-          priceTiers,
-          selectedModifierDeltaMinor: modSelection?.deltaMinor ?? 0,
+          effectiveUnitPriceMinor: info.priceMinor,
+          lineTotalMinor: info.priceMinor * quantity,
         }
       })
       .filter((line): line is NonNullable<typeof line> => line !== null)
 
-    const promoBase = calculateOrderPricing({
-      lines,
-      promotions: storePromotions,
-      promoCode: appliedPromoCode,
-      deliveryZone: null,
-      fallbackDeliveryFeeMinor: 0,
-      usdToKhrRate: effectivePayway.usdToKhrRate,
-    })
+    const subtotalMinor = lines.reduce(
+      (sum, line) => sum + line.lineTotalMinor,
+      0
+    )
 
     const deliveryQuote = calculateOrderDeliveryFee({
       orderCurrency: store.currency,
-      subtotalMinor: promoBase.subtotalMinor,
-      discountMinor: promoBase.discountMinor,
+      subtotalMinor,
+      discountMinor: 0,
       usdToKhrRate: effectivePayway.usdToKhrRate,
       fulfillmentMode: effectiveFulfillmentMode,
       settings: {
@@ -541,18 +403,15 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         : null,
     })
 
-    const totalMinor = promoBase.subtotalMinor - promoBase.discountMinor + deliveryQuote.chargedFeeMinor
+    const totalMinor = subtotalMinor + deliveryQuote.chargedFeeMinor
     const khrEquivalentMinor =
       store.currency === "USD"
         ? Math.round((totalMinor * effectivePayway.usdToKhrRate) / 100)
         : totalMinor
 
     return {
-      lines: promoBase.lines,
-      subtotalMinor: promoBase.subtotalMinor,
-      discountMinor: promoBase.discountMinor,
-      appliedPromotion: promoBase.appliedPromotion,
-      promoError: promoBase.promoError,
+      lines,
+      subtotalMinor,
       deliveryFeeMinor: deliveryQuote.chargedFeeMinor,
       freeShippingRemainingMinor: deliveryQuote.freeShippingRemainingMinor,
       deliveryQuote,
@@ -561,19 +420,15 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       khrEquivalentMinor,
     }
   }, [
-    appliedPromoCode,
     cart,
     deliveryConfig,
     effectiveFulfillmentMode,
     effectivePayway.usdToKhrRate,
-    modifierSelectionByVariant,
     pickupEnabled,
-    productById,
     selectedRate,
     selectedZone,
     store.currency,
     store.deliveryFeeMinor,
-    storePromotions,
     variantLookup,
   ])
 
@@ -583,13 +438,9 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     for (const line of pricing.lines) {
       const info = variantLookup.get(line.variantId)
       if (!info) continue
-      const modSummary = modifierSelectionByVariant[line.variantId]?.summary
       count += line.quantity
       items.push({
         ...info,
-        variantTitle: modSummary
-          ? `${info.variantTitle} · ${modSummary}`
-          : info.variantTitle,
         priceMinor: line.effectiveUnitPriceMinor,
         variantId: line.variantId,
         qty: line.quantity,
@@ -603,7 +454,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       totalMinor: pricing.totalMinor,
       items,
     }
-  }, [modifierSelectionByVariant, pricing, variantLookup])
+  }, [pricing, variantLookup])
 
   const depositPercent = effectivePayway.defaultDepositPercent
   const depositDueMinor = Math.round(
@@ -613,12 +464,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     0,
     pricing.totalMinor - depositDueMinor
   )
-
-  const appliedPromotionLabel = pricing.appliedPromotion
-    ? pricing.appliedPromotion.code
-      ? `${pricing.appliedPromotion.code} · ${pricing.appliedPromotion.name}`
-      : pricing.appliedPromotion.name
-    : null
 
   const updateCart = React.useCallback(
     (variantId: string, delta: number, maxQty: number) => {
@@ -654,74 +499,9 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     [cart]
   )
 
-  const handleApplyPromo = React.useCallback(() => {
-    const cleaned = promoInput.trim().toUpperCase()
-    if (!cleaned) return
-    setPromoInput(cleaned)
-    setAppliedPromoCode(cleaned)
-  }, [promoInput])
-
-  const handleClearPromo = React.useCallback(() => {
-    setPromoInput("")
-    setAppliedPromoCode(null)
-  }, [])
-
-  const handleModifierSelectionChange = React.useCallback(
-    (variantId: string, selection: VariantModifierSelection) => {
-      setModifierSelectionByVariant((prev) => ({
-        ...prev,
-        [variantId]: selection,
-      }))
-    },
-    []
-  )
-
-  const handleToggleBackInStockAlert = React.useCallback(
-    (variantId: string, productName: string, variantTitle: string) => {
-      setBackInStockAlerts((prev) => {
-        const nextEnabled = !prev[variantId]
-        showSnackbar(
-          "success",
-          nextEnabled
-            ? `Restock alert enabled for ${productName} (${variantTitle})`
-            : `Restock alert turned off for ${productName}`
-        )
-        return {
-          ...prev,
-          [variantId]: nextEnabled,
-        }
-      })
-    },
-    [showSnackbar]
-  )
-
-  const handleStaticTopup = async (amountMinor: number) => {
-    if (!tg.initData || toppingUpRef.current) return
-    toppingUpRef.current = true
-    setToppingUpAmount(amountMinor)
-    try {
-      const res = await staticTopupMutation.mutate({
-        slug: store.slug,
-        initData: tg.initData,
-        amountMinor,
-      })
-      if (!res.ok) {
-        triggerHaptic("warning")
-        showSnackbar("warning", res.message)
-        return
-      }
-      walletQuery.setWallet(res.data.wallet)
-      triggerHaptic("success")
-      showSnackbar("success", `Added ${res.data.amountLabel} to wallet`)
-    } finally {
-      toppingUpRef.current = false
-      setToppingUpAmount(null)
-    }
-  }
-
   const handleCheckoutSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (submittingRef.current || toppingUpRef.current || cartSummary.count === 0)
+    if (submittingRef.current || cartSummary.count === 0)
       return
     const items = Object.entries(cart)
       .filter(([, qty]) => qty > 0)
@@ -736,23 +516,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       noteParts.push(
         `Deposit: ${depositPercent}% (${formatMoney(depositDueMinor, store.currency)})`
       )
-    }
-    if (pricing.appliedPromotion && pricing.discountMinor > 0) {
-      noteParts.push(
-        `Promo: ${pricing.appliedPromotion.code ?? pricing.appliedPromotion.name}`
-      )
-    }
-    const modifierNotes = Object.entries(cart)
-      .filter(([, qty]) => qty > 0)
-      .map(([variantId]) => {
-        const mod = modifierSelectionByVariant[variantId]?.summary
-        if (!mod) return null
-        const info = variantLookup.get(variantId)
-        return info ? `${info.productName}: ${mod}` : mod
-      })
-      .filter((part): part is string => Boolean(part))
-    if (modifierNotes.length > 0) {
-      noteParts.push(`Options: ${modifierNotes.join("; ")}`)
     }
     const combinedNote = noteParts.join(" | ").slice(0, 500) || undefined
 
@@ -816,8 +579,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       }
       setActiveOrder(result.data)
       setCart({})
-      setAppliedPromoCode(null)
-      setPromoInput("")
       setUseDeposit(false)
       setCheckoutOpen(false)
       setActiveTab("order")
@@ -1023,20 +784,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
                       >
                         Subtotal
                       </Cell>
-                      {pricing.discountMinor > 0 ? (
-                        <Cell
-                          Component="div"
-                          readOnly
-                          subtitle={appliedPromotionLabel ?? undefined}
-                          after={
-                            <Text className="hangbong-tma-tone-success tabular-nums">
-                              -{formatMoney(pricing.discountMinor, store.currency)}
-                            </Text>
-                          }
-                        >
-                          Discount
-                        </Cell>
-                      ) : null}
                       <Cell
                         Component="div"
                         readOnly
@@ -1245,10 +992,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         cartCount={cartSummary.count}
         cartTotalMinor={cartSummary.totalMinor}
         cartSubtotalMinor={cartSummary.subtotalMinor}
-        modifierSelectionByVariant={modifierSelectionByVariant}
-        onModifierSelectionChange={handleModifierSelectionChange}
-        backInStockAlerts={backInStockAlerts}
-        onToggleBackInStockAlert={handleToggleBackInStockAlert}
         onClose={() => {
           setDetailProductId(null)
           setDetailVariantId(null)
@@ -1302,14 +1045,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
           !selectedRate ||
           selectedRate.supportsCod
         }
-        promoInput={promoInput}
-        onPromoInputChange={setPromoInput}
-        appliedPromoCode={appliedPromoCode}
-        onApplyPromo={handleApplyPromo}
-        onClearPromo={handleClearPromo}
-        promoError={pricing.promoError}
-        appliedPromotionLabel={appliedPromotionLabel}
-        discountMinor={pricing.discountMinor}
         khrEquivalentMinor={pricing.khrEquivalentMinor}
         paymentMethod={paymentMethod}
         onPaymentMethodChange={setPaymentMethod}
@@ -1327,8 +1062,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         walletLoading={walletLoading}
         walletError={walletError}
         onRetryWallet={() => void walletQuery.refetch()}
-        toppingUpAmount={toppingUpAmount}
-        onStaticTopup={(amount) => void handleStaticTopup(amount)}
         phone={phone}
         onPhoneChange={setPhone}
         address={address}

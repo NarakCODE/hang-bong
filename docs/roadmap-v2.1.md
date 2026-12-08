@@ -19,8 +19,8 @@
 
 | Area | Implemented | Partial (Needs Inbox Hookup) | Missing (Net-New for Pilot) | Needs Live Verification |
 | :--- | :--- | :--- | :--- | :--- |
-| **Inbox** | — | Webhook ingress (`/webhooks/telegram/:storeId`), update deduplication (`bot/update-guard.ts`), `WsHub`, BullMQ outbound (`telegram-outbound.ts`), media pipeline (`media.ts`), customer/order tables, `social-chat` UI prototype | `conversations`, `messages`, `message_attachments`, `conversation_reads`, `quick_replies`, `modules/inbox`, `/dashboard/inbox`, human handover flag, bot entry kit | `/api/v1/ws` reconnect & proxy behavior on Northflank + Vercel |
-| **Pay** | Dynamic KHQR (`khqr.ts`, `khqr-card.ts`), Bakong client (`bakong.ts`), automated receipts | Slip upload/notify (`notifySlip`), `/s/[slug]` storefront | `payment_requests` (order-optional), inbox KHQR action, `/pay/[token]` status link, `staff_confirmed` vs `provider_verified` UI | Live Bakong Open API polling from Northflank (`khqr-poller.ts`), digital-goods Telegram Stars policy boundary |
+| **Inbox** | — | Webhook ingress (`/webhooks/telegram/:storeId`), update deduplication (`bot/update-guard.ts`), `WsHub`, BullMQ outbound (`telegram-outbound.ts`), media pipeline (`media.ts`), customer/order tables, `social-chat` UI prototype | `conversations`, `messages`, `message_attachments`, `conversation_reads`, `quick_replies`, `modules/inbox`, `/dashboard/inbox`, human handover flag, bot entry kit | `/api/v1/ws` reconnect & proxy behavior on VPS + Vercel |
+| **Pay** | Dynamic KHQR (`khqr.ts`, `khqr-card.ts`), Bakong client (`bakong.ts`), automated receipts | Slip upload/notify (`notifySlip`), `/s/[slug]` storefront | `payment_requests` (order-optional), inbox KHQR action, `/pay/[token]` status link, `staff_confirmed` vs `provider_verified` UI | Live Bakong Open API polling from worker (`khqr-poller.ts`), digital-goods Telegram Stars policy boundary |
 | **Shop & Auto** | Catalog, variants, reservations (`reservation-expiry.ts`), orders, bot/Mini App, channel publishing (`bot/channel.ts`), daily ops summary (`daily-ops-summary.ts`) | Delivery/Cambodia map (`delivery.ts`) | Composer product picker, Telegram product cards, `order_drafts` (catalog + custom quote) | — |
 | **Platform** | Onboarding, OAuth/OTP/TOTP/RBAC, CI/CD + rollback workflows | `storeEntitlements` (defer quotas to P1), Khmer i18n | Private chat attachment route, tenant-isolation inbox tests, inbox/poller alerts, tested DB restore drill | Live pre-prod OAuth & staging smoke tests |
 
@@ -29,9 +29,9 @@
 ## 3. Pilot MVP Scope (Phases 0–3, 21 P0 Items)
 
 ### Phase 0 — Gate Checks
-1. Verify live Bakong KHQR polling (`apps/worker/src/khqr-poller.ts`) from Northflank (token refresh, rate limits, MD5 verification latency).
+1. Verify live Bakong KHQR polling (`apps/worker/src/khqr-poller.ts`) from production worker (token refresh, rate limits, MD5 verification latency).
 2. Enforce pilot merchant boundary: physical/local-service goods only until `PAY-17` (Telegram Stars) is implemented.
-3. Verify `/api/v1/ws` sticky connections/reconnect behavior through Northflank + Vercel.
+3. Verify `/api/v1/ws` sticky connections/reconnect behavior through VPS reverse proxy + Vercel.
 
 ### Phase 1 — Telegram Shared Inbox
 4. Add `conversations`, `messages`, `message_attachments`, `conversation_reads`, `quick_replies` (all `store_id`-scoped).

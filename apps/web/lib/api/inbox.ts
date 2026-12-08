@@ -30,7 +30,6 @@ import {
 import { z } from "zod"
 
 import { apiData, apiPage } from "@/lib/api/http"
-import { beginInboxMock, inboxMock } from "@/lib/api/inbox-mock"
 import {
   invalidInput,
   requireUuid,
@@ -130,9 +129,6 @@ export async function listConversations(
     const parsed = conversationListQuerySchema.safeParse(query ?? {})
     if (!parsed.success) invalidInput(parsed.error)
     const validStoreId = requireUuid(storeId, "Store id")
-    if (await beginInboxMock()) {
-      return inboxMock.listConversations(validStoreId, parsed.data)
-    }
     return apiPage(
       inboxPath(validStoreId, "/conversations"),
       inboxConversationItemSchema,
@@ -160,9 +156,6 @@ export async function getConversation(
   return settle(async () => {
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
-    if (await beginInboxMock()) {
-      return inboxMock.getConversation(validStoreId, validConversationId)
-    }
     return apiData(
       conversationPath(validStoreId, validConversationId),
       conversationDetailSchema,
@@ -182,9 +175,6 @@ export async function listConversationMessages(
     if (!parsed.success) invalidInput(parsed.error)
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
-    if (await beginInboxMock()) {
-      return inboxMock.listMessages(validStoreId, validConversationId, parsed.data)
-    }
     return apiPage(
       conversationPath(validStoreId, validConversationId, "/messages"),
       inboxMessageSchema,
@@ -214,9 +204,6 @@ export async function sendInboxMessage(
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
     const key = keyFor({ idempotencyKey })
-    if (await beginInboxMock()) {
-      return inboxMock.sendMessage(validStoreId, validConversationId, parsed.data, key)
-    }
     return apiData(
       conversationPath(validStoreId, validConversationId, "/messages"),
       sendMessageResponseSchema,
@@ -238,9 +225,6 @@ export async function draftInboxAiReply(
   return settle(async () => {
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
-    if (await beginInboxMock()) {
-      return inboxMock.draftAiReply(validStoreId, validConversationId)
-    }
     return apiData(
       conversationPath(validStoreId, validConversationId, "/draft-reply"),
       draftAiReplyResponseSchema,
@@ -265,14 +249,6 @@ export async function reactInboxMessage(
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
     const validMessageId = requireUuid(messageId, "Message id")
-    if (await beginInboxMock()) {
-      return inboxMock.reactMessage(
-        validStoreId,
-        validConversationId,
-        validMessageId,
-        parsed.data
-      )
-    }
     return apiData(
       conversationPath(
         validStoreId,
@@ -301,14 +277,6 @@ export async function retryInboxMessage(
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
     const validMessageId = requireUuid(messageId, "Message id")
-    if (await beginInboxMock()) {
-      return inboxMock.retryMessage(
-        validStoreId,
-        validConversationId,
-        validMessageId,
-        options
-      )
-    }
     return apiData(
       conversationPath(
         validStoreId,
@@ -337,9 +305,6 @@ export async function patchConversation(
     if (!parsed.success) invalidInput(parsed.error)
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
-    if (await beginInboxMock()) {
-      return inboxMock.patchConversation(validStoreId, validConversationId, parsed.data)
-    }
     return apiData(
       conversationPath(validStoreId, validConversationId),
       inboxConversationSchema,
@@ -363,9 +328,6 @@ export async function markConversationRead(
     if (!parsed.success) invalidInput(parsed.error)
     const validStoreId = requireUuid(storeId, "Store id")
     const validConversationId = requireUuid(conversationId, "Conversation id")
-    if (await beginInboxMock()) {
-      return inboxMock.markRead(validStoreId, validConversationId, parsed.data)
-    }
     return apiData(
       conversationPath(validStoreId, validConversationId, "/read"),
       markReadResponseSchema,
@@ -387,9 +349,6 @@ export async function uploadInboxAttachment(
     const parsed = uploadAttachmentBodySchema.safeParse(input)
     if (!parsed.success) invalidInput(parsed.error)
     const validStoreId = requireUuid(storeId, "Store id")
-    if (await beginInboxMock()) {
-      return inboxMock.uploadAttachment(validStoreId, parsed.data)
-    }
     return apiData(inboxPath(validStoreId, "/attachments"), inboxAttachmentSchema, {
       method: "POST",
       body: parsed.data,
@@ -404,9 +363,6 @@ export async function listQuickReplies(
 ) {
   return settle(async () => {
     const validStoreId = requireUuid(storeId, "Store id")
-    if (await beginInboxMock()) {
-      return inboxMock.listQuickReplies(validStoreId)
-    }
     return apiData(
       inboxPath(validStoreId, "/quick-replies"),
       z.array(inboxQuickReplySchema),
@@ -424,9 +380,6 @@ export async function createQuickReply(
     const parsed = quickReplyBodySchema.safeParse(body)
     if (!parsed.success) invalidInput(parsed.error)
     const validStoreId = requireUuid(storeId, "Store id")
-    if (await beginInboxMock()) {
-      return inboxMock.createQuickReply(validStoreId, parsed.data)
-    }
     return apiData(inboxPath(validStoreId, "/quick-replies"), inboxQuickReplySchema, {
       method: "POST",
       body: parsed.data,
@@ -446,9 +399,6 @@ export async function updateQuickReply(
     if (!parsed.success) invalidInput(parsed.error)
     const validStoreId = requireUuid(storeId, "Store id")
     const validId = requireUuid(quickReplyId, "Quick reply id")
-    if (await beginInboxMock()) {
-      return inboxMock.updateQuickReply(validStoreId, validId, parsed.data)
-    }
     return apiData(
       inboxPath(validStoreId, `/quick-replies/${encodeURIComponent(validId)}`),
       inboxQuickReplySchema,
@@ -469,9 +419,6 @@ export async function deleteQuickReply(
   return settle(async () => {
     const validStoreId = requireUuid(storeId, "Store id")
     const validId = requireUuid(quickReplyId, "Quick reply id")
-    if (await beginInboxMock()) {
-      return inboxMock.deleteQuickReply(validStoreId, validId)
-    }
     return apiData(
       inboxPath(validStoreId, `/quick-replies/${encodeURIComponent(validId)}`),
       deleteQuickReplyResponseSchema,
@@ -489,9 +436,6 @@ export async function getEntryKit(
 ) {
   return settle(async (): Promise<InboxEntryKitData> => {
     const validStoreId = requireUuid(storeId, "Store id")
-    if (await beginInboxMock()) {
-      return inboxMock.getEntryKit(validStoreId)
-    }
     const raw = await apiData(
       inboxPath(validStoreId, "/entry-kit"),
       entryKitResponseSchema,

@@ -18,6 +18,7 @@ jobs:
     uses: ./.github/workflows/_ci.yml
     permissions:
       contents: read
+      pull-requests: read
     with:
       run_all: false
       allow_destructive_migration: ${{ contains(github.event.pull_request.labels.*.name, 'allow-destructive-migration') }}
@@ -42,7 +43,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Requires Dependency graph + GitHub Advanced Security; pnpm audit below covers it otherwise.
       - name: Review newly introduced dependency vulnerabilities
+        if: vars.DEPENDENCY_REVIEW_ENABLED == 'true'
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
         with:
           fail-on-severity: high
