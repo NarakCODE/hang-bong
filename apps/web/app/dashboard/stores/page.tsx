@@ -25,14 +25,16 @@ import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { useStoreBilling } from "@/hooks"
 import { formatMoney } from "@/lib/hangbong-types"
 import {
   evaluateStoreDeletionObligations,
+  PLAN_CATALOG,
   type BranchSummaryRecord,
   type InventoryTransferItem,
+  type InventoryTransferRecord,
   type TransferStatus,
 } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
@@ -130,18 +132,221 @@ export default function StoresPage() {
     currency,
     locale,
     products,
+    orders,
+    staff,
+    ownerProfile,
   } = useHangBong()
-  const {
-    branches,
+  const billingQuery = useStoreBilling(activeStore.id)
+  const activePlanDef = React.useMemo(() => {
+    const planCode = billingQuery.data?.entitlement.plan ?? "starter"
+    if (planCode === "pro" || planCode === "growth") return PLAN_CATALOG[1]!
+    return PLAN_CATALOG[0]!
+  }, [billingQuery.data?.entitlement.plan])
+
+  const [localBranches, setLocalBranches] = React.useState<
+    BranchSummaryRecord[]
+  >([])
+  const [archivedBranchIds, setArchivedBranchIds] = React.useState<
+    Record<string, boolean>
+  >({})
+  const [deletedBranchIds, setDeletedBranchIds] = React.useState<Set<string>>(
+    () => new Set()
+  )
+  const [transfers, setTransfers] = React.useState<InventoryTransferRecord[]>(
+    []
+  )
+
+  const baseBranches = React.useMemo<BranchSummaryRecord[]>(() => {
+    const paidOrders = orders.filter(
+      (o) => o.status !== "rejected" && o.status !== "expired"
+    )
+    const activeRevenue = paidOrders.reduce(
+      (sum, o) => sum + o.totalMinor,
+      0
+    )
+    const activeCogs = paidOrders.reduce(
+      (sum, o) =>
+        sum +
+        o.items.reduce(
+          (lineSum, item) =>
+            lineSum + Math.round(item.unitPriceMinor * 0.48) * item.quantity,
+          0
+        ),
+      0
+    )
+    const openOrdersCount = orders.filter((o) =>
+      ["paid", "preparing", "shipped"].includes(o.status)
+    ).length
+    const pendingPaywayCount = orders.filter((o) =>
+      ["pending_payment", "awaiting_verification"].includes(o.status)
+    ).length
+    const unpaidCodCount = orders.filter(
+      (o) => o.codStatus === "unpaid"
+    ).length
+
+    const storeList =
+      stores.length > 0
+        ? stores
+        : [activeStore]
+
+    return storeList.map((store) => {
+      const isActive = store.id === activeStore.id
+      const inTransitTransfersCount = transfers.filter(
+        (t) =>
+          t.status === "in_transit" &&
+          (t.fromStoreId === store.id || t.toStoreId === store.id)
+      ).length
+      return {
+        id: store.id,
+        name: store.name,
+        slug: store.slug,
+        location: store.location || "Cambodia",
+        currency: store.currency,
+        status: archivedBranchIds[store.id] ? "archived" : "active",
+        openOrdersCount: isActive ? openOrdersCount : 0,
+        pendingPaywayCount: isActive ? pendingPaywayCount : 0,
+        unpaidCodCount: isActive ? unpaidCodCount : 0,
+        customerWalletLiabilityMinor: 0,
+        inTransitTransfersCount,
+        productCount: isActive ? products.length : 0,
+        staffCount: isActive ? staff.length : 0,
+        monthlyRevenueMinor: isActive ? activeRevenue : 0,
+        monthlyCogsMinor: isActive ? activeCogs : 0,
+        createdAt: new Date().toISOString(),
+      }
+    })
+  }, [
+    activeStore,
+    archivedBranchIds,
+    orders,
+    products.length,
+    staff.length,
+    stores,
     transfers,
-    activePlanDef,
-    getVariantCostMinor,
-    duplicateBranch,
-    toggleArchiveBranch,
-    deleteBranchLocal,
-    createTransfer,
-    advanceTransferStatus,
-  } = useStaticMvp()
+  ])
+
+  const branches = React.useMemo(
+    () =>
+      [...baseBranches, ...localBranches].filter(
+        (b) => !deletedBranchIds.has(b.id)
+      ),
+    [baseBranches, deletedBranchIds, localBranches]
+  )
+
+  const getVariantCostMinor = React.useCallback(
+    (_productId: string, _variantId: string, fallbackPriceMinor: number) =>
+      Math.round(fallbackPriceMinor * 0.48),
+    []
+  )
+
+  const duplicateBranch = React.useCallback(
+    (sourceId: string, newName: string, newLocation: string) => {
+      const source =
+        branches.find((b) => b.id === sourceId) ?? branches[0]
+      const slug = `${(source?.slug || "branch").slice(0, 16)}-${Math.random().toString(36).slice(2, 6)}`
+      const created: BranchSummaryRecord = {
+        id: `branch_${Date.now().toString(36)}`,
+        name: newName,
+        slug,
+        location: newLocation,
+        currency: source?.currency ?? currency,
+        status: "active",
+        openOrdersCount: 0,
+        pendingPaywayCount: 0,
+        unpaidCodCount: 0,
+        customerWalletLiabilityMinor: 0,
+        inTransitTransfersCount: 0,
+        productCount: source?.productCount ?? 0,
+        staffCount: 1,
+        monthlyRevenueMinor: 0,
+        monthlyCogsMinor: 0,
+        createdAt: new Date().toISOString(),
+      }
+      setLocalBranches((prev) => [...prev, created])
+      return created
+    },
+    [branches, currency]
+  )
+
+  const toggleArchiveBranch = React.useCallback(
+    (branchId: string) => {
+      setLocalBranches((prev) =>
+        prev.map((b) =>
+          b.id === branchId
+            ? { ...b, status: b.status === "archived" ? "active" : "archived" }
+            : b
+        )
+      )
+      setArchivedBranchIds((prev) => ({
+        ...prev,
+        [branchId]: !prev[branchId],
+      }))
+    },
+    []
+  )
+
+  const deleteBranchLocal = React.useCallback((branchId: string) => {
+    setDeletedBranchIds((prev) => new Set([...prev, branchId]))
+  }, [])
+
+  const createTransfer = React.useCallback(
+    (input: {
+      fromStoreId: string
+      toStoreId: string
+      items: InventoryTransferItem[]
+      note: string
+    }) => {
+      const fromName =
+        branches.find((b) => b.id === input.fromStoreId)?.name ??
+        input.fromStoreId
+      const toName =
+        branches.find((b) => b.id === input.toStoreId)?.name ?? input.toStoreId
+      const created: InventoryTransferRecord = {
+        id: `trf_${Date.now().toString(36)}`,
+        transferNumber: `TRF-${Math.floor(1000 + Math.random() * 8999)}`,
+        fromStoreId: input.fromStoreId,
+        fromStoreName: fromName,
+        toStoreId: input.toStoreId,
+        toStoreName: toName,
+        status: "draft",
+        items: input.items,
+        note: input.note,
+        createdBy: ownerProfile.name || "Store Owner",
+        receivedBy: null,
+        shippedAt: null,
+        receivedAt: null,
+        createdAt: new Date().toISOString(),
+      }
+      setTransfers((prev) => [created, ...prev])
+    },
+    [branches, ownerProfile.name]
+  )
+
+  const advanceTransferStatus = React.useCallback(
+    (
+      transferId: string,
+      nextStatus: "in_transit" | "received" | "cancelled"
+    ) => {
+      const now = new Date().toISOString()
+      setTransfers((prev) =>
+        prev.map((t) =>
+          t.id === transferId
+            ? {
+                ...t,
+                status: nextStatus,
+                shippedAt: nextStatus === "in_transit" ? now : t.shippedAt,
+                receivedAt: nextStatus === "received" ? now : t.receivedAt,
+                receivedBy:
+                  nextStatus === "received"
+                    ? ownerProfile.name || "Store Owner"
+                    : t.receivedBy,
+              }
+            : t
+        )
+      )
+    },
+    [ownerProfile.name]
+  )
 
   const [activeTab, setActiveTab] = React.useState<StoresTab>("branches")
 

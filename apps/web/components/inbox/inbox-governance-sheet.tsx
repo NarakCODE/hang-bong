@@ -21,7 +21,7 @@ import {
   STORE_ROLE_META,
   type Locale,
 } from "@/lib/hangbong-types"
-import { useStaticMvp } from "@/lib/static-mvp-store"
+import type { InternalNoteRecord } from "@/lib/static-mvp-helpers"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SquareLock02Icon } from "@hugeicons/core-free-icons";
@@ -31,6 +31,14 @@ interface InboxGovernanceSheetProps {
   onOpenChange: (open: boolean) => void
   conversation: InboxConversationItem | null
   locale: Locale
+  assignments?: Record<string, string>
+  internalNotes?: InternalNoteRecord[]
+  onAssignEntity?: (entityKey: string, assigneeName: string) => void
+  onAddInternalNote?: (
+    entityType: "order" | "conversation",
+    entityId: string,
+    body: string
+  ) => void
 }
 
 function formatNoteTimestamp(iso: string): string {
@@ -49,10 +57,53 @@ export function InboxGovernanceSheet({
   onOpenChange,
   conversation,
   locale,
+  assignments: externalAssignments,
+  internalNotes: externalInternalNotes,
+  onAssignEntity,
+  onAddInternalNote,
 }: InboxGovernanceSheetProps) {
   const { staff, ownerProfile } = useHangBong()
-  const { assignments, assignEntity, internalNotes, addInternalNote } =
-    useStaticMvp()
+  const [localAssignments, setLocalAssignments] = React.useState<
+    Record<string, string>
+  >({})
+  const [localInternalNotes, setLocalInternalNotes] = React.useState<
+    InternalNoteRecord[]
+  >([])
+  const assignments = externalAssignments ?? localAssignments
+  const internalNotes = externalInternalNotes ?? localInternalNotes
+
+  const assignEntity = React.useCallback(
+    (entityKey: string, assigneeName: string) => {
+      if (onAssignEntity) {
+        onAssignEntity(entityKey, assigneeName)
+      } else {
+        setLocalAssignments((prev) => ({ ...prev, [entityKey]: assigneeName }))
+      }
+    },
+    [onAssignEntity]
+  )
+
+  const addInternalNote = React.useCallback(
+    (entityType: "order" | "conversation", entityId: string, body: string) => {
+      if (onAddInternalNote) {
+        onAddInternalNote(entityType, entityId, body)
+        return
+      }
+      const authorName = ownerProfile.name.trim() || "Store Owner"
+      setLocalInternalNotes((prev) => [
+        {
+          id: `note_${Date.now().toString(36)}`,
+          entityType,
+          entityId,
+          authorName,
+          body,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ])
+    },
+    [onAddInternalNote, ownerProfile.name]
+  )
 
   const [lastConversation, setLastConversation] =
     React.useState<InboxConversationItem | null>(conversation)

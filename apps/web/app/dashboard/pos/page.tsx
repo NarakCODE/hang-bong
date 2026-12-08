@@ -44,11 +44,14 @@ import {
 import { generateQrMatrix } from "@/lib/qr-svg"
 import {
   calculateOrderPricing,
+  type CashierShiftRecord,
+  type CrmCustomerRecord,
   type ModifierGroup,
   type PosOrderRecord,
   type PriceTier,
+  type ProductCatalogExtras,
+  type PromotionRule,
 } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon, MinusSignIcon, Add01Icon, Delete02Icon, Alert02Icon } from "@hugeicons/core-free-icons";
@@ -392,20 +395,97 @@ export default function PosPage() {
   const {
     activeStore,
     ownerProfile,
+    orders,
     products: storeProducts,
     categories: storeCategories,
     currency,
     locale,
   } = useHangBong()
-  const {
-    promotions,
-    customers,
-    productExtras,
-    posOrders,
-    shifts,
-    recordPosOrder,
-    getVariantCostMinor,
-  } = useStaticMvp()
+  const [promotions] = React.useState<PromotionRule[]>([])
+  const [productExtras] = React.useState<Record<string, ProductCatalogExtras>>(
+    {}
+  )
+  const [posOrders, setPosOrders] = React.useState<PosOrderRecord[]>([])
+  const [shifts] = React.useState<CashierShiftRecord[]>([])
+
+  const customers = React.useMemo<CrmCustomerRecord[]>(() => {
+    const grouped = new Map<string, CrmCustomerRecord>()
+    for (const order of orders) {
+      const key =
+        order.telegramUserId != null
+          ? `tg_${order.telegramUserId}`
+          : order.telegramHandle
+            ? `handle_${order.telegramHandle}`
+            : `name_${order.customerName || order.id}`
+      const existing = grouped.get(key)
+      const [firstName = "Customer", ...rest] = (
+        order.customerName || "Customer"
+      )
+        .trim()
+        .split(/\s+/)
+      const lastName = rest.join(" ")
+      const spend =
+        order.status !== "rejected" && order.status !== "expired"
+          ? order.totalMinor
+          : 0
+      if (!existing) {
+        grouped.set(key, {
+          id: key,
+          telegramUserId: order.telegramUserId ?? 0,
+          telegramUsername: order.telegramHandle || "",
+          firstName,
+          lastName,
+          phone: order.phone || "",
+          languageCode: order.customerLanguage === "km" ? "km" : "en",
+          tags: [],
+          isVip: spend >= 25000,
+          isBlacklisted: false,
+          blacklistReason: "",
+          savedAddresses: [],
+          loyaltyPoints: 0,
+          walletBalanceMinor: 0,
+          lifetimeSpendMinor: spend,
+          orderCount: 1,
+          lastOrderAt: order.createdAt,
+          purchasedCategories: [],
+          loyaltyLedger: [],
+          walletLedger: [],
+          recentOrders: [],
+        })
+      } else {
+        existing.orderCount += 1
+        existing.lifetimeSpendMinor += spend
+      }
+    }
+    return Array.from(grouped.values())
+  }, [orders])
+
+  const getVariantCostMinor = React.useCallback(
+    (_productId: string, _variantId: string, fallbackPriceMinor: number) =>
+      Math.round(fallbackPriceMinor * 0.48),
+    []
+  )
+
+  const recordPosOrder = React.useCallback(
+    (
+      input: Omit<
+        PosOrderRecord,
+        "id" | "orderNumber" | "storeId" | "createdAt" | "source"
+      >
+    ): PosOrderRecord => {
+      const created: PosOrderRecord = {
+        ...input,
+        id: `pos_ord_${Date.now().toString(36)}`,
+        orderNumber: `POS-${Math.floor(10000 + Math.random() * 89999)}`,
+        storeId: activeStore.id,
+        source: "pos",
+        createdAt: new Date().toISOString(),
+      }
+      setPosOrders((prev) => [created, ...prev])
+      return created
+    },
+    [activeStore.id]
+  )
 
   const usingDemoCatalog =
     storeProducts.length === 0 && activeStore.businessType === "food_beverage"

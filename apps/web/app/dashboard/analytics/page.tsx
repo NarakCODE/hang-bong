@@ -29,7 +29,6 @@ import {
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { formatMoney, type Currency } from "@/lib/hangbong-types"
 import { computeSkuMargins } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 
 type AnalyticsTimeframe = "1d" | "7d" | "30d"
@@ -38,11 +37,10 @@ const TIMEFRAME_OPTIONS: ReadonlyArray<{
   value: AnalyticsTimeframe
   label: string
   days: number
-  scaleFactor: number
 }> = [
-  { value: "1d", label: "Today", days: 1, scaleFactor: 0.08 },
-  { value: "7d", label: "Last 7 days", days: 7, scaleFactor: 0.32 },
-  { value: "30d", label: "Last 30 days", days: 30, scaleFactor: 1 },
+  { value: "1d", label: "Today", days: 1 },
+  { value: "7d", label: "Last 7 days", days: 7 },
+  { value: "30d", label: "Last 30 days", days: 30 },
 ]
 
 const WATERFALL_CHART_CONFIG = {
@@ -88,59 +86,9 @@ function formatCompactMoney(
   return `$${COMPACT_NUMBER_FORMATTER.format(dollars)}`
 }
 
-const SEED_SKU_LINES: ReadonlyArray<{
-  sku: string
-  productName: string
-  variantTitle: string
-  quantity: number
-  unitPriceMinor: number
-  unitCostMinor: number
-}> = [
-  {
-    sku: "MK-ARB-500",
-    productName: "Mondulkiri Arabica Roast",
-    variantTitle: "500g Whole Bean",
-    quantity: 48,
-    unitPriceMinor: 1200,
-    unitCostMinor: 620,
-  },
-  {
-    sku: "MTC-OAT-L",
-    productName: "Iced Matcha Oat Latte",
-    variantTitle: "Large 22oz",
-    quantity: 112,
-    unitPriceMinor: 390,
-    unitCostMinor: 145,
-  },
-  {
-    sku: "DRP-WHT-01",
-    productName: "Ceramic Pour-Over Dripper",
-    variantTitle: "Matte White",
-    quantity: 22,
-    unitPriceMinor: 1900,
-    unitCostMinor: 850,
-  },
-  {
-    sku: "KP-PEP-250",
-    productName: "Kampot Red Peppercorn",
-    variantTitle: "250g Glass Jar",
-    quantity: 34,
-    unitPriceMinor: 950,
-    unitCostMinor: 430,
-  },
-  {
-    sku: "CBM-BTL-500",
-    productName: "Cold Brew Concentrate",
-    variantTitle: "500ml Bottle",
-    quantity: 41,
-    unitPriceMinor: 750,
-    unitCostMinor: 310,
-  },
-]
-
 export default function AnalyticsPage() {
-  const { orders, products, currency, locale, activeStore } = useHangBong()
-  const { posOrders, branches, customers, getVariantCostMinor } = useStaticMvp()
+  const { orders, products, currency, locale, activeStore, stores } =
+    useHangBong()
 
   const [timeframe, setTimeframe] = React.useState<AnalyticsTimeframe>("30d")
   const [branchFilter, setBranchFilter] = React.useState<string>("all")
@@ -150,28 +98,26 @@ export default function AnalyticsPage() {
     TIMEFRAME_OPTIONS.find((item) => item.value === timeframe) ??
     TIMEFRAME_OPTIONS[2]!
 
-  const selectedBranches = React.useMemo(
+  const branches = React.useMemo(
     () =>
-      branchFilter === "all"
-        ? branches
-        : branches.filter((branch) => branch.id === branchFilter),
-    [branches, branchFilter]
+      stores.length > 0
+        ? stores.map((store) => ({
+            id: store.id,
+            name: store.name,
+            location: store.location || "Cambodia",
+          }))
+        : [
+            {
+              id: activeStore.id,
+              name: activeStore.name || "Primary store",
+              location: activeStore.location || "Cambodia",
+            },
+          ],
+    [activeStore.id, activeStore.location, activeStore.name, stores]
   )
 
-  const branchShareRatio = React.useMemo(() => {
-    const totalAll = branches.reduce((sum, b) => sum + b.monthlyRevenueMinor, 0)
-    const totalSel = selectedBranches.reduce(
-      (sum, b) => sum + b.monthlyRevenueMinor,
-      0
-    )
-    if (totalAll <= 0) return 1
-    return totalSel / totalAll
-  }, [branches, selectedBranches])
-
   const includesPrimaryBranch =
-    branchFilter === "all" ||
-    branchFilter === activeStore.id ||
-    branchFilter === branches[0]?.id
+    branchFilter === "all" || branchFilter === activeStore.id
 
   const variantLookup = React.useMemo(() => {
     const map = new Map<
@@ -203,24 +149,12 @@ export default function AnalyticsPage() {
         })
       : []
 
-    const eligiblePosOrders = includesPrimaryBranch
-      ? posOrders.filter((order) => {
-          const ts = Date.parse(order.createdAt)
-          return Number.isNaN(ts) || ts >= cutoffMs
-        })
-      : []
-
-    const branchBaselineRevenue = Math.round(
-      selectedBranches.reduce((sum, b) => sum + b.monthlyRevenueMinor, 0) *
-        activeTimeframe.scaleFactor
-    )
-    const branchBaselineCogs = Math.round(
-      selectedBranches.reduce((sum, b) => sum + b.monthlyCogsMinor, 0) *
-        activeTimeframe.scaleFactor
-    )
-
     const liveGross = eligibleLiveOrders.reduce(
       (sum, order) => sum + order.subtotalMinor,
+      0
+    )
+    const liveDiscounts = eligibleLiveOrders.reduce(
+      (sum, order) => sum + (order.discountMinor ?? 0),
       0
     )
     const liveRefunds = eligibleLiveOrders.reduce(
@@ -230,55 +164,28 @@ export default function AnalyticsPage() {
     const liveCogs = eligibleLiveOrders.reduce((sum, order) => {
       return (
         sum +
-        order.items.reduce((lineSum, item) => {
-          const cost =
-            item.productId && item.variantId
-              ? getVariantCostMinor(
-                  item.productId,
-                  item.variantId,
-                  item.unitPriceMinor
-                )
-              : Math.round(item.unitPriceMinor * 0.48)
-          return lineSum + cost * item.quantity
-        }, 0)
+        order.items.reduce(
+          (lineSum, item) =>
+            lineSum + Math.round(item.unitPriceMinor * 0.48) * item.quantity,
+          0
+        )
       )
     }, 0)
 
-    const posGross = eligiblePosOrders.reduce(
-      (sum, order) => sum + order.subtotalMinor,
-      0
-    )
-    const posDiscounts = eligiblePosOrders.reduce(
-      (sum, order) => sum + order.discountMinor,
-      0
-    )
-    const posCogs = eligiblePosOrders.reduce(
-      (sum, order) =>
-        sum +
-        order.items.reduce(
-          (lineSum, item) => lineSum + item.unitCostMinor * item.quantity,
-          0
-        ),
-      0
-    )
-
-    const grossSalesMinor = branchBaselineRevenue + liveGross + posGross
-    const discountsMinor =
-      posDiscounts + Math.round(branchBaselineRevenue * 0.045)
-    const refundsMinor =
-      liveRefunds + Math.round(branchBaselineRevenue * 0.018)
+    const grossSalesMinor = liveGross
+    const discountsMinor = liveDiscounts
+    const refundsMinor = liveRefunds
     const netRevenueMinor = Math.max(
       0,
       grossSalesMinor - discountsMinor - refundsMinor
     )
-    const cogsMinor = branchBaselineCogs + liveCogs + posCogs
+    const cogsMinor = liveCogs
     const grossProfitMinor = netRevenueMinor - cogsMinor
     const grossMarginPct =
       netRevenueMinor > 0 ? (grossProfitMinor / netRevenueMinor) * 100 : 0
     const cogsSharePct =
       netRevenueMinor > 0 ? (cogsMinor / netRevenueMinor) * 100 : 0
 
-    // Build combined SKU margin lines (real orders + POS + scaled baseline)
     const combinedLines: Array<{
       sku: string
       productName: string
@@ -297,14 +204,7 @@ export default function AnalyticsPage() {
             .toUpperCase()
             .replace(/[^A-Z0-9]+/g, "-")
             .slice(0, 10)
-        const unitCostMinor =
-          item.productId && item.variantId
-            ? getVariantCostMinor(
-                item.productId,
-                item.variantId,
-                item.unitPriceMinor
-              )
-            : Math.round(item.unitPriceMinor * 0.48)
+        const unitCostMinor = Math.round(item.unitPriceMinor * 0.48)
         combinedLines.push({
           sku,
           productName: item.name,
@@ -312,34 +212,6 @@ export default function AnalyticsPage() {
           quantity: item.quantity,
           unitPriceMinor: item.unitPriceMinor,
           unitCostMinor,
-        })
-      }
-    }
-
-    for (const order of eligiblePosOrders) {
-      for (const item of order.items) {
-        combinedLines.push({
-          sku: item.sku,
-          productName: item.name,
-          variantTitle: item.variantTitle,
-          quantity: item.quantity,
-          unitPriceMinor: item.unitPriceMinor,
-          unitCostMinor: item.unitCostMinor,
-        })
-      }
-    }
-
-    if (
-      combinedLines.length === 0 &&
-      products.length === 0 &&
-      activeStore.businessType === "food_beverage"
-    ) {
-      const seedFactor = activeTimeframe.scaleFactor * branchShareRatio
-      for (const seed of SEED_SKU_LINES) {
-        const qty = Math.max(1, Math.round(seed.quantity * seedFactor))
-        combinedLines.push({
-          ...seed,
-          quantity: qty,
         })
       }
     }
@@ -357,28 +229,23 @@ export default function AnalyticsPage() {
       cogsSharePct,
       skuMargins,
     }
-  }, [
-    activeStore.businessType,
-    activeTimeframe,
-    branchShareRatio,
-    getVariantCostMinor,
-    includesPrimaryBranch,
-    nowMs,
-    orders,
-    posOrders,
-    products.length,
-    selectedBranches,
-    variantLookup,
-  ])
+  }, [activeTimeframe.days, includesPrimaryBranch, nowMs, orders, variantLookup])
 
   const retention = React.useMemo(() => {
-    const activeCustomers = customers.filter((c) => !c.isBlacklisted)
-    const total = activeCustomers.length
-    const oneOrder = activeCustomers.filter((c) => c.orderCount <= 1).length
-    const twoToFour = activeCustomers.filter(
-      (c) => c.orderCount >= 2 && c.orderCount <= 4
-    ).length
-    const fivePlus = activeCustomers.filter((c) => c.orderCount >= 5).length
+    const countsByCustomer = new Map<string, number>()
+    for (const order of orders) {
+      if (order.status === "rejected" || order.status === "expired") continue
+      const key =
+        order.telegramUserId != null
+          ? `tg:${order.telegramUserId}`
+          : order.telegramHandle || order.customerName || order.id
+      countsByCustomer.set(key, (countsByCustomer.get(key) ?? 0) + 1)
+    }
+    const counts = Array.from(countsByCustomer.values())
+    const total = counts.length
+    const oneOrder = counts.filter((c) => c <= 1).length
+    const twoToFour = counts.filter((c) => c >= 2 && c <= 4).length
+    const fivePlus = counts.filter((c) => c >= 5).length
     const repeatCount = twoToFour + fivePlus
     const newCount = oneOrder
     const repeatRatePct = total > 0 ? (repeatCount / total) * 100 : 0
@@ -391,16 +258,13 @@ export default function AnalyticsPage() {
       twoToFour,
       fivePlus,
     }
-  }, [customers])
+  }, [orders])
 
   const branchRows = React.useMemo(() => {
     return branches.map((branch) => {
-      const revenueMinor = Math.round(
-        branch.monthlyRevenueMinor * activeTimeframe.scaleFactor
-      )
-      const cogsMinor = Math.round(
-        branch.monthlyCogsMinor * activeTimeframe.scaleFactor
-      )
+      const isActive = branch.id === activeStore.id
+      const revenueMinor = isActive ? metrics.netRevenueMinor : 0
+      const cogsMinor = isActive ? metrics.cogsMinor : 0
       const grossProfitMinor = revenueMinor - cogsMinor
       const marginPct =
         revenueMinor > 0 ? (grossProfitMinor / revenueMinor) * 100 : 0
@@ -414,7 +278,7 @@ export default function AnalyticsPage() {
         marginPct,
       }
     })
-  }, [branches, activeTimeframe.scaleFactor])
+  }, [activeStore.id, branches, metrics.cogsMinor, metrics.netRevenueMinor])
 
   const consolidatedTotals = React.useMemo(() => {
     const revenueMinor = branchRows.reduce((sum, b) => sum + b.revenueMinor, 0)

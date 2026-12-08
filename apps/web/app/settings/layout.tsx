@@ -9,7 +9,6 @@ import { SettingsWorkspaceProvider } from "@/components/dashboard/settings-works
 import { NotificationsProvider } from "@/components/notifications/notifications-provider"
 import { loadDashboardBootstrap } from "@/lib/auth/dal"
 import { isPlatformAdminSession } from "@/lib/models/access"
-import { StaticMvpProvider } from "@/lib/static-mvp-store"
 import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 
 export default async function SettingsLayout({
@@ -46,14 +45,12 @@ export default async function SettingsLayout({
     >
       <NotificationsProvider principalId={session.user.id}>
         <MerchantHangBongProvider>
-          <StaticMvpProvider>
-            <SettingsWorkspaceProvider>
-              <SettingsShell banner={<ImpersonationBanner />}>
-                <MerchantRouteGuard>{children}</MerchantRouteGuard>
-              </SettingsShell>
-              <DrawerProvider />
-            </SettingsWorkspaceProvider>
-          </StaticMvpProvider>
+          <SettingsWorkspaceProvider>
+            <SettingsShell banner={<ImpersonationBanner />}>
+              <MerchantRouteGuard>{children}</MerchantRouteGuard>
+            </SettingsShell>
+            <DrawerProvider />
+          </SettingsWorkspaceProvider>
         </MerchantHangBongProvider>
       </NotificationsProvider>
     </AccessProvider>

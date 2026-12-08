@@ -46,8 +46,10 @@ import {
   type ProductVariant,
 } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
-import type { StockMovementType } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
+import type {
+  StockMovementRecord,
+  StockMovementType,
+} from "@/lib/static-mvp-helpers"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Add01Icon } from "@hugeicons/core-free-icons";
@@ -107,13 +109,23 @@ function formatMovementTime(iso: string): string {
   })
 }
 
-function StockHistoryDrawerBody() {
+function StockHistoryDrawerBody({
+  lowStockAutoAlertEnabled = true,
+  onLowStockAutoAlertChange,
+}: {
+  lowStockAutoAlertEnabled?: boolean
+  onLowStockAutoAlertChange?: (enabled: boolean) => void
+}) {
   const { catalogScope, currency, products } = useHangBong()
-  const {
-    stockMovements,
-    lowStockAutoAlertEnabled,
-    setLowStockAutoAlertEnabled,
-  } = useStaticMvp()
+  const [localAlertEnabled, setLocalAlertEnabled] = React.useState(
+    lowStockAutoAlertEnabled
+  )
+  const effectiveAlertEnabled = onLowStockAutoAlertChange
+    ? lowStockAutoAlertEnabled
+    : localAlertEnabled
+  const handleAlertToggle =
+    onLowStockAutoAlertChange ?? setLocalAlertEnabled
+  const stockMovements: StockMovementRecord[] = []
   const storeId = catalogScope.storeId
   const [drawerTab, setDrawerTab] = React.useState<"movements" | "audit">(
     "movements"
@@ -176,8 +188,8 @@ function StockHistoryDrawerBody() {
           </div>
           <Switch
             size="sm"
-            checked={lowStockAutoAlertEnabled}
-            onCheckedChange={setLowStockAutoAlertEnabled}
+            checked={effectiveAlertEnabled}
+            onCheckedChange={handleAlertToggle}
             aria-label="Automated low-stock alerts"
           />
         </div>
@@ -380,7 +392,8 @@ export default function ProductsPage() {
     postProductToChannel,
     isActionPending,
   } = useHangBong()
-  const { lowStockAutoAlertEnabled } = useStaticMvp()
+  const [lowStockAutoAlertEnabled, setLowStockAutoAlertEnabled] =
+    React.useState(true)
 
   const [bulkImportOpen, setBulkImportOpen] = React.useState(false)
   const [batchEditOpen, setBatchEditOpen] = React.useState(false)
@@ -411,7 +424,12 @@ export default function ProductsPage() {
         title: "Stock audit history",
         showCloseButton: true,
       },
-      content: <StockHistoryDrawerBody />,
+      content: (
+        <StockHistoryDrawerBody
+          lowStockAutoAlertEnabled={lowStockAutoAlertEnabled}
+          onLowStockAutoAlertChange={setLowStockAutoAlertEnabled}
+        />
+      ),
       footer: {
         customRenderer: ({ closeDrawer }) => (
           <div className="flex justify-end gap-2 border-t border-fill-quaternary p-4">
@@ -422,7 +440,7 @@ export default function ProductsPage() {
         ),
       },
     })
-  }, [])
+  }, [lowStockAutoAlertEnabled])
 
   React.useEffect(() => {
     return () => {

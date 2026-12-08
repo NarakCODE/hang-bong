@@ -39,7 +39,6 @@ import type {
   PriceTier,
   ProductCatalogExtras,
 } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -147,7 +146,15 @@ export function ProductFormPage({
     postProductToChannel,
     adjustStock,
   } = useHangBong()
-  const { productExtras, saveProductExtras } = useStaticMvp()
+  const [productExtras, setProductExtras] = React.useState<
+    Record<string, ProductCatalogExtras>
+  >({})
+  const saveProductExtras = React.useCallback((extras: ProductCatalogExtras) => {
+    setProductExtras((prev) => ({
+      ...prev,
+      [extras.productId]: extras,
+    }))
+  }, [])
 
   const canEditCatalog = hasStorePermission(role, "catalog:edit")
   const canAdjustStock = hasStorePermission(role, "inventory:adjust")

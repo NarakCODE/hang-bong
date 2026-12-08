@@ -18,7 +18,6 @@ import { SummaryMetricCard } from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import type { PromotionRule, PromotionType } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
@@ -194,12 +193,45 @@ function createDefaultFormState(currency: Currency): PromoFormState {
 export default function PromotionsPage() {
   const { activeStore, role, locale } = useHangBong()
   const canEditCatalog = hasStorePermission(role, "catalog:edit")
-  const {
-    promotions,
-    upsertPromotion,
-    togglePromotionActive,
-    deletePromotion,
-  } = useStaticMvp()
+  const [promotions, setPromotions] = React.useState<PromotionRule[]>([])
+
+  const upsertPromotion = React.useCallback(
+    (
+      promo: Omit<PromotionRule, "id" | "createdAt" | "usageCount"> & {
+        id?: string
+      }
+    ) => {
+      setPromotions((prev) => {
+        if (promo.id) {
+          return prev.map((item) =>
+            item.id === promo.id ? { ...item, ...promo, id: item.id } : item
+          )
+        }
+        return [
+          {
+            ...promo,
+            id: `promo_${Date.now().toString(36)}`,
+            usageCount: 0,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev,
+        ]
+      })
+    },
+    []
+  )
+
+  const togglePromotionActive = React.useCallback((id: string) => {
+    setPromotions((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, active: !item.active } : item
+      )
+    )
+  }, [])
+
+  const deletePromotion = React.useCallback((id: string) => {
+    setPromotions((prev) => prev.filter((item) => item.id !== id))
+  }, [])
 
   const currency = activeStore.currency
   const [nowMs] = React.useState(() => Date.now())

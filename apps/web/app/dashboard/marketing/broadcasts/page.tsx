@@ -23,14 +23,16 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { useStoreBilling } from "@/hooks"
 import { formatMoney, type Currency } from "@/lib/hangbong-types"
 import {
   matchCustomersToSegment,
+  PLAN_CATALOG,
   type BroadcastCampaignRecord,
   type BroadcastSegmentFilter,
   type BroadcastStatus,
+  type CrmCustomerRecord,
 } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { LinkSquare02Icon, Add01Icon, SentIcon } from "@hugeicons/core-free-icons";
@@ -89,15 +91,108 @@ function deliveryProgressPercent(campaign: BroadcastCampaignRecord): number {
 }
 
 export default function BroadcastsPage() {
-  const { activeStore, currency, locale } = useHangBong()
-  const {
-    broadcasts,
-    customers,
-    subscription,
-    activePlanDef,
-    createBroadcast,
-    updateBroadcastStatus,
-  } = useStaticMvp()
+  const { activeStore, currency, locale, orders } = useHangBong()
+  const billingQuery = useStoreBilling(activeStore.id)
+  const activePlanDef = React.useMemo(() => {
+    const planCode = billingQuery.data?.entitlement.plan ?? "starter"
+    if (planCode === "pro" || planCode === "growth") return PLAN_CATALOG[1]!
+    return PLAN_CATALOG[0]!
+  }, [billingQuery.data?.entitlement.plan])
+
+  const [broadcasts, setBroadcasts] = React.useState<BroadcastCampaignRecord[]>(
+    []
+  )
+  const [broadcastsUsedThisMonth, setBroadcastsUsedThisMonth] =
+    React.useState(0)
+
+  const customers = React.useMemo<CrmCustomerRecord[]>(() => {
+    const grouped = new Map<string, CrmCustomerRecord>()
+    for (const order of orders) {
+      const key =
+        order.telegramUserId != null
+          ? `tg_${order.telegramUserId}`
+          : order.telegramHandle
+            ? `handle_${order.telegramHandle}`
+            : `name_${order.customerName || order.id}`
+      const existing = grouped.get(key)
+      const [firstName = "Customer", ...rest] = (
+        order.customerName || "Customer"
+      )
+        .trim()
+        .split(/\s+/)
+      const lastName = rest.join(" ")
+      const isCounted =
+        order.status !== "rejected" && order.status !== "expired"
+      const spend = isCounted ? order.totalMinor : 0
+      if (!existing) {
+        grouped.set(key, {
+          id: key,
+          telegramUserId: order.telegramUserId ?? 0,
+          telegramUsername: order.telegramHandle || "",
+          firstName,
+          lastName,
+          phone: order.phone || "",
+          languageCode: order.customerLanguage === "km" ? "km" : "en",
+          tags: [],
+          isVip: spend >= 25000,
+          isBlacklisted: false,
+          blacklistReason: "",
+          savedAddresses: [],
+          loyaltyPoints: 0,
+          walletBalanceMinor: 0,
+          lifetimeSpendMinor: spend,
+          orderCount: 1,
+          lastOrderAt: order.createdAt,
+          purchasedCategories: [],
+          loyaltyLedger: [],
+          walletLedger: [],
+          recentOrders: [],
+        })
+      } else {
+        existing.orderCount += 1
+        existing.lifetimeSpendMinor += spend
+        if (existing.lifetimeSpendMinor >= 25000) existing.isVip = true
+        if (
+          order.createdAt &&
+          (!existing.lastOrderAt || order.createdAt > existing.lastOrderAt)
+        ) {
+          existing.lastOrderAt = order.createdAt
+        }
+      }
+    }
+    return Array.from(grouped.values())
+  }, [orders])
+
+  const createBroadcast = React.useCallback(
+    (
+      input: Omit<
+        BroadcastCampaignRecord,
+        "id" | "createdAt" | "sentCount" | "failedCount" | "blockedCount"
+      >
+    ): BroadcastCampaignRecord => {
+      const created: BroadcastCampaignRecord = {
+        ...input,
+        id: `bc_${Date.now().toString(36)}`,
+        sentCount: 0,
+        failedCount: 0,
+        blockedCount: 0,
+        createdAt: new Date().toISOString(),
+      }
+      setBroadcasts((prev) => [created, ...prev])
+      setBroadcastsUsedThisMonth((prev) => prev + 1)
+      return created
+    },
+    []
+  )
+
+  const updateBroadcastStatus = React.useCallback(
+    (id: string, patch: Partial<BroadcastCampaignRecord>) => {
+      setBroadcasts((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+      )
+    },
+    []
+  )
 
   const [createOpen, setCreateOpen] = React.useState(false)
   const [name, setName] = React.useState("")
@@ -211,7 +306,7 @@ export default function BroadcastsPage() {
   )
 
   const quotaMax = Math.max(1, activePlanDef.maxBroadcastsPerMonth)
-  const quotaUsed = subscription.broadcastsUsedThisMonth
+  const quotaUsed = broadcastsUsedThisMonth
   const quotaPercent = Math.min(100, Math.round((quotaUsed / quotaMax) * 100))
   const quotaExhausted = quotaUsed >= quotaMax
 

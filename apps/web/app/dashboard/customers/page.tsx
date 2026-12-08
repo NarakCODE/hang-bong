@@ -35,8 +35,11 @@ import { SummaryMetricCard } from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { formatMoney, getUserAvatarUrl } from "@/lib/hangbong-types"
-import type { CrmCustomerRecord } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
+import type {
+  CrmCustomerRecord,
+  CustomerSavedAddress,
+  StoreLoyaltyConfig,
+} from "@/lib/static-mvp-helpers"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { LinkSquare02Icon, Add01Icon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -78,19 +81,216 @@ function isRepeatCustomer(customer: CrmCustomerRecord): boolean {
   )
 }
 
+const DEFAULT_LOYALTY_CONFIG: StoreLoyaltyConfig = {
+  enabled: false,
+  earnPointsPerUsd: 10,
+  redeemMinorPerPoint: 1,
+  vipSpendThresholdMinor: 25000,
+  cashbackPercent: 3,
+}
+
 export default function CustomersPage() {
-  const { currency, locale } = useHangBong()
-  const {
-    customers,
-    loyaltyConfig,
-    updateCustomer,
-    addCustomerAddress,
-    removeCustomerAddress,
-    adjustCustomerPoints,
-    adjustCustomerWallet,
-    toggleCustomerBlacklist,
-    updateLoyaltyConfig,
-  } = useStaticMvp()
+  const { currency, locale, orders, ownerProfile } = useHangBong()
+  const [customerOverrides, setCustomerOverrides] = React.useState<
+    Record<string, Partial<CrmCustomerRecord>>
+  >({})
+  const [loyaltyConfig, setLoyaltyConfig] = React.useState<StoreLoyaltyConfig>(
+    DEFAULT_LOYALTY_CONFIG
+  )
+
+  const customers = React.useMemo<CrmCustomerRecord[]>(() => {
+    const grouped = new Map<string, CrmCustomerRecord>()
+    for (const order of orders) {
+      const key =
+        order.telegramUserId != null
+          ? `tg_${order.telegramUserId}`
+          : order.telegramHandle
+            ? `handle_${order.telegramHandle}`
+            : `name_${order.customerName || order.id}`
+      const existing = grouped.get(key)
+      const [firstName = "Customer", ...rest] = (
+        order.customerName || "Customer"
+      )
+        .trim()
+        .split(/\s+/)
+      const lastName = rest.join(" ")
+      const isCounted =
+        order.status !== "rejected" && order.status !== "expired"
+      const spend = isCounted ? order.totalMinor : 0
+      const orderEntry = {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        totalMinor: order.totalMinor,
+        createdAt: order.createdAt,
+      }
+      if (!existing) {
+        grouped.set(key, {
+          id: key,
+          telegramUserId: order.telegramUserId ?? 0,
+          telegramUsername: order.telegramHandle || "",
+          firstName,
+          lastName,
+          phone: order.phone || "",
+          languageCode: order.customerLanguage === "km" ? "km" : "en",
+          tags: [],
+          isVip: spend >= loyaltyConfig.vipSpendThresholdMinor,
+          isBlacklisted: false,
+          blacklistReason: "",
+          savedAddresses: order.address
+            ? [
+                {
+                  id: `addr_${order.id}`,
+                  label: "Delivery",
+                  address: order.address,
+                  deliveryNote: order.note ?? "",
+                  lat: null,
+                  lng: null,
+                },
+              ]
+            : [],
+          loyaltyPoints: 0,
+          walletBalanceMinor: 0,
+          lifetimeSpendMinor: spend,
+          orderCount: 1,
+          lastOrderAt: order.createdAt,
+          purchasedCategories: [],
+          loyaltyLedger: [],
+          walletLedger: [],
+          recentOrders: [orderEntry],
+        })
+      } else {
+        existing.orderCount += 1
+        existing.lifetimeSpendMinor += spend
+        if (
+          existing.lifetimeSpendMinor >= loyaltyConfig.vipSpendThresholdMinor
+        ) {
+          existing.isVip = true
+        }
+        if (!existing.phone && order.phone) existing.phone = order.phone
+        if (
+          order.createdAt &&
+          (!existing.lastOrderAt || order.createdAt > existing.lastOrderAt)
+        ) {
+          existing.lastOrderAt = order.createdAt
+        }
+        if (existing.recentOrders.length < 10) {
+          existing.recentOrders.push(orderEntry)
+        }
+      }
+    }
+    return Array.from(grouped.values()).map((base) => {
+      const override = customerOverrides[base.id]
+      return override ? { ...base, ...override } : base
+    })
+  }, [customerOverrides, loyaltyConfig.vipSpendThresholdMinor, orders])
+
+  const updateCustomer = React.useCallback(
+    (customerId: string, patch: Partial<CrmCustomerRecord>) => {
+      setCustomerOverrides((prev) => ({
+        ...prev,
+        [customerId]: {
+          ...(prev[customerId] ?? {}),
+          ...patch,
+        },
+      }))
+    },
+    []
+  )
+
+  const addCustomerAddress = React.useCallback(
+    (customerId: string, address: Omit<CustomerSavedAddress, "id">) => {
+      const current = customers.find((c) => c.id === customerId)
+      if (!current) return
+      updateCustomer(customerId, {
+        savedAddresses: [
+          ...current.savedAddresses,
+          {
+            ...address,
+            id: `addr_${Date.now().toString(36)}`,
+          },
+        ],
+      })
+    },
+    [customers, updateCustomer]
+  )
+
+  const removeCustomerAddress = React.useCallback(
+    (customerId: string, addressId: string) => {
+      const current = customers.find((c) => c.id === customerId)
+      if (!current) return
+      updateCustomer(customerId, {
+        savedAddresses: current.savedAddresses.filter((a) => a.id !== addressId),
+      })
+    },
+    [customers, updateCustomer]
+  )
+
+  const adjustCustomerPoints = React.useCallback(
+    (customerId: string, pointsDelta: number, reason: string) => {
+      const current = customers.find((c) => c.id === customerId)
+      if (!current) return
+      const nextPoints = Math.max(0, current.loyaltyPoints + pointsDelta)
+      updateCustomer(customerId, {
+        loyaltyPoints: nextPoints,
+        loyaltyLedger: [
+          {
+            id: `loy_${Date.now().toString(36)}`,
+            pointsDelta,
+            balanceAfter: nextPoints,
+            reason: reason || "Manual adjustment",
+            actorName: ownerProfile.name || "Store Owner",
+            createdAt: new Date().toISOString(),
+          },
+          ...current.loyaltyLedger,
+        ],
+      })
+    },
+    [customers, ownerProfile.name, updateCustomer]
+  )
+
+  const adjustCustomerWallet = React.useCallback(
+    (customerId: string, amountMinorDelta: number, reason: string) => {
+      const current = customers.find((c) => c.id === customerId)
+      if (!current) return
+      const nextBalance = Math.max(
+        0,
+        current.walletBalanceMinor + amountMinorDelta
+      )
+      updateCustomer(customerId, {
+        walletBalanceMinor: nextBalance,
+        walletLedger: [
+          {
+            id: `wal_${Date.now().toString(36)}`,
+            amountMinorDelta,
+            balanceAfterMinor: nextBalance,
+            reason: reason || "Manual store credit adjustment",
+            actorName: ownerProfile.name || "Store Owner",
+            createdAt: new Date().toISOString(),
+          },
+          ...current.walletLedger,
+        ],
+      })
+    },
+    [customers, ownerProfile.name, updateCustomer]
+  )
+
+  const toggleCustomerBlacklist = React.useCallback(
+    (customerId: string, blacklisted: boolean, reason: string) => {
+      updateCustomer(customerId, {
+        isBlacklisted: blacklisted,
+        blacklistReason: blacklisted ? reason : "",
+      })
+    },
+    [updateCustomer]
+  )
+
+  const updateLoyaltyConfig = React.useCallback(
+    (patch: Partial<StoreLoyaltyConfig>) => {
+      setLoyaltyConfig((prev) => ({ ...prev, ...patch }))
+    },
+    []
+  )
 
   const [segmentTab, setSegmentTab] = React.useState<CustomerSegmentTab>("all")
   const [searchQuery, setSearchQuery] = React.useState("")

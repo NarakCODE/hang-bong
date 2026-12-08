@@ -21,6 +21,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -35,8 +36,8 @@ import {
 import {
   parseCatalogCsvImport,
   serializeCatalogToCsv,
+  type ProductCatalogExtras,
 } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon, DownloadIcon } from "@hugeicons/core-free-icons";
 
@@ -83,14 +84,18 @@ export function BulkImportExportDialog({
   canEditCatalog,
   onImportComplete,
 }: BulkImportExportDialogProps) {
-  const { activeStore, ownerProfile, addProduct, updateProduct } = useHangBong()
-  const {
-    productExtras,
-    saveProductExtras,
-    getVariantCostMinor,
-    recordStockMovement,
-    logActivity,
-  } = useStaticMvp()
+  const { activeStore, addProduct, updateProduct } = useHangBong()
+  const [productExtras, setProductExtras] = React.useState<
+    Record<string, ProductCatalogExtras>
+  >({})
+  const getVariantCostMinor = React.useCallback(
+    (productId: string, variantId: string, fallbackPriceMinor: number) => {
+      const saved = productExtras[productId]?.costByVariantId[variantId]
+      if (typeof saved === "number" && Number.isFinite(saved)) return saved
+      return Math.round(fallbackPriceMinor * 0.48)
+    },
+    [productExtras]
+  )
 
   const [csvText, setCsvText] = React.useState("")
   const [applying, setApplying] = React.useState(false)
@@ -175,37 +180,24 @@ export function BulkImportExportDialog({
       for (const row of validRows) {
         const match = existingBySku.get(row.sku.toUpperCase())
         if (match) {
-          const prevExtras = productExtras[match.product.id]
-          saveProductExtras({
-            productId: match.product.id,
-            isPreorder: prevExtras?.isPreorder ?? false,
-            preorderEta: prevExtras?.preorderEta ?? "",
-            publishAt: prevExtras?.publishAt ?? null,
-            modifierGroups: prevExtras?.modifierGroups ?? [],
-            costByVariantId: {
-              ...(prevExtras?.costByVariantId ?? {}),
-              [match.variant.id]: row.costMinor,
-            },
-            priceTiersByVariantId: prevExtras?.priceTiersByVariantId ?? {},
+          setProductExtras((prev) => {
+            const prevExtras = prev[match.product.id]
+            return {
+              ...prev,
+              [match.product.id]: {
+                productId: match.product.id,
+                isPreorder: prevExtras?.isPreorder ?? false,
+                preorderEta: prevExtras?.preorderEta ?? "",
+                publishAt: prevExtras?.publishAt ?? null,
+                modifierGroups: prevExtras?.modifierGroups ?? [],
+                costByVariantId: {
+                  ...(prevExtras?.costByVariantId ?? {}),
+                  [match.variant.id]: row.costMinor,
+                },
+                priceTiersByVariantId: prevExtras?.priceTiersByVariantId ?? {},
+              },
+            }
           })
-
-          const stockDelta = row.stockQty - match.variant.onHand
-          if (stockDelta !== 0) {
-            recordStockMovement({
-              productId: match.product.id,
-              variantId: match.variant.id,
-              productName: row.name,
-              variantTitle: row.variantTitle,
-              sku: row.sku,
-              movementType: stockDelta > 0 ? "restock" : "adjustment",
-              qtyDelta: stockDelta,
-              resultingStockQty: row.stockQty,
-              unitCostMinor: row.costMinor,
-              refLabel: "CSV-IMPORT",
-              note: "Updated via CSV bulk import",
-              actorName: ownerProfile.name || "Store staff",
-            })
-          }
 
           await updateProduct(match.product.id, {
             name: row.name,
@@ -245,30 +237,10 @@ export function BulkImportExportDialog({
               ],
             })
           }
-          recordStockMovement({
-            productId: row.sku,
-            variantId,
-            productName: row.name,
-            variantTitle: row.variantTitle,
-            sku: row.sku,
-            movementType: "restock",
-            qtyDelta: row.stockQty,
-            resultingStockQty: row.stockQty,
-            unitCostMinor: row.costMinor,
-            refLabel: "CSV-IMPORT",
-            note: "Initial stock via CSV bulk import",
-            actorName: ownerProfile.name || "Store staff",
-          })
           createdCount += 1
         }
       }
 
-      logActivity(
-        "inventory",
-        "Imported catalog CSV",
-        `${validRows.length} rows`,
-        `${createdCount} created, ${updatedCount} updated`
-      )
       toast.success({
         heading: `Applied ${validRows.length} CSV rows`,
         description: `${createdCount} created · ${updatedCount} updated`,
@@ -540,14 +512,18 @@ export function BatchEditDialog({
   canAdjustStock,
   onBatchComplete,
 }: BatchEditDialogProps) {
-  const { ownerProfile, updateProduct, adjustStock } = useHangBong()
-  const {
-    productExtras,
-    saveProductExtras,
-    getVariantCostMinor,
-    recordStockMovement,
-    logActivity,
-  } = useStaticMvp()
+  const { updateProduct, adjustStock } = useHangBong()
+  const [productExtras, setProductExtras] = React.useState<
+    Record<string, ProductCatalogExtras>
+  >({})
+  const getVariantCostMinor = React.useCallback(
+    (productId: string, variantId: string, fallbackPriceMinor: number) => {
+      const saved = productExtras[productId]?.costByVariantId[variantId]
+      if (typeof saved === "number" && Number.isFinite(saved)) return saved
+      return Math.round(fallbackPriceMinor * 0.48)
+    },
+    [productExtras]
+  )
 
   const [filter, setFilter] = React.useState("")
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
@@ -685,39 +661,30 @@ export function BatchEditDialog({
       for (const [productId, group] of byProduct.entries()) {
         const product = group[0]!.product
         if (actionMode === "cost_set") {
-          const prevExtras = productExtras[productId]
-          const nextCostMap = { ...(prevExtras?.costByVariantId ?? {}) }
-          for (const { variant } of group) {
-            const calc = computeNextMetric(product, variant)
-            nextCostMap[variant.id] = calc.nextCostMinor
-          }
-          saveProductExtras({
-            productId,
-            isPreorder: prevExtras?.isPreorder ?? false,
-            preorderEta: prevExtras?.preorderEta ?? "",
-            publishAt: prevExtras?.publishAt ?? null,
-            modifierGroups: prevExtras?.modifierGroups ?? [],
-            costByVariantId: nextCostMap,
-            priceTiersByVariantId: prevExtras?.priceTiersByVariantId ?? {},
+          setProductExtras((prev) => {
+            const prevExtras = prev[productId]
+            const nextCostMap = { ...(prevExtras?.costByVariantId ?? {}) }
+            for (const { variant } of group) {
+              const calc = computeNextMetric(product, variant)
+              nextCostMap[variant.id] = calc.nextCostMinor
+            }
+            return {
+              ...prev,
+              [productId]: {
+                productId,
+                isPreorder: prevExtras?.isPreorder ?? false,
+                preorderEta: prevExtras?.preorderEta ?? "",
+                publishAt: prevExtras?.publishAt ?? null,
+                modifierGroups: prevExtras?.modifierGroups ?? [],
+                costByVariantId: nextCostMap,
+                priceTiersByVariantId: prevExtras?.priceTiersByVariantId ?? {},
+              },
+            }
           })
         } else if (actionMode === "stock_delta") {
           for (const { variant } of group) {
             const calc = computeNextMetric(product, variant)
             if (calc.stockDelta === 0) continue
-            recordStockMovement({
-              productId,
-              variantId: variant.id,
-              productName: product.name,
-              variantTitle: variant.title,
-              sku: variant.sku,
-              movementType: calc.stockDelta > 0 ? "restock" : "adjustment",
-              qtyDelta: calc.stockDelta,
-              resultingStockQty: Math.max(0, variant.onHand + calc.stockDelta),
-              unitCostMinor: calc.nextCostMinor,
-              refLabel: "BATCH-EDIT",
-              note: note.trim() || "Batch stock update",
-              actorName: ownerProfile.name || "Store staff",
-            })
             await adjustStock({
               productId,
               variantId: variant.id,
@@ -740,12 +707,6 @@ export function BatchEditDialog({
       const modeLabel =
         BATCH_ACTION_OPTIONS.find((item) => item.id === actionMode)?.label ??
         actionMode
-      logActivity(
-        "inventory",
-        "Batch edited variants",
-        `${selectedRows.length} variants`,
-        `${modeLabel}: ${valueInput}`
-      )
       toast.success({
         heading: `Updated ${selectedRows.length} variants`,
         description: modeLabel,
@@ -887,10 +848,14 @@ export function BatchEditDialog({
                 </div>
               </div>
 
-              <div className="max-h-72 overflow-y-auto rounded-lg border border-border-gray">
+              <ScrollArea
+                className="rounded-lg border border-border-gray"
+                viewportClassName="max-h-72"
+                viewportLabel="Batch edit variants list"
+              >
                 <table className="w-full table-fixed border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-border-gray bg-bg-secondary text-body-mini-medium text-text-secondary">
+                  <thead className="sticky top-0 z-10 bg-bg-secondary">
+                    <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
                       <th className="w-[8%] px-3 py-2 font-medium">Pick</th>
                       <th className="w-[38%] px-3 py-2 font-medium">
                         Product & variant
@@ -944,7 +909,7 @@ export function BatchEditDialog({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollArea>
             </div>
           </div>
         </DialogBody>

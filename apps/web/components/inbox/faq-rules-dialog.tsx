@@ -27,7 +27,6 @@ import {
   type FaqMatchMode,
   type FaqRuleRecord,
 } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { EditIcon, Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
@@ -51,8 +50,49 @@ export function FaqRulesDialog({
   locale,
   canManage = true,
 }: FaqRulesDialogProps) {
-  const { faqRules, upsertFaqRule, toggleFaqRule, deleteFaqRule } =
-    useStaticMvp()
+  const [faqRules, setFaqRules] = React.useState<FaqRuleRecord[]>([])
+
+  const upsertFaqRule = React.useCallback(
+    (rule: Omit<FaqRuleRecord, "id" | "updatedAt"> & { id?: string }) => {
+      const updatedAt = new Date().toISOString()
+      setFaqRules((prev) => {
+        if (rule.id) {
+          return prev.map((item) =>
+            item.id === rule.id
+              ? { ...item, ...rule, id: item.id, updatedAt }
+              : item
+          )
+        }
+        return [
+          {
+            ...rule,
+            id: `faq_${Date.now().toString(36)}`,
+            updatedAt,
+          },
+          ...prev,
+        ]
+      })
+    },
+    []
+  )
+
+  const toggleFaqRule = React.useCallback((id: string) => {
+    setFaqRules((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              enabled: !item.enabled,
+              updatedAt: new Date().toISOString(),
+            }
+          : item
+      )
+    )
+  }, [])
+
+  const deleteFaqRule = React.useCallback((id: string) => {
+    setFaqRules((prev) => prev.filter((item) => item.id !== id))
+  }, [])
 
   const [formOpen, setFormOpen] = React.useState(false)
   const [editingId, setEditingId] = React.useState<string | null>(null)

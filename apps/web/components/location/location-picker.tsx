@@ -212,6 +212,187 @@ export interface LocationPickerProps {
   className?: string
 }
 
+export interface CambodiaDivisionOption {
+  readonly code: string
+  readonly nameEn: string
+  readonly nameKm: string
+  readonly label: string
+}
+
+function toDivisionOptions<
+  T extends { readonly code: string; readonly nameEn: string; readonly nameKm: string },
+>(items: readonly T[], locale: "en" | "km"): CambodiaDivisionOption[] {
+  const isKm = locale === "km"
+  return items.map((item) => ({
+    code: item.code,
+    nameEn: item.nameEn,
+    nameKm: item.nameKm,
+    label: isKm ? item.nameKm : item.nameEn,
+  }))
+}
+
+export function useCambodiaLocationState(
+  value: StructuredLocationInputDto | null,
+  onChange: (next: StructuredLocationInputDto | null) => void,
+  options?: { locale?: "en" | "km"; loadCommunes?: boolean }
+) {
+  const locale = options?.locale ?? "en"
+  const shouldLoadCommunes = options?.loadCommunes ?? true
+  const provinceCode = value?.provinceCode ?? ""
+  const districtCode = value?.districtCode ?? ""
+  const communeCode = value?.communeCode ?? ""
+
+  const provinces = React.useMemo(
+    () => toDivisionOptions(getProvinces(), locale),
+    [locale]
+  )
+  const districts = React.useMemo(
+    () =>
+      provinceCode
+        ? toDivisionOptions(getDistrictsByProvince(provinceCode), locale)
+        : [],
+    [locale, provinceCode]
+  )
+
+  const [rawCommunes, setRawCommunes] = React.useState<
+    readonly CommuneDivision[]
+  >([])
+  const [communesLoading, setCommunesLoading] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!shouldLoadCommunes || !districtCode) {
+      setRawCommunes([])
+      setCommunesLoading(false)
+      return
+    }
+    let cancelled = false
+    setCommunesLoading(true)
+    void loadCommunesByDistrict(districtCode)
+      .then((loaded) => {
+        if (!cancelled) setRawCommunes(loaded)
+      })
+      .finally(() => {
+        if (!cancelled) setCommunesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [districtCode, shouldLoadCommunes])
+
+  const communes = React.useMemo(
+    () => toDivisionOptions(rawCommunes, locale),
+    [locale, rawCommunes]
+  )
+
+  const selectedProvince = React.useMemo(
+    () => provinces.find((item) => item.code === provinceCode) ?? null,
+    [provinces, provinceCode]
+  )
+  const selectedDistrict = React.useMemo(
+    () => districts.find((item) => item.code === districtCode) ?? null,
+    [districts, districtCode]
+  )
+  const selectedCommune = React.useMemo(
+    () => communes.find((item) => item.code === communeCode) ?? null,
+    [communes, communeCode]
+  )
+
+  const emit = React.useCallback(
+    (patch: Partial<StructuredLocationInputDto>): StructuredLocationInputDto | null => {
+      const nextProvince =
+        patch.provinceCode !== undefined ? patch.provinceCode : provinceCode
+      if (!nextProvince) {
+        onChange(null)
+        return null
+      }
+      const nextValue: StructuredLocationInputDto = {
+        provinceCode: nextProvince,
+        districtCode:
+          patch.districtCode !== undefined
+            ? patch.districtCode
+            : (value?.districtCode ?? null),
+        communeCode:
+          patch.communeCode !== undefined
+            ? patch.communeCode
+            : (value?.communeCode ?? null),
+        street:
+          patch.street !== undefined ? patch.street : (value?.street ?? null),
+        landmark:
+          patch.landmark !== undefined
+            ? patch.landmark
+            : (value?.landmark ?? null),
+        coordinates:
+          patch.coordinates !== undefined
+            ? patch.coordinates
+            : (value?.coordinates ?? null),
+      }
+      onChange(nextValue)
+      return nextValue
+    },
+    [onChange, provinceCode, value]
+  )
+
+  const selectProvince = React.useCallback(
+    (code: string) => {
+      if (!code) return emit({ provinceCode: "" })
+      if (code === provinceCode) return value
+      return emit({
+        provinceCode: code,
+        districtCode: null,
+        communeCode: null,
+      })
+    },
+    [emit, provinceCode, value]
+  )
+
+  const selectDistrict = React.useCallback(
+    (code: string) => {
+      if (!code) return emit({ districtCode: null, communeCode: null })
+      if (code === districtCode) return value
+      return emit({
+        districtCode: code,
+        communeCode: null,
+      })
+    },
+    [districtCode, emit, value]
+  )
+
+  const selectCommune = React.useCallback(
+    (code: string) => emit({ communeCode: code || null }),
+    [emit]
+  )
+
+  const updateStreet = React.useCallback(
+    (street: string) => emit({ street: street || null }),
+    [emit]
+  )
+
+  const updateCoordinates = React.useCallback(
+    (coordinates: StructuredLocationInputDto["coordinates"]) =>
+      emit({ coordinates: coordinates ?? null }),
+    [emit]
+  )
+
+  return {
+    provinces,
+    districts,
+    communes,
+    communesLoading,
+    provinceCode,
+    districtCode,
+    communeCode,
+    selectedProvince,
+    selectedDistrict,
+    selectedCommune,
+    emit,
+    selectProvince,
+    selectDistrict,
+    selectCommune,
+    updateStreet,
+    updateCoordinates,
+  }
+}
+
 export function LocationPicker({
   idPrefix = "location",
   value,
@@ -227,71 +408,27 @@ export function LocationPicker({
   className,
 }: LocationPickerProps) {
   const isKm = locale === "km"
-  const provinces = React.useMemo(() => getProvinces(), [])
-  const provinceCode = value?.provinceCode ?? ""
-  const districtCode = value?.districtCode ?? ""
-  const communeCode = value?.communeCode ?? ""
-
-  const districts = React.useMemo(
-    () => (provinceCode ? getDistrictsByProvince(provinceCode) : []),
-    [provinceCode]
-  )
-
-  const [communes, setCommunes] = React.useState<readonly CommuneDivision[]>([])
-  const [communesLoading, setCommunesLoading] = React.useState(false)
+  const {
+    provinces,
+    districts,
+    communes,
+    communesLoading,
+    provinceCode,
+    districtCode,
+    communeCode,
+    emit,
+    selectProvince,
+    selectDistrict,
+    selectCommune,
+    updateStreet,
+    updateCoordinates,
+  } = useCambodiaLocationState(value, onChange, {
+    locale,
+    loadCommunes: showCommune,
+  })
   const [mapsInput, setMapsInput] = React.useState("")
   const [gpsLoading, setGpsLoading] = React.useState(false)
   const [coordError, setCoordError] = React.useState<string | null>(null)
-
-  React.useEffect(() => {
-    if (!showCommune || !districtCode) {
-      setCommunes([])
-      setCommunesLoading(false)
-      return
-    }
-    let cancelled = false
-    setCommunesLoading(true)
-    void loadCommunesByDistrict(districtCode)
-      .then((loaded) => {
-        if (!cancelled) setCommunes(loaded)
-      })
-      .finally(() => {
-        if (!cancelled) setCommunesLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [districtCode, showCommune])
-
-  const emit = (patch: Partial<StructuredLocationInputDto>) => {
-    const nextProvince =
-      patch.provinceCode !== undefined ? patch.provinceCode : provinceCode
-    if (!nextProvince) {
-      onChange(null)
-      return
-    }
-    onChange({
-      provinceCode: nextProvince,
-      districtCode:
-        patch.districtCode !== undefined
-          ? patch.districtCode
-          : (value?.districtCode ?? null),
-      communeCode:
-        patch.communeCode !== undefined
-          ? patch.communeCode
-          : (value?.communeCode ?? null),
-      street:
-        patch.street !== undefined ? patch.street : (value?.street ?? null),
-      landmark:
-        patch.landmark !== undefined
-          ? patch.landmark
-          : (value?.landmark ?? null),
-      coordinates:
-        patch.coordinates !== undefined
-          ? patch.coordinates
-          : (value?.coordinates ?? null),
-    })
-  }
 
   const handleUseGps = () => {
     if (disabled || gpsLoading || !provinceCode) return
@@ -365,12 +502,7 @@ export function LocationPicker({
           disabled={disabled}
           locale={locale}
           onSelect={(nextProvinceCode) => {
-            if (nextProvinceCode === provinceCode) return
-            emit({
-              provinceCode: nextProvinceCode,
-              districtCode: null,
-              communeCode: null,
-            })
+            selectProvince(nextProvinceCode)
           }}
         />
 
@@ -397,15 +529,11 @@ export function LocationPicker({
             locale={locale}
             onClear={
               districtCode
-                ? () => emit({ districtCode: null, communeCode: null })
+                ? () => selectDistrict("")
                 : undefined
             }
             onSelect={(nextDistrictCode) => {
-              if (nextDistrictCode === districtCode) return
-              emit({
-                districtCode: nextDistrictCode,
-                communeCode: null,
-              })
+              selectDistrict(nextDistrictCode)
             }}
           />
         ) : null}
@@ -433,10 +561,10 @@ export function LocationPicker({
             loading={communesLoading}
             locale={locale}
             onClear={
-              communeCode ? () => emit({ communeCode: null }) : undefined
+              communeCode ? () => selectCommune("") : undefined
             }
             onSelect={(nextCommuneCode) => {
-              emit({ communeCode: nextCommuneCode })
+              selectCommune(nextCommuneCode)
             }}
           />
         ) : null}
@@ -454,7 +582,7 @@ export function LocationPicker({
           }
           value={value?.street ?? ""}
           disabled={disabled || !provinceCode}
-          onChange={(event) => emit({ street: event.target.value })}
+          onChange={(event) => updateStreet(event.target.value)}
         />
       ) : null}
 
@@ -499,7 +627,7 @@ export function LocationPicker({
                   type="button"
                   onClick={() => {
                     setMapsInput("")
-                    emit({ coordinates: null })
+                    updateCoordinates(null)
                   }}
                   className="inline-flex items-center gap-1 text-body-mini-regular text-text-tertiary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                 >

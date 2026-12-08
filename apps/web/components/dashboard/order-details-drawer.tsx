@@ -55,8 +55,10 @@ import {
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { generateQrMatrix } from "@/lib/qr-svg"
-import type { OrderEditOverride } from "@/lib/static-mvp-helpers"
-import { useStaticMvp } from "@/lib/static-mvp-store"
+import type {
+  InternalNoteRecord,
+  OrderEditOverride,
+} from "@/lib/static-mvp-helpers"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon, Copy01Icon, LinkSquare02Icon, MinusSignIcon, EditIcon, Add01Icon, Delete02Icon, Wallet01Icon, ZoomInAreaIcon, ZoomOutAreaIcon } from "@hugeicons/core-free-icons";
@@ -257,7 +259,12 @@ export function OrderDetailsDrawer({
   onRequestReject: (id: string) => void
 }) {
   const { activeStore, orders, currency } = useHangBong()
-  const { orderEdits, assignments } = useStaticMvp()
+  const [orderEdits, setOrderEdits] = React.useState<
+    Record<string, OrderEditOverride>
+  >({})
+  const [assignments, setAssignments] = React.useState<Record<string, string>>(
+    {}
+  )
   const [printOpen, setPrintOpen] = React.useState(false)
   const [printTemplate, setPrintTemplate] =
     React.useState<PrintTemplateId>("receipt_80mm")
@@ -353,7 +360,20 @@ export function OrderDetailsDrawer({
       showCloseButton: true,
     }
 
-    const drawerContent = <OrderDrawerBody key={order.id} orderId={order.id} />
+    const drawerContent = (
+      <OrderDrawerBody
+        key={order.id}
+        orderId={order.id}
+        orderEdits={orderEdits}
+        assignments={assignments}
+        onSaveOrderEdit={(next) =>
+          setOrderEdits((prev) => ({ ...prev, [next.orderId]: next }))
+        }
+        onAssignEntity={(entityKey, assigneeName) =>
+          setAssignments((prev) => ({ ...prev, [entityKey]: assigneeName }))
+        }
+      />
+    )
     const drawerFooter = {
       customRenderer: () => (
         <div className="border-t border-fill-quaternary p-4">
@@ -390,7 +410,7 @@ export function OrderDetailsDrawer({
         footer: drawerFooter,
       })
     }
-  }, [currentIndex, hasNext, hasPrev, order, orderIds])
+  }, [assignments, currentIndex, hasNext, hasPrev, order, orderEdits, orderIds])
 
   React.useEffect(() => {
     return () => {
@@ -422,18 +442,121 @@ export function OrderDrawerStatusBadge({ orderId }: { orderId: string }) {
   return <Badge title={meta.label} type={meta.type} size="small" />
 }
 
-export function OrderDrawerBody({ orderId }: { orderId: string }) {
+export function OrderDrawerBody({
+  orderId,
+  orderEdits: externalOrderEdits,
+  assignments: externalAssignments,
+  onSaveOrderEdit,
+  onAssignEntity,
+}: {
+  orderId: string
+  orderEdits?: Record<string, OrderEditOverride>
+  assignments?: Record<string, string>
+  onSaveOrderEdit?: (override: OrderEditOverride) => void
+  onAssignEntity?: (entityKey: string, assigneeName: string) => void
+}) {
   const { activeStore, ownerProfile, staff, orders, products, currency } =
     useHangBong()
-  const {
-    orderEdits,
-    saveOrderEdit,
-    getVariantCostMinor,
-    internalNotes,
-    addInternalNote,
-    assignments,
-    assignEntity,
-  } = useStaticMvp()
+  const [localOrderEdits, setLocalOrderEdits] = React.useState<
+    Record<string, OrderEditOverride>
+  >({})
+  const [localAssignments, setLocalAssignments] = React.useState<
+    Record<string, string>
+  >({})
+  const [internalNotes, setInternalNotes] = React.useState<
+    InternalNoteRecord[]
+  >([])
+  const orderEdits = externalOrderEdits ?? localOrderEdits
+  const assignments = externalAssignments ?? localAssignments
+
+  const getVariantCostMinor = React.useCallback(
+    (_productId: string, _variantId: string, fallbackPriceMinor: number) =>
+      Math.round(fallbackPriceMinor * 0.48),
+    []
+  )
+
+  const saveOrderEdit = React.useCallback(
+    (input: {
+      orderId: string
+      items: OrderEditOverride["items"]
+      discountMinor: number
+      deliveryFeeMinor: number
+      previousTotalMinor: number
+      reason: string
+    }) => {
+      const subtotalMinor = input.items.reduce(
+        (sum, item) => sum + item.unitPriceMinor * item.quantity,
+        0
+      )
+      const totalMinor = Math.max(
+        0,
+        subtotalMinor - input.discountMinor + input.deliveryFeeMinor
+      )
+      const existing = orderEdits[input.orderId]
+      const revisionNo = (existing?.revisions.length ?? 0) + 1
+      const actorName = ownerProfile.name || "Store Owner"
+      const revision = {
+        id: `rev_${Date.now().toString(36)}`,
+        orderId: input.orderId,
+        revisionNo,
+        actorName,
+        reason: input.reason || "Order updated before fulfillment",
+        previousTotalMinor: input.previousTotalMinor,
+        nextTotalMinor: totalMinor,
+        totalDeltaMinor: totalMinor - input.previousTotalMinor,
+        summary: `${input.items.length} line items · discount $${(input.discountMinor / 100).toFixed(2)}`,
+        createdAt: new Date().toISOString(),
+      }
+      const nextOverride: OrderEditOverride = {
+        orderId: input.orderId,
+        items: input.items,
+        discountMinor: input.discountMinor,
+        deliveryFeeMinor: input.deliveryFeeMinor,
+        subtotalMinor,
+        totalMinor,
+        revisions: [revision, ...(existing?.revisions ?? [])],
+      }
+      if (onSaveOrderEdit) {
+        onSaveOrderEdit(nextOverride)
+      } else {
+        setLocalOrderEdits((prev) => ({
+          ...prev,
+          [input.orderId]: nextOverride,
+        }))
+      }
+    },
+    [onSaveOrderEdit, orderEdits, ownerProfile.name]
+  )
+
+  const assignEntity = React.useCallback(
+    (entityKey: string, assigneeName: string) => {
+      if (onAssignEntity) {
+        onAssignEntity(entityKey, assigneeName)
+      } else {
+        setLocalAssignments((prev) => ({ ...prev, [entityKey]: assigneeName }))
+      }
+    },
+    [onAssignEntity]
+  )
+
+  const addInternalNote = React.useCallback(
+    (entityType: "order" | "conversation", entityId: string, body: string) => {
+      const clean = body.trim()
+      if (!clean) return
+      setInternalNotes((prev) => [
+        {
+          id: `note_${Date.now().toString(36)}`,
+          entityType,
+          entityId,
+          authorName: ownerProfile.name || "Store Owner",
+          body: clean,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ])
+    },
+    [ownerProfile.name]
+  )
   const impersonation = useImpersonationSession()
   const [copiedRef, setCopiedRef] = React.useState(false)
   const [slipExpanded, setSlipExpanded] = React.useState(false)

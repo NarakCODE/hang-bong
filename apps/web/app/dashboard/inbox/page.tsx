@@ -110,7 +110,7 @@ import {
   upsertOrderDraftInCache,
   upsertPaymentRequestInCache,
 } from "@/lib/realtime/query-cache-sync"
-import { useStaticMvp } from "@/lib/static-mvp-store"
+import type { InternalNoteRecord } from "@/lib/static-mvp-helpers"
 import { cn } from "@/lib/utils"
 
 type InboxTab = "conversations" | "payments"
@@ -151,6 +151,7 @@ function InboxWorkspace() {
   const impersonationSessionId = impersonation?.id
   const {
     activeStore,
+    ownerProfile,
     aiAutoReplyConfig,
     role,
     locale,
@@ -159,7 +160,35 @@ function InboxWorkspace() {
     setInboxUnreadCount,
     sync,
   } = useHangBong()
-  const { assignments, internalNotes } = useStaticMvp()
+  const [assignments, setAssignments] = React.useState<Record<string, string>>(
+    {}
+  )
+  const [internalNotes, setInternalNotes] = React.useState<
+    InternalNoteRecord[]
+  >([])
+  const handleAssignEntity = React.useCallback(
+    (entityKey: string, assigneeName: string) => {
+      setAssignments((prev) => ({ ...prev, [entityKey]: assigneeName }))
+    },
+    []
+  )
+  const handleAddInternalNote = React.useCallback(
+    (entityType: "order" | "conversation", entityId: string, body: string) => {
+      const authorName = ownerProfile.name.trim() || "Store Owner"
+      setInternalNotes((prev) => [
+        {
+          id: `note_${Date.now().toString(36)}`,
+          entityType,
+          entityId,
+          authorName,
+          body,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ])
+    },
+    [ownerProfile.name]
+  )
 
   const canViewInbox =
     Boolean(impersonation) || hasStorePermission(role, "inbox:view")
@@ -1673,6 +1702,10 @@ function InboxWorkspace() {
         onOpenChange={setGovernanceSheetOpen}
         conversation={selectedConversation}
         locale={locale}
+        assignments={assignments}
+        internalNotes={internalNotes}
+        onAssignEntity={handleAssignEntity}
+        onAddInternalNote={handleAddInternalNote}
       />
 
       <ProductPickerDialog

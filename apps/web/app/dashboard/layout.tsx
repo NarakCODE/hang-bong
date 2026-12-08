@@ -8,7 +8,6 @@ import { DashboardHeader } from "@/components/dashboard/dashboard-header"
 import { MerchantHangBongProvider } from "@/components/dashboard/hangbong-provider"
 import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav"
 import { NotificationsProvider } from "@/components/notifications/notifications-provider"
-import { StaticMvpProvider } from "@/lib/static-mvp-store"
 import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 import {
   SidebarInset,
@@ -50,20 +49,18 @@ export default async function DashboardLayout({
     >
       <NotificationsProvider principalId={session.user.id}>
         <MerchantHangBongProvider>
-          <StaticMvpProvider>
-            <SidebarProvider>
-              <AppSidebar />
-              <SidebarInset className="min-h-svh pb-16 md:pb-0">
-                <ImpersonationBanner />
-                <DashboardHeader />
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <MerchantRouteGuard>{children}</MerchantRouteGuard>
-                </div>
-              </SidebarInset>
-              <MobileBottomNav />
-            </SidebarProvider>
-            <DrawerProvider />
-          </StaticMvpProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <SidebarInset className="min-h-svh pb-16 md:pb-0">
+              <ImpersonationBanner />
+              <DashboardHeader />
+              <div className="flex min-h-0 flex-1 flex-col">
+                <MerchantRouteGuard>{children}</MerchantRouteGuard>
+              </div>
+            </SidebarInset>
+            <MobileBottomNav />
+          </SidebarProvider>
+          <DrawerProvider />
         </MerchantHangBongProvider>
       </NotificationsProvider>
     </AccessProvider>

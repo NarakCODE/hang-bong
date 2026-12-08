@@ -10,6 +10,7 @@ import {
   Logout01Icon,
   Message01Icon,
   Notification03Icon,
+  SettingsIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -17,7 +18,6 @@ import {
   MessageSquareIcon,
   QrCodeIcon,
   SlidersHorizontalIcon,
-  StoreIcon,
   TruckIcon,
   UserRoundIcon,
 } from "lucide-react"
@@ -71,7 +71,14 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
       className="size-4 shrink-0"
     />
   ),
-  store: <StoreIcon aria-hidden="true" className="size-4 shrink-0" />,
+  store: (
+    <HugeiconsIcon
+      icon={SettingsIcon}
+      strokeWidth={2}
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    />
+  ),
   team: (
     <HugeiconsIcon
       icon={UserGroupIcon}

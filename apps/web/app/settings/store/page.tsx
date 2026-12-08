@@ -1,13 +1,15 @@
 "use client"
 
+import * as React from "react"
 import { Delete02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import type { StructuredLocationInputDto } from "@hangbong/contracts"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { StoreLogo } from "@/components/brand/store-logo"
-import { LocationPicker } from "@/components/location/location-picker"
 import {
   SETTINGS_CONTROL_CLASS,
   SettingsGroup,
@@ -17,11 +19,337 @@ import {
   parseStoreSlug,
   useSettingsWorkspace,
 } from "@/components/dashboard/settings-workspace-provider"
+import { containsKhmer } from "@/components/inbox/inbox-utils"
+import {
+  useCambodiaLocationState,
+  type CambodiaDivisionOption,
+} from "@/components/location/location-picker"
 import type { Currency } from "@/lib/hangbong-types"
+import { cn } from "@/lib/utils"
+
+interface LocationDivisionRowProps {
+  id: string
+  title: string
+  description?: string
+  placeholder: string
+  items: readonly CambodiaDivisionOption[]
+  selected: CambodiaDivisionOption | null
+  disabled?: boolean
+  loading?: boolean
+  allowClear?: boolean
+  clearLabel?: string
+  onSelect: (code: string) => void
+}
+
+function LocationDivisionRow({
+  id,
+  title,
+  description,
+  placeholder,
+  items,
+  selected,
+  disabled,
+  loading,
+  allowClear = false,
+  clearLabel = "Clear selection",
+  onSelect,
+}: LocationDivisionRowProps) {
+  const triggerLabel = loading ? "Loading..." : (selected?.label ?? placeholder)
+
+  return (
+    <SettingsRow
+      title={title}
+      description={description}
+      action={
+        <Dropdown.Root>
+          <Dropdown.Trigger
+            id={id}
+            buttonWithChevron
+            size="small"
+            disabled={disabled || loading}
+            aria-label={title}
+            className={cn(SETTINGS_CONTROL_CLASS, "justify-between")}
+          >
+            <span
+              className={cn(
+                "truncate",
+                containsKhmer(triggerLabel) && "leading-relaxed"
+              )}
+            >
+              {triggerLabel}
+            </span>
+          </Dropdown.Trigger>
+          <Dropdown.Content align="end" size={288}>
+            <ScrollArea viewportClassName="max-h-64 [&>div]:block!">
+              <Dropdown.RadioGroup
+                value={selected?.code ?? ""}
+                onValueChange={onSelect}
+              >
+                {allowClear && selected ? (
+                  <Dropdown.RadioItem value="">{clearLabel}</Dropdown.RadioItem>
+                ) : null}
+                {items.map((item) => (
+                  <Dropdown.RadioItem key={item.code} value={item.code}>
+                    <span
+                      className={cn(
+                        containsKhmer(item.label) && "leading-relaxed"
+                      )}
+                    >
+                      {item.label}
+                    </span>
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </ScrollArea>
+          </Dropdown.Content>
+        </Dropdown.Root>
+      }
+    />
+  )
+}
+
+interface LocationSettingsRowsProps {
+  idPrefix: string
+  value: StructuredLocationInputDto | null
+  formattedLocation: string
+  locale?: "en" | "km"
+  disabled?: boolean
+  errorMessage?: string
+  onChange: (next: StructuredLocationInputDto | null) => void
+  onCommit: (next: StructuredLocationInputDto | null) => void
+}
+
+function LocationSettingsRows({
+  idPrefix,
+  value,
+  formattedLocation,
+  locale = "en",
+  disabled = false,
+  errorMessage,
+  onChange,
+  onCommit,
+}: LocationSettingsRowsProps) {
+  const {
+    provinces,
+    districts,
+    communes,
+    communesLoading,
+    selectedProvince,
+    selectedDistrict,
+    selectedCommune,
+    selectProvince,
+    selectDistrict,
+    selectCommune,
+    updateStreet,
+    updateCoordinates,
+  } = useCambodiaLocationState(value, onChange, {
+    locale,
+    loadCommunes: true,
+  })
+
+  const [latDraftOverride, setLatDraftOverride] = React.useState<string | null>(
+    null
+  )
+  const [lngDraftOverride, setLngDraftOverride] = React.useState<string | null>(
+    null
+  )
+  const [coordError, setCoordError] = React.useState<string | null>(null)
+
+  const committedLat = value?.coordinates?.lat ?? null
+  const committedLng = value?.coordinates?.lng ?? null
+  const latDraft =
+    latDraftOverride ?? (committedLat != null ? String(committedLat) : "")
+  const lngDraft =
+    lngDraftOverride ?? (committedLng != null ? String(committedLng) : "")
+
+  const commitCoordinates = (rawLat: string, rawLng: string) => {
+    if (!selectedProvince) return
+    const trimmedLat = rawLat.trim()
+    const trimmedLng = rawLng.trim()
+    if (!trimmedLat && !trimmedLng) {
+      setCoordError(null)
+      setLatDraftOverride(null)
+      setLngDraftOverride(null)
+      const next = updateCoordinates(null)
+      onCommit(next)
+      return
+    }
+    const lat = Number(trimmedLat)
+    const lng = Number(trimmedLng)
+    if (
+      !trimmedLat ||
+      !trimmedLng ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      setCoordError("Enter valid latitude (-90..90) and longitude (-180..180).")
+      return
+    }
+    setCoordError(null)
+    setLatDraftOverride(null)
+    setLngDraftOverride(null)
+    const next = updateCoordinates({
+      lat: Math.round(lat * 1_000_000) / 1_000_000,
+      lng: Math.round(lng * 1_000_000) / 1_000_000,
+    })
+    onCommit(next)
+  }
+
+  return (
+    <>
+      <LocationDivisionRow
+        id={`${idPrefix}-province`}
+        title="Province"
+        description={
+          formattedLocation
+            ? `Shown on storefront: ${formattedLocation}`
+            : "Province, district, commune, and optional map pin shown on your storefront."
+        }
+        placeholder="Select province"
+        items={provinces}
+        selected={selectedProvince}
+        disabled={disabled}
+        onSelect={(code) => {
+          const next = selectProvince(code)
+          if (next) onCommit(next)
+        }}
+      />
+
+      {selectedProvince ? (
+        <LocationDivisionRow
+          id={`${idPrefix}-district`}
+          title="District"
+          placeholder="Select district"
+          items={districts}
+          selected={selectedDistrict}
+          disabled={disabled}
+          allowClear
+          clearLabel="No district"
+          onSelect={(code) => {
+            const next = selectDistrict(code)
+            if (next) onCommit(next)
+          }}
+        />
+      ) : null}
+
+      {selectedDistrict ? (
+        <LocationDivisionRow
+          id={`${idPrefix}-commune`}
+          title="Commune"
+          placeholder="Select commune"
+          items={communes}
+          selected={selectedCommune}
+          disabled={disabled}
+          loading={communesLoading}
+          allowClear
+          clearLabel="No commune"
+          onSelect={(code) => {
+            const next = selectCommune(code)
+            if (next) onCommit(next)
+          }}
+        />
+      ) : null}
+
+      <SettingsRow
+        title="Street"
+        htmlFor={`${idPrefix}-street`}
+        action={
+          <Input
+            id={`${idPrefix}-street`}
+            aria-label="Street"
+            placeholder="Street 240, house 12"
+            value={value?.street ?? ""}
+            disabled={disabled || !selectedProvince}
+            onChange={(event) => {
+              updateStreet(event.target.value)
+            }}
+            onBlur={() => {
+              if (value?.provinceCode) onCommit(value)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                if (value?.provinceCode) onCommit(value)
+              }
+            }}
+            error={Boolean(errorMessage)}
+            errorMessage={errorMessage}
+            reserveFeedbackSpace={Boolean(errorMessage)}
+            className={SETTINGS_CONTROL_CLASS}
+          />
+        }
+      />
+
+      <SettingsRow
+        title="Coordinates"
+        htmlFor={`${idPrefix}-lat`}
+        description="Optional map pin."
+        action={
+          <div className={cn("flex flex-col gap-1.5", SETTINGS_CONTROL_CLASS)}>
+            <div className="grid grid-cols-2 gap-2">
+              <Input
+                id={`${idPrefix}-lat`}
+                aria-label="Latitude"
+                placeholder="11.5564"
+                inputMode="decimal"
+                value={latDraft}
+                disabled={disabled || !selectedProvince}
+                onChange={(event) => {
+                  setLatDraftOverride(event.target.value)
+                  if (coordError) setCoordError(null)
+                }}
+                onBlur={() => commitCoordinates(latDraft, lngDraft)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault()
+                    commitCoordinates(latDraft, lngDraft)
+                  }
+                }}
+                error={Boolean(coordError)}
+                inputClassName="tabular-nums font-mono"
+              />
+              <Input
+                id={`${idPrefix}-lng`}
+                aria-label="Longitude"
+                placeholder="104.9282"
+                inputMode="decimal"
+                value={lngDraft}
+                disabled={disabled || !selectedProvince}
+                onChange={(event) => {
+                  setLngDraftOverride(event.target.value)
+                  if (coordError) setCoordError(null)
+                }}
+                onBlur={() => commitCoordinates(latDraft, lngDraft)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault()
+                    commitCoordinates(latDraft, lngDraft)
+                  }
+                }}
+                error={Boolean(coordError)}
+                inputClassName="tabular-nums font-mono"
+              />
+            </div>
+            {coordError ? (
+              <p className="text-body-mini-regular text-red-emphasis">
+                {coordError}
+              </p>
+            ) : null}
+          </div>
+        }
+      />
+    </>
+  )
+}
 
 export default function SettingsStorePage() {
   const {
     activeStore,
+    locale,
     impersonation,
     canManageStore,
     canManageSettings,
@@ -38,7 +366,6 @@ export default function SettingsStorePage() {
     locationDetail,
     setLocationDetail,
     locationError,
-    setLocationError,
     storeCurrency,
     setStoreCurrency,
     supportHandle,
@@ -129,33 +456,21 @@ export default function SettingsStorePage() {
           />
         }
       />
-      <SettingsRow
-        title="Location"
-        align="start"
-        description={
-          location
-            ? `Shown on storefront: ${location}`
-            : "Province, district, commune, and optional map pin shown on your storefront."
-        }
-        action={
-          <LocationPicker
-            idPrefix="settings-store-location"
-            value={locationDetail}
-            disabled={Boolean(impersonation)}
-            showDistrict
-            showCommune
-            showStreet
-            showCoordinates
-            errorMessage={locationError ?? undefined}
-            className="w-full sm:w-96"
-            onChange={(next) => {
-              setLocationDetail(next)
-              if (next) {
-                flushStoreSave({ locationDetail: next }, false)
-              }
-            }}
-          />
-        }
+      <LocationSettingsRows
+        idPrefix="settings-store-location"
+        value={locationDetail}
+        formattedLocation={location}
+        locale={locale}
+        disabled={Boolean(impersonation)}
+        errorMessage={locationError ?? undefined}
+        onChange={(next) => {
+          setLocationDetail(next)
+        }}
+        onCommit={(next) => {
+          if (next) {
+            flushStoreSave({ locationDetail: next }, false)
+          }
+        }}
       />
       <SettingsRow
         title="Support handle"
@@ -196,7 +511,7 @@ export default function SettingsStorePage() {
               buttonWithChevron
               size="small"
               aria-label="Primary currency"
-              className={`${SETTINGS_CONTROL_CLASS} justify-between`}
+              className={cn(SETTINGS_CONTROL_CLASS, "justify-between")}
             >
               {storeCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
             </Dropdown.Trigger>

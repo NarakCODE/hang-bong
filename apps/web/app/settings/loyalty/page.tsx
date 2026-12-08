@@ -15,11 +15,21 @@ import {
   SettingsRow,
 } from "@/components/dashboard/settings-group"
 import { hasStorePermission } from "@/lib/hangbong-types"
-import { useStaticMvp } from "@/lib/static-mvp-store"
+import type { StoreLoyaltyConfig } from "@/lib/static-mvp-helpers"
+
+const DEFAULT_LOYALTY_CONFIG: StoreLoyaltyConfig = {
+  enabled: false,
+  earnPointsPerUsd: 10,
+  redeemMinorPerPoint: 1,
+  vipSpendThresholdMinor: 25000,
+  cashbackPercent: 3,
+}
 
 export default function SettingsLoyaltyPage() {
   const { role, locale } = useHangBong()
-  const { loyaltyConfig, updateLoyaltyConfig } = useStaticMvp()
+  const [loyaltyConfig, setLoyaltyConfig] = React.useState<StoreLoyaltyConfig>(
+    DEFAULT_LOYALTY_CONFIG
+  )
   const isKm = locale === "km"
   const canEdit =
     hasStorePermission(role, "catalog:edit") ||
@@ -53,13 +63,14 @@ export default function SettingsLoyaltyPage() {
       Math.max(0, Number.parseFloat(cashbackPct) || 0)
     )
 
-    updateLoyaltyConfig({
+    setLoyaltyConfig((prev) => ({
+      ...prev,
       enabled,
       earnPointsPerUsd: parsedEarn,
       redeemMinorPerPoint: parsedRedeem,
       vipSpendThresholdMinor,
       cashbackPercent,
-    })
+    }))
     toast.success({
       heading: isKm ? "បានរក្សាទុកច្បាប់ភក្ដីភាព" : "Loyalty rules updated",
     })
