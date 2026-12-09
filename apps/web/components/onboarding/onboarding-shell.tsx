@@ -59,15 +59,21 @@ export function OnboardingShell({
   return (
     <div className="flex min-h-svh flex-col bg-bg-base text-text-primary">
       <header className="sticky top-0 z-30 border-b border-border-gray bg-bg-primary">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href={backHref ?? "/"}
               aria-label="HangBong home"
               className="inline-flex shrink-0 items-center gap-2 rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <HangBongMark className="size-5 shrink-0" />
-              <HangBongWordmark className="text-body-regular-medium text-text-primary" />
+              <HangBongWordmark
+                className={
+                  backHref
+                    ? "hidden text-body-regular-medium text-text-primary sm:inline"
+                    : "text-body-regular-medium text-text-primary"
+                }
+              />
             </Link>
             {backHref ? (
               <>
@@ -89,7 +95,7 @@ export function OnboardingShell({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {accountLabel ? (
               <span className="hidden max-w-48 truncate px-2 text-body-mini-regular text-text-secondary sm:inline-block">
                 {accountLabel}
@@ -102,11 +108,12 @@ export function OnboardingShell({
               type="button"
               mode="ghost"
               size="small"
+              aria-label={logoutLabel}
               iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}
             >
-              {logoutLabel}
+              <span className="hidden sm:inline">{logoutLabel}</span>
             </Button>
           </div>
         </div>
@@ -133,7 +140,7 @@ export function OnboardingShell({
 
       <main
         aria-label={mainLabel}
-        className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-start px-4 pt-6 pb-12 sm:px-6 md:pt-10 lg:px-8"
+        className="mx-auto flex w-full max-w-5xl flex-1 scroll-pt-16 flex-col justify-start px-4 pt-5 pb-12 sm:px-6 sm:pt-6 md:pt-10 lg:px-8"
       >
         {sidebar || mobileNav ? (
           <div className="foundation-row-enter flex flex-col gap-4 md:grid md:grid-cols-[13.5rem_minmax(0,1fr)] md:items-start md:gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
@@ -156,7 +163,7 @@ export function OnboardingShell({
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-body-mini-regular text-text-tertiary sm:px-6 lg:px-8">
           <span>Copyright 2026 HangBong. All rights reserved.</span>
           {accountLabel ? (
-            <span className="truncate sm:hidden">{accountLabel}</span>
+            <span className="min-w-0 max-w-full truncate sm:hidden">{accountLabel}</span>
           ) : null}
         </div>
       </footer>

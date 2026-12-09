@@ -327,11 +327,11 @@ export function SettingsShell({
 
   return (
     <div className="flex min-h-svh w-full bg-bg-base text-text-primary">
-      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
+      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-e border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
         <div className="flex flex-col gap-3">
           <Link
             href={backHref}
-            className="inline-flex h-8 w-fit items-center gap-2 rounded-md px-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            className="inline-flex h-8 w-fit items-center gap-2 rounded-md px-2.5 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
           >
             <HugeiconsIcon
               icon={ArrowLeft01Icon}
@@ -344,14 +344,14 @@ export function SettingsShell({
             </span>
           </Link>
 
-          <div className="flex items-center justify-between gap-2 px-2">
+          <div className="flex items-center justify-between gap-2 px-2.5">
             <span className="text-body-regular-medium text-text-primary">
               {locale === "km" ? "ការកំណត់ទាំងអស់" : "All settings"}
             </span>
             <PageSearchTrigger variant="icon" />
           </div>
 
-          <div ref={searchContainerRef} className="relative px-0.5">
+          <div ref={searchContainerRef} className="relative px-2.5">
             <SearchField
               size="small"
               value={searchQuery}
@@ -366,7 +366,7 @@ export function SettingsShell({
               }}
             />
             {!searchQuery ? (
-              <Kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">
+              <Kbd className="pointer-events-none absolute top-1/2 end-4 -translate-y-1/2">
                 /
               </Kbd>
             ) : null}
@@ -453,7 +453,7 @@ export function SettingsShell({
                 role="status"
                 aria-live="polite"
                 className={cn(
-                  "max-w-32 truncate text-right text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                  "max-w-32 truncate text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
                   saveStatus === "idle" ? "opacity-0" : "opacity-100"
                 )}
               >
@@ -466,7 +466,7 @@ export function SettingsShell({
 
           <nav
             aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
-            className="-mx-1 flex items-center gap-1 overflow-x-auto overflow-y-hidden px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="-mx-4 flex items-center gap-1 overflow-x-auto overflow-y-hidden px-4 pb-0.5 scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {visibleItems.map((item) => {
               const isActive = item.id === activeSection
@@ -508,8 +508,8 @@ export function SettingsShell({
 
         <main
           className={cn(
-            "mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-6 sm:px-8 md:pt-8 md:pb-10",
-            isWideSection ? "max-w-6xl" : "max-w-5xl"
+            "mx-auto flex w-full flex-1 scroll-pt-28 flex-col gap-5 px-4 py-6 sm:px-8 md:scroll-pt-8 md:pt-8 md:pb-10",
+            isWideSection ? "max-w-6xl" : "max-w-3xl"
           )}
         >
           <header className="flex items-baseline justify-between gap-4">
@@ -525,7 +525,7 @@ export function SettingsShell({
               role="status"
               aria-live="polite"
               className={cn(
-                "hidden min-w-28 shrink-0 whitespace-nowrap text-right text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
+                "hidden min-w-28 shrink-0 whitespace-nowrap text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
                 saveStatus === "idle" ? "opacity-0" : "opacity-100"
               )}
             >

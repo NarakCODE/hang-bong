@@ -91,9 +91,9 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: progress bars hide step-to-step financial drop-offs, while shared summary primitives give Accordee-level scannability without violating token, shadow, or no-nested-card rules.
   <!-- 2026-12-07: "/shadcn Update the Profit margin waterfall section from progress bar to bar chart component" + "enhance every summary page UI more polish styles as example from ... demo.accordee.app/home" -->
 
-- **Render messaging channel badges (`telegram`, `messenger`, `instagram`, `whatsapp`) using verified monochrome Iconify (`simple-icons`) SVG marks (`ChannelBadge` / `ChannelProviderIcon` in `apps/web/components/inbox/channel-badge.tsx`) — icon-only (`size-5 p-0 [&_svg]:size-3` with `aria-label`) in dense list rows and `iconStart` in headers (`blue`/`cyan`/`purple`/`green`) — never abbreviated text (`FB`, `TG`, `IG`).** *(Enforced by ESLint: `design-rules/no-abbreviated-channel-badge`)*
-  Why: two-letter acronyms add visual noise and inconsistent width in tight list rows, whereas crisp `12px` monochrome vector marks inside `20px` badges give instant channel recognition.
-  <!-- 2026-12-07: "Use iconify to verify the channel badge design instead of display text FB, TG , IG ." -->
+- **Render messaging channel indicators (`telegram`, `messenger`, `instagram`, `whatsapp`) using standard brand SVG icons from `apps/web/public/brand/` (`ChannelBadge` / `ChannelProviderIcon` in `apps/web/components/inbox/channel-badge.tsx`) without custom colored badge fills — icon-only (`size-4` with `aria-label`) on avatar corners and icon + neutral label in headers — never abbreviated text (`FB`, `TG`, `IG`).** *(Enforced by ESLint: `design-rules/no-abbreviated-channel-badge`)*
+  Why: official full-color brand SVG marks provide instant channel recognition without extra colored badge clutter or two-letter acronyms.
+  <!-- 2026-12-09: "Use standard branding icon from apps/web/public/brand for Inbox channel without custom color badges." -->
 
 ## Color
 
@@ -184,7 +184,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: in CSS, `overflow-x: auto` forces `overflow-y: auto`; a 1px overhanging `before:-bottom-px` indicator or outward `focus-visible:ring-2` increases `scrollHeight` past `clientHeight` and spawns an unwanted vertical (`Y`) scrollbar.
   <!-- 2026-12-07: "Audit the tabs component have Y scroll bar. Check the design system and improve it" -->
 
-- **Keep settings in a standalone Linear-inspired `/settings/*` shell (`SettingsShell`: `bg-bg-sidebar` nav rail with `← Back to app`, `/` Quick search, and `ActiveBar` + centered `max-w-5xl` main column, `max-w-6xl` for wide `team`/`billing` tables) outside `/dashboard` chrome, always ordering universal personal sections (`My settings`: `Profile`, `Appearance`, `Notifications`) above role-gated `Store` and `Features` groups (`apps/web/lib/settings-navigation.ts`).**
+- **Keep settings in a standalone Linear-inspired `/settings/*` shell (`SettingsShell`: `bg-bg-sidebar` nav rail with `← Back to app`, `/` Quick search, and `ActiveBar` + centered `max-w-3xl` main column, `max-w-6xl` for wide `team`/`billing` tables) outside `/dashboard` chrome, always ordering universal personal sections (`My settings`: `Profile`, `Appearance`, `Notifications`) above role-gated `Store` and `Features` groups (`apps/web/lib/settings-navigation.ts`).**
   Why: placing universal personal items first keeps the top of the settings sidebar identical across roles (`owner`, `manager`, `cashier`) instead of shifting with permissions, and a dedicated `/settings` shell keeps configuration focused without dashboard header or bottom-nav clutter.
   <!-- 2026-12-07: "build a seperate settings shell ... /settings/profile not /dashboard/settings/profile ... inspiration by Linear" + "why the profile at the bottom?" + "Just Try your best" -->
 

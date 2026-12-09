@@ -417,7 +417,7 @@ export function ConversationList({
                     />
                     <span
                       className={cn(
-                        "pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex rounded-full ring-2",
+                        "pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full ring-2",
                         isSelected
                           ? "bg-control-selected ring-control-selected"
                           : "bg-bg-primary ring-bg-primary"
@@ -427,7 +427,7 @@ export function ConversationList({
                         channel={conv.channel}
                         locale={locale}
                         iconOnly
-                        className="size-4.5 [&_svg]:size-2.5"
+                        className="size-4"
                       />
                     </span>
                   </div>

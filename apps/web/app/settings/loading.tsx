@@ -1,5 +1,5 @@
-import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
+import { PageSkeleton } from "@/components/ui/page-skeleton"
 
 export default function SettingsLoading() {
-  return <DashboardSettingsSkeleton label="Loading settings" />
+  return <PageSkeleton variant="settings" label="Loading settings" />
 }

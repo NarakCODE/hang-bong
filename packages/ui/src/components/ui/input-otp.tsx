@@ -32,7 +32,7 @@ function InputOTPGroup({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="input-otp-group"
       className={cn(
-        "flex items-center rounded-md has-aria-invalid:border-fill-red has-aria-invalid:ring-[3px] has-aria-invalid:ring-fill-red/20",
+        "flex max-w-full items-center rounded-md has-aria-invalid:border-fill-red has-aria-invalid:ring-[3px] has-aria-invalid:ring-fill-red/20",
         className
       )}
       {...props}
@@ -55,7 +55,7 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "relative flex size-11 items-center justify-center border-y border-r border-border-gray bg-bg-primary text-body-regular-medium text-text-primary tabular-nums shadow-low transition-[border-color,box-shadow,background-color] duration-150 ease-out outline-none first:rounded-l-md first:border-l last:rounded-r-md aria-invalid:border-fill-red data-[active=true]:z-10 data-[active=true]:border-ring/70 data-[active=true]:ring-[3px] data-[active=true]:ring-ring/20 data-[active=true]:aria-invalid:border-fill-red data-[active=true]:aria-invalid:ring-fill-red/20 group-data-[invalid=true]/field:border-fill-red dark:bg-bg-secondary motion-reduce:transition-none",
+        "relative flex size-10 items-center justify-center border-y border-r border-border-gray bg-bg-primary text-body-regular-medium text-text-primary tabular-nums shadow-low transition-[border-color,box-shadow,background-color] duration-150 ease-out outline-none first:rounded-l-md first:border-l last:rounded-r-md aria-invalid:border-fill-red data-[active=true]:z-10 data-[active=true]:border-ring/70 data-[active=true]:ring-[3px] data-[active=true]:ring-ring/20 data-[active=true]:aria-invalid:border-fill-red data-[active=true]:aria-invalid:ring-fill-red/20 group-data-[invalid=true]/field:border-fill-red sm:size-11 dark:bg-bg-secondary motion-reduce:transition-none",
         className
       )}
       {...props}

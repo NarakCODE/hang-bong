@@ -55,8 +55,7 @@ export function SettingsAppearanceSection({
           action={
             <Dropdown.Root>
               <Dropdown.Trigger
-                buttonWithChevron
-                size="small"
+                fullSizeAndButtonWithChevronToTheRight
                 aria-label="Color theme"
                 className={SETTINGS_DROPDOWN_CLASS}
                 iconStart={
@@ -70,7 +69,7 @@ export function SettingsAppearanceSection({
               >
                 {currentThemeLabel}
               </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={160}>
+              <Dropdown.Content align="end" size={288}>
                 <Dropdown.RadioGroup
                   value={currentTheme}
                   onValueChange={(next) => {
@@ -138,8 +137,7 @@ export function SettingsAppearanceSection({
               action={
                 <Dropdown.Root>
                   <Dropdown.Trigger
-                    buttonWithChevron
-                    size="small"
+                    fullSizeAndButtonWithChevronToTheRight
                     aria-label="Language"
                     className={SETTINGS_DROPDOWN_CLASS}
                   >
@@ -149,7 +147,7 @@ export function SettingsAppearanceSection({
                       "English"
                     )}
                   </Dropdown.Trigger>
-                  <Dropdown.Content align="end" size={160}>
+                  <Dropdown.Content align="end" size={288}>
                     <Dropdown.RadioGroup
                       value={locale}
                       onValueChange={(next) => {
@@ -182,14 +180,13 @@ export function SettingsAppearanceSection({
               action={
                 <Dropdown.Root>
                   <Dropdown.Trigger
-                    buttonWithChevron
-                    size="small"
+                    fullSizeAndButtonWithChevronToTheRight
                     aria-label="Display currency"
                     className={SETTINGS_DROPDOWN_CLASS}
                   >
                     {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
                   </Dropdown.Trigger>
-                  <Dropdown.Content align="end" size={160}>
+                  <Dropdown.Content align="end" size={288}>
                     <Dropdown.RadioGroup
                       value={currency}
                       onValueChange={(next) => {

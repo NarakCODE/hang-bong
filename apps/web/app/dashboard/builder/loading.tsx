@@ -1,5 +1,11 @@
-import { DashboardCardsSkeleton } from "@/components/dashboard/dashboard-skeletons"
+import { PageSkeleton } from "@/components/ui/page-skeleton"
 
 export default function BuilderLoading() {
-  return <DashboardCardsSkeleton label="Loading Telegram chat shop" />
+  return (
+    <PageSkeleton
+      variant="split"
+      splitRatio="7-5"
+      label="Loading Telegram chat shop"
+    />
+  )
 }
