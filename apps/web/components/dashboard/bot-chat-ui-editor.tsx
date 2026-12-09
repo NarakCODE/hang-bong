@@ -544,7 +544,7 @@ function BotChatUiEditorInner({
                               action: event.target.value as BotMenuAction,
                             })
                           }
-                          className="h-9 rounded-md border border-border-gray bg-bg-primary px-2.5 text-body-small-regular text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="h-8 rounded-md border border-border-gray bg-bg-primary px-2.5 text-body-small-regular text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {MENU_ACTION_OPTIONS.map((option) => (
                             <option key={option.value} value={option.value}>

@@ -23,6 +23,10 @@ import type { StructuredLocationInputDto } from "@hangbong/contracts"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
+import {
+  areLocationDetailsEqual,
+  normalizeLocationDetail,
+} from "@/lib/settings-autosave"
 import type { SettingsAccess } from "@/lib/settings-navigation"
 import { uploadValidatedImages } from "@/lib/upload-image"
 
@@ -52,18 +56,19 @@ interface StoreSettingsDraft {
 }
 
 function storeToSettingsDraft(store: StoreWorkspace): StoreSettingsDraft {
+  const trimmedSlug = store.slug.trim()
   return {
-    name: store.name,
-    slug: store.slug,
-    location: store.location ?? "",
+    name: store.name.trim(),
+    slug: parseStoreSlug(trimmedSlug) ?? trimmedSlug,
+    location: (store.location ?? "").trim(),
     currency: store.currency,
     supportHandle: store.supportHandle.trim().replace(/^@/, ""),
-    telegramChannelId: store.telegramChannelId ?? "",
+    telegramChannelId: (store.telegramChannelId ?? "").trim(),
     paymentMode: store.paymentMode,
-    bakongAccountId: store.bakongAccountId,
-    accountInformation: store.accountInformation ?? "",
-    acquiringBank: store.acquiringBank ?? "",
-    staticQrImageUrl: store.staticQrImageUrl ?? "",
+    bakongAccountId: store.bakongAccountId.trim(),
+    accountInformation: (store.accountInformation ?? "").trim(),
+    acquiringBank: (store.acquiringBank ?? "").trim(),
+    staticQrImageUrl: (store.staticQrImageUrl ?? "").trim(),
   }
 }
 
@@ -286,6 +291,10 @@ function SettingsWorkspaceInner({
   const lastAttemptedRef = React.useRef<StoreSettingsDraft>(
     storeToSettingsDraft(activeStore)
   )
+  const lastAttemptedLocationDetailRef =
+    React.useRef<StructuredLocationInputDto | null>(
+      normalizeLocationDetail(activeStore.locationDetail)
+    )
   const autoSave = useSerializedAutoSave(550)
   const settingsBusy =
     pendingAction !== null || isActionPending("store:bot")
@@ -332,6 +341,22 @@ function SettingsWorkspaceInner({
     setLocation((cur) =>
       cur === (prevStore.location ?? "") ? (activeStore.location ?? "") : cur
     )
+    const nextSyncedLocationDetail = normalizeLocationDetail(
+      activeStore.locationDetail
+    )
+    if (
+      !areLocationDetailsEqual(
+        prevStore.locationDetail,
+        activeStore.locationDetail
+      )
+    ) {
+      lastAttemptedLocationDetailRef.current = nextSyncedLocationDetail
+      setLocationDetail((cur) =>
+        areLocationDetailsEqual(cur, prevStore.locationDetail)
+          ? nextSyncedLocationDetail
+          : cur
+      )
+    }
     setStoreCurrency((cur) =>
       cur === prevStore.currency ? activeStore.currency : cur
     )
@@ -574,9 +599,11 @@ function SettingsWorkspaceInner({
           setSaveStatus("idle")
         }, 2500)
       } else {
+        lastAttemptedRef.current = prevAttempted
         setSaveStatus("idle")
       }
     } catch {
+      lastAttemptedRef.current = prevAttempted
       setSaveStatus("idle")
     }
   }
@@ -593,9 +620,22 @@ function SettingsWorkspaceInner({
     showErrors = true
   ) => {
     if (overrides && "locationDetail" in overrides) {
-      const nextDetail = overrides.locationDetail
+      const nextDetail = normalizeLocationDetail(overrides.locationDetail)
+      if (
+        areLocationDetailsEqual(
+          nextDetail,
+          lastAttemptedLocationDetailRef.current
+        )
+      ) {
+        return
+      }
+      const prevDetail = lastAttemptedLocationDetailRef.current
+      lastAttemptedLocationDetailRef.current = nextDetail
       void (async () => {
-        if (!canManageStore || impersonation) return
+        if (!canManageStore || impersonation) {
+          lastAttemptedLocationDetailRef.current = prevDetail
+          return
+        }
         setSaveStatus("saving")
         try {
           const ok = await updateStoreSettings(
@@ -611,9 +651,11 @@ function SettingsWorkspaceInner({
               setSaveStatus("idle")
             }, 2500)
           } else {
+            lastAttemptedLocationDetailRef.current = prevDetail
             setSaveStatus("idle")
           }
         } catch {
+          lastAttemptedLocationDetailRef.current = prevDetail
           setSaveStatus("idle")
         }
       })()

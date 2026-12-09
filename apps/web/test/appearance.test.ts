@@ -182,29 +182,29 @@ test("globals.css defines all glass surface primitives and shadow tokens", () =>
   assert.match(textareaHtml, /focus-visible:border-ring\/70/)
   assert.doesNotMatch(textareaHtml, /shadow-low-focus/)
 
-  // Size consistency audit: micro=24px (h-6/min-h-6), small=28px (h-7/min-h-7),
-  // regular=32px (h-8/min-h-8), large=36px (h-9/min-h-9), with rounded-sm on small/micro and rounded-md on regular/large
+  // Size consistency audit: micro=24px (h-6), small=28px (h-7),
+  // regular=32px (h-8), large=36px (h-9), with rounded-sm on small/micro and rounded-md on regular/large
   const regularInput = renderToStaticMarkup(React.createElement(Input))
-  assert.match(regularInput, /min-h-8/)
+  assert.match(regularInput, /\bh-8\b/)
   assert.match(regularInput, /rounded-md/)
   assert.match(regularInput, /px-2\.5/)
 
   const smallInput = renderToStaticMarkup(
     React.createElement(Input, { size: "small" })
   )
-  assert.match(smallInput, /min-h-7/)
+  assert.match(smallInput, /\bh-7\b/)
   assert.match(smallInput, /rounded-sm/)
 
   const regularSearch = renderToStaticMarkup(
     React.createElement(SearchField, { "aria-label": "Search" })
   )
-  assert.match(regularSearch, /min-h-8/)
+  assert.match(regularSearch, /\bh-8\b/)
   assert.match(regularSearch, /rounded-md/)
 
   const smallGroup = renderToStaticMarkup(
     React.createElement(InputGroup, { size: "small" })
   )
-  assert.match(smallGroup, /min-h-7/)
+  assert.match(smallGroup, /\bh-7\b/)
   assert.match(smallGroup, /rounded-sm/)
 
   const regularSegment = renderToStaticMarkup(

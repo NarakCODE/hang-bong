@@ -273,7 +273,7 @@ export interface DropdownTriggerProps
   fullSizeAndButtonWithChevronToTheRight?: boolean;
   /** Icon before the label in the two Button variants. */
   iconStart?: DropdownIconValue;
-  /** Button size in the two Button variants. `buttonWithChevron` defaults to `small`. */
+  /** Button size in the two Button variants. Defaults to `regular` to match Button and Input controls. */
   size?: DropdownTriggerSize;
   /** Button visual mode in the two Button variants. */
   mode?: ButtonMode;
@@ -340,7 +340,7 @@ function DropdownTrigger({
           ref={composedRef}
           data-slot="dropdown-menu-trigger"
           mode={mode}
-          size={size ?? 'small'}
+          size={size ?? 'regular'}
           disabled={disabled}
           className={cn('group justify-between', className)}
           contentClassName="w-full grow justify-between"

@@ -452,31 +452,7 @@ function lintSource(filePath, rawSource, { strict = false } = {}) {
     )
   }
 
-  // 4. Async <Button loading={{ ... }}> must pass iconStart or iconEnd so labels stay visible
-  const narakButtonImport =
-    /import\s+\{[^}]*\bButton\b(?:\s+as\s+(\w+))?[^}]*\}\s+from\s+["']@workspace\/ui\/components\/ui\/button["']/.exec(
-      clean
-    )
-  if (narakButtonImport) {
-    const buttonName = narakButtonImport[1] ?? "Button"
-    for (const tag of findJsxOpeningTags(clean, buttonName)) {
-      if (/\{\.\.\./.test(tag.attrs)) continue
-      if (/\bsize\s*=\s*(?:\{\s*)?(["'`])icon(?:-(?:xs|sm|lg))?\1(?:\s*\})?/.test(tag.attrs)) {
-        continue
-      }
-      const loadingMatch = /\bloading\s*=/.exec(tag.attrs)
-      if (loadingMatch && !/\b(?:iconStart|iconEnd)\s*=/.test(tag.attrs)) {
-        report(
-          "design/loading-button-requires-icon",
-          tag.start,
-          `<${buttonName} loading={...}>`,
-          "Async <Button loading={{ ... }}> must pass iconStart or iconEnd so the spinner replaces the icon while keeping the label visible."
-        )
-      }
-    }
-  }
-
-  // 5. Flat <Card> check: NarakUI <Card> defaults to shadow-medium, so non-floating <Card> must specify shadow-none
+  // 4. Flat <Card> check: NarakUI <Card> defaults to shadow-medium, so non-floating <Card> must specify shadow-none
   const cardTagRe = /<Card\b([^>]*)>/g
   while ((match = cardTagRe.exec(clean)) !== null) {
     const attrs = match[1] ?? ""

@@ -230,7 +230,6 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           mode="primary"
           size="large"
           type="submit"
-          iconStart={pending ? "refresh" : undefined}
           loading={{ isLoading: pending }}
           className="w-full"
         >

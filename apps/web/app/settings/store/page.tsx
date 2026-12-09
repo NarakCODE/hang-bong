@@ -3,12 +3,14 @@
 import * as React from "react"
 import { Delete02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { CheckIcon } from "lucide-react"
 import type { StructuredLocationInputDto } from "@hangbong/contracts"
+import { searchDivisions } from "@hangbong/location"
 
 import { Button } from "@workspace/ui/components/ui/button"
+import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { StoreLogo } from "@/components/brand/store-logo"
 import {
   SETTINGS_CONTROL_CLASS,
@@ -33,8 +35,11 @@ interface LocationDivisionRowProps {
   title: string
   description?: string
   placeholder: string
+  searchPlaceholder: string
+  emptyLabel: string
   items: readonly CambodiaDivisionOption[]
   selected: CambodiaDivisionOption | null
+  locale?: "en" | "km"
   disabled?: boolean
   loading?: boolean
   allowClear?: boolean
@@ -47,63 +52,147 @@ function LocationDivisionRow({
   title,
   description,
   placeholder,
+  searchPlaceholder,
+  emptyLabel,
   items,
   selected,
+  locale = "en",
   disabled,
   loading,
   allowClear = false,
   clearLabel = "Clear selection",
   onSelect,
 }: LocationDivisionRowProps) {
-  const triggerLabel = loading ? "Loading..." : (selected?.label ?? placeholder)
+  const [open, setOpen] = React.useState(false)
+  const [search, setSearch] = React.useState("")
+  const isKm = locale === "km"
+
+  const filtered = React.useMemo(
+    () => searchDivisions(items, search),
+    [items, search]
+  )
+
+  const triggerLabel = selected?.label ?? placeholder
 
   return (
     <SettingsRow
       title={title}
+      htmlFor={id}
       description={description}
       action={
-        <Dropdown.Root>
-          <Dropdown.Trigger
+        <Combobox.Root
+          open={open}
+          onOpenChange={(nextOpen) => {
+            setOpen(nextOpen)
+            if (!nextOpen) setSearch("")
+          }}
+        >
+          <Combobox.Trigger
             id={id}
-            buttonWithChevron
-            size="small"
-            disabled={disabled || loading}
+            fullSizeAndButtonWithChevronToTheRight
+            mode="secondary"
+            disabled={disabled}
+            loading={{ isLoading: Boolean(loading) }}
             aria-label={title}
-            className={SETTINGS_DROPDOWN_CLASS}
+            className={cn(SETTINGS_DROPDOWN_CLASS, "font-normal")}
+            childrenClassName={cn(
+              "truncate text-body-small-regular",
+              selected ? "text-text-primary" : "text-text-tertiary",
+              containsKhmer(triggerLabel) && "leading-relaxed"
+            )}
           >
-            <span
-              className={cn(
-                "truncate",
-                containsKhmer(triggerLabel) && "leading-relaxed"
-              )}
-            >
-              {triggerLabel}
-            </span>
-          </Dropdown.Trigger>
-          <Dropdown.Content align="end" size={288}>
-            <ScrollArea viewportClassName="max-h-64 [&>div]:block!">
-              <Dropdown.RadioGroup
-                value={selected?.code ?? ""}
-                onValueChange={onSelect}
-              >
-                {allowClear && selected ? (
-                  <Dropdown.RadioItem value="">{clearLabel}</Dropdown.RadioItem>
-                ) : null}
-                {items.map((item) => (
-                  <Dropdown.RadioItem key={item.code} value={item.code}>
-                    <span
-                      className={cn(
-                        containsKhmer(item.label) && "leading-relaxed"
-                      )}
-                    >
-                      {item.label}
-                    </span>
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </ScrollArea>
-          </Dropdown.Content>
-        </Dropdown.Root>
+            {triggerLabel}
+          </Combobox.Trigger>
+
+          <Combobox.Content
+            fullWidth
+            align="end"
+            sideOffset={6}
+            className="border border-border-gray"
+          >
+            <Combobox.Command shouldFilter={false}>
+              <Combobox.Input
+                placeholder={searchPlaceholder}
+                value={search}
+                onValueChange={setSearch}
+                onClear={() => setSearch("")}
+                clearLabel={isKm ? "សម្អាត" : "Clear search"}
+                loading={Boolean(loading)}
+              />
+              <Combobox.List height={240}>
+                {filtered.length === 0 ? (
+                  <div className="px-3 py-5 text-center text-body-small-regular text-text-tertiary">
+                    {emptyLabel}
+                  </div>
+                ) : (
+                  <Combobox.Group>
+                    {allowClear && selected && !search.trim() ? (
+                      <Combobox.Item
+                        value="__clear__"
+                        onSelect={() => {
+                          onSelect("")
+                          setOpen(false)
+                          setSearch("")
+                        }}
+                        disableTooltip
+                        className="transition-none"
+                      >
+                        <span className="truncate text-body-small-regular text-text-secondary">
+                          {clearLabel}
+                        </span>
+                      </Combobox.Item>
+                    ) : null}
+                    {filtered.map((item) => {
+                      const isSelected = selected?.code === item.code
+                      const primary = isKm ? item.nameKm : item.nameEn
+                      const secondary = isKm ? item.nameEn : item.nameKm
+                      return (
+                        <Combobox.Item
+                          key={item.code}
+                          value={item.code}
+                          onSelect={() => {
+                            onSelect(item.code)
+                            setOpen(false)
+                            setSearch("")
+                          }}
+                          disableTooltip
+                          className="transition-none"
+                          end={
+                            isSelected ? (
+                              <CheckIcon
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-blue-emphasis"
+                              />
+                            ) : null
+                          }
+                        >
+                          <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
+                            <span
+                              className={cn(
+                                "truncate text-body-small-regular text-text-primary",
+                                isKm && "leading-relaxed"
+                              )}
+                            >
+                              {primary}
+                            </span>
+                            <span
+                              className={cn(
+                                "shrink-0 truncate text-body-mini-regular text-text-tertiary",
+                                !isKm && "leading-relaxed"
+                              )}
+                            >
+                              {secondary}
+                            </span>
+                          </div>
+                        </Combobox.Item>
+                      )
+                    })}
+                  </Combobox.Group>
+                )}
+              </Combobox.List>
+            </Combobox.Command>
+          </Combobox.Content>
+        </Combobox.Root>
       }
     />
   )
@@ -155,6 +244,7 @@ function LocationSettingsRows({
     null
   )
   const [coordError, setCoordError] = React.useState<string | null>(null)
+  const streetDirtyRef = React.useRef(false)
 
   const committedLat = value?.coordinates?.lat ?? null
   const committedLng = value?.coordinates?.lng ?? null
@@ -171,6 +261,7 @@ function LocationSettingsRows({
       setCoordError(null)
       setLatDraftOverride(null)
       setLngDraftOverride(null)
+      if (committedLat === null && committedLng === null) return
       const next = updateCoordinates(null)
       onCommit(next)
       return
@@ -190,12 +281,15 @@ function LocationSettingsRows({
       setCoordError("Enter valid latitude (-90..90) and longitude (-180..180).")
       return
     }
+    const roundedLat = Math.round(lat * 1_000_000) / 1_000_000
+    const roundedLng = Math.round(lng * 1_000_000) / 1_000_000
     setCoordError(null)
     setLatDraftOverride(null)
     setLngDraftOverride(null)
+    if (roundedLat === committedLat && roundedLng === committedLng) return
     const next = updateCoordinates({
-      lat: Math.round(lat * 1_000_000) / 1_000_000,
-      lng: Math.round(lng * 1_000_000) / 1_000_000,
+      lat: roundedLat,
+      lng: roundedLng,
     })
     onCommit(next)
   }
@@ -210,9 +304,14 @@ function LocationSettingsRows({
             ? `Shown on storefront: ${formattedLocation}`
             : "Province, district, commune, and optional map pin shown on your storefront."
         }
-        placeholder="Select province"
+        placeholder={locale === "km" ? "ជ្រើសរើសខេត្ត / រាជធានី" : "Select province"}
+        searchPlaceholder={
+          locale === "km" ? "ស្វែងរកខេត្ត / រាជធានី…" : "Search province…"
+        }
+        emptyLabel={locale === "km" ? "រកមិនឃើញខេត្ត" : "No matching province"}
         items={provinces}
         selected={selectedProvince}
+        locale={locale}
         disabled={disabled}
         onSelect={(code) => {
           const next = selectProvince(code)
@@ -224,12 +323,17 @@ function LocationSettingsRows({
         <LocationDivisionRow
           id={`${idPrefix}-district`}
           title="District"
-          placeholder="Select district"
+          placeholder={locale === "km" ? "ជ្រើសរើសស្រុក / ខណ្ឌ" : "Select district"}
+          searchPlaceholder={
+            locale === "km" ? "ស្វែងរកស្រុក / ខណ្ឌ…" : "Search district…"
+          }
+          emptyLabel={locale === "km" ? "រកមិនឃើញស្រុក / ខណ្ឌ" : "No matching district"}
           items={districts}
           selected={selectedDistrict}
+          locale={locale}
           disabled={disabled}
           allowClear
-          clearLabel="No district"
+          clearLabel={locale === "km" ? "គ្មានស្រុក / ខណ្ឌ" : "No district"}
           onSelect={(code) => {
             const next = selectDistrict(code)
             if (next) onCommit(next)
@@ -241,13 +345,18 @@ function LocationSettingsRows({
         <LocationDivisionRow
           id={`${idPrefix}-commune`}
           title="Commune"
-          placeholder="Select commune"
+          placeholder={locale === "km" ? "ជ្រើសរើសឃុំ / សង្កាត់" : "Select commune"}
+          searchPlaceholder={
+            locale === "km" ? "ស្វែងរកឃុំ / សង្កាត់…" : "Search commune…"
+          }
+          emptyLabel={locale === "km" ? "រកមិនឃើញឃុំ / សង្កាត់" : "No matching commune"}
           items={communes}
           selected={selectedCommune}
+          locale={locale}
           disabled={disabled}
           loading={communesLoading}
           allowClear
-          clearLabel="No commune"
+          clearLabel={locale === "km" ? "គ្មានឃុំ / សង្កាត់" : "No commune"}
           onSelect={(code) => {
             const next = selectCommune(code)
             if (next) onCommit(next)
@@ -266,14 +375,19 @@ function LocationSettingsRows({
             value={value?.street ?? ""}
             disabled={disabled || !selectedProvince}
             onChange={(event) => {
+              streetDirtyRef.current = true
               updateStreet(event.target.value)
             }}
             onBlur={() => {
+              if (!streetDirtyRef.current) return
+              streetDirtyRef.current = false
               if (value?.provinceCode) onCommit(value)
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault()
+                if (!streetDirtyRef.current) return
+                streetDirtyRef.current = false
                 if (value?.provinceCode) onCommit(value)
               }
             }}
@@ -382,181 +496,190 @@ export default function SettingsStorePage() {
   if (storeUnavailable || !canManageStore) return null
 
   return (
-    <SettingsGroup id="settings-store">
-      <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-        <StoreLogo
-          src={activeStore.logoUrl}
-          name={name || activeStore.name}
-          size="lg"
-        />
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-body-small-medium text-text-primary">
-            {name || activeStore.name}
-          </span>
-          <span className="truncate font-mono text-body-mini-regular text-text-secondary">
-            {`shop.hangbong.app/${slug || "your-store"}`}
-          </span>
+    <div id="settings-store" className="flex flex-col gap-8">
+      <SettingsGroup title="Store profile">
+        <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
+          <StoreLogo
+            src={activeStore.logoUrl}
+            name={name || activeStore.name}
+            size="lg"
+          />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-body-small-medium text-text-primary">
+              {name || activeStore.name}
+            </span>
+            <span className="truncate font-mono text-body-mini-regular text-text-secondary">
+              {`shop.hangbong.app/${slug || "your-store"}`}
+            </span>
+          </div>
         </div>
-      </div>
-      <SettingsRow
-        title="Store name"
-        htmlFor="settings-store-name"
-        description="Shown on receipts and in the Mini App."
-        action={
-          <Input
-            id="settings-store-name"
-            aria-label="Store name"
-            placeholder="Roast & Co. Coffee"
-            value={name}
-            onChange={(event) => {
-              const nextName = event.target.value
-              if (
-                nameError &&
-                nextName.trim().length > 0 &&
-                nextName.trim().length <= 80
-              ) {
-                setNameError(null)
-              }
-              setName(nextName)
-              scheduleStoreSave({ name: nextName })
-            }}
-            onBlur={() => flushStoreSave()}
-            onKeyDown={handleFieldKeyDown}
-            required
-            error={Boolean(nameError)}
-            errorMessage={nameError ?? undefined}
-            className={SETTINGS_CONTROL_CLASS}
-          />
-        }
-      />
-      <SettingsRow
-        title="Storefront slug"
-        htmlFor="settings-store-slug"
-        description="Public storefront URL."
-        action={
-          <Input
-            id="settings-store-slug"
-            aria-label="Storefront slug"
-            placeholder="your-store"
-            value={slug}
-            onChange={(event) => {
-              const nextSlug = event.target.value
-              if (slugError && parseStoreSlug(nextSlug)) {
-                setSlugError(null)
-              }
-              setSlug(nextSlug)
-              scheduleStoreSave({ slug: nextSlug })
-            }}
-            onBlur={() => flushStoreSave()}
-            onKeyDown={handleFieldKeyDown}
-            inputClassName="font-mono"
-            required
-            error={Boolean(slugError)}
-            errorMessage={slugError ?? undefined}
-            className={SETTINGS_CONTROL_CLASS}
-          />
-        }
-      />
-      <LocationSettingsRows
-        idPrefix="settings-store-location"
-        value={locationDetail}
-        formattedLocation={location}
-        locale={locale}
-        disabled={Boolean(impersonation)}
-        errorMessage={locationError ?? undefined}
-        onChange={(next) => {
-          setLocationDetail(next)
-        }}
-        onCommit={(next) => {
-          if (next) {
-            flushStoreSave({ locationDetail: next }, false)
-          }
-        }}
-      />
-      <SettingsRow
-        title="Support handle"
-        htmlFor="settings-support-handle"
-        description="Appears in order messages when a shopper needs help."
-        action={
-          <Input
-            id="settings-support-handle"
-            aria-label="Support handle"
-            placeholder="@yourstore"
-            value={supportHandle}
-            onChange={(event) => {
-              const nextHandle = event.target.value
-              if (
-                supportHandleError &&
-                nextHandle.trim().replace(/^@/, "").length <= 64
-              ) {
-                setSupportHandleError(null)
-              }
-              setSupportHandle(nextHandle)
-              scheduleStoreSave({ supportHandle: nextHandle })
-            }}
-            onBlur={() => flushStoreSave()}
-            onKeyDown={handleFieldKeyDown}
-            inputClassName="font-mono"
-            error={Boolean(supportHandleError)}
-            errorMessage={supportHandleError ?? undefined}
-            className={SETTINGS_CONTROL_CLASS}
-          />
-        }
-      />
-      <SettingsRow
-        title="Primary currency"
-        description="Prices and receipts use this currency."
-        action={
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              buttonWithChevron
-              size="small"
-              aria-label="Primary currency"
-              className={SETTINGS_DROPDOWN_CLASS}
-            >
-              {storeCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={160}>
-              <Dropdown.RadioGroup
-                value={storeCurrency}
-                onValueChange={(next) => {
-                  const nextCurrency = next as Currency
-                  setStoreCurrency(nextCurrency)
-                  flushStoreSave({ currency: nextCurrency }, false)
-                }}
-              >
-                <Dropdown.RadioItem value="USD">USD ($)</Dropdown.RadioItem>
-                <Dropdown.RadioItem value="KHR">KHR (៛)</Dropdown.RadioItem>
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
-        }
-      />
-      {canManageSettings && !impersonation ? (
         <SettingsRow
-          title="Delete store"
-          destructive
-          description="Disconnects the Telegram bot, removes storefront access, and frees the storefront slug."
+          title="Store name"
+          htmlFor="settings-store-name"
+          description="Shown on receipts and in the Mini App."
           action={
-            <Button
-              type="button"
-              mode="secondary"
-              size="small"
-              iconStart={
-                <HugeiconsIcon
-                  icon={Delete02Icon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              }
-              onClick={openDeleteStoreModal}
-              className="text-red-emphasis"
-            >
-              Delete store
-            </Button>
+            <Input
+              id="settings-store-name"
+              aria-label="Store name"
+              placeholder="Roast & Co. Coffee"
+              value={name}
+              onChange={(event) => {
+                const nextName = event.target.value
+                if (
+                  nameError &&
+                  nextName.trim().length > 0 &&
+                  nextName.trim().length <= 80
+                ) {
+                  setNameError(null)
+                }
+                setName(nextName)
+                scheduleStoreSave({ name: nextName })
+              }}
+              onBlur={() => flushStoreSave()}
+              onKeyDown={handleFieldKeyDown}
+              required
+              error={Boolean(nameError)}
+              errorMessage={nameError ?? undefined}
+              className={SETTINGS_CONTROL_CLASS}
+            />
           }
         />
+        <SettingsRow
+          title="Storefront slug"
+          htmlFor="settings-store-slug"
+          description="Public storefront URL."
+          action={
+            <Input
+              id="settings-store-slug"
+              aria-label="Storefront slug"
+              placeholder="your-store"
+              value={slug}
+              onChange={(event) => {
+                const nextSlug = event.target.value
+                if (slugError && parseStoreSlug(nextSlug)) {
+                  setSlugError(null)
+                }
+                setSlug(nextSlug)
+                scheduleStoreSave({ slug: nextSlug })
+              }}
+              onBlur={() => flushStoreSave()}
+              onKeyDown={handleFieldKeyDown}
+              inputClassName="font-mono"
+              required
+              error={Boolean(slugError)}
+              errorMessage={slugError ?? undefined}
+              className={SETTINGS_CONTROL_CLASS}
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Location">
+        <LocationSettingsRows
+          idPrefix="settings-store-location"
+          value={locationDetail}
+          formattedLocation={location}
+          locale={locale}
+          disabled={Boolean(impersonation)}
+          errorMessage={locationError ?? undefined}
+          onChange={(next) => {
+            setLocationDetail(next)
+          }}
+          onCommit={(next) => {
+            if (next) {
+              flushStoreSave({ locationDetail: next }, false)
+            }
+          }}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Operations">
+        <SettingsRow
+          title="Support handle"
+          htmlFor="settings-support-handle"
+          description="Appears in order messages when a shopper needs help."
+          action={
+            <Input
+              id="settings-support-handle"
+              aria-label="Support handle"
+              placeholder="@yourstore"
+              value={supportHandle}
+              onChange={(event) => {
+                const nextHandle = event.target.value
+                if (
+                  supportHandleError &&
+                  nextHandle.trim().replace(/^@/, "").length <= 64
+                ) {
+                  setSupportHandleError(null)
+                }
+                setSupportHandle(nextHandle)
+                scheduleStoreSave({ supportHandle: nextHandle })
+              }}
+              onBlur={() => flushStoreSave()}
+              onKeyDown={handleFieldKeyDown}
+              inputClassName="font-mono"
+              error={Boolean(supportHandleError)}
+              errorMessage={supportHandleError ?? undefined}
+              className={SETTINGS_CONTROL_CLASS}
+            />
+          }
+        />
+        <SettingsRow
+          title="Primary currency"
+          description="Prices and receipts use this currency."
+          action={
+            <Dropdown.Root>
+              <Dropdown.Trigger
+                fullSizeAndButtonWithChevronToTheRight
+                aria-label="Primary currency"
+                className={SETTINGS_DROPDOWN_CLASS}
+              >
+                {storeCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
+              </Dropdown.Trigger>
+              <Dropdown.Content align="end" size={288}>
+                <Dropdown.RadioGroup
+                  value={storeCurrency}
+                  onValueChange={(next) => {
+                    const nextCurrency = next as Currency
+                    setStoreCurrency(nextCurrency)
+                    flushStoreSave({ currency: nextCurrency }, false)
+                  }}
+                >
+                  <Dropdown.RadioItem value="USD">USD ($)</Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="KHR">KHR (៛)</Dropdown.RadioItem>
+                </Dropdown.RadioGroup>
+              </Dropdown.Content>
+            </Dropdown.Root>
+          }
+        />
+      </SettingsGroup>
+
+      {canManageSettings && !impersonation ? (
+        <SettingsGroup title="Danger zone">
+          <SettingsRow
+            title="Delete store"
+            destructive
+            description="Disconnects the Telegram bot, removes storefront access, and frees the storefront slug."
+            action={
+              <Button
+                type="button"
+                mode="secondary"
+                iconStart={
+                  <HugeiconsIcon
+                    icon={Delete02Icon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                }
+                onClick={openDeleteStoreModal}
+                className="text-red-emphasis"
+              >
+                Delete store
+              </Button>
+            }
+          />
+        </SettingsGroup>
       ) : null}
-    </SettingsGroup>
+    </div>
   )
 }

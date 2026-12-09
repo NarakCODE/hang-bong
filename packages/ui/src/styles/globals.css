@@ -955,6 +955,10 @@
   animation: foundation-row-enter 200ms var(--ease-out) both;
 }
 
+.page-skeleton-reveal {
+  animation: foundation-preview-fade 150ms var(--ease-out) 120ms both;
+}
+
 .bg-bot-orb {
   background: radial-gradient(
     circle closest-side,

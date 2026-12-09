@@ -54,7 +54,6 @@ export const nextJsConfig = [
       "design-rules/no-non-floating-shadows": "error",
       "design-rules/no-check-circle-icons": "error",
       "design-rules/no-ui-emojis": "error",
-      "design-rules/loading-button-requires-icon": "error",
       "design-rules/no-layout-property-transitions": "error",
       "design-rules/table-requires-fixed-layout": "error",
       "design-rules/no-active-scale": "error",

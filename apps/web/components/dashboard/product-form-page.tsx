@@ -5,10 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
-import {
-  SlidersHorizontalIcon,
-  UploadIcon
-} from "lucide-react"
+import { SlidersHorizontalIcon } from "lucide-react"
 import { buildProductDeepLink } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
@@ -38,8 +35,17 @@ import { DEFAULT_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Copy01Icon, Add01Icon, SentIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react"
+import {
+  Add01Icon,
+  Cancel01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  Loading03Icon,
+  PreferenceHorizontalIcon,
+  SentIcon,
+  Upload04Icon,
+} from "@hugeicons/core-free-icons"
 
 type VariantDraft = {
   id: string
@@ -61,10 +67,7 @@ function formatPriceInput(
   return (priceMinor / 100).toFixed(2)
 }
 
-function parsePriceInput(
-  raw: string,
-  storeCurrency: "USD" | "KHR"
-): number {
+function parsePriceInput(raw: string, storeCurrency: "USD" | "KHR"): number {
   const cleaned = raw.replace(/,/g, "").trim()
   const value = Number.parseFloat(cleaned)
   if (!Number.isFinite(value) || value < 0) return 0
@@ -167,6 +170,7 @@ export function ProductFormPage({
   )
 
   const [uploadingImage, setUploadingImage] = React.useState(false)
+  const [isDraggingMedia, setIsDraggingMedia] = React.useState(false)
   const [cropImageFile, setCropImageFile] = React.useState<File | null>(null)
   const [savingAction, setSavingAction] = React.useState<
     "publish" | "draft" | null
@@ -179,6 +183,7 @@ export function ProductFormPage({
     React.useState<StockAdjustTarget | null>(null)
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const mediaDragDepthRef = React.useRef(0)
   const uploadingRef = React.useRef(false)
   const savingRef = React.useRef(false)
   const postingChannelRef = React.useRef(false)
@@ -221,10 +226,7 @@ export function ProductFormPage({
 
   const isDirty = isCreate
     ? Boolean(
-        name.trim() ||
-          nameKm.trim() ||
-          description.trim() ||
-          images.length > 0
+        name.trim() || nameKm.trim() || description.trim() || images.length > 0
       )
     : currentSnapshot !== initialSnapshot ||
       variantDrafts.some((draft) => draft.isNew) ||
@@ -289,11 +291,7 @@ export function ProductFormPage({
     }
   }
 
-  const handleImageFileChange = async (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = Array.from(event.target.files ?? [])
-    event.target.value = ""
+  const processSelectedImageFiles = async (files: File[]) => {
     if (files.length === 0 || uploadingRef.current) return
     if (files.length === 1 && 10 - images.length > 0) {
       const candidate = files[0]!
@@ -309,12 +307,60 @@ export function ProductFormPage({
     await uploadProductFiles(files)
   }
 
+  const handleImageFileChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ""
+    await processSelectedImageFiles(files)
+  }
+
+  const handleMediaDragEnter = (event: React.DragEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (uploadingImage || images.length >= 10) return
+    mediaDragDepthRef.current += 1
+    setIsDraggingMedia(true)
+  }
+
+  const handleMediaDragOver = (event: React.DragEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (uploadingImage || images.length >= 10) {
+      event.dataTransfer.dropEffect = "none"
+      return
+    }
+    event.dataTransfer.dropEffect = "copy"
+    if (!isDraggingMedia) setIsDraggingMedia(true)
+  }
+
+  const handleMediaDragLeave = (event: React.DragEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    mediaDragDepthRef.current = Math.max(0, mediaDragDepthRef.current - 1)
+    if (mediaDragDepthRef.current === 0) {
+      setIsDraggingMedia(false)
+    }
+  }
+
+  const handleMediaDrop = (event: React.DragEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    mediaDragDepthRef.current = 0
+    setIsDraggingMedia(false)
+    if (uploadingImage || images.length >= 10) return
+    const files = Array.from(event.dataTransfer.files ?? [])
+    void processSelectedImageFiles(files)
+  }
+
   const handleVariantModeChange = (nextMode: string) => {
     if (nextMode !== "single" && nextMode !== "multi") return
     const multi = nextMode === "multi"
     setHasMultiVariants(multi)
     if (multi && variantDrafts.length < 2) {
-      const base = variantDrafts[0] ?? buildInitialVariantDrafts(undefined, activeStore.currency)[0]!
+      const base =
+        variantDrafts[0] ??
+        buildInitialVariantDrafts(undefined, activeStore.currency)[0]!
       const suffix = Date.now().toString().slice(-4)
       setVariantDrafts([
         {
@@ -351,31 +397,29 @@ export function ProductFormPage({
 
     const activeDrafts =
       isCreate && !hasMultiVariants ? variantDrafts.slice(0, 1) : variantDrafts
-    const cleanedVariants: ProductVariant[] = activeDrafts.map(
-      (draft, idx) => {
-        const live = !draft.isNew
-          ? product?.variants.find((v) => v.id === draft.id)
-          : undefined
-        return {
-          id: draft.id,
-          title:
-            draft.title.trim() ||
-            (activeDrafts.length === 1 ? "Standard" : `Option ${idx + 1}`),
-          sku:
-            draft.sku.trim() ||
-            `HB-${Date.now().toString().slice(-4)}-${idx + 1}`,
-          priceMinor: parsePriceInput(draft.priceInput, activeStore.currency),
-          onHand: draft.isNew
-            ? Math.max(0, Number.parseInt(draft.initialStock, 10) || 0)
-            : (live?.onHand ?? draft.onHand),
-          reserved: live?.reserved ?? draft.reserved,
-          lowStockThreshold: Math.max(
-            0,
-            Number.parseInt(draft.lowStockThreshold, 10) || 0
-          ),
-        }
+    const cleanedVariants: ProductVariant[] = activeDrafts.map((draft, idx) => {
+      const live = !draft.isNew
+        ? product?.variants.find((v) => v.id === draft.id)
+        : undefined
+      return {
+        id: draft.id,
+        title:
+          draft.title.trim() ||
+          (activeDrafts.length === 1 ? "Standard" : `Option ${idx + 1}`),
+        sku:
+          draft.sku.trim() ||
+          `HB-${Date.now().toString().slice(-4)}-${idx + 1}`,
+        priceMinor: parsePriceInput(draft.priceInput, activeStore.currency),
+        onHand: draft.isNew
+          ? Math.max(0, Number.parseInt(draft.initialStock, 10) || 0)
+          : (live?.onHand ?? draft.onHand),
+        reserved: live?.reserved ?? draft.reserved,
+        lowStockThreshold: Math.max(
+          0,
+          Number.parseInt(draft.lowStockThreshold, 10) || 0
+        ),
       }
-    )
+    })
 
     if (cleanedVariants.length === 0) {
       toast.warning({ heading: "Add at least one variant" })
@@ -678,10 +722,10 @@ export function ProductFormPage({
               <div className="flex items-baseline justify-between gap-2">
                 <div className="flex flex-col gap-0.5">
                   <h2 className="text-body-regular-medium text-text-primary">
-                    Media gallery
+                    Upload photos
                   </h2>
                   <p className="text-body-mini-regular text-text-secondary">
-                    Upload up to 10 photos. Adding 2 or more sends a Telegram album.
+                    Adding 2 or more photos sends a Telegram album.
                   </p>
                 </div>
                 <span className="shrink-0 text-body-mini-medium text-text-tertiary tabular-nums">
@@ -689,77 +733,8 @@ export function ProductFormPage({
                 </span>
               </div>
 
-              {images.length > 0 ? (
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
-                  {images.map((url, idx) => {
-                    const safeUrl = toSafeMediaUrl(url)
-                    if (!safeUrl) return null
-                    return (
-                      <div
-                        key={`${url}-${idx}`}
-                        className="group relative aspect-square overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border"
-                      >
-                        <LightboxImage
-                          src={safeUrl}
-                          alt={`${pageTitle} photo ${idx + 1}`}
-                          width={160}
-                          height={160}
-                          gallery={images
-                            .map((raw, i) => ({
-                              src: toSafeMediaUrl(raw) ?? "",
-                              alt: `${pageTitle} photo ${i + 1}`,
-                            }))
-                            .filter((item) => Boolean(item.src))}
-                          initialIndex={idx}
-                          buttonClassName="size-full"
-                          className="size-full object-cover"
-                        />
-                        {canEditCatalog ? (
-                          <>
-                            {idx > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setImages((prev) => {
-                                    const picked = prev[idx]
-                                    if (!picked) return prev
-                                    return [
-                                      picked,
-                                      ...prev.filter((_, i) => i !== idx),
-                                    ]
-                                  })
-                                }
-                                className="absolute bottom-1.5 left-1.5 cursor-pointer rounded-sm bg-bg-primary/95 px-1.5 py-0.5 text-body-micro-medium text-text-primary opacity-95 transition-opacity duration-150 ease-out hover:bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-                              >
-                                Make cover
-                              </button>
-                            ) : (
-                              <span className="absolute bottom-1.5 left-1.5 rounded-sm bg-bg-primary/95 px-1.5 py-0.5 text-body-micro-medium text-text-secondary">
-                                Cover
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              aria-label="Remove photo"
-                              onClick={() =>
-                                setImages((prev) =>
-                                  prev.filter((_, i) => i !== idx)
-                                )
-                              }
-                              className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-bg-primary/95 text-text-primary transition-colors duration-150 ease-out hover:bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-                            >
-                              <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
-                            </button>
-                          </>
-                        ) : null}
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : null}
-
-              {canEditCatalog && images.length < 10 ? (
-                <div className="flex flex-wrap items-center gap-3">
+              {canEditCatalog ? (
+                <>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -768,20 +743,154 @@ export function ProductFormPage({
                     className="hidden"
                     onChange={(event) => void handleImageFileChange(event)}
                   />
-                  <Button
+
+                  <button
                     type="button"
-                    mode="secondary"
-                    size="small"
-                    iconStart={<UploadIcon aria-hidden="true" />}
-                    loading={{ isLoading: uploadingImage }}
+                    disabled={uploadingImage || images.length >= 10}
                     onClick={() => fileInputRef.current?.click()}
+                    onDragEnter={handleMediaDragEnter}
+                    onDragOver={handleMediaDragOver}
+                    onDragLeave={handleMediaDragLeave}
+                    onDrop={handleMediaDrop}
+                    className={cn(
+                      "group flex min-h-44 w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-8 text-center",
+                      "transition-[border-color,background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]",
+                      "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      "motion-reduce:transition-none",
+                      images.length >= 10
+                        ? "cursor-not-allowed border-border-gray bg-bg-secondary/30 opacity-60"
+                        : isDraggingMedia
+                          ? "cursor-copy border-text-primary bg-bg-secondary/70"
+                          : "cursor-pointer border-border-gray bg-bg-secondary/25 active:bg-bg-secondary/60 [@media(hover:hover)_and_(pointer:fine)]:hover:border-text-tertiary [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-secondary/50"
+                    )}
                   >
-                    {images.length > 0 ? "Add more photos" : "Upload photos"}
-                  </Button>
-                </div>
+                    {uploadingImage ? (
+                      <HugeiconsIcon
+                        icon={Loading03Icon}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                        className="size-7 animate-spin text-text-secondary motion-reduce:animate-none"
+                      />
+                    ) : (
+                      <HugeiconsIcon
+                        icon={Upload04Icon}
+                        strokeWidth={1.6}
+                        aria-hidden="true"
+                        className={cn(
+                          "size-7 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+                          isDraggingMedia
+                            ? "-translate-y-0.5 text-text-primary motion-reduce:translate-y-0"
+                            : "text-text-secondary [@media(hover:hover)_and_(pointer:fine)]:group-hover:text-text-primary"
+                        )}
+                      />
+                    )}
+
+                    <div className="flex flex-col gap-1">
+                      <span className="text-body-regular-medium text-text-primary">
+                        {uploadingImage
+                          ? "Uploading photos..."
+                          : images.length >= 10
+                            ? "Maximum 10 photos reached"
+                            : isDraggingMedia
+                              ? "Drop photos to upload"
+                              : "Drag & drop or choose files to upload"}
+                      </span>
+                      <span className="text-body-mini-regular text-text-secondary">
+                        Max 10 files · Up to 5MB
+                      </span>
+                    </div>
+                  </button>
+                </>
+              ) : null}
+
+              {images.length > 0 ? (
+                (() => {
+                  const gallery = images
+                    .map((raw, i) => ({
+                      src: toSafeMediaUrl(raw) ?? "",
+                      alt: `${pageTitle} photo ${i + 1}`,
+                    }))
+                    .filter((item) => Boolean(item.src))
+
+                  return (
+                    <div className="grid grid-cols-2 gap-3.5 pt-1 sm:grid-cols-4">
+                      {images.map((url, idx) => {
+                        const safeUrl = toSafeMediaUrl(url)
+                        if (!safeUrl) return null
+                        return (
+                          <div
+                            key={`${url}-${idx}`}
+                            className="group relative aspect-square"
+                          >
+                            <div className="size-full overflow-hidden rounded-xl bg-bg-secondary ring-1 ring-border ring-inset">
+                              <LightboxImage
+                                src={safeUrl}
+                                alt={`${pageTitle} photo ${idx + 1}`}
+                                width={240}
+                                height={240}
+                                gallery={gallery}
+                                initialIndex={idx}
+                                buttonClassName="size-full"
+                                className="size-full object-cover"
+                              />
+                            </div>
+
+                            {canEditCatalog ? (
+                              <>
+                                {idx > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setImages((prev) => {
+                                        const picked = prev[idx]
+                                        if (!picked) return prev
+                                        return [
+                                          picked,
+                                          ...prev.filter((_, i) => i !== idx),
+                                        ]
+                                      })
+                                    }
+                                    className="absolute bottom-2 left-2 z-10 cursor-pointer rounded-md bg-bg-primary/95 px-2 py-0.5 text-body-micro-medium text-text-primary ring-1 ring-border transition-[opacity,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ring-inset focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-primary"
+                                  >
+                                    Make cover
+                                  </button>
+                                ) : (
+                                  <span className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md bg-bg-primary/95 px-2 py-0.5 text-body-micro-medium text-text-secondary ring-1 ring-border ring-inset">
+                                    Cover
+                                  </span>
+                                )}
+
+                                <button
+                                  type="button"
+                                  aria-label={`Remove photo ${idx + 1}`}
+                                  onClick={() =>
+                                    setImages((prev) =>
+                                      prev.filter((_, i) => i !== idx)
+                                    )
+                                  }
+                                  className="absolute -top-2 -right-2 z-10 flex size-6 cursor-pointer items-center justify-center rounded-full border border-border-gray bg-bg-primary text-text-secondary transition-[color,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-bg-tertiary motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-secondary [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-primary"
+                                >
+                                  <HugeiconsIcon
+                                    icon={Cancel01Icon}
+                                    strokeWidth={2}
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                  />
+                                </button>
+                              </>
+                            ) : null}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
+                })()
+              ) : !canEditCatalog ? (
+                <p className="text-body-mini-regular text-text-tertiary">
+                  No product photos uploaded yet.
+                </p>
               ) : null}
             </section>
-
             {/* Pricing, variants & inventory */}
             <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -825,7 +934,13 @@ export function ProductFormPage({
                     type="button"
                     mode="secondary"
                     size="small"
-                    iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+                    iconStart={
+                      <HugeiconsIcon
+                        icon={Add01Icon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    }
                     onClick={() =>
                       setVariantDrafts((prev) => [
                         ...prev,
@@ -961,7 +1076,13 @@ export function ProductFormPage({
                                 mode="ghost"
                                 size="micro"
                                 aria-label={`Remove ${draft.title || "variant"}`}
-                                iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
+                                iconStart={
+                                  <HugeiconsIcon
+                                    icon={Cancel01Icon}
+                                    strokeWidth={2}
+                                    aria-hidden="true"
+                                  />
+                                }
                                 onClick={() =>
                                   setVariantDrafts((prev) =>
                                     prev.filter((item) => item.id !== draft.id)
@@ -1026,7 +1147,10 @@ export function ProductFormPage({
                               setVariantDrafts((prev) =>
                                 prev.map((item) =>
                                   item.id === draft.id
-                                    ? { ...item, priceInput: event.target.value }
+                                    ? {
+                                        ...item,
+                                        priceInput: event.target.value,
+                                      }
                                     : item
                                 )
                               )
@@ -1086,7 +1210,13 @@ export function ProductFormPage({
                         type="button"
                         mode="ghost"
                         size="small"
-                        iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
+                        iconStart={
+                          <HugeiconsIcon
+                            icon={Add01Icon}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        }
                         onClick={() =>
                           setVariantDrafts((prev) => [
                             ...prev,
@@ -1173,7 +1303,13 @@ export function ProductFormPage({
                           type="button"
                           mode="secondary"
                           size="small"
-                          iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
+                          iconStart={
+                            <HugeiconsIcon
+                              icon={Copy01Icon}
+                              strokeWidth={2}
+                              aria-hidden="true"
+                            />
+                          }
                           onClick={() => {
                             const url = buildProductDeepLink(
                               activeStore.botUsername,
@@ -1209,7 +1345,13 @@ export function ProductFormPage({
                         type="button"
                         mode="secondary"
                         size="small"
-                        iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
+                        iconStart={
+                          <HugeiconsIcon
+                            icon={SentIcon}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        }
                         disabled={
                           !activeStore.botConnected ||
                           !activeStore.telegramChannelId ||
@@ -1277,7 +1419,13 @@ export function ProductFormPage({
                       size="small"
                       className="self-start"
                       disabled={saving || deleting}
-                      iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
+                      iconStart={
+                        <HugeiconsIcon
+                          icon={Delete02Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      }
                       onClick={() => setDeleteConfirmOpen(true)}
                     >
                       Delete product

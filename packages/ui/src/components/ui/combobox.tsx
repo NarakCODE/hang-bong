@@ -280,7 +280,7 @@ export interface ComboboxTriggerProps
   customIconEnd?: ComboboxIconValue;
   /** Button variants only. Hides the chevron. */
   hideChevron?: boolean;
-  /** Button variants only. `buttonWithChevron` defaults to `small`; full-size defaults to `regular`. */
+  /** Button variants only. Defaults to `regular` to match Button and Input controls. */
   size?: ComboboxTriggerSize;
   /** Button variants only. Button style, such as `ghost` or `dashed`. */
   mode?: ButtonMode;
@@ -381,7 +381,7 @@ function ComboboxTrigger({
           ref={composedRef}
           data-slot="combobox-trigger"
           mode={mode}
-          size={size ?? 'small'}
+          size={size ?? 'regular'}
           iconStart={iconStart as ButtonIconValue}
           iconEnd={endIcon}
           loading={loading}

@@ -15,12 +15,12 @@ export type SegmentedTabsSize = 'micro' | 'small' | 'regular' | 'large';
 
 const SEGMENTED_SIZE_CLASSES: Record<SegmentedTabsSize, string> = {
   micro: 'h-6 rounded-sm px-1.5 text-body-micro-medium [&_svg]:size-3',
-  small: 'h-7 rounded-sm px-2 text-body-small-medium [&_svg]:size-3.5',
+  small: 'h-7 rounded-sm px-2 text-body-mini-medium [&_svg]:size-3.5',
   regular: 'h-8 rounded-md px-2.5 text-body-small-medium [&_svg]:size-4',
   large: 'h-9 rounded-md px-3 text-body-regular-medium [&_svg]:size-4',
 };
 
-const SegmentedTabsSizeContext = createContext<SegmentedTabsSize>('small');
+const SegmentedTabsSizeContext = createContext<SegmentedTabsSize>('regular');
 
 const SEGMENTED_PILL_CLASSES =
   'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary focus-visible:not-data-[pointer-focus]:ring-2 focus-visible:ring-inset focus-visible:not-data-[pointer-focus]:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
@@ -31,7 +31,7 @@ export type SegmentedTabsRootProps = ComponentProps<typeof TabsPrimitive.Root> &
 
 /** Pill-styled tabs root built on Radix Tabs primitives. */
 function SegmentedTabsRoot({
-  size = 'small',
+  size = 'regular',
   className,
   ...props
 }: SegmentedTabsRootProps) {

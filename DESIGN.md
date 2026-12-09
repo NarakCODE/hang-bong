@@ -17,7 +17,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
 - **No AI icon & status clichés:** Never wrap icons in decorative rounded boxes/circles, never use green check-in-a-circle status icons (`CheckCircle2Icon` / `CircleCheck`), never use numbered list prefixes (`01`/`02`/`03`, `Step 1:`/`Step 2:`), never use emojis in UI copy, never use colored selection sidebars, never fan avatars on hover, and never use fake letter-in-a-rounded-square logos (use `rounded-full` for person avatars).
 - **No slow, bouncy, or staggered motion:** Never use animations `>= 300ms`, `animate-bounce`, staggered entrance delays, or transitions on keyboard-driven focus/selection highlights.
 - **No dark-mode contrast failures:** Never place `text-brand-cobalt` (`#1647ff`) on dark backgrounds or `bg-blue-muted-fill`, never place `text-text-white` on `bg-amber-base`, and never invert a KHQR code to white-on-black in `.dark` mode.
-- **No copy or icon clutter:** Never write vague marketing copy (`"Seamlessly"`, `"Unlock"`, `"Supercharge"`), never keep subtitles that restate the heading, and never put a decorative icon next to static labels, badges, or repeated table action cells (functional `iconStart` slots on async `<Button loading={{ ... }}>` controls and account dropdown items are excepted).
+- **No copy or icon clutter:** Never write vague marketing copy (`"Seamlessly"`, `"Unlock"`, `"Supercharge"`), never keep subtitles that restate the heading, and never put a decorative icon next to static labels, badges, or repeated table action cells (functional `iconStart` slots on action buttons and account dropdown items are excepted).
 
 ## Always
 
@@ -91,9 +91,9 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: progress bars hide step-to-step financial drop-offs, while shared summary primitives give Accordee-level scannability without violating token, shadow, or no-nested-card rules.
   <!-- 2026-12-07: "/shadcn Update the Profit margin waterfall section from progress bar to bar chart component" + "enhance every summary page UI more polish styles as example from ... demo.accordee.app/home" -->
 
-- **Render messaging channel badges (`telegram`, `messenger`, `instagram`, `whatsapp`) using verified monochrome Iconify (`simple-icons`) SVG marks (`ChannelBadge` / `ChannelProviderIcon` in `apps/web/components/inbox/channel-badge.tsx`) — icon-only (`size-5 p-0 [&_svg]:size-3` with `aria-label`) in dense list rows and `iconStart` in headers (`blue`/`cyan`/`purple`/`green`) — never abbreviated text (`FB`, `TG`, `IG`).** *(Enforced by ESLint: `design-rules/no-abbreviated-channel-badge`)*
-  Why: two-letter acronyms add visual noise and inconsistent width in tight list rows, whereas crisp `12px` monochrome vector marks inside `20px` badges give instant channel recognition.
-  <!-- 2026-12-07: "Use iconify to verify the channel badge design instead of display text FB, TG , IG ." -->
+- **Render messaging channel indicators (`telegram`, `messenger`, `instagram`, `whatsapp`) using standard brand SVG icons from `apps/web/public/brand/` (`ChannelBadge` / `ChannelProviderIcon` in `apps/web/components/inbox/channel-badge.tsx`) without custom colored badge fills — icon-only (`size-4` with `aria-label`) on avatar corners and icon + neutral label in headers — never abbreviated text (`FB`, `TG`, `IG`).** *(Enforced by ESLint: `design-rules/no-abbreviated-channel-badge`)*
+  Why: official full-color brand SVG marks provide instant channel recognition without extra colored badge clutter or two-letter acronyms.
+  <!-- 2026-12-09: "Use standard branding icon from apps/web/public/brand for Inbox channel without custom color badges." -->
 
 ## Color
 
@@ -184,7 +184,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: in CSS, `overflow-x: auto` forces `overflow-y: auto`; a 1px overhanging `before:-bottom-px` indicator or outward `focus-visible:ring-2` increases `scrollHeight` past `clientHeight` and spawns an unwanted vertical (`Y`) scrollbar.
   <!-- 2026-12-07: "Audit the tabs component have Y scroll bar. Check the design system and improve it" -->
 
-- **Keep settings in a standalone Linear-inspired `/settings/*` shell (`SettingsShell`: `bg-bg-sidebar` nav rail with `← Back to app`, `/` Quick search, and `ActiveBar` + centered `max-w-5xl` main column, `max-w-6xl` for wide `team`/`billing` tables) outside `/dashboard` chrome, always ordering universal personal sections (`My settings`: `Profile`, `Appearance`, `Notifications`) above role-gated `Store` and `Features` groups (`apps/web/lib/settings-navigation.ts`).**
+- **Keep settings in a standalone Linear-inspired `/settings/*` shell (`SettingsShell`: `bg-bg-sidebar` nav rail with `← Back to app`, `/` Quick search, and `ActiveBar` + centered `max-w-3xl` main column, `max-w-6xl` for wide `team`/`billing` tables) outside `/dashboard` chrome, always ordering universal personal sections (`My settings`: `Profile`, `Appearance`, `Notifications`) above role-gated `Store` and `Features` groups (`apps/web/lib/settings-navigation.ts`).**
   Why: placing universal personal items first keeps the top of the settings sidebar identical across roles (`owner`, `manager`, `cashier`) instead of shifting with permissions, and a dedicated `/settings` shell keeps configuration focused without dashboard header or bottom-nav clutter.
   <!-- 2026-12-07: "build a seperate settings shell ... /settings/profile not /dashboard/settings/profile ... inspiration by Linear" + "why the profile at the bottom?" + "Just Try your best" -->
 
@@ -220,9 +220,9 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: every first-time user sees empty states, and missing or inconsistent interaction states make screens feel stitched together from different apps.
   <!-- 2026-11-25: refactor-ui-design.md "Does every content-dependent view have a designed empty state — and is supporting UI hidden rather than disabled?"; audit-design-system-consistency.md "Check whether interactive components have consistent: Default, Hover, Focus, Active, Disabled, Loading, Error, Success, Empty states" -->
 
-- **Every async/server-action `<Button>` with `loading={{ isLoading }}` (except icon-only sizes `icon`/`icon-xs`/`icon-sm`/`icon-lg`) must pass an `iconStart` (or `iconEnd`) slot (never `"check-circle"`), so `<Spinner />` replaces the icon while keeping the label visible.** *(Enforced by ESLint: `design-rules/loading-button-requires-icon` and `pnpm lint:design`)*
-  Why: without an icon slot, NarakUI `Button` hides the label (`opacity-0`) behind a centered spinner; swapping `iconStart` keeps the label readable and avoids width jumps.
-  <!-- 2026-12-01: "collect all server action buttons and apply Loading icon toggle button when pending state as example... <Button loading={{ isLoading }} iconStart=\"plus\">" -->
+- **Every async/server-action `<Button>` uses the built-in centered spinner overlay via `loading={{ isLoading }}` across all modes (`primary`, `secondary`, `ghost`, `destructive`, `dashed`) — never add conditional loading-only `iconStart` hacks (like `iconStart={pending ? "refresh" : undefined}`) or swap label text while pending.**
+  Why: NarakUI `Button` hides the label (`opacity-0`) behind a centered `<Spinner />`, preserving exact button width and giving consistent pending states across all button modes.
+  <!-- 2026-12-09: "Refactor all button pending loading state to this existing variants ... <Button mode=\"primary\" loading={{ isLoading: true }}>Primary</Button>" -->
 
 - **Never use `<Tabs>` or segmented toggles to choose between saving as draft and publishing in create/edit forms; render explicit action buttons (`Cancel` `ghost`, `Save as draft`/`Save draft` `secondary`, `Publish product`/`Save changes` `primary`) with per-action loading states.**
   Why: draft vs. publish is a submit action, not a view switcher — dedicated buttons prevent accidental mode toggles and clarify what submitting will do.

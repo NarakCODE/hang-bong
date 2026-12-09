@@ -785,7 +785,6 @@ export function SettingsDeliverySection({
             >
               <Combobox.Trigger
                 fullSizeAndButtonWithChevronToTheRight
-                size="small"
                 aria-label="Default delivery rate"
                 className={SETTINGS_DROPDOWN_CLASS}
                 disabled={readOnly || !settings || savingDefaults}

@@ -1,5 +1,12 @@
-import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeletons"
+import { PageSkeleton } from "@/components/ui/page-skeleton"
 
 export default function TeamLoading() {
-  return <DashboardRouteSkeleton label="Loading team members" showToolbar={false} />
+  return (
+    <PageSkeleton
+      variant="list"
+      showToolbar={false}
+      rowMedia="circle"
+      label="Loading team members"
+    />
+  )
 }

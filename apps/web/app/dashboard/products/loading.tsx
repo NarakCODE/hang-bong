@@ -1,5 +1,5 @@
-import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeletons"
+import { PageSkeleton } from "@/components/ui/page-skeleton"
 
 export default function ProductsLoading() {
-  return <DashboardRouteSkeleton label="Loading products" />
+  return <PageSkeleton variant="list" label="Loading products" />
 }
