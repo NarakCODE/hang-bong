@@ -183,7 +183,11 @@ export async function prepareInboxAttachmentPayload(file: File): Promise<
   }
   const imageBase64 = await readBlobBase64(blob)
   if (!imageBase64) {
-    return { ok: false, message: "Could not read the selected image." }
+    return {
+      ok: false,
+      message:
+        "Could not read the selected image. Choose another PNG, JPG, or WebP file and try again.",
+    }
   }
   const previewUrl = `data:${contentType};base64,${imageBase64}`
   return { ok: true, imageBase64, contentType, previewUrl }

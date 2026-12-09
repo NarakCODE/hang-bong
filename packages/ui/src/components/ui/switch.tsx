@@ -78,7 +78,7 @@ function Switch({
       data-size={size}
       data-color={color}
       className={cn(
-        'group relative flex shrink-0 cursor-pointer rounded-full border-none outline-none transition-colors duration-150 ease-out focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=unchecked]:bg-fill-quaternary not-disabled:data-[state=unchecked]:hover:bg-fill-tertiary motion-reduce:transition-none',
+        'group relative flex shrink-0 cursor-pointer rounded-full border-none outline-none transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base disabled:cursor-not-allowed disabled:opacity-50 data-[state=unchecked]:bg-fill-quaternary not-disabled:data-[state=unchecked]:hover:bg-fill-tertiary motion-reduce:transition-none',
         color === 'green'
           ? 'data-[state=checked]:bg-fill-green'
           : 'data-[state=checked]:bg-fill-primary',

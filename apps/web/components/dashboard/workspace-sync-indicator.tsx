@@ -138,7 +138,7 @@ export function WorkspaceSyncIndicator({
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-80 p-3">
+      <PopoverContent align="start" sideOffset={6} className="w-80 max-w-[calc(100vw-1.5rem)] p-3">
         <PopoverHeader className="gap-1">
           <div className="flex items-center justify-between gap-2">
             <PopoverTitle>{activeStore.name}</PopoverTitle>
@@ -250,7 +250,6 @@ export function WorkspaceSyncIndicator({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             iconStart="refresh"
             loading={{ isLoading: sync.isSyncing }}
             disabled={!sync.isOnline}

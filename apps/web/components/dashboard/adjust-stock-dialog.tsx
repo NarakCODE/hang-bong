@@ -174,13 +174,16 @@ function AdjustStockDialogBody({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <span className="text-body-small-medium text-text-primary">
+          <span
+            id="adjust-stock-direction-label"
+            className="text-body-small-medium text-text-primary"
+          >
             Adjustment type
           </span>
           <Dropdown.Root>
             <Dropdown.Trigger
               fullSizeAndButtonWithChevronToTheRight
-              aria-label="Stock adjustment direction"
+              aria-label={`${direction === "add" ? "Add stock" : "Remove stock"} — stock adjustment direction`}
               className="w-full"
             >
               {direction === "add" ? "Add stock" : "Remove stock"}
@@ -220,9 +223,10 @@ function AdjustStockDialogBody({
                 <button
                   key={option}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setReason(option)}
                   className={cn(
-                    "min-h-9 rounded-lg border px-3 py-1.5 text-body-small-medium transition-none",
+                    "min-h-9 rounded-lg border px-3 py-1.5 text-body-small-medium transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active
                       ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                       : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover"
@@ -236,6 +240,8 @@ function AdjustStockDialogBody({
         </div>
 
         <Textarea
+          label="Audit note"
+          endLabel="Optional"
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder="Optional audit note (e.g. morning supplier delivery)"

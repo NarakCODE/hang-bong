@@ -16,19 +16,19 @@ const SURFACE_CLASSES: Record<BannerColor, string> = {
 }
 
 const ICON_ACCENT_CLASSES: Record<BannerColor, string> = {
-  green: "text-text-green",
-  blue: "text-text-blue",
-  orange: "text-text-orange",
-  red: "text-text-red",
+  green: "text-green-emphasis",
+  blue: "text-blue-emphasis",
+  orange: "text-orange-emphasis",
+  red: "text-red-emphasis",
   grey: "text-text-secondary",
   white: "text-text-secondary",
 }
 
 const TITLE_ACCENT_CLASSES: Record<BannerColor, string> = {
-  green: "text-text-green",
-  blue: "text-text-blue",
-  orange: "text-text-orange",
-  red: "text-text-red",
+  green: "text-green-emphasis",
+  blue: "text-blue-emphasis",
+  orange: "text-orange-emphasis",
+  red: "text-red-emphasis",
   grey: "text-text-primary",
   white: "text-text-primary",
 }

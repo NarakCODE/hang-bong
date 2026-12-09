@@ -56,7 +56,7 @@ body.hangbong-tma-root {
 }
 
 .hangbong-tma[data-accent="green"] {
-  --tgui--button_color: var(--green-base);
+  --tgui--button_color: var(--success-solid);
   --tgui--button_text_color: var(--text-white);
   --tgui--accent_text_color: var(--green-emphasis);
   --tgui--link_color: var(--green-emphasis);
@@ -64,7 +64,7 @@ body.hangbong-tma-root {
 }
 
 .hangbong-tma[data-accent="orange"] {
-  --tgui--button_color: var(--orange-base);
+  --tgui--button_color: var(--orange-solid);
   --tgui--button_text_color: var(--text-white);
   --tgui--accent_text_color: var(--orange-emphasis);
   --tgui--link_color: var(--orange-emphasis);
@@ -80,7 +80,7 @@ body.hangbong-tma-root {
 }
 
 .hangbong-tma[data-accent="purple"] {
-  --tgui--button_color: var(--purple-base);
+  --tgui--button_color: var(--purple-solid);
   --tgui--button_text_color: var(--text-white);
   --tgui--accent_text_color: var(--purple-emphasis);
   --tgui--link_color: var(--purple-emphasis);
@@ -272,11 +272,11 @@ body.hangbong-tma-root {
 }
 
 .hangbong-tma .hangbong-tma-tone-success {
-  color: var(--tgui--link_color);
+  color: var(--green-emphasis);
 }
 
 .hangbong-tma .hangbong-tma-tone-warning {
-  color: var(--tgui--destructive_text_color);
+  color: var(--amber-emphasis);
 }
 
 .hangbong-tma .hangbong-tma-modal-footer {

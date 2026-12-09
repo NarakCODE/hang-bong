@@ -610,7 +610,6 @@ function QrAccountEditorForm({
               <Button
                 type="button"
                 mode="secondary"
-                size="small"
                 iconStart={<UploadIcon aria-hidden="true" />}
                 loading={{ isLoading: uploading }}
                 disabled={saving || uploading}
@@ -659,7 +658,6 @@ function QrAccountEditorForm({
               <Dropdown.Root>
                 <Dropdown.Trigger
                   fullSizeAndButtonWithChevronToTheRight
-                  size="small"
                   aria-label="QR currency"
                 >
                   {currency === "KHR" ? "KHR (៛)" : "USD ($)"}

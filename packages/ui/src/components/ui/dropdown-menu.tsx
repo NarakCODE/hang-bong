@@ -378,7 +378,7 @@ function DropdownPortal(props: DropdownPortalProps) {
 }
 
 const MENU_SURFACE_CLASSES =
-  'z-[60] max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
+  'z-[60] max-h-(--radix-dropdown-menu-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
 
 export interface DropdownContentProps
   extends ComponentProps<typeof DropdownMenuPrimitive.Content> {
@@ -432,7 +432,7 @@ function DropdownContent({
       sideOffset={sideOffset}
       alignOffset={alignOffset}
       onCloseAutoFocus={handleCloseAutoFocus}
-      style={fullWidth ? style : { minWidth: size, ...style }}
+      style={fullWidth ? style : { minWidth: `min(${size}px, calc(100vw - 1.5rem))`, ...style }}
       className={cn(
         MENU_SURFACE_CLASSES,
         fullWidth && 'min-w-(--radix-dropdown-menu-trigger-width)',
@@ -524,8 +524,8 @@ function DropdownItem({
   const { labelRef, isTruncated } = useIsTruncated(disableTooltip || hasDisabledTooltip);
 
   const iconColorClass = isDestructive
-    ? 'size-4 shrink-0 text-text-red'
-    : 'size-4 shrink-0 text-text-secondary group-data-[highlighted]/item:text-text-primary group-[.text-text-red]/item:text-text-red';
+    ? 'size-4 shrink-0 text-red-emphasis'
+    : 'size-4 shrink-0 text-text-secondary group-data-[highlighted]/item:text-text-primary group-[.text-red-emphasis]/item:text-red-emphasis group-[.text-text-red]/item:text-red-emphasis';
 
   const isPlainLabel = typeof children === 'string' || typeof children === 'number';
 
@@ -550,7 +550,7 @@ function DropdownItem({
   const itemClasses = cn(
     'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover [&_svg]:pointer-events-none [&_svg]:shrink-0',
     inset && 'pl-8',
-    isDestructive && 'text-text-red data-[highlighted]:bg-bg-red-hover',
+    isDestructive && 'text-red-emphasis data-[highlighted]:bg-bg-red-hover',
     hasDisabledTooltip && 'cursor-not-allowed opacity-50 data-[highlighted]:bg-transparent',
     disabled && !hasDisabledTooltip && 'pointer-events-none opacity-40',
     className,
@@ -901,7 +901,7 @@ function DropdownSubContent({
         data-slot="dropdown-menu-sub-content"
         sideOffset={sideOffset}
         alignOffset={alignOffset}
-        style={{ minWidth: size, ...style }}
+        style={{ minWidth: `min(${size}px, calc(100vw - 1.5rem))`, ...style }}
         className={cn(
           MENU_SURFACE_CLASSES,
           submenusGrowUpward && 'origin-bottom -translate-y-full',

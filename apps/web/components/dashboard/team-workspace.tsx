@@ -302,7 +302,6 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
           {canInviteBelowManager ? (
             <Button
               mode="primary"
-              size="small"
               iconStart={<UserPlusIcon className="size-4" aria-hidden="true" />}
               onClick={() => setInviteOpen(true)}
             >
@@ -353,7 +352,6 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                     canInviteBelowManager ? (
                       <Button
                         mode="secondary"
-                        size="small"
                         iconStart={
                           <UserPlusIcon className="size-4" aria-hidden="true" />
                         }

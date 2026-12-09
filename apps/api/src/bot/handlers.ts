@@ -9,6 +9,7 @@ import {
   type InboxConversation,
 } from "@hangbong/contracts"
 import {
+  clearConversationAutomationPause,
   CommerceError,
   findStoreConversationByChat,
   recordInboundEvent,
@@ -35,6 +36,7 @@ import { publicCatalog } from "../modules/catalog/service.js"
 import { ensureTelegramConnectionForStore } from "../modules/channels/service.js"
 import {
   classifyInboundPrivateMessage,
+  shouldClearAutomationPauseForCustomerTrigger,
   shouldRunBotAutomation,
 } from "../modules/inbox/handover-pure.js"
 import { latestKhqrOrder } from "../modules/orders/service.js"
@@ -350,6 +352,46 @@ async function capturePrivateInboundMessage(
   return capture
 }
 
+async function resumePausedBot(
+  storeId: string,
+  conversation: InboxConversation | null
+): Promise<InboxConversation | null> {
+  if (!conversation || shouldRunBotAutomation(conversation)) return conversation
+  try {
+    const cleared = await clearConversationAutomationPause({
+      storeId,
+      conversationId: conversation.id,
+    })
+    if (!cleared) return conversation
+    const resumed: InboxConversation = {
+      ...conversation,
+      automationPausedAt: null,
+      automationPauseExpiresAt: null,
+      automationPausedBy: null,
+      updatedAt: new Date().toISOString(),
+    }
+    publishInboxEvent(storeId, {
+      type: "inbox.conversation.updated",
+      storeId,
+      conversation: resumed,
+    })
+    return resumed
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        scope: "bot-inbox",
+        event: "resume_automation_failed",
+        storeId,
+        conversationId: conversation.id,
+        message: redactTelegramSecrets(
+          error instanceof Error ? error.message : "Unknown error"
+        ),
+      })
+    )
+    return conversation
+  }
+}
+
 function buildSupportReplyFooter(copy: BotCopy): Array<Array<BotButtonSpec>> {
   return [
     [
@@ -407,6 +449,27 @@ export function registerBotHandlers(
     )
     if (capture?.duplicateInbound) {
       return
+    }
+    if (
+      isPrivate(ctx) &&
+      ctx.message &&
+      "text" in ctx.message &&
+      typeof ctx.message.text === "string"
+    ) {
+      const text = ctx.message.text
+      const isPersistentKeyboardTap =
+        !text.trim().startsWith("/") &&
+        resolvePersistentActionFromText(store.botUiConfigJson, text) !== null
+      if (
+        shouldClearAutomationPauseForCustomerTrigger({
+          conversation: capture?.conversation ?? null,
+          text,
+          isPersistentKeyboardTap,
+        })
+      ) {
+        const resumed = await resumePausedBot(store.id, capture?.conversation ?? null)
+        if (capture && resumed) capture.conversation = resumed
+      }
     }
     await next()
   })
@@ -590,15 +653,14 @@ export function registerBotHandlers(
     if (!text || text.startsWith("/")) return
     if (!ctx.chat) return
     const inbound = inboundCaptureMap.get(ctx)
+    const action = resolvePersistentActionFromText(store.botUiConfigJson, text)
     const automationAllowed = shouldRunBotAutomation(
       inbound?.conversation ?? null,
-      { isCommand: false }
+      { isCommand: action !== null }
     )
     if (!automationAllowed) return
     const customer = inbound?.customer ?? (await ensureCustomer(ctx, store.id))
     if (!customer) return
-
-    const action = resolvePersistentActionFromText(store.botUiConfigJson, text)
     if (action) {
       const startedScreen = await requireStarted(ctx, store.id)
       if (!startedScreen) return
@@ -1001,6 +1063,19 @@ async function onCallback(
   if (data.startsWith("ord:approve:") || data.startsWith("ord:reject:")) {
     await staffDecision(ctx, store, data)
     return
+  }
+
+  const existingConversation = await findStoreConversationByChat(
+    store.id,
+    chat
+  ).catch(() => null)
+  if (
+    shouldClearAutomationPauseForCustomerTrigger({
+      conversation: existingConversation,
+      isCustomerCallback: true,
+    })
+  ) {
+    await resumePausedBot(store.id, existingConversation)
   }
 
   const screen = await requireStarted(ctx, store.id)

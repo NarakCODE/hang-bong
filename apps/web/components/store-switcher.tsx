@@ -208,7 +208,11 @@ export function StoreSwitcher({
       <Combobox.Root open={open} onOpenChange={handleOpenChange}>
         <Combobox.Trigger
           id={triggerId}
-          aria-label="Switch store"
+          aria-label={
+            selectedStore?.name
+              ? `${selectedStore.name} — Switch store`
+              : "Select store — Switch store"
+          }
           mode="ghost"
           fullSizeAndButtonWithChevronToTheRight
           loading={{ isLoading: triggerBusy }}

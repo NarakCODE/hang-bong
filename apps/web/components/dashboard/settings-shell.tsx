@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   ArrowLeft01Icon,
+  ArrowRight01Icon,
   CreditCardIcon,
   Message01Icon,
   Notification03Icon,
@@ -137,11 +138,44 @@ export function SettingsShell({
   const [searchQuery, setSearchQuery] = React.useState("")
   const navLinkRefs = React.useRef<Array<HTMLAnchorElement | null>>([])
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null)
+  const mobileNavRef = React.useRef<HTMLElement | null>(null)
+  const [mobileNavScroll, setMobileNavScroll] = React.useState({
+    canScrollLeft: false,
+    canScrollRight: false,
+  })
+
+  const updateMobileNavScroll = React.useCallback(() => {
+    const el = mobileNavRef.current
+    if (!el) return
+    const nextLeft = el.scrollLeft > 2
+    const nextRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+    setMobileNavScroll((prev) =>
+      prev.canScrollLeft === nextLeft && prev.canScrollRight === nextRight
+        ? prev
+        : { canScrollLeft: nextLeft, canScrollRight: nextRight }
+    )
+  }, [])
 
   const visibleItems = React.useMemo(
     () => getVisibleSettingsNavItems(sectionAccess),
     [sectionAccess]
   )
+
+  React.useEffect(() => {
+    const el = mobileNavRef.current
+    if (!el) return
+    updateMobileNavScroll()
+    window.addEventListener("resize", updateMobileNavScroll, { passive: true })
+    if (typeof ResizeObserver === "undefined") {
+      return () => window.removeEventListener("resize", updateMobileNavScroll)
+    }
+    const observer = new ResizeObserver(updateMobileNavScroll)
+    observer.observe(el)
+    return () => {
+      window.removeEventListener("resize", updateMobileNavScroll)
+      observer.disconnect()
+    }
+  }, [updateMobileNavScroll, visibleItems.length])
 
   const filteredItems = React.useMemo(() => {
     const needle = searchQuery.trim().toLowerCase()
@@ -319,10 +353,6 @@ export function SettingsShell({
     )
   }
 
-  if (storeStatus.loading) {
-    return <DashboardSettingsSkeleton label="Loading settings" />
-  }
-
   let runningIndex = 0
 
   return (
@@ -353,7 +383,6 @@ export function SettingsShell({
 
           <div ref={searchContainerRef} className="relative px-2.5">
             <SearchField
-              size="small"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={locale === "km" ? "ស្វែងរក..." : "Quick search"}
@@ -464,46 +493,84 @@ export function SettingsShell({
             </div>
           </div>
 
-          <nav
-            aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
-            className="-mx-4 flex items-center gap-1 overflow-x-auto overflow-y-hidden px-4 pb-0.5 scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {visibleItems.map((item) => {
-              const isActive = item.id === activeSection
-              const label = locale === "km" ? item.labelKm : item.labelEn
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  onMouseEnter={() => {
-                    if (!isActive) handlePrefetch(item.href)
-                  }}
-                  onFocus={() => {
-                    if (!isActive) handlePrefetch(item.href)
-                  }}
-                  className={cn(
-                    "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    isActive
-                      ? "bg-fill-quinary text-text-primary"
-                      : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
-                  )}
-                >
-                  <span
+          <div className="relative -mx-4">
+            <nav
+              ref={mobileNavRef}
+              onScroll={updateMobileNavScroll}
+              aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
+              className="flex items-center gap-1 overflow-x-auto overflow-y-hidden px-4 pb-0.5 scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {visibleItems.map((item) => {
+                const isActive = item.id === activeSection
+                const label = locale === "km" ? item.labelKm : item.labelEn
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    onMouseEnter={() => {
+                      if (!isActive) handlePrefetch(item.href)
+                    }}
+                    onFocus={() => {
+                      if (!isActive) handlePrefetch(item.href)
+                    }}
                     className={cn(
-                      "shrink-0",
-                      isActive ? "text-text-primary" : "text-text-tertiary"
+                      "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                      isActive
+                        ? "bg-fill-quinary text-text-primary"
+                        : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
                     )}
                   >
-                    {SECTION_ICONS[item.id]}
-                  </span>
-                  <span className={locale === "km" ? "leading-relaxed" : undefined}>
-                    {label}
-                  </span>
-                </Link>
-              )
-            })}
-          </nav>
+                    <span
+                      className={cn(
+                        "shrink-0",
+                        isActive ? "text-text-primary" : "text-text-tertiary"
+                      )}
+                    >
+                      {SECTION_ICONS[item.id]}
+                    </span>
+                    <span className={locale === "km" ? "leading-relaxed" : undefined}>
+                      {label}
+                    </span>
+                  </Link>
+                )
+              })}
+            </nav>
+            {mobileNavScroll.canScrollLeft ? (
+              <button
+                type="button"
+                aria-label={locale === "km" ? "រំកិលទៅឆ្វេង" : "Scroll settings left"}
+                onClick={() =>
+                  mobileNavRef.current?.scrollBy({ left: -160, behavior: "smooth" })
+                }
+                className="absolute inset-y-0 start-0 flex w-8 items-center justify-center border-e border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <HugeiconsIcon
+                  icon={ArrowLeft01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-4"
+                />
+              </button>
+            ) : null}
+            {mobileNavScroll.canScrollRight ? (
+              <button
+                type="button"
+                aria-label={locale === "km" ? "រំកិលទៅស្តាំ" : "Scroll settings right"}
+                onClick={() =>
+                  mobileNavRef.current?.scrollBy({ left: 160, behavior: "smooth" })
+                }
+                className="absolute inset-y-0 end-0 flex w-8 items-center justify-center border-s border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-4"
+                />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <main
@@ -550,7 +617,13 @@ export function SettingsShell({
             )
           ) : null}
 
-          <div className="min-w-0 flex-1">{children}</div>
+          <div className="min-w-0 flex-1">
+            {storeStatus.loading ? (
+              <DashboardSettingsSkeleton label="Loading settings" />
+            ) : (
+              children
+            )}
+          </div>
         </main>
       </div>
     </div>

@@ -335,7 +335,7 @@ function SearchField({
       {hasErrorText ? (
         <FieldError
           match
-          className="select-none text-body-small-medium text-text-red"
+          className="select-none text-body-small-medium text-red-emphasis"
         >
           {errorMessage}
         </FieldError>

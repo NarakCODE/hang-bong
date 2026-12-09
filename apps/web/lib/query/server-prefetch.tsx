@@ -1,7 +1,5 @@
 import * as React from "react"
 import {
-  HydrationBoundary,
-  dehydrate,
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query"
@@ -97,40 +95,6 @@ export async function prefetchMerchantLayoutQueries(
   await Promise.allSettled(tasks)
 }
 
-export async function hydrateMerchantRoute(
-  children: React.ReactNode,
-  prefetch: (ctx: MerchantPrefetchContext) => Promise<void>
-) {
-  const { session, memberships, requestedStoreId } =
-    await getCachedDashboardBootstrap()
-  const activeStore =
-    memberships.find((store) => store.id === requestedStoreId) ??
-    memberships.find((store) => store.status === "active") ??
-    memberships[0]
-
-  if (!activeStore) {
-    return children
-  }
-
-  const queryClient = makeServerQueryClient()
-  const scope = createMerchantScope({
-    principalId: session.user.id,
-    storeId: activeStore.id,
-  })
-  await prefetch({
-    queryClient,
-    user: session.user,
-    activeStore,
-    scope,
-  })
-
-  return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      {children}
-    </HydrationBoundary>
-  )
-}
-
 export async function prefetchOverviewPage({
   queryClient,
   activeStore,
@@ -182,39 +146,6 @@ export async function prefetchOverviewPage({
   await Promise.allSettled(tasks)
 }
 
-export async function prefetchProductsPage({
-  queryClient,
-  activeStore,
-  scope,
-}: MerchantPrefetchContext): Promise<void> {
-  if (!hasStorePermission(activeStore.role, "catalog:view")) return
-  await Promise.allSettled([
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.productPage(scope, {
-        page: 1,
-        limit: 10,
-        q: "",
-        status: "all",
-      }),
-      staleTime: QUERY_POLICIES.catalog.staleTime,
-      queryFn: () =>
-        runQueryCall(() =>
-          serverReads.listProducts(activeStore.id, {
-            page: 1,
-            limit: 10,
-            status: "all",
-          })
-        ),
-    }),
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.categories(scope),
-      staleTime: QUERY_POLICIES.categories.staleTime,
-      queryFn: () =>
-        runQueryCall(() => serverReads.listCategories(activeStore.id)),
-    }),
-  ])
-}
-
 export async function prefetchProductDetailPage({
   queryClient,
   activeStore,
@@ -240,35 +171,6 @@ export async function prefetchProductDetailPage({
       staleTime: QUERY_POLICIES.categories.staleTime,
       queryFn: () =>
         runQueryCall(() => serverReads.listCategories(activeStore.id)),
-    }),
-  ])
-}
-
-export async function prefetchCategoriesPage({
-  queryClient,
-  activeStore,
-  scope,
-}: MerchantPrefetchContext): Promise<void> {
-  if (!hasStorePermission(activeStore.role, "catalog:view")) return
-  await Promise.allSettled([
-    queryClient.prefetchQuery({
-      queryKey: queryKeys.categories(scope),
-      staleTime: QUERY_POLICIES.categories.staleTime,
-      queryFn: () =>
-        runQueryCall(() => serverReads.listCategories(activeStore.id)),
-    }),
-    queryClient.prefetchInfiniteQuery({
-      queryKey: queryKeys.productInfinite(scope, { limit: 100 }),
-      initialPageParam: undefined as string | undefined,
-      staleTime: QUERY_POLICIES.catalog.staleTime,
-      getNextPageParam: nextCursorPageParam,
-      queryFn: ({ pageParam }) =>
-        runQueryCall(() =>
-          serverReads.listProducts(activeStore.id, {
-            cursor: pageParam,
-            limit: 100,
-          })
-        ),
     }),
   ])
 }
@@ -632,25 +534,3 @@ export async function prefetchAdminLayoutQueries(options: {
   return adminScope
 }
 
-export async function hydrateAdminOverview(children: React.ReactNode) {
-  const session = await getCachedAdminSession()
-  const adminScope = createAdminScope({ principalId: session.user.id })
-  const queryClient = makeServerQueryClient()
-  await Promise.allSettled([
-    queryClient.prefetchInfiniteQuery({
-      queryKey: queryKeys.adminAuditLogs(adminScope, { limit: 100 }),
-      initialPageParam: undefined as string | undefined,
-      staleTime: QUERY_POLICIES.admin.staleTime,
-      getNextPageParam: nextCursorPageParam,
-      queryFn: ({ pageParam }) =>
-        runQueryCall(() =>
-          serverReads.listAuditLogs({ cursor: pageParam, limit: 100 })
-        ),
-    }),
-  ])
-  return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      {children}
-    </HydrationBoundary>
-  )
-}

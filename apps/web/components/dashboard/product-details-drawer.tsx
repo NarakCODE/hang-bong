@@ -386,7 +386,6 @@ function ProductDetailsDrawerInner({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={<UploadIcon aria-hidden="true" />}
                     loading={{ isLoading: uploadingImage }}
                     onClick={() => fileInputRef.current?.click()}
@@ -466,15 +465,19 @@ function ProductDetailsDrawerInner({
 
               <div className="flex items-center justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-body-small-medium text-text-primary">
+                  <label
+                    htmlFor="product-details-published"
+                    className="text-body-small-medium text-text-primary"
+                  >
                     Published
-                  </span>
+                  </label>
                   <span className="text-body-mini-regular text-text-secondary">
                     Published products appear in your Telegram bot photo feed
                     and Mini App. Turn off to keep as draft.
                   </span>
                 </div>
                 <Switch
+                  id="product-details-published"
                   checked={active}
                   disabled={!canEditCatalog}
                   onCheckedChange={setActive}
@@ -512,7 +515,6 @@ function ProductDetailsDrawerInner({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                     onClick={() => {
                       const url = buildProductDeepLink(
@@ -543,7 +545,6 @@ function ProductDetailsDrawerInner({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                     disabled={
                       !activeStore.botConnected ||
@@ -668,7 +669,6 @@ function ProductDetailsDrawerInner({
                         <div className="grid gap-2.5 sm:grid-cols-2">
                           <Input
                             label="Option title"
-                            size="small"
                             value={draft.title}
                             required
                             onChange={(event) =>
@@ -683,7 +683,6 @@ function ProductDetailsDrawerInner({
                           />
                           <Input
                             label="SKU"
-                            size="small"
                             value={draft.sku}
                             required
                             onChange={(event) =>
@@ -702,7 +701,6 @@ function ProductDetailsDrawerInner({
                                 ? "Price (KHR)"
                                 : "Price (USD)"
                             }
-                            size="small"
                             type="number"
                             step={activeStore.currency === "KHR" ? "100" : "0.01"}
                             min="0"
@@ -721,7 +719,6 @@ function ProductDetailsDrawerInner({
                           {draft.isNew ? (
                             <Input
                               label="Initial stock"
-                              size="small"
                               type="number"
                               min="0"
                               value={draft.initialStock}
@@ -741,7 +738,6 @@ function ProductDetailsDrawerInner({
                           ) : (
                             <Input
                               label="Low stock alert"
-                              size="small"
                               type="number"
                               min="0"
                               value={draft.lowStockThreshold}

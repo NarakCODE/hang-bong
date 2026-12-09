@@ -6,6 +6,7 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   notInArray,
@@ -1665,6 +1666,33 @@ export async function patchStoreConversation(input: {
     conversationId: input.conversationId,
     userId: input.userId,
   })
+}
+
+/** Clears a customer handover pause so the bot can reply again. No-op when already enabled. */
+export async function clearConversationAutomationPause(input: {
+  storeId: string
+  conversationId: string
+  now?: Date
+}): Promise<boolean> {
+  const now = input.now ?? new Date()
+  const updated = await getDb()
+    .update(conversations)
+    .set({
+      automationPausedAt: null,
+      automationPauseExpiresAt: null,
+      automationPausedBy: null,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(conversations.id, input.conversationId),
+        eq(conversations.storeId, input.storeId),
+        isNotNull(conversations.automationPausedAt)
+      )
+    )
+    .returning({ id: conversations.id })
+
+  return updated.length > 0
 }
 
 export async function markConversationRead(input: {

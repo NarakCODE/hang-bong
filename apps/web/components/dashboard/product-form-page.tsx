@@ -600,7 +600,6 @@ export function ProductFormPage({
               <Button
                 type="button"
                 mode="ghost"
-                size="small"
                 href="/dashboard/products"
                 disabled={saving || deleting}
               >
@@ -609,7 +608,6 @@ export function ProductFormPage({
               <Button
                 type="button"
                 mode="secondary"
-                size="small"
                 iconStart="documents"
                 disabled={uploadingImage || deleting || saving || !name.trim()}
                 loading={{ isLoading: savingAction === "draft" }}
@@ -622,7 +620,6 @@ export function ProductFormPage({
               <Button
                 type="submit"
                 mode="primary"
-                size="small"
                 iconStart="check"
                 disabled={uploadingImage || deleting || saving || !name.trim()}
                 loading={{ isLoading: savingAction === "publish" }}
@@ -909,7 +906,6 @@ export function ProductFormPage({
                   <Dropdown.Root>
                     <Dropdown.Trigger
                       buttonWithChevron
-                      size="small"
                       aria-label="Pricing mode"
                       className="min-w-36 justify-between"
                     >
@@ -933,7 +929,6 @@ export function ProductFormPage({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={
                       <HugeiconsIcon
                         icon={Add01Icon}
@@ -1098,7 +1093,6 @@ export function ProductFormPage({
                         <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <Input
                             label="Option title"
-                            size="small"
                             value={draft.title}
                             disabled={isReadOnly}
                             required
@@ -1114,7 +1108,6 @@ export function ProductFormPage({
                           />
                           <Input
                             label="SKU"
-                            size="small"
                             value={draft.sku}
                             disabled={isReadOnly}
                             required
@@ -1134,7 +1127,6 @@ export function ProductFormPage({
                                 ? "Price (KHR)"
                                 : "Price (USD)"
                             }
-                            size="small"
                             type="number"
                             step={
                               activeStore.currency === "KHR" ? "100" : "0.01"
@@ -1159,7 +1151,6 @@ export function ProductFormPage({
                           {draft.isNew ? (
                             <Input
                               label="Initial stock"
-                              size="small"
                               type="number"
                               min="0"
                               value={draft.initialStock}
@@ -1180,7 +1171,6 @@ export function ProductFormPage({
                           ) : (
                             <Input
                               label="Low stock alert"
-                              size="small"
                               type="number"
                               min="0"
                               value={draft.lowStockThreshold}
@@ -1209,7 +1199,6 @@ export function ProductFormPage({
                       <Button
                         type="button"
                         mode="ghost"
-                        size="small"
                         iconStart={
                           <HugeiconsIcon
                             icon={Add01Icon}
@@ -1291,7 +1280,6 @@ export function ProductFormPage({
                       <div className="flex items-center gap-2">
                         <Input
                           readOnly
-                          size="small"
                           value={buildProductDeepLink(
                             activeStore.botUsername,
                             product.id
@@ -1302,7 +1290,6 @@ export function ProductFormPage({
                         <Button
                           type="button"
                           mode="secondary"
-                          size="small"
                           iconStart={
                             <HugeiconsIcon
                               icon={Copy01Icon}
@@ -1344,7 +1331,6 @@ export function ProductFormPage({
                       <Button
                         type="button"
                         mode="secondary"
-                        size="small"
                         iconStart={
                           <HugeiconsIcon
                             icon={SentIcon}
@@ -1416,7 +1402,6 @@ export function ProductFormPage({
                     <Button
                       type="button"
                       mode="ghost"
-                      size="small"
                       className="self-start"
                       disabled={saving || deleting}
                       iconStart={

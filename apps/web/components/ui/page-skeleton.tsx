@@ -123,108 +123,49 @@ function SettingsPageSkeleton({
   return (
     <SkeletonGroup
       label={label}
-      className={cn(
-        "page-skeleton-reveal flex min-h-svh w-full bg-bg-base",
-        className
-      )}
+      className={cn("page-skeleton-reveal flex flex-col gap-8", className)}
     >
-      <div className="hidden w-60 shrink-0 flex-col gap-4 border-e border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
-        <div className="flex flex-col gap-3 px-2.5">
-          <Skeleton width="108px" height="32px" className="rounded-md" />
-          <Skeleton width="88px" height="20px" />
-          <Skeleton height="28px" className="w-full rounded-sm" />
-        </div>
-        <div className="flex flex-col gap-1">
-          <div className="flex h-6 items-center px-2.5">
-            <Skeleton width="72px" height="14px" />
-          </div>
-          {Array.from({ length: 3 }).map((_, index) => (
-            <Skeleton key={index} height="36px" className="w-full rounded-md" />
-          ))}
-          <div className="mt-4 flex h-6 items-center px-2.5">
-            <Skeleton width="48px" height="14px" />
-          </div>
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} height="36px" className="w-full rounded-md" />
-          ))}
-        </div>
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-col gap-2.5 border-b border-border-gray bg-bg-primary px-4 py-3 md:hidden">
-          <div className="flex items-center justify-between gap-2">
-            <Skeleton width="108px" height="32px" className="rounded-md" />
-            <div className="flex items-center gap-2">
-              <Skeleton width="32px" height="32px" className="rounded-md" />
-              <Skeleton width="32px" height="32px" className="rounded-md" />
-            </div>
-          </div>
-          <div className="-mx-4 flex items-center gap-1 overflow-hidden px-4 pb-0.5">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Skeleton
-                key={index}
-                width="84px"
-                height="32px"
-                className="shrink-0 rounded-md"
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 sm:px-8 md:pt-8 md:pb-10">
-          <div className="flex items-baseline justify-between gap-4">
-            <SkeletonText variant="text-title-small-medium" width="160px" />
-            <Skeleton
-              width="96px"
-              height="16px"
-              className="hidden shrink-0 md:block"
-            />
-          </div>
-          <div className="flex flex-col gap-8">
-            {Array.from({ length: 2 }).map((_, groupIndex) => (
-              <div key={groupIndex} className="flex flex-col gap-2.5">
-                <SkeletonText
-                  variant="text-body-regular-medium"
-                  width={groupIndex === 0 ? "128px" : "152px"}
-                />
-                <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
-                  {Array.from({ length: 3 }).map((__, rowIndex) => (
-                    <div
-                      key={rowIndex}
-                      className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
-                    >
-                      <div className="flex min-w-0 flex-1 flex-col gap-1">
-                        <SkeletonText
-                          variant="text-body-small-medium"
-                          width={
-                            ROW_PRIMARY_WIDTHS[
-                              (groupIndex * 3 + rowIndex) %
-                                ROW_PRIMARY_WIDTHS.length
-                            ]
-                          }
-                        />
-                        <SkeletonText
-                          variant="text-body-mini-regular"
-                          width={
-                            ROW_SECONDARY_WIDTHS[
-                              (groupIndex * 3 + rowIndex) %
-                                ROW_SECONDARY_WIDTHS.length
-                            ]
-                          }
-                        />
-                      </div>
-                      <Skeleton
-                        height="32px"
-                        className="w-full shrink-0 rounded-md sm:w-72"
-                      />
-                    </div>
-                  ))}
+      {Array.from({ length: 2 }).map((_, groupIndex) => (
+        <div key={groupIndex} className="flex flex-col gap-2.5">
+          <SkeletonText
+            variant="text-body-regular-medium"
+            width={groupIndex === 0 ? "128px" : "152px"}
+          />
+          <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+            {Array.from({ length: 3 }).map((__, rowIndex) => (
+              <div
+                key={rowIndex}
+                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+              >
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <SkeletonText
+                    variant="text-body-small-medium"
+                    width={
+                      ROW_PRIMARY_WIDTHS[
+                        (groupIndex * 3 + rowIndex) %
+                          ROW_PRIMARY_WIDTHS.length
+                      ]
+                    }
+                  />
+                  <SkeletonText
+                    variant="text-body-mini-regular"
+                    width={
+                      ROW_SECONDARY_WIDTHS[
+                        (groupIndex * 3 + rowIndex) %
+                          ROW_SECONDARY_WIDTHS.length
+                      ]
+                    }
+                  />
                 </div>
+                <Skeleton
+                  height="32px"
+                  className="w-full shrink-0 rounded-md sm:w-72"
+                />
               </div>
             ))}
           </div>
         </div>
-      </div>
+      ))}
     </SkeletonGroup>
   )
 }

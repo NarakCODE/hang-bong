@@ -580,7 +580,7 @@ function Composer({
           <div
             role="alert"
             data-slot="composer-validation"
-            className="relative z-0 -mt-6 rounded-b-[24px] bg-bg-secondary px-3 pt-8 pb-2 text-center text-body-mini-regular text-text-red"
+            className="relative z-0 -mt-6 rounded-b-[24px] bg-bg-secondary px-3 pt-8 pb-2 text-center text-body-mini-regular text-red-emphasis"
           >
             {validationMessage}
           </div>

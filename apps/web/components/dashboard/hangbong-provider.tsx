@@ -21,6 +21,7 @@ import {
   useMembers,
   useOrders,
   usePendingKeys,
+  useProductPage,
   useProducts,
   useQueryStatus,
   useStore,
@@ -329,6 +330,17 @@ export function MerchantHangBongProvider({
     principalId,
     impersonationSessionId,
   })
+  // Keep the default product list warm on both catalog routes so switching
+  // between them renders from the client cache instead of a route skeleton.
+  useProductPage(
+    storeId,
+    { page: 1, limit: 10, q: "", status: "all" },
+    {
+      enabled: Boolean(storeId) && canViewCatalog && needsCategories,
+      principalId,
+      impersonationSessionId,
+    }
+  )
   const membersQuery = useMembers(storeId, {
     enabled: Boolean(storeId) && canViewTeam && needsMembers,
     principalId,
@@ -460,6 +472,11 @@ export function MerchantHangBongProvider({
     }
   }, [canViewInbox, impersonationSessionId, storeId])
 
+  const pathnameRef = React.useRef(pathname)
+  React.useEffect(() => {
+    pathnameRef.current = pathname
+  }, [pathname])
+
   React.useEffect(() => {
     if (!storeId || !canViewInbox) return
     let active = true
@@ -495,7 +512,7 @@ export function MerchantHangBongProvider({
           const oldest = seenInboundIds.values().next().value
           if (oldest !== undefined) seenInboundIds.delete(oldest)
         }
-        if (!pathname.startsWith("/dashboard/inbox")) {
+        if (!pathnameRef.current.startsWith("/dashboard/inbox")) {
           setInboxUnreadState((prev) => ({
             storeId,
             count: (prev.storeId === storeId ? prev.count : 0) + 1,
@@ -507,13 +524,7 @@ export function MerchantHangBongProvider({
       active = false
       unsubscribe()
     }
-  }, [
-    canViewInbox,
-    impersonationSessionId,
-    pathname,
-    storeId,
-    subscribeInbox,
-  ])
+  }, [canViewInbox, impersonationSessionId, storeId, subscribeInbox])
 
   const rawLastSyncedAt = React.useMemo(() => {
     const timestamps = [

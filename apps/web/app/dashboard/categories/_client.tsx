@@ -125,7 +125,6 @@ export default function CategoriesPage() {
           {canEditCatalog ? (
             <Button
               mode="primary"
-              size="small"
               iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
               onClick={() => setAddOpen(true)}
             >

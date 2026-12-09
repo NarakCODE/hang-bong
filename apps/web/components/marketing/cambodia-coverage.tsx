@@ -29,7 +29,7 @@ export function CambodiaCoverage() {
         >
           Built for Cambodia commerce
         </h2>
-        <p className="mt-2 max-w-prose text-body-regular-regular text-text-secondary">
+        <p className="mt-2 max-w-prose text-body-regular text-text-secondary">
           From Phnom Penh coffee bars to coastal Kampot kitchens, branches stay
           in sync over Telegram and Bakong KHQR.
         </p>

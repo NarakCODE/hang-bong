@@ -32,6 +32,7 @@ import {
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Switch } from "@workspace/ui/components/ui/switch"
@@ -171,6 +172,7 @@ export default function AdminBillingPage() {
         <Tabs.Root
           value={activeTab}
           onValueChange={(next) => setActiveTab(next as BillingTab)}
+          className="flex flex-col gap-6"
         >
           <Tabs.List
             aria-label="Platform billing sections"
@@ -186,46 +188,50 @@ export default function AdminBillingPage() {
               Revenue & plans
             </Tabs.Trigger>
           </Tabs.List>
+
+          <Tabs.Content value="queue" className="mt-0">
+            <VerificationQueueTab
+              submissions={submissions}
+              selected={selectedSubmission}
+              onSelect={(id) => setSelectedSubmissionId(id)}
+              filter={queueFilter}
+              onFilterChange={setQueueFilter}
+              loading={submissionsQuery.loading}
+              refreshing={submissionsQuery.refreshing}
+              hasMore={submissionsQuery.hasMore}
+              loadingMore={submissionsQuery.loadingMore}
+              onRefresh={() => void submissionsQuery.refresh()}
+              onLoadMore={() => void submissionsQuery.loadMore()}
+              canVerify={canVerifyBilling}
+              onReviewed={invalidateAdminBilling}
+            />
+          </Tabs.Content>
+
+          <Tabs.Content value="qrs" className="mt-0">
+            <PlatformQrsTab
+              accounts={qrsQuery.data ?? []}
+              loading={qrsQuery.loading}
+              canWrite={canWritePlatformQr}
+              onChanged={invalidateAdminBilling}
+            />
+          </Tabs.Content>
+
+          <Tabs.Content value="revenue" className="mt-0">
+            <RevenueAndPlansTab
+              revenue={revenueQuery.data ?? null}
+              revenueLoading={revenueQuery.loading}
+              plans={plansQuery.data ?? []}
+              plansLoading={plansQuery.loading}
+              from={revFrom}
+              to={revTo}
+              onFromChange={setRevFrom}
+              onToChange={setRevTo}
+              canWritePlans={canWritePlatformQr}
+              onChanged={invalidateAdminBilling}
+            />
+          </Tabs.Content>
         </Tabs.Root>
       </div>
-
-      {activeTab === "queue" ? (
-        <VerificationQueueTab
-          submissions={submissions}
-          selected={selectedSubmission}
-          onSelect={(id) => setSelectedSubmissionId(id)}
-          filter={queueFilter}
-          onFilterChange={setQueueFilter}
-          loading={submissionsQuery.loading}
-          refreshing={submissionsQuery.refreshing}
-          hasMore={submissionsQuery.hasMore}
-          loadingMore={submissionsQuery.loadingMore}
-          onRefresh={() => void submissionsQuery.refresh()}
-          onLoadMore={() => void submissionsQuery.loadMore()}
-          canVerify={canVerifyBilling}
-          onReviewed={invalidateAdminBilling}
-        />
-      ) : activeTab === "qrs" ? (
-        <PlatformQrsTab
-          accounts={qrsQuery.data ?? []}
-          loading={qrsQuery.loading}
-          canWrite={canWritePlatformQr}
-          onChanged={invalidateAdminBilling}
-        />
-      ) : (
-        <RevenueAndPlansTab
-          revenue={revenueQuery.data ?? null}
-          revenueLoading={revenueQuery.loading}
-          plans={plansQuery.data ?? []}
-          plansLoading={plansQuery.loading}
-          from={revFrom}
-          to={revTo}
-          onFromChange={setRevFrom}
-          onToChange={setRevTo}
-          canWritePlans={canWritePlatformQr}
-          onChanged={invalidateAdminBilling}
-        />
-      )}
     </div>
   )
 }
@@ -350,28 +356,25 @@ function VerificationQueueTab({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs.Root
+        <SegmentedToggleGroup.Root
+          size="small"
           value={filter}
           onValueChange={(next) => onFilterChange(next as QueueStatusFilter)}
+          aria-label="Filter submissions by status"
         >
-          <Tabs.List
-            aria-label="Filter submissions by status"
-            className="border-b border-fill-quaternary"
-          >
-            <Tabs.Trigger value="pending" className="h-9">
-              Pending
-            </Tabs.Trigger>
-            <Tabs.Trigger value="approved" className="h-9">
-              Approved
-            </Tabs.Trigger>
-            <Tabs.Trigger value="rejected" className="h-9">
-              Rejected
-            </Tabs.Trigger>
-            <Tabs.Trigger value="all" className="h-9">
-              All
-            </Tabs.Trigger>
-          </Tabs.List>
-        </Tabs.Root>
+          <SegmentedToggleGroup.Item value="pending">
+            Pending
+          </SegmentedToggleGroup.Item>
+          <SegmentedToggleGroup.Item value="approved">
+            Approved
+          </SegmentedToggleGroup.Item>
+          <SegmentedToggleGroup.Item value="rejected">
+            Rejected
+          </SegmentedToggleGroup.Item>
+          <SegmentedToggleGroup.Item value="all">
+            All
+          </SegmentedToggleGroup.Item>
+        </SegmentedToggleGroup.Root>
 
         <Button
           type="button"
@@ -1039,7 +1042,9 @@ function PlatformQrEditorForm({
       setQrImageUrl(res.data.url)
       toast.success({ heading: "HangBong QR image uploaded" })
     } catch {
-      setError("Could not read image file.")
+      setError(
+        "Could not read the image file. Choose another PNG, JPEG, or WebP image (up to 5 MB) and try again."
+      )
     } finally {
       setUploading(false)
     }
@@ -1128,7 +1133,6 @@ function PlatformQrEditorForm({
               <Button
                 type="button"
                 mode="secondary"
-                size="small"
                 iconStart={<UploadIcon aria-hidden="true" />}
                 loading={{ isLoading: uploading }}
                 disabled={saving || uploading}
@@ -1176,8 +1180,9 @@ function PlatformQrEditorForm({
               <Dropdown.Root>
                 <Dropdown.Trigger
                   fullSizeAndButtonWithChevronToTheRight
-                  size="small"
-                  aria-label="Platform QR currency"
+                  aria-label={`${
+                    currency === "KHR" ? "KHR (៛)" : "USD ($)"
+                  } — platform QR currency`}
                 >
                   {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
                 </Dropdown.Trigger>
@@ -1283,7 +1288,6 @@ function RevenueAndPlansTab({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-2">
           <Input
-            size="small"
             type="date"
             label="From"
             value={from}
@@ -1291,7 +1295,6 @@ function RevenueAndPlansTab({
             className="w-40"
           />
           <Input
-            size="small"
             type="date"
             label="To"
             value={to}
@@ -1301,7 +1304,6 @@ function RevenueAndPlansTab({
         </div>
         <Button
           mode="secondary"
-          size="small"
           iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
           asChild
         >
@@ -1390,82 +1392,136 @@ function RevenueAndPlansTab({
         {plansLoading ? (
           <Skeleton width="100%" height="200px" className="rounded-xl" />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border-gray bg-bg-primary">
-            <table className="w-full min-w-[640px] table-fixed border-collapse text-left">
-              <colgroup>
-                <col className="w-36" />
-                <col className="w-28" />
-                <col className="w-28" />
-                <col className="w-36" />
-                <col className="w-32" />
-                <col className="w-24" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                  <th className="px-4 py-2.5 font-medium">Plan</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Monthly</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Yearly</th>
-                  <th className="px-4 py-2.5 font-medium">Quotas</th>
-                  <th className="px-4 py-2.5 font-medium">Capabilities</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Edit</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-gray">
-                {plans.map((plan) => (
-                  <tr
-                    key={plan.code}
-                    className="transition-none hover:bg-control-hover/40"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex min-w-0 flex-col">
-                        <span className="truncate text-body-small-medium text-text-primary">
-                          {plan.name}
-                        </span>
-                        <span className="truncate font-mono text-body-micro-regular text-text-tertiary">
-                          {plan.code}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
-                      {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
-                    </td>
-                    <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
-                      {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
-                    </td>
-                    <td className="px-4 py-3 text-body-mini-regular text-text-secondary tabular-nums">
-                      <span className="truncate">
-                        {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
-                        {plan.maxStores} stores
+          <>
+            <div className="flex flex-col divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+              {plans.map((plan) => (
+                <div key={plan.code} className="flex flex-col gap-2.5 px-4 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-col">
+                      <span className="wrap-anywhere text-body-small-medium text-text-primary">
+                        {plan.name}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-body-mini-regular text-text-secondary">
-                      <span className="truncate">
-                        {plan.khqrTier}
-                        {plan.walletEnabled ? " · wallet" : ""}
+                      <span className="wrap-anywhere font-mono text-body-micro-regular text-text-tertiary">
+                        {plan.code}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {canWritePlans ? (
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="micro"
-                          iconStart={<HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" />}
-                          onClick={() => setEditingPlan(plan)}
-                        >
-                          Edit
-                        </Button>
-                      ) : (
-                        <span className="text-body-micro-regular text-text-tertiary">
-                          —
-                        </span>
-                      )}
-                    </td>
+                    </div>
+                    {canWritePlans ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="micro"
+                        iconStart={<HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" />}
+                        onClick={() => setEditingPlan(plan)}
+                      >
+                        Edit
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-mini-regular text-text-secondary tabular-nums">
+                    <span>
+                      Monthly:{" "}
+                      <span className="text-body-mini-medium text-text-primary">
+                        {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
+                      </span>
+                    </span>
+                    <span>
+                      Yearly:{" "}
+                      <span className="text-body-mini-medium text-text-primary">
+                        {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-mini-regular text-text-secondary tabular-nums">
+                    <span>
+                      {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
+                      {plan.maxStores} stores
+                    </span>
+                    <span>
+                      {plan.khqrTier}
+                      {plan.walletEnabled ? " · wallet" : ""}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
+              <table className="w-full min-w-[640px] table-fixed border-collapse text-left">
+                <colgroup>
+                  <col className="w-36" />
+                  <col className="w-28" />
+                  <col className="w-28" />
+                  <col className="w-36" />
+                  <col className="w-32" />
+                  <col className="w-24" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
+                    <th className="px-4 py-2.5 font-medium">Plan</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Monthly</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Yearly</th>
+                    <th className="px-4 py-2.5 font-medium">Quotas</th>
+                    <th className="px-4 py-2.5 font-medium">Capabilities</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Edit</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border-gray">
+                  {plans.map((plan) => (
+                    <tr
+                      key={plan.code}
+                      className="transition-none hover:bg-control-hover/40"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-0 flex-col">
+                          <span className="block truncate text-body-small-medium text-text-primary">
+                            {plan.name}
+                          </span>
+                          <span className="block truncate font-mono text-body-micro-regular text-text-tertiary">
+                            {plan.code}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                        {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
+                      </td>
+                      <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                        {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
+                      </td>
+                      <td className="px-4 py-3 text-body-mini-regular text-text-secondary tabular-nums">
+                        <span className="block truncate">
+                          {plan.maxProducts} prod · {plan.maxStaff} staff ·{" "}
+                          {plan.maxStores} stores
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-body-mini-regular text-text-secondary">
+                        <span className="block truncate">
+                          {plan.khqrTier}
+                          {plan.walletEnabled ? " · wallet" : ""}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {canWritePlans ? (
+                          <Button
+                            type="button"
+                            mode="ghost"
+                            size="micro"
+                            iconStart={<HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" />}
+                            onClick={() => setEditingPlan(plan)}
+                          >
+                            Edit
+                          </Button>
+                        ) : (
+                          <span className="text-body-micro-regular text-text-tertiary">
+                            —
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -1663,8 +1719,11 @@ function PlanEditorForm({
             <Dropdown.Root>
               <Dropdown.Trigger
                 fullSizeAndButtonWithChevronToTheRight
-                size="small"
-                aria-label="KHQR tier"
+                aria-label={`${
+                  khqrTier === "tier2"
+                    ? "Tier 2 (Automated Bakong)"
+                    : "Tier 1 (Standard / Manual QR)"
+                } — KHQR tier`}
               >
                 {khqrTier === "tier2"
                   ? "Tier 2 (Automated Bakong)"
