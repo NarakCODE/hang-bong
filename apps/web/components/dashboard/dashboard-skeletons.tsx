@@ -76,6 +76,73 @@ export function DashboardSettingsSkeleton({
   return <PageSkeleton variant="settings" label={label} />
 }
 
+export function DashboardSettingsSkeleton({
+  label = "Loading settings",
+}: {
+  label?: string
+}) {
+  return (
+    <SkeletonGroup
+      label={label}
+      className="flex min-h-svh w-full bg-bg-base"
+    >
+      <div className="hidden w-60 shrink-0 flex-col gap-5 border-r border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
+        <Skeleton width="120px" height="32px" className="rounded-md" />
+        <Skeleton height="32px" className="w-full rounded-md" />
+        <div className="flex flex-col gap-1.5">
+          <Skeleton width="72px" height="16px" className="mb-1" />
+          {Array.from({ length: 3 }).map((_, index) => (
+            <Skeleton key={index} height="36px" className="w-full rounded-md" />
+          ))}
+          <Skeleton width="48px" height="16px" className="mt-3 mb-1" />
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} height="36px" className="w-full rounded-md" />
+          ))}
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-col gap-2.5 border-b border-border-gray bg-bg-primary px-4 py-3 md:hidden">
+          <Skeleton width="110px" height="28px" className="rounded-md" />
+          <div className="flex items-center gap-1.5 overflow-hidden">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Skeleton key={index} width="84px" height="32px" className="rounded-md" />
+            ))}
+          </div>
+        </div>
+
+        <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 py-6 sm:px-8 md:pt-8 md:pb-10">
+          <div className="flex items-center justify-between gap-3">
+            <Skeleton width="140px" height="32px" />
+            <Skeleton width="96px" height="20px" />
+          </div>
+          {Array.from({ length: 2 }).map((_, groupIndex) => (
+            <div key={groupIndex} className="flex flex-col gap-2.5">
+              {groupIndex > 0 ? (
+                <SkeletonText variant="text-body-regular-medium" width="160px" />
+              ) : null}
+              <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+                {Array.from({ length: 3 }).map((__, rowIndex) => (
+                  <div
+                    key={rowIndex}
+                    className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <SkeletonText variant="text-body-small-medium" width="38%" />
+                      <SkeletonText variant="text-body-mini-regular" width="62%" />
+                    </div>
+                    <Skeleton height="36px" className="w-full rounded-md sm:w-72" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </SkeletonGroup>
+  )
+}
+
 export function DashboardInlineListSkeleton({
   label = "Loading items",
   rows = 3,
