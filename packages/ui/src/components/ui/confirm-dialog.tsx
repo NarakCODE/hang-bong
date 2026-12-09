@@ -51,7 +51,7 @@ export interface ConfirmDialogProps {
   form?: string
   /** Overrides the confirm button style. Defaults to `primary`, or `destructive` with `variant="destructive"`. */
   confirmMode?: ButtonMode
-  /** Start icon shown before the confirm label and replaced by a spinner while loading. */
+  /** Optional start icon shown before the confirm label. */
   confirmIconStart?: ButtonIconValue
   /** Style of the cancel button. */
   cancelMode?: ButtonMode
@@ -100,8 +100,6 @@ function ConfirmDialog({
 }: ConfirmDialogProps) {
   const resolvedConfirmMode: ButtonMode =
     confirmMode ?? (variant === "destructive" ? "destructive" : "primary")
-  const resolvedConfirmIcon =
-    confirmIconStart ?? (variant === "destructive" ? "trash" : "check")
   const zIndexClass = overlayZIndex === "drawer" ? "z-[60]" : "z-50"
   const hasBody =
     children !== undefined && children !== null && children !== false
@@ -183,7 +181,7 @@ function ConfirmDialog({
               mode={resolvedConfirmMode}
               type={form ? "submit" : "button"}
               form={form}
-              iconStart={resolvedConfirmIcon}
+              iconStart={confirmIconStart}
               disabled={confirmDisabled || isLoading}
               loading={{ isLoading }}
               onClick={form ? undefined : onConfirm}

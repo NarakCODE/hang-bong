@@ -405,20 +405,10 @@ function Button({
     />
   )
 
-  // Use centered overlay only when loading with no icon slots, preserving exact button width.
-  const useCenteredOverlay = isLoading && !hasStartIcon && !hasEndIcon
-  const startNode =
-    isLoading && hasStartIcon
-      ? spinnerNode
-      : hasStartIcon
-        ? renderButtonIcon(iconStart)
-        : null
-  const endNode =
-    isLoading && !hasStartIcon && hasEndIcon
-      ? spinnerNode
-      : hasEndIcon
-        ? renderButtonIcon(iconEnd)
-        : null
+  // Always use the centered spinner overlay while loading, preserving exact button width.
+  const useCenteredOverlay = isLoading
+  const startNode = hasStartIcon ? renderButtonIcon(iconStart) : null
+  const endNode = hasEndIcon ? renderButtonIcon(iconEnd) : null
 
   let modeClasses = MODE_CLASSES[resolvedMode]
   if (

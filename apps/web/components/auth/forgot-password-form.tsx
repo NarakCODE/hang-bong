@@ -401,7 +401,6 @@ export function ForgotPasswordForm({
                   mode="primary"
                   size="large"
                   type="submit"
-                  iconStart={pending ? "refresh" : undefined}
                   loading={{ isLoading: pending }}
                   className="w-full"
                 >
@@ -415,7 +414,6 @@ export function ForgotPasswordForm({
                   secondarySurface="page"
                   size="large"
                   type="button"
-                  iconStart={resending ? "refresh" : undefined}
                   onClick={handleResend}
                   disabled={cooldownSeconds > 0 || pending || cancelling}
                   loading={{ isLoading: resending }}
@@ -430,7 +428,6 @@ export function ForgotPasswordForm({
                   mode="ghost"
                   size="regular"
                   type="button"
-                  iconStart={cancelling ? "refresh" : undefined}
                   onClick={handleCancel}
                   disabled={pending || resending}
                   loading={{ isLoading: cancelling }}
@@ -557,7 +554,6 @@ export function ForgotPasswordForm({
                   mode="primary"
                   size="large"
                   type="submit"
-                  iconStart={pending ? "refresh" : undefined}
                   loading={{ isLoading: pending }}
                   className="w-full"
                 >
@@ -570,7 +566,6 @@ export function ForgotPasswordForm({
                   mode="ghost"
                   size="regular"
                   type="button"
-                  iconStart={cancelling ? "refresh" : undefined}
                   onClick={handleCancel}
                   disabled={pending}
                   loading={{ isLoading: cancelling }}
@@ -613,7 +608,6 @@ export function ForgotPasswordForm({
                 mode="primary"
                 size="large"
                 type="submit"
-                iconStart={pending ? "refresh" : undefined}
                 loading={{ isLoading: pending }}
                 className="w-full"
               >

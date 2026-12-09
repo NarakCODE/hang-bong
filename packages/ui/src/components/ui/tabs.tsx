@@ -28,7 +28,7 @@ function TabsRoot({
   );
 }
 
-export type TabsListSize = 'micro' | 'small' | 'regular';
+export type TabsListSize = 'micro' | 'small' | 'regular' | 'large';
 
 const tabsListVariants = cva(
   'group/tabs-list flex min-w-0 max-w-full items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden group-data-[orientation=vertical]/tabs:flex-col group-data-[orientation=vertical]/tabs:items-stretch group-data-[orientation=vertical]/tabs:overflow-visible',
@@ -37,17 +37,18 @@ const tabsListVariants = cva(
       variant: {
         line: 'gap-4 group-data-[orientation=vertical]/tabs:gap-1',
         default:
-          'inline-flex w-fit max-w-full rounded-lg bg-bg-tertiary p-1 text-text-secondary dark:bg-bg-secondary',
+          'inline-flex w-fit max-w-full rounded-md bg-bg-tertiary p-0.5 text-text-secondary dark:bg-bg-secondary',
       },
       size: {
         micro: '',
         small: '',
         regular: '',
+        large: '',
       },
     },
     defaultVariants: {
       variant: 'line',
-      size: 'small',
+      size: 'regular',
     },
   },
 );
@@ -60,7 +61,7 @@ export interface TabsListProps
 function TabsList({
   className,
   variant = 'line',
-  size = 'small',
+  size = 'regular',
   loop = true,
   ...props
 }: TabsListProps) {
@@ -95,7 +96,7 @@ function TabsTrigger({
         'group-data-[variant=line]/tabs-list:group-data-[size=micro]/tabs-list:h-8 group-data-[variant=line]/tabs-list:group-data-[size=regular]/tabs-list:h-11',
         'group-data-[variant=line]/tabs-list:before:pointer-events-none group-data-[variant=line]/tabs-list:before:absolute group-data-[variant=line]/tabs-list:before:bottom-0 group-data-[variant=line]/tabs-list:before:left-0 group-data-[variant=line]/tabs-list:before:h-0.5 group-data-[variant=line]/tabs-list:before:w-full group-data-[variant=line]/tabs-list:before:bg-transparent group-data-[variant=line]/tabs-list:before:transition-colors group-data-[variant=line]/tabs-list:before:duration-150 group-data-[variant=line]/tabs-list:before:ease-out group-data-[variant=line]/tabs-list:data-[state=active]:before:bg-fill-primary motion-reduce:group-data-[variant=line]/tabs-list:before:transition-none',
         'group-data-[orientation=vertical]/tabs:h-9 group-data-[orientation=vertical]/tabs:justify-start group-data-[orientation=vertical]/tabs:px-3 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:before:inset-y-0 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:before:bottom-auto group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:before:left-0 group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:before:h-full group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:before:w-0.5',
-        'group-data-[variant=default]/tabs-list:h-7 group-data-[variant=default]/tabs-list:rounded-sm group-data-[variant=default]/tabs-list:px-2.5 group-data-[variant=default]/tabs-list:group-data-[size=micro]/tabs-list:h-6 group-data-[variant=default]/tabs-list:group-data-[size=micro]/tabs-list:px-2 group-data-[variant=default]/tabs-list:group-data-[size=micro]/tabs-list:text-body-micro-medium group-data-[variant=default]/tabs-list:group-data-[size=regular]/tabs-list:h-8 group-data-[variant=default]/tabs-list:group-data-[size=regular]/tabs-list:rounded-md group-data-[variant=default]/tabs-list:group-data-[size=regular]/tabs-list:px-3 group-data-[variant=default]/tabs-list:data-[state=active]:bg-control-bg group-data-[variant=default]/tabs-list:data-[state=active]:shadow-low dark:group-data-[variant=default]/tabs-list:data-[state=active]:bg-bg-quaternary',
+        'group-data-[variant=default]/tabs-list:h-7 group-data-[variant=default]/tabs-list:rounded-sm group-data-[variant=default]/tabs-list:px-2.5 group-data-[variant=default]/tabs-list:group-data-[size=micro]/tabs-list:h-5 group-data-[variant=default]/tabs-list:group-data-[size=micro]/tabs-list:px-1.5 group-data-[variant=default]/tabs-list:group-data-[size=micro]/tabs-list:text-body-micro-medium group-data-[variant=default]/tabs-list:group-data-[size=small]/tabs-list:h-6 group-data-[variant=default]/tabs-list:group-data-[size=small]/tabs-list:px-2 group-data-[variant=default]/tabs-list:group-data-[size=small]/tabs-list:text-body-mini-medium group-data-[variant=default]/tabs-list:group-data-[size=regular]/tabs-list:h-7 group-data-[variant=default]/tabs-list:group-data-[size=regular]/tabs-list:px-2.5 group-data-[variant=default]/tabs-list:group-data-[size=regular]/tabs-list:text-body-small-medium group-data-[variant=default]/tabs-list:group-data-[size=large]/tabs-list:h-8 group-data-[variant=default]/tabs-list:group-data-[size=large]/tabs-list:rounded-md group-data-[variant=default]/tabs-list:group-data-[size=large]/tabs-list:px-3 group-data-[variant=default]/tabs-list:group-data-[size=large]/tabs-list:text-body-regular-medium group-data-[variant=default]/tabs-list:data-[state=active]:bg-control-bg group-data-[variant=default]/tabs-list:data-[state=active]:shadow-low dark:group-data-[variant=default]/tabs-list:data-[state=active]:bg-bg-quaternary',
         className,
       )}
       {...props}
