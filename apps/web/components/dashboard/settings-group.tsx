@@ -4,7 +4,7 @@ import { containsKhmer } from "@/components/inbox/inbox-utils"
 import { cn } from "@/lib/utils"
 
 export const SETTINGS_CONTROL_CLASS = "w-full sm:w-72"
-export const SETTINGS_DROPDOWN_CLASS = "w-auto max-w-full sm:max-w-72"
+export const SETTINGS_DROPDOWN_CLASS = "w-full sm:w-72"
 
 /** Single-column settings group with header above a flat divided container. */
 export function SettingsGroup({
@@ -27,7 +27,7 @@ export function SettingsGroup({
   const trimmedTitle = title?.trim() ?? ""
 
   return (
-    <section id={id} className={cn("flex scroll-mt-6 flex-col gap-2.5", className)}>
+    <section id={id} className={cn("flex scroll-mt-28 flex-col gap-2.5 md:scroll-mt-6", className)}>
       {trimmedTitle || description || action ? (
         <div
           className={cn(

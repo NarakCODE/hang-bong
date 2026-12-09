@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   ArrowLeft01Icon,
+  ArrowRight01Icon,
   CreditCardIcon,
   Message01Icon,
   Notification03Icon,
@@ -137,11 +138,44 @@ export function SettingsShell({
   const [searchQuery, setSearchQuery] = React.useState("")
   const navLinkRefs = React.useRef<Array<HTMLAnchorElement | null>>([])
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null)
+  const mobileNavRef = React.useRef<HTMLElement | null>(null)
+  const [mobileNavScroll, setMobileNavScroll] = React.useState({
+    canScrollLeft: false,
+    canScrollRight: false,
+  })
+
+  const updateMobileNavScroll = React.useCallback(() => {
+    const el = mobileNavRef.current
+    if (!el) return
+    const nextLeft = el.scrollLeft > 2
+    const nextRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+    setMobileNavScroll((prev) =>
+      prev.canScrollLeft === nextLeft && prev.canScrollRight === nextRight
+        ? prev
+        : { canScrollLeft: nextLeft, canScrollRight: nextRight }
+    )
+  }, [])
 
   const visibleItems = React.useMemo(
     () => getVisibleSettingsNavItems(sectionAccess),
     [sectionAccess]
   )
+
+  React.useEffect(() => {
+    const el = mobileNavRef.current
+    if (!el) return
+    updateMobileNavScroll()
+    window.addEventListener("resize", updateMobileNavScroll, { passive: true })
+    if (typeof ResizeObserver === "undefined") {
+      return () => window.removeEventListener("resize", updateMobileNavScroll)
+    }
+    const observer = new ResizeObserver(updateMobileNavScroll)
+    observer.observe(el)
+    return () => {
+      window.removeEventListener("resize", updateMobileNavScroll)
+      observer.disconnect()
+    }
+  }, [updateMobileNavScroll, visibleItems.length])
 
   const filteredItems = React.useMemo(() => {
     const needle = searchQuery.trim().toLowerCase()
@@ -319,19 +353,15 @@ export function SettingsShell({
     )
   }
 
-  if (storeStatus.loading) {
-    return <DashboardSettingsSkeleton label="Loading settings" />
-  }
-
   let runningIndex = 0
 
   return (
     <div className="flex min-h-svh w-full bg-bg-base text-text-primary">
-      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
+      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-e border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
         <div className="flex flex-col gap-3">
           <Link
             href={backHref}
-            className="inline-flex h-8 w-fit items-center gap-2 rounded-md px-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            className="inline-flex h-8 w-fit items-center gap-2 rounded-md px-2.5 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
           >
             <HugeiconsIcon
               icon={ArrowLeft01Icon}
@@ -344,16 +374,15 @@ export function SettingsShell({
             </span>
           </Link>
 
-          <div className="flex items-center justify-between gap-2 px-2">
+          <div className="flex items-center justify-between gap-2 px-2.5">
             <span className="text-body-regular-medium text-text-primary">
               {locale === "km" ? "ការកំណត់ទាំងអស់" : "All settings"}
             </span>
             <PageSearchTrigger variant="icon" />
           </div>
 
-          <div ref={searchContainerRef} className="relative px-0.5">
+          <div ref={searchContainerRef} className="relative px-2.5">
             <SearchField
-              size="small"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder={locale === "km" ? "ស្វែងរក..." : "Quick search"}
@@ -366,7 +395,7 @@ export function SettingsShell({
               }}
             />
             {!searchQuery ? (
-              <Kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">
+              <Kbd className="pointer-events-none absolute top-1/2 end-4 -translate-y-1/2">
                 /
               </Kbd>
             ) : null}
@@ -453,7 +482,7 @@ export function SettingsShell({
                 role="status"
                 aria-live="polite"
                 className={cn(
-                  "max-w-32 truncate text-right text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                  "max-w-32 truncate text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
                   saveStatus === "idle" ? "opacity-0" : "opacity-100"
                 )}
               >
@@ -464,52 +493,90 @@ export function SettingsShell({
             </div>
           </div>
 
-          <nav
-            aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
-            className="-mx-1 flex items-center gap-1 overflow-x-auto overflow-y-hidden px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {visibleItems.map((item) => {
-              const isActive = item.id === activeSection
-              const label = locale === "km" ? item.labelKm : item.labelEn
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  onMouseEnter={() => {
-                    if (!isActive) handlePrefetch(item.href)
-                  }}
-                  onFocus={() => {
-                    if (!isActive) handlePrefetch(item.href)
-                  }}
-                  className={cn(
-                    "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    isActive
-                      ? "bg-fill-quinary text-text-primary"
-                      : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
-                  )}
-                >
-                  <span
+          <div className="relative -mx-4">
+            <nav
+              ref={mobileNavRef}
+              onScroll={updateMobileNavScroll}
+              aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
+              className="flex items-center gap-1 overflow-x-auto overflow-y-hidden px-4 pb-0.5 scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {visibleItems.map((item) => {
+                const isActive = item.id === activeSection
+                const label = locale === "km" ? item.labelKm : item.labelEn
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    onMouseEnter={() => {
+                      if (!isActive) handlePrefetch(item.href)
+                    }}
+                    onFocus={() => {
+                      if (!isActive) handlePrefetch(item.href)
+                    }}
                     className={cn(
-                      "shrink-0",
-                      isActive ? "text-text-primary" : "text-text-tertiary"
+                      "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                      isActive
+                        ? "bg-fill-quinary text-text-primary"
+                        : "text-text-secondary hover:bg-control-hover hover:text-text-primary"
                     )}
                   >
-                    {SECTION_ICONS[item.id]}
-                  </span>
-                  <span className={locale === "km" ? "leading-relaxed" : undefined}>
-                    {label}
-                  </span>
-                </Link>
-              )
-            })}
-          </nav>
+                    <span
+                      className={cn(
+                        "shrink-0",
+                        isActive ? "text-text-primary" : "text-text-tertiary"
+                      )}
+                    >
+                      {SECTION_ICONS[item.id]}
+                    </span>
+                    <span className={locale === "km" ? "leading-relaxed" : undefined}>
+                      {label}
+                    </span>
+                  </Link>
+                )
+              })}
+            </nav>
+            {mobileNavScroll.canScrollLeft ? (
+              <button
+                type="button"
+                aria-label={locale === "km" ? "រំកិលទៅឆ្វេង" : "Scroll settings left"}
+                onClick={() =>
+                  mobileNavRef.current?.scrollBy({ left: -160, behavior: "smooth" })
+                }
+                className="absolute inset-y-0 start-0 flex w-8 items-center justify-center border-e border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <HugeiconsIcon
+                  icon={ArrowLeft01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-4"
+                />
+              </button>
+            ) : null}
+            {mobileNavScroll.canScrollRight ? (
+              <button
+                type="button"
+                aria-label={locale === "km" ? "រំកិលទៅស្តាំ" : "Scroll settings right"}
+                onClick={() =>
+                  mobileNavRef.current?.scrollBy({ left: 160, behavior: "smooth" })
+                }
+                className="absolute inset-y-0 end-0 flex w-8 items-center justify-center border-s border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-4"
+                />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <main
           className={cn(
-            "mx-auto flex w-full flex-1 flex-col gap-5 px-4 py-6 sm:px-8 md:pt-8 md:pb-10",
-            isWideSection ? "max-w-6xl" : "max-w-5xl"
+            "mx-auto flex w-full flex-1 scroll-pt-28 flex-col gap-5 px-4 py-6 sm:px-8 md:scroll-pt-8 md:pt-8 md:pb-10",
+            isWideSection ? "max-w-6xl" : "max-w-3xl"
           )}
         >
           <header className="flex items-baseline justify-between gap-4">
@@ -525,7 +592,7 @@ export function SettingsShell({
               role="status"
               aria-live="polite"
               className={cn(
-                "hidden min-w-28 shrink-0 whitespace-nowrap text-right text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
+                "hidden min-w-28 shrink-0 whitespace-nowrap text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
                 saveStatus === "idle" ? "opacity-0" : "opacity-100"
               )}
             >
@@ -550,7 +617,13 @@ export function SettingsShell({
             )
           ) : null}
 
-          <div className="min-w-0 flex-1">{children}</div>
+          <div className="min-w-0 flex-1">
+            {storeStatus.loading ? (
+              <DashboardSettingsSkeleton label="Loading settings" />
+            ) : (
+              children
+            )}
+          </div>
         </main>
       </div>
     </div>

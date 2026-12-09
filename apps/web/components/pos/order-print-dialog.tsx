@@ -552,7 +552,6 @@ export function OrderPrintDialog({
             <Dropdown.Root>
               <Dropdown.Trigger
                 buttonWithChevron
-                size="small"
                 aria-label="Print template"
                 className="min-w-48 justify-between"
               >
@@ -990,7 +989,6 @@ export function OrderPrintDialog({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             onClick={() => onOpenChange(false)}
           >
             Close
@@ -998,7 +996,6 @@ export function OrderPrintDialog({
           <Button
             type="button"
             mode="primary"
-            size="small"
             iconStart={<PrinterIcon aria-hidden="true" />}
             disabled={!activeOrder}
             onClick={handlePrint}

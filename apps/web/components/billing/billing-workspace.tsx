@@ -228,7 +228,6 @@ export function BillingWorkspace({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
             loading={{ isLoading: billingQuery.refreshing }}
             onClick={() => void billingQuery.refresh()}
@@ -296,8 +295,7 @@ export function BillingWorkspace({
           <Dropdown.Root>
             <Dropdown.Trigger
               buttonWithChevron
-              size="small"
-              aria-label="Billing cycle"
+              aria-label={`${billingCycle === "yearly" ? yearlyLabel : "Monthly"} — Billing cycle`}
               className="min-w-36 justify-between"
             >
               {billingCycle === "yearly" ? yearlyLabel : "Monthly"}
@@ -322,8 +320,7 @@ export function BillingWorkspace({
           <Dropdown.Root>
             <Dropdown.Trigger
               buttonWithChevron
-              size="small"
-              aria-label="Payment currency"
+              aria-label={`${payCurrency === "KHR" ? "KHR (៛)" : "USD ($)"} — Payment currency`}
               className="min-w-28 justify-between"
             >
               {payCurrency === "KHR" ? "KHR (៛)" : "USD ($)"}
@@ -364,7 +361,6 @@ export function BillingWorkspace({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             iconStart={<QrCodeIcon aria-hidden="true" />}
             onClick={() => setActiveInvoice(openInvoice)}
           >
@@ -464,7 +460,6 @@ export function BillingWorkspace({
           <Button
             type="button"
             mode="ghost"
-            size="small"
             iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
             loading={{ isLoading: billingQuery.refreshing }}
             onClick={() => void billingQuery.refresh()}
@@ -483,91 +478,145 @@ export function BillingWorkspace({
             />
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border-gray bg-bg-primary">
-            <table className="w-full min-w-[640px] table-fixed border-collapse text-left">
-              <colgroup>
-                <col className="w-40" />
-                <col className="w-36" />
-                <col className="w-28" />
-                <col className="w-36" />
-                <col className="w-32" />
-                <col className="w-36" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                  <th className="px-4 py-2.5 font-medium">Invoice</th>
-                  <th className="px-4 py-2.5 font-medium">Plan</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Amount</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">Period</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-gray">
-                {overview.invoices.map((inv) => {
-                  const statusMeta = INVOICE_STATUS_META[inv.status]
-                  const canPay =
-                    canManageBilling &&
-                    (inv.status === "open" || inv.status === "rejected")
-                  return (
-                    <tr
-                      key={inv.id}
-                      className="transition-none hover:bg-control-hover/40"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="truncate font-mono text-body-small-medium text-text-primary tabular-nums">
-                            {inv.invoiceNumber}
-                          </span>
-                          <span className="truncate text-body-micro-regular text-text-tertiary">
-                            {formatDateShort(inv.createdAt)}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="truncate text-body-small-regular text-text-primary">
-                          {inv.planName} · {inv.billingCycle}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+          <>
+            <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+              {overview.invoices.map((inv) => {
+                const statusMeta = INVOICE_STATUS_META[inv.status]
+                const canPay =
+                  canManageBilling &&
+                  (inv.status === "open" || inv.status === "rejected")
+                return (
+                  <div key={inv.id} className="flex flex-col gap-2.5 p-3.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 truncate font-mono text-body-small-medium text-text-primary tabular-nums">
+                        {inv.invoiceNumber}
+                      </span>
+                      <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
                         {formatMinor(inv.amountMinor, inv.currency)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          title={statusMeta.label}
-                          type={statusMeta.type}
-                          size="small"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-body-mini-regular text-text-secondary tabular-nums">
-                        <span className="truncate">
-                          {formatDateShort(inv.periodStart)} –{" "}
-                          {formatDateShort(inv.periodEnd)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Button
-                          type="button"
-                          mode={canPay ? "secondary" : "ghost"}
-                          size="micro"
-                          iconStart={
-                            canPay ? (
-                              <QrCodeIcon aria-hidden="true" />
-                            ) : (
-                              <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" />
-                            )
-                          }
-                          onClick={() => setActiveInvoice(inv)}
-                        >
-                          {canPay ? "Pay invoice" : "Details"}
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-body-small-regular text-text-secondary">
+                        {inv.planName} · {inv.billingCycle}
+                      </span>
+                      <Badge
+                        title={statusMeta.label}
+                        type={statusMeta.type}
+                        size="small"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-body-micro-regular text-text-tertiary tabular-nums">
+                        {formatDateShort(inv.periodStart)} –{" "}
+                        {formatDateShort(inv.periodEnd)}
+                      </span>
+                      <Button
+                        type="button"
+                        mode={canPay ? "secondary" : "ghost"}
+                        size="micro"
+                        iconStart={
+                          canPay ? (
+                            <QrCodeIcon aria-hidden="true" />
+                          ) : (
+                            <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" />
+                          )
+                        }
+                        onClick={() => setActiveInvoice(inv)}
+                      >
+                        {canPay ? "Pay invoice" : "Details"}
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
+              <table className="w-full table-fixed border-collapse text-left">
+                <colgroup>
+                  <col className="w-[22%]" />
+                  <col className="w-[19%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[14%]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
+                    <th className="px-4 py-2.5 font-medium">Invoice</th>
+                    <th className="px-4 py-2.5 font-medium">Plan</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Amount</th>
+                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5 font-medium">Period</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-gray">
+                  {overview.invoices.map((inv) => {
+                    const statusMeta = INVOICE_STATUS_META[inv.status]
+                    const canPay =
+                      canManageBilling &&
+                      (inv.status === "open" || inv.status === "rejected")
+                    return (
+                      <tr
+                        key={inv.id}
+                        className="transition-none hover:bg-control-hover/40"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="block truncate font-mono text-body-small-medium text-text-primary tabular-nums">
+                              {inv.invoiceNumber}
+                            </span>
+                            <span className="block truncate text-body-micro-regular text-text-tertiary">
+                              {formatDateShort(inv.createdAt)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="block truncate text-body-small-regular text-text-primary">
+                            {inv.planName} · {inv.billingCycle}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                          {formatMinor(inv.amountMinor, inv.currency)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            title={statusMeta.label}
+                            type={statusMeta.type}
+                            size="small"
+                          />
+                        </td>
+                        <td className="px-4 py-3 text-body-mini-regular text-text-secondary tabular-nums">
+                          <span className="block truncate">
+                            {formatDateShort(inv.periodStart)} –{" "}
+                            {formatDateShort(inv.periodEnd)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            type="button"
+                            mode={canPay ? "secondary" : "ghost"}
+                            size="micro"
+                            iconStart={
+                              canPay ? (
+                                <QrCodeIcon aria-hidden="true" />
+                              ) : (
+                                <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" />
+                              )
+                            }
+                            onClick={() => setActiveInvoice(inv)}
+                          >
+                            {canPay ? "Pay invoice" : "Details"}
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -731,7 +780,9 @@ function BillingInvoiceDialogBody({
       setSlipFileName(file.name)
       setFormError(null)
     } catch {
-      setFormError("Could not read screenshot file.")
+      setFormError(
+        "Could not read the screenshot file. Choose another PNG, JPEG, or WebP image and try again."
+      )
     }
   }
 
@@ -816,8 +867,7 @@ function BillingInvoiceDialogBody({
               <Dropdown.Root>
                 <Dropdown.Trigger
                   fullSizeAndButtonWithChevronToTheRight
-                  size="small"
-                  aria-label="HangBong bank QR"
+                  aria-label={`${selectedQr ? `${selectedQr.bankName} · ${selectedQr.accountName} (${selectedQr.currency})` : "Select HangBong QR"} — HangBong bank QR`}
                 >
                   {selectedQr
                     ? `${selectedQr.bankName} · ${selectedQr.accountName} (${selectedQr.currency})`
@@ -923,7 +973,6 @@ function BillingInvoiceDialogBody({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart={<UploadIcon aria-hidden="true" />}
                   onClick={() => fileRef.current?.click()}
                 >

@@ -83,7 +83,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile dashboard navigation"
-      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-border-gray bg-bg-primary px-1 py-1 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-border-gray bg-bg-primary px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {items.map((item) => {
         const Icon = item.icon
@@ -98,10 +98,18 @@ export function MobileBottomNav() {
             href={item.href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-body-micro-medium transition-none",
-              isActive ? "text-blue-emphasis" : "text-text-secondary"
+              "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-body-micro-medium transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              isActive
+                ? "bg-control-selected text-blue-emphasis"
+                : "text-text-secondary"
             )}
           >
+            {isActive ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-blue-emphasis"
+              />
+            ) : null}
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             <span
               className={cn(

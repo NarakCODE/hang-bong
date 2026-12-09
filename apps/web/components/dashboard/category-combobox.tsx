@@ -257,7 +257,6 @@ export function CategoryCombobox({
                       English
                     </span>
                   }
-                  size="small"
                   placeholder="e.g. Matcha & tea"
                   value={draftName}
                   disabled={creating}
@@ -274,7 +273,6 @@ export function CategoryCombobox({
                       Khmer
                     </span>
                   }
-                  size="small"
                   placeholder="Optional"
                   value={draftNameKm}
                   disabled={creating}
@@ -287,7 +285,6 @@ export function CategoryCombobox({
               <Button
                 type="button"
                 mode="ghost"
-                size="small"
                 disabled={creating}
                 onClick={exitCreateMode}
               >
@@ -296,7 +293,6 @@ export function CategoryCombobox({
               <Button
                 type="button"
                 mode="primary"
-                size="small"
                 iconStart="plus"
                 disabled={!draftName.trim() || creating}
                 loading={{ isLoading: creating }}

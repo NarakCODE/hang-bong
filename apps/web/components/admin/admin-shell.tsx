@@ -117,25 +117,30 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-bg-base text-text-primary">
       <header className="sticky top-0 z-30 border-b border-border-gray bg-bg-secondary">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 md:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <Link
               href="/"
               aria-label="HangBong home"
-              className="inline-flex items-center gap-2 rounded-md py-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="inline-flex shrink-0 items-center gap-2 rounded-md py-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <HangBongMark className="size-5 shrink-0" />
-              <HangBongWordmark className="text-body-regular-medium text-text-primary" />
+              <HangBongWordmark className="hidden text-body-regular-medium text-text-primary sm:inline" />
             </Link>
             <Separator
               orientation="vertical"
               decorative
-              className="h-4 self-center"
+              className="hidden h-4 self-center sm:block"
             />
-            <Badge title="Platform admin" type="purple" size="small" />
+            <Badge
+              title="Platform admin"
+              type="purple"
+              size="small"
+              className="hidden sm:inline-flex"
+            />
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <span className="hidden min-w-0 items-center gap-1.5 px-2 text-body-small-medium text-text-secondary sm:inline-flex">
               <ShieldCheckIcon
                 aria-hidden="true"
@@ -150,11 +155,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Button
               mode="ghost"
               size="small"
+              aria-label="Log out"
               iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}
             >
-              Log out
+              <span className="hidden sm:inline">Log out</span>
             </Button>
 
             <PageSearchTrigger variant="header" />

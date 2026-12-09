@@ -298,7 +298,6 @@ export function SignupForm({
                 mode="primary"
                 size="large"
                 type="submit"
-                iconStart={pending ? "refresh" : undefined}
                 loading={{ isLoading: pending }}
                 className="mt-1 w-full"
               >
@@ -311,7 +310,6 @@ export function SignupForm({
               mode="secondary"
               size="large"
               type="button"
-              iconStart={resending ? "refresh" : undefined}
               onClick={handleResend}
               disabled={cooldownSeconds > 0 || pending || cancelling}
               loading={{ isLoading: resending }}
@@ -326,7 +324,6 @@ export function SignupForm({
               mode="ghost"
               size="regular"
               type="button"
-              iconStart={cancelling ? "refresh" : undefined}
               onClick={handleCancel}
               disabled={pending || resending}
               loading={{ isLoading: cancelling }}
@@ -424,7 +421,6 @@ export function SignupForm({
               mode="primary"
               size="large"
               type="submit"
-              iconStart={pending ? "refresh" : undefined}
               loading={{ isLoading: pending }}
               className="mt-1 w-full"
             >
@@ -437,7 +433,6 @@ export function SignupForm({
               mode="ghost"
               size="regular"
               type="button"
-              iconStart={cancelling ? "refresh" : undefined}
               onClick={handleCancel}
               disabled={pending}
               loading={{ isLoading: cancelling }}
@@ -497,7 +492,6 @@ export function SignupForm({
             mode="primary"
             size="large"
             type="submit"
-            iconStart={pending ? "refresh" : undefined}
             loading={{ isLoading: pending }}
             className="mt-1 w-full"
           >

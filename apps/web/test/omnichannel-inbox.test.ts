@@ -249,7 +249,7 @@ test("resizable panels render SSR markup for inbox split layout", () => {
   assert.match(html, /data-slot="scroll-area-viewport"/)
 })
 
-test("ChannelBadge renders Iconify brand SVGs instead of FB/TG/IG abbreviations", () => {
+test("ChannelBadge renders standard brand SVGs from /brand without custom color badges", () => {
   const html = renderToStaticMarkup(
     React.createElement(
       "div",
@@ -264,7 +264,10 @@ test("ChannelBadge renders Iconify brand SVGs instead of FB/TG/IG abbreviations"
   assert.match(html, /aria-label="Messenger"/)
   assert.match(html, /aria-label="Instagram"/)
   assert.match(html, /aria-label="WhatsApp"/)
-  assert.match(html, /<svg[^>]*viewBox="0 0 24 24"/)
+  assert.match(html, /src="\/brand\/telegram\.svg"/)
+  assert.match(html, /src="\/brand\/messenger\.svg"/)
+  assert.match(html, /src="\/brand\/instagram\.svg"/)
+  assert.doesNotMatch(html, /data-slot="badge"/)
   assert.doesNotMatch(html, />(TG|FB|IG)</)
 })
 

@@ -100,14 +100,13 @@ export default function SettingsPaymentsPage() {
           action={
             <Dropdown.Root>
               <Dropdown.Trigger
-                buttonWithChevron
-                size="small"
+                fullSizeAndButtonWithChevronToTheRight
                 aria-label="KHQR payment mode"
                 className={SETTINGS_DROPDOWN_CLASS}
               >
                 {PAYMENT_MODE_LABELS[paymentMode].title}
               </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={220}>
+              <Dropdown.Content align="end" size={288}>
                 <Dropdown.RadioGroup
                   value={paymentMode}
                   onValueChange={(next) => {
@@ -148,7 +147,6 @@ export default function SettingsPaymentsPage() {
                     <Button
                       type="button"
                       mode="secondary"
-                      size="small"
                       disabled={settingsBusy}
                       iconStart={<UploadIcon aria-hidden="true" />}
                       loading={{ isLoading: uploadingQr }}
@@ -160,7 +158,6 @@ export default function SettingsPaymentsPage() {
                       <Button
                         type="button"
                         mode="ghost"
-                        size="small"
                         disabled={uploadingQr || settingsBusy}
                         iconStart={
                           <HugeiconsIcon

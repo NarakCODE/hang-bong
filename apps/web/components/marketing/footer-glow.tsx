@@ -44,7 +44,7 @@ export function FooterGlow() {
   }
 
   return (
-    <footer id="footer" className="dh-footer">
+    <footer id="footer" className="dh-footer scroll-mt-20">
       <div className="dh-footer-panel dark">
         <div className="dh-footer-pitch">
           <h2>Launch your Telegram store in minutes.</h2>
@@ -56,7 +56,7 @@ export function FooterGlow() {
               aria-label="Work email"
               required
             />
-            <Button type="submit" mode="primary" size="small">
+            <Button type="submit" mode="primary">
               Get started
             </Button>
           </form>

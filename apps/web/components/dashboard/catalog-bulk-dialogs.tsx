@@ -357,7 +357,6 @@ export function BulkImportExportDialog({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart={<FileSpreadsheetIcon aria-hidden="true" />}
                   onClick={handleDownloadTemplate}
                 >
@@ -366,7 +365,6 @@ export function BulkImportExportDialog({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
                   onClick={handleExportCsv}
                 >
@@ -515,7 +513,6 @@ export function BulkImportExportDialog({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             disabled={applying}
             onClick={() => onOpenChange(false)}
           >
@@ -524,7 +521,6 @@ export function BulkImportExportDialog({
           <Button
             type="button"
             mode="primary"
-            size="small"
             iconStart={<UploadIcon aria-hidden="true" />}
             loading={{ isLoading: applying }}
             disabled={!canEditCatalog || validRows.length === 0 || applying}
@@ -763,7 +759,6 @@ export function BatchEditDialog({
                 <Dropdown.Root>
                   <Dropdown.Trigger
                     fullSizeAndButtonWithChevronToTheRight
-                    size="small"
                     aria-label="Adjustment type"
                     className="w-full"
                   >
@@ -790,7 +785,6 @@ export function BatchEditDialog({
               </div>
 
               <Input
-                size="small"
                 label={
                   actionMode === "price_pct_up" ||
                   actionMode === "price_pct_down"
@@ -813,7 +807,6 @@ export function BatchEditDialog({
               />
 
               <Input
-                size="small"
                 label="Audit note"
                 endLabel="Optional"
                 placeholder="Seasonal pricing update"
@@ -829,7 +822,6 @@ export function BatchEditDialog({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="w-full sm:max-w-xs">
                   <SearchField
-                    size="small"
                     value={filter}
                     onChange={(event) => setFilter(event.target.value)}
                     placeholder="Filter variants by name or SKU"
@@ -927,7 +919,6 @@ export function BatchEditDialog({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             disabled={applying}
             onClick={() => onOpenChange(false)}
           >
@@ -936,7 +927,6 @@ export function BatchEditDialog({
           <Button
             type="button"
             mode="primary"
-            size="small"
             iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
             loading={{ isLoading: applying }}
             disabled={selectedRows.length === 0 || !hasValidValue || applying}

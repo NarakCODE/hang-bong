@@ -102,7 +102,6 @@ export function StoreSetupCard() {
           {canPreviewKhqr ? (
             <Button
               mode="secondary"
-              size="small"
               onClick={() => setKhqrPreviewOpen(true)}
             >
               Test $1.00 QR
@@ -110,7 +109,6 @@ export function StoreSetupCard() {
           ) : (
             <Button
               mode="secondary"
-              size="small"
               href={`/onboarding?store=${activeStore.id}&step=${nextStep.stepParam}`}
             >
               Open setup

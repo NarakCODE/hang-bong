@@ -10,6 +10,11 @@ import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import {
+  Skeleton,
+  SkeletonGroup,
+  SkeletonText,
+} from "@workspace/ui/components/ui/skeleton"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -237,7 +242,31 @@ export default function SettingsQuickRepliesPage() {
           ) : null
         }
       >
-        {quickReplies.length === 0 ? (
+        {quickRepliesQuery.loading && quickReplies.length === 0 ? (
+          <SkeletonGroup
+            label="Loading quick replies"
+            className="divide-y divide-border-gray"
+          >
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex items-start justify-between gap-4 px-4 py-3.5 sm:px-5"
+              >
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <SkeletonText variant="text-body-small-medium" width="72px" />
+                    <SkeletonText variant="text-body-small-medium" width={index === 1 ? "148px" : "116px"} />
+                  </div>
+                  <SkeletonText variant="text-body-mini-regular" width={index === 0 ? "68%" : "54%"} />
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Skeleton width="28px" height="28px" className="rounded-md" />
+                  <Skeleton width="28px" height="28px" className="rounded-md" />
+                </div>
+              </div>
+            ))}
+          </SkeletonGroup>
+        ) : quickReplies.length === 0 ? (
           <div className="px-4 py-6 sm:px-5">
             <EmptyState
               size="inline"

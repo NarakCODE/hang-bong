@@ -1109,7 +1109,7 @@ export function OnboardingWizard({
           key={activeStep}
           style={{ transitionTimingFunction: "var(--ease-out)" }}
           className={cn(
-            "flex flex-col gap-6 p-5 sm:p-7",
+            "flex flex-col gap-6 p-4 sm:p-7",
             stepInputMode === "keyboard"
               ? "transition-none"
               : cn(
@@ -1143,8 +1143,8 @@ export function OnboardingWizard({
             <div className="flex flex-col gap-4">
               {!emailBound ? (
                 <div className="flex flex-col gap-4">
-                  <div className="flex items-start gap-2">
-                    <div className="flex-1">
+                  <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
+                    <div className="min-w-0 flex-1">
                       <Input
                         ref={!bindToken ? primaryFieldRef : undefined}
                         label={copy.password.emailInputLabel}
@@ -1166,7 +1166,7 @@ export function OnboardingWizard({
                         type="button"
                         mode="ghost"
                         size="regular"
-                        className="mt-6 shrink-0"
+                        className="self-start shrink-0 sm:mt-6"
                         onClick={() => {
                           setBindToken(null)
                           setBindCode("")
@@ -1230,11 +1230,10 @@ export function OnboardingWizard({
                           </FieldError>
                         </Field>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Button
                           type="button"
                           mode="ghost"
-                          size="small"
                           disabled={bindCooldown > 0 || submitting}
                           onClick={() => void handleResendBindCode()}
                         >
@@ -1352,9 +1351,12 @@ export function OnboardingWizard({
           ) : null}
 
           {activeStep === "business_type" ? (
-            <div
-              role="radiogroup"
+            <RadioGroup
               aria-label="Business type"
+              value={businessType}
+              onValueChange={(next) =>
+                handleSelectBusinessType(next as BusinessType)
+              }
               className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
             >
               {BUSINESS_TYPE_LIST.map((preset) => {
@@ -1362,14 +1364,15 @@ export function OnboardingWizard({
                 const Icon = BUSINESS_TYPE_ICONS[preset.id]
 
                 return (
-                  <button
+                  <RadioGroupItem
                     key={preset.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => handleSelectBusinessType(preset.id)}
+                    value={preset.id}
+                    disablePadding
+                    disableHover
+                    radioClassName="sr-only"
+                    childrenWrapperClassName="w-full justify-between"
                     className={cn(
-                      "flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3.5",
+                      "flex h-auto w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ease-out has-[[data-state]:focus-visible]:ring-2 has-[[data-state]:focus-visible]:ring-ring motion-reduce:transition-none sm:px-3.5",
                       selected
                         ? "border-fill-secondary bg-control-selected text-text-primary"
                         : "border-border-gray bg-bg-primary text-text-primary hover:bg-control-hover"
@@ -1393,10 +1396,10 @@ export function OnboardingWizard({
                         className="size-3.5 shrink-0 text-text-primary"
                       />
                     ) : null}
-                  </button>
+                  </RadioGroupItem>
                 )
               })}
-            </div>
+            </RadioGroup>
           ) : null}
 
           {activeStep === "basics" ? (
@@ -1414,19 +1417,19 @@ export function OnboardingWizard({
                 />
 
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3.5 py-2">
-                    <div className="flex min-w-0 items-center gap-1.5 font-mono text-body-mini-regular text-text-secondary">
-                      <span className="shrink-0 text-text-tertiary">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg bg-bg-secondary px-3 py-2 sm:px-3.5">
+                    <div className="min-w-0 flex-1 truncate font-mono text-body-mini-regular text-text-secondary">
+                      <span className="text-text-tertiary">
                         {copy.basics.slugPrefix}
                       </span>
-                      <span className="truncate font-medium text-text-primary">
+                      <span className="font-medium text-text-primary">
                         {displaySlug}
                       </span>
                     </div>
                     <Button
                       type="button"
                       mode="ghost"
-                      size="small"
+                      className="shrink-0"
                       onClick={() => setShowSlugEditor((prev) => !prev)}
                     >
                       {showSlugEditor
@@ -1446,7 +1449,7 @@ export function OnboardingWizard({
                         ) : null
                       }
                       preInputNode={
-                        <span className="px-1.5 font-mono text-body-mini-regular text-text-tertiary select-none">
+                        <span className="max-w-36 shrink-0 truncate px-1.5 font-mono text-body-mini-regular text-text-tertiary select-none sm:max-w-none">
                           {copy.basics.slugPrefix}
                         </span>
                       }
@@ -1570,10 +1573,10 @@ export function OnboardingWizard({
                     if (botConnected) setBotConnected(false)
                   }}
                 />
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   {botConnected ? (
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-body-small-medium text-text-primary">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="truncate font-mono text-body-small-medium text-text-primary">
                         {botUsername}
                       </span>
                       <Tag className="shrink-0 gap-1 border border-green-border bg-green-muted-fill text-body-mini-medium text-green-emphasis">
@@ -1744,7 +1747,6 @@ export function OnboardingWizard({
                       <Button
                         type="button"
                         mode="ghost"
-                        size="small"
                         disabled={isBusy}
                         iconStart="trash"
                         onClick={() => setStaticQrImageUrl("")}
@@ -1783,7 +1785,7 @@ export function OnboardingWizard({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-gray px-5 py-4 sm:px-7">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-gray px-4 py-3.5 sm:gap-3 sm:px-7 sm:py-4">
           <div>
             {stepIndex > 0 &&
             !(includePasswordStep && stepIndex === 1 && passwordReady) ? (
@@ -1801,7 +1803,7 @@ export function OnboardingWizard({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {activeStep === "connect" ? (
               <Button
                 type="button"
@@ -1825,7 +1827,9 @@ export function OnboardingWizard({
                   stepIndex < steps.length - 1 ? (
                     "arrow-right"
                   ) : (
-                    <Kbd keys={["mod", "Enter"]} variant="dark" />
+                    <span className="hidden sm:inline-flex">
+                      <Kbd keys={["mod", "Enter"]} variant="dark" />
+                    </span>
                   )
                 }
               >

@@ -4,9 +4,11 @@ import { describe, it } from "node:test"
 import {
   classifyInboundPrivateMessage,
   deriveCustomerLabel,
+  isCustomerBotCommand,
   isReservedInboxSlashCommand,
   normalizeEntryKitBotUsername,
   normalizeQuickReplyShortcut,
+  shouldClearAutomationPauseForCustomerTrigger,
   shouldRunBotAutomation,
 } from "../../src/modules/inbox/handover-pure.js"
 
@@ -34,6 +36,68 @@ describe("inbox handover helpers", () => {
     assert.equal(
       shouldRunBotAutomation({
         automationPausedAt: "2026-12-02T10:00:00.000Z",
+      }),
+      false
+    )
+  })
+
+  it("clears a pause only when the customer sends a bot command or button", () => {
+    const paused = {
+      automationPausedAt: "2026-12-03T10:00:00.000Z",
+      automationPauseExpiresAt: "2026-12-03T10:45:00.000Z",
+    }
+    const now = new Date("2026-12-03T10:15:00.000Z")
+    assert.equal(isCustomerBotCommand("/catalog"), true)
+    assert.equal(isCustomerBotCommand("/start@HangBongBot ref"), true)
+    assert.equal(isCustomerBotCommand("/Search coffee"), true)
+    assert.equal(isCustomerBotCommand("catalog"), false)
+    assert.equal(isCustomerBotCommand("/khqr"), false)
+    assert.equal(
+      shouldClearAutomationPauseForCustomerTrigger({
+        conversation: paused,
+        text: "/products",
+        now,
+      }),
+      true
+    )
+    assert.equal(
+      shouldClearAutomationPauseForCustomerTrigger({
+        conversation: paused,
+        text: "🛒 Products",
+        isPersistentKeyboardTap: true,
+        now,
+      }),
+      true
+    )
+    assert.equal(
+      shouldClearAutomationPauseForCustomerTrigger({
+        conversation: paused,
+        isCustomerCallback: true,
+        now,
+      }),
+      true
+    )
+    assert.equal(
+      shouldClearAutomationPauseForCustomerTrigger({
+        conversation: paused,
+        text: "Do you deliver today?",
+        now,
+      }),
+      false
+    )
+    assert.equal(
+      shouldClearAutomationPauseForCustomerTrigger({
+        conversation: { automationPausedAt: null },
+        text: "/start",
+        now,
+      }),
+      false
+    )
+    assert.equal(
+      shouldClearAutomationPauseForCustomerTrigger({
+        conversation: null,
+        text: "/start",
+        now,
       }),
       false
     )

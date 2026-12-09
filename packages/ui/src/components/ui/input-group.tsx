@@ -11,10 +11,10 @@ import { cn } from "@workspace/ui/lib/utils"
 export type InputGroupSize = "micro" | "small" | "regular" | "large"
 
 const INPUT_GROUP_SIZE_CLASSES: Record<InputGroupSize, string> = {
-  micro: "min-h-6 rounded-sm text-body-mini-regular",
-  small: "min-h-7 rounded-sm text-body-small-regular",
-  regular: "min-h-8 rounded-md text-body-small-regular",
-  large: "min-h-9 rounded-md text-body-regular",
+  micro: "h-6 rounded-sm text-body-mini-regular",
+  small: "h-7 rounded-sm text-body-mini-regular",
+  regular: "h-8 rounded-md text-body-small-regular",
+  large: "h-9 rounded-md text-body-regular",
 }
 
 function InputGroup({
@@ -45,7 +45,7 @@ function InputGroup({
 }
 
 const inputGroupAddonVariants = cva(
-  "flex h-auto cursor-text items-center justify-center gap-1.5 py-1.5 text-body-small-medium text-text-secondary select-none group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-xs [&>svg:not([class*='size-'])]:size-4",
+  "flex h-auto cursor-text items-center justify-center gap-1.5 text-body-small-medium text-text-secondary select-none group-data-[disabled=true]/input-group:opacity-50 group-data-[size=micro]/input-group:text-body-mini-medium group-data-[size=small]/input-group:text-body-mini-medium [&>kbd]:rounded-xs [&>svg:not([class*='size-'])]:size-4 group-data-[size=micro]/input-group:[&>svg:not([class*='size-'])]:size-3 group-data-[size=small]/input-group:[&>svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       align: {

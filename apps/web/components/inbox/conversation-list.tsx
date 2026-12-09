@@ -206,7 +206,6 @@ export function ConversationList({
         <SearchField
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          size="small"
           className="min-w-0 flex-1"
           placeholder={
             locale === "km"
@@ -219,7 +218,6 @@ export function ConversationList({
           <Dropdown.Root>
             <Dropdown.Trigger
               buttonWithChevron
-              size="small"
               aria-label="Filter by channel"
               className="w-28 shrink-0 justify-between"
             >
@@ -320,7 +318,6 @@ export function ConversationList({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart="refresh"
                   onClick={onRetry}
                 >
@@ -361,7 +358,6 @@ export function ConversationList({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={<QrCodeIcon aria-hidden="true" />}
                     onClick={onOpenEntryKit}
                   >
@@ -417,7 +413,7 @@ export function ConversationList({
                     />
                     <span
                       className={cn(
-                        "pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex rounded-full ring-2",
+                        "pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full ring-2",
                         isSelected
                           ? "bg-control-selected ring-control-selected"
                           : "bg-bg-primary ring-bg-primary"
@@ -427,7 +423,7 @@ export function ConversationList({
                         channel={conv.channel}
                         locale={locale}
                         iconOnly
-                        className="size-4.5 [&_svg]:size-2.5"
+                        className="size-4"
                       />
                     </span>
                   </div>
@@ -498,7 +494,6 @@ export function ConversationList({
                 <Button
                   type="button"
                   mode="ghost"
-                  size="small"
                   iconStart="refresh"
                   loading={{ isLoading: loadingMore }}
                   onClick={onLoadMore}

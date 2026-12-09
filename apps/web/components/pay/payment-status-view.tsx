@@ -17,6 +17,7 @@ import {
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
+import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
@@ -207,7 +208,12 @@ export function PaymentStatusView({
       setProofFileName(file.name)
       setProofError(null)
     }
-    reader.onerror = () => setProofError("Could not read screenshot file.")
+    reader.onerror = () =>
+      setProofError(
+        locale === "km"
+          ? "មិនអាចអានឯកសាររូបភាពបានទេ។ សូមជ្រើសរើសរូបភាព PNG, JPEG ឬ WebP ផ្សេងទៀត (មិនលើស 5 MB) ហើយសាកល្បងម្តងទៀត។"
+          : "Could not read the screenshot file. Choose another PNG, JPEG, or WebP image (up to 5 MB) and try again."
+      )
     reader.readAsDataURL(file)
   }
 
@@ -533,13 +539,13 @@ export function PaymentStatusView({
               <div className="flex min-w-0 flex-col">
                 <span
                   className={cn(
-                    "truncate text-body-small-medium text-text-primary",
+                    "wrap-anywhere text-body-small-medium text-text-primary",
                     containsKhmer(payment.store.name) && "leading-relaxed"
                   )}
                 >
                   {payment.store.name}
                 </span>
-                <span className="truncate text-body-mini-regular text-text-tertiary">
+                <span className="wrap-anywhere text-body-mini-regular text-text-tertiary">
                   {payment.recipientMerchantCity}
                 </span>
               </div>
@@ -690,10 +696,10 @@ export function PaymentStatusView({
                   </div>
                 ) : null}
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className={cn(locale === "km" && "leading-relaxed")}>
+                  <span className={cn("shrink-0", locale === "km" && "leading-relaxed")}>
                     {locale === "km" ? "អ្នកទទួល" : "Recipient"}
                   </span>
-                  <span className="truncate text-text-primary">
+                  <span className="min-w-0 wrap-anywhere text-right text-text-primary">
                     {payment.recipientMerchantName}
                   </span>
                 </div>
@@ -772,35 +778,34 @@ export function PaymentStatusView({
               ) : null}
 
               {selectorChoices.length > 1 ? (
-                <div
-                  role="tablist"
+                <SegmentedToggleGroup.Root
+                  size="small"
+                  value={activeOption}
+                  onValueChange={(next) => {
+                    if (
+                      next === "abapay_khqr" ||
+                      next === "abapay_deeplink" ||
+                      next === "cards"
+                    ) {
+                      setSelectedOption(next)
+                    }
+                  }}
                   aria-label="Payment methods"
                   className="grid w-full gap-1 rounded-lg bg-bg-secondary p-1"
                   style={{
                     gridTemplateColumns: `repeat(${selectorChoices.length}, minmax(0, 1fr))`,
                   }}
                 >
-                  {selectorChoices.map((choice) => {
-                    const active = activeOption === choice.option
-                    return (
-                      <button
-                        key={choice.option}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setSelectedOption(choice.option)}
-                        className={cn(
-                          "rounded-md px-2 py-1.5 text-body-mini-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
-                          active
-                            ? "bg-bg-primary text-text-primary ring-1 ring-inset ring-border"
-                            : "text-text-secondary hover:text-text-primary"
-                        )}
-                      >
-                        {locale === "km" ? choice.labelKm : choice.label}
-                      </button>
-                    )
-                  })}
-                </div>
+                  {selectorChoices.map((choice) => (
+                    <SegmentedToggleGroup.Item
+                      key={choice.option}
+                      value={choice.option}
+                      className="w-full"
+                    >
+                      {locale === "km" ? choice.labelKm : choice.label}
+                    </SegmentedToggleGroup.Item>
+                  ))}
+                </SegmentedToggleGroup.Root>
               ) : null}
 
               {activeOption === "abapay_khqr" ? (
@@ -1003,7 +1008,6 @@ export function PaymentStatusView({
                     <Button
                       type="button"
                       mode="secondary"
-                      size="small"
                       iconStart={<UploadIcon aria-hidden="true" />}
                       onClick={() => proofFileRef.current?.click()}
                     >
@@ -1018,7 +1022,6 @@ export function PaymentStatusView({
                     ) : null}
                   </div>
                   <Input
-                    size="small"
                     label={
                       locale === "km"
                         ? "លេខយោងប្រតិបត្តិការ"
@@ -1031,7 +1034,6 @@ export function PaymentStatusView({
                     reserveFeedbackSpace
                   />
                   <Input
-                    size="small"
                     label={
                       locale === "km"
                         ? "ធនាគារអ្នកផ្ញើ (ជម្រើស)"
@@ -1051,7 +1053,6 @@ export function PaymentStatusView({
                     <Button
                       type="button"
                       mode="ghost"
-                      size="small"
                       disabled={submittingProof}
                       onClick={() => setProofOpen(false)}
                     >
@@ -1060,7 +1061,6 @@ export function PaymentStatusView({
                     <Button
                       type="submit"
                       mode="secondary"
-                      size="small"
                       iconStart={<UploadIcon aria-hidden="true" />}
                       loading={{ isLoading: submittingProof }}
                       disabled={submittingProof}

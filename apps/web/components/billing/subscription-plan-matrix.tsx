@@ -125,7 +125,6 @@ function PlanCtaButton({
         <Button
           type="button"
           mode={column.ctaMode}
-          size="small"
           iconStart={icon ?? <CreditCardIcon aria-hidden="true" />}
           loading={isLoading ? { isLoading: true } : undefined}
           disabled={column.ctaDisabled}
@@ -138,7 +137,6 @@ function PlanCtaButton({
         <Button
           type="button"
           mode={column.ctaMode}
-          size="small"
           disabled={column.ctaDisabled}
           aria-label={column.ctaAriaLabel}
           onClick={handleClick}

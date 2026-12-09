@@ -306,7 +306,6 @@ export function QuickRepliesDialog({
                   <Button
                     type="button"
                     mode="ghost"
-                    size="small"
                     disabled={saving}
                     onClick={resetForm}
                   >
@@ -315,7 +314,6 @@ export function QuickRepliesDialog({
                   <Button
                     type="submit"
                     mode="primary"
-                    size="small"
                     iconStart="check"
                     loading={{ isLoading: saving }}
                   >
@@ -333,7 +331,6 @@ export function QuickRepliesDialog({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                   onClick={startCreate}
                 >

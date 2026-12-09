@@ -275,7 +275,10 @@ export default function FinancePage() {
           format === "xlsx" ? "Excel report exported" : "CSV report exported",
       })
     } catch {
-      toast.error({ heading: "Could not export report" })
+      toast.error({
+        heading: "Could not export report",
+        description: "Check your connection and try exporting again.",
+      })
     } finally {
       exportingRef.current = false
       setExportingFormat(null)
@@ -299,8 +302,7 @@ export default function FinancePage() {
           <Dropdown.Root>
             <Dropdown.Trigger
               buttonWithChevron
-              size="small"
-              aria-label="Reconciliation date range"
+              aria-label={`${activePresetLabel} — Reconciliation date range`}
               className="min-w-32 justify-between"
             >
               {activePresetLabel}
@@ -324,7 +326,6 @@ export default function FinancePage() {
               <Button
                 type="button"
                 mode="secondary"
-                size="small"
                 iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: exportingFormat === "csv" }}
                 disabled={exportingFormat !== null}
@@ -335,7 +336,6 @@ export default function FinancePage() {
               <Button
                 type="button"
                 mode="secondary"
-                size="small"
                 iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: exportingFormat === "xlsx" }}
                 disabled={exportingFormat !== null}
@@ -380,15 +380,15 @@ export default function FinancePage() {
         </CardHeader>
 
         <CardContent className="flex flex-col gap-4 px-4 pb-4 md:px-5 md:pb-5">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-3.5 py-3">
-              <span className="truncate text-body-mini-medium text-text-secondary">
+              <span className="text-body-mini-medium text-text-secondary">
                 Gross sales
               </span>
-              <span className="truncate text-title-mini-medium text-text-primary tabular-nums">
+              <span className="wrap-anywhere text-title-mini-medium text-text-primary tabular-nums">
                 {grossDual.primary}
               </span>
-              <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
+              <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
                 {khrTotals.grossMinor > 0
                   ? `${formatMinor(khrTotals.grossMinor, "KHR")} KHR settled`
                   : `≈ ${grossDual.secondary}`}
@@ -396,12 +396,12 @@ export default function FinancePage() {
             </div>
 
             <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-3.5 py-3">
-              <span className="truncate text-body-mini-medium text-text-secondary">
+              <span className="text-body-mini-medium text-text-secondary">
                 Refunds
               </span>
               <span
                 className={cn(
-                  "truncate text-title-mini-medium tabular-nums",
+                  "wrap-anywhere text-title-mini-medium tabular-nums",
                   usdTotals.refundMinor > 0 || khrTotals.refundMinor > 0
                     ? "text-red-emphasis"
                     : "text-text-primary"
@@ -409,7 +409,7 @@ export default function FinancePage() {
               >
                 {refundDual.primary}
               </span>
-              <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
+              <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
                 {khrTotals.refundMinor > 0
                   ? `${formatMinor(khrTotals.refundMinor, "KHR")} KHR refunded`
                   : `≈ ${refundDual.secondary}`}
@@ -417,13 +417,13 @@ export default function FinancePage() {
             </div>
 
             <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-3.5 py-3">
-              <span className="truncate text-body-mini-medium text-text-secondary">
+              <span className="text-body-mini-medium text-text-secondary">
                 Net payout
               </span>
-              <span className="truncate text-title-mini-medium text-green-emphasis tabular-nums">
+              <span className="wrap-anywhere text-title-mini-medium text-green-emphasis tabular-nums">
                 {netDual.primary}
               </span>
-              <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
+              <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
                 {khrTotals.netMinor > 0
                   ? `${formatMinor(khrTotals.netMinor, "KHR")} KHR net`
                   : `≈ ${netDual.secondary}`}
@@ -434,12 +434,12 @@ export default function FinancePage() {
               href="/dashboard/orders"
               className="flex min-w-0 flex-col gap-1 rounded-lg bg-bg-secondary px-3.5 py-3 transition-colors duration-150 ease-out hover:bg-control-hover/60 motion-reduce:transition-none"
             >
-              <span className="truncate text-body-mini-medium text-text-secondary">
+              <span className="text-body-mini-medium text-text-secondary">
                 Pending COD
               </span>
               <span
                 className={cn(
-                  "truncate text-title-mini-medium tabular-nums",
+                  "wrap-anywhere text-title-mini-medium tabular-nums",
                   pendingCod.count > 0
                     ? "text-amber-emphasis"
                     : "text-text-primary"
@@ -447,7 +447,7 @@ export default function FinancePage() {
               >
                 {pendingCodFormatted.primary}
               </span>
-              <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
+              <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
                 {pendingCod.count === 1
                   ? "1 unpaid COD order"
                   : `${pendingCod.count} unpaid COD orders`}

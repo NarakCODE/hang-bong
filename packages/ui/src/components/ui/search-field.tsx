@@ -30,11 +30,19 @@ export type SearchFieldSize = 'mini' | 'micro' | 'small' | 'regular' | 'large';
 export type SearchFieldVariant = 'control' | 'chromeless';
 
 const SEARCH_FIELD_SIZE_CLASSES: Record<SearchFieldSize, string> = {
-  mini: 'min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular',
-  micro: 'min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular',
-  small: 'min-h-7 rounded-sm px-2 py-0.5 text-body-small-regular',
-  regular: 'min-h-8 rounded-md px-2.5 py-1 text-body-small-regular',
-  large: 'min-h-9 rounded-md px-3 py-1 text-body-regular',
+  mini: 'h-6 rounded-sm px-1.5 py-0 text-body-mini-regular',
+  micro: 'h-6 rounded-sm px-1.5 py-0 text-body-mini-regular',
+  small: 'h-7 rounded-sm px-2 py-0 text-body-mini-regular',
+  regular: 'h-8 rounded-md px-2.5 py-0 text-body-small-regular',
+  large: 'h-9 rounded-md px-3 py-0 text-body-regular',
+};
+
+const SEARCH_ICON_SIZE_CLASSES: Record<SearchFieldSize, string> = {
+  mini: 'size-3',
+  micro: 'size-3',
+  small: 'size-3.5',
+  regular: 'size-4',
+  large: 'size-4',
 };
 
 const CLEAR_BUTTON_SIZE_CLASSES: Record<SearchFieldSize, string> = {
@@ -77,7 +85,9 @@ function SearchFieldGroup({
     variant === 'chromeless'
       ? cn(
           'relative flex w-full min-w-0 items-center gap-1 border-0 bg-transparent p-0 outline-none',
-          resolvedSize === 'mini' || resolvedSize === 'micro'
+          resolvedSize === 'mini' ||
+            resolvedSize === 'micro' ||
+            resolvedSize === 'small'
             ? 'text-body-mini-regular'
             : resolvedSize === 'large'
               ? 'text-body-regular'
@@ -262,7 +272,10 @@ function SearchField({
       {showStartIcon ? (
         <span
           aria-hidden="true"
-          className="flex size-4 shrink-0 select-none items-center justify-center text-text-secondary [&>*]:size-full"
+          className={cn(
+            'flex shrink-0 select-none items-center justify-center text-text-secondary [&>*]:size-full',
+            SEARCH_ICON_SIZE_CLASSES[resolvedSize],
+          )}
         >
           {startIconContent}
         </span>
@@ -322,7 +335,7 @@ function SearchField({
       {hasErrorText ? (
         <FieldError
           match
-          className="select-none text-body-small-medium text-text-red"
+          className="select-none text-body-small-medium text-red-emphasis"
         >
           {errorMessage}
         </FieldError>

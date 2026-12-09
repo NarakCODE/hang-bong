@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode, Ref } from "react"
+import { useCallback, useRef, type MutableRefObject, type ReactNode, type Ref } from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import {
@@ -16,8 +16,8 @@ export type ConfirmDialogOverlayZIndex = "dialog" | "drawer"
 
 const SIZE_CLASSES: Record<ConfirmDialogSize, string> = {
   md: "w-[440px]",
-  lg: "w-[640px] min-h-[400px]",
-  xl: "w-[800px] min-h-[520px]",
+  lg: "w-[640px]",
+  xl: "w-[800px]",
 }
 
 export interface ConfirmDialogProps {
@@ -51,7 +51,7 @@ export interface ConfirmDialogProps {
   form?: string
   /** Overrides the confirm button style. Defaults to `primary`, or `destructive` with `variant="destructive"`. */
   confirmMode?: ButtonMode
-  /** Start icon shown before the confirm label and replaced by a spinner while loading. */
+  /** Optional start icon shown before the confirm label. */
   confirmIconStart?: ButtonIconValue
   /** Style of the cancel button. */
   cancelMode?: ButtonMode
@@ -100,11 +100,22 @@ function ConfirmDialog({
 }: ConfirmDialogProps) {
   const resolvedConfirmMode: ButtonMode =
     confirmMode ?? (variant === "destructive" ? "destructive" : "primary")
-  const resolvedConfirmIcon =
-    confirmIconStart ?? (variant === "destructive" ? "trash" : "check")
   const zIndexClass = overlayZIndex === "drawer" ? "z-[60]" : "z-50"
   const hasBody =
     children !== undefined && children !== null && children !== false
+  const internalCancelRef = useRef<HTMLButtonElement | null>(null)
+  const setCancelRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      internalCancelRef.current = node
+      if (typeof cancelButtonRef === "function") {
+        cancelButtonRef(node)
+      } else if (cancelButtonRef && "current" in cancelButtonRef) {
+        ;(cancelButtonRef as MutableRefObject<HTMLButtonElement | null>).current =
+          node
+      }
+    },
+    [cancelButtonRef]
+  )
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -119,18 +130,26 @@ function ConfirmDialog({
         <DialogPrimitive.Content
           data-slot="confirm-dialog-content"
           onOpenAutoFocus={(event) => {
-            event.preventDefault()
             onOpenAutoFocus?.(event)
+            if (event.defaultPrevented) return
+            if (
+              variant === "destructive" &&
+              internalCancelRef.current &&
+              !internalCancelRef.current.disabled
+            ) {
+              event.preventDefault()
+              internalCancelRef.current.focus()
+            }
           }}
           onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
-            "fixed top-1/2 left-1/2 flex max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 origin-center flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-250 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-180 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100",
+            "fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 origin-center flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-250 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-180 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100",
             zIndexClass,
             SIZE_CLASSES[size],
             contentClassName
           )}
         >
-          <div data-slot="confirm-dialog-header" className="px-5 pt-5 pb-4">
+          <div data-slot="confirm-dialog-header" className="shrink-0 px-5 pt-5 pb-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
                 {titleIcon ? (
@@ -161,7 +180,7 @@ function ConfirmDialog({
           {hasBody ? (
             <div
               data-slot="confirm-dialog-body"
-              className="flex-1 border-t border-border-gray px-5 py-4"
+              className="scrollbar-custom min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-border-gray px-5 py-4"
             >
               {children}
             </div>
@@ -169,10 +188,10 @@ function ConfirmDialog({
 
           <div
             data-slot="confirm-dialog-footer"
-            className="mt-auto flex items-center justify-end gap-2 border-t border-border-gray px-5 py-3.5"
+            className="mt-auto flex shrink-0 items-center justify-end gap-2 border-t border-border-gray px-5 py-3.5"
           >
             <Button
-              ref={cancelButtonRef}
+              ref={setCancelRef}
               mode={cancelMode}
               disabled={isLoading}
               onClick={() => onOpenChange(false)}
@@ -183,7 +202,7 @@ function ConfirmDialog({
               mode={resolvedConfirmMode}
               type={form ? "submit" : "button"}
               form={form}
-              iconStart={resolvedConfirmIcon}
+              iconStart={confirmIconStart}
               disabled={confirmDisabled || isLoading}
               loading={{ isLoading }}
               onClick={form ? undefined : onConfirm}

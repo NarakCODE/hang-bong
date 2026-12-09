@@ -99,7 +99,7 @@ function LightboxBackdrop({
       className={cn(
         "fixed inset-0 z-70 bg-background/80 opacity-0 backdrop-blur-xl",
         // Pull-snap timing exists only while a cancelled pull springs back.
-        "transition-opacity duration-(--lightbox-pull-snap-duration,var(--lightbox-vt-duration,360ms)) ease-(--lightbox-pull-snap-easing,cubic-bezier(0.16,1,0.3,1))",
+        "transition-opacity duration-(--lightbox-pull-snap-duration,var(--lightbox-vt-duration,360ms)) ease-(--lightbox-pull-snap-easing,cubic-bezier(0.16,1,0.3,1)) motion-reduce:transition-none",
         "data-open:opacity-[calc(1-var(--lightbox-pull-progress,0)*0.6)] data-open:starting:opacity-0",
         "data-pulling:transition-none",
         className
@@ -129,7 +129,7 @@ function LightboxContent({
         data-slot="lightbox-content"
         className={cn(
           "group/lightbox fixed inset-0 z-70 flex flex-col overscroll-contain opacity-0 outline-none",
-          "transition-opacity duration-(--lightbox-vt-duration,360ms) ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "transition-opacity duration-(--lightbox-vt-duration,360ms) ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
           "data-open:opacity-100 data-open:starting:opacity-0",
           // Shared by the slides, header, and footer so they stay aligned.
           "[--lb-inset-bottom:calc(4rem+env(safe-area-inset-bottom,0px))] [--lb-inset-top:calc(4rem+env(safe-area-inset-top,0px))] [--lb-inset-x:0px]",
@@ -255,7 +255,7 @@ function LightboxHeader({ className, ...props }: ComponentProps<"div">) {
       data-slot="lightbox-header"
       className={cn(
         "pointer-events-none absolute inset-x-0 top-0 z-10 flex h-(--lb-inset-top) items-center justify-end gap-2 px-3 pt-[env(safe-area-inset-top,0px)] *:pointer-events-auto",
-        "transition-[opacity,visibility] duration-200",
+        "transition-[opacity,visibility] duration-200 motion-reduce:transition-none",
         "group-data-pull-dismissing/lightbox:invisible group-data-pull-dismissing/lightbox:opacity-0 group-data-pulling/lightbox:invisible group-data-pulling/lightbox:opacity-0",
         // Zoomed media fills small screens.
         "max-md:group-data-zoomed/lightbox:invisible max-md:group-data-zoomed/lightbox:opacity-0",
@@ -272,7 +272,7 @@ function LightboxFooter({ className, ...props }: ComponentProps<"div">) {
       data-slot="lightbox-footer"
       className={cn(
         "pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-(--lb-inset-bottom) flex-col items-center justify-center gap-3 px-4 pb-[env(safe-area-inset-bottom,0px)] text-center *:pointer-events-auto",
-        "transition-[opacity,visibility] duration-200",
+        "transition-[opacity,visibility] duration-200 motion-reduce:transition-none",
         "group-data-pull-dismissing/lightbox:invisible group-data-pull-dismissing/lightbox:opacity-0 group-data-pulling/lightbox:invisible group-data-pulling/lightbox:opacity-0",
         "group-data-zoomed/lightbox:invisible group-data-zoomed/lightbox:opacity-0",
         className

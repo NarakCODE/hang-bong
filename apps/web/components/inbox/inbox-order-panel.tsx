@@ -25,6 +25,7 @@ import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Checkbox } from "@workspace/ui/components/ui/checkbox"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
@@ -32,9 +33,11 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
+import {
+  SegmentedTabs,
+  SegmentedToggleGroup,
+} from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { CustomerContextBody } from "@/components/inbox/customer-context-panel"
 import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
@@ -220,6 +223,7 @@ export function InboxRightWorkspace(props: InboxRightWorkspaceProps) {
     <InboxRightPaneContent
       key={paneKey}
       {...props}
+      inDrawer
       onClose={() => onOpenChangeRef.current(false)}
     />
   )
@@ -337,7 +341,8 @@ function InboxRightPaneContent({
   onDraftSaved,
   onDraftCancelled,
   onDraftConfirmed,
-}: InboxRightWorkspaceProps & { onClose: () => void }) {
+  inDrawer = false,
+}: InboxRightWorkspaceProps & { onClose: () => void; inDrawer?: boolean }) {
   const { activeStore, role } = useHangBong()
   const isKm = locale === "km"
   const loadedDraft =
@@ -539,6 +544,8 @@ function InboxRightPaneContent({
   const [submitting, setSubmitting] = React.useState<
     "save" | "confirm" | "summary" | "cancel" | null
   >(null)
+  const [cancelDraftTarget, setCancelDraftTarget] =
+    React.useState<OrderDraft | null>(null)
   const submittingRef = React.useRef(false)
 
   const fallbackCatalog = React.useMemo(
@@ -948,6 +955,7 @@ function InboxRightPaneContent({
         setNote("")
         setDeliveryFeeInput("")
       }
+      setCancelDraftTarget(null)
       toast.success({ heading: "Order draft cancelled" })
     } finally {
       submittingRef.current = false
@@ -1073,48 +1081,45 @@ function InboxRightPaneContent({
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg-primary">
       <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray px-4">
-        <Tabs.Root
+        <SegmentedToggleGroup.Root
           value={activeTab}
           onValueChange={(next) => onTabChange(next as RightPaneTab)}
+          size="regular"
+          aria-label="Conversation right pane view"
         >
-          <Tabs.List
-            variant="default"
-            aria-label="Conversation right pane view"
-          >
-            <Tabs.Trigger value="order">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                <span>{isKm ? "ការបញ្ជាទិញ" : "Order"}</span>
-                {totals.itemCount > 0 || activeDrafts.length > 0 ? (
-                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 text-body-micro-medium text-blue-emphasis tabular-nums">
-                    {totals.itemCount > 0
-                      ? totals.itemCount
-                      : activeDrafts.length}
-                  </span>
-                ) : null}
-              </span>
-            </Tabs.Trigger>
-            <Tabs.Trigger value="customer">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                <span>{isKm ? "អតិថិជន" : "Customer"}</span>
-                {customerOrders.length > 0 ? (
-                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-bg-tertiary px-1.5 text-body-micro-medium text-text-secondary tabular-nums">
-                    {customerOrders.length}
-                  </span>
-                ) : null}
-              </span>
-            </Tabs.Trigger>
-          </Tabs.List>
-        </Tabs.Root>
+          <SegmentedToggleGroup.Item value="order">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5",
+                isKm && "leading-relaxed"
+              )}
+            >
+              <span>{isKm ? "ការបញ្ជាទិញ" : "Order"}</span>
+              {totals.itemCount > 0 || activeDrafts.length > 0 ? (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                  {totals.itemCount > 0
+                    ? totals.itemCount
+                    : activeDrafts.length}
+                </span>
+              ) : null}
+            </span>
+          </SegmentedToggleGroup.Item>
+          <SegmentedToggleGroup.Item value="customer">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5",
+                isKm && "leading-relaxed"
+              )}
+            >
+              <span>{isKm ? "អតិថិជន" : "Customer"}</span>
+              {customerOrders.length > 0 ? (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-bg-tertiary px-1.5 text-body-micro-medium text-text-secondary tabular-nums">
+                  {customerOrders.length}
+                </span>
+              ) : null}
+            </span>
+          </SegmentedToggleGroup.Item>
+        </SegmentedToggleGroup.Root>
 
         <Button
           type="button"
@@ -1214,7 +1219,7 @@ function InboxRightPaneContent({
                             size="icon-xs"
                             aria-label="Cancel draft"
                             disabled={submitting !== null}
-                            onClick={() => void handleCancelDraftClick(draft.id)}
+                            onClick={() => setCancelDraftTarget(draft)}
                           >
                             <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5" />
                           </Button>
@@ -1325,7 +1330,6 @@ function InboxRightPaneContent({
                   label={isKm ? "លេខទូរស័ព្ទ" : "Phone"}
                   placeholder="012 345 678"
                   inputMode="tel"
-                  size="small"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
@@ -1335,7 +1339,6 @@ function InboxRightPaneContent({
                     <Input
                       label={isKm ? "អាសយដ្ឋានដឹកជញ្ជូន" : "Delivery address"}
                       placeholder="Street, sangkat, khan"
-                      size="small"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                     />
@@ -1355,7 +1358,6 @@ function InboxRightPaneContent({
                           id={deliveryTriggerId}
                           aria-labelledby={`${deliveryLabelId} ${deliveryTriggerId}`}
                           fullSizeAndButtonWithChevronToTheRight
-                          size="small"
                           className="w-full"
                           iconStart={
                             selectedRateEntry ? (
@@ -1616,7 +1618,6 @@ function InboxRightPaneContent({
                               }
                               placeholder={activeCurrency === "KHR" ? "0" : "0.00"}
                               inputMode="decimal"
-                              size="small"
                               disabled={freeShipping}
                               value={freeShipping ? "0" : deliveryFeeInput}
                               onChange={(e) => setDeliveryFeeInput(e.target.value)}
@@ -1626,7 +1627,6 @@ function InboxRightPaneContent({
                         <Button
                           type="button"
                           mode={freeShipping ? "secondary" : "ghost"}
-                          size="small"
                           onClick={() => setFreeShipping((v) => !v)}
                         >
                           {isKm ? "ដឹកហ្វ្រី" : "Free shipping"}
@@ -1657,7 +1657,6 @@ function InboxRightPaneContent({
                 </div>
 
                 <SearchField
-                  size="small"
                   value={searchInput}
                   placeholder={
                     isKm
@@ -1810,27 +1809,31 @@ function InboxRightPaneContent({
                 {customExpanded ? (
                   <div className="flex flex-col gap-2.5 rounded-xl bg-bg-secondary p-3">
                     <Input
+                      label={isKm ? "ឈ្មោះទំនិញ" : "Item name"}
                       placeholder={
-                        isKm ? "ឈ្មោះសេវាកម្ម ឬទំនិញ" : "Custom item description"
+                        isKm ? "ឧ. ដឹកជញ្ជូនរហ័ស" : "e.g. Gift wrap"
                       }
-                      size="small"
                       value={customTitle}
                       onChange={(e) => setCustomTitle(e.target.value)}
                     />
                     <div className="grid grid-cols-2 items-start gap-2.5">
                       <Input
-                        placeholder="Qty"
+                        label={isKm ? "ចំនួន" : "Qty"}
+                        placeholder="1"
                         inputMode="numeric"
-                        size="small"
                         value={customQty}
                         onChange={(e) => setCustomQty(e.target.value)}
                       />
                       <Input
+                        label={
+                          isKm
+                            ? `តម្លៃ (${activeCurrency})`
+                            : `Price (${activeCurrency})`
+                        }
                         placeholder={
                           activeCurrency === "KHR" ? "18000" : "4.50"
                         }
                         inputMode="decimal"
-                        size="small"
                         value={customPriceInput}
                         onChange={(e) => setCustomPriceInput(e.target.value)}
                       />
@@ -1969,19 +1972,19 @@ function InboxRightPaneContent({
                 </RadioGroup>
 
                 {paymentMethod === "khqr_direct" ? (
-                  <label className="flex cursor-pointer items-center gap-2.5 rounded-lg bg-bg-secondary px-3 py-2.5 text-body-mini-regular text-text-primary select-none">
+                  <div className="rounded-lg bg-bg-secondary">
                     <Checkbox
                       checked={sendKhqrNow}
                       onCheckedChange={(checked) =>
                         setSendKhqrNow(checked === true)
                       }
-                    />
-                    <span>
+                      className="w-full px-3 py-2.5 text-body-mini-regular text-text-primary"
+                    >
                       {isKm
                         ? "ផ្ញើកូដ KHQR ចូលការជជែកភ្លាមៗ"
                         : "Send KHQR payment link to chat right away"}
-                    </span>
-                  </label>
+                    </Checkbox>
+                  </div>
                 ) : null}
 
                 <Input
@@ -1991,7 +1994,6 @@ function InboxRightPaneContent({
                       ? "ម៉ោងដឹក ឬព័ត៌មានបន្ថែម"
                       : "Delivery instructions or customer request"
                   }
-                  size="small"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
@@ -2066,7 +2068,6 @@ function InboxRightPaneContent({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                   loading={{ isLoading: submitting === "summary" }}
                   disabled={submitting !== null || lines.length === 0}
@@ -2077,7 +2078,6 @@ function InboxRightPaneContent({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart={<HugeiconsIcon icon={FloppyDiskIcon} strokeWidth={2} aria-hidden="true" />}
                   loading={{ isLoading: submitting === "save" }}
                   disabled={submitting !== null || lines.length === 0}
@@ -2095,7 +2095,6 @@ function InboxRightPaneContent({
               <Button
                 type="button"
                 mode="primary"
-                size="small"
                 iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
                 loading={{ isLoading: submitting === "confirm" }}
                 disabled={submitting !== null || Boolean(blocker)}
@@ -2113,6 +2112,31 @@ function InboxRightPaneContent({
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={cancelDraftTarget !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && submitting !== "cancel") {
+            setCancelDraftTarget(null)
+          }
+        }}
+        variant="destructive"
+        overlayZIndex={inDrawer ? "drawer" : "dialog"}
+        title={isKm ? "បោះបង់ព្រាងការបញ្ជាទិញ?" : "Cancel order draft?"}
+        description={
+          isKm
+            ? "សកម្មភាពនេះនឹងបោះបង់ព្រាងនេះ និងបញ្ចេញស្តុកដែលបានបម្រុងទុក។"
+            : "This cancels the saved order draft and releases any reserved stock."
+        }
+        confirmText={isKm ? "បោះបង់ព្រាង" : "Cancel draft"}
+        cancelText={isKm ? "រក្សាទុក" : "Keep draft"}
+        isLoading={submitting === "cancel"}
+        onConfirm={() => {
+          if (cancelDraftTarget) {
+            void handleCancelDraftClick(cancelDraftTarget.id)
+          }
+        }}
+      />
     </div>
   )
 }

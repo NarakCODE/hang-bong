@@ -18,7 +18,7 @@ import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import {
   Sheet,
@@ -341,7 +341,10 @@ function StoreLifecycleDrawer({
                       <Dropdown.Root>
                         <Dropdown.Trigger
                           fullSizeAndButtonWithChevronToTheRight
-                          aria-label="Store plan tier"
+                          aria-label={`${
+                            PLAN_OPTIONS.find((p) => p.id === plan)?.label ??
+                            plan
+                          } — store plan tier`}
                           className="w-full"
                         >
                           {PLAN_OPTIONS.find((p) => p.id === plan)?.label ??
@@ -391,7 +394,11 @@ function StoreLifecycleDrawer({
                         <Dropdown.Root>
                           <Dropdown.Trigger
                             fullSizeAndButtonWithChevronToTheRight
-                            aria-label="KHQR tier"
+                            aria-label={`${
+                              khqrTier === "tier2"
+                                ? "Tier 2 (Auto)"
+                                : "Tier 1 (Slip)"
+                            } — KHQR tier`}
                             className="w-full"
                           >
                             {khqrTier === "tier2"
@@ -664,28 +671,25 @@ function AdminStoresContent() {
         <h1 className="text-title-mini-medium text-text-primary">
           Store directory
         </h1>
-        <Tabs.Root
+        <SegmentedToggleGroup.Root
+          size="small"
           value={statusFilter}
           onValueChange={(next) => setStatusFilter(next as StatusFilter)}
+          aria-label="Filter stores by status"
         >
-          <Tabs.List
-            aria-label="Filter stores by status"
-            className="flex-wrap border-b border-fill-quaternary"
-          >
-            <Tabs.Trigger value="all" className="h-10">
-              All
-            </Tabs.Trigger>
-            <Tabs.Trigger value="active" className="h-10">
-              Active
-            </Tabs.Trigger>
-            <Tabs.Trigger value="draft" className="h-10">
-              Draft
-            </Tabs.Trigger>
-            <Tabs.Trigger value="suspended" className="h-10">
-              Suspended
-            </Tabs.Trigger>
-          </Tabs.List>
-        </Tabs.Root>
+          <SegmentedToggleGroup.Item value="all">
+            All
+          </SegmentedToggleGroup.Item>
+          <SegmentedToggleGroup.Item value="active">
+            Active
+          </SegmentedToggleGroup.Item>
+          <SegmentedToggleGroup.Item value="draft">
+            Draft
+          </SegmentedToggleGroup.Item>
+          <SegmentedToggleGroup.Item value="suspended">
+            Suspended
+          </SegmentedToggleGroup.Item>
+        </SegmentedToggleGroup.Root>
       </div>
 
       <div className="max-w-sm">
@@ -744,15 +748,82 @@ function AdminStoresContent() {
         />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="overflow-x-auto rounded-xl border border-border-gray bg-bg-primary">
+          <div className="flex flex-col divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
+            {filteredStores.map((store) => {
+              const statusBadge = STATUS_BADGE[store.status]
+              const rowBusy =
+                isActionPending(`store:suspend:${store.id}`) ||
+                isActionPending(`store:reactivate:${store.id}`) ||
+                isActionPending(`store:entitlement:${store.id}`) ||
+                isActionPending(`store:webhook:${store.id}`) ||
+                isActionPending(`store:logo:${store.id}`) ||
+                isActionPending(`store:impersonate:${store.id}`)
+              return (
+                <button
+                  key={store.id}
+                  type="button"
+                  onClick={() => setSelectedStoreId(store.id)}
+                  className="flex w-full cursor-pointer flex-col gap-2.5 px-4 py-3 text-left transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <StoreLogo
+                        src={store.logoUrl}
+                        name={store.name}
+                        size="md"
+                      />
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="block truncate text-body-small-medium text-text-primary">
+                          {store.name}
+                        </span>
+                        <span className="block truncate font-mono text-body-mini-regular text-text-tertiary">
+                          /{store.slug}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {rowBusy ? (
+                        <Spinner
+                          aria-label={`Updating ${store.name}`}
+                          className="size-3.5 text-text-tertiary"
+                        />
+                      ) : null}
+                      <Badge
+                        title={statusBadge.label}
+                        type={statusBadge.type}
+                        size="small"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-body-mini-regular text-text-secondary">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="block truncate font-mono text-text-primary">
+                        {store.botUsername}
+                      </span>
+                      <Badge
+                        title={store.webhookHealthy ? "Healthy" : "Unhealthy"}
+                        type={store.webhookHealthy ? "green" : "red"}
+                        size="micro"
+                      />
+                    </div>
+                    <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
+                      {formatMoney(store.gmv24hMinorUsd, "USD")}
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
             <table className="w-full table-fixed border-collapse text-left">
               <thead>
                 <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                  <th className="w-[26%] px-4 py-3 font-medium">Store</th>
-                  <th className="hidden w-[22%] px-4 py-3 font-medium md:table-cell">
+                  <th className="w-[24%] px-4 py-3 font-medium">Store</th>
+                  <th className="hidden w-[20%] px-4 py-3 font-medium md:table-cell">
                     Owner
                   </th>
-                  <th className="hidden w-[18%] px-4 py-3 font-medium sm:table-cell">
+                  <th className="w-[22%] px-4 py-3 font-medium">
                     Bot & webhook
                   </th>
                   <th className="hidden w-[14%] px-4 py-3 font-medium lg:table-cell">
@@ -782,8 +853,7 @@ function AdminStoresContent() {
                   return (
                     <tr
                       key={store.id}
-                      onClick={() => setSelectedStoreId(store.id)}
-                      className="cursor-pointer transition-none hover:bg-control-hover/60"
+                      className="relative transition-none hover:bg-control-hover/60"
                     >
                       <td className="px-4 py-3">
                         <div className="flex min-w-0 items-center gap-3">
@@ -793,10 +863,14 @@ function AdminStoresContent() {
                             size="md"
                           />
                           <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="truncate text-body-small-medium text-text-primary">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStoreId(store.id)}
+                              className="block max-w-full cursor-pointer truncate rounded-sm text-left text-body-small-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0"
+                            >
                               {store.name}
-                            </span>
-                            <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                            </button>
+                            <span className="block truncate font-mono text-body-mini-regular text-text-tertiary">
                               /{store.slug}
                             </span>
                           </div>
@@ -804,26 +878,37 @@ function AdminStoresContent() {
                       </td>
                       <td className="hidden px-4 py-3 md:table-cell">
                         <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="truncate text-body-small-regular text-text-primary">
+                          <span className="block truncate text-body-small-regular text-text-primary">
                             {store.ownerName}
                           </span>
-                          <span className="truncate text-body-mini-regular text-text-tertiary">
+                          <span className="block truncate text-body-mini-regular text-text-tertiary">
                             {store.ownerEmail}
                           </span>
                         </div>
                       </td>
-                      <td className="hidden px-4 py-3 sm:table-cell">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "size-2 shrink-0 rounded-full",
-                              store.webhookHealthy ? "bg-green-base" : "bg-red-base"
-                            )}
-                          />
-                          <span className="truncate font-mono text-body-mini-regular text-text-primary">
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <span className="block truncate font-mono text-body-mini-regular text-text-primary">
                             {store.botUsername}
                           </span>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "size-1.5 shrink-0 rounded-full",
+                                store.webhookHealthy
+                                  ? "bg-green-base"
+                                  : "bg-red-base"
+                              )}
+                            />
+                            <Badge
+                              title={
+                                store.webhookHealthy ? "Healthy" : "Unhealthy"
+                              }
+                              type={store.webhookHealthy ? "green" : "red"}
+                              size="micro"
+                            />
+                          </div>
                         </div>
                       </td>
                       <td className="hidden px-4 py-3 lg:table-cell">

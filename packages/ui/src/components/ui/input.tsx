@@ -148,11 +148,19 @@ function renderInputIcon(value: InputIconValue | undefined): ReactNode {
 }
 
 const INPUT_SIZE_CLASSES: Record<InputSize, string> = {
-  mini: "min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular",
-  micro: "min-h-6 rounded-sm px-1.5 py-0.5 text-body-mini-regular",
-  small: "min-h-7 rounded-sm px-2 py-0.5 text-body-small-regular",
-  regular: "min-h-8 rounded-md px-2.5 py-1 text-body-small-regular",
-  large: "min-h-9 rounded-md px-3 py-1 text-body-regular",
+  mini: "h-6 rounded-sm px-1.5 py-0 text-body-mini-regular",
+  micro: "h-6 rounded-sm px-1.5 py-0 text-body-mini-regular",
+  small: "h-7 rounded-sm px-2 py-0 text-body-mini-regular",
+  regular: "h-8 rounded-md px-2.5 py-0 text-body-small-regular",
+  large: "h-9 rounded-md px-3 py-0 text-body-regular",
+}
+
+const INPUT_ICON_SIZE_CLASSES: Record<InputSize, string> = {
+  mini: "size-3",
+  micro: "size-3",
+  small: "size-3.5",
+  regular: "size-4",
+  large: "size-4",
 }
 
 export interface InputProps extends Omit<
@@ -272,7 +280,9 @@ function Input({
     variant === "chromeless"
       ? cn(
           "relative w-full border-0 bg-transparent p-0 outline-none",
-          resolvedSize === "mini" || resolvedSize === "micro"
+          resolvedSize === "mini" ||
+            resolvedSize === "micro" ||
+            resolvedSize === "small"
             ? "text-body-mini-regular"
             : resolvedSize === "large"
               ? "text-body-regular"
@@ -362,7 +372,7 @@ function Input({
   const feedbackRow = hasErrorText ? (
     <span
       id={errorId}
-      className="min-h-[18px] text-body-small-medium leading-[18px] text-text-red select-none"
+      className="min-h-[18px] text-body-small-medium leading-[18px] text-red-emphasis select-none"
     >
       {errorMessage}
     </span>
@@ -427,13 +437,16 @@ function Input({
         data-variant={variant}
         className={cn(
           surfaceClasses,
-          "flex h-full items-center gap-1",
+          "flex items-center gap-1",
           inputWrapperClassName
         )}
       >
         {startIconNode ? (
           <span
-            className="flex size-4 shrink-0 items-center justify-center text-text-secondary select-none [&>*]:size-full"
+            className={cn(
+              "flex shrink-0 items-center justify-center text-text-secondary select-none [&>*]:size-full",
+              INPUT_ICON_SIZE_CLASSES[resolvedSize]
+            )}
             aria-hidden="true"
           >
             {startIconNode}
@@ -460,13 +473,19 @@ function Input({
               onClick={onEndIconClick}
               disabled={disabled}
               aria-label={endIconLabel ?? "Input action"}
-              className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-text-secondary transition-colors duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&>*]:size-full"
+              className={cn(
+                "flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-text-secondary transition-colors duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&>*]:size-full",
+                INPUT_ICON_SIZE_CLASSES[resolvedSize]
+              )}
             >
               {endIconNode}
             </button>
           ) : (
             <span
-              className="flex size-4 shrink-0 items-center justify-center text-text-secondary select-none [&>*]:size-full"
+              className={cn(
+                "flex shrink-0 items-center justify-center text-text-secondary select-none [&>*]:size-full",
+                INPUT_ICON_SIZE_CLASSES[resolvedSize]
+              )}
               aria-hidden="true"
             >
               {endIconNode}

@@ -366,15 +366,14 @@ export function SettingsAiAutoReplySection({
         action={
           <Dropdown.Root>
             <Dropdown.Trigger
-              buttonWithChevron
-              size="small"
+              fullSizeAndButtonWithChevronToTheRight
               aria-label="AI auto-reply mode"
               disabled={busy}
               className={SETTINGS_DROPDOWN_CLASS}
             >
               {isKm ? MODE_LABELS[draft.mode].km : MODE_LABELS[draft.mode].en}
             </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={240}>
+            <Dropdown.Content align="end" size={288}>
               <Dropdown.RadioGroup
                 value={draft.mode}
                 onValueChange={(next) => {

@@ -13,8 +13,8 @@ export type TextareaSize = 'small' | 'regular' | 'large';
 export type TextareaVariant = 'control' | 'chromeless';
 
 const TEXTAREA_SIZE_CLASSES: Record<TextareaSize, string> = {
-  small: 'min-h-16 rounded-sm px-2 py-1.5 text-body-small-regular',
-  regular: 'min-h-20.5 rounded-md px-2.5 py-2 text-body-regular',
+  small: 'min-h-16 rounded-sm px-2 py-1.5 text-body-mini-regular',
+  regular: 'min-h-20.5 rounded-md px-2.5 py-2 text-body-small-regular',
   large: 'min-h-28 rounded-md px-3 py-2 text-body-regular',
 };
 
@@ -152,7 +152,7 @@ function Textarea({
         );
 
   const footerMessage = hasErrorText ? (
-    <span id={errorId} className="select-none text-body-small-medium text-text-red">
+    <span id={errorId} className="select-none text-body-small-medium text-red-emphasis">
       {errorMessage}
     </span>
   ) : hasHintText ? (

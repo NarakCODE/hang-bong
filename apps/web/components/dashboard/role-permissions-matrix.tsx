@@ -45,7 +45,6 @@ export function RolePermissionsMatrix({
           <Dropdown.Root>
             <Dropdown.Trigger
               buttonWithChevron
-              size="small"
               aria-label="Select role to view permissions"
               className="min-w-44 justify-between"
             >

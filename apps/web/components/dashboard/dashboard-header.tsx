@@ -176,7 +176,7 @@ export function DashboardHeader() {
     }
 
   return (
-    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-4 backdrop-blur-xs">
+    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-3 backdrop-blur-xs sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
         {showSidebarExpand ? (
           <>
@@ -207,12 +207,15 @@ export function DashboardHeader() {
         {showSidebarExpand ? <WorkspaceSyncIndicator compact /> : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <Button
           mode="ghost"
-          size="small"
-          aria-label="Toggle display currency"
-          className="w-16 justify-center tabular-nums"
+          aria-label={
+            currency === "USD"
+              ? "USD — Toggle display currency"
+              : "KHR ៛ — Toggle display currency"
+          }
+          className="hidden w-16 justify-center tabular-nums sm:inline-flex"
           onClick={() => setCurrency(currency === "USD" ? "KHR" : "USD")}
         >
           {currency === "USD" ? "USD" : "KHR ៛"}
@@ -220,9 +223,10 @@ export function DashboardHeader() {
 
         <Button
           mode="ghost"
-          size="small"
-          aria-label="Switch language"
-          className="w-12 justify-center"
+          aria-label={
+            locale === "en" ? "EN — Switch language" : "ខ្មែរ — Switch language"
+          }
+          className="hidden w-12 justify-center sm:inline-flex"
           onClick={() => setLocale(locale === "en" ? "km" : "en")}
         >
           <span className={locale === "km" ? "leading-relaxed" : undefined}>

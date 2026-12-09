@@ -32,8 +32,8 @@ const DialogContentContext = createContext<DialogContentContextValue>({
 
 const STRUCTURED_SIZE_CLASSES: Record<DialogSize, string> = {
   md: 'w-[440px]',
-  lg: 'w-[640px] min-h-[40vh]',
-  xl: 'w-[800px] min-h-[60vh]',
+  lg: 'w-[640px] min-h-[40dvh]',
+  xl: 'w-[800px] min-h-[60dvh]',
 };
 
 export type DialogRootProps = ComponentProps<typeof DialogPrimitive.Root>;
@@ -181,14 +181,6 @@ function DialogContent({
   const zIndexClass = overlayZIndex === 'drawer' ? 'z-[60]' : 'z-50';
   const fallbackTitle = props['aria-label'] ?? 'Dialog';
 
-  const handleOpenAutoFocus: DialogContentProps['onOpenAutoFocus'] = (event) => {
-    const target = event.currentTarget as HTMLElement | null;
-    if (!target?.querySelector('[autofocus], input[data-slot="command-bar-input"]')) {
-      event.preventDefault();
-    }
-    onOpenAutoFocus?.(event);
-  };
-
   const overlayNode = !hideOverlay ? (
     <DialogOverlay
       zIndex={overlayZIndex}
@@ -206,7 +198,7 @@ function DialogContent({
       aria-describedby={
         hasAccessibleDescription ? props['aria-describedby'] : undefined
       }
-      onOpenAutoFocus={handleOpenAutoFocus}
+      onOpenAutoFocus={onOpenAutoFocus}
       className={cn(
         'fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 origin-center flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-out outline-none',
         animated &&
@@ -220,7 +212,7 @@ function DialogContent({
                 ? 'gap-4'
                 : 'gap-0',
             ]
-          : 'min-w-[520px]',
+          : 'w-full sm:w-[520px]',
         className,
       )}
       {...props}

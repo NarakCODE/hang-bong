@@ -1,8 +1,10 @@
+import parser from "@typescript-eslint/parser"
+import { defineConfig } from "eslint/config"
+import outtrue from "outtrue"
 import { config } from "@workspace/eslint-config/react-internal"
 import { designRulesPlugin } from "@workspace/eslint-config/design-rules"
 
-/** @type {import("eslint").Linter.Config[]} */
-export default [
+export default defineConfig(
   ...config,
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -19,4 +21,19 @@ export default [
       "design-rules/tabs-no-overflow-y-scrollbar": "error",
     },
   },
-]
+  {
+    files: ["**/*.{js,jsx,ts,tsx}"],
+    languageOptions: {
+      parser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    plugins: { "design-system": outtrue },
+    rules: outtrue.configs.recommended.rules,
+    settings: {
+      "design-system": {
+        alias: { "@workspace/ui/": "src/" },
+        primitives: "src/components/ui",
+      },
+    },
+  },
+)

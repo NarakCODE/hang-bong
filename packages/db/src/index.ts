@@ -222,6 +222,7 @@ export {
   PRESERVED_INBOX_MESSAGE_TYPES,
   buildMessagePreview,
   buildOutboundConversationPausePatch,
+  clearConversationAutomationPause,
   buildStoreAiRepliesSinceCondition,
   computeHandoverPauseExpiry,
   countStoreAiRepliesSince,

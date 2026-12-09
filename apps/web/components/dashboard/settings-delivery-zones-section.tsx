@@ -7,6 +7,11 @@ import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import {
+  Skeleton,
+  SkeletonGroup,
+  SkeletonText,
+} from "@workspace/ui/components/ui/skeleton"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
@@ -260,7 +265,28 @@ export function SettingsDeliveryZonesSection({
           </div>
         ) : null}
 
-        {zones.length === 0 && !status.loading ? (
+        {status.loading && zones.length === 0 ? (
+          <SkeletonGroup
+            label="Loading delivery zones"
+            className="divide-y divide-border-gray"
+          >
+            {Array.from({ length: 2 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+              >
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <SkeletonText variant="text-body-small-medium" width={index === 0 ? "152px" : "128px"} />
+                  <SkeletonText variant="text-body-mini-regular" width={index === 0 ? "220px" : "184px"} />
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Skeleton width="36px" height="20px" className="rounded-full" />
+                  <Skeleton width="32px" height="32px" className="rounded-md" />
+                </div>
+              </div>
+            ))}
+          </SkeletonGroup>
+        ) : zones.length === 0 ? (
           <div className="px-4 py-6 sm:px-5">
             <EmptyState
               size="section"

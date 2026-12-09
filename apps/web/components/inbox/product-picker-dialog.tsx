@@ -203,7 +203,6 @@ function ProductPickerDialogBody({
         <SearchField
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          size="small"
           placeholder="Search by product name or SKU"
           clearLabel="Clear product search"
         />
@@ -230,7 +229,6 @@ function ProductPickerDialogBody({
               <Button
                 type="button"
                 mode="secondary"
-                size="small"
                 iconStart="refresh"
                 onClick={() => void loadProducts()}
               >
@@ -303,7 +301,6 @@ function ProductPickerDialogBody({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />}
                     loading={{ isLoading: isSendingThis }}
                     disabled={sendingProductId !== null || !conversationId}

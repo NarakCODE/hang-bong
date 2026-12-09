@@ -305,7 +305,6 @@ function DashboardOverviewContent() {
             <Dropdown.Root>
               <Dropdown.Trigger
                 buttonWithChevron
-                size="small"
                 iconStart="calendar"
                 aria-label="Analytics timeframe"
                 className="min-w-32 justify-between"
@@ -331,7 +330,6 @@ function DashboardOverviewContent() {
             </Dropdown.Root>
             <Button
               mode="primary"
-              size="small"
               href={
                 pendingOrders.length > 0
                   ? "/dashboard/orders"
@@ -365,7 +363,7 @@ function DashboardOverviewContent() {
               Shift snapshot
             </CardTitle>
             <CardAction>
-              <Button mode="ghost" size="small" href="/dashboard/finance">
+              <Button mode="ghost" href="/dashboard/finance">
                 Finance
               </Button>
             </CardAction>
@@ -520,7 +518,7 @@ function DashboardOverviewContent() {
                 Awaiting KHQR slip verification
               </CardTitle>
               <CardAction>
-                <Button mode="ghost" size="small" href="/dashboard/orders">
+                <Button mode="ghost" href="/dashboard/orders">
                   View all
                 </Button>
               </CardAction>
@@ -594,7 +592,7 @@ function DashboardOverviewContent() {
                 Low-stock alerts
               </CardTitle>
               <CardAction>
-                <Button mode="ghost" size="small" href="/dashboard/products">
+                <Button mode="ghost" href="/dashboard/products">
                   Manage stock
                 </Button>
               </CardAction>
@@ -660,7 +658,6 @@ function DashboardOverviewContent() {
                         />
                         <Button
                           mode="secondary"
-                          size="small"
                           href="/dashboard/products"
                         >
                           Restock
@@ -684,7 +681,7 @@ function DashboardOverviewContent() {
                 Order status mix
               </CardTitle>
               <CardAction>
-                <Button mode="ghost" size="small" href="/dashboard/orders">
+                <Button mode="ghost" href="/dashboard/orders">
                   View orders
                 </Button>
               </CardAction>

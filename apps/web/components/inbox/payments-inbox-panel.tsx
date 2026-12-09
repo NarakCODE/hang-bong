@@ -309,7 +309,6 @@ export function PaymentsInboxPanel({
             <Dropdown.Root>
               <Dropdown.Trigger
                 buttonWithChevron
-                size="small"
                 aria-label="Filter by currency"
                 className="min-w-36 justify-between"
               >
@@ -344,7 +343,6 @@ export function PaymentsInboxPanel({
             <Button
               type="button"
               mode="secondary"
-              size="small"
               iconStart="refresh"
               loading={{ isLoading: refreshing }}
               disabled={loading || refreshing}
@@ -479,7 +477,6 @@ export function PaymentsInboxPanel({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart="refresh"
                   onClick={onRefresh}
                 >
@@ -814,7 +811,6 @@ export function PaymentsInboxPanel({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart="refresh"
                   loading={{ isLoading: loadingMore }}
                   onClick={onLoadMore}

@@ -82,7 +82,6 @@ function TelegramChatShopBuilderInner() {
           <Button
             type="button"
             mode="secondary"
-            size="small"
             iconStart={
               copiedBotLink ? (
                 <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />

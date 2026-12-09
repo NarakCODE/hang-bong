@@ -360,15 +360,14 @@ export function SettingsPaywaySection({
           action={
             <Dropdown.Root>
               <Dropdown.Trigger
-                buttonWithChevron
-                size="small"
+                fullSizeAndButtonWithChevronToTheRight
                 aria-label="ABA PayWay environment"
                 className={SETTINGS_DROPDOWN_CLASS}
                 disabled={busy}
               >
                 {environment === "production" ? "Production" : "Sandbox"}
               </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={180}>
+              <Dropdown.Content align="end" size={288}>
                 <Dropdown.RadioGroup
                   value={environment}
                   onValueChange={(next) => {

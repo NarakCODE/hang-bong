@@ -81,8 +81,8 @@ export default async function OnboardingPage({
               className="flex flex-col gap-4 md:grid md:grid-cols-[13.5rem_minmax(0,1fr)] md:items-start md:gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12"
             >
               <div className="flex items-center justify-between gap-2 md:hidden">
-                <Skeleton width="220px" height="28px" />
-                <Skeleton width="44px" height="20px" />
+                <Skeleton width="220px" height="28px" className="max-w-full" />
+                <Skeleton width="44px" height="20px" className="shrink-0" />
               </div>
               <div className="hidden shrink-0 flex-col gap-3 md:flex">
                 <Skeleton width="120px" height="16px" />
@@ -90,13 +90,13 @@ export default async function OnboardingPage({
                 <Skeleton width="160px" height="24px" />
                 <Skeleton width="170px" height="24px" />
               </div>
-              <div className="flex w-full max-w-2xl flex-col gap-6 rounded-xl border border-border-gray bg-bg-primary p-5 sm:p-7">
+              <div className="flex w-full max-w-2xl flex-col gap-6 rounded-xl border border-border-gray bg-bg-primary p-4 sm:p-7">
                 <div className="flex flex-col gap-2">
-                  <Skeleton width="240px" height="28px" />
-                  <Skeleton width="360px" height="18px" />
+                  <Skeleton width="240px" height="28px" className="max-w-full" />
+                  <Skeleton width="360px" height="18px" className="max-w-full" />
                 </div>
-                <Skeleton width="100%" height="44px" />
-                <Skeleton width="100%" height="44px" />
+                <Skeleton width="100%" height="32px" />
+                <Skeleton width="100%" height="32px" />
               </div>
             </SkeletonGroup>
           </div>

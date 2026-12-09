@@ -5,11 +5,11 @@ import { cn } from "@workspace/ui/lib/utils"
 export type PillColor = "green" | "blue" | "purple" | "orange" | "red" | "gray"
 
 const PILL_COLOR_CLASSES: Record<PillColor, string> = {
-  green: "text-text-green",
-  blue: "text-text-blue",
-  purple: "text-text-purple",
-  orange: "text-text-orange",
-  red: "text-text-red",
+  green: "text-green-emphasis",
+  blue: "text-blue-emphasis",
+  purple: "text-purple-emphasis",
+  orange: "text-orange-emphasis",
+  red: "text-red-emphasis",
   gray: "text-text-secondary",
 }
 
