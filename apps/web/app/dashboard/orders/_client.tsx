@@ -16,7 +16,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import {
   DashboardInlineError,
@@ -233,7 +233,6 @@ export default function OrdersPage() {
           <Button
             type="button"
             mode="secondary"
-            size="small"
             iconStart="refresh"
             loading={{ isLoading: ordersStatus.refreshing }}
             disabled={ordersStatus.loading}
@@ -254,28 +253,26 @@ export default function OrdersPage() {
             />
           </div>
 
-          <Tabs.Root
+          <SegmentedToggleGroup.Root
+            size="regular"
             value={filter}
             onValueChange={(next) => setFilter(next as StatusFilter)}
+            aria-label="Order status filters"
+            className="w-full border-b border-border-gray pb-2"
           >
-            <Tabs.List
-              aria-label="Order status filters"
-              className="w-full border-b border-border-gray"
-            >
-              {filterTabs.map((tab) => (
-                <Tabs.Trigger
-                  key={tab.id}
-                  value={tab.id}
-                  className="h-10 gap-1.5"
-                >
-                  <span>{tab.label}</span>
-                  <span className="min-w-4 text-center text-body-mini-regular text-text-tertiary tabular-nums">
-                    {tab.count}
-                  </span>
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-          </Tabs.Root>
+            {filterTabs.map((tab) => (
+              <SegmentedToggleGroup.Item
+                key={tab.id}
+                value={tab.id}
+                className="gap-1.5"
+              >
+                <span>{tab.label}</span>
+                <span className="min-w-4 text-center text-body-mini-regular text-text-tertiary tabular-nums">
+                  {tab.count}
+                </span>
+              </SegmentedToggleGroup.Item>
+            ))}
+          </SegmentedToggleGroup.Root>
         </div>
 
         {ordersStatus.error && orders.length > 0 ? (
@@ -402,14 +399,17 @@ export default function OrdersPage() {
                     return (
                       <tr
                         key={order.id}
-                        onClick={() => openOrderDrawer(order.id)}
-                        className="cursor-pointer transition-none hover:bg-control-hover/60"
+                        className="relative transition-none hover:bg-control-hover/60"
                       >
                         <td className="px-4 py-3 whitespace-nowrap">
                           <div className="flex flex-col gap-0.5">
-                            <span className="font-mono text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
+                            <button
+                              type="button"
+                              onClick={() => openOrderDrawer(order.id)}
+                              className="w-fit cursor-pointer rounded-sm text-left font-mono text-body-small-medium whitespace-nowrap text-text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0"
+                            >
                               #{order.orderNumber}
-                            </span>
+                            </button>
                             <span className="text-body-mini-regular text-text-tertiary">
                               {order.createdAt}
                             </span>
@@ -462,7 +462,6 @@ export default function OrdersPage() {
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart="refresh"
                   loading={{ isLoading: ordersStatus.loadingMore }}
                   onClick={() => void ordersStatus.loadMore()}
@@ -507,9 +506,10 @@ export default function OrdersPage() {
                   <button
                     key={reason}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setRejectReason(reason)}
                     className={cn(
-                      "min-h-9 rounded-lg border px-3 py-1.5 text-body-small-medium transition-none",
+                      "min-h-9 rounded-lg border px-3 py-1.5 text-body-small-medium transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       active
                         ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                         : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover"
@@ -521,6 +521,8 @@ export default function OrdersPage() {
               })}
             </div>
             <Textarea
+              label="Rejection note"
+              endLabel="Optional"
               value={rejectNote}
               onChange={(event) => setRejectNote(event.target.value)}
               placeholder="Optional details (e.g. transferred $5.50 instead of $6.50)"

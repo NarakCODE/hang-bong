@@ -135,14 +135,13 @@ export function StorefrontHeader({
 
         {categories.length > 0 ? (
           <div
-            role="tablist"
+            role="group"
             aria-label="Categories"
             className="hangbong-tma-chips hangbong-tma-scroll-rail"
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={activeCategory === "all"}
+              aria-pressed={activeCategory === "all"}
               onClick={() => {
                 triggerHaptic("selection")
                 onCategoryChange("all")
@@ -162,8 +161,7 @@ export function StorefrontHeader({
                 <button
                   key={category.id}
                   type="button"
-                  role="tab"
-                  aria-selected={selected}
+                  aria-pressed={selected}
                   onClick={() => {
                     triggerHaptic("selection")
                     onCategoryChange(category.id)

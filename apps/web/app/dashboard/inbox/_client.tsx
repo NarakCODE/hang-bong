@@ -1245,50 +1245,48 @@ function InboxWorkspace() {
 
   return (
     <>
-      <div className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100svh-3.25rem)]">
+      <Tabs.Root
+        value={activeTab}
+        onValueChange={(next) => handleTabChange(next as InboxTab)}
+        className="flex h-[calc(100dvh-7.25rem)] min-h-0 w-full flex-col overflow-hidden md:h-[calc(100svh-3.25rem)]"
+      >
         <div className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-3 sm:px-4">
-          <Tabs.Root
-            value={activeTab}
-            onValueChange={(next) => handleTabChange(next as InboxTab)}
-          >
-            <Tabs.List aria-label="Inbox sections" className="gap-4 pb-px sm:gap-5">
-              <Tabs.Trigger
-                value="conversations"
-                className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
-              >
-                <span>{locale === "km" ? "ការសន្ទនា" : "Conversations"}</span>
-                {listMeta.unreadTotal > 0 ? (
-                  <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
-                    {listMeta.unreadTotal > 99 ? "99+" : listMeta.unreadTotal}
-                  </span>
-                ) : null}
-              </Tabs.Trigger>
-              <Tabs.Trigger
-                value="payments"
-                className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
-              >
-                <span>{locale === "km" ? "ការទូទាត់" : "Payments"}</span>
-                {actionablePaymentCount > 0 ? (
-                  <Badge
-                    title={
-                      actionablePaymentCount > 99
-                        ? "99+"
-                        : String(actionablePaymentCount)
-                    }
-                    type="amber"
-                    size="micro"
-                    className="min-w-5 tabular-nums"
-                  />
-                ) : null}
-              </Tabs.Trigger>
-            </Tabs.List>
-          </Tabs.Root>
+          <Tabs.List aria-label="Inbox sections" className="gap-4 pb-px sm:gap-5">
+            <Tabs.Trigger
+              value="conversations"
+              className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
+            >
+              <span>{locale === "km" ? "ការសន្ទនា" : "Conversations"}</span>
+              {listMeta.unreadTotal > 0 ? (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-blue-muted-fill px-1.5 py-0.5 text-body-micro-medium text-blue-emphasis tabular-nums">
+                  {listMeta.unreadTotal > 99 ? "99+" : listMeta.unreadTotal}
+                </span>
+              ) : null}
+            </Tabs.Trigger>
+            <Tabs.Trigger
+              value="payments"
+              className={cn("h-11 gap-2", locale === "km" && "leading-relaxed")}
+            >
+              <span>{locale === "km" ? "ការទូទាត់" : "Payments"}</span>
+              {actionablePaymentCount > 0 ? (
+                <Badge
+                  title={
+                    actionablePaymentCount > 99
+                      ? "99+"
+                      : String(actionablePaymentCount)
+                  }
+                  type="amber"
+                  size="micro"
+                  className="min-w-5 tabular-nums"
+                />
+              ) : null}
+            </Tabs.Trigger>
+          </Tabs.List>
 
           <div className="flex shrink-0 items-center gap-1.5 py-1.5">
             <Button
               type="button"
               mode="secondary"
-              size="small"
               iconStart={<QrCodeIcon aria-hidden="true" />}
               aria-label={locale === "km" ? "តំណហាង" : "Entry kit"}
               onClick={() => setEntryKitOpen(true)}
@@ -1300,44 +1298,49 @@ function InboxWorkspace() {
           </div>
         </div>
 
-        {activeTab === "payments" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto bg-bg-base">
-            <PaymentsInboxPanel
-              storeId={storeId}
-              requests={paymentRequests}
-              totalsByCurrency={paymentTotals}
-              loading={paymentsLoading}
-              refreshing={paymentsRefreshing}
-              error={paymentsError}
-              hasMore={paymentRequestsQuery.hasMore}
-              loadingMore={paymentsLoadingMore}
-              statusFilter={paymentStatusFilter}
-              currencyFilter={paymentCurrencyFilter}
-              canVerifyPayment={canVerifyPayment}
-              canCheckPayment={canViewInbox}
-              locale={locale}
-              impersonationSessionId={impersonationSessionId}
-              onStatusFilterChange={setPaymentStatusFilter}
-              onCurrencyFilterChange={setPaymentCurrencyFilter}
-              onRefresh={() => void paymentRequestsQuery.refresh()}
-              onLoadMore={() => void handleLoadMorePayments()}
-              onOpenConversation={(convId) => {
-                setSelectedConvId(convId)
-                setMobileView("thread")
-                handleTabChange("conversations")
-              }}
-              onPaymentUpdated={(updated) => {
-                upsertPaymentRequestInCache({
-                  queryClient,
-                  scope: merchantScope,
-                  paymentRequest: updated,
-                })
-              }}
-            />
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1 overflow-hidden">
-            <ResizablePanelGroup
+        <Tabs.Content
+          value="payments"
+          className="min-h-0 flex-1 overflow-y-auto bg-bg-base"
+        >
+          <PaymentsInboxPanel
+            storeId={storeId}
+            requests={paymentRequests}
+            totalsByCurrency={paymentTotals}
+            loading={paymentsLoading}
+            refreshing={paymentsRefreshing}
+            error={paymentsError}
+            hasMore={paymentRequestsQuery.hasMore}
+            loadingMore={paymentsLoadingMore}
+            statusFilter={paymentStatusFilter}
+            currencyFilter={paymentCurrencyFilter}
+            canVerifyPayment={canVerifyPayment}
+            canCheckPayment={canViewInbox}
+            locale={locale}
+            impersonationSessionId={impersonationSessionId}
+            onStatusFilterChange={setPaymentStatusFilter}
+            onCurrencyFilterChange={setPaymentCurrencyFilter}
+            onRefresh={() => void paymentRequestsQuery.refresh()}
+            onLoadMore={() => void handleLoadMorePayments()}
+            onOpenConversation={(convId) => {
+              setSelectedConvId(convId)
+              setMobileView("thread")
+              handleTabChange("conversations")
+            }}
+            onPaymentUpdated={(updated) => {
+              upsertPaymentRequestInCache({
+                queryClient,
+                scope: merchantScope,
+                paymentRequest: updated,
+              })
+            }}
+          />
+        </Tabs.Content>
+
+        <Tabs.Content
+          value="conversations"
+          className="flex min-h-0 flex-1 overflow-hidden"
+        >
+          <ResizablePanelGroup
               id="inbox-workspace-panels"
               groupRef={inboxPanelsRef}
               orientation="horizontal"
@@ -1581,9 +1584,8 @@ function InboxWorkspace() {
             </ResizablePanelGroup>
 
             {!hasResizableRightPane ? renderRightWorkspace(false) : null}
-          </div>
-        )}
-      </div>
+        </Tabs.Content>
+      </Tabs.Root>
 
       <EntryKitDialog
         open={entryKitOpen}

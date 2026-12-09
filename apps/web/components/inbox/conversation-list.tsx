@@ -206,7 +206,6 @@ export function ConversationList({
         <SearchField
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          size="small"
           className="min-w-0 flex-1"
           placeholder={
             locale === "km"
@@ -219,7 +218,6 @@ export function ConversationList({
           <Dropdown.Root>
             <Dropdown.Trigger
               buttonWithChevron
-              size="small"
               aria-label="Filter by channel"
               className="w-28 shrink-0 justify-between"
             >
@@ -320,7 +318,6 @@ export function ConversationList({
                 <Button
                   type="button"
                   mode="secondary"
-                  size="small"
                   iconStart="refresh"
                   onClick={onRetry}
                 >
@@ -361,7 +358,6 @@ export function ConversationList({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={<QrCodeIcon aria-hidden="true" />}
                     onClick={onOpenEntryKit}
                   >
@@ -498,7 +494,6 @@ export function ConversationList({
                 <Button
                   type="button"
                   mode="ghost"
-                  size="small"
                   iconStart="refresh"
                   loading={{ isLoading: loadingMore }}
                   onClick={onLoadMore}

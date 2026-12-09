@@ -510,6 +510,8 @@ function MessageThreadInner({
   const [unknownRetryMessageId, setUnknownRetryMessageId] = React.useState<
     string | null
   >(null)
+  const [cancelDraftTarget, setCancelDraftTarget] =
+    React.useState<OrderDraft | null>(null)
 
   const latestMessageSeq =
     messages.length > 0 ? messages[messages.length - 1]!.seq : 0
@@ -2066,7 +2068,7 @@ function MessageThreadInner({
                           aria-label={locale === "km" ? item.labelKm : item.label}
                           aria-pressed={selected}
                           className={cn(
-                            "rounded-full text-body-base-regular",
+                            "rounded-full text-body-regular",
                             selected && "bg-control-selected"
                           )}
                           onClick={() => {
@@ -2177,7 +2179,7 @@ function MessageThreadInner({
                       aria-label={locale === "km" ? item.labelKm : item.label}
                       aria-pressed={selected}
                       className={cn(
-                        "size-7 shrink-0 justify-center rounded-full p-0 text-body-base-regular",
+                        "size-7 shrink-0 justify-center rounded-full p-0 text-body-regular",
                         selected && "bg-control-selected"
                       )}
                       onSelect={() =>
@@ -2351,7 +2353,6 @@ function MessageThreadInner({
                 <Button
                   type="button"
                   mode={isPaused ? "secondary" : "ghost"}
-                  size="small"
                   iconStart={
                     isPaused ? (
                       <PlayIcon aria-hidden="true" />
@@ -2379,9 +2380,8 @@ function MessageThreadInner({
               <Dropdown.Root>
                 <Dropdown.Trigger
                   buttonWithChevron
-                  size="small"
                   disabled={updatingStatus}
-                  aria-label="Conversation status"
+                  aria-label={`${locale === "km" ? statusMeta.labelKm : statusMeta.label} — ${locale === "km" ? "ស្ថានភាពការសន្ទនា" : "Conversation status"}`}
                   className="min-w-24 justify-between"
                 >
                   {locale === "km" ? statusMeta.labelKm : statusMeta.label}
@@ -2455,7 +2455,6 @@ function MessageThreadInner({
               <SearchField
                 ref={searchInputRef}
                 value={searchQuery}
-                size="small"
                 placeholder={
                   locale === "km"
                     ? "ស្វែងរកក្នុងសន្ទនានេះ..."
@@ -2578,9 +2577,9 @@ function MessageThreadInner({
                         iconStart="x"
                         loading={{ isLoading: cancellingDraftId === draft.id }}
                         disabled={cancellingDraftId !== null}
-                        onClick={() => onCancelDraft(draft.id)}
+                        onClick={() => setCancelDraftTarget(draft)}
                       >
-                        Cancel
+                        {locale === "km" ? "បោះបង់ព្រាង" : "Cancel draft"}
                       </Button>
                     ) : null}
                   </div>
@@ -2599,7 +2598,6 @@ function MessageThreadInner({
                     <Button
                       type="button"
                       mode="secondary"
-                      size="small"
                       iconStart="arrow-up"
                       loading={{ isLoading: loadingOlder }}
                       onClick={onLoadOlder}
@@ -2914,7 +2912,7 @@ function MessageThreadInner({
                     onSubmit={() => void triggerSend()}
                     cardProps={{
                       className:
-                        "rounded-xl border border-border-gray bg-bg-primary shadow-none focus-within:border-blue-border",
+                        "rounded-xl border border-border-gray bg-bg-primary shadow-none focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25",
                     }}
                     className="[&_[data-slot=composer-editor]]:px-3 [&_[data-slot=composer-editor]]:pt-2.5 [&_[data-slot=composer-editor]]:pb-1 [&_[data-slot=composer-footer]]:px-2 [&_[data-slot=composer-footer]]:pt-0.5 [&_[data-slot=composer-footer]]:pb-1.5"
                     topElement={
@@ -3386,7 +3384,6 @@ function MessageThreadInner({
                         <Button
                           type="button"
                           mode="secondary"
-                          size="small"
                           iconStart="sparkles"
                           className="rounded-full"
                           disabled={
@@ -3881,7 +3878,6 @@ function MessageThreadInner({
                     <Button
                       type="button"
                       mode="secondary"
-                      size="small"
                       iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
                       loading={{
                         isLoading:
@@ -3901,13 +3897,12 @@ function MessageThreadInner({
                       <Button
                         type="button"
                         mode="secondary"
-                        size="small"
                         iconStart={<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />}
                         onClick={() => copyPayLink(liveQrState.publicToken!)}
                       >
                         {locale === "km" ? "ចម្លងតំណ" : "Copy link"}
                       </Button>
-                      <Button mode="ghost" size="small" asChild>
+                      <Button mode="ghost" asChild>
                         <a
                           href={`/pay/${encodeURIComponent(liveQrState.publicToken)}`}
                           target="_blank"
@@ -3925,7 +3920,6 @@ function MessageThreadInner({
                 <Button
                   type="button"
                   mode="primary"
-                  size="small"
                   onClick={() => setQrModalOpen(false)}
                 >
                   {locale === "km" ? "រួចរាល់" : "Done"}
@@ -3960,6 +3954,37 @@ function MessageThreadInner({
           setUnknownRetryMessageId(null)
           if (targetId) {
             onRetryMessage(targetId, true)
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={cancelDraftTarget !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && cancellingDraftId === null) {
+            setCancelDraftTarget(null)
+          }
+        }}
+        variant="destructive"
+        title={
+          locale === "km" ? "បោះបង់ព្រាងការបញ្ជាទិញ?" : "Cancel order draft?"
+        }
+        description={
+          locale === "km"
+            ? "សកម្មភាពនេះនឹងបោះបង់ព្រាងនេះ និងបញ្ចេញស្តុកដែលបានបម្រុងទុក។"
+            : "This cancels the saved order draft and releases any reserved stock."
+        }
+        confirmText={locale === "km" ? "បោះបង់ព្រាង" : "Cancel draft"}
+        cancelText={locale === "km" ? "រក្សាទុក" : "Keep draft"}
+        isLoading={
+          cancelDraftTarget !== null &&
+          cancellingDraftId === cancelDraftTarget.id
+        }
+        onConfirm={() => {
+          const targetId = cancelDraftTarget?.id
+          setCancelDraftTarget(null)
+          if (targetId) {
+            onCancelDraft?.(targetId)
           }
         }}
       />

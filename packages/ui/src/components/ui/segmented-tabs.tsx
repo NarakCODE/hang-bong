@@ -8,6 +8,7 @@ import {
 } from 'react';
 import Link, { type LinkProps } from 'next/link';
 import { Tabs as TabsPrimitive } from 'radix-ui';
+import { useHorizontalScrollCue } from '@workspace/ui/components/ui/tabs';
 import { composePointerFocusProps } from '@workspace/ui/lib/pointer-focus';
 import { cn } from '@workspace/ui/lib/utils';
 
@@ -23,7 +24,7 @@ const SEGMENTED_SIZE_CLASSES: Record<SegmentedTabsSize, string> = {
 const SegmentedTabsSizeContext = createContext<SegmentedTabsSize>('regular');
 
 const SEGMENTED_PILL_CLASSES =
-  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 text-text-tertiary whitespace-nowrap select-none outline-none transition-[background-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none hover:text-text-secondary focus-visible:not-data-[pointer-focus]:ring-2 focus-visible:ring-inset focus-visible:not-data-[pointer-focus]:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
+  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 text-text-secondary whitespace-nowrap select-none outline-none transition-[background-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none hover:text-text-primary focus-visible:not-data-[pointer-focus]:ring-2 focus-visible:ring-inset focus-visible:not-data-[pointer-focus]:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0';
 
 export type SegmentedTabsRootProps = ComponentProps<typeof TabsPrimitive.Root> & {
   size?: SegmentedTabsSize;
@@ -50,12 +51,16 @@ function SegmentedTabsRoot({
 export type SegmentedTabsListProps = ComponentProps<typeof TabsPrimitive.List>;
 
 /** Row of pill-styled segmented tab triggers. */
-function SegmentedTabsList({ className, ...props }: SegmentedTabsListProps) {
+function SegmentedTabsList({ className, ref, ...props }: SegmentedTabsListProps) {
+  const { setRef, scrollMaskClass } = useHorizontalScrollCue<HTMLDivElement>(ref);
+
   return (
     <TabsPrimitive.List
+      ref={setRef}
       data-slot="segmented-tabs-list"
       className={cn(
         'inline-flex max-w-full items-center gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        scrollMaskClass,
         className,
       )}
       {...props}
@@ -156,16 +161,21 @@ function SegmentedToggleGroupRoot({
   size = 'small',
   className,
   children,
+  ref,
   ...props
 }: SegmentedToggleGroupRootProps) {
+  const { setRef, scrollMaskClass } = useHorizontalScrollCue<HTMLDivElement>(ref);
+
   return (
     <SegmentedToggleGroupContext.Provider value={{ value, onValueChange, size }}>
       <div
+        ref={setRef}
         role="group"
         data-slot="segmented-toggle-group"
         data-size={size}
         className={cn(
           'inline-flex max-w-full items-center gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          scrollMaskClass,
           className,
         )}
         {...props}

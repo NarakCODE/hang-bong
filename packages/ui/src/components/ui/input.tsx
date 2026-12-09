@@ -372,7 +372,7 @@ function Input({
   const feedbackRow = hasErrorText ? (
     <span
       id={errorId}
-      className="min-h-[18px] text-body-small-medium leading-[18px] text-text-red select-none"
+      className="min-h-[18px] text-body-small-medium leading-[18px] text-red-emphasis select-none"
     >
       {errorMessage}
     </span>
@@ -474,7 +474,7 @@ function Input({
               disabled={disabled}
               aria-label={endIconLabel ?? "Input action"}
               className={cn(
-                "flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-text-secondary transition-colors duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&>*]:size-full",
+                "flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-text-secondary transition-colors duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&>*]:size-full",
                 INPUT_ICON_SIZE_CLASSES[resolvedSize]
               )}
             >

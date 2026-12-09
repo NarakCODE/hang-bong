@@ -1078,7 +1078,6 @@ export function OrderDrawerFooter({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             iconStart="x"
             className="flex-1"
             disabled={isOrderBusy && pendingAction !== "cod_failed"}
@@ -1094,7 +1093,6 @@ export function OrderDrawerFooter({
           <Button
             type="button"
             mode="primary"
-            size="small"
             iconStart="check"
             className="flex-1"
             disabled={isOrderBusy && pendingAction !== "cod_collected"}
@@ -1143,7 +1141,6 @@ export function OrderDrawerFooter({
         <div className="flex w-full flex-col gap-2">
           {nextStep.next === "shipped" ? (
             <Input
-              size="small"
               aria-label="Tracking number (optional)"
               placeholder="Tracking # (optional, e.g. VET12345)"
               value={trackingInput}
@@ -1183,7 +1180,6 @@ export function OrderDrawerFooter({
         <Button
           type="button"
           mode="secondary"
-          size="small"
           iconStart={<RotateCcwIcon aria-hidden="true" />}
           className="w-full"
           disabled={isOrderBusy}
@@ -1199,7 +1195,6 @@ export function OrderDrawerFooter({
             <Button
               type="button"
               mode="secondary"
-              size="small"
               className="flex-1"
               disabled={isOrderBusy}
               onClick={() => setConfirmingCancel(false)}
@@ -1209,7 +1204,6 @@ export function OrderDrawerFooter({
             <Button
               type="button"
               mode="destructive"
-              size="small"
               iconStart="x"
               className="flex-1"
               disabled={isOrderBusy && pendingAction !== "cancel"}
@@ -1227,7 +1221,6 @@ export function OrderDrawerFooter({
           <Button
             type="button"
             mode="ghost"
-            size="small"
             className="w-full text-text-secondary"
             disabled={isOrderBusy}
             onClick={() => setConfirmingCancel(true)}

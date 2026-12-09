@@ -1234,7 +1234,6 @@ export function OnboardingWizard({
                         <Button
                           type="button"
                           mode="ghost"
-                          size="small"
                           disabled={bindCooldown > 0 || submitting}
                           onClick={() => void handleResendBindCode()}
                         >
@@ -1352,9 +1351,12 @@ export function OnboardingWizard({
           ) : null}
 
           {activeStep === "business_type" ? (
-            <div
-              role="radiogroup"
+            <RadioGroup
               aria-label="Business type"
+              value={businessType}
+              onValueChange={(next) =>
+                handleSelectBusinessType(next as BusinessType)
+              }
               className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
             >
               {BUSINESS_TYPE_LIST.map((preset) => {
@@ -1362,14 +1364,15 @@ export function OnboardingWizard({
                 const Icon = BUSINESS_TYPE_ICONS[preset.id]
 
                 return (
-                  <button
+                  <RadioGroupItem
                     key={preset.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => handleSelectBusinessType(preset.id)}
+                    value={preset.id}
+                    disablePadding
+                    disableHover
+                    radioClassName="sr-only"
+                    childrenWrapperClassName="w-full justify-between"
                     className={cn(
-                      "flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:px-3.5",
+                      "flex h-auto w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ease-out has-[[data-state]:focus-visible]:ring-2 has-[[data-state]:focus-visible]:ring-ring motion-reduce:transition-none sm:px-3.5",
                       selected
                         ? "border-fill-secondary bg-control-selected text-text-primary"
                         : "border-border-gray bg-bg-primary text-text-primary hover:bg-control-hover"
@@ -1393,10 +1396,10 @@ export function OnboardingWizard({
                         className="size-3.5 shrink-0 text-text-primary"
                       />
                     ) : null}
-                  </button>
+                  </RadioGroupItem>
                 )
               })}
-            </div>
+            </RadioGroup>
           ) : null}
 
           {activeStep === "basics" ? (
@@ -1426,7 +1429,6 @@ export function OnboardingWizard({
                     <Button
                       type="button"
                       mode="ghost"
-                      size="small"
                       className="shrink-0"
                       onClick={() => setShowSlugEditor((prev) => !prev)}
                     >
@@ -1745,7 +1747,6 @@ export function OnboardingWizard({
                       <Button
                         type="button"
                         mode="ghost"
-                        size="small"
                         disabled={isBusy}
                         iconStart="trash"
                         onClick={() => setStaticQrImageUrl("")}

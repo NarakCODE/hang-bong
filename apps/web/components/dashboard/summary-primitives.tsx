@@ -143,7 +143,7 @@ export function SummaryMetricCard({
             <div className="flex min-w-0 items-baseline gap-2">
               <span
                 className={cn(
-                  "truncate text-title-small-medium tabular-nums",
+                  "wrap-anywhere text-title-small-medium tabular-nums",
                   VALUE_TONE_CLASSES[valueTone]
                 )}
               >
@@ -160,7 +160,7 @@ export function SummaryMetricCard({
             ) : null}
           </div>
           {hint ? (
-            <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
+            <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
               {hint}
             </span>
           ) : null}
@@ -334,7 +334,7 @@ export function SummaryMiniStatStrip({
           </span>
           <span
             className={cn(
-              "truncate text-body-regular-medium tabular-nums",
+              "wrap-anywhere text-body-regular-medium tabular-nums",
               item.toneClass ?? "text-text-primary"
             )}
           >

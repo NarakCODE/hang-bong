@@ -15,7 +15,7 @@ import {
 } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { List, ListItem } from "@workspace/ui/components/ui/list"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
+import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
@@ -129,28 +129,25 @@ export default function AdminKycPage() {
           <h1 className="text-title-mini-medium text-text-primary">
             KYC verification queue
           </h1>
-          <Tabs.Root
+          <SegmentedToggleGroup.Root
+            size="small"
             value={filter}
             onValueChange={(next) => setFilter(next as KycFilter)}
+            aria-label="Filter KYC submissions"
           >
-            <Tabs.List
-              aria-label="Filter KYC submissions"
-              className="flex-wrap border-b border-fill-quaternary"
-            >
-              <Tabs.Trigger value="pending" className="h-10">
-                Pending
-              </Tabs.Trigger>
-              <Tabs.Trigger value="approved" className="h-10">
-                Approved
-              </Tabs.Trigger>
-              <Tabs.Trigger value="rejected" className="h-10">
-                Rejected
-              </Tabs.Trigger>
-              <Tabs.Trigger value="all" className="h-10">
-                All
-              </Tabs.Trigger>
-            </Tabs.List>
-          </Tabs.Root>
+            <SegmentedToggleGroup.Item value="pending">
+              Pending
+            </SegmentedToggleGroup.Item>
+            <SegmentedToggleGroup.Item value="approved">
+              Approved
+            </SegmentedToggleGroup.Item>
+            <SegmentedToggleGroup.Item value="rejected">
+              Rejected
+            </SegmentedToggleGroup.Item>
+            <SegmentedToggleGroup.Item value="all">
+              All
+            </SegmentedToggleGroup.Item>
+          </SegmentedToggleGroup.Root>
         </div>
 
         {kycStatus.loading ? (
@@ -293,8 +290,8 @@ export default function AdminKycPage() {
                       size="lg"
                     />
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex items-center gap-2">
-                        <h2 className="truncate text-body-regular-medium text-text-primary">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="wrap-anywhere text-body-regular-medium text-text-primary">
                           {activeSubmission.storeName}
                         </h2>
                         <Badge
@@ -303,7 +300,7 @@ export default function AdminKycPage() {
                           size="small"
                         />
                       </div>
-                      <span className="truncate font-mono text-body-mini-regular text-text-secondary">
+                      <span className="wrap-anywhere font-mono text-body-mini-regular text-text-secondary">
                         {activeSubmission.registrationNo} ·{" "}
                         {activeSubmission.ownerEmail}
                       </span>
@@ -366,10 +363,10 @@ export default function AdminKycPage() {
                         <div className="flex min-w-0 items-center gap-2.5">
                           <HugeiconsIcon icon={File01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                           <div className="flex min-w-0 flex-col">
-                            <span className="truncate text-body-small-medium text-text-primary">
+                            <span className="wrap-anywhere text-body-small-medium text-text-primary">
                               {doc.label}
                             </span>
-                            <span className="truncate font-mono text-body-mini-regular text-text-tertiary">
+                            <span className="wrap-anywhere font-mono text-body-mini-regular text-text-tertiary">
                               {doc.filename}
                             </span>
                           </div>

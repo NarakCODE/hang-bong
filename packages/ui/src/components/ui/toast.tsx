@@ -301,6 +301,13 @@ function ToastBody({
             </div>
             <div
               role="progressbar"
+              aria-label={
+                typeof renderedDescription === 'string' && renderedDescription.trim()
+                  ? renderedDescription
+                  : typeof renderedHeading === 'string' && renderedHeading.trim()
+                    ? renderedHeading
+                    : 'Progress'
+              }
               aria-valuenow={pct}
               aria-valuemin={0}
               aria-valuemax={100}

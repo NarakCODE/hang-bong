@@ -243,7 +243,6 @@ function BotChatUiEditorInner({
             <Button
               type="button"
               mode="ghost"
-              size="small"
               disabled={saving}
               onClick={() => setDraft(botUiConfig)}
             >
@@ -253,7 +252,6 @@ function BotChatUiEditorInner({
           <Button
             type="button"
             mode="primary"
-            size="small"
             iconStart="check"
             disabled={!hasUnsavedChanges}
             loading={{ isLoading: saving }}
@@ -295,7 +293,13 @@ function BotChatUiEditorInner({
                   <Dropdown.Root>
                     <Dropdown.Trigger
                       fullSizeAndButtonWithChevronToTheRight
-                      aria-label="Bot reply language"
+                      aria-label={`${
+                        draft.language === "km"
+                          ? "Khmer"
+                          : draft.language === "both"
+                            ? "Bilingual"
+                            : "English"
+                      } — bot reply language`}
                       className="w-full sm:w-56"
                     >
                       {draft.language === "km"
@@ -433,8 +437,11 @@ function BotChatUiEditorInner({
                   <Dropdown.Root>
                     <Dropdown.Trigger
                       buttonWithChevron
-                      size="small"
-                      aria-label="Default product view"
+                      aria-label={`${
+                        (draft.catalogView ?? "list") === "image"
+                          ? "Image view"
+                          : "List view"
+                      } — default product view`}
                       className="min-w-28 shrink-0 justify-between"
                     >
                       {(draft.catalogView ?? "list") === "image"
@@ -466,15 +473,19 @@ function BotChatUiEditorInner({
 
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-body-small-medium text-text-primary">
+                    <label
+                      htmlFor="bot-catalog-page-size"
+                      className="text-body-small-medium text-text-primary"
+                    >
                       Products per page
-                    </span>
+                    </label>
                     <span className="text-body-mini-regular text-text-secondary">
                       Number of products shown per chat page (1 to 20; image view shows up to 10)
                     </span>
                   </div>
                   <div className="w-24 shrink-0">
                     <Input
+                      id="bot-catalog-page-size"
                       type="number"
                       min={1}
                       max={20}

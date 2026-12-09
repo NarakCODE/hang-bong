@@ -152,7 +152,7 @@ function Textarea({
         );
 
   const footerMessage = hasErrorText ? (
-    <span id={errorId} className="select-none text-body-small-medium text-text-red">
+    <span id={errorId} className="select-none text-body-small-medium text-red-emphasis">
       {errorMessage}
     </span>
   ) : hasHintText ? (

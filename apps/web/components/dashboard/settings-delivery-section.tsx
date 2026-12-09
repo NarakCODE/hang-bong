@@ -22,6 +22,11 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import {
+  Skeleton,
+  SkeletonGroup,
+  SkeletonText,
+} from "@workspace/ui/components/ui/skeleton"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { DashboardInlineError } from "@/components/dashboard/dashboard-skeletons"
@@ -966,7 +971,31 @@ export function SettingsDeliverySection({
           ) : undefined
         }
       >
-        {providers.length === 0 && !status.loading ? (
+        {status.loading && providers.length === 0 ? (
+          <SkeletonGroup
+            label="Loading delivery providers"
+            className="divide-y divide-border-gray"
+          >
+            {Array.from({ length: 2 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <Skeleton width="36px" height="36px" className="shrink-0 rounded-md" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <SkeletonText variant="text-body-small-medium" width={index === 0 ? "144px" : "120px"} />
+                    <SkeletonText variant="text-body-mini-regular" width={index === 0 ? "200px" : "168px"} />
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Skeleton width="36px" height="20px" className="rounded-full" />
+                  <Skeleton width="32px" height="32px" className="rounded-md" />
+                </div>
+              </div>
+            ))}
+          </SkeletonGroup>
+        ) : providers.length === 0 ? (
           <div className="px-4 py-6 sm:px-5">
             <EmptyState
               size="section"
@@ -1509,7 +1538,6 @@ export function SettingsDeliverySection({
                               <Button
                                 type="button"
                                 mode="ghost"
-                                size="small"
                                 className="text-red-emphasis"
                                 onClick={() =>
                                   setStarterRates((prev) =>
@@ -1811,7 +1839,6 @@ export function SettingsDeliverySection({
                   <Dropdown.Root>
                     <Dropdown.Trigger
                       buttonWithChevron
-                      size="small"
                       aria-label="Rate currency"
                       className="w-full justify-between"
                     >
@@ -1885,7 +1912,6 @@ export function SettingsDeliverySection({
                   <Dropdown.Root>
                     <Dropdown.Trigger
                       buttonWithChevron
-                      size="small"
                       aria-label="Linked delivery zone"
                       className="w-full justify-between"
                     >

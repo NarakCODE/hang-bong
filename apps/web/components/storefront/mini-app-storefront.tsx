@@ -61,6 +61,7 @@ import {
   computeNextCartState,
   computeSwitchedVariantCartState,
   filterStorefrontProducts,
+  formatOrderStatusLabel,
   type CartSummary,
   type CartSummaryItem,
 } from "@/lib/storefront-helpers"
@@ -609,7 +610,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       triggerHaptic("success")
       showSnackbar(
         "success",
-        `Status: ${result.data.status.replace(/_/g, " ")}`
+        `Order status: ${formatOrderStatusLabel(result.data.status)}`
       )
     } finally {
       orderActionRef.current = false

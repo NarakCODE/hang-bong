@@ -2,6 +2,58 @@ import { RESERVED_INBOX_SLASH_COMMANDS } from "@hangbong/contracts"
 
 import { isPrivateMediaKey, safeMediaKey } from "../../lib/media-pure.js"
 
+/** Slash commands registered in `registerBotHandlers`. Keep this list in sync. */
+export const CUSTOMER_BOT_COMMANDS = [
+  "start",
+  "products",
+  "catalog",
+  "search",
+  "cart",
+  "orders",
+  "wallet",
+  "profile",
+  "language",
+  "transactions",
+  "keys",
+  "support",
+] as const
+
+export function isCustomerBotCommand(text: string | null | undefined): boolean {
+  const trimmed = text?.trim() ?? ""
+  if (!trimmed.startsWith("/")) return false
+  const token = trimmed.slice(1).split(/\s+/, 1)[0] ?? ""
+  const command = token.split("@", 1)[0]?.toLowerCase() ?? ""
+  return (CUSTOMER_BOT_COMMANDS as readonly string[]).includes(command)
+}
+
+/**
+ * A paused bot stays paused for ordinary chat. A customer command, menu tap,
+ * or bot button turns automation back on immediately.
+ */
+export function shouldClearAutomationPauseForCustomerTrigger(input: {
+  conversation: {
+    automationPausedAt: Date | string | null
+    automationPauseExpiresAt?: Date | string | null
+  } | null
+  text?: string | null
+  isPersistentKeyboardTap?: boolean
+  isCustomerCallback?: boolean
+  now?: Date
+}): boolean {
+  if (!input.conversation) return false
+  if (
+    shouldRunBotAutomation(input.conversation, {
+      isCommand: false,
+      now: input.now,
+    })
+  ) {
+    return false
+  }
+  if (input.isCustomerCallback) return true
+  if (input.isPersistentKeyboardTap) return true
+  return isCustomerBotCommand(input.text)
+}
+
 export function shouldRunBotAutomation(
   conversation: {
     automationPausedAt: Date | string | null

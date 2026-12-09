@@ -52,7 +52,7 @@
 .dh-footer input {
   flex: 1;
   min-width: 0;
-  height: 30px;
+  height: 2rem;
   padding: 0 8px 0 10px;
   border: 0;
   background: none;
@@ -70,7 +70,7 @@
 
 .dh-footer-grid {
   display: grid;
-  grid-template-columns: 1fr repeat(3, 150px);
+  grid-template-columns: minmax(0, 1fr) repeat(3, 150px);
   gap: 24px;
   padding: 40px 0 56px;
   border-top: 1px solid var(--border-gray);
@@ -110,8 +110,10 @@
 }
 .dh-footer-base {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 12px 20px;
   padding-bottom: 28px;
   color: var(--text-tertiary);
   font-size: 12px;
@@ -135,8 +137,11 @@
   .dh-footer-panel { padding: 0 20px; }
   .dh-footer-pitch { flex-direction: column; align-items: stretch; gap: 20px; padding: 36px 0; }
   .dh-footer form { width: auto; }
-  .dh-footer-grid { grid-template-columns: 1fr 1fr 1fr; padding: 32px 0 40px; }
+  .dh-footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 32px 0 40px; }
   .dh-footer-brand { grid-column: 1 / -1; margin-bottom: 8px; }
   .dh-footer input, .dh-footer button[type="submit"] { height: 40px; }
   .dh-footer input { font-size: 16px; }
+}
+@container (max-width: 440px) {
+  .dh-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

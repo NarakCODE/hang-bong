@@ -189,7 +189,6 @@ export function KhqrCard({
           <div className="grid grid-cols-2 gap-1.5">
             <Button
               mode="secondary"
-              size="small"
               className="w-full"
               onClick={handleSavePreview}
             >
@@ -197,7 +196,6 @@ export function KhqrCard({
             </Button>
             <Button
               mode="secondary"
-              size="small"
               className="w-full"
               onClick={handleCopyAmount}
             >

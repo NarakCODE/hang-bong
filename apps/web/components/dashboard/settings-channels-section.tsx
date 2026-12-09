@@ -27,7 +27,11 @@ import {
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
-import { Skeleton, SkeletonText } from "@workspace/ui/components/ui/skeleton"
+import {
+  Skeleton,
+  SkeletonGroup,
+  SkeletonText,
+} from "@workspace/ui/components/ui/skeleton"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { SettingsGroup, SettingsRow } from "@/components/dashboard/settings-group"
 import {
@@ -433,7 +437,6 @@ export function SettingsChannelsSection({
               <Button
                 type="button"
                 mode="secondary"
-                size="small"
                 iconStart="refresh"
                 disabled={
                   (settingsBusy && pendingAction !== "reconnect") ||
@@ -521,10 +524,16 @@ export function SettingsChannelsSection({
         }
       >
         {loading && !overview ? (
-          <div className="flex flex-col gap-2 px-4 py-4 sm:px-5">
-            <SkeletonText variant="text-body-small-medium" width="45%" />
-            <SkeletonText variant="text-body-mini-regular" width="70%" />
-          </div>
+          <SkeletonGroup
+            label="Loading Messenger connections"
+            className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <SkeletonText variant="text-body-small-medium" width="136px" />
+              <SkeletonText variant="text-body-mini-regular" width="240px" />
+            </div>
+            <Skeleton width="84px" height="22px" className="shrink-0 rounded-full" />
+          </SkeletonGroup>
         ) : !messengerEnabled ? (
           <SettingsRow
             title="Facebook Page"

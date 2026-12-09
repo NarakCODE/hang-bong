@@ -55,10 +55,15 @@ export function ActiveOrderSection({
       activeOrder.status === "rejected" ||
       activeOrder.status === "awaiting_verification")
   const [slipOpen, setSlipOpen] = React.useState(false)
+  const [confirmingCancel, setConfirmingCancel] = React.useState(false)
   const [txRef, setTxRef] = React.useState("")
   const [senderBank, setSenderBank] = React.useState("")
   const [fileError, setFileError] = React.useState<string | null>(null)
   const fileRef = React.useRef<HTMLInputElement | null>(null)
+
+  React.useEffect(() => {
+    setConfirmingCancel(false)
+  }, [activeOrder.id, activeOrder.status])
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -93,7 +98,10 @@ export function ActiveOrderSection({
         setSenderBank("")
       })
     }
-    reader.onerror = () => setFileError("Could not read screenshot.")
+    reader.onerror = () =>
+      setFileError(
+        "Could not read the screenshot. Choose another PNG, JPEG, or WebP image and try again."
+      )
     reader.readAsDataURL(file)
   }
 
@@ -267,31 +275,72 @@ export function ActiveOrderSection({
   }
 
   sectionChildren.push(
-    <div key="actions" className="flex items-center gap-2 px-4 py-3">
-      <Button
-        type="button"
-        mode="filled"
-        size="m"
-        stretched
-        disabled={orderAction === "cancel"}
-        loading={orderAction === "check"}
-        onClick={onCheckPayment}
+    canCancel && confirmingCancel ? (
+      <div
+        key="actions"
+        role="alert"
+        className="flex flex-col gap-2.5 bg-red-muted-fill px-4 py-3"
       >
-        Check payment
-      </Button>
-      {canCancel ? (
+        <Caption level="1" className="text-red-emphasis">
+          Cancel order #{activeOrder.orderNumber}? Reserved items will be
+          released.
+        </Caption>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            mode="outline"
+            size="m"
+            stretched
+            disabled={orderAction === "cancel"}
+            onClick={() => setConfirmingCancel(false)}
+          >
+            Keep order
+          </Button>
+          <Button
+            type="button"
+            mode="bezeled"
+            size="m"
+            stretched
+            loading={orderAction === "cancel"}
+            disabled={orderAction === "check"}
+            className="border border-red-border bg-bg-primary text-red-emphasis"
+            onClick={() => {
+              setConfirmingCancel(false)
+              onCancelOrder()
+            }}
+          >
+            Cancel order
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <div key="actions" className="flex items-center gap-2 px-4 py-3">
         <Button
           type="button"
-          mode="outline"
+          mode="filled"
           size="m"
-          disabled={orderAction === "check"}
-          loading={orderAction === "cancel"}
-          onClick={onCancelOrder}
+          stretched
+          disabled={orderAction === "cancel"}
+          loading={orderAction === "check"}
+          onClick={onCheckPayment}
         >
-          Cancel
+          Check payment
         </Button>
-      ) : null}
-    </div>
+        {canCancel ? (
+          <Button
+            type="button"
+            mode="outline"
+            size="m"
+            disabled={orderAction === "check"}
+            loading={orderAction === "cancel"}
+            className="text-red-emphasis"
+            onClick={() => setConfirmingCancel(true)}
+          >
+            Cancel
+          </Button>
+        ) : null}
+      </div>
+    )
   )
 
   return <Section header="Active order">{sectionChildren}</Section>

@@ -123,7 +123,6 @@ export function DashboardQueryError({
           <Button
             type="button"
             mode="secondary"
-            size="small"
             iconStart="refresh"
             loading={{ isLoading: retrying }}
             onClick={onRetry}

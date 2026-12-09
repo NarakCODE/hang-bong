@@ -1,10 +1,82 @@
 'use client';
 
-import type { ComponentProps } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type MutableRefObject,
+  type Ref,
+} from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Tabs as TabsPrimitive } from 'radix-ui';
 import { composePointerFocusProps } from '@workspace/ui/lib/pointer-focus';
 import { cn } from '@workspace/ui/lib/utils';
+
+const TabsOrientationContext = createContext<'horizontal' | 'vertical'>('horizontal');
+
+/** Tracks horizontal scroll overflow to apply edge-fade cue classes without spawning a Y scrollbar. */
+export function useHorizontalScrollCue<T extends HTMLElement>(
+  forwardedRef?: Ref<T>,
+  enabled = true,
+) {
+  const localRef = useRef<T | null>(null);
+  const [scrollMaskClass, setScrollMaskClass] = useState<string>('');
+
+  const setRef = useCallback(
+    (node: T | null) => {
+      localRef.current = node;
+      if (typeof forwardedRef === 'function') {
+        forwardedRef(node);
+      } else if (forwardedRef && 'current' in forwardedRef) {
+        (forwardedRef as MutableRefObject<T | null>).current = node;
+      }
+    },
+    [forwardedRef],
+  );
+
+  useEffect(() => {
+    if (!enabled) return;
+    const el = localRef.current;
+    if (!el) return;
+
+    const update = () => {
+      const hasOverflow = el.scrollWidth > el.clientWidth + 1;
+      if (!hasOverflow) {
+        setScrollMaskClass((prev) => (prev === '' ? prev : ''));
+        return;
+      }
+      const canScrollLeft = el.scrollLeft > 1;
+      const canScrollRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      const next =
+        canScrollLeft && canScrollRight
+          ? 'tabs-scroll-mask-both'
+          : canScrollLeft
+            ? 'tabs-scroll-mask-left'
+            : canScrollRight
+              ? 'tabs-scroll-mask-right'
+              : '';
+      setScrollMaskClass((prev) => (prev === next ? prev : next));
+    };
+
+    const rafId = window.requestAnimationFrame(update);
+    el.addEventListener('scroll', update, { passive: true });
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    observer?.observe(el);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      el.removeEventListener('scroll', update);
+      observer?.disconnect();
+    };
+  }, [enabled]);
+
+  return { setRef, scrollMaskClass: enabled ? scrollMaskClass : '' };
+}
 
 export type TabsRootProps = ComponentProps<typeof TabsPrimitive.Root>;
 
@@ -15,16 +87,18 @@ function TabsRoot({
   ...props
 }: TabsRootProps) {
   return (
-    <TabsPrimitive.Root
-      data-slot="tabs"
-      data-orientation={orientation}
-      orientation={orientation}
-      className={cn(
-        'group/tabs flex flex-col data-[orientation=vertical]:flex-row data-[orientation=vertical]:gap-4',
-        className,
-      )}
-      {...props}
-    />
+    <TabsOrientationContext.Provider value={orientation}>
+      <TabsPrimitive.Root
+        data-slot="tabs"
+        data-orientation={orientation}
+        orientation={orientation}
+        className={cn(
+          'group/tabs flex flex-col data-[orientation=vertical]:flex-row data-[orientation=vertical]:gap-4',
+          className,
+        )}
+        {...props}
+      />
+    </TabsOrientationContext.Provider>
   );
 }
 
@@ -63,15 +137,23 @@ function TabsList({
   variant = 'line',
   size = 'regular',
   loop = true,
+  ref,
   ...props
 }: TabsListProps) {
+  const orientation = useContext(TabsOrientationContext);
+  const { setRef, scrollMaskClass } = useHorizontalScrollCue<HTMLDivElement>(
+    ref,
+    orientation !== 'vertical',
+  );
+
   return (
     <TabsPrimitive.List
+      ref={setRef}
       data-slot="tabs-list"
       data-variant={variant}
       data-size={size}
       loop={loop}
-      className={cn(tabsListVariants({ variant, size }), className)}
+      className={cn(tabsListVariants({ variant, size }), scrollMaskClass, className)}
       {...props}
     />
   );

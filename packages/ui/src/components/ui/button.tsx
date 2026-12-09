@@ -170,7 +170,7 @@ const BASE_BUTTON_CLASSES =
 
 const MODE_CLASSES: Record<ResolvedMode, string> = {
   primary:
-    "bg-primary text-primary-foreground shadow-button-primary hover:bg-control-primary-hover focus-visible:ring-[3px] focus-visible:ring-ring/35 active:opacity-90",
+    "bg-primary text-primary-foreground shadow-button-primary hover:bg-control-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
   secondary:
     "bg-control-bg text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed",
   tertiary: "bg-bg-tertiary text-text-primary active:bg-bg-quaternary",
@@ -179,11 +179,11 @@ const MODE_CLASSES: Record<ResolvedMode, string> = {
   subtle:
     "bg-transparent text-text-secondary hover:bg-bg-tertiary hover:text-text-primary active:bg-bg-quaternary active:text-text-primary",
   destructive:
-    "bg-fill-red text-text-white shadow-button-destructive hover:bg-fill-red-hover focus-visible:ring-[3px] focus-visible:ring-red-base/35 active:opacity-90",
+    "bg-fill-red text-text-white shadow-button-destructive hover:bg-fill-red-hover focus-visible:ring-2 focus-visible:ring-red-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
   dashed:
     "border border-dashed border-fill-tertiary bg-transparent text-text-secondary hover:border-fill-secondary hover:bg-control-hover hover:text-text-primary active:bg-control-selected",
   "pos-action":
-    "bg-pos-action text-primary-foreground shadow-button-pos-action hover:brightness-105 focus-visible:ring-[3px] focus-visible:ring-pos-action/35 active:brightness-95",
+    "bg-pos-action text-primary-foreground shadow-button-pos-action hover:brightness-105 focus-visible:ring-2 focus-visible:ring-orange-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:brightness-95",
   link: "text-primary underline-offset-4 hover:underline",
 }
 

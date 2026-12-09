@@ -29,7 +29,7 @@ export default function TermsPage() {
 
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-5 py-10 sm:px-8">
         <div className="flex flex-col gap-2">
-          <h1 className="text-title-medium-medium text-text-primary">
+          <h1 className="text-title-small-medium text-text-primary">
             Terms of service
           </h1>
           <p className="text-body-small-regular text-text-secondary">

@@ -380,7 +380,6 @@ export default function ProductsPage() {
     <Dropdown.Root>
       <Dropdown.Trigger
         buttonWithChevron
-        size="small"
         aria-label="Products per page"
         className="min-w-24 justify-between tabular-nums"
       >
@@ -434,7 +433,6 @@ export default function ProductsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               mode="secondary"
-              size="small"
               iconStart={<UploadIcon aria-hidden="true" />}
               onClick={() => setBulkImportOpen(true)}
             >
@@ -443,7 +441,6 @@ export default function ProductsPage() {
             {canEditCatalog || canAdjustStock ? (
               <Button
                 mode="secondary"
-                size="small"
                 iconStart={<SlidersHorizontalIcon aria-hidden="true" />}
                 onClick={() => setBatchEditOpen(true)}
               >
@@ -452,7 +449,6 @@ export default function ProductsPage() {
             ) : null}
             <Button
               mode="secondary"
-              size="small"
               onClick={openHistoryDrawer}
             >
               Stock history
@@ -460,7 +456,6 @@ export default function ProductsPage() {
             {canEditCatalog ? (
               <Button
                 mode="primary"
-                size="small"
                 href="/dashboard/products/new"
                 iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
               >

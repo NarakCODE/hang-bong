@@ -4,9 +4,9 @@ import * as React from "react"
 import { RotateCcwIcon, UploadIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
+import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { useAccess } from "@/components/auth/access-provider"
@@ -15,6 +15,7 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
+import { SettingsMfaDialog } from "@/components/dashboard/settings-mfa-dialog"
 import { useUpdateMyProfile, useUploadMyAvatar } from "@/hooks"
 import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -58,6 +59,8 @@ export function SettingsProfileSection({
     "upload" | "google" | "remove" | null
   >(null)
   const [cropFile, setCropFile] = React.useState<File | null>(null)
+  const [mfaSetupOpen, setMfaSetupOpen] = React.useState(false)
+  const [mfaLockMessage, setMfaLockMessage] = React.useState("")
   const busyRef = React.useRef(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const lastSyncedNameRef = React.useRef(user?.displayName ?? "")
@@ -325,14 +328,53 @@ export function SettingsProfileSection({
       />
       <SettingsRow
         title="Two-factor authentication"
-        description="Extra verification step at sign-in."
+        htmlFor="profile-mfa"
+        description={
+          <>
+            <span id="profile-mfa-description">
+              {user.mfaEnabled
+                ? "On for this account. It stays on once enabled."
+                : "Extra verification step at sign-in."}
+            </span>
+            <span id="profile-mfa-status" role="status" className="block">
+              {mfaLockMessage}
+            </span>
+          </>
+        }
         action={
-          <Badge
-            title={user.mfaEnabled ? "Enabled" : "Not enabled"}
-            type={user.mfaEnabled ? "green" : "gray"}
-            size="small"
+          <Switch
+            id="profile-mfa"
+            checked={user.mfaEnabled}
+            disabled={readOnly}
+            aria-describedby="profile-mfa-description profile-mfa-status"
+            onCheckedChange={(checked) => {
+              if (readOnly) return
+              if (checked) {
+                if (user.mfaEnabled) return
+                setMfaLockMessage("")
+                setMfaSetupOpen(true)
+                return
+              }
+              if (user.mfaEnabled) {
+                setMfaLockMessage(
+                  "Two-factor authentication cannot be turned off from settings."
+                )
+              }
+            }}
           />
         }
+      />
+      <SettingsMfaDialog
+        open={mfaSetupOpen}
+        hasPassword={user.hasPassword !== false}
+        onOpenChange={setMfaSetupOpen}
+        onEnabled={() => {
+          applyUpdatedUser?.({
+            ...user,
+            mfaEnabled: true,
+            amr: user.amr.includes("otp") ? user.amr : [...user.amr, "otp"],
+          })
+        }}
       />
       <ImageCropperDialog
         open={Boolean(cropFile)}

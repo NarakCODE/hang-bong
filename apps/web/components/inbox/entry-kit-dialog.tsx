@@ -118,7 +118,6 @@ export function EntryKitDialog({
               action={
                 <Button
                   mode="secondary"
-                  size="small"
                   iconStart="refresh"
                   onClick={() => void entryKitQuery.refresh()}
                 >
@@ -135,7 +134,6 @@ export function EntryKitDialog({
               action={
                 <Button
                   mode="primary"
-                  size="small"
                   href={`/onboarding?store=${storeId}&step=bot`}
                 >
                   Connect bot
@@ -186,7 +184,6 @@ export function EntryKitDialog({
                     <Button
                       type="button"
                       mode="primary"
-                      size="small"
                       iconStart={
                         copiedId === "bot" ? (
                           <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
@@ -200,7 +197,7 @@ export function EntryKitDialog({
                     >
                       {copiedId === "bot" ? "Copied" : "Copy bot link"}
                     </Button>
-                    <Button mode="secondary" size="small" asChild>
+                    <Button mode="secondary" asChild>
                       <a
                         href={data.deepLink}
                         target="_blank"
@@ -264,7 +261,6 @@ export function EntryKitDialog({
                             <Button
                               type="button"
                               mode="secondary"
-                              size="small"
                               iconStart={
                                 isCopied ? (
                                   <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />

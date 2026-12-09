@@ -325,7 +325,6 @@ export function AddProductDialog({
                   <Button
                     type="button"
                     mode="secondary"
-                    size="small"
                     iconStart={<UploadIcon aria-hidden="true" />}
                     loading={{ isLoading: uploadingImage }}
                     onClick={() => fileInputRef.current?.click()}
@@ -354,6 +353,8 @@ export function AddProductDialog({
             </div>
 
             <Textarea
+              label="Description"
+              endLabel="Optional"
               value={newDescription}
               onChange={(event) => setNewDescription(event.target.value)}
               placeholder="Short description shown on the Telegram product sheet"
@@ -403,7 +404,6 @@ export function AddProductDialog({
                   >
                     <Input
                       label="Option"
-                      size="small"
                       value={draft.title}
                       onChange={(event) =>
                         setVariantDrafts((prev) =>
@@ -417,7 +417,6 @@ export function AddProductDialog({
                     />
                     <Input
                       label="SKU"
-                      size="small"
                       value={draft.sku}
                       onChange={(event) =>
                         setVariantDrafts((prev) =>
@@ -429,7 +428,6 @@ export function AddProductDialog({
                     />
                     <Input
                       label="USD"
-                      size="small"
                       type="number"
                       step="0.05"
                       value={draft.priceUsd}
@@ -445,7 +443,6 @@ export function AddProductDialog({
                     />
                     <Input
                       label="Stock"
-                      size="small"
                       type="number"
                       value={draft.stock}
                       onChange={(event) =>
@@ -463,7 +460,6 @@ export function AddProductDialog({
                 <Button
                   type="button"
                   mode="ghost"
-                  size="small"
                   className="self-start"
                   iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                   onClick={() =>
@@ -487,9 +483,12 @@ export function AddProductDialog({
 
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5">
-                <span className="text-body-small-medium text-text-primary">
+                <label
+                  htmlFor="add-product-post-channel"
+                  className="text-body-small-medium text-text-primary"
+                >
                   Post to Telegram channel
-                </span>
+                </label>
                 <span className="text-body-mini-regular text-text-secondary">
                   {telegramChannelId
                     ? `Share a product card to ${telegramChannelId} with an Order Now deep link and auto sold-out sync.`
@@ -497,6 +496,7 @@ export function AddProductDialog({
                 </span>
               </div>
               <Switch
+                id="add-product-post-channel"
                 checked={newPostToChannel}
                 disabled={!botConnected || !telegramChannelId}
                 onCheckedChange={setNewPostToChannel}

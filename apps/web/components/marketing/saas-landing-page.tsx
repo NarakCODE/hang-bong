@@ -108,7 +108,7 @@ export function SaasLandingPage({
             : "dark border-b border-transparent bg-bg-transparent text-text-primary"
         )}
       >
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
           <Link
             href="/"
             aria-label="HangBong home"
@@ -142,8 +142,10 @@ export function SaasLandingPage({
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <ThemeSwitcher variant="toggle" />
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <div className="hidden sm:block">
+              <ThemeSwitcher variant="toggle" />
+            </div>
             <Button
               type="button"
               mode="ghost"
@@ -170,7 +172,8 @@ export function SaasLandingPage({
                 className="rounded-full"
                 iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-3.5" aria-hidden="true" />}
               >
-                Open dashboard
+                <span className="sm:hidden">Dashboard</span>
+                <span className="hidden sm:inline">Open dashboard</span>
               </Button>
             ) : (
               <>
@@ -222,6 +225,12 @@ export function SaasLandingPage({
                 Sign in
               </Link>
             ) : null}
+            <div className="flex items-center justify-between border-t border-border-gray pt-2 mt-1 px-2 sm:hidden">
+              <span className="text-body-small-medium text-text-secondary">
+                Theme
+              </span>
+              <ThemeSwitcher variant="toggle" />
+            </div>
           </nav>
         ) : null}
       </header>

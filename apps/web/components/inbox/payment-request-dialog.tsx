@@ -335,7 +335,6 @@ function PaymentRequestDialogBody({
               <Button
                 type="button"
                 mode="primary"
-                size="small"
                 iconStart={
                   copied ? (
                     <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
@@ -347,7 +346,7 @@ function PaymentRequestDialogBody({
               >
                 {copied ? "Copied link" : "Copy pay link"}
               </Button>
-              <Button mode="secondary" size="small" asChild>
+              <Button mode="secondary" asChild>
                 <a
                   href={`/pay/${encodeURIComponent(createdResult.publicToken)}`}
                   target="_blank"
@@ -376,7 +375,6 @@ function PaymentRequestDialogBody({
                 <Dropdown.Root>
                   <Dropdown.Trigger
                     fullSizeAndButtonWithChevronToTheRight
-                    size="small"
                     aria-label="Payment request type"
                   >
                     {mode === "order"
@@ -416,7 +414,6 @@ function PaymentRequestDialogBody({
                 <Dropdown.Root>
                   <Dropdown.Trigger
                     fullSizeAndButtonWithChevronToTheRight
-                    size="small"
                     aria-label="Select order"
                   >
                     {selectedOrder
@@ -468,7 +465,6 @@ function PaymentRequestDialogBody({
                   <Dropdown.Root>
                     <Dropdown.Trigger
                       fullSizeAndButtonWithChevronToTheRight
-                      size="small"
                       aria-label="Payment currency"
                     >
                       {currency}
@@ -515,7 +511,6 @@ function PaymentRequestDialogBody({
                 <Dropdown.Root>
                   <Dropdown.Trigger
                     fullSizeAndButtonWithChevronToTheRight
-                    size="small"
                     aria-label="Bank QR account"
                   >
                     {selectedQrAccount
@@ -556,7 +551,6 @@ function PaymentRequestDialogBody({
               <Dropdown.Root>
                 <Dropdown.Trigger
                   fullSizeAndButtonWithChevronToTheRight
-                  size="small"
                   aria-label="Payment request expiry"
                 >
                   {activeExpiryLabel}
