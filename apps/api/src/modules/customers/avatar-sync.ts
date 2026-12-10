@@ -1,6 +1,9 @@
 import { Api } from "grammy"
 
-import type { InboxConversationItem } from "@hangbong/contracts"
+import type {
+  CustomerSummaryDto,
+  InboxConversationItem,
+} from "@hangbong/contracts"
 import {
   decryptSecret,
   findStoreConversationByChat,
@@ -8,6 +11,7 @@ import {
 } from "@hangbong/db"
 
 import { resolveMediaUrlSync, uploadMedia } from "../../lib/media.js"
+import { publishStoreCustomersUpdatedEvent } from "../../lib/order-events.js"
 import { redis } from "../../lib/redis.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { updateCustomerAvatar } from "./service.js"
@@ -123,6 +127,7 @@ export async function syncTelegramCustomerAvatar(input: {
     if (!photo) {
       if (input.currentAvatarUrl !== null) {
         await updateCustomerAvatar(input.customerId, null)
+        publishStoreCustomersUpdatedEvent(input.storeId, input.customerId)
         await publishConversationAvatarUpdate(
           input.storeId,
           input.chatId ?? input.telegramUserId
@@ -150,6 +155,7 @@ export async function syncTelegramCustomerAvatar(input: {
       .expire(cacheKey, AVATAR_SYNC_HIT_TTL_SECONDS)
       .catch(() => undefined)
     if (normalized !== input.currentAvatarUrl) {
+      publishStoreCustomersUpdatedEvent(input.storeId, input.customerId)
       await publishConversationAvatarUpdate(
         input.storeId,
         input.chatId ?? input.telegramUserId
@@ -204,6 +210,50 @@ export function triggerMissingTelegramAvatarSyncs(
       }
     } catch {
       // Best-effort background backfill; never fails inbox reads.
+    }
+  })()
+}
+
+export function triggerMissingCustomerAvatarSyncs(
+  storeId: string,
+  items: readonly CustomerSummaryDto[]
+): void {
+  const candidates = items
+    .map((item) => {
+      if (item.avatarUrl) return null
+      const tg = item.channels.find((ch) => ch.provider === "telegram")
+      if (!tg) return null
+      const tgId = Number(tg.externalUserId)
+      if (!Number.isSafeInteger(tgId)) return null
+      return {
+        customerId: item.id,
+        avatarUrl: item.avatarUrl,
+        telegramUserId: tgId,
+      }
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    .slice(0, MAX_LAZY_AVATAR_SYNCS_PER_LIST)
+
+  if (candidates.length === 0) return
+
+  void (async () => {
+    try {
+      const active = await getActiveTelegramConnection(storeId)
+      if (!active) return
+      const token = decryptSecret(active.encryptedToken, active.keyVersion)
+      const api = new Api(token)
+      for (const candidate of candidates) {
+        await syncTelegramCustomerAvatar({
+          api,
+          storeId,
+          customerId: candidate.customerId,
+          currentAvatarUrl: candidate.avatarUrl,
+          telegramUserId: candidate.telegramUserId,
+          chatId: candidate.telegramUserId,
+        })
+      }
+    } catch {
+      // Best-effort background backfill; never fails customer reads.
     }
   })()
 }

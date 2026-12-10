@@ -18,6 +18,12 @@ export {
   useStorePaymentRequests,
 } from "@/hooks/use-chat-commerce"
 export {
+  useCustomerDetail,
+  useCustomers,
+  useUpdateCustomer,
+  type CustomerPageQuery,
+} from "@/hooks/use-customers"
+export {
   useEntryKit,
   useInboxConversationDetail,
   useInboxConversations,

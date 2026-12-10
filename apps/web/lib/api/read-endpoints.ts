@@ -7,6 +7,10 @@ import {
   channelEntitlementSummarySchema,
   channelProviderSchema,
   conversationListQuerySchema,
+  customerDetailDtoSchema,
+  customerListMetaSchema,
+  customerListQuerySchema,
+  customerSummaryDtoSchema,
   deliveryProviderPresetSchema,
   deliveryZoneSchema,
   inboxConversationItemSchema,
@@ -766,6 +770,43 @@ export function createReadApi(transport: ReadTransport) {
           }
         )
       })
+    },
+
+    listCustomers(
+      storeId: string,
+      query?: z.input<typeof customerListQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = customerListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page(
+          storePath(storeId, "/customers"),
+          customerSummaryDtoSchema,
+          {
+            ...call,
+            metaSchema: customerListMetaSchema,
+            query: {
+              cursor: parsed.data.cursor,
+              page: parsed.data.page,
+              limit: parsed.data.limit,
+              q: parsed.data.q || undefined,
+              status: parsed.data.status,
+              provider: parsed.data.provider,
+            },
+          }
+        )
+      })
+    },
+
+    getCustomer(storeId: string, customerId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          `${storePath(storeId)}/customers/${requireUuid(customerId, "Customer id")}`,
+          customerDetailDtoSchema,
+          call
+        )
+      )
     },
   }
 }

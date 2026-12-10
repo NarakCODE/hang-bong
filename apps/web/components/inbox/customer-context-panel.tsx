@@ -139,6 +139,23 @@ export function CustomerContextBody({
           </span>
           <span className="text-text-primary">{langLabel}</span>
         </div>
+        <div className="pt-1">
+          <Link
+            href={`/dashboard/customers?customer=${encodeURIComponent(conversation.customerId)}`}
+            onClick={onNavigateOrder}
+            className="inline-flex items-center gap-1 text-body-mini-medium text-text-link hover:underline"
+          >
+            <span>
+              {locale === "km" ? "មើលព័ត៌មានអតិថិជន" : "Manage customer profile"}
+            </span>
+            <HugeiconsIcon
+              icon={ArrowUpRightIcon}
+              strokeWidth={2}
+              aria-hidden="true"
+              className="size-3.5"
+            />
+          </Link>
+        </div>
       </div>
 
       {loading && !stats ? (

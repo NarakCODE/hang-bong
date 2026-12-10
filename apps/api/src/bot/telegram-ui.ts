@@ -289,7 +289,8 @@ export async function sendQr(
 
 export async function ensureCustomer(
   ctx: Context,
-  storeId: string
+  storeId: string,
+  options?: { forceRefresh?: boolean }
 ): Promise<CustomerWithTelegram | null> {
   const from = ctx.from
   if (!from) return null
@@ -300,6 +301,7 @@ export async function ensureCustomer(
     firstName: from.first_name ?? null,
     lastName: from.last_name ?? null,
     languageCode: from.language_code ?? null,
+    forceRefresh: options?.forceRefresh,
   })
   void syncTelegramCustomerAvatar({
     api: ctx.api,

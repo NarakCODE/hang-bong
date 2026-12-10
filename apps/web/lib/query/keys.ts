@@ -90,6 +90,26 @@ export const queryKeys = {
   orderTransactions: (scope: MerchantScope, orderId: string) =>
     [...queryKeys.orders(scope), "transactions", orderId] as const,
 
+  customers: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "customers"] as const,
+  customerPage: (
+    scope: MerchantScope,
+    filters: {
+      page: number
+      limit: number
+      q?: string
+      status: string
+      provider?: string
+    }
+  ) =>
+    [
+      ...queryKeys.customers(scope),
+      "page",
+      canonicalFilters(filters),
+    ] as const,
+  customerDetail: (scope: MerchantScope, customerId: string) =>
+    [...queryKeys.customers(scope), "detail", customerId] as const,
+
   analyticsRoot: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "analytics"] as const,
   analytics: (scope: MerchantScope, range: "today" | "7d" | "30d") =>

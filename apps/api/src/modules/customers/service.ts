@@ -1,18 +1,51 @@
-import { and, eq } from "drizzle-orm"
-
-import { ERROR_CODES } from "@hangbong/contracts"
 import {
+  and,
+  desc,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm"
+
+import {
+  ERROR_CODES,
+  type CustomerChannelContactDto,
+  type CustomerDetailDto,
+  type CustomerListMeta,
+  type CustomerListQuery,
+  type CustomerOrderItemDto,
+  type CustomerSummaryDto,
+  type UpdateCustomerBody,
+} from "@hangbong/contracts"
+import {
+  channelConnections,
   channelContacts,
+  conversations,
   customers,
   findCustomerChannelContact,
   getActiveTelegramConnection,
   getDb,
+  orders,
   upsertChannelContact,
   type Customer,
 } from "@hangbong/db"
 
+import { likeContains } from "../../lib/cursor.js"
 import { AppError } from "../../lib/errors.js"
+import { resolveMediaUrlSync } from "../../lib/media.js"
+import { publishStoreCustomersUpdatedEvent } from "../../lib/order-events.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
+import {
+  computeTotalPages,
+  resolvePaginationMode,
+  slicePageRows,
+} from "../catalog/pagination.js"
+import { triggerMissingCustomerAvatarSyncs } from "./avatar-sync.js"
 
 const db = getDb()
 
@@ -30,6 +63,25 @@ function customerKey(storeId: string, telegramUserId: number): string {
   return `${storeId}:${telegramUserId}`
 }
 
+function cleanNullableText(
+  value: string | null | undefined
+): string | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === "") return null
+  return value
+}
+
+export async function invalidateCustomerCacheForCustomer(
+  storeId: string,
+  customerId: string
+): Promise<void> {
+  const tgContact = await findCustomerChannelContact(storeId, customerId, "telegram")
+  const tgId = tgContact ? Number(tgContact.externalUserId) : Number.NaN
+  if (Number.isSafeInteger(tgId)) {
+    customerCache.delete(customerKey(storeId, tgId))
+  }
+}
+
 export async function upsertTelegramCustomer(input: {
   storeId: string
   connectionId?: string
@@ -38,15 +90,17 @@ export async function upsertTelegramCustomer(input: {
   firstName: string | null
   lastName: string | null
   languageCode: string | null
+  forceRefresh?: boolean
 }): Promise<CustomerWithTelegram> {
   const key = customerKey(input.storeId, input.telegramUserId)
   const cached = customerCache.get(key)
   if (
+    !input.forceRefresh &&
     cached &&
     cached.telegramUsername === input.username &&
-    cached.firstName === input.firstName &&
-    cached.lastName === input.lastName &&
-    cached.languageCode === input.languageCode
+    cached.languageCode === input.languageCode &&
+    (cached.profileCustomized ||
+      (cached.firstName === input.firstName && cached.lastName === input.lastName))
   ) {
     return cached
   }
@@ -84,6 +138,7 @@ export async function upsertTelegramCustomer(input: {
     telegramUsername: contact.username ?? input.username,
   }
   customerCache.set(key, hydrated)
+  publishStoreCustomersUpdatedEvent(input.storeId, hydrated.id)
   return hydrated
 }
 
@@ -134,4 +189,396 @@ export async function requireCustomer(
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Customer not found")
   }
   return customer
+}
+
+async function hydrateCustomerSummaries(
+  storeId: string,
+  rows: readonly Customer[]
+): Promise<CustomerSummaryDto[]> {
+  if (rows.length === 0) return []
+  const customerIds = rows.map((row) => row.id)
+
+  const [contactRows, orderAggRows, conversationRows] = await Promise.all([
+    db
+      .select({
+        id: channelContacts.id,
+        customerId: channelContacts.customerId,
+        provider: channelConnections.provider,
+        externalUserId: channelContacts.externalUserId,
+        username: channelContacts.username,
+        displayName: channelContacts.displayName,
+        avatarUrl: channelContacts.avatarUrl,
+        locale: channelContacts.locale,
+        lastInteractionAt: channelContacts.lastInteractionAt,
+      })
+      .from(channelContacts)
+      .innerJoin(
+        channelConnections,
+        and(
+          eq(channelConnections.id, channelContacts.connectionId),
+          eq(channelConnections.storeId, channelContacts.storeId),
+          isNull(channelConnections.deletedAt)
+        )
+      )
+      .where(
+        and(
+          eq(channelContacts.storeId, storeId),
+          inArray(channelContacts.customerId, customerIds)
+        )
+      )
+      .orderBy(desc(channelContacts.lastInteractionAt), desc(channelContacts.updatedAt)),
+    db
+      .select({
+        customerId: orders.customerId,
+        currency: orders.currency,
+        orderCount: sql<number>`count(*)::int`,
+        lastOrderAt: sql<string | Date | null>`max(${orders.createdAt})`,
+        paidSpentMinor: sql<string>`coalesce(sum(${orders.totalMinor}) filter (where ${orders.paymentStatus} in ('paid', 'partially_refunded')), 0)::bigint`,
+      })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.storeId, storeId),
+          inArray(orders.customerId, customerIds)
+        )
+      )
+      .groupBy(orders.customerId, orders.currency),
+    db
+      .select({
+        customerId: conversations.customerId,
+        id: conversations.id,
+      })
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.storeId, storeId),
+          inArray(conversations.customerId, customerIds)
+        )
+      )
+      .orderBy(
+        desc(conversations.lastMessageAt),
+        desc(conversations.updatedAt),
+        desc(conversations.id)
+      ),
+  ])
+
+  const channelsByCustomer = new Map<string, CustomerChannelContactDto[]>()
+  for (const row of contactRows) {
+    const list = channelsByCustomer.get(row.customerId) ?? []
+    list.push({
+      id: row.id,
+      provider: row.provider,
+      externalUserId: row.externalUserId,
+      username: row.username,
+      displayName: row.displayName,
+      avatarUrl: resolveMediaUrlSync(row.avatarUrl),
+      locale: row.locale,
+      lastInteractionAt: row.lastInteractionAt
+        ? row.lastInteractionAt.toISOString()
+        : null,
+    })
+    channelsByCustomer.set(row.customerId, list)
+  }
+
+  const statsByCustomer = new Map<
+    string,
+    {
+      orderCount: number
+      totalSpentUsdMinor: number
+      totalSpentKhrMinor: number
+      lastOrderAtMs: number | null
+    }
+  >()
+  for (const row of orderAggRows) {
+    const current = statsByCustomer.get(row.customerId) ?? {
+      orderCount: 0,
+      totalSpentUsdMinor: 0,
+      totalSpentKhrMinor: 0,
+      lastOrderAtMs: null,
+    }
+    const spent = Number(row.paidSpentMinor ?? 0)
+    const rowLastMs = row.lastOrderAt ? new Date(row.lastOrderAt).getTime() : null
+    statsByCustomer.set(row.customerId, {
+      orderCount: current.orderCount + row.orderCount,
+      totalSpentUsdMinor:
+        current.totalSpentUsdMinor + (row.currency === "USD" ? spent : 0),
+      totalSpentKhrMinor:
+        current.totalSpentKhrMinor + (row.currency === "KHR" ? spent : 0),
+      lastOrderAtMs:
+        rowLastMs !== null && !Number.isNaN(rowLastMs)
+          ? Math.max(current.lastOrderAtMs ?? rowLastMs, rowLastMs)
+          : current.lastOrderAtMs,
+    })
+  }
+
+  const conversationByCustomer = new Map<string, string>()
+  for (const row of conversationRows) {
+    if (!conversationByCustomer.has(row.customerId)) {
+      conversationByCustomer.set(row.customerId, row.id)
+    }
+  }
+
+  return rows.map((customer) => {
+    const channels = channelsByCustomer.get(customer.id) ?? []
+    const primaryChannel = channels[0] ?? null
+    const stats = statsByCustomer.get(customer.id) ?? {
+      orderCount: 0,
+      totalSpentUsdMinor: 0,
+      totalSpentKhrMinor: 0,
+      lastOrderAtMs: null,
+    }
+    const lastInteractionAt =
+      primaryChannel?.lastInteractionAt ??
+      (stats.lastOrderAtMs !== null
+        ? new Date(stats.lastOrderAtMs).toISOString()
+        : null)
+    return {
+      id: customer.id,
+      storeId: customer.storeId,
+      firstName: customer.firstName,
+      lastName: customer.lastName,
+      phone: customer.phone,
+      notes: customer.notes,
+      avatarUrl: resolveMediaUrlSync(customer.avatarUrl ?? primaryChannel?.avatarUrl ?? null),
+      languageCode: customer.languageCode ?? primaryChannel?.locale ?? null,
+      profileCustomized: customer.profileCustomized,
+      archivedAt: customer.archivedAt ? customer.archivedAt.toISOString() : null,
+      createdAt: customer.createdAt.toISOString(),
+      updatedAt: customer.updatedAt.toISOString(),
+      orderCount: stats.orderCount,
+      totalSpentUsdMinor: stats.totalSpentUsdMinor,
+      totalSpentKhrMinor: stats.totalSpentKhrMinor,
+      lastOrderAt:
+        stats.lastOrderAtMs !== null
+          ? new Date(stats.lastOrderAtMs).toISOString()
+          : null,
+      lastInteractionAt,
+      conversationId: conversationByCustomer.get(customer.id) ?? null,
+      primaryChannel,
+      channels,
+    }
+  })
+}
+
+export async function listStoreCustomers(
+  storeId: string,
+  query: CustomerListQuery
+): Promise<{ data: CustomerSummaryDto[]; meta: CustomerListMeta }> {
+  const resolved = resolvePaginationMode(query, 20)
+  const pattern = query.q ? likeContains(query.q) : null
+
+  const statusFilter =
+    query.status === "active"
+      ? isNull(customers.archivedAt)
+      : query.status === "archived"
+        ? isNotNull(customers.archivedAt)
+        : undefined
+
+  const providerFilter = query.provider
+    ? exists(
+        db
+          .select({ one: sql`1` })
+          .from(channelContacts)
+          .innerJoin(
+            channelConnections,
+            and(
+              eq(channelConnections.id, channelContacts.connectionId),
+              eq(channelConnections.storeId, channelContacts.storeId),
+              eq(channelConnections.provider, query.provider),
+              isNull(channelConnections.deletedAt)
+            )
+          )
+          .where(
+            and(
+              eq(channelContacts.storeId, storeId),
+              eq(channelContacts.customerId, customers.id)
+            )
+          )
+      )
+    : undefined
+
+  const searchFilter = pattern
+    ? or(
+        ilike(customers.firstName, pattern),
+        ilike(customers.lastName, pattern),
+        ilike(customers.phone, pattern),
+        ilike(customers.notes, pattern),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(channelContacts)
+            .where(
+              and(
+                eq(channelContacts.storeId, storeId),
+                eq(channelContacts.customerId, customers.id),
+                or(
+                  ilike(channelContacts.username, pattern),
+                  ilike(channelContacts.displayName, pattern),
+                  ilike(channelContacts.externalUserId, pattern)
+                )
+              )
+            )
+        )
+      )
+    : undefined
+
+  const cursorFilter = resolved.cursor
+    ? or(
+        lt(customers.updatedAt, resolved.cursor.createdAt),
+        and(
+          eq(customers.updatedAt, resolved.cursor.createdAt),
+          lt(customers.id, resolved.cursor.id)
+        )
+      )
+    : undefined
+
+  const baseWhere = and(
+    eq(customers.storeId, storeId),
+    statusFilter,
+    providerFilter,
+    searchFilter
+  )
+  const pageWhere = cursorFilter ? and(baseWhere, cursorFilter) : baseWhere
+
+  const [[countsRow], rows, filteredCountRows] = await Promise.all([
+    db
+      .select({
+        all: sql<number>`count(*)::int`,
+        active: sql<number>`count(*) filter (where ${customers.archivedAt} is null)::int`,
+        archived: sql<number>`count(*) filter (where ${customers.archivedAt} is not null)::int`,
+      })
+      .from(customers)
+      .where(eq(customers.storeId, storeId)),
+    db
+      .select()
+      .from(customers)
+      .where(pageWhere)
+      .orderBy(desc(customers.updatedAt), desc(customers.id))
+      .limit(resolved.limit + 1)
+      .offset(resolved.offset),
+    pattern || query.provider
+      ? db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(customers)
+          .where(baseWhere)
+      : Promise.resolve(null),
+  ])
+
+  const counts = {
+    all: countsRow?.all ?? 0,
+    active: countsRow?.active ?? 0,
+    archived: countsRow?.archived ?? 0,
+  }
+  const total = filteredCountRows
+    ? (filteredCountRows[0]?.count ?? 0)
+    : query.status === "archived"
+      ? counts.archived
+      : query.status === "active"
+        ? counts.active
+        : counts.all
+
+  const {
+    items: page,
+    hasMore,
+    nextCursor,
+  } = slicePageRows(rows, resolved.limit, (row) => ({
+    createdAt: row.updatedAt,
+    id: row.id,
+  }))
+
+  const data = await hydrateCustomerSummaries(storeId, page)
+  triggerMissingCustomerAvatarSyncs(storeId, data)
+
+  return {
+    data,
+    meta: {
+      hasMore,
+      nextCursor,
+      ...(resolved.page !== undefined ? { page: resolved.page } : {}),
+      limit: resolved.limit,
+      total,
+      totalPages: computeTotalPages(total, resolved.limit),
+      counts,
+    },
+  }
+}
+
+export async function getStoreCustomerDetail(
+  storeId: string,
+  customerId: string
+): Promise<CustomerDetailDto> {
+  const customer = await requireCustomer(storeId, customerId)
+  const [[summary], orderRows] = await Promise.all([
+    hydrateCustomerSummaries(storeId, [customer]),
+    db
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        paymentStatus: orders.paymentStatus,
+        fulfillmentStatus: orders.fulfillmentStatus,
+        currency: orders.currency,
+        totalMinor: orders.totalMinor,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(
+        and(eq(orders.storeId, storeId), eq(orders.customerId, customerId))
+      )
+      .orderBy(desc(orders.createdAt), desc(orders.id))
+      .limit(20),
+  ])
+
+  if (!summary) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Customer not found")
+  }
+  triggerMissingCustomerAvatarSyncs(storeId, [summary])
+
+  const recentOrders: CustomerOrderItemDto[] = orderRows.map((row) => ({
+    id: row.id,
+    orderNumber: row.orderNumber,
+    paymentStatus: row.paymentStatus,
+    fulfillmentStatus: row.fulfillmentStatus,
+    currency: row.currency,
+    totalMinor: row.totalMinor,
+    createdAt: row.createdAt.toISOString(),
+  }))
+
+  return {
+    ...summary,
+    recentOrders,
+  }
+}
+
+export async function updateStoreCustomer(
+  storeId: string,
+  customerId: string,
+  body: UpdateCustomerBody
+): Promise<CustomerDetailDto> {
+  const existing = await requireCustomer(storeId, customerId)
+  const now = new Date()
+  const firstName = cleanNullableText(body.firstName)
+  const lastName = cleanNullableText(body.lastName)
+  const phone = cleanNullableText(body.phone)
+  const notes = cleanNullableText(body.notes)
+
+  await db
+    .update(customers)
+    .set({
+      ...(firstName !== undefined ? { firstName } : {}),
+      ...(lastName !== undefined ? { lastName } : {}),
+      ...(firstName !== undefined || lastName !== undefined
+        ? { profileCustomized: true }
+        : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...(notes !== undefined ? { notes } : {}),
+      ...(body.archived !== undefined
+        ? { archivedAt: body.archived ? (existing.archivedAt ?? now) : null }
+        : {}),
+      updatedAt: now,
+    })
+    .where(and(eq(customers.id, customerId), eq(customers.storeId, storeId)))
+
+  await invalidateCustomerCacheForCustomer(storeId, customerId)
+  publishStoreCustomersUpdatedEvent(storeId, customerId)
+  return getStoreCustomerDetail(storeId, customerId)
 }

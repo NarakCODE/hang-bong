@@ -3,6 +3,7 @@ import test from "node:test"
 
 import {
   adminRouteAllowed,
+  merchantRouteAllowed,
   resolvePostAuthDestination,
   safeNextPath,
 } from "@/lib/models/access"
@@ -156,4 +157,7 @@ test("resolvePostAuthDestination locks incomplete users to onboarding and routes
   )
   assert.equal(adminRouteAllowed("platform_admin", "/admin/approvals"), false)
   assert.equal(adminRouteAllowed("super_admin", "/admin/approvals"), true)
+  assert.equal(merchantRouteAllowed("owner", "/dashboard/customers"), true)
+  assert.equal(merchantRouteAllowed("cashier", "/dashboard/customers"), true)
+  assert.equal(merchantRouteAllowed("fulfillment", "/dashboard/customers"), false)
 })

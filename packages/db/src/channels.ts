@@ -1322,10 +1322,12 @@ async function upsertChannelContactTx(
     const [updatedCustomer] = await tx
       .update(customers)
       .set({
-        ...(input.firstName !== undefined
+        ...(!customer.profileCustomized && input.firstName !== undefined
           ? { firstName: input.firstName ?? input.displayName ?? null }
           : {}),
-        ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
+        ...(!customer.profileCustomized && input.lastName !== undefined
+          ? { lastName: input.lastName }
+          : {}),
         ...(input.avatarUrl !== undefined && input.avatarUrl !== null
           ? { avatarUrl: input.avatarUrl }
           : {}),

@@ -329,6 +329,7 @@ export const NAV_LABELS: Record<
     inbox: string
     overview: string
     orders: string
+    customers: string
     finance: string
     products: string
     categories: string
@@ -343,6 +344,7 @@ export const NAV_LABELS: Record<
     inbox: "Inbox",
     overview: "Overview",
     orders: "Orders",
+    customers: "Customers",
     finance: "Finance",
     products: "Products",
     categories: "Categories",
@@ -356,6 +358,7 @@ export const NAV_LABELS: Record<
     inbox: "ប្រអប់សារ",
     overview: "ទិដ្ឋភាពទូទៅ",
     orders: "ការបញ្ជាទិញ",
+    customers: "អតិថិជន",
     finance: "ហិរញ្ញវត្ថុ",
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
