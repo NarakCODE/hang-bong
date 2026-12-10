@@ -58,8 +58,8 @@ export function useAdminPlatformQrs(scope?: ReadScope) {
   return useApiQuery({
     queryKey: queryKeys.adminPlatformQrs(adminScope),
     enabled,
-    staleTime: QUERY_POLICIES.admin.staleTime,
-    gcTime: QUERY_POLICIES.admin.gcTime,
+    staleTime: QUERY_POLICIES.adminConfig.staleTime,
+    gcTime: QUERY_POLICIES.adminConfig.gcTime,
     query: () =>
       clientReads.listAdminPlatformQrAccounts(
         undefined,
@@ -73,8 +73,8 @@ export function useAdminSubscriptionPlans(scope?: ReadScope) {
   return useApiQuery({
     queryKey: queryKeys.adminPlans(adminScope),
     enabled,
-    staleTime: QUERY_POLICIES.admin.staleTime,
-    gcTime: QUERY_POLICIES.admin.gcTime,
+    staleTime: QUERY_POLICIES.adminConfig.staleTime,
+    gcTime: QUERY_POLICIES.adminConfig.gcTime,
     query: () =>
       clientReads.listAdminSubscriptionPlans(
         impersonationCall(scope?.impersonationSessionId)
@@ -102,6 +102,7 @@ export function useAdminBillingSubmissions(
     enabled,
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
+    keepPreviousScope: adminScope,
     load: (cursor) =>
       clientReads.listAdminBillingSubmissions(
         { cursor, limit, status, storeId },
@@ -121,6 +122,7 @@ export function useAdminPlatformRevenue(
     enabled,
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
+    keepPreviousScope: adminScope,
     query: () =>
       clientReads.getAdminPlatformRevenue(
         { from, to },

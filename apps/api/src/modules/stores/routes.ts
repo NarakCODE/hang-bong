@@ -14,7 +14,10 @@ import {
   patchUiBodySchema,
 } from "@hangbong/contracts"
 
-import { requireUser } from "../../middleware/auth-merchant.js"
+import {
+  requireApprovedUser,
+  requireUser,
+} from "../../middleware/auth-merchant.js"
 import { assertStoreMember, requireStoreAccess } from "../../middleware/rbac.js"
 
 import {
@@ -41,7 +44,10 @@ import {
 export async function registerStoreRoutes(app: ZodApp): Promise<void> {
   app.post(
     "/api/v1/stores",
-    { preHandler: [requireUser], schema: { body: createStoreBodySchema } },
+    {
+      preHandler: [requireUser, requireApprovedUser],
+      schema: { body: createStoreBodySchema },
+    },
     async (request, reply) => {
       const store = await createStore(request.auth!.userId, request.body)
       return reply.code(201).send({ data: store })

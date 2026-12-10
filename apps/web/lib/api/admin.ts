@@ -2,9 +2,12 @@
 
 import {
   adminStoreQuerySchema,
+  adminUserQuerySchema,
   entitlementPatchSchema,
   reviewKycBodySchema,
+  reviewUserApprovalBodySchema,
   suspendStoreBodySchema,
+  type UserApprovalStatus,
 } from "@hangbong/contracts"
 import { z } from "zod"
 
@@ -17,6 +20,7 @@ import {
 } from "@/lib/api/result"
 import {
   adminStoreRecordSchema,
+  adminUserRecordSchema,
   auditLogSchema,
   impersonationSchema,
   kycSubmissionSchema,
@@ -171,5 +175,49 @@ export async function listAuditLogs(
       ...call,
       query: parsed.data,
     })
+  })
+}
+
+export async function listAdminUsers(
+  query?: {
+    cursor?: string
+    limit?: number
+    q?: string
+    status?: UserApprovalStatus
+  },
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = adminUserQuerySchema.safeParse(query ?? {})
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiPage("/api/v1/admin/users", adminUserRecordSchema, {
+      ...call,
+      query: {
+        cursor: parsed.data.cursor,
+        limit: parsed.data.limit,
+        q: parsed.data.q ? parsed.data.q : undefined,
+        status: parsed.data.status,
+      },
+    })
+  })
+}
+
+export async function reviewAdminUserApproval(
+  userId: string,
+  input: z.input<typeof reviewUserApprovalBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = reviewUserApprovalBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `/api/v1/admin/users/${requireUuid(userId, "User id")}/review`,
+      adminUserRecordSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
   })
 }

@@ -3,14 +3,17 @@ import { z } from "zod"
 import {
   ERROR_CODES,
   adminStoreQuerySchema,
+  adminUserQuerySchema,
   countryAccessPolicyOverrideSchema,
   cursorQuerySchema,
   entitlementPatchSchema,
   issueGeoVerificationTokenBodySchema,
   reviewKycBodySchema,
+  reviewUserApprovalBodySchema,
   suspendStoreBodySchema,
 } from "@hangbong/contracts"
 
+import type { EmailTransport } from "../../lib/email.js"
 import { AppError } from "../../lib/errors.js"
 import type { ZodApp } from "../../types.js"
 import { requirePlatformPermission } from "../../middleware/auth-merchant.js"
@@ -22,6 +25,7 @@ import {
   issueCountryAccessVerificationTokenAdmin,
   listAdminDeadLetterOutbox,
   listAdminStores,
+  listAdminUsers,
   listAuditLogs,
   listKycSubmissions,
   overrideEntitlement,
@@ -30,12 +34,14 @@ import {
   resetCountryAccessPolicyAdmin,
   resyncStoreWebhook,
   reviewKycSubmission,
+  reviewUserApproval,
   suspendStore,
   syncAdminStoreBotLogo,
   updateCountryAccessPolicyAdmin,
 } from "./service.js"
 
 const storeParams = z.object({ storeId: z.uuid() })
+const userParams = z.object({ userId: z.uuid() })
 const kycParams = z.object({ submissionId: z.uuid() })
 const auditQuery = cursorQuerySchema.extend({ storeId: z.uuid().optional() })
 const outboxDeadLetterQuery = z.object({
@@ -55,7 +61,54 @@ const requeueOutboxBody = z
     "Specify ids, storeId, or includeAll=true"
   )
 
-export async function registerAdminRoutes(app: ZodApp): Promise<void> {
+export async function registerAdminRoutes(
+  app: ZodApp,
+  options?: { emailTransport?: EmailTransport }
+): Promise<void> {
+  app.get(
+    "/api/v1/admin/users",
+    {
+      preHandler: requirePlatformPermission("users:manage"),
+      schema: { querystring: adminUserQuerySchema },
+    },
+    async (request) =>
+      listAdminUsers({
+        cursor: request.query.cursor,
+        limit: request.query.limit,
+        q: request.query.q,
+        status: request.query.status,
+      })
+  )
+
+  app.post(
+    "/api/v1/admin/users/:userId/review",
+    {
+      preHandler: requirePlatformPermission("users:manage"),
+      schema: { params: userParams, body: reviewUserApprovalBodySchema },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await reviewUserApproval(
+          {
+            userId: request.params.userId,
+            actorUserId: actor.userId,
+            decision: request.body.decision,
+            note: request.body.note,
+            requestId: request.id,
+          },
+          {
+            emailTransport: options?.emailTransport,
+            logger: request.log,
+          }
+        ),
+      }
+    }
+  )
+
   app.get(
     "/api/v1/admin/stores",
     {

@@ -103,25 +103,10 @@ function DashboardOverviewContent() {
   })
   const refreshAnalytics = analyticsQuery.refresh
 
-  const [heldAnalytics, setHeldAnalytics] = React.useState<{
-    storeId: string
-    data: NonNullable<typeof analyticsQuery.data>
-  } | null>(null)
-  if (
-    analyticsQuery.data &&
-    (heldAnalytics === null ||
-      heldAnalytics.storeId !== activeStore.id ||
-      heldAnalytics.data !== analyticsQuery.data)
-  ) {
-    setHeldAnalytics({ storeId: activeStore.id, data: analyticsQuery.data })
-  }
-  const visibleAnalytics =
-    analyticsQuery.data ??
-    (heldAnalytics?.storeId === activeStore.id ? heldAnalytics.data : undefined)
+  const visibleAnalytics = analyticsQuery.data
   const analyticsInitialLoading =
     analyticsQuery.loading && visibleAnalytics === undefined
-  const analyticsSwitching =
-    analyticsQuery.loading && visibleAnalytics !== undefined
+  const analyticsSwitching = analyticsQuery.isPlaceholderData
 
   React.useEffect(() => {
     if (ordersRevision === 0) return

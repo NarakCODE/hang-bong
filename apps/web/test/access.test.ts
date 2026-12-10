@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
+import {
+  adminRouteAllowed,
+  resolvePostAuthDestination,
+  safeNextPath,
+} from "@/lib/models/access"
 
 test("safeNextPath rejects auth, reset, root, and unsafe redirect paths", () => {
   const rejected = [
@@ -150,4 +154,6 @@ test("resolvePostAuthDestination locks incomplete users to onboarding and routes
     }),
     "/admin"
   )
+  assert.equal(adminRouteAllowed("platform_admin", "/admin/approvals"), false)
+  assert.equal(adminRouteAllowed("super_admin", "/admin/approvals"), true)
 })

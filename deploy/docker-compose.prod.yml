@@ -90,6 +90,7 @@ services:
         required: false
     environment:
       NODE_ENV: production
+      APP_ENV: ${APP_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       PORT: ${PORT:-4000}
       RUN_MIGRATIONS_ON_BOOT: "false"
@@ -133,6 +134,9 @@ services:
       EMAIL_REDIRECT_TO: ${EMAIL_REDIRECT_TO:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       SSE_MEMORY_WARN_MB: ${SSE_MEMORY_WARN_MB:-400}
+      TELEGRAM_NOTIFY_BOT_TOKEN: ${TELEGRAM_NOTIFY_BOT_TOKEN:-}
+      TELEGRAM_NOTIFY_CHAT_ID: ${TELEGRAM_NOTIFY_CHAT_ID:-}
+      SECURITY_ALERT_ENABLED: ${SECURITY_ALERT_ENABLED:-true}
       ALLOW_TEST_WALLET_TOPUP: ${ALLOW_TEST_WALLET_TOPUP:-false}
       ALLOW_TELEGRAM_DIGITAL_KHQR: ${ALLOW_TELEGRAM_DIGITAL_KHQR:-false}
     healthcheck:

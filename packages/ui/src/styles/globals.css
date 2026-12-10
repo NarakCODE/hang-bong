@@ -717,6 +717,9 @@
   body {
     @apply bg-background text-foreground;
   }
+  html:has([data-admin-header]) {
+    scroll-padding-block-start: 7rem;
+  }
   button:not(:disabled),
   [role="checkbox"]:not(:disabled),
   [role="radio"]:not(:disabled),

@@ -155,6 +155,14 @@ const INPUT_SIZE_CLASSES: Record<InputSize, string> = {
   large: "h-9 rounded-md px-3 py-0 text-body-regular",
 }
 
+const INPUT_TEXT_SIZE_CLASSES: Record<InputSize, string> = {
+  mini: "text-body-mini-regular placeholder:text-body-mini-regular",
+  micro: "text-body-mini-regular placeholder:text-body-mini-regular",
+  small: "text-body-mini-regular placeholder:text-body-mini-regular",
+  regular: "text-body-small-regular placeholder:text-body-small-regular",
+  large: "text-body-regular placeholder:text-body-regular",
+}
+
 const INPUT_ICON_SIZE_CLASSES: Record<InputSize, string> = {
   mini: "size-3",
   micro: "size-3",
@@ -261,6 +269,7 @@ function Input({
   const isPresetSize = typeof size === "string" && size in INPUT_SIZE_CLASSES
   const resolvedSize: InputSize = isPresetSize ? (size as InputSize) : "regular"
   const sizeClass = INPUT_SIZE_CLASSES[resolvedSize]
+  const textSizeClass = INPUT_TEXT_SIZE_CLASSES[resolvedSize]
 
   const hasErrorText = Boolean(error && errorMessage)
   const hasHintText = Boolean(hint && !hasErrorText)
@@ -280,13 +289,7 @@ function Input({
     variant === "chromeless"
       ? cn(
           "relative w-full border-0 bg-transparent p-0 outline-none",
-          resolvedSize === "mini" ||
-            resolvedSize === "micro" ||
-            resolvedSize === "small"
-            ? "text-body-mini-regular"
-            : resolvedSize === "large"
-              ? "text-body-regular"
-              : "text-body-small-regular",
+          textSizeClass,
           disabled && "cursor-not-allowed text-text-quaternary",
           readOnly && !disabled && "cursor-default"
         )
@@ -339,7 +342,11 @@ function Input({
       <input
         data-size={resolvedSize}
         className={cn(
-          "min-w-0 flex-1 bg-transparent px-0.5 text-body-small-regular text-text-primary outline-none placeholder:font-normal placeholder:text-text-tertiary placeholder:select-none disabled:cursor-not-allowed disabled:text-text-quaternary disabled:placeholder:text-text-quaternary",
+          "min-w-0 flex-1 bg-transparent px-0.5 outline-none",
+          textSizeClass,
+          "placeholder:font-normal placeholder:select-none",
+          "text-text-primary placeholder:text-text-tertiary",
+          "disabled:cursor-not-allowed disabled:text-text-quaternary disabled:placeholder:text-text-quaternary",
           className,
           inputClassName
         )}
@@ -457,7 +464,9 @@ function Input({
           data-slot="input"
           data-size={resolvedSize}
           className={cn(
-            "min-w-0 flex-1 bg-transparent px-0.5 outline-none placeholder:font-normal placeholder:select-none",
+            "min-w-0 flex-1 bg-transparent px-0.5 outline-none",
+            textSizeClass,
+            "placeholder:font-normal placeholder:select-none",
             disabled
               ? "cursor-not-allowed text-text-quaternary placeholder:text-text-quaternary"
               : "text-text-primary placeholder:text-text-tertiary",

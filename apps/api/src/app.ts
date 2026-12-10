@@ -31,6 +31,12 @@ import {
   realtimeHub,
   type RealtimeHubStats,
 } from "./lib/realtime.js"
+import { SecurityMonitor } from "./lib/security-alerts-pure.js"
+import {
+  SecurityAlertDispatcher,
+  createTelegramSecurityTransport,
+  type SecurityAlertTransport,
+} from "./lib/security-alerts.js"
 import { wsHub } from "./lib/ws-hub.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
@@ -54,6 +60,7 @@ export { isOperationalRequestAuthorized }
 
 export async function buildApp(options?: {
   emailTransport?: EmailTransport
+  securityAlertTransport?: SecurityAlertTransport | null
 }) {
   const app = Fastify({
     disableRequestLogging: true,
@@ -112,6 +119,20 @@ export async function buildApp(options?: {
     options: { maxPayload: 64 * 1024 },
   })
   const storeCacheSubscriber = await startStoreCacheSubscriber()
+  const securityMonitor = new SecurityMonitor({ serviceEnv: env.APP_ENV })
+  const securityTransport =
+    options?.securityAlertTransport !== undefined
+      ? options.securityAlertTransport
+      : env.SECURITY_ALERT_ENABLED && env.NODE_ENV !== "test"
+        ? createTelegramSecurityTransport({
+            botToken: env.TELEGRAM_NOTIFY_BOT_TOKEN,
+            chatId: env.TELEGRAM_NOTIFY_CHAT_ID,
+            logger: app.log,
+          })
+        : null
+  const securityDispatcher = new SecurityAlertDispatcher({
+    transport: securityTransport,
+  })
   let shuttingDown = false
   let prevStats: RealtimeHubStats | null = null
   const activeAlertSet = new Set<string>()
@@ -127,6 +148,20 @@ export async function buildApp(options?: {
       if (!activeAlertSet.has(item.alert)) {
         const logFn = item.severity === "critical" ? app.log.error.bind(app.log) : app.log.warn.bind(app.log)
         logFn({ scope: "sse-monitor", ...item }, item.message)
+        const runtimeAlert = securityMonitor.recordRuntimeAlert({
+          alert: item.alert,
+          severity: item.severity,
+          message: item.message,
+          value: item.value,
+          stats: {
+            connectedClients: current.connectedClients,
+            activeChannels: current.activeChannels,
+            subscriberStatus: current.subscriberStatus,
+          },
+        })
+        if (runtimeAlert) {
+          securityDispatcher.enqueue(runtimeAlert)
+        }
       }
     }
     for (const prevAlert of activeAlertSet) {
@@ -142,15 +177,39 @@ export async function buildApp(options?: {
   }, 30_000)
   monitorTimer.unref()
 
+  app.addHook("onResponse", async (request, reply) => {
+    const route = request.routeOptions?.url ?? request.url
+    const { auditLog, alerts } = securityMonitor.recordHttpSample({
+      method: request.method,
+      route,
+      statusCode: reply.statusCode,
+      ip: request.ip,
+      errorCode: request.securityErrorCode,
+      requestId: request.id,
+    })
+    if (auditLog) {
+      if (reply.statusCode >= 500) {
+        request.log.error(auditLog, "API security error event")
+      } else {
+        request.log.warn(auditLog, "API security audit event")
+      }
+    }
+    for (const alert of alerts) {
+      securityDispatcher.enqueue(alert)
+    }
+  })
+
   app.addHook("preClose", async () => {
     shuttingDown = true
     clearInterval(monitorTimer)
+    securityDispatcher.close()
     await storeCacheSubscriber.close()
     await Promise.allSettled([realtimeHub.close(), wsHub.close()])
   })
   app.addHook("onClose", async () => {
     shuttingDown = true
     clearInterval(monitorTimer)
+    securityDispatcher.close()
     await storeCacheSubscriber.close()
     await Promise.allSettled([realtimeHub.close(), wsHub.close()])
   })
@@ -326,7 +385,7 @@ export async function buildApp(options?: {
   await registerCatalogRoutes(app)
   await registerOrderRoutes(app)
   await registerStorefrontRoutes(app)
-  await registerAdminRoutes(app)
+  await registerAdminRoutes(app, { emailTransport: options?.emailTransport })
   await registerBillingRoutes(app)
   await registerInboxRoutes(app)
   await registerPublicPayRoutes(app)

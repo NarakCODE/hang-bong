@@ -20,7 +20,10 @@ import {
 import { AppError } from "../lib/errors.js"
 import { redis } from "../lib/redis.js"
 import { TtlCache } from "../lib/ttl-cache.js"
-import { loadUserAuth } from "./auth-merchant.js"
+import {
+  assertUserApproved,
+  loadUserAuth,
+} from "./auth-merchant.js"
 
 const db = getDb()
 const RBAC_VERSION_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -203,6 +206,7 @@ export function requireStoreAccess(
     if (!member) {
       throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Store access denied")
     }
+    assertUserApproved(auth)
     if (permission && !hasStorePermission(member.role, permission)) {
       throw new AppError(ERROR_CODES.FORBIDDEN, 403, "Store permission denied")
     }
@@ -267,8 +271,16 @@ export async function canSubscribeStoreOrders(
     return hasValidImpersonationSession(userId, storeId, impersonationSessionId)
   }
 
-  const member = await loadMember(storeId, userId)
-  return Boolean(member && hasStorePermission(member.role, "orders:view"))
+  const [user, member] = await Promise.all([
+    loadUserAuth(userId),
+    loadMember(storeId, userId),
+  ])
+  return Boolean(
+    user &&
+      user.approvalStatus === "approved" &&
+      member &&
+      hasStorePermission(member.role, "orders:view")
+  )
 }
 
 export async function canSubscribeStoreInbox(
@@ -280,9 +292,14 @@ export async function canSubscribeStoreInbox(
     return hasValidImpersonationSession(userId, storeId, impersonationSessionId)
   }
 
-  const member = await loadMember(storeId, userId)
+  const [user, member] = await Promise.all([
+    loadUserAuth(userId),
+    loadMember(storeId, userId),
+  ])
   return Boolean(
-    member &&
+    user &&
+      user.approvalStatus === "approved" &&
+      member &&
       (member.storeStatus === "active" || member.storeStatus === "draft") &&
       hasStorePermission(member.role, "inbox:view")
   )

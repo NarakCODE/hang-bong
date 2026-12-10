@@ -25,6 +25,7 @@ export const QUERY_POLICIES = {
   channels: { staleTime: 30_000, gcTime: 10 * 60_000 },
   team: { staleTime: 2 * 60_000, gcTime: 15 * 60_000 },
   admin: { staleTime: 30_000, gcTime: 10 * 60_000 },
+  adminConfig: { staleTime: 5 * 60_000, gcTime: 30 * 60_000 },
   adminKyc: { staleTime: 30_000, gcTime: 5 * 60_000 },
   storefront: { staleTime: 30_000, gcTime: 10 * 60_000 },
   publicPayment: { staleTime: 0, gcTime: 0 },

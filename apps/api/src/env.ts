@@ -26,6 +26,7 @@ const nodeEnv = process.env.NODE_ENV ?? "development"
 
 export const env = {
   NODE_ENV: nodeEnv,
+  APP_ENV: optional("APP_ENV") ?? nodeEnv,
   LOG_LEVEL: process.env.LOG_LEVEL ?? "info",
   PORT: Number(process.env.PORT ?? 4000),
   REDIS_URL: required("REDIS_URL"),
@@ -98,6 +99,9 @@ export const env = {
     const n = raw ? Number(raw) : 400
     return Number.isFinite(n) && n > 0 ? n : 400
   })(),
+  TELEGRAM_NOTIFY_BOT_TOKEN: optional("TELEGRAM_NOTIFY_BOT_TOKEN"),
+  TELEGRAM_NOTIFY_CHAT_ID: optional("TELEGRAM_NOTIFY_CHAT_ID"),
+  SECURITY_ALERT_ENABLED: process.env.SECURITY_ALERT_ENABLED !== "false",
 }
 
 if (!Number.isInteger(env.PORT) || env.PORT <= 0) {

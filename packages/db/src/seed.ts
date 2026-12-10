@@ -131,6 +131,7 @@ if (existing.length === 0) {
         passwordHash: adminHash,
         displayName: "HangBong Super Admin",
         platformRole: "super_admin",
+        approvalStatus: "approved",
         mfaEnabled: true,
         mfaSecretEncrypted: encryptSecret(adminTotp),
       },
@@ -140,6 +141,7 @@ if (existing.length === 0) {
         passwordHash: ownerHash,
         displayName: "Sok Dara",
         platformRole: "user",
+        approvalStatus: "approved",
         mfaEnabled: false,
       },
     ])

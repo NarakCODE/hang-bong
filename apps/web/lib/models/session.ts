@@ -1,4 +1,9 @@
-import { PLATFORM_ROLES, type PlatformRole } from "@hangbong/contracts"
+import {
+  PLATFORM_ROLES,
+  userApprovalStatusSchema,
+  type PlatformRole,
+  type UserApprovalStatus,
+} from "@hangbong/contracts"
 import { z } from "zod"
 
 export const authMethodSchema = z.enum(["pwd", "oauth", "otp"])
@@ -148,6 +153,9 @@ export const meSchema = z.object({
   platformRole: z.enum(PLATFORM_ROLES),
   mfaEnabled: z.boolean(),
   amr: z.array(authMethodSchema),
+  approvalStatus: userApprovalStatusSchema.optional().default("approved"),
+  reviewNote: z.string().nullable().optional(),
+  reviewedAt: z.string().nullable().optional(),
   onboardingComplete: z.boolean(),
 })
 
@@ -165,6 +173,9 @@ export type SessionUser = {
   platformRole: PlatformRole
   mfaEnabled: boolean
   amr: AuthMethod[]
+  approvalStatus?: UserApprovalStatus
+  reviewNote?: string | null
+  reviewedAt?: string | null
   onboardingComplete: boolean
 }
 
@@ -184,6 +195,9 @@ export function meToSessionUser(
     platformRole: me.platformRole,
     mfaEnabled: me.mfaEnabled,
     amr: me.amr,
+    approvalStatus: me.approvalStatus,
+    reviewNote: me.reviewNote ?? null,
+    reviewedAt: me.reviewedAt ?? null,
     onboardingComplete: me.onboardingComplete,
   }
 }

@@ -10,6 +10,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
     const requestId = request.id
     const mapped = toAppError(error)
     if (mapped) {
+      request.securityErrorCode = mapped.code
       return reply.code(mapped.statusCode).send({
         error: {
           code: mapped.code,
@@ -21,6 +22,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
     }
     const statusCode = readStatusCode(error)
     if (statusCode === 429) {
+      request.securityErrorCode = ERROR_CODES.RATE_LIMITED
       return reply.code(429).send({
         error: {
           code: ERROR_CODES.RATE_LIMITED,
@@ -31,6 +33,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
       })
     }
     if (statusCode >= 400 && statusCode < 500) {
+      request.securityErrorCode = ERROR_CODES.VALIDATION_ERROR
       return reply.code(statusCode).send({
         error: {
           code: ERROR_CODES.VALIDATION_ERROR,
@@ -40,6 +43,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
         },
       })
     }
+    request.securityErrorCode = ERROR_CODES.INTERNAL
     const rawMessage = error instanceof Error ? error.message : "Unknown error"
     const message = redactTelegramSecrets(rawMessage)
     if (reply.raw.headersSent) {

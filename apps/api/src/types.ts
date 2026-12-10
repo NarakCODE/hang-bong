@@ -1,6 +1,10 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod"
 
-import type { PlatformRole, StoreRole } from "@hangbong/contracts"
+import type {
+  PlatformRole,
+  StoreRole,
+  UserApprovalStatus,
+} from "@hangbong/contracts"
 import type { Customer, Store, StoreEntitlement } from "@hangbong/db"
 
 export type ZodApp = Parameters<FastifyPluginAsyncZod>[0]
@@ -11,6 +15,8 @@ export type AuthContext = {
   displayName: string
   avatarUrl?: string | null
   platformRole: PlatformRole
+  approvalStatus: UserApprovalStatus
+  reviewNote: string | null
   mfaEnabled: boolean
   amr: Array<"pwd" | "oauth" | "otp">
   sessionVersion: number
@@ -51,5 +57,6 @@ declare module "fastify" {
     idempotencyRecord?: IdempotencyRecordContext
     impersonation?: ImpersonationContext
     storeRole?: StoreRole
+    securityErrorCode?: string
   }
 }

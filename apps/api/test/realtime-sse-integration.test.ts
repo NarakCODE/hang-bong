@@ -312,6 +312,10 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
       data: { accessToken: string; user: { id: string } }
     }
     createdUserIds.push(body.data.user.id)
+    await db
+      .update(users)
+      .set({ approvalStatus: "approved" })
+      .where(eq(users.id, body.data.user.id))
     return { id: body.data.user.id, token: body.data.accessToken }
   }
 
@@ -1116,7 +1120,11 @@ describe("Fastify SSE production-readiness integration (live Redis + PostgreSQL)
       .user.id
     await db
       .update(users)
-      .set({ platformRole: "platform_admin", mfaEnabled: true })
+      .set({
+        platformRole: "platform_admin",
+        approvalStatus: "approved",
+        mfaEnabled: true,
+      })
       .where(eq(users.id, adminUserId))
     await invalidateUserAuthCache(adminUserId)
     const adminToken = signJwt(

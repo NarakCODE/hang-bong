@@ -85,6 +85,7 @@ describe("v2.0 onboarding: OAuth password setup and business type presets", () =
         email,
         passwordHash: null,
         displayName: "Google Merchant",
+        approvalStatus: "approved",
       })
       .returning()
     createdUserIds.push(googleUser!.id)
@@ -190,6 +191,7 @@ describe("v2.0 onboarding: OAuth password setup and business type presets", () =
         email: `legacy-oauth-${runId}@example.test`,
         passwordHash: null,
         displayName: "Legacy OAuth Merchant",
+        approvalStatus: "approved",
       })
       .returning()
     createdUserIds.push(legacyUser!.id)
@@ -290,6 +292,7 @@ describe("v2.0 onboarding: OAuth password setup and business type presets", () =
         email: null,
         passwordHash: null,
         displayName: "Telegram Merchant",
+        approvalStatus: "approved",
       })
       .returning()
     createdUserIds.push(tgUser!.id)

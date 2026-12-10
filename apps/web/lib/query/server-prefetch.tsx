@@ -143,6 +143,7 @@ export async function prefetchOverviewPage({
       })
     )
   }
+
   await Promise.allSettled(tasks)
 }
 
@@ -521,6 +522,28 @@ export async function prefetchAdminLayoutQueries(options: {
         queryFn: ({ pageParam }) =>
           runQueryCall(() =>
             serverReads.listAdminBillingSubmissions({
+              cursor: pageParam,
+              status: "pending",
+              limit: 100,
+            })
+          ),
+      })
+    )
+  }
+
+  if (hasPlatformPermission(role, "users:manage")) {
+    tasks.push(
+      queryClient.prefetchInfiniteQuery({
+        queryKey: queryKeys.adminUsers(adminScope, {
+          status: "pending",
+          limit: 100,
+        }),
+        initialPageParam: undefined as string | undefined,
+        staleTime: QUERY_POLICIES.admin.staleTime,
+        getNextPageParam: nextCursorPageParam,
+        queryFn: ({ pageParam }) =>
+          runQueryCall(() =>
+            serverReads.listAdminUsers({
               cursor: pageParam,
               status: "pending",
               limit: 100,

@@ -1,4 +1,5 @@
 import {
+  PLATFORM_ROLES,
   STORE_ROLES,
   aiAutoReplyConfigSchema,
   botUiConfigSchema,
@@ -14,11 +15,13 @@ import {
   productStatusFilterSchema,
   structuredLocationSnapshotSchema,
   uiConfigSchema,
+  userApprovalStatusSchema,
   type NumberedPageMeta,
   type PageMeta,
   type ProductListMeta,
   type ProductStatusCounts,
   type ProductStatusFilter,
+  type UserApprovalStatus,
 } from "@hangbong/contracts"
 import { z } from "zod"
 
@@ -89,6 +92,25 @@ export const adminStoreRecordSchema = storeRecordSchema.extend({
 })
 
 export type AdminStoreApiRecord = z.infer<typeof adminStoreRecordSchema>
+
+export const adminUserRecordSchema = z.object({
+  id: z.uuid(),
+  email: z.email().nullable(),
+  displayName: z.string(),
+  platformRole: z.enum(PLATFORM_ROLES),
+  approvalStatus: userApprovalStatusSchema,
+  signupCountryCode: z.string().nullable(),
+  reviewedByUserId: z.uuid().nullable(),
+  reviewedByEmail: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  reviewNote: z.string().nullable(),
+  mfaEnabled: z.boolean(),
+  storeCount: z.number().int(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+export type AdminUserApiRecord = z.infer<typeof adminUserRecordSchema>
 
 export const kycSubmissionSchema = z.object({
   id: z.uuid(),

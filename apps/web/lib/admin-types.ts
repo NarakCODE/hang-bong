@@ -108,6 +108,9 @@ export interface PlatformAuditLogRecord {
     | "subscription_plan.update"
     | "subscription.payment_approved"
     | "subscription.payment_rejected"
+    | "user.approval_approved"
+    | "user.approval_rejected"
+    | "user.approval_pending"
   actorEmail: string
   actorRole: PlatformRole
   storeId: string

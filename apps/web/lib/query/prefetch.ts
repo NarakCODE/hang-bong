@@ -1,12 +1,23 @@
 import type { QueryClient } from "@tanstack/react-query"
 
+import { hasPlatformPermission, type PlatformRole } from "@/lib/admin-types"
 import { clientReads } from "@/lib/api/client-reads"
 import { getFinanceDatePresetRange } from "@/lib/finance-helpers"
 import { hasStorePermission, type StoreRole } from "@/lib/hangbong-types"
 import { runQueryCall } from "@/lib/query/api-result"
 import { queryKeys } from "@/lib/query/keys"
 import { QUERY_POLICIES } from "@/lib/query/policies"
-import { isMerchantScopeReady, type MerchantScope } from "@/lib/query/scope"
+import {
+  isAdminScopeReady,
+  isMerchantScopeReady,
+  type AdminScope,
+  type MerchantScope,
+} from "@/lib/query/scope"
+
+const nextCursorPageParam = (lastPage: {
+  meta: { hasMore: boolean; nextCursor?: string | null }
+}) =>
+  lastPage.meta.hasMore ? (lastPage.meta.nextCursor ?? undefined) : undefined
 
 export function prefetchDashboardRoute(options: {
   href: string
@@ -89,17 +100,12 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
-  const nextPageParam = (lastPage: {
-    meta: { hasMore: boolean; nextCursor?: string | null }
-  }) =>
-    lastPage.meta.hasMore ? (lastPage.meta.nextCursor ?? undefined) : undefined
-
   if (route === "/dashboard/orders" && can("orders:view")) {
     void queryClient.prefetchInfiniteQuery({
       queryKey: queryKeys.orderInfinite(scope, { limit: 100 }),
       initialPageParam: undefined as string | undefined,
       staleTime: QUERY_POLICIES.orders.staleTime,
-      getNextPageParam: nextPageParam,
+      getNextPageParam: nextCursorPageParam,
       queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
         runQueryCall(() =>
           clientReads.listOrders(
@@ -117,7 +123,7 @@ export function prefetchDashboardRoute(options: {
       queryKey: queryKeys.conversations(scope, { limit: 30 }),
       initialPageParam: undefined as string | undefined,
       staleTime: QUERY_POLICIES.conversations.staleTime,
-      getNextPageParam: nextPageParam,
+      getNextPageParam: nextCursorPageParam,
       queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
         runQueryCall(() =>
           clientReads.listConversations(
@@ -258,6 +264,148 @@ export function prefetchDashboardRoute(options: {
             scope.storeId,
             scope.impersonationScope ?? undefined
           )
+        ),
+    })
+  }
+}
+
+export function prefetchAdminRoute(options: {
+  href: string
+  queryClient: QueryClient
+  scope: AdminScope
+  role: PlatformRole
+}): void {
+  const { href, queryClient, scope, role } = options
+  if (!isAdminScopeReady(scope)) return
+
+  const call = scope.impersonationScope
+    ? { impersonationSessionId: scope.impersonationScope }
+    : undefined
+  const can = (permission: Parameters<typeof hasPlatformPermission>[1]) =>
+    hasPlatformPermission(role, permission)
+  const route = href.split("?")[0] ?? href
+
+  if (route === "/admin" || route === "/admin/stores") {
+    if (can("stores:read")) {
+      void queryClient.prefetchInfiniteQuery({
+        queryKey: queryKeys.adminStores(scope, { limit: 100 }),
+        initialPageParam: undefined as string | undefined,
+        staleTime: QUERY_POLICIES.admin.staleTime,
+        getNextPageParam: nextCursorPageParam,
+        queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+          runQueryCall(() =>
+            clientReads.listAdminStores({ cursor: pageParam, limit: 100 }, call)
+          ),
+      })
+    }
+    if (route === "/admin") {
+      if (can("stores:read")) {
+        void queryClient.prefetchQuery({
+          queryKey: queryKeys.adminKyc(scope),
+          staleTime: QUERY_POLICIES.adminKyc.staleTime,
+          queryFn: () => runQueryCall(() => clientReads.listAdminKyc(call)),
+        })
+      }
+      if (can("audit:read")) {
+        void queryClient.prefetchInfiniteQuery({
+          queryKey: queryKeys.adminAuditLogs(scope, { limit: 100 }),
+          initialPageParam: undefined as string | undefined,
+          staleTime: QUERY_POLICIES.admin.staleTime,
+          getNextPageParam: nextCursorPageParam,
+          queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+            runQueryCall(() =>
+              clientReads.listAuditLogs({ cursor: pageParam, limit: 100 }, call)
+            ),
+        })
+      }
+      if (can("users:manage")) {
+        void queryClient.prefetchInfiniteQuery({
+          queryKey: queryKeys.adminUsers(scope, { status: "pending", limit: 100 }),
+          initialPageParam: undefined as string | undefined,
+          staleTime: QUERY_POLICIES.admin.staleTime,
+          getNextPageParam: nextCursorPageParam,
+          queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+            runQueryCall(() =>
+              clientReads.listAdminUsers(
+                { cursor: pageParam, status: "pending", limit: 100 },
+                call
+              )
+            ),
+        })
+      }
+    }
+    return
+  }
+
+  if (route === "/admin/approvals" && can("users:manage")) {
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: queryKeys.adminUsers(scope, { status: "pending", limit: 50 }),
+      initialPageParam: undefined as string | undefined,
+      staleTime: QUERY_POLICIES.admin.staleTime,
+      getNextPageParam: nextCursorPageParam,
+      queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+        runQueryCall(() =>
+          clientReads.listAdminUsers(
+            { cursor: pageParam, status: "pending", limit: 50 },
+            call
+          )
+        ),
+    })
+    return
+  }
+
+  if (route === "/admin/kyc" && can("stores:read")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.adminKyc(scope),
+      staleTime: QUERY_POLICIES.adminKyc.staleTime,
+      queryFn: () => runQueryCall(() => clientReads.listAdminKyc(call)),
+    })
+    return
+  }
+
+  if (route === "/admin/billing" && can("billing:read")) {
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: queryKeys.adminBillingSubmissions(scope, {
+        status: "pending",
+        limit: 50,
+      }),
+      initialPageParam: undefined as string | undefined,
+      staleTime: QUERY_POLICIES.admin.staleTime,
+      getNextPageParam: nextCursorPageParam,
+      queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+        runQueryCall(() =>
+          clientReads.listAdminBillingSubmissions(
+            { cursor: pageParam, status: "pending", limit: 50 },
+            call
+          )
+        ),
+    })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.adminPlatformQrs(scope),
+      staleTime: QUERY_POLICIES.adminConfig.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listAdminPlatformQrAccounts(undefined, call)
+        ),
+    })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.adminPlans(scope),
+      staleTime: QUERY_POLICIES.adminConfig.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listAdminSubscriptionPlans(call)),
+    })
+    return
+  }
+
+  if (route === "/admin/audit-logs" && can("audit:read")) {
+    void queryClient.prefetchInfiniteQuery({
+      queryKey: queryKeys.adminAuditLogs(scope, { limit: 100 }),
+      initialPageParam: undefined as string | undefined,
+      staleTime: QUERY_POLICIES.admin.staleTime,
+      getNextPageParam: nextCursorPageParam,
+      queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+        runQueryCall(() =>
+          clientReads.listAuditLogs({ cursor: pageParam, limit: 100 }, call)
         ),
     })
   }

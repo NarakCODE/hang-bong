@@ -3,12 +3,14 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 
+import type { UserApprovalStatus } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
 import {
   runServerAction,
   useAdminBillingSubmissions,
   useAdminKyc,
   useAdminStores,
+  useAdminUsers,
   useAuditLogs,
   useCursorQueryStatus,
   usePendingKeys,
@@ -22,6 +24,7 @@ import {
   reactivateAdminStore,
   resyncAdminWebhook,
   reviewAdminKyc,
+  reviewAdminUserApproval,
   suspendAdminStore,
   syncAdminStoreLogo,
 } from "@/lib/api/admin"
@@ -50,6 +53,7 @@ import {
 } from "@/lib/admin-types"
 
 interface AdminContextValue {
+  principalId: string
   adminRole: PlatformRole
   adminEmail: string
   stores: AdminStoreRecord[]
@@ -58,11 +62,17 @@ interface AdminContextValue {
   kycStatus: QueryStatus
   auditLogs: PlatformAuditLogRecord[]
   auditLogsStatus: CursorQueryStatus
+  pendingApprovalsCount: number
   pendingKycCount: number
   pendingBillingCount: number
   impersonation: ImpersonationSession | null
   pendingKeys: ReadonlySet<string>
   isActionPending: (key: string) => boolean
+  reviewUserApproval: (
+    userId: string,
+    decision: UserApprovalStatus,
+    note?: string
+  ) => Promise<boolean>
   suspendStore: (storeId: string, reason: string) => Promise<boolean>
   reactivateStore: (storeId: string) => Promise<boolean>
   overrideEntitlement: (
@@ -140,6 +150,14 @@ export function AdminProvider({
     status: "pending",
     limit: 100,
   })
+  const canManageUsers = hasPlatformPermission(adminRole, "users:manage")
+  const pendingApprovalsQuery = useAdminUsers({
+    enabled: canManageUsers,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+    status: "pending",
+    limit: 100,
+  })
 
   const storesStatus = useCursorQueryStatus(storesQuery)
   const auditLogsStatus = useCursorQueryStatus(auditLogsQuery)
@@ -175,6 +193,7 @@ export function AdminProvider({
     () => kycSubmissions.filter((item) => item.status === "pending").length,
     [kycSubmissions]
   )
+  const pendingApprovalsCount = pendingApprovalsQuery.items.length
   const pendingBillingCount = pendingBillingQuery.items.length
 
   const storesRef = React.useRef(stores)
@@ -198,6 +217,13 @@ export function AdminProvider({
     if (!principalId) return
     void queryClient.invalidateQueries({
       queryKey: [...queryKeys.adminScope(adminScope), "stores"],
+    })
+  }, [adminScope, principalId, queryClient])
+
+  const invalidateAdminUsers = React.useCallback(() => {
+    if (!principalId) return
+    void queryClient.invalidateQueries({
+      queryKey: [...queryKeys.adminScope(adminScope), "users"],
     })
   }, [adminScope, principalId, queryClient])
 
@@ -372,6 +398,48 @@ export function AdminProvider({
     ]
   )
 
+  const reviewUserApproval = React.useCallback(
+    async (
+      userId: string,
+      decision: UserApprovalStatus,
+      note?: string
+    ): Promise<boolean> => {
+      const res = await runAction(`user:approval:${userId}`, async () => {
+        const result = await runServerAction(() =>
+          reviewAdminUserApproval(userId, { decision, note })
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateAdminUsers()
+        invalidateAdminStores()
+        refreshAuditIfActive()
+        const label = result.data.email ?? result.data.displayName
+        if (decision === "approved") {
+          toast.success({
+            heading: `Authorized ${label}`,
+            description:
+              "Merchant can now create and launch stores in HangBong.",
+          })
+        } else if (decision === "rejected") {
+          toast.warning({
+            heading: `Rejected ${label}`,
+            description: note?.trim() || "Merchant notified of decision.",
+          })
+        } else {
+          toast({
+            heading: `Marked ${label} pending review`,
+            description: note?.trim() || "Store creation paused until re-authorized.",
+          })
+        }
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [invalidateAdminStores, invalidateAdminUsers, refreshAuditIfActive, runAction]
+  )
+
   const startImpersonation = React.useCallback(
     async (storeId: string, reason: string): Promise<boolean> => {
       const res = await runAction(`store:impersonate:${storeId}`, async () => {
@@ -415,6 +483,7 @@ export function AdminProvider({
 
   const value = React.useMemo<AdminContextValue>(
     () => ({
+      principalId,
       adminRole,
       adminEmail,
       stores,
@@ -423,11 +492,13 @@ export function AdminProvider({
       kycStatus,
       auditLogs,
       auditLogsStatus,
+      pendingApprovalsCount,
       pendingKycCount,
       pendingBillingCount,
       impersonation,
       pendingKeys: pending.pendingKeys,
       isActionPending: pending.isPending,
+      reviewUserApproval,
       suspendStore,
       reactivateStore,
       overrideEntitlement,
@@ -438,6 +509,7 @@ export function AdminProvider({
       exitImpersonation,
     }),
     [
+      principalId,
       adminRole,
       adminEmail,
       stores,
@@ -446,11 +518,13 @@ export function AdminProvider({
       kycStatus,
       auditLogs,
       auditLogsStatus,
+      pendingApprovalsCount,
       pendingKycCount,
       pendingBillingCount,
       impersonation,
       pending.pendingKeys,
       pending.isPending,
+      reviewUserApproval,
       suspendStore,
       reactivateStore,
       overrideEntitlement,

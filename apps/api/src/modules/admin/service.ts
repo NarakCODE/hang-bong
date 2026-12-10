@@ -7,6 +7,7 @@ import {
   MARKET_CAPABILITIES,
   type CountryAccessMode,
   type PaymentConfig,
+  type UserApprovalStatus,
 } from "@hangbong/contracts"
 import {
   adminImpersonationSessions,
@@ -29,10 +30,12 @@ import {
   users,
   type Store,
   type StoreEntitlement,
+  type User,
 } from "@hangbong/db"
 
 import { env } from "../../env.js"
 import { decodeCursor, encodeCursor, likeContains } from "../../lib/cursor.js"
+import { defaultEmailTransport, type EmailTransport } from "../../lib/email.js"
 import { AppError } from "../../lib/errors.js"
 import {
   clearCountryPolicyRuntimeOverride,
@@ -41,6 +44,11 @@ import {
   setCountryPolicyRuntimeOverride,
 } from "../../lib/geo-policy.js"
 import { issueGeoVerificationToken } from "../../lib/geo-policy-pure.js"
+import {
+  buildUserApprovalEmail,
+  validateUserApprovalReviewTarget,
+} from "../../lib/user-approval-pure.js"
+import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import {
@@ -1002,4 +1010,202 @@ export async function issueCountryAccessVerificationTokenAdmin(input: {
     },
   })
   return issued
+}
+
+async function enrichAdminUsers(rows: User[]) {
+  if (rows.length === 0) return []
+  const userIds = rows.map((row) => row.id)
+  const reviewerIds = [
+    ...new Set(
+      rows
+        .map((row) => row.reviewedByUserId)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
+
+  const [storeCountRows, reviewerRows] = await Promise.all([
+    db
+      .select({
+        userId: storeMembers.userId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(storeMembers)
+      .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+      .where(and(inArray(storeMembers.userId, userIds), isNull(stores.deletedAt)))
+      .groupBy(storeMembers.userId),
+    reviewerIds.length > 0
+      ? db
+          .select({ id: users.id, email: users.email })
+          .from(users)
+          .where(inArray(users.id, reviewerIds))
+      : Promise.resolve([]),
+  ])
+
+  const storeCountMap = new Map(
+    storeCountRows.map((row) => [row.userId, row.count])
+  )
+  const reviewerEmailMap = new Map(
+    reviewerRows.map((row) => [row.id, row.email])
+  )
+
+  return rows.map((row) => ({
+    id: row.id,
+    email: row.email,
+    displayName: row.displayName,
+    platformRole: row.platformRole,
+    approvalStatus: row.approvalStatus,
+    signupCountryCode: row.signupCountryCode,
+    reviewedByUserId: row.reviewedByUserId,
+    reviewedByEmail: row.reviewedByUserId
+      ? (reviewerEmailMap.get(row.reviewedByUserId) ?? null)
+      : null,
+    reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+    reviewNote: row.reviewNote,
+    mfaEnabled: row.mfaEnabled,
+    storeCount: storeCountMap.get(row.id) ?? 0,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }))
+}
+
+export async function listAdminUsers(query: {
+  cursor?: string
+  limit: number
+  q?: string
+  status?: UserApprovalStatus
+}) {
+  const cursor = query.cursor ? decodeCursor(query.cursor) : null
+  const pattern = query.q ? likeContains(query.q) : null
+  const rows = await db
+    .select()
+    .from(users)
+    .where(
+      and(
+        query.status ? eq(users.approvalStatus, query.status) : undefined,
+        pattern
+          ? or(ilike(users.email, pattern), ilike(users.displayName, pattern))
+          : undefined,
+        cursor
+          ? or(
+              lt(users.createdAt, cursor.createdAt),
+              and(
+                eq(users.createdAt, cursor.createdAt),
+                lt(users.id, cursor.id)
+              )
+            )
+          : undefined
+      )
+    )
+    .orderBy(desc(users.createdAt), desc(users.id))
+    .limit(query.limit + 1)
+
+  const page = rows.slice(0, query.limit)
+  const last = page.at(-1)
+  return {
+    data: await enrichAdminUsers(page),
+    meta: {
+      hasMore: rows.length > query.limit,
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeCursor(last.createdAt, last.id)
+          : null,
+    },
+  }
+}
+
+export async function reviewUserApproval(
+  input: {
+    userId: string
+    actorUserId: string
+    decision: UserApprovalStatus
+    note?: string
+    requestId: string
+  },
+  deps?: {
+    emailTransport?: EmailTransport
+    logger?: { error: (obj: Record<string, unknown>, msg: string) => void }
+  }
+) {
+  const [target] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, input.userId))
+    .limit(1)
+  if (!target) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "User not found")
+  }
+
+  const targetCheck = validateUserApprovalReviewTarget(
+    target,
+    input.actorUserId,
+    input.decision
+  )
+  if (!targetCheck.ok) {
+    throw new AppError(
+      targetCheck.code,
+      targetCheck.statusCode,
+      targetCheck.message
+    )
+  }
+
+  const normalizedNote = input.note?.trim() || null
+  const now = new Date()
+  const [updated] = await db
+    .update(users)
+    .set({
+      approvalStatus: input.decision,
+      reviewedByUserId: input.actorUserId,
+      reviewedAt: now,
+      reviewNote: normalizedNote,
+      updatedAt: now,
+    })
+    .where(eq(users.id, target.id))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "User not found")
+  }
+
+  invalidateUserAuthCache(target.id)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: `user.approval_${input.decision}`,
+    targetType: "user",
+    targetId: target.id,
+    requestId: input.requestId,
+    metadata: {
+      previousStatus: target.approvalStatus,
+      nextStatus: input.decision,
+      note: normalizedNote,
+    },
+  })
+
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  if (
+    (input.decision === "approved" || input.decision === "rejected") &&
+    updated.email &&
+    emailTransport.isEmailConfigured()
+  ) {
+    const emailPayload = buildUserApprovalEmail({
+      displayName: updated.displayName,
+      decision: input.decision,
+      note: normalizedNote,
+    })
+    try {
+      await emailTransport.sendEmail({
+        to: updated.email,
+        subject: emailPayload.subject,
+        html: emailPayload.html,
+        text: emailPayload.text,
+      })
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown error"
+      deps?.logger?.error(
+        { userId: updated.id, decision: input.decision, error: detail },
+        "Failed to send merchant approval status email"
+      )
+    }
+  }
+
+  const [dto] = await enrichAdminUsers([updated])
+  return dto!
 }

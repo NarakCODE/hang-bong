@@ -16,7 +16,6 @@ import {
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { List, ListItem } from "@workspace/ui/components/ui/list"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -280,7 +279,7 @@ export default function AdminKycPage() {
               <section
                 key={activeSubmission.id}
                 aria-label="KYC submission details"
-                className="flex flex-col gap-5 rounded-xl border border-border-gray bg-bg-primary p-5 starting:opacity-0 starting:blur-[2px] transition-[opacity,filter] duration-200 ease-out motion-reduce:transition-none md:p-6 lg:col-span-7"
+                className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-gray bg-bg-primary p-5 starting:opacity-0 starting:blur-[2px] transition-[opacity,filter] duration-200 ease-out motion-reduce:transition-none md:p-6 lg:col-span-7"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
@@ -311,44 +310,40 @@ export default function AdminKycPage() {
                   </span>
                 </div>
 
-                <Separator />
-
-                <dl className="grid gap-4 text-body-small-regular sm:grid-cols-2">
-                  <div className="flex flex-col gap-0.5">
+                <dl className="grid grid-cols-1 gap-4 text-body-small-regular sm:grid-cols-2">
+                  <div className="flex min-w-0 flex-col gap-0.5">
                     <dt className="text-body-mini-regular text-text-tertiary">
                       Store owner
                     </dt>
-                    <dd className="text-text-primary">
+                    <dd className="wrap-anywhere text-text-primary">
                       {activeSubmission.ownerName}
                     </dd>
                   </div>
-                  <div className="flex flex-col gap-0.5">
+                  <div className="flex min-w-0 flex-col gap-0.5">
                     <dt className="text-body-mini-regular text-text-tertiary">
                       Business type
                     </dt>
-                    <dd className="text-text-primary">
+                    <dd className="wrap-anywhere text-text-primary">
                       {activeSubmission.businessType}
                     </dd>
                   </div>
-                  <div className="flex flex-col gap-0.5">
+                  <div className="flex min-w-0 flex-col gap-0.5">
                     <dt className="text-body-mini-regular text-text-tertiary">
                       Bakong account ID
                     </dt>
-                    <dd className="font-mono text-text-primary">
+                    <dd className="wrap-anywhere font-mono text-text-primary">
                       {activeSubmission.bakongAccountId}
                     </dd>
                   </div>
-                  <div className="flex flex-col gap-0.5">
+                  <div className="flex min-w-0 flex-col gap-0.5">
                     <dt className="text-body-mini-regular text-text-tertiary">
                       Settlement bank
                     </dt>
-                    <dd className="text-text-primary">
+                    <dd className="wrap-anywhere text-text-primary">
                       {activeSubmission.bankName}
                     </dd>
                   </div>
                 </dl>
-
-                <Separator />
 
                 <div className="flex flex-col gap-2">
                   <span className="text-body-small-medium text-text-primary">
@@ -386,35 +381,32 @@ export default function AdminKycPage() {
                 ) : null}
 
                 {activeSubmission.status === "pending" && canReview ? (
-                  <>
-                    <Separator />
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        size="regular"
-                        disabled={activeReviewPending}
-                        onClick={() => setRejectOpen(true)}
-                        className="text-red-emphasis hover:bg-red-muted-fill"
-                      >
-                        Reject submission
-                      </Button>
-                      <Button
-                        type="button"
-                        mode="primary"
-                        size="regular"
-                        disabled={activeReviewPending && activeDecision !== "approved"}
-                        loading={{
-                          isLoading:
-                            activeReviewPending && activeDecision === "approved",
-                        }}
-                        iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-                        onClick={() => void handleApprove(activeSubmission.id)}
-                      >
-                        Approve KYC
-                      </Button>
-                    </div>
-                  </>
+                  <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="regular"
+                      disabled={activeReviewPending}
+                      onClick={() => setRejectOpen(true)}
+                      className="text-red-emphasis hover:bg-red-muted-fill"
+                    >
+                      Reject submission
+                    </Button>
+                    <Button
+                      type="button"
+                      mode="primary"
+                      size="regular"
+                      disabled={activeReviewPending && activeDecision !== "approved"}
+                      loading={{
+                        isLoading:
+                          activeReviewPending && activeDecision === "approved",
+                      }}
+                      iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
+                      onClick={() => void handleApprove(activeSubmission.id)}
+                    >
+                      Approve KYC
+                    </Button>
+                  </div>
                 ) : null}
               </section>
             ) : null}
