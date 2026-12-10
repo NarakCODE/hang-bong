@@ -128,7 +128,9 @@ async function capturePrivateInboundMessage(
     ctx.message.photo.length > 0
   if (text === null && !hasPhoto) return null
 
-  const customer = await ensureCustomer(ctx, storeId)
+  const customer = await ensureCustomer(ctx, storeId, {
+    forceRefresh: text !== null && text.trim().startsWith("/start"),
+  })
   if (!customer) return null
 
   let conversation: InboxConversation | null = null
@@ -856,8 +858,12 @@ async function handleStart(
   const chat = ctx.chat?.id
   const payload = typeof ctx.match === "string" ? ctx.match.trim() : ""
 
+  const captured = inboundCaptureMap.get(ctx)
   const [customer, screen] = await Promise.all([
-    chat ? ensureCustomer(ctx, store.id) : Promise.resolve(null),
+    chat
+      ? (captured?.customer ??
+        ensureCustomer(ctx, store.id, { forceRefresh: true }))
+      : Promise.resolve(null),
     chat
       ? patchScreen(store.id, chat, {
           started: true,

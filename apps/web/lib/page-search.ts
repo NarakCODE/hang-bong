@@ -22,6 +22,7 @@ export type PageSearchIconId =
   | "inbox"
   | "overview"
   | "orders"
+  | "customers"
   | "products"
   | "categories"
   | "builder"
@@ -144,6 +145,14 @@ export function buildMerchantPageSearchGroups(input: {
       : 0,
     badgeTone: "amber",
     keywords: ["orders", "sales", "slips", "receipts", "fulfillment", "pending"],
+  })
+  addPage(hasStorePermission(role, "customers:view"), {
+    id: "page-customers",
+    titleEn: labelsEn.customers,
+    titleKm: labelsKm.customers,
+    href: "/dashboard/customers",
+    icon: "customers",
+    keywords: ["customers", "crm", "contacts", "telegram", "users", "phone"],
   })
   addPage(hasStorePermission(role, "catalog:view"), {
     id: "page-products",

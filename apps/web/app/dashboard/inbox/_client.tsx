@@ -249,9 +249,13 @@ function InboxWorkspace() {
   const loadingMoreConvs = conversationsQuery.loadingMore
   const listError = conversationsQuery.error?.message ?? null
 
+  const urlConvId = searchParams.get("conversation")
   const [selectedConvId, setSelectedConvId] = React.useState<string | null>(
-    null
+    () => urlConvId
   )
+  React.useEffect(() => {
+    if (urlConvId) setSelectedConvId(urlConvId)
+  }, [urlConvId])
   const effectiveSelectedConvId = React.useMemo(() => {
     if (selectedConvId && conversations.some((c) => c.id === selectedConvId)) {
       return selectedConvId

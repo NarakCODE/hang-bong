@@ -18,6 +18,7 @@ type MerchantRule = {
 export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   { prefix: "/dashboard/inbox", anyOf: ["inbox:view"] },
   { prefix: "/dashboard/orders", anyOf: ["orders:view"] },
+  { prefix: "/dashboard/customers", anyOf: ["customers:view"] },
   { prefix: "/dashboard/finance", anyOf: ["finance:view"] },
   { prefix: "/dashboard/products", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
@@ -75,6 +76,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
 const MERCHANT_FALLBACKS = [
   "/dashboard/inbox",
   "/dashboard/orders",
+  "/dashboard/customers",
   "/dashboard/finance",
   "/dashboard/products",
   "/dashboard/categories",

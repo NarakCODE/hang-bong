@@ -109,6 +109,7 @@ export function resolveDashboardRouteTitle(
   }
   if (pathname.startsWith("/dashboard/inbox")) return labels.inbox
   if (pathname.startsWith("/dashboard/orders")) return labels.orders
+  if (pathname.startsWith("/dashboard/customers")) return labels.customers
   if (pathname.startsWith("/dashboard/finance")) return labels.finance
   if (pathname.startsWith("/dashboard/products")) return labels.products
   if (pathname.startsWith("/dashboard/categories")) return labels.categories

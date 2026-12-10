@@ -118,6 +118,27 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
+  if (route === "/dashboard/customers" && can("customers:view")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.customerPage(scope, {
+        page: 1,
+        limit: 20,
+        q: "",
+        status: "active",
+      }),
+      staleTime: QUERY_POLICIES.customers.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listCustomers(
+            scope.storeId,
+            { page: 1, limit: 20, status: "active" },
+            call
+          )
+        ),
+    })
+    return
+  }
+
   if (route === "/dashboard/inbox" && can("inbox:view")) {
     void queryClient.prefetchInfiniteQuery({
       queryKey: queryKeys.conversations(scope, { limit: 30 }),

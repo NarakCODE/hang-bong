@@ -100,6 +100,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       )
     case "orders":
       return <ReceiptTextIcon aria-hidden="true" />
+    case "customers":
+      return <UserRoundIcon aria-hidden="true" />
     case "products":
       return <PackageIcon aria-hidden="true" />
     case "categories":
