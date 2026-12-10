@@ -16,6 +16,11 @@ export type StoreQrUpdatedEvent = {
   type: "qr_updated"
 }
 
+export type StoreCustomersUpdatedEvent = {
+  type: "customers_updated"
+  customerId?: string
+}
+
 export type StoreBillingUpdatedEvent = {
   type: "billing_updated"
   planCode?: string
@@ -50,6 +55,19 @@ export function publishStoreDeliveryUpdatedEvent(
 
 export function publishStoreQrUpdatedEvent(storeId: string): void {
   const payload: StoreQrUpdatedEvent = { type: "qr_updated" }
+  void redis
+    .publish(orderEventsChannel(storeId), JSON.stringify(payload))
+    .catch(() => {})
+}
+
+export function publishStoreCustomersUpdatedEvent(
+  storeId: string,
+  customerId?: string
+): void {
+  const payload: StoreCustomersUpdatedEvent = {
+    type: "customers_updated",
+    ...(customerId ? { customerId } : {}),
+  }
   void redis
     .publish(orderEventsChannel(storeId), JSON.stringify(payload))
     .catch(() => {})

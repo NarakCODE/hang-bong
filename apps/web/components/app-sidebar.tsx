@@ -8,6 +8,7 @@ import {
   PackageIcon,
   ReceiptTextIcon,
   TagsIcon,
+  UserRoundIcon,
 } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
@@ -163,6 +164,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         : 0,
       section: "desk",
       keywords: "sales slips receipts fulfillment",
+    },
+    {
+      key: "customers",
+      href: "/dashboard/customers",
+      icon: <UserRoundIcon aria-hidden="true" />,
+      permission: "customers:view",
+      section: "desk",
+      keywords: "crm buyers telegram contacts users phone",
     },
     {
       key: "products",

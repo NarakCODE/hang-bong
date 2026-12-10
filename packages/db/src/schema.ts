@@ -1157,13 +1157,22 @@ export const customers = pgTable(
     firstName: text("first_name"),
     lastName: text("last_name"),
     phone: text("phone"),
+    notes: text("notes"),
     avatarUrl: text("avatar_url"),
     languageCode: text("language_code"),
+    profileCustomized: boolean("profile_customized").notNull().default(false),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [unique("customers_store_id_id_uq").on(table.storeId, table.id)]
+  (table) => [
+    unique("customers_store_id_id_uq").on(table.storeId, table.id),
+    index("customers_store_archived_updated_idx").on(
+      table.storeId,
+      table.archivedAt,
+      table.updatedAt.desc()
+    ),
+  ]
 )
 
 export const channelConnections = pgTable(

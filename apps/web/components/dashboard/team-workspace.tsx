@@ -138,6 +138,8 @@ const PERMISSION_LABELS: Record<StorePermission, string> = {
   "finance:view": "View settlement & finance reports",
   "finance:refund": "Issue order refunds",
   "finance:export": "Export CSV & Excel reconciliation",
+  "customers:view": "View customer directory & profiles",
+  "customers:edit": "Edit customer notes, contacts & archive",
 }
 
 const PERMISSION_GROUPS: ReadonlyArray<PermissionGroupDef> = [
@@ -158,6 +160,11 @@ const PERMISSION_GROUPS: ReadonlyArray<PermissionGroupDef> = [
     id: "inbox",
     title: "Inbox",
     permissions: ["inbox:view", "inbox:reply"],
+  },
+  {
+    id: "customers",
+    title: "Customers",
+    permissions: ["customers:view", "customers:edit"],
   },
   {
     id: "catalog",

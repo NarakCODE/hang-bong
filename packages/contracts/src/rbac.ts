@@ -78,6 +78,8 @@ export const STORE_PERMISSIONS = [
   "finance:view",
   "finance:refund",
   "finance:export",
+  "customers:view",
+  "customers:edit",
 ] as const
 export type StorePermission = (typeof STORE_PERMISSIONS)[number]
 
@@ -108,6 +110,8 @@ export const ROLE_PERMISSIONS = {
     "finance:view",
     "finance:refund",
     "finance:export",
+    "customers:view",
+    "customers:edit",
   ],
   manager: [
     "analytics:view",
@@ -130,6 +134,8 @@ export const ROLE_PERMISSIONS = {
     "finance:view",
     "finance:refund",
     "finance:export",
+    "customers:view",
+    "customers:edit",
   ],
   cashier: [
     "orders:view",
@@ -141,6 +147,7 @@ export const ROLE_PERMISSIONS = {
     "inbox:reply",
     "catalog:view",
     "finance:view",
+    "customers:view",
   ],
   fulfillment: [
     "orders:view",
@@ -187,6 +194,7 @@ export const WRITE_STORE_PERMISSIONS: ReadonlySet<StorePermission> =
     "settings:billing",
     "orders:override_delivery_fee",
     "finance:refund",
+    "customers:edit",
   ])
 
 export function hasPlatformPermission(
