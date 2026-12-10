@@ -1,5 +1,7 @@
 "use client"
 
+import type { UserApprovalStatus } from "@hangbong/contracts"
+
 import { clientReads } from "@/lib/api/client-reads"
 import { impersonationCall, type ReadScope } from "@/hooks/use-server-call"
 import {
@@ -26,6 +28,7 @@ export function useAdminStores(scope?: AdminStoreScope) {
     enabled,
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
+    keepPreviousScope: adminScope,
     load: (cursor) =>
       clientReads.listAdminStores(
         { cursor, limit, q, status },
@@ -45,6 +48,7 @@ export function useAuditLogs(
     enabled,
     staleTime: QUERY_POLICIES.admin.staleTime,
     gcTime: QUERY_POLICIES.admin.gcTime,
+    keepPreviousScope: adminScope,
     load: (cursor) =>
       clientReads.listAuditLogs(
         { cursor, limit, storeId },
@@ -61,5 +65,26 @@ export function useAdminKyc(scope?: ReadScope) {
     staleTime: QUERY_POLICIES.adminKyc.staleTime,
     gcTime: QUERY_POLICIES.adminKyc.gcTime,
     query: () => clientReads.listAdminKyc(impersonationCall(scope?.impersonationSessionId)),
+  })
+}
+
+export function useAdminUsers(
+  scope?: ReadScope & { q?: string; status?: UserApprovalStatus; limit?: number }
+) {
+  const { scope: adminScope, enabled } = useAdminQueryScope(scope)
+  const q = scope?.q
+  const status = scope?.status
+  const limit = scope?.limit
+  return useApiCursorQuery({
+    queryKey: queryKeys.adminUsers(adminScope, { q, status, limit }),
+    enabled,
+    staleTime: QUERY_POLICIES.admin.staleTime,
+    gcTime: QUERY_POLICIES.admin.gcTime,
+    keepPreviousScope: adminScope,
+    load: (cursor) =>
+      clientReads.listAdminUsers(
+        { cursor, limit, q, status },
+        impersonationCall(scope?.impersonationSessionId)
+      ),
   })
 }

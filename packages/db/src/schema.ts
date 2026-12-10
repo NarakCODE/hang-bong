@@ -45,6 +45,12 @@ export const platformRoleEnum = pgEnum("platform_role", [
   "super_admin",
 ])
 
+export const userApprovalStatusEnum = pgEnum("user_approval_status", [
+  "pending",
+  "approved",
+  "rejected",
+])
+
 export const storeStatusEnum = pgEnum("store_status", [
   "draft",
   "active",
@@ -379,10 +385,27 @@ export const users = pgTable(
     mfaSecretEncrypted: text("mfa_secret_encrypted"),
     sessionVersion: integer("session_version").notNull().default(1),
     signupCountryCode: text("signup_country_code"),
+    approvalStatus: userApprovalStatusEnum("approval_status")
+      .notNull()
+      .default("pending"),
+    reviewedByUserId: uuid("reviewed_by_user_id"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [uniqueIndex("users_email_uidx").on(table.email)]
+  (table) => [
+    uniqueIndex("users_email_uidx").on(table.email),
+    index("users_approval_status_created_idx").on(
+      table.approvalStatus,
+      table.createdAt
+    ),
+    foreignKey({
+      name: "users_reviewed_by_user_id_users_id_fk",
+      columns: [table.reviewedByUserId],
+      foreignColumns: [table.id],
+    }).onDelete("set null"),
+  ]
 )
 
 export const oauthAccounts = pgTable(

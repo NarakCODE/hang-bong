@@ -19,7 +19,10 @@ import {
 } from "@workspace/ui/components/ui/skeleton"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
-import type { PlatformAuditLogRecord } from "@/lib/admin-types"
+import {
+  hasPlatformPermission,
+  type PlatformAuditLogRecord,
+} from "@/lib/admin-types"
 import { formatMoney } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
@@ -48,17 +51,32 @@ const ACTION_BADGE_MAP: Record<
     label: "Subscription rejected",
     type: "red",
   },
+  "user.approval_approved": {
+    label: "Merchant authorized",
+    type: "green",
+  },
+  "user.approval_rejected": {
+    label: "Merchant rejected",
+    type: "red",
+  },
+  "user.approval_pending": {
+    label: "Marked pending",
+    type: "amber",
+  },
 }
 
 export default function AdminOverviewPage() {
   const {
+    adminRole,
     stores,
     storesStatus,
     auditLogs,
     auditLogsStatus,
+    pendingApprovalsCount,
     pendingKycCount,
     kycStatus,
   } = useAdmin()
+  const canManageUsers = hasPlatformPermission(adminRole, "users:manage")
 
   const activeCount = stores.filter((s) => s.status === "active").length
   const draftCount = stores.filter((s) => s.status === "draft").length
@@ -86,14 +104,27 @@ export default function AdminOverviewPage() {
         <h1 className="text-title-mini-medium text-text-primary">
           Platform overview
         </h1>
-        <Button
-          mode="primary"
-          size="small"
-          href="/admin/stores"
-          iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" />}
-        >
-          Manage stores
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManageUsers && pendingApprovalsCount > 0 ? (
+            <Button
+              mode="secondary"
+              size="small"
+              href="/admin/approvals"
+            >
+              <span className="tabular-nums">
+                Approvals ({pendingApprovalsCount})
+              </span>
+            </Button>
+          ) : null}
+          <Button
+            mode="primary"
+            size="small"
+            href="/admin/stores"
+            iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" />}
+          >
+            Manage stores
+          </Button>
+        </div>
       </div>
 
       <section
@@ -252,7 +283,9 @@ export default function AdminOverviewPage() {
             </CardTitle>
             <CardAction>
               <Button mode="ghost" size="small" href="/admin/stores">
-                Directory
+                {attentionStores.length > 5
+                  ? `Directory (${attentionStores.length})`
+                  : "Directory"}
               </Button>
             </CardAction>
           </CardHeader>
@@ -303,12 +336,12 @@ export default function AdminOverviewPage() {
                 description="No suspended stores, webhook failures, or pending KYC checks."
               />
             ) : (
-              <div className="flex flex-col divide-y divide-border-gray">
-                {attentionStores.map((store) => (
+              <div className="flex flex-col gap-1.5">
+                {attentionStores.slice(0, 5).map((store) => (
                   <Link
                     key={store.id}
                     href={`/admin/stores?store=${store.id}`}
-                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-none hover:bg-control-hover/60"
+                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-control-hover/60"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <StoreLogo
@@ -412,16 +445,17 @@ export default function AdminOverviewPage() {
                 description="Platform actions will appear here chronologically."
               />
             ) : (
-              <div className="flex flex-col divide-y divide-border-gray">
+              <div className="flex flex-col gap-1.5">
                 {auditLogs.slice(0, 5).map((entry) => {
                   const badge = ACTION_BADGE_MAP[entry.action]
                   return (
-                    <div
+                    <Link
                       key={entry.id}
-                      className="flex items-center justify-between gap-3 py-2.5"
+                      href={`/admin/audit-logs?q=${encodeURIComponent(entry.requestId)}`}
+                      className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-control-hover/60"
                     >
                       <div className="flex min-w-0 flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <span className="truncate text-body-small-medium text-text-primary">
                             {entry.storeName}
                           </span>
@@ -435,10 +469,18 @@ export default function AdminOverviewPage() {
                           {entry.actorEmail} · {entry.createdAt}
                         </span>
                       </div>
-                      <span className="hidden shrink-0 font-mono text-body-mini-regular text-text-tertiary sm:inline">
-                        {entry.requestId}
-                      </span>
-                    </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="hidden font-mono text-body-mini-regular text-text-tertiary sm:inline">
+                          {entry.requestId}
+                        </span>
+                        <HugeiconsIcon
+                          icon={ArrowRight01Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                          className="size-3.5 text-text-tertiary"
+                        />
+                      </div>
+                    </Link>
                   )
                 })}
               </div>

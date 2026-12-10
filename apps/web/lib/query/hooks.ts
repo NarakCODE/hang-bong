@@ -6,8 +6,11 @@ import {
   useInfiniteQuery,
   useMutation,
   useQuery,
+  type InfiniteData,
   type QueryClient,
   type QueryKey,
+  type UndefinedInitialDataInfiniteOptions,
+  type UndefinedInitialDataOptions,
 } from "@tanstack/react-query"
 
 import { useAccess } from "@/components/auth/access-provider"
@@ -23,9 +26,12 @@ import { getBrowserQueryClient } from "@/lib/query/client"
 import {
   createAdminScope,
   createMerchantScope,
+  keepPreviousWithinScope,
   type AdminScope,
   type MerchantScope,
 } from "@/lib/query/scope"
+
+export { keepPreviousWithinScope }
 
 export type ApiFailure = Extract<ApiResult<never>, { ok: false }>
 
@@ -84,6 +90,7 @@ export function useApiQuery<T>(options: {
   enabled?: boolean
   staleTime?: number
   gcTime?: number
+  keepPreviousScope?: MerchantScope | AdminScope
   query: () => Promise<AnyApiResult<T>>
 }) {
   const queryClient = useAppQueryClient()
@@ -93,13 +100,24 @@ export function useApiQuery<T>(options: {
     queryRef.current = options.query
   }, [options.query])
 
-  const result = useQuery(
+  const placeholderData = React.useMemo(
+    () =>
+      options.keepPreviousScope
+        ? (keepPreviousWithinScope<T>(
+            options.keepPreviousScope
+          ) as UndefinedInitialDataOptions<T, Error, T, QueryKey>["placeholderData"])
+        : undefined,
+    [options.keepPreviousScope]
+  )
+
+  const result = useQuery<T, Error, T>(
     {
       queryKey: options.queryKey,
       queryFn: () => runQueryCall(() => queryRef.current()),
       enabled,
       staleTime: options.staleTime,
       gcTime: options.gcTime,
+      placeholderData,
     },
     queryClient
   )
@@ -136,6 +154,7 @@ export function useApiQuery<T>(options: {
       error,
       loading: enabled && result.isPending,
       refreshing: enabled && result.isFetching && !result.isPending,
+      isPlaceholderData: enabled && result.isPlaceholderData,
       updatedAt: result.dataUpdatedAt > 0 ? result.dataUpdatedAt : null,
       refresh,
     }),
@@ -147,6 +166,7 @@ export function useApiQuery<T>(options: {
       result.dataUpdatedAt,
       result.isFetching,
       result.isPending,
+      result.isPlaceholderData,
     ]
   )
 }
@@ -156,6 +176,7 @@ export function useApiCursorQuery<T>(options: {
   enabled?: boolean
   staleTime?: number
   gcTime?: number
+  keepPreviousScope?: MerchantScope | AdminScope
   load: (cursor?: string) => Promise<ApiResult<Page<T>>>
 }) {
   const queryClient = useAppQueryClient()
@@ -165,7 +186,29 @@ export function useApiCursorQuery<T>(options: {
     loadRef.current = options.load
   }, [options.load])
 
-  const result = useInfiniteQuery(
+  const placeholderData = React.useMemo(
+    () =>
+      options.keepPreviousScope
+        ? (keepPreviousWithinScope<InfiniteData<Page<T>, string | undefined>>(
+            options.keepPreviousScope
+          ) as UndefinedInitialDataInfiniteOptions<
+            Page<T>,
+            Error,
+            InfiniteData<Page<T>, string | undefined>,
+            QueryKey,
+            string | undefined
+          >["placeholderData"])
+        : undefined,
+    [options.keepPreviousScope]
+  )
+
+  const result = useInfiniteQuery<
+    Page<T>,
+    Error,
+    InfiniteData<Page<T>, string | undefined>,
+    QueryKey,
+    string | undefined
+  >(
     {
       queryKey: options.queryKey,
       initialPageParam: undefined as string | undefined,
@@ -175,6 +218,7 @@ export function useApiCursorQuery<T>(options: {
       enabled,
       staleTime: options.staleTime,
       gcTime: options.gcTime,
+      placeholderData,
     },
     queryClient
   )
@@ -229,6 +273,7 @@ export function useApiCursorQuery<T>(options: {
       loading: enabled && result.isPending,
       refreshing: enabled && result.isFetching && !result.isPending,
       loadingMore: enabled && result.isFetchingNextPage,
+      isPlaceholderData: enabled && result.isPlaceholderData,
       updatedAt: result.dataUpdatedAt > 0 ? result.dataUpdatedAt : null,
       error,
     }),
@@ -243,6 +288,7 @@ export function useApiCursorQuery<T>(options: {
       result.isFetching,
       result.isFetchingNextPage,
       result.isPending,
+      result.isPlaceholderData,
     ]
   )
 }

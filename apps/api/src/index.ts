@@ -5,9 +5,25 @@ import { env } from "./env.js"
 import { isEmailConfigured } from "./lib/email.js"
 import { redis } from "./lib/redis.js"
 import { realtimeHub } from "./lib/realtime.js"
+import { SecurityMonitor } from "./lib/security-alerts-pure.js"
+import {
+  SecurityAlertDispatcher,
+  createTelegramSecurityTransport,
+} from "./lib/security-alerts.js"
 import { telegramOutboundQueue } from "./queues.js"
 
 const app = await buildApp()
+const lifecycleMonitor = new SecurityMonitor({ serviceEnv: env.APP_ENV })
+const lifecycleDispatcher = new SecurityAlertDispatcher({
+  transport:
+    env.SECURITY_ALERT_ENABLED && env.NODE_ENV !== "test"
+      ? createTelegramSecurityTransport({
+          botToken: env.TELEGRAM_NOTIFY_BOT_TOKEN,
+          chatId: env.TELEGRAM_NOTIFY_CHAT_ID,
+          logger: app.log,
+        })
+      : null,
+})
 
 let shuttingDown = false
 
@@ -25,6 +41,17 @@ async function shutdown(signal: string): Promise<void> {
       { signal, realtimeStats: realtimeHub.getStats() },
       "shutting down"
     )
+    await lifecycleDispatcher
+      .sendImmediate(
+        lifecycleMonitor.createLifecycleAlert({
+          event: "stopping",
+          message: `API received ${signal} and is shutting down`,
+          details: [`port=${env.PORT}`],
+        }),
+        1_500
+      )
+      .catch(() => {})
+    lifecycleDispatcher.close()
     await app.close()
     await telegramOutboundQueue.close()
     await redis.quit()
@@ -66,6 +93,19 @@ app.log.info(
     telegramOAuthConfigured: Boolean(
       env.TELEGRAM_CLIENT_ID && env.TELEGRAM_CLIENT_SECRET
     ),
+    securityAlertsConfigured: lifecycleDispatcher.enabled,
   },
   "api startup config"
 )
+
+if (lifecycleDispatcher.enabled) {
+  void lifecycleDispatcher
+    .sendImmediate(
+      lifecycleMonitor.createLifecycleAlert({
+        event: "started",
+        message: "HangBong API security & runtime monitor started",
+        details: [`port=${env.PORT}`, `publicUrl=${env.API_PUBLIC_URL}`],
+      })
+    )
+    .catch(() => {})
+}

@@ -176,10 +176,39 @@ export const analyticsQuerySchema = z.object({
   range: z.enum(["today", "7d", "30d"]).default("today"),
 })
 
+export const USER_APPROVAL_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+] as const
+export type UserApprovalStatus = (typeof USER_APPROVAL_STATUSES)[number]
+export const userApprovalStatusSchema = z.enum(USER_APPROVAL_STATUSES)
+
 export const reviewKycBodySchema = z.object({
   decision: z.enum(["approved", "rejected"]),
   note: z.string().trim().max(500).optional(),
 })
+
+export const reviewUserApprovalBodySchema = z
+  .object({
+    decision: userApprovalStatusSchema,
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      (data.decision === "rejected" || data.decision === "pending") &&
+      (!data.note || data.note.length === 0)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["note"],
+        message:
+          data.decision === "rejected"
+            ? "Review note is required when rejecting an account"
+            : "Review note is required when moving an account to pending",
+      })
+    }
+  })
 
 export const connectBotBodySchema = z.object({
   botToken: z
@@ -339,6 +368,10 @@ export const entitlementPatchSchema = z.object({
 
 export const adminStoreQuerySchema = cursorQuerySchema.extend({
   status: z.enum(["draft", "active", "suspended"]).optional(),
+})
+
+export const adminUserQuerySchema = cursorQuerySchema.extend({
+  status: userApprovalStatusSchema.optional(),
 })
 
 export const productStatusFilterSchema = z.enum(["all", "published", "draft"])

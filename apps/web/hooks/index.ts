@@ -76,7 +76,12 @@ export {
   useStorefrontWallet,
   useUploadStorefrontOrderSlip,
 } from "@/hooks/use-storefront"
-export { useAdminKyc, useAdminStores, useAuditLogs } from "@/hooks/use-admin"
+export {
+  useAdminKyc,
+  useAdminStores,
+  useAdminUsers,
+  useAuditLogs,
+} from "@/hooks/use-admin"
 export {
   runServerAction,
   useCursorQueryStatus,

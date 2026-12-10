@@ -58,7 +58,7 @@ interface NavItemConfig {
   permission?: StorePermission
   anyOfPermissions?: readonly StorePermission[]
   badgeCount?: number
-  section: SidebarSectionId
+  section?: SidebarSectionId
   keywords?: string
 }
 
@@ -212,36 +212,36 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       section: "store",
       keywords: "plan subscription usage",
     },
-    {
-      key: "settings",
-      href: "/settings",
-      icon: <HugeiconsIcon icon={SettingsIcon} strokeWidth={2} aria-hidden="true" />,
-      anyOfPermissions: [
-        "settings:payment",
-        "settings:delivery",
-        "settings:channels",
-        "settings:bot",
-      ],
-      section: "store",
-      keywords: "bakong khqr telegram bot payment delivery carriers shipping",
-    },
   ]
 
-  const visibleItems = navItems.filter((item) => {
+  const settingsNavItem: NavItemConfig = {
+    key: "settings",
+    href: "/settings",
+    icon: <HugeiconsIcon icon={SettingsIcon} strokeWidth={2} aria-hidden="true" />,
+    anyOfPermissions: [
+      "settings:payment",
+      "settings:delivery",
+      "settings:channels",
+      "settings:bot",
+    ],
+    keywords: "bakong khqr telegram bot payment delivery carriers shipping",
+  }
+
+  const isNavItemVisible = (item: NavItemConfig) => {
     if (item.anyOfPermissions) {
       return item.anyOfPermissions.some((perm) => hasStorePermission(role, perm))
     }
     return !item.permission || hasStorePermission(role, item.permission)
-  })
+  }
 
-  const canOpenSettings =
-    hasStorePermission(role, "settings:payment") ||
-    hasStorePermission(role, "settings:delivery") ||
-    hasStorePermission(role, "settings:channels") ||
-    hasStorePermission(role, "settings:bot")
+  const visibleItems = navItems.filter(isNavItemVisible)
+  const canOpenSettings = isNavItemVisible(settingsNavItem)
   const canInvite = hasStorePermission(role, "team:invite_below_manager")
 
-  const matchedRouteHref = matchRouteHref(pathname, visibleItems)
+  const matchedRouteHref = matchRouteHref(
+    pathname,
+    canOpenSettings ? [...visibleItems, settingsNavItem] : visibleItems
+  )
   const activeHref =
     pendingNav && pendingNav.from === pathname ? pendingNav.to : matchedRouteHref
 
@@ -456,6 +456,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-text-tertiary" />
             </Link>
           </div>
+        ) : null}
+        {canOpenSettings ? (
+          <SidebarMenu>{renderNavLink(settingsNavItem)}</SidebarMenu>
         ) : null}
         <NavUser
           user={{

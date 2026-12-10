@@ -49,6 +49,7 @@ describe("notification contracts", () => {
       "subscription.expired",
       "store.suspended",
       "store.reactivated",
+      "user.registration_pending",
       "system.announcement",
     ])
     assert.deepEqual(NOTIFICATION_SEVERITIES, [
@@ -260,6 +261,7 @@ describe("notification db helpers & migration", () => {
     assert.deepEqual(PLATFORM_NOTIFICATION_TYPES, [
       "kyc.submitted",
       "subscription.payment_submitted",
+      "user.registration_pending",
       "system.announcement",
     ])
 

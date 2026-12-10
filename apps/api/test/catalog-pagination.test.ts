@@ -10,7 +10,7 @@ import {
   stockAdjustmentLogs,
   users,
 } from "@hangbong/db"
-import { inArray } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 
 import { buildApp } from "../src/app.js"
 import { redis } from "../src/lib/redis.js"
@@ -61,6 +61,10 @@ describe("Catalog & stock adjustments server-side pagination API", () => {
     token = registerBody.data.accessToken
     userId = registerBody.data.user.id
     createdUserIds.add(userId)
+    await db
+      .update(users)
+      .set({ approvalStatus: "approved" })
+      .where(eq(users.id, userId))
 
     const createStoreRes = await app.inject({
       method: "POST",

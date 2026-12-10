@@ -55,24 +55,6 @@ const STOCK_HISTORY_PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX_LENGTH = 80
 
-/**
- * Keeps the last loaded value visible while the next page/filter loads, so
- * paging does not flash a skeleton. Dropped when `scopeKey` (store) changes.
- */
-function useHeldValue<T>(value: T | undefined, scopeKey: string) {
-  const [held, setHeld] = React.useState<{ key: string; value: T } | null>(
-    null
-  )
-  if (
-    value !== undefined &&
-    (held === null || held.key !== scopeKey || held.value !== value)
-  ) {
-    setHeld({ key: scopeKey, value })
-  }
-  if (value !== undefined) return value
-  return held !== null && held.key === scopeKey ? held.value : undefined
-}
-
 function resolveTotalPages(meta: PageMeta | undefined, page: number): number {
   if (!meta) return 1
   if (meta.totalPages !== undefined) return Math.max(1, meta.totalPages)
@@ -90,18 +72,17 @@ function StockHistoryDrawerBody() {
     { page, limit: STOCK_HISTORY_PAGE_SIZE },
     catalogScope
   )
-  const result = useHeldValue(
-    query.data,
-    `${storeId}:${catalogScope.impersonationSessionId ?? ""}`
-  )
+  const result = query.data
   const entries = React.useMemo(
     () => (result?.data ?? []).map(mapStockAdjustmentLogToUi),
     [result]
   )
   const totalPages = resolveTotalPages(result?.meta, page)
-  const switchingPage = query.loading && result !== undefined
+  const switchingPage = query.isPlaceholderData
 
-  const loadedTotalPages = query.data?.meta.totalPages
+  const loadedTotalPages = query.isPlaceholderData
+    ? undefined
+    : query.data?.meta.totalPages
   if (
     loadedTotalPages !== undefined &&
     page > Math.max(1, loadedTotalPages)
@@ -291,10 +272,7 @@ export default function ProductsPage() {
     { page: currentPage, limit: pageSize, q, status: statusFilter },
     catalogScope
   )
-  const productPage = useHeldValue(
-    productsQuery.data,
-    `${catalogScope.storeId}:${catalogScope.impersonationSessionId ?? ""}`
-  )
+  const productPage = productsQuery.data
   const products = React.useMemo(
     () => (productPage?.data ?? []).map(mapApiProductToUi),
     [productPage]
@@ -303,10 +281,12 @@ export default function ProductsPage() {
   const counts = pageMeta?.counts
   const totalPages = resolveTotalPages(pageMeta, currentPage)
   const matchingTotal = pageMeta?.total
-  const switchingPage = productsQuery.loading && productPage !== undefined
+  const switchingPage = productsQuery.isPlaceholderData
   const isFiltered = q !== "" || statusFilter !== "all"
 
-  const loadedTotalPages = productsQuery.data?.meta.totalPages
+  const loadedTotalPages = productsQuery.isPlaceholderData
+    ? undefined
+    : productsQuery.data?.meta.totalPages
   if (
     loadedTotalPages !== undefined &&
     currentPage > Math.max(1, loadedTotalPages)

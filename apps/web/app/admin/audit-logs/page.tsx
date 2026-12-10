@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
@@ -13,7 +14,13 @@ import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 
-type ActionFilter = "all" | "store" | "entitlement" | "impersonate" | "kyc"
+type ActionFilter =
+  | "all"
+  | "approval"
+  | "store"
+  | "entitlement"
+  | "impersonate"
+  | "kyc"
 
 const ACTION_BADGE_MAP: Record<
   PlatformAuditLogRecord["action"],
@@ -42,15 +49,39 @@ const ACTION_BADGE_MAP: Record<
     label: "subscription.payment_rejected",
     type: "red",
   },
+  "user.approval_approved": {
+    label: "user.approval_approved",
+    type: "green",
+  },
+  "user.approval_rejected": {
+    label: "user.approval_rejected",
+    type: "red",
+  },
+  "user.approval_pending": {
+    label: "user.approval_pending",
+    type: "amber",
+  },
 }
 
-export default function AdminAuditLogsPage() {
+function AdminAuditLogsContent() {
+  const searchParams = useSearchParams()
+  const initialQuery = searchParams.get("q") ?? ""
   const { auditLogs, auditLogsStatus } = useAdmin()
-  const [query, setQuery] = React.useState("")
-  const [actionFilter, setActionFilter] = React.useState<ActionFilter>("all")
-  const [expandedId, setExpandedId] = React.useState<string | null>(
-    () => auditLogs[0]?.id ?? null
+  const [queryState, setQueryState] = React.useState<{
+    base: string
+    value: string
+  } | null>(null)
+  const query =
+    queryState?.base === initialQuery ? queryState.value : initialQuery
+  const setQuery = React.useCallback(
+    (value: string) => setQueryState({ base: initialQuery, value }),
+    [initialQuery]
   )
+  const [actionFilter, setActionFilter] = React.useState<ActionFilter>("all")
+  const [expandedState, setExpandedState] = React.useState<{
+    userToggled: boolean
+    id: string | null
+  }>(() => ({ userToggled: false, id: auditLogs[0]?.id ?? null }))
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -68,6 +99,8 @@ export default function AdminAuditLogsPage() {
         if (entry.action !== "store.entitlement") return false
       } else if (actionFilter === "impersonate") {
         if (entry.action !== "store.impersonate") return false
+      } else if (actionFilter === "approval") {
+        if (!entry.action.startsWith("user.approval_")) return false
       } else if (actionFilter === "kyc") {
         if (!entry.action.startsWith("kyc.")) return false
       }
@@ -82,46 +115,55 @@ export default function AdminAuditLogsPage() {
     })
   }, [actionFilter, auditLogs, query])
 
+  const autoMatchedId =
+    query.trim() && filtered.length === 1 && filtered[0] ? filtered[0].id : null
+  const expandedId = expandedState.userToggled
+    ? expandedState.id
+    : (autoMatchedId ?? expandedState.id)
+
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-title-mini-medium text-text-primary">
-          Immutable audit log
-        </h1>
+    <div className="flex flex-1 flex-col gap-5">
+      <h1 className="text-title-mini-medium text-text-primary">
+        Immutable audit log
+      </h1>
+
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="w-full md:max-w-sm">
+          <SearchField
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Search actor, store, action, or request ID"
+            aria-label="Search audit logs"
+          />
+        </div>
         <Tabs.Root
           value={actionFilter}
           onValueChange={(next) => setActionFilter(next as ActionFilter)}
         >
           <Tabs.List
             aria-label="Filter audit logs by action type"
-            className="flex-wrap border-b border-fill-quaternary"
+            className="border-b border-fill-quaternary"
           >
-            <Tabs.Trigger value="all" className="h-10">
+            <Tabs.Trigger value="all" className="h-9">
               All
             </Tabs.Trigger>
-            <Tabs.Trigger value="store" className="h-10">
+            <Tabs.Trigger value="approval" className="h-9">
+              Approvals
+            </Tabs.Trigger>
+            <Tabs.Trigger value="store" className="h-9">
               Lifecycle
             </Tabs.Trigger>
-            <Tabs.Trigger value="entitlement" className="h-10">
+            <Tabs.Trigger value="entitlement" className="h-9">
               Entitlements
             </Tabs.Trigger>
-            <Tabs.Trigger value="impersonate" className="h-10">
+            <Tabs.Trigger value="impersonate" className="h-9">
               Impersonation
             </Tabs.Trigger>
-            <Tabs.Trigger value="kyc" className="h-10">
+            <Tabs.Trigger value="kyc" className="h-9">
               KYC
             </Tabs.Trigger>
           </Tabs.List>
         </Tabs.Root>
-      </div>
-
-      <div className="max-w-sm">
-        <SearchField
-          value={query}
-          onValueChange={setQuery}
-          placeholder="Search actor, store, action, or request ID"
-          aria-label="Search audit logs"
-        />
       </div>
 
       {auditLogsStatus.loading ? (
@@ -181,11 +223,15 @@ export default function AdminAuditLogsPage() {
                     type="button"
                     aria-expanded={isExpanded}
                     onClick={() =>
-                      setExpandedId((prev) =>
-                        prev === entry.id ? null : entry.id
-                      )
+                      setExpandedState((prev) => ({
+                        userToggled: true,
+                        id:
+                          (prev.userToggled ? prev.id : expandedId) === entry.id
+                            ? null
+                            : entry.id,
+                      }))
                     }
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <div className="flex min-w-0 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -272,5 +318,23 @@ export default function AdminAuditLogsPage() {
         </div>
       )}
     </div>
+  )
+}
+
+export default function AdminAuditLogsPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <SkeletonGroup
+          label="Loading audit logs"
+          className="flex flex-1 flex-col gap-5"
+        >
+          <Skeleton width="180px" height="24px" />
+          <Skeleton width="100%" height="240px" className="rounded-xl" />
+        </SkeletonGroup>
+      }
+    >
+      <AdminAuditLogsContent />
+    </React.Suspense>
   )
 }

@@ -654,7 +654,10 @@ export function NotificationsProvider({
               break
             }
             commitState((prev) => applyLiveNotification(prev, frame.notification))
-            if (frame.notification.type === "subscription.payment_submitted") {
+            if (
+              frame.notification.type === "subscription.payment_submitted" ||
+              frame.notification.type === "user.registration_pending"
+            ) {
               void queryClient.invalidateQueries({
                 queryKey: queryKeys.adminRoot(),
               })

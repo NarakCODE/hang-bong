@@ -342,6 +342,10 @@ describe("Telegram webhook -> BullMQ delivery -> KHQR reconciliation -> SSE E2E"
     ownerToken = regJson.data.accessToken
     ownerId = regJson.data.user.id
     createdUserIds.push(ownerId)
+    await db
+      .update(users)
+      .set({ approvalStatus: "approved" })
+      .where(eq(users.id, ownerId))
 
     const storeRes = await app.inject({
       method: "POST",

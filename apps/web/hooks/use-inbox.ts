@@ -16,6 +16,7 @@ import { missingId, type ReadScope } from "@/hooks/use-server-call"
 import { mergeConversationMessages, sortConversationsDesc } from "@/lib/inbox-state"
 import { isNextControlError, runQueryCall, toApiFailure } from "@/lib/query/api-result"
 import {
+  keepPreviousWithinScope,
   useApiQuery,
   useAppQueryClient,
   useMerchantQueryScope,
@@ -78,6 +79,7 @@ export function useInboxConversations(
       enabled,
       staleTime: QUERY_POLICIES.conversations.staleTime,
       gcTime: QUERY_POLICIES.conversations.gcTime,
+      placeholderData: keepPreviousWithinScope(merchantScope),
     },
     queryClient
   )

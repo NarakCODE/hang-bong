@@ -31,6 +31,7 @@ export function useStoreAnalytics(
     enabled,
     staleTime: QUERY_POLICIES.analytics.staleTime,
     gcTime: QUERY_POLICIES.analytics.gcTime,
+    keepPreviousScope: merchantScope,
     query: () =>
       storeId
         ? clientReads.getStoreAnalytics(

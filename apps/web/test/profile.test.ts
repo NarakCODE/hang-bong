@@ -40,6 +40,22 @@ test("meToSessionUser preserves Google/custom avatar fields and defaults missing
   assert.equal(legacyMapped.avatarUrl, null)
   assert.equal(legacyMapped.avatarSource, "none")
   assert.deepEqual(legacyMapped.linkedProviders, [])
+  assert.equal(legacyMapped.approvalStatus, "approved")
+
+  const pendingParsed = meSchema.parse({
+    userId,
+    email: "pending@hangbong.test",
+    displayName: "Pending Shop",
+    platformRole: "user",
+    mfaEnabled: false,
+    amr: ["pwd"],
+    approvalStatus: "rejected",
+    reviewNote: "Missing tax doc",
+    onboardingComplete: false,
+  })
+  const pendingMapped = meToSessionUser(pendingParsed)
+  assert.equal(pendingMapped.approvalStatus, "rejected")
+  assert.equal(pendingMapped.reviewNote, "Missing tax doc")
 })
 
 test("SettingsProfileSection renders Google avatar, upload controls, and Google fallback action for custom uploads", () => {

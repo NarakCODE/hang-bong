@@ -70,6 +70,10 @@ import {
 } from "../../lib/profile-pure.js"
 import { createRedisSubscriber, redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
+import {
+  assertUserApproved,
+  invalidateUserAuthCache,
+} from "../../middleware/auth-merchant.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { publishStoreDeliveryUpdatedEvent } from "../../lib/order-events.js"
 import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
@@ -198,7 +202,12 @@ export async function createStore(
 
   const [[ownerUser], [existingMembership]] = await Promise.all([
     db
-      .select({ id: users.id, passwordHash: users.passwordHash })
+      .select({
+        id: users.id,
+        passwordHash: users.passwordHash,
+        approvalStatus: users.approvalStatus,
+        reviewNote: users.reviewNote,
+      })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1),
@@ -209,6 +218,9 @@ export async function createStore(
       .where(and(eq(storeMembers.userId, userId), isNull(stores.deletedAt)))
       .limit(1),
   ])
+  if (ownerUser) {
+    assertUserApproved(ownerUser)
+  }
   if (ownerUser && ownerUser.passwordHash === null && !existingMembership) {
     throw new AppError(
       ERROR_CODES.PASSWORD_SETUP_REQUIRED,
@@ -1169,6 +1181,10 @@ export async function acceptInvitation(token: string, userId: string) {
       "This invitation was sent to another email"
     )
   }
+  if (user.approvalStatus === "rejected") {
+    assertUserApproved(user)
+  }
+  const shouldAutoApprove = user.approvalStatus === "pending"
   await db.transaction(async (tx) => {
     await tx
       .insert(storeMembers)
@@ -1186,7 +1202,21 @@ export async function acceptInvitation(token: string, userId: string) {
       .update(storeInvitations)
       .set({ acceptedAt: new Date() })
       .where(eq(storeInvitations.id, invitation.id))
+    if (shouldAutoApprove) {
+      await tx
+        .update(users)
+        .set({
+          approvalStatus: "approved",
+          reviewedAt: new Date(),
+          reviewNote: "Auto-approved via store staff invitation",
+          updatedAt: new Date(),
+        })
+        .where(and(eq(users.id, userId), eq(users.approvalStatus, "pending")))
+    }
   })
+  if (shouldAutoApprove) {
+    invalidateUserAuthCache(userId)
+  }
   await invalidateStoreAccess(invitation.storeId)
   await emitStoreNotifications({
     storeId: invitation.storeId,

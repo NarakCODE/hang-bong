@@ -103,14 +103,17 @@ test("buildAdminPageSearchGroups gates audit logs and billing by platform role",
   assert.ok(supportHrefs.has("/admin/stores"))
   assert.ok(supportHrefs.has("/admin/audit-logs"))
   assert.equal(supportHrefs.has("/admin/billing"), false)
+  assert.equal(supportHrefs.has("/admin/approvals"), false)
 
   const superGroups = buildAdminPageSearchGroups({
     adminRole: "super_admin",
+    pendingApprovalsCount: 3,
     pendingBillingCount: 2,
   })
   const superHrefs = new Set(
     superGroups.flatMap((group) => group.items.map((item) => item.href))
   )
+  assert.ok(superHrefs.has("/admin/approvals"))
   assert.ok(superHrefs.has("/admin/billing"))
   assert.ok(superHrefs.has("/dashboard"))
 })

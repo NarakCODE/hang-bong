@@ -124,6 +124,7 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
         email: `mqr-owner-${runId}@example.test`,
         displayName: "Manual QR Owner",
         platformRole: "user",
+        approvalStatus: "approved",
       })
       .returning()
     assert.ok(ownerUser)
@@ -135,6 +136,7 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
         email: `mqr-cashier-${runId}@example.test`,
         displayName: "Manual QR Cashier",
         platformRole: "user",
+        approvalStatus: "approved",
       })
       .returning()
     assert.ok(cashierUser)
@@ -146,6 +148,7 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
         email: `mqr-outsider-${runId}@example.test`,
         displayName: "Outsider",
         platformRole: "user",
+        approvalStatus: "approved",
       })
       .returning()
     assert.ok(outsiderUser)
@@ -495,6 +498,7 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
         email: `sub-super-${runId}@example.test`,
         displayName: "Super Admin",
         platformRole: "super_admin",
+        approvalStatus: "approved",
         mfaEnabled: true,
       })
       .returning()
@@ -507,6 +511,7 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
         email: `sub-admin-${runId}@example.test`,
         displayName: "Platform Admin",
         platformRole: "platform_admin",
+        approvalStatus: "approved",
         mfaEnabled: true,
       })
       .returning()
@@ -519,6 +524,7 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
         email: `sub-merch-a-${runId}@example.test`,
         displayName: "Merchant A",
         platformRole: "user",
+        approvalStatus: "approved",
       })
       .returning()
     const [merchantB] = await db
@@ -527,6 +533,7 @@ describe("Manual QR Payments & Platform Subscription Billing E2E", () => {
         email: `sub-merch-b-${runId}@example.test`,
         displayName: "Merchant B",
         platformRole: "user",
+        approvalStatus: "approved",
       })
       .returning()
     assert.ok(merchantA && merchantB)

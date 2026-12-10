@@ -112,6 +112,7 @@ export {
 } from "./notifications.js"
 export {
   adminStoreQuerySchema,
+  adminUserQuerySchema,
   analyticsQuerySchema,
   bindEmailResendBodySchema,
   bindEmailStartBodySchema,
@@ -139,6 +140,7 @@ export {
   ORDER_FULFILLMENT_STATUSES,
   ORDER_ORIGINS,
   ORDER_PAYMENT_STATUSES,
+  USER_APPROVAL_STATUSES,
   orderFulfillmentStatusSchema,
   orderListQuerySchema,
   orderOriginSchema,
@@ -161,6 +163,7 @@ export {
   registerVerifyBodySchema,
   resetPasswordBodySchema,
   reviewKycBodySchema,
+  reviewUserApprovalBodySchema,
   setupPasswordBodySchema,
   slipBodySchema,
   stockAdjustmentBodySchema,
@@ -170,6 +173,7 @@ export {
   telegramOAuthStartBodySchema,
   topupBodySchema,
   updateProfileBodySchema,
+  userApprovalStatusSchema,
   verifyPaymentBodySchema,
   type OrderFulfillmentStatus,
   type OrderOrigin,
@@ -180,4 +184,5 @@ export {
   type ProductStatusCounts,
   type ProductStatusFilter,
   type StockAdjustmentListQuery,
+  type UserApprovalStatus,
 } from "./schemas.js"
