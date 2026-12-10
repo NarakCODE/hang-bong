@@ -19,7 +19,6 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
 import {
   Sheet,
   SheetContent,
@@ -30,6 +29,7 @@ import {
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Switch } from "@workspace/ui/components/ui/switch"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { StoreLogo } from "@/components/brand/store-logo"
@@ -88,6 +88,7 @@ function StoreLifecycleDrawer({
     "entitlements:write"
   )
   const canImpersonate = hasPlatformPermission(adminRole, "impersonate:create")
+  const canManageUsers = hasPlatformPermission(adminRole, "users:manage")
 
   const [plan, setPlan] = React.useState<AdminPlanTier>(store?.plan ?? "starter")
   const [maxProducts, setMaxProducts] = React.useState(
@@ -164,15 +165,15 @@ function StoreLifecycleDrawer({
           {store ? (
             <>
               <SheetHeader className="border-b border-border-gray px-6 py-4">
-                <div className="flex items-start gap-3 pr-8">
+                <div className="flex items-start gap-3 pe-8">
                   <StoreLogo
                     src={store.logoUrl}
                     name={store.name}
                     size="lg"
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <div className="flex items-center gap-2">
-                      <SheetTitle className="truncate text-title-mini-medium text-text-primary">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <SheetTitle className="wrap-anywhere text-title-mini-medium text-text-primary">
                         {store.name}
                       </SheetTitle>
                       <Badge
@@ -181,14 +182,14 @@ function StoreLifecycleDrawer({
                         size="small"
                       />
                     </div>
-                    <SheetDescription className="truncate font-mono text-body-mini-regular text-text-secondary">
+                    <SheetDescription className="wrap-anywhere font-mono text-body-mini-regular text-text-secondary">
                       shop.hangbong.app/{store.slug} · {store.ownerEmail}
                     </SheetDescription>
                   </div>
                 </div>
               </SheetHeader>
 
-              <div className="flex flex-col gap-6 p-6">
+              <div className="flex flex-col gap-5 p-6">
                 {store.status === "suspended" && store.suspendedReason ? (
                   <div className="flex flex-col gap-1 rounded-lg bg-red-muted-fill px-3.5 py-3 text-red-emphasis">
                     <span className="text-body-mini-medium">
@@ -200,311 +201,343 @@ function StoreLifecycleDrawer({
                   </div>
                 ) : null}
 
-                <section className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-body-regular-medium text-text-primary">
-                      Bot & payment health
-                    </h2>
-                    {canSuspend && store.botConnected ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          mode="secondary"
-                          size="small"
-                          loading={{ isLoading: syncingLogo }}
-                          iconStart={<HugeiconsIcon icon={Image01Icon} strokeWidth={2} aria-hidden="true" />}
-                          onClick={() => void syncStoreLogo(store.id)}
-                        >
-                          Sync bot logo
-                        </Button>
-                        {store.status !== "suspended" ? (
-                          <Button
-                            type="button"
-                            mode="secondary"
-                            size="small"
-                            loading={{ isLoading: resyncingWebhook }}
-                            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-                            onClick={() => void resyncWebhook(store.id)}
-                          >
-                            Resync webhook
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-body-small-regular">
-                    <div className="flex flex-col gap-0.5">
-                      <dt className="text-body-mini-regular text-text-tertiary">
-                        Telegram bot
-                      </dt>
-                      <dd className="font-mono text-text-primary">
-                        {store.botUsername}
-                      </dd>
-                    </div>
-                    <div className="flex flex-col gap-0.5">
-                      <dt className="text-body-mini-regular text-text-tertiary">
-                        Webhook status
-                      </dt>
-                      <dd>
-                        <Badge
-                          title={store.webhookHealthy ? "Healthy" : "Disconnected"}
-                          type={store.webhookHealthy ? "green" : "red"}
-                          size="small"
-                        />
-                      </dd>
-                    </div>
-                    <div className="flex flex-col gap-0.5">
-                      <dt className="text-body-mini-regular text-text-tertiary">
-                        Masked Bakong ID
-                      </dt>
-                      <dd className="font-mono text-text-primary">
-                        {store.maskedBakongId}
-                      </dd>
-                    </div>
-                    <div className="flex flex-col gap-0.5">
-                      <dt className="text-body-mini-regular text-text-tertiary">
-                        KYC verification
-                      </dt>
-                      <dd>
-                        <Badge
-                          title={
-                            store.kycStatus === "verified"
-                              ? "Verified"
-                              : store.kycStatus === "pending"
-                                ? "Pending"
-                                : store.kycStatus === "rejected"
-                                  ? "Rejected"
-                                  : "Unsubmitted"
-                          }
-                          type={
-                            store.kycStatus === "verified"
-                              ? "green"
-                              : store.kycStatus === "pending"
-                                ? "amber"
-                                : store.kycStatus === "rejected"
-                                  ? "red"
-                                  : "gray"
-                          }
-                          size="small"
-                        />
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {store.recentWebhooks.length > 0 ? (
-                    <div className="flex flex-col divide-y divide-border-gray pt-1">
-                      {store.recentWebhooks.map((wh) => (
-                        <div
-                          key={wh.id}
-                          className="flex items-center justify-between gap-2 py-2 text-body-mini-regular"
-                        >
-                          <span className="truncate font-mono text-text-secondary">
-                            {wh.event}
-                          </span>
-                          <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                            <Badge
-                              title={String(wh.statusCode)}
-                              type={wh.statusCode < 300 ? "green" : "red"}
-                              size="micro"
-                            />
-                            <span className="text-text-tertiary">
-                              {wh.latencyMs}ms · {wh.timestamp}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </section>
-
-                <Separator />
-
-                {canWriteEntitlements ? (
-                  <form
-                    onSubmit={handleSaveEntitlements}
-                    className="flex flex-col gap-4"
+                <Tabs.Root defaultValue="health" className="flex flex-col gap-5">
+                  <Tabs.List
+                    aria-label="Store administration sections"
+                    className="border-b border-fill-quaternary"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-body-regular-medium text-text-primary">
-                        Plan & quota overrides
-                      </h2>
-                      <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                        {store.productCount} / {store.maxProducts} products
-                      </span>
-                    </div>
+                    <Tabs.Trigger value="health" className="h-9">
+                      Health
+                    </Tabs.Trigger>
+                    <Tabs.Trigger value="entitlements" className="h-9">
+                      Plan & quota
+                    </Tabs.Trigger>
+                    <Tabs.Trigger value="lifecycle" className="h-9">
+                      Lifecycle
+                    </Tabs.Trigger>
+                  </Tabs.List>
 
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-body-small-medium text-text-primary">
-                        Plan tier
-                      </span>
-                      <Dropdown.Root>
-                        <Dropdown.Trigger
-                          fullSizeAndButtonWithChevronToTheRight
-                          aria-label={`${
-                            PLAN_OPTIONS.find((p) => p.id === plan)?.label ??
-                            plan
-                          } — store plan tier`}
-                          className="w-full"
-                        >
-                          {PLAN_OPTIONS.find((p) => p.id === plan)?.label ??
-                            plan}
-                        </Dropdown.Trigger>
-                        <Dropdown.Content fullWidth align="start">
-                          <Dropdown.RadioGroup
-                            value={plan}
-                            onValueChange={(next) => {
-                              const selectedPlan = next as AdminPlanTier
-                              setPlan(selectedPlan)
-                              const preset = PLAN_OPTIONS.find(
-                                (p) => p.id === selectedPlan
-                              )
-                              if (preset) {
-                                setMaxProducts(String(preset.defaultMax))
-                              }
-                            }}
-                          >
-                            {PLAN_OPTIONS.map((item) => (
-                              <Dropdown.RadioItem
-                                key={item.id}
-                                value={item.id}
-                              >
-                                {item.label}
-                              </Dropdown.RadioItem>
-                            ))}
-                          </Dropdown.RadioGroup>
-                        </Dropdown.Content>
-                      </Dropdown.Root>
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-                      <Input
-                        label="Max products quota"
-                        type="number"
-                        min={1}
-                        max={5000}
-                        value={maxProducts}
-                        onChange={(event) => setMaxProducts(event.target.value)}
-                      />
-
-                      <div className="flex flex-col gap-1.5">
-                        <span className="text-body-small-medium text-text-primary">
-                          KHQR tier
-                        </span>
-                        <Dropdown.Root>
-                          <Dropdown.Trigger
-                            fullSizeAndButtonWithChevronToTheRight
-                            aria-label={`${
-                              khqrTier === "tier2"
-                                ? "Tier 2 (Auto)"
-                                : "Tier 1 (Slip)"
-                            } — KHQR tier`}
-                            className="w-full"
-                          >
-                            {khqrTier === "tier2"
-                              ? "Tier 2 (Auto)"
-                              : "Tier 1 (Slip)"}
-                          </Dropdown.Trigger>
-                          <Dropdown.Content fullWidth align="start">
-                            <Dropdown.RadioGroup
-                              value={khqrTier}
-                              onValueChange={(next) =>
-                                setKhqrTier(next as KhqrTier)
-                              }
-                            >
-                              <Dropdown.RadioItem value="tier1">
-                                Tier 1 (Slip)
-                              </Dropdown.RadioItem>
-                              <Dropdown.RadioItem value="tier2">
-                                Tier 2 (Auto)
-                              </Dropdown.RadioItem>
-                            </Dropdown.RadioGroup>
-                          </Dropdown.Content>
-                        </Dropdown.Root>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-body-small-regular text-text-primary">
-                        Customer store wallet enabled
-                      </span>
-                      <Switch
-                        color="green"
-                        checked={walletEnabled}
-                        onCheckedChange={setWalletEnabled}
-                        aria-label="Customer store wallet enabled"
-                      />
-                    </div>
-
-                    <div className="flex justify-end">
-                      <Button
-                        type="submit"
-                        mode="primary"
-                        size="small"
-                        iconStart="check"
-                        loading={{ isLoading: savingEntitlements }}
-                      >
-                        Save entitlements
-                      </Button>
-                    </div>
-                  </form>
-                ) : (
-                  <p className="text-body-mini-regular text-text-secondary">
-                    Switch to Platform admin or Super admin to edit store
-                    entitlements, impersonate, or suspend stores.
-                  </p>
-                )}
-
-                {canImpersonate || canSuspend ? (
-                  <>
-                    <Separator />
-                    <section className="flex flex-col gap-3">
-                      <h2 className="text-body-regular-medium text-text-primary">
-                        Support & lifecycle
-                      </h2>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {canImpersonate ? (
-                          <Button
-                            type="button"
-                            mode="secondary"
-                            size="small"
-                            disabled={impersonating}
-                            iconStart={<HugeiconsIcon icon={EyeIcon} strokeWidth={2} aria-hidden="true" />}
-                            onClick={() => setImpersonateDialogOpen(true)}
-                          >
-                            View store (read-only)
-                          </Button>
-                        ) : null}
-
-                        {canSuspend ? (
-                          store.status === "suspended" ? (
+                  <Tabs.Content value="health" className="mt-0 flex flex-col gap-5">
+                    <section className="flex flex-col gap-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-body-regular-medium text-text-primary">
+                          Bot & payment health
+                        </h2>
+                        {canSuspend && store.botConnected ? (
+                          <div className="flex flex-wrap items-center gap-3">
                             <Button
                               type="button"
                               mode="secondary"
                               size="small"
-                              iconStart="refresh"
-                              loading={{ isLoading: reactivating }}
-                              onClick={() => void reactivateStore(store.id)}
+                              loading={{ isLoading: syncingLogo }}
+                              iconStart={<HugeiconsIcon icon={Image01Icon} strokeWidth={2} aria-hidden="true" />}
+                              onClick={() => void syncStoreLogo(store.id)}
                             >
-                              Reactivate store
+                              Sync bot logo
                             </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              mode="ghost"
-                              size="small"
-                              disabled={suspending}
-                              onClick={() => setSuspendDialogOpen(true)}
-                              className="text-red-emphasis hover:bg-red-muted-fill"
-                            >
-                              Suspend store
-                            </Button>
-                          )
+                            {store.status !== "suspended" ? (
+                              <Button
+                                type="button"
+                                mode="secondary"
+                                size="small"
+                                loading={{ isLoading: resyncingWebhook }}
+                                iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
+                                onClick={() => void resyncWebhook(store.id)}
+                              >
+                                Resync webhook
+                              </Button>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
+
+                      <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-body-small-regular sm:grid-cols-2">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <dt className="text-body-mini-regular text-text-tertiary">
+                            Telegram bot
+                          </dt>
+                          <dd className="wrap-anywhere font-mono text-text-primary">
+                            {store.botUsername}
+                          </dd>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <dt className="text-body-mini-regular text-text-tertiary">
+                            Webhook status
+                          </dt>
+                          <dd>
+                            <Badge
+                              title={store.webhookHealthy ? "Healthy" : "Disconnected"}
+                              type={store.webhookHealthy ? "green" : "red"}
+                              size="small"
+                            />
+                          </dd>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <dt className="text-body-mini-regular text-text-tertiary">
+                            Masked Bakong ID
+                          </dt>
+                          <dd className="wrap-anywhere font-mono text-text-primary">
+                            {store.maskedBakongId}
+                          </dd>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <dt className="text-body-mini-regular text-text-tertiary">
+                            KYC verification
+                          </dt>
+                          <dd>
+                            <Badge
+                              title={
+                                store.kycStatus === "verified"
+                                  ? "Verified"
+                                  : store.kycStatus === "pending"
+                                    ? "Pending"
+                                    : store.kycStatus === "rejected"
+                                      ? "Rejected"
+                                      : "Unsubmitted"
+                              }
+                              type={
+                                store.kycStatus === "verified"
+                                  ? "green"
+                                  : store.kycStatus === "pending"
+                                    ? "amber"
+                                    : store.kycStatus === "rejected"
+                                      ? "red"
+                                      : "gray"
+                              }
+                              size="small"
+                            />
+                          </dd>
+                        </div>
+                      </dl>
+
+                      {store.recentWebhooks.length > 0 ? (
+                        <div className="flex flex-col gap-1.5 pt-2">
+                          {store.recentWebhooks.map((wh) => (
+                            <div
+                              key={wh.id}
+                              className="flex items-center justify-between gap-2 py-1.5 text-body-mini-regular"
+                            >
+                              <span className="min-w-0 truncate font-mono text-text-secondary">
+                                {wh.event}
+                              </span>
+                              <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                                <Badge
+                                  title={String(wh.statusCode)}
+                                  type={wh.statusCode < 300 ? "green" : "red"}
+                                  size="micro"
+                                />
+                                <span className="text-text-tertiary">
+                                  {wh.latencyMs}ms · {wh.timestamp}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </section>
-                  </>
-                ) : null}
+                  </Tabs.Content>
+
+                  <Tabs.Content value="entitlements" className="mt-0">
+                    {canWriteEntitlements ? (
+                      <form
+                        onSubmit={handleSaveEntitlements}
+                        className="flex flex-col gap-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h2 className="text-body-regular-medium text-text-primary">
+                            Plan & quota overrides
+                          </h2>
+                          <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                            {store.productCount} / {store.maxProducts} products
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                          <span className="text-body-small-medium text-text-primary">
+                            Plan tier
+                          </span>
+                          <Dropdown.Root>
+                            <Dropdown.Trigger
+                              fullSizeAndButtonWithChevronToTheRight
+                              aria-label={`${
+                                PLAN_OPTIONS.find((p) => p.id === plan)?.label ??
+                                plan
+                              } — store plan tier`}
+                              className="w-full"
+                            >
+                              {PLAN_OPTIONS.find((p) => p.id === plan)?.label ??
+                                plan}
+                            </Dropdown.Trigger>
+                            <Dropdown.Content fullWidth align="start">
+                              <Dropdown.RadioGroup
+                                value={plan}
+                                onValueChange={(next) => {
+                                  const selectedPlan = next as AdminPlanTier
+                                  setPlan(selectedPlan)
+                                  const preset = PLAN_OPTIONS.find(
+                                    (p) => p.id === selectedPlan
+                                  )
+                                  if (preset) {
+                                    setMaxProducts(String(preset.defaultMax))
+                                  }
+                                }}
+                              >
+                                {PLAN_OPTIONS.map((item) => (
+                                  <Dropdown.RadioItem
+                                    key={item.id}
+                                    value={item.id}
+                                  >
+                                    {item.label}
+                                  </Dropdown.RadioItem>
+                                ))}
+                              </Dropdown.RadioGroup>
+                            </Dropdown.Content>
+                          </Dropdown.Root>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+                          <Input
+                            label="Max products quota"
+                            type="number"
+                            min={1}
+                            max={5000}
+                            value={maxProducts}
+                            onChange={(event) => setMaxProducts(event.target.value)}
+                          />
+
+                          <div className="flex flex-col gap-1.5">
+                            <span className="text-body-small-medium text-text-primary">
+                              KHQR tier
+                            </span>
+                            <Dropdown.Root>
+                              <Dropdown.Trigger
+                                fullSizeAndButtonWithChevronToTheRight
+                                aria-label={`${
+                                  khqrTier === "tier2"
+                                    ? "Tier 2 (Auto)"
+                                    : "Tier 1 (Slip)"
+                                } — KHQR tier`}
+                                className="w-full"
+                              >
+                                {khqrTier === "tier2"
+                                  ? "Tier 2 (Auto)"
+                                  : "Tier 1 (Slip)"}
+                              </Dropdown.Trigger>
+                              <Dropdown.Content fullWidth align="start">
+                                <Dropdown.RadioGroup
+                                  value={khqrTier}
+                                  onValueChange={(next) =>
+                                    setKhqrTier(next as KhqrTier)
+                                  }
+                                >
+                                  <Dropdown.RadioItem value="tier1">
+                                    Tier 1 (Slip)
+                                  </Dropdown.RadioItem>
+                                  <Dropdown.RadioItem value="tier2">
+                                    Tier 2 (Auto)
+                                  </Dropdown.RadioItem>
+                                </Dropdown.RadioGroup>
+                              </Dropdown.Content>
+                            </Dropdown.Root>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-body-small-regular text-text-primary">
+                            Customer store wallet enabled
+                          </span>
+                          <Switch
+                            color="green"
+                            checked={walletEnabled}
+                            onCheckedChange={setWalletEnabled}
+                            aria-label="Customer store wallet enabled"
+                          />
+                        </div>
+
+                        <div className="flex justify-end pt-2">
+                          <Button
+                            type="submit"
+                            mode="primary"
+                            size="small"
+                            iconStart="check"
+                            loading={{ isLoading: savingEntitlements }}
+                          >
+                            Save entitlements
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <p className="text-body-small-regular text-text-secondary">
+                        Switch to Platform admin or Super admin to edit store
+                        entitlements.
+                      </p>
+                    )}
+                  </Tabs.Content>
+
+                  <Tabs.Content value="lifecycle" className="mt-0">
+                    {canImpersonate || canSuspend || canManageUsers ? (
+                      <section className="flex flex-col gap-4">
+                        <h2 className="text-body-regular-medium text-text-primary">
+                          Support & lifecycle
+                        </h2>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {canManageUsers && store.ownerEmail ? (
+                            <Button
+                              mode="secondary"
+                              size="small"
+                              href={`/admin/approvals?q=${encodeURIComponent(store.ownerEmail)}`}
+                            >
+                              Review owner status
+                            </Button>
+                          ) : null}
+                          {canImpersonate ? (
+                            <Button
+                              type="button"
+                              mode="secondary"
+                              size="small"
+                              disabled={impersonating}
+                              iconStart={<HugeiconsIcon icon={EyeIcon} strokeWidth={2} aria-hidden="true" />}
+                              onClick={() => setImpersonateDialogOpen(true)}
+                            >
+                              View store (read-only)
+                            </Button>
+                          ) : null}
+
+                          {canSuspend ? (
+                            store.status === "suspended" ? (
+                              <Button
+                                type="button"
+                                mode="secondary"
+                                size="small"
+                                iconStart="refresh"
+                                loading={{ isLoading: reactivating }}
+                                onClick={() => void reactivateStore(store.id)}
+                              >
+                                Reactivate store
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                mode="ghost"
+                                size="small"
+                                disabled={suspending}
+                                onClick={() => setSuspendDialogOpen(true)}
+                                className="text-red-emphasis hover:bg-red-muted-fill"
+                              >
+                                Suspend store
+                              </Button>
+                            )
+                          ) : null}
+                        </div>
+                      </section>
+                    ) : (
+                      <p className="text-body-small-regular text-text-secondary">
+                        Switch to Platform admin or Super admin to impersonate or
+                        suspend stores.
+                      </p>
+                    )}
+                  </Tabs.Content>
+                </Tabs.Root>
               </div>
             </>
           ) : null}
@@ -666,11 +699,20 @@ function AdminStoresContent() {
     stores.find((store) => store.id === selectedStoreId) ?? null
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-5">
+      <h1 className="text-title-mini-medium text-text-primary">
+        Store directory
+      </h1>
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-title-mini-medium text-text-primary">
-          Store directory
-        </h1>
+        <div className="w-full sm:max-w-sm">
+          <SearchField
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Search store, slug, @bot, or owner email"
+            aria-label="Search stores"
+          />
+        </div>
         <SegmentedToggleGroup.Root
           size="small"
           value={statusFilter}
@@ -690,15 +732,6 @@ function AdminStoresContent() {
             Suspended
           </SegmentedToggleGroup.Item>
         </SegmentedToggleGroup.Root>
-      </div>
-
-      <div className="max-w-sm">
-        <SearchField
-          value={query}
-          onValueChange={setQuery}
-          placeholder="Search store, slug, @bot, or owner email"
-          aria-label="Search stores"
-        />
       </div>
 
       {storesStatus.loading ? (
@@ -763,7 +796,7 @@ function AdminStoresContent() {
                   key={store.id}
                   type="button"
                   onClick={() => setSelectedStoreId(store.id)}
-                  className="flex w-full cursor-pointer flex-col gap-2.5 px-4 py-3 text-left transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="flex w-full cursor-pointer flex-col gap-2.5 px-4 py-3 text-start transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -816,23 +849,23 @@ function AdminStoresContent() {
           </div>
 
           <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
-            <table className="w-full table-fixed border-collapse text-left">
+            <table className="w-full min-w-[680px] table-fixed border-collapse text-start">
               <thead>
                 <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                  <th className="w-[24%] px-4 py-3 font-medium">Store</th>
-                  <th className="hidden w-[20%] px-4 py-3 font-medium md:table-cell">
+                  <th className="w-56 px-4 py-3 font-medium">Store</th>
+                  <th className="hidden w-48 px-4 py-3 font-medium md:table-cell">
                     Owner
                   </th>
-                  <th className="w-[22%] px-4 py-3 font-medium">
+                  <th className="w-44 px-4 py-3 font-medium">
                     Bot & webhook
                   </th>
-                  <th className="hidden w-[14%] px-4 py-3 font-medium lg:table-cell">
+                  <th className="hidden w-32 px-4 py-3 font-medium lg:table-cell">
                     Plan & quota
                   </th>
-                  <th className="w-[10%] px-4 py-3 text-right font-medium">
+                  <th className="w-28 px-4 py-3 text-end font-medium">
                     24h GMV
                   </th>
-                  <th className="w-[10%] px-4 py-3 text-right font-medium">
+                  <th className="w-28 px-4 py-3 text-end font-medium">
                     Status
                   </th>
                 </tr>
@@ -866,7 +899,7 @@ function AdminStoresContent() {
                             <button
                               type="button"
                               onClick={() => setSelectedStoreId(store.id)}
-                              className="block max-w-full cursor-pointer truncate rounded-sm text-left text-body-small-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0"
+                              className="block max-w-full cursor-pointer truncate rounded-sm text-start text-body-small-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0"
                             >
                               {store.name}
                             </button>
@@ -923,10 +956,10 @@ function AdminStoresContent() {
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                      <td className="px-4 py-3 text-end text-body-small-medium text-text-primary tabular-nums">
                         {formatMoney(store.gmv24hMinorUsd, "USD")}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-end">
                         <div className="inline-flex items-center justify-end gap-2">
                           {rowBusy ? (
                             <Spinner

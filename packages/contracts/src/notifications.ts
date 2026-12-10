@@ -27,6 +27,7 @@ export const NOTIFICATION_TYPES = [
   "subscription.expired",
   "store.suspended",
   "store.reactivated",
+  "user.registration_pending",
   "system.announcement",
 ] as const
 

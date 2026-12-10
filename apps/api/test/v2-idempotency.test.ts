@@ -51,6 +51,10 @@ describe("v2.0 two-phase Postgres idempotency middleware", () => {
     }
     token = regJson.data.accessToken
     createdUserIds.push(regJson.data.user.id)
+    await db
+      .update(users)
+      .set({ approvalStatus: "approved" })
+      .where(eq(users.id, regJson.data.user.id))
 
     const storeRes = await app.inject({
       method: "POST",

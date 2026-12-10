@@ -1,6 +1,7 @@
 import {
   adminBillingSubmissionsQuerySchema,
   adminStoreQuerySchema,
+  adminUserQuerySchema,
   analyticsQuerySchema,
   channelConnectionDtoSchema,
   channelEntitlementSummarySchema,
@@ -49,6 +50,7 @@ import {
   type NotificationListQuery,
   type PaymentRequestListQuery,
   type PlatformRevenueQuery,
+  type UserApprovalStatus,
 } from "@hangbong/contracts"
 import { z } from "zod"
 
@@ -61,6 +63,7 @@ import {
 } from "@/lib/api/result"
 import {
   adminStoreRecordSchema,
+  adminUserRecordSchema,
   auditLogSchema,
   categorySchema,
   invitationSchema,
@@ -649,6 +652,30 @@ export function createReadApi(transport: ReadTransport) {
       return settle(() =>
         transport.data(adminStorePath(storeId), adminStoreRecordSchema, call)
       )
+    },
+
+    listAdminUsers(
+      query?: {
+        cursor?: string
+        limit?: number
+        q?: string
+        status?: UserApprovalStatus
+      },
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = adminUserQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page("/api/v1/admin/users", adminUserRecordSchema, {
+          ...call,
+          query: {
+            cursor: parsed.data.cursor,
+            limit: parsed.data.limit,
+            q: parsed.data.q ? parsed.data.q : undefined,
+            status: parsed.data.status,
+          },
+        })
+      })
     },
 
     listAdminKyc(call?: ApiCall) {

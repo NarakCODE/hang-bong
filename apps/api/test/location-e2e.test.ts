@@ -83,6 +83,7 @@ describe("Centralized Location module E2E (hierarchy validation, zone matching, 
         email: `loc-owner-${runId}@example.test`,
         passwordHash: "hash",
         displayName: "Location Owner",
+        approvalStatus: "approved",
       })
       .returning()
     createdUserIds.push(ownerUser!.id)

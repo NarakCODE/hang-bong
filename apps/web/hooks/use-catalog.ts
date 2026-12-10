@@ -79,6 +79,7 @@ export function useProductPage(
     enabled,
     staleTime: QUERY_POLICIES.catalog.staleTime,
     gcTime: QUERY_POLICIES.catalog.gcTime,
+    keepPreviousScope: merchantScope,
     query: () =>
       storeId
         ? clientReads.listProducts(
@@ -103,6 +104,7 @@ export function useStockHistory(
     enabled,
     staleTime: QUERY_POLICIES.inventory.staleTime,
     gcTime: QUERY_POLICIES.inventory.gcTime,
+    keepPreviousScope: merchantScope,
     query: () =>
       storeId
         ? clientReads.listStockAdjustments(

@@ -90,6 +90,7 @@ describe("Delivery Provider Settings E2E (RBAC, quotes, KHQR parity, archival)",
         email: `del-owner-${runId}@example.test`,
         passwordHash: "hash",
         displayName: "Delivery Owner",
+        approvalStatus: "approved",
       })
       .returning()
     const [managerUser] = await db
@@ -98,6 +99,7 @@ describe("Delivery Provider Settings E2E (RBAC, quotes, KHQR parity, archival)",
         email: `del-mgr-${runId}@example.test`,
         passwordHash: "hash",
         displayName: "Delivery Manager",
+        approvalStatus: "approved",
       })
       .returning()
     const [cashierUser] = await db
@@ -106,6 +108,7 @@ describe("Delivery Provider Settings E2E (RBAC, quotes, KHQR parity, archival)",
         email: `del-cash-${runId}@example.test`,
         passwordHash: "hash",
         displayName: "Delivery Cashier",
+        approvalStatus: "approved",
       })
       .returning()
     createdUserIds.push(ownerUser!.id, managerUser!.id, cashierUser!.id)

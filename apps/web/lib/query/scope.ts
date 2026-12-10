@@ -1,3 +1,5 @@
+import type { QueryKey } from "@tanstack/react-query"
+
 export type MerchantScope = {
   principalId: string
   storeId: string
@@ -80,4 +82,25 @@ export function canonicalFilters<T extends Record<string, unknown>>(
     }
   }
   return normalized
+}
+
+export function keepPreviousWithinScope<TData>(
+  scope: MerchantScope | AdminScope
+) {
+  const expected =
+    "storeId" in scope
+      ? ["merchant", scope.principalId, scope.impersonationScope, scope.storeId]
+      : ["admin", scope.principalId, scope.impersonationScope]
+  return (
+    previousData: TData | undefined,
+    previousQuery?: { queryKey: QueryKey }
+  ): TData | undefined => {
+    if (previousData === undefined || !previousQuery) return undefined
+    const key = previousQuery.queryKey
+    if (key.length < expected.length) return undefined
+    for (let i = 0; i < expected.length; i += 1) {
+      if (key[i] !== expected[i]) return undefined
+    }
+    return previousData
+  }
 }

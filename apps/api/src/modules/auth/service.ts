@@ -4,7 +4,7 @@ import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm"
 import argon2 from "argon2"
 import sharp from "sharp"
 
-import { ERROR_CODES } from "@hangbong/contracts"
+import { ERROR_CODES, type UserApprovalStatus } from "@hangbong/contracts"
 import {
   decryptSecret,
   encryptSecret,
@@ -84,9 +84,11 @@ import { signJwt, verifyJwt, type AuthMethod } from "../../lib/jwt.js"
 import { redis } from "../../lib/redis.js"
 import {
   enforceRegistrationGeoPolicy,
+  hasPendingStaffInvitation,
   type GeoPolicyLogger,
   type GeoRequestContext,
 } from "../../lib/geo-policy.js"
+import { emitPlatformNotifications } from "../notifications/service.js"
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "../../lib/totp.js"
 import {
   resolveMediaUrl,
@@ -100,6 +102,43 @@ import {
 import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
 
 const db = getDb()
+
+async function resolveInitialApprovalStatus(
+  email: string | null
+): Promise<"pending" | "approved"> {
+  if (email && (await hasPendingStaffInvitation(email))) {
+    return "approved"
+  }
+  return "pending"
+}
+
+async function notifyPendingRegistration(user: {
+  id: string
+  email: string | null
+  displayName: string
+  approvalStatus: UserApprovalStatus
+}): Promise<void> {
+  if (user.approvalStatus !== "pending") return
+  const label = user.email
+    ? `${user.displayName} (${user.email})`
+    : user.displayName
+  await emitPlatformNotifications({
+    permission: "users:manage",
+    type: "user.registration_pending",
+    severity: "info",
+    title: "New merchant registration pending",
+    body: `${label} registered and is awaiting super admin authorization.`,
+    href: "/admin/approvals",
+    entityType: "user",
+    entityId: user.id,
+    metadata: {
+      userId: user.id,
+      email: user.email,
+      displayName: user.displayName,
+    },
+    dedupeKey: `user:pending:${user.id}`,
+  })
+}
 
 async function hasCompletedOnboarding(userId: string): Promise<boolean> {
   const [membership] = await db
@@ -133,6 +172,9 @@ export async function getSessionUser(auth: AuthContext) {
         avatarUrl: users.avatarUrl,
         passwordHash: users.passwordHash,
         platformRole: users.platformRole,
+        approvalStatus: users.approvalStatus,
+        reviewNote: users.reviewNote,
+        reviewedAt: users.reviewedAt,
         mfaEnabled: users.mfaEnabled,
       })
       .from(users)
@@ -158,6 +200,9 @@ export async function getSessionUser(auth: AuthContext) {
     linkedProviders: resolved.linkedProviders,
     hasPassword: Boolean(user?.passwordHash),
     platformRole: user?.platformRole ?? auth.platformRole,
+    approvalStatus: user?.approvalStatus ?? auth.approvalStatus,
+    reviewNote: user?.reviewNote ?? auth.reviewNote ?? null,
+    reviewedAt: user?.reviewedAt ? user.reviewedAt.toISOString() : null,
     mfaEnabled: user?.mfaEnabled ?? auth.mfaEnabled,
     amr: auth.amr,
     sessionVersion: auth.sessionVersion,
@@ -327,6 +372,7 @@ export async function registerUser(
     })
     signupCountryCode = enforced.signupCountryCode
   }
+  const approvalStatus = await resolveInitialApprovalStatus(email)
   const passwordHash = await argon2.hash(input.password)
   try {
     const [user] = await db
@@ -336,11 +382,13 @@ export async function registerUser(
         passwordHash,
         displayName: input.displayName,
         platformRole: "user",
+        approvalStatus,
         mfaEnabled: false,
         signupCountryCode,
       })
       .returning()
     if (!user) throw new Error("insert failed")
+    await notifyPendingRegistration(user)
     return issueAccess(user, ["pwd"], false)
   } catch (error) {
     const code =
@@ -1010,6 +1058,7 @@ export async function completeEmailRegistration(
     )
   }
 
+  const approvalStatus = await resolveInitialApprovalStatus(record.email)
   const passwordHash = await argon2.hash(input.password)
   try {
     const [user] = await db
@@ -1019,11 +1068,13 @@ export async function completeEmailRegistration(
         passwordHash,
         displayName: record.displayName,
         platformRole: "user",
+        approvalStatus,
         mfaEnabled: false,
         signupCountryCode,
       })
       .returning()
     if (!user) throw new Error("insert failed")
+    await notifyPendingRegistration(user)
     return issueAccess(user, ["pwd"], false)
   } catch (error) {
     if (pgErrorCode(error) === "23505") {
@@ -1168,6 +1219,9 @@ async function finishOAuthSignIn(
     avatarUrl?: string | null
     passwordHash?: string | null
     platformRole: "user" | "platform_support" | "platform_admin" | "super_admin"
+    approvalStatus: UserApprovalStatus
+    reviewNote?: string | null
+    reviewedAt?: Date | null
     mfaEnabled: boolean
     sessionVersion: number
   },
@@ -1260,6 +1314,12 @@ export async function completeGoogleOAuth(
   })
 
   const profile = await verifyGoogleIdToken(idToken, stored.nonce)
+  let createdPendingGoogleUser: {
+    id: string
+    email: string | null
+    displayName: string
+    approvalStatus: UserApprovalStatus
+  } | null = null
 
   const user = await db.transaction(async (tx) => {
     const [existingAccount] = await tx
@@ -1354,6 +1414,7 @@ export async function completeGoogleOAuth(
       signupCountryCode = enforced.signupCountryCode
     }
 
+    const approvalStatus = await resolveInitialApprovalStatus(profile.email)
     const [createdUser] = await tx
       .insert(users)
       .values({
@@ -1361,6 +1422,7 @@ export async function completeGoogleOAuth(
         passwordHash: null,
         displayName: profile.name,
         platformRole: "user",
+        approvalStatus,
         mfaEnabled: false,
         signupCountryCode,
       })
@@ -1378,8 +1440,13 @@ export async function completeGoogleOAuth(
       avatarUrl: profile.picture,
     })
 
+    createdPendingGoogleUser = createdUser
     return createdUser
   })
+
+  if (createdPendingGoogleUser) {
+    await notifyPendingRegistration(createdPendingGoogleUser)
+  }
 
   return finishOAuthSignIn(user, stored.nextPath)
 }
@@ -1444,6 +1511,12 @@ export async function completeTelegramOAuth(
   })
 
   const profile = await verifyTelegramIdToken(idToken, stored.nonce)
+  let createdPendingTelegramUser: {
+    id: string
+    email: string | null
+    displayName: string
+    approvalStatus: UserApprovalStatus
+  } | null = null
 
   const user = await db.transaction(async (tx) => {
     const [existingAccount] = await tx
@@ -1508,6 +1581,7 @@ export async function completeTelegramOAuth(
         passwordHash: null,
         displayName: profile.name,
         platformRole: "user",
+        approvalStatus: "pending",
         mfaEnabled: false,
         signupCountryCode,
       })
@@ -1527,8 +1601,13 @@ export async function completeTelegramOAuth(
       avatarUrl: profile.picture,
     })
 
+    createdPendingTelegramUser = createdUser
     return createdUser
   })
+
+  if (createdPendingTelegramUser) {
+    await notifyPendingRegistration(createdPendingTelegramUser)
+  }
 
   return finishOAuthSignIn(user, stored.nextPath)
 }
@@ -2056,6 +2135,9 @@ async function issueAccessForUser(
     avatarUrl?: string | null
     passwordHash?: string | null
     platformRole: "user" | "platform_support" | "platform_admin" | "super_admin"
+    approvalStatus: UserApprovalStatus
+    reviewNote?: string | null
+    reviewedAt?: Date | null
     mfaEnabled: boolean
     sessionVersion: number
   },
@@ -2081,6 +2163,9 @@ function issueAccess(
     avatarUrl?: string | null
     passwordHash?: string | null
     platformRole: "user" | "platform_support" | "platform_admin" | "super_admin"
+    approvalStatus: UserApprovalStatus
+    reviewNote?: string | null
+    reviewedAt?: Date | null
     mfaEnabled: boolean
     sessionVersion: number
   },
@@ -2115,6 +2200,9 @@ function issueAccess(
       linkedProviders: resolved.linkedProviders,
       hasPassword: Boolean(user.passwordHash),
       platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+      reviewNote: user.reviewNote ?? null,
+      reviewedAt: user.reviewedAt ? user.reviewedAt.toISOString() : null,
       mfaEnabled: user.mfaEnabled,
       onboardingComplete,
     },

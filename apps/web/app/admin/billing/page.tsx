@@ -11,6 +11,7 @@ import {
   type SubscriptionSubmissionStatus,
 } from "@hangbong/contracts"
 import {
+  EllipsisIcon,
   QrCodeIcon,
   UploadIcon
 } from "lucide-react"
@@ -33,8 +34,11 @@ import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
-import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
+import {
+  Skeleton,
+  SkeletonGroup,
+  SkeletonText,
+} from "@workspace/ui/components/ui/skeleton"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
@@ -62,7 +66,7 @@ import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, DownloadIcon, EditIcon, Add01Icon, RepeatIcon, StarIcon, Delete02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { Tick02Icon, DownloadIcon, EditIcon, Add01Icon, RepeatIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
 
 type BillingTab = "queue" | "qrs" | "revenue"
 type QueueStatusFilter = "pending" | "approved" | "rejected" | "all"
@@ -159,9 +163,13 @@ export default function AdminBillingPage() {
   }, [queryClient])
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <Tabs.Root
+      value={activeTab}
+      onValueChange={(next) => setActiveTab(next as BillingTab)}
+      className="flex flex-1 flex-col gap-6"
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <h1 className="text-title-mini-medium text-text-primary">
             Platform subscription billing
           </h1>
@@ -169,70 +177,66 @@ export default function AdminBillingPage() {
             <Badge title="Read-only" type="gray" size="small" />
           ) : null}
         </div>
-        <Tabs.Root
-          value={activeTab}
-          onValueChange={(next) => setActiveTab(next as BillingTab)}
-          className="flex flex-col gap-6"
+        <Tabs.List
+          aria-label="Platform billing sections"
+          className="border-b border-fill-quaternary"
         >
-          <Tabs.List
-            aria-label="Platform billing sections"
-            className="border-b border-fill-quaternary"
-          >
-            <Tabs.Trigger value="queue" className="h-10">
-              Verification queue
-            </Tabs.Trigger>
-            <Tabs.Trigger value="qrs" className="h-10">
-              HangBong QR accounts
-            </Tabs.Trigger>
-            <Tabs.Trigger value="revenue" className="h-10">
-              Revenue & plans
-            </Tabs.Trigger>
-          </Tabs.List>
-
-          <Tabs.Content value="queue" className="mt-0">
-            <VerificationQueueTab
-              submissions={submissions}
-              selected={selectedSubmission}
-              onSelect={(id) => setSelectedSubmissionId(id)}
-              filter={queueFilter}
-              onFilterChange={setQueueFilter}
-              loading={submissionsQuery.loading}
-              refreshing={submissionsQuery.refreshing}
-              hasMore={submissionsQuery.hasMore}
-              loadingMore={submissionsQuery.loadingMore}
-              onRefresh={() => void submissionsQuery.refresh()}
-              onLoadMore={() => void submissionsQuery.loadMore()}
-              canVerify={canVerifyBilling}
-              onReviewed={invalidateAdminBilling}
-            />
-          </Tabs.Content>
-
-          <Tabs.Content value="qrs" className="mt-0">
-            <PlatformQrsTab
-              accounts={qrsQuery.data ?? []}
-              loading={qrsQuery.loading}
-              canWrite={canWritePlatformQr}
-              onChanged={invalidateAdminBilling}
-            />
-          </Tabs.Content>
-
-          <Tabs.Content value="revenue" className="mt-0">
-            <RevenueAndPlansTab
-              revenue={revenueQuery.data ?? null}
-              revenueLoading={revenueQuery.loading}
-              plans={plansQuery.data ?? []}
-              plansLoading={plansQuery.loading}
-              from={revFrom}
-              to={revTo}
-              onFromChange={setRevFrom}
-              onToChange={setRevTo}
-              canWritePlans={canWritePlatformQr}
-              onChanged={invalidateAdminBilling}
-            />
-          </Tabs.Content>
-        </Tabs.Root>
+          <Tabs.Trigger value="queue" className="h-9">
+            Verification queue
+          </Tabs.Trigger>
+          <Tabs.Trigger value="qrs" className="h-9">
+            HangBong QR accounts
+          </Tabs.Trigger>
+          <Tabs.Trigger value="revenue" className="h-9">
+            Revenue & plans
+          </Tabs.Trigger>
+        </Tabs.List>
       </div>
-    </div>
+
+      <Tabs.Content value="queue" className="mt-0">
+        <VerificationQueueTab
+          submissions={submissions}
+          selected={selectedSubmission}
+          onSelect={(id) => setSelectedSubmissionId(id)}
+          filter={queueFilter}
+          onFilterChange={setQueueFilter}
+          loading={submissionsQuery.loading}
+          switching={submissionsQuery.isPlaceholderData}
+          refreshing={submissionsQuery.refreshing}
+          hasMore={submissionsQuery.hasMore}
+          loadingMore={submissionsQuery.loadingMore}
+          onRefresh={() => void submissionsQuery.refresh()}
+          onLoadMore={() => void submissionsQuery.loadMore()}
+          canVerify={canVerifyBilling}
+          onReviewed={invalidateAdminBilling}
+        />
+      </Tabs.Content>
+
+      <Tabs.Content value="qrs" className="mt-0">
+        <PlatformQrsTab
+          accounts={qrsQuery.data ?? []}
+          loading={qrsQuery.loading}
+          canWrite={canWritePlatformQr}
+          onChanged={invalidateAdminBilling}
+        />
+      </Tabs.Content>
+
+      <Tabs.Content value="revenue" className="mt-0">
+        <RevenueAndPlansTab
+          revenue={revenueQuery.data ?? null}
+          revenueLoading={revenueQuery.loading}
+          revenueSwitching={revenueQuery.isPlaceholderData}
+          plans={plansQuery.data ?? []}
+          plansLoading={plansQuery.loading}
+          from={revFrom}
+          to={revTo}
+          onFromChange={setRevFrom}
+          onToChange={setRevTo}
+          canWritePlans={canWritePlatformQr}
+          onChanged={invalidateAdminBilling}
+        />
+      </Tabs.Content>
+    </Tabs.Root>
   )
 }
 
@@ -243,6 +247,7 @@ function VerificationQueueTab({
   filter,
   onFilterChange,
   loading,
+  switching,
   refreshing,
   hasMore,
   loadingMore,
@@ -257,6 +262,7 @@ function VerificationQueueTab({
   filter: QueueStatusFilter
   onFilterChange: (next: QueueStatusFilter) => void
   loading: boolean
+  switching: boolean
   refreshing: boolean
   hasMore: boolean
   loadingMore: boolean
@@ -391,10 +397,40 @@ function VerificationQueueTab({
       {loading ? (
         <SkeletonGroup
           label="Loading subscription submissions"
-          className="grid gap-4 lg:grid-cols-[22rem_1fr]"
+          className="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]"
         >
-          <Skeleton width="100%" height="360px" className="rounded-xl" />
-          <Skeleton width="100%" height="360px" className="rounded-xl" />
+          <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className="flex flex-col gap-1.5 px-4 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <SkeletonText variant="text-body-small-medium" width="136px" />
+                  <Skeleton width="76px" height="18px" className="shrink-0 rounded-full" />
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <SkeletonText variant="text-body-micro-regular" width="112px" />
+                  <SkeletonText variant="text-body-small-medium" width="56px" className="w-auto" />
+                </div>
+                <SkeletonText variant="text-body-micro-regular" width="160px" />
+              </div>
+            ))}
+          </div>
+          <Card
+            padding="md"
+            className="flex min-w-0 flex-col gap-5 border border-border-gray bg-bg-primary shadow-none"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <SkeletonText variant="text-body-regular-medium" width="180px" />
+                <SkeletonText variant="text-body-mini-regular" width="220px" />
+              </div>
+              <SkeletonText variant="text-title-mini-medium" width="76px" className="w-auto shrink-0" />
+            </div>
+            <Skeleton height="160px" className="rounded-lg" />
+            <div className="flex flex-wrap justify-end gap-2">
+              <Skeleton width="84px" height="32px" className="rounded-md" />
+              <Skeleton width="104px" height="32px" className="rounded-md" />
+            </div>
+          </Card>
         </SkeletonGroup>
       ) : submissions.length === 0 ? (
         <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
@@ -406,8 +442,14 @@ function VerificationQueueTab({
           />
         </div>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[22rem_1fr]">
-          <div className="flex flex-col gap-3">
+        <div
+          aria-busy={switching}
+          className={cn(
+            "grid items-start gap-4 transition-opacity duration-150 ease-out motion-reduce:transition-none lg:grid-cols-[22rem_minmax(0,1fr)]",
+            switching && "opacity-60"
+          )}
+        >
+          <div className="flex min-w-0 flex-col gap-3">
             <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
               {submissions.map((item) => {
                 const isSelected = selected?.id === item.id
@@ -418,7 +460,7 @@ function VerificationQueueTab({
                     type="button"
                     onClick={() => onSelect(item.id)}
                     className={cn(
-                      "flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      "flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-start transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       isSelected
                         ? "bg-control-selected"
                         : "hover:bg-control-hover/50"
@@ -472,12 +514,12 @@ function VerificationQueueTab({
           {selected ? (
             <Card
               padding="md"
-              className="flex flex-col gap-4 border border-border-gray bg-bg-primary shadow-none"
+              className="flex min-w-0 flex-col gap-5 border border-border-gray bg-bg-primary shadow-none"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-body-regular-medium text-text-primary">
+                    <h2 className="wrap-anywhere text-body-regular-medium text-text-primary">
                       {selected.storeName ?? selected.storeId}
                     </h2>
                     <Badge
@@ -493,13 +535,13 @@ function VerificationQueueTab({
                       />
                     ) : null}
                   </div>
-                  <span className="text-body-mini-regular text-text-secondary">
+                  <span className="wrap-anywhere text-body-mini-regular text-text-secondary">
                     {selected.ownerEmail ?? selected.storeSlug ?? ""} · Invoice{" "}
                     <span className="font-mono">{selected.invoiceNumber}</span>
                   </span>
                 </div>
 
-                <div className="flex flex-col items-end gap-0.5">
+                <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
                   <span className="text-title-mini-medium text-text-primary tabular-nums">
                     {formatMinor(
                       selected.transferredAmountMinor,
@@ -530,28 +572,28 @@ function VerificationQueueTab({
               </div>
 
               <div className="grid gap-3 rounded-xl bg-bg-secondary p-3.5 text-body-mini-regular sm:grid-cols-2">
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-text-tertiary">Transaction ref</span>
-                  <span className="font-mono text-text-primary">
+                  <span className="wrap-anywhere font-mono text-text-primary">
                     {selected.transactionRef}
                   </span>
                 </div>
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-text-tertiary">Sender bank</span>
-                  <span className="text-text-primary">
+                  <span className="wrap-anywhere text-text-primary">
                     {selected.senderBankName}
                     {selected.senderAccountName
                       ? ` · ${selected.senderAccountName}`
                       : ""}
                   </span>
                 </div>
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-text-tertiary">Plan & cycle</span>
-                  <span className="text-text-primary">
+                  <span className="wrap-anywhere text-text-primary">
                     {selected.planCode ?? "—"} · {selected.billingCycle ?? "—"}
                   </span>
                 </div>
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-text-tertiary">Submitted</span>
                   <span className="text-text-primary tabular-nums">
                     {formatDateTime(selected.createdAt)}
@@ -583,58 +625,55 @@ function VerificationQueueTab({
               )}
 
               {selected.status === "pending" && canVerify ? (
-                <>
-                  <Separator />
-                  <div className="flex flex-col gap-3">
-                    <Input
-                      label="Bank statement reference (optional on approve)"
-                      placeholder="Match ref from HangBong bank statement"
-                      value={bankStatementRef}
-                      onChange={(event) =>
-                        setBankStatementRef(event.target.value)
-                      }
-                      inputClassName="font-mono"
-                      reserveFeedbackSpace
-                    />
-                    <Textarea
-                      label="Review note (required to reject)"
-                      placeholder="Verified incoming ABA credit or explain rejection reason"
-                      rows={2}
-                      value={reviewNote}
-                      onChange={(event) => setReviewNote(event.target.value)}
-                    />
-                    {reviewError ? (
-                      <p className="text-body-mini-regular text-red-emphasis">
-                        {reviewError}
-                      </p>
-                    ) : null}
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      <Button
-                        type="button"
-                        mode="secondary"
-                        size="small"
-                        iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
-                        loading={{ isLoading: submitting === "rejected" }}
-                        disabled={Boolean(submitting)}
-                        className="text-red-emphasis"
-                        onClick={() => void handleReview("rejected")}
-                      >
-                        Reject submission
-                      </Button>
-                      <Button
-                        type="button"
-                        mode="primary"
-                        size="small"
-                        iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-                        loading={{ isLoading: submitting === "approved" }}
-                        disabled={Boolean(submitting)}
-                        onClick={() => void handleReview("approved")}
-                      >
-                        Approve & activate plan
-                      </Button>
-                    </div>
+                <div className="flex flex-col gap-3 pt-1">
+                  <Input
+                    label="Bank statement reference (optional on approve)"
+                    placeholder="Match ref from HangBong bank statement"
+                    value={bankStatementRef}
+                    onChange={(event) =>
+                      setBankStatementRef(event.target.value)
+                    }
+                    inputClassName="font-mono"
+                    reserveFeedbackSpace
+                  />
+                  <Textarea
+                    label="Review note (required to reject)"
+                    placeholder="Verified incoming ABA credit or explain rejection reason"
+                    rows={2}
+                    value={reviewNote}
+                    onChange={(event) => setReviewNote(event.target.value)}
+                  />
+                  {reviewError ? (
+                    <p className="text-body-mini-regular text-red-emphasis">
+                      {reviewError}
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      size="small"
+                      iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
+                      loading={{ isLoading: submitting === "rejected" }}
+                      disabled={Boolean(submitting)}
+                      className="text-red-emphasis"
+                      onClick={() => void handleReview("rejected")}
+                    >
+                      Reject submission
+                    </Button>
+                    <Button
+                      type="button"
+                      mode="primary"
+                      size="small"
+                      iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
+                      loading={{ isLoading: submitting === "approved" }}
+                      disabled={Boolean(submitting)}
+                      onClick={() => void handleReview("approved")}
+                    >
+                      Approve & activate plan
+                    </Button>
                   </div>
-                </>
+                </div>
               ) : selected.status !== "pending" ? (
                 <div className="rounded-lg bg-bg-secondary px-3.5 py-2.5 text-body-mini-regular text-text-secondary">
                   Reviewed{" "}
@@ -846,20 +885,7 @@ function PlatformQrsTab({
                 </div>
 
                 {canWrite ? (
-                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                    {!account.isDefault ? (
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        size="micro"
-                        iconStart={<HugeiconsIcon icon={StarIcon} strokeWidth={2} aria-hidden="true" />}
-                        loading={{ isLoading: isBusy }}
-                        disabled={Boolean(busyId)}
-                        onClick={() => void handleSetDefault(account)}
-                      >
-                        Set default
-                      </Button>
-                    ) : null}
+                  <div className="flex items-center gap-3 sm:shrink-0">
                     <Switch
                       checked={account.active}
                       disabled={Boolean(busyId)}
@@ -868,29 +894,47 @@ function PlatformQrsTab({
                         void handleToggleActive(account, checked)
                       }
                     />
-                    <Button
-                      type="button"
-                      mode="ghost"
-                      size="icon-sm"
-                      aria-label={`Edit ${account.bankName} QR`}
-                      disabled={Boolean(busyId)}
-                      onClick={() => {
-                        setEditing(account)
-                        setDialogOpen(true)
-                      }}
-                    >
-                      <HugeiconsIcon icon={EditIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      mode="ghost"
-                      size="icon-sm"
-                      aria-label={`Archive ${account.bankName} QR`}
-                      disabled={Boolean(busyId)}
-                      onClick={() => setArchiveTarget(account)}
-                    >
-                      <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-red-emphasis" />
-                    </Button>
+                    <Dropdown.Root>
+                      <Dropdown.Trigger asChild>
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="icon-sm"
+                          loading={{ isLoading: isBusy }}
+                          disabled={Boolean(busyId)}
+                          aria-label={`Actions for ${account.bankName} ${account.currency} QR`}
+                        >
+                          <EllipsisIcon aria-hidden="true" className="size-4" />
+                        </Button>
+                      </Dropdown.Trigger>
+                      <Dropdown.Content align="end">
+                        {!account.isDefault ? (
+                          <Dropdown.Item
+                            start="star"
+                            onSelect={() => void handleSetDefault(account)}
+                          >
+                            Set as default
+                          </Dropdown.Item>
+                        ) : null}
+                        <Dropdown.Item
+                          start="edit"
+                          onSelect={() => {
+                            setEditing(account)
+                            setDialogOpen(true)
+                          }}
+                        >
+                          Edit
+                        </Dropdown.Item>
+                        <Dropdown.Separator />
+                        <Dropdown.Item
+                          destructive
+                          start="trash"
+                          onSelect={() => setArchiveTarget(account)}
+                        >
+                          Archive
+                        </Dropdown.Item>
+                      </Dropdown.Content>
+                    </Dropdown.Root>
                   </div>
                 ) : null}
               </div>
@@ -1253,6 +1297,7 @@ function PlatformQrEditorForm({
 function RevenueAndPlansTab({
   revenue,
   revenueLoading,
+  revenueSwitching,
   plans,
   plansLoading,
   from,
@@ -1264,6 +1309,7 @@ function RevenueAndPlansTab({
 }: {
   revenue: PlatformRevenueResponse | null
   revenueLoading: boolean
+  revenueSwitching: boolean
   plans: readonly SubscriptionPlanDto[]
   plansLoading: boolean
   from: string
@@ -1314,13 +1360,30 @@ function RevenueAndPlansTab({
       </div>
 
       {revenueLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SkeletonGroup
+          label="Loading platform revenue"
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
           {Array.from({ length: 4 }).map((_, idx) => (
-            <Skeleton key={idx} width="100%" height="108px" className="rounded-xl" />
+            <Card
+              key={idx}
+              padding="md"
+              className="flex flex-col gap-1 border border-border-gray bg-bg-primary shadow-none"
+            >
+              <SkeletonText variant="text-body-mini-medium" width="128px" />
+              <SkeletonText variant="text-title-small-medium" width="96px" />
+              <SkeletonText variant="text-body-micro-regular" width="112px" />
+            </Card>
           ))}
-        </div>
+        </SkeletonGroup>
       ) : revenue ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          aria-busy={revenueSwitching}
+          className={cn(
+            "grid gap-4 transition-opacity duration-150 ease-out motion-reduce:transition-none sm:grid-cols-2 lg:grid-cols-4",
+            revenueSwitching && "opacity-60"
+          )}
+        >
           <Card
             padding="md"
             className="flex flex-col gap-1 border border-border-gray bg-bg-primary shadow-none"
@@ -1390,7 +1453,27 @@ function RevenueAndPlansTab({
           Subscription plans & limits
         </h2>
         {plansLoading ? (
-          <Skeleton width="100%" height="200px" className="rounded-xl" />
+          <SkeletonGroup
+            label="Loading subscription plans"
+            className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+          >
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              >
+                <div className="flex flex-col gap-1">
+                  <SkeletonText variant="text-body-small-medium" width="112px" />
+                  <SkeletonText variant="text-body-micro-regular" width="72px" />
+                </div>
+                <div className="flex items-center gap-4">
+                  <SkeletonText variant="text-body-small-regular" width="64px" className="w-auto" />
+                  <SkeletonText variant="text-body-small-regular" width="64px" className="w-auto" />
+                  <Skeleton width="52px" height="24px" className="rounded-md" />
+                </div>
+              </div>
+            ))}
+          </SkeletonGroup>
         ) : (
           <>
             <div className="flex flex-col divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary sm:hidden">
@@ -1446,7 +1529,7 @@ function RevenueAndPlansTab({
             </div>
 
             <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
-              <table className="w-full min-w-[640px] table-fixed border-collapse text-left">
+              <table className="w-full min-w-[640px] table-fixed border-collapse text-start">
                 <colgroup>
                   <col className="w-36" />
                   <col className="w-28" />
@@ -1458,11 +1541,11 @@ function RevenueAndPlansTab({
                 <thead>
                   <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
                     <th className="px-4 py-2.5 font-medium">Plan</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Monthly</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Yearly</th>
+                    <th className="px-4 py-2.5 text-end font-medium">Monthly</th>
+                    <th className="px-4 py-2.5 text-end font-medium">Yearly</th>
                     <th className="px-4 py-2.5 font-medium">Quotas</th>
                     <th className="px-4 py-2.5 font-medium">Capabilities</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Edit</th>
+                    <th className="px-4 py-2.5 text-end font-medium">Edit</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-gray">
@@ -1481,10 +1564,10 @@ function RevenueAndPlansTab({
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                      <td className="px-4 py-3 text-end text-body-small-medium text-text-primary tabular-nums">
                         {formatMinor(plan.monthlyPriceUsdMinor, "USD")}
                       </td>
-                      <td className="px-4 py-3 text-right text-body-small-medium text-text-primary tabular-nums">
+                      <td className="px-4 py-3 text-end text-body-small-medium text-text-primary tabular-nums">
                         {formatMinor(plan.yearlyPriceUsdMinor, "USD")}
                       </td>
                       <td className="px-4 py-3 text-body-mini-regular text-text-secondary tabular-nums">
@@ -1499,7 +1582,7 @@ function RevenueAndPlansTab({
                           {plan.walletEnabled ? " · wallet" : ""}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-end">
                         {canWritePlans ? (
                           <Button
                             type="button"

@@ -17,8 +17,12 @@ import { createScopeLifecycle } from "@/lib/persistence/scope-lifecycle"
 import { makeServerQueryClient } from "@/lib/query/client"
 import { queryKeys } from "@/lib/query/keys"
 import { QUERY_POLICIES } from "@/lib/query/policies"
-import { prefetchDashboardRoute } from "@/lib/query/prefetch"
-import { createMerchantScope } from "@/lib/query/scope"
+import { prefetchAdminRoute, prefetchDashboardRoute } from "@/lib/query/prefetch"
+import {
+  createAdminScope,
+  createMerchantScope,
+  keepPreviousWithinScope,
+} from "@/lib/query/scope"
 
 const SCOPE_A = createMerchantScope({ principalId: "user-1", storeId: "store-1" })
 const SCOPE_B = createMerchantScope({ principalId: "user-1", storeId: "store-2" })
@@ -185,6 +189,75 @@ test("prefetchDashboardRoute deduplicates warm queries and blocks unauthorized r
 
     assert.equal(qc.getQueryData(queryKeys.members(SCOPE_A)), undefined)
     assert.equal(qc.getQueryData(queryKeys.categories(SCOPE_A)) !== undefined, true)
+  } finally {
+    qc.clear()
+  }
+})
+
+test("keepPreviousWithinScope retains filter transitions and blocks cross-scope leakage, and prefetchAdminRoute enforces permissions", () => {
+  const merchantPlaceholder = keepPreviousWithinScope<{ page: number }>(SCOPE_A)
+  assert.deepEqual(
+    merchantPlaceholder(
+      { page: 1 },
+      { queryKey: queryKeys.productPage(SCOPE_A, { page: 1, limit: 10, status: "all" }) }
+    ),
+    { page: 1 }
+  )
+  assert.equal(
+    merchantPlaceholder(
+      { page: 1 },
+      { queryKey: queryKeys.productPage(SCOPE_B, { page: 1, limit: 10, status: "all" }) }
+    ),
+    undefined
+  )
+  assert.equal(
+    merchantPlaceholder(
+      { page: 1 },
+      { queryKey: queryKeys.productPage(SCOPE_IMP, { page: 1, limit: 10, status: "all" }) }
+    ),
+    undefined
+  )
+
+  const adminA = createAdminScope({ principalId: "admin-1" })
+  const adminB = createAdminScope({ principalId: "admin-2" })
+  const adminPlaceholder = keepPreviousWithinScope<{ ok: boolean }>(adminA)
+  assert.deepEqual(
+    adminPlaceholder({ ok: true }, { queryKey: queryKeys.adminPlatformRevenue(adminA, { from: "2026-12-01" }) }),
+    { ok: true }
+  )
+  assert.equal(
+    adminPlaceholder({ ok: true }, { queryKey: queryKeys.adminPlatformRevenue(adminB, { from: "2026-12-01" }) }),
+    undefined
+  )
+
+  const qc = makeServerQueryClient()
+  try {
+    qc.setQueryData(queryKeys.adminKyc(adminA), [{ id: "kyc-1" }])
+    prefetchAdminRoute({
+      href: "/admin/kyc",
+      queryClient: qc,
+      scope: adminA,
+      role: "platform_support",
+    })
+    prefetchAdminRoute({
+      href: "/admin/billing",
+      queryClient: qc,
+      scope: adminA,
+      role: "platform_support",
+    })
+    prefetchAdminRoute({
+      href: "/admin/approvals",
+      queryClient: qc,
+      scope: adminA,
+      role: "platform_admin",
+    })
+    assert.ok(qc.getQueryData(queryKeys.adminKyc(adminA)))
+    assert.equal(qc.getQueryData(queryKeys.adminPlans(adminA)), undefined)
+    assert.equal(
+      qc.getQueryData(queryKeys.adminUsers(adminA, { status: "pending", limit: 50 })),
+      undefined
+    )
+    assert.equal(QUERY_POLICIES.adminConfig.staleTime > QUERY_POLICIES.admin.staleTime, true)
   } finally {
     qc.clear()
   }

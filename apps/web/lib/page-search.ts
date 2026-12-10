@@ -40,6 +40,7 @@ export type PageSearchIconId =
   | "plus"
   | "external"
   | "admin"
+  | "approvals"
   | "kyc"
   | "audit"
   | "stores"
@@ -334,10 +335,16 @@ export function buildMerchantProductSearchItems(
 
 export function buildAdminPageSearchGroups(input: {
   adminRole: PlatformRole
+  pendingApprovalsCount?: number
   pendingKycCount?: number
   pendingBillingCount?: number
 }): PageSearchGroup[] {
-  const { adminRole, pendingKycCount = 0, pendingBillingCount = 0 } = input
+  const {
+    adminRole,
+    pendingApprovalsCount = 0,
+    pendingKycCount = 0,
+    pendingBillingCount = 0,
+  } = input
 
   const adminPages: PageSearchEntry[] = []
   const addAdmin = (
@@ -366,6 +373,15 @@ export function buildAdminPageSearchGroups(input: {
     href: "/admin/stores",
     icon: "stores",
     keywords: ["stores", "merchants", "tenants", "directory"],
+  })
+  addAdmin(hasPlatformPermission(adminRole, "users:manage"), {
+    id: "admin-approvals",
+    titleEn: "Approvals",
+    href: "/admin/approvals",
+    icon: "approvals",
+    badge: pendingApprovalsCount,
+    badgeTone: "amber",
+    keywords: ["approvals", "merchants", "registrations", "authorize", "pending"],
   })
   addAdmin(hasPlatformPermission(adminRole, "stores:read"), {
     id: "admin-kyc",

@@ -4,6 +4,7 @@ import {
   ERROR_CODES,
   hasPlatformPermission,
   type PlatformPermission,
+  type UserApprovalStatus,
 } from "@hangbong/contracts"
 import { eq } from "drizzle-orm"
 import { getDb, users } from "@hangbong/db"
@@ -12,6 +13,7 @@ import { AppError } from "../lib/errors.js"
 import { verifyJwt } from "../lib/jwt.js"
 import { redis } from "../lib/redis.js"
 import { TtlCache } from "../lib/ttl-cache.js"
+import { evaluateUserApprovalAccess } from "../lib/user-approval-pure.js"
 import { redeemWsTicketWithRedis } from "../lib/ws-hub-pure.js"
 import type { AuthContext } from "../types.js"
 
@@ -23,6 +25,8 @@ export type CachedUserAuth = {
   displayName: string
   avatarUrl: string | null
   platformRole: AuthContext["platformRole"]
+  approvalStatus: UserApprovalStatus
+  reviewNote: string | null
   mfaEnabled: boolean
   sessionVersion: number
 }
@@ -46,6 +50,8 @@ export async function loadUserAuth(userId: string): Promise<CachedUserAuth | nul
       displayName: users.displayName,
       avatarUrl: users.avatarUrl,
       platformRole: users.platformRole,
+      approvalStatus: users.approvalStatus,
+      reviewNote: users.reviewNote,
       mfaEnabled: users.mfaEnabled,
       sessionVersion: users.sessionVersion,
     })
@@ -113,6 +119,8 @@ export async function requireUser(
     displayName: user.displayName,
     avatarUrl: user.avatarUrl,
     platformRole: user.platformRole,
+    approvalStatus: user.approvalStatus,
+    reviewNote: user.reviewNote,
     mfaEnabled: user.mfaEnabled,
     amr: claims.amr,
     sessionVersion: user.sessionVersion,
@@ -145,10 +153,32 @@ export async function requireUserOrTicket(
     displayName: user.displayName,
     avatarUrl: user.avatarUrl,
     platformRole: user.platformRole,
+    approvalStatus: user.approvalStatus,
+    reviewNote: user.reviewNote,
     mfaEnabled: user.mfaEnabled,
     amr: ticketData.mfaVerified ? ["otp"] : ["pwd"],
     sessionVersion: user.sessionVersion,
   }
+}
+
+export function assertUserApproved(user: {
+  approvalStatus: UserApprovalStatus
+  reviewNote?: string | null
+}): void {
+  const decision = evaluateUserApprovalAccess(user)
+  if (!decision.allowed) {
+    throw new AppError(decision.code, 403, decision.message)
+  }
+}
+
+export async function requireApprovedUser(
+  request: FastifyRequest,
+  _reply: FastifyReply
+): Promise<void> {
+  if (!request.auth) {
+    throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+  }
+  assertUserApproved(request.auth)
 }
 
 export function requirePlatformPermission(permission: PlatformPermission) {

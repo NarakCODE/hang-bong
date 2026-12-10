@@ -28,6 +28,7 @@ import {
   StoreIcon,
   TagsIcon,
   TruckIcon,
+  UserCheckIcon,
   UserRoundIcon,
 } from "lucide-react"
 
@@ -52,8 +53,8 @@ import {
   type PageSearchIconId,
 } from "@/lib/page-search"
 import { getBrowserQueryClient } from "@/lib/query/client"
-import { prefetchDashboardRoute } from "@/lib/query/prefetch"
-import { createMerchantScope } from "@/lib/query/scope"
+import { prefetchAdminRoute, prefetchDashboardRoute } from "@/lib/query/prefetch"
+import { createAdminScope, createMerchantScope } from "@/lib/query/scope"
 import { cn } from "@/lib/utils"
 
 interface GlobalPageSearchContextValue {
@@ -162,6 +163,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return <ActivityIcon aria-hidden="true" />
     case "stores":
       return <StoreIcon aria-hidden="true" />
+    case "approvals":
+      return <UserCheckIcon aria-hidden="true" />
     case "kyc":
       return <FileCheck2Icon aria-hidden="true" />
     case "audit":
@@ -481,7 +484,14 @@ export function AdminPageSearchProvider({
 }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { adminRole, pendingKycCount, pendingBillingCount } = useAdmin()
+  const {
+    principalId,
+    adminRole,
+    impersonation,
+    pendingApprovalsCount,
+    pendingKycCount,
+    pendingBillingCount,
+  } = useAdmin()
   const [open, setOpen] = React.useState(false)
 
   useGlobalShortcut(open, setOpen)
@@ -490,17 +500,28 @@ export function AdminPageSearchProvider({
     () =>
       buildAdminPageSearchGroups({
         adminRole,
+        pendingApprovalsCount,
         pendingKycCount,
         pendingBillingCount,
       }),
-    [adminRole, pendingBillingCount, pendingKycCount]
+    [adminRole, pendingApprovalsCount, pendingBillingCount, pendingKycCount]
   )
 
   const handleHighlight = React.useCallback(
     (entry: PageSearchEntry) => {
       router.prefetch(entry.href)
+      if (!principalId || !entry.href.startsWith("/admin")) return
+      prefetchAdminRoute({
+        href: entry.href,
+        queryClient: getBrowserQueryClient(),
+        scope: createAdminScope({
+          principalId,
+          impersonationSessionId: impersonation?.id,
+        }),
+        role: adminRole,
+      })
     },
-    [router]
+    [adminRole, impersonation?.id, principalId, router]
   )
 
   const handleNavigate = React.useCallback(

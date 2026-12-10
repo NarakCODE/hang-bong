@@ -84,6 +84,10 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
     "Iced Khmer latte"
   )
   assert.equal(
+    resolveAdminRouteTitle("/admin/approvals"),
+    "Approvals · Platform admin"
+  )
+  assert.equal(
     resolveAdminRouteTitle("/admin/kyc"),
     "KYC queue · Platform admin"
   )

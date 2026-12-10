@@ -505,6 +505,9 @@ const KNOWN_AUDIT_ACTIONS = new Set<PlatformAuditLogRecord["action"]>([
   "subscription_plan.update",
   "subscription.payment_approved",
   "subscription.payment_rejected",
+  "user.approval_approved",
+  "user.approval_rejected",
+  "user.approval_pending",
 ])
 
 export function mapApiAuditLogToAdmin(

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   ActivityIcon,
   CreditCardIcon,
@@ -10,11 +10,14 @@ import {
   ScrollTextIcon,
   ShieldCheckIcon,
   StoreIcon,
+  UserCheckIcon,
 } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { useHorizontalScrollCue } from "@workspace/ui/components/ui/tabs"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { HangBongMark, HangBongWordmark } from "@/components/brand/hangbong-logo"
 import { ModeToggle } from "@/components/mode-toggle"
@@ -23,6 +26,8 @@ import { PageSearchTrigger } from "@/components/search/page-search"
 import { logoutAction } from "@/lib/auth/actions"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
+import { prefetchAdminRoute } from "@/lib/query/prefetch"
+import { createAdminScope } from "@/lib/query/scope"
 import {
   formatBrowserTabTitle,
   isLocalRuntime,
@@ -39,10 +44,37 @@ import { ArrowUpRightIcon, Logout01Icon } from "@hugeicons/core-free-icons";
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const { adminRole, adminEmail, pendingKycCount, pendingBillingCount } =
-    useAdmin()
+  const router = useRouter()
+  const {
+    principalId,
+    adminRole,
+    adminEmail,
+    impersonation,
+    pendingApprovalsCount,
+    pendingKycCount,
+    pendingBillingCount,
+  } = useAdmin()
+
+  const handlePrefetch = React.useCallback(
+    (href: string) => {
+      router.prefetch(href)
+      if (!principalId) return
+      prefetchAdminRoute({
+        href,
+        queryClient: getBrowserQueryClient(),
+        scope: createAdminScope({
+          principalId,
+          impersonationSessionId: impersonation?.id,
+        }),
+        role: adminRole,
+      })
+    },
+    [adminRole, impersonation?.id, principalId, router]
+  )
   const [loggingOut, setLoggingOut] = React.useState(false)
   const loggingOutRef = React.useRef(false)
+  const { setRef: setNavRef, scrollMaskClass: navScrollMaskClass } =
+    useHorizontalScrollCue<HTMLElement>()
 
   React.useEffect(() => {
     const isLocal = isLocalRuntime({ hostname: window.location.hostname })
@@ -87,6 +119,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       permission: "stores:read",
     },
     {
+      href: "/admin/approvals",
+      label: "Approvals",
+      icon: UserCheckIcon,
+      badge: pendingApprovalsCount,
+      reserveBadgeSlot: true,
+      permission: "users:manage",
+    },
+    {
       href: "/admin/kyc",
       label: "KYC queue",
       icon: FileCheck2Icon,
@@ -115,10 +155,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg-base text-text-primary">
-      <header className="sticky top-0 z-30 border-b border-border-gray bg-bg-secondary">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 md:px-6">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+    <div className="flex min-h-dvh flex-col bg-bg-base text-text-primary">
+      <header
+        data-admin-header=""
+        className="sticky top-0 z-30 border-b border-border-gray bg-bg-secondary"
+      >
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
               aria-label="HangBong home"
@@ -140,51 +183,92 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             />
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <span className="hidden min-w-0 items-center gap-1.5 px-2 text-body-small-medium text-text-secondary sm:inline-flex">
-              <ShieldCheckIcon
-                aria-hidden="true"
-                className="size-3.5 shrink-0"
-              />
-              <span className="truncate">
-                {PLATFORM_ROLE_META[adminRole].label}
-              </span>
-              <span className="truncate text-text-tertiary">{adminEmail}</span>
-            </span>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2">
+              <PageSearchTrigger variant="header" />
+              <NotificationBell />
+              <ModeToggle />
+            </div>
 
-            <Button
-              mode="ghost"
-              size="small"
-              aria-label="Log out"
-              iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
-              loading={{ isLoading: loggingOut }}
-              onClick={() => void handleLogout()}
-            >
-              <span className="hidden sm:inline">Log out</span>
-            </Button>
-
-            <PageSearchTrigger variant="header" />
-
-            <NotificationBell />
-
-            <ModeToggle />
+            <Dropdown.Root>
+              <Dropdown.Trigger
+                mode="secondary"
+                size="small"
+                buttonWithChevron
+                aria-label="Admin account menu"
+                className="max-w-44 min-w-0"
+              >
+                <ShieldCheckIcon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-text-secondary"
+                />
+                <span className="truncate">
+                  {PLATFORM_ROLE_META[adminRole].label}
+                </span>
+              </Dropdown.Trigger>
+              <Dropdown.Content align="end" className="w-60">
+                <Dropdown.Label>
+                  <span className="block truncate text-text-secondary">
+                    {adminEmail}
+                  </span>
+                </Dropdown.Label>
+                <Dropdown.Separator />
+                <Dropdown.Item
+                  href="/dashboard"
+                  start={
+                    <HugeiconsIcon
+                      icon={ArrowUpRightIcon}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  }
+                >
+                  Merchant app
+                </Dropdown.Item>
+                <Dropdown.Separator />
+                <Dropdown.Item
+                  destructive
+                  disabled={loggingOut}
+                  start={
+                    <HugeiconsIcon
+                      icon={Logout01Icon}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  }
+                  onSelect={() => void handleLogout()}
+                >
+                  {loggingOut ? "Logging out..." : "Log out"}
+                </Dropdown.Item>
+              </Dropdown.Content>
+            </Dropdown.Root>
 
             <Button
               mode="secondary"
               secondarySurface="page"
               size="small"
               href="/dashboard"
-              iconEnd={<HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" />}
+              iconEnd={
+                <HugeiconsIcon
+                  icon={ArrowUpRightIcon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              }
+              className="hidden shrink-0 md:inline-flex"
             >
-              <span className="hidden sm:inline">Merchant app</span>
-              <span className="sm:hidden">App</span>
+              Merchant app
             </Button>
           </div>
         </div>
 
         <nav
+          ref={setNavRef}
           aria-label="Platform admin navigation"
-          className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto border-t border-border-gray bg-bg-primary px-4 py-1.5 md:px-6"
+          className={cn(
+            "mx-auto flex max-w-6xl items-center gap-1.5 overflow-x-auto overflow-y-hidden scroll-px-4 border-t border-border-gray bg-bg-primary px-4 py-1.5 [scrollbar-width:none] md:px-6 [&::-webkit-scrollbar]:hidden",
+            navScrollMaskClass
+          )}
         >
           {visibleNav.map((item) => {
             const Icon = item.icon
@@ -196,9 +280,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                onMouseEnter={() => handlePrefetch(item.href)}
+                onFocus={() => handlePrefetch(item.href)}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-start text-body-small-medium transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                   isActive
                     ? "bg-control-selected text-text-primary"
                     : "text-text-secondary hover:bg-control-hover hover:text-text-primary"

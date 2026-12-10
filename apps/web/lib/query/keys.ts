@@ -190,6 +190,15 @@ export const queryKeys = {
       "stores",
       canonicalFilters(filters),
     ] as const,
+  adminUsers: (
+    scope: AdminScope,
+    filters: { q?: string; status?: string; limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.adminScope(scope),
+      "users",
+      canonicalFilters(filters),
+    ] as const,
   adminKyc: (scope: AdminScope) =>
     [...queryKeys.adminScope(scope), "kyc"] as const,
   adminPlatformQrs: (scope: AdminScope) =>

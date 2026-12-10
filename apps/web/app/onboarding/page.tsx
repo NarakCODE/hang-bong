@@ -5,6 +5,7 @@ import { isNewOAuthPasswordSetupRequired } from "@hangbong/contracts"
 
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard"
+import { PendingApprovalScreen } from "@/components/onboarding/pending-approval-screen"
 import { loadDashboardBootstrap, readSessionToken } from "@/lib/auth/dal"
 import { isPlatformAdminSession } from "@/lib/models/access"
 import { readAccessClaims } from "@/lib/models/session"
@@ -56,6 +57,21 @@ export default async function OnboardingPage({
   }
   if (registrationComplete && !wantsNewStore && !resumingExistingStore) {
     redirect("/dashboard")
+  }
+  if (
+    !isAdmin &&
+    memberships.length === 0 &&
+    !resumingExistingStore &&
+    (session.user.approvalStatus === "pending" ||
+      session.user.approvalStatus === "rejected")
+  ) {
+    return (
+      <PendingApprovalScreen
+        status={session.user.approvalStatus}
+        reviewNote={session.user.reviewNote}
+        email={session.user.email}
+      />
+    )
   }
 
   const requiresPasswordSetup = isNewOAuthPasswordSetupRequired({

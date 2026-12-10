@@ -87,6 +87,7 @@ export default function FinancePage() {
   })
 
   const reconciliationStatus = useQueryStatus(reconciliationQuery)
+  const reconciliationSwitching = reconciliationQuery.isPlaceholderData
   const usdToKhrRate =
     paywayConfigQuery.data?.usdToKhrRate ?? DEFAULT_USD_TO_KHR_RATE
 
@@ -356,7 +357,13 @@ export default function FinancePage() {
         />
       ) : null}
 
-      <Card className="border border-border-gray bg-bg-primary shadow-none">
+      <Card
+        aria-busy={reconciliationSwitching}
+        className={cn(
+          "border border-border-gray bg-bg-primary shadow-none transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          reconciliationSwitching && "opacity-60"
+        )}
+      >
         <CardHeader className="px-4 pt-4 md:px-5 md:pt-5">
           <CardTitle>
             <h2 className="text-body-regular-medium text-text-primary">
@@ -474,7 +481,13 @@ export default function FinancePage() {
       </Card>
 
       {rows.length === 0 ? (
-        <Card className="border border-border-gray bg-bg-primary p-6 shadow-none">
+        <Card
+          aria-busy={reconciliationSwitching}
+          className={cn(
+            "border border-border-gray bg-bg-primary p-6 shadow-none transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            reconciliationSwitching && "opacity-60"
+          )}
+        >
           <EmptyState
             size="section"
             icon="chart"
@@ -483,7 +496,13 @@ export default function FinancePage() {
           />
         </Card>
       ) : (
-        <Card className="border border-border-gray bg-bg-primary shadow-none">
+        <Card
+          aria-busy={reconciliationSwitching}
+          className={cn(
+            "border border-border-gray bg-bg-primary shadow-none transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            reconciliationSwitching && "opacity-60"
+          )}
+        >
           <CardHeader className="px-4 pt-4 md:px-5 md:pt-5">
             <CardTitle>
               <h2 className="text-body-regular-medium text-text-primary">
