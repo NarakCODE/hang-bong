@@ -223,7 +223,8 @@ async function processClaimedInboundEvent(
 ): Promise<{ processed: boolean; insertedMessages: number }> {
   if (
     inboundEvent.provider !== "telegram" &&
-    !(inboundEvent.provider === "messenger" && env.OMNICHANNEL_MESSENGER_ENABLED)
+    !(inboundEvent.provider === "messenger" && env.OMNICHANNEL_MESSENGER_ENABLED) &&
+    !(inboundEvent.provider === "instagram" && env.OMNICHANNEL_INSTAGRAM_ENABLED)
   ) {
     throw new UnrecoverableError(
       `CHANNEL_UNSUPPORTED: provider '${inboundEvent.provider}' is not enabled`
@@ -238,6 +239,11 @@ async function processClaimedInboundEvent(
     throw new UnrecoverableError("Channel connection or credential missing")
   }
 
+  const accessToken = decryptSecret(
+    connWithCred.encryptedToken,
+    connWithCred.keyVersion
+  )
+
   const ctx: ChannelContext = {
     storeId: inboundEvent.storeId,
     connectionId: inboundEvent.connectionId,
@@ -245,14 +251,18 @@ async function processClaimedInboundEvent(
     externalAccountId: connWithCred.connection.externalAccountId,
   }
 
-  if (inboundEvent.provider === "messenger") {
-    return processClaimedMessengerInboundEvent(inboundEvent, ctx)
+  if (
+    inboundEvent.provider === "messenger" ||
+    inboundEvent.provider === "instagram"
+  ) {
+    return processClaimedMessengerInboundEvent(inboundEvent, ctx, {
+      ...DEFAULT_MESSENGER_INBOUND_DEPS,
+      commentDeps: {
+        accessToken,
+        pageId: connWithCred.connection.externalAccountId,
+      },
+    })
   }
-
-  const accessToken = decryptSecret(
-    connWithCred.encryptedToken,
-    connWithCred.keyVersion
-  )
 
   const normalized = normalizeTelegramInboundUpdate(
     ctx,

@@ -219,6 +219,7 @@ function toBroadcastDto(
     title: row.title,
     messageText: row.messageText,
     photoUrl: row.photoUrl,
+    attachmentObjectKey: row.attachmentObjectKey ?? null,
     ctaLabel: row.ctaLabel,
     ctaUrl: row.ctaUrl,
     audienceMode: row.audienceMode as BroadcastDto["audienceMode"],
@@ -228,6 +229,7 @@ function toBroadcastDto(
     totalRecipients: row.totalRecipients,
     sentCount: row.sentCount,
     failedCount: row.failedCount,
+    scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
     startedAt: row.startedAt ? row.startedAt.toISOString() : null,
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -393,13 +395,30 @@ export async function createStoreBroadcast(input: {
   body: CreateBroadcastBody
 }): Promise<BroadcastDetailDto> {
   const { storeId, actorUserId, body } = input
-  if (body.photoUrl && body.messageText.length > 1000) {
+  const hasPhoto = Boolean(body.photoUrl || body.attachmentObjectKey)
+  if (hasPhoto && body.messageText.length > 1000) {
     throw new AppError(
       ERROR_CODES.VALIDATION_ERROR,
       400,
       "Photo broadcasts support up to 1,000 caption characters"
     )
   }
+
+  let scheduledAtDate: Date | null = null
+  if (body.scheduledAt) {
+    scheduledAtDate = new Date(body.scheduledAt)
+    if (Number.isNaN(scheduledAtDate.getTime())) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "Invalid scheduledAt timestamp"
+      )
+    }
+  }
+  const now = new Date()
+  const isFutureSchedule = Boolean(
+    scheduledAtDate && scheduledAtDate.getTime() > now.getTime() + 10_000
+  )
 
   const activeTelegram = await getActiveTelegramConnection(storeId)
   if (!activeTelegram) {
@@ -423,7 +442,6 @@ export async function createStoreBroadcast(input: {
     )
   }
 
-  const now = new Date()
   const { broadcast, insertedRecipients } = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(customerBroadcasts)
@@ -433,12 +451,14 @@ export async function createStoreBroadcast(input: {
         title: body.title,
         messageText: body.messageText,
         photoUrl: body.photoUrl ?? null,
+        attachmentObjectKey: body.attachmentObjectKey ?? null,
         ctaLabel: body.ctaLabel?.trim() || null,
         ctaUrl: body.ctaUrl?.trim() || null,
         audienceMode: body.audienceMode,
         includeLabelIds: body.includeLabelIds,
         excludeLabelIds: body.excludeLabelIds,
-        status: "queued",
+        status: isFutureSchedule ? "scheduled" : "queued",
+        scheduledAt: isFutureSchedule ? scheduledAtDate : null,
         totalRecipients: recipients.length,
         sentCount: 0,
         failedCount: 0,
@@ -469,40 +489,47 @@ export async function createStoreBroadcast(input: {
     return { broadcast: created, insertedRecipients: recipientRows }
   })
 
-  const firstNameByCustomer = new Map(
-    recipients.map((recipient) => [
-      recipient.customerId,
-      { firstName: recipient.firstName, chatId: recipient.chatId },
-    ])
-  )
-  const hasCta = Boolean(body.ctaLabel?.trim() && body.ctaUrl?.trim())
-  const replyUrlButtons = hasCta
-    ? [{ text: body.ctaLabel!.trim(), url: body.ctaUrl!.trim() }]
-    : undefined
-
-  const jobs: TelegramOutboundJob[] = []
-  for (const row of insertedRecipients) {
-    const target = firstNameByCustomer.get(row.customerId)
-    if (!target) continue
-    const personalized = body.messageText.replaceAll(
-      "{{first_name}}",
-      target.firstName?.trim() || "there"
+  if (!isFutureSchedule) {
+    const firstNameByCustomer = new Map(
+      recipients.map((recipient) => [
+        recipient.customerId,
+        { firstName: recipient.firstName, chatId: recipient.chatId },
+      ])
     )
-    const formattedText = hasCta ? escapeTelegramHtml(personalized) : personalized
-    jobs.push({
-      groupKey: storeId,
-      storeId,
-      chatId: target.chatId,
-      kind: body.photoUrl ? "photo" : "text",
-      text: body.photoUrl ? formattedText.slice(0, 1024) : formattedText.slice(0, 4000),
-      ...(body.photoUrl ? { photoUrl: body.photoUrl } : {}),
-      ...(replyUrlButtons ? { replyUrlButtons } : {}),
-      broadcastId: broadcast.id,
-      broadcastRecipientId: row.id,
-    })
+    const hasCta = Boolean(body.ctaLabel?.trim() && body.ctaUrl?.trim())
+    const replyUrlButtons = hasCta
+      ? [{ text: body.ctaLabel!.trim(), url: body.ctaUrl!.trim() }]
+      : undefined
+
+    const jobs: TelegramOutboundJob[] = []
+    for (const row of insertedRecipients) {
+      const target = firstNameByCustomer.get(row.customerId)
+      if (!target) continue
+      const personalized = body.messageText.replaceAll(
+        "{{first_name}}",
+        target.firstName?.trim() || "there"
+      )
+      const formattedText = hasCta ? escapeTelegramHtml(personalized) : personalized
+      jobs.push({
+        groupKey: storeId,
+        storeId,
+        chatId: target.chatId,
+        kind: hasPhoto ? "photo" : "text",
+        text: hasPhoto ? formattedText.slice(0, 1024) : formattedText.slice(0, 4000),
+        ...(body.attachmentObjectKey
+          ? { attachmentObjectKey: body.attachmentObjectKey }
+          : body.photoUrl
+            ? { photoUrl: body.photoUrl }
+            : {}),
+        ...(replyUrlButtons ? { replyUrlButtons } : {}),
+        broadcastId: broadcast.id,
+        broadcastRecipientId: row.id,
+      })
+    }
+
+    await enqueueTelegramBulk(jobs)
   }
 
-  await enqueueTelegramBulk(jobs)
   publishStoreBroadcastsUpdatedEvent(storeId, broadcast.id)
   return getStoreBroadcastDetail(storeId, broadcast.id)
 }

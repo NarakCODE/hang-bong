@@ -26,7 +26,7 @@ import {
   type SegmentedBreakdownItem,
 } from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { useStoreAnalytics, useStoreChannels } from "@/hooks"
+import { useCustomerAcquisition, useStoreAnalytics, useStoreChannels } from "@/hooks"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
@@ -96,9 +96,14 @@ function DashboardOverviewContent() {
   const [timeframe, setTimeframe] = React.useState<Timeframe>("today")
 
   const canViewAnalytics = hasStorePermission(role, "analytics:view")
+  const canViewCustomers = hasStorePermission(role, "customers:view")
 
   const analyticsQuery = useStoreAnalytics(activeStore.id, timeframe, {
     enabled: Boolean(activeStore.id) && canViewAnalytics && !redirectToInbox,
+    impersonationSessionId: impersonation?.id,
+  })
+  const acquisitionQuery = useCustomerAcquisition(activeStore.id, {
+    enabled: Boolean(activeStore.id) && canViewCustomers && !redirectToInbox,
     impersonationSessionId: impersonation?.id,
   })
   const refreshAnalytics = analyticsQuery.refresh
@@ -358,13 +363,20 @@ function DashboardOverviewContent() {
               aria-label="Key store metrics"
               className="grid gap-3 sm:grid-cols-3"
             >
-              <Link
-                href="/dashboard/finance"
-                className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-bg-secondary px-3.5 py-3 transition-colors duration-150 ease-out hover:bg-control-hover/60 motion-reduce:transition-none"
-              >
-                <span className="truncate text-body-mini-medium text-text-secondary">
-                  {timeframe === "today" ? "Today's revenue" : "Period revenue"}
-                </span>
+              <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <span className="truncate text-body-mini-medium text-text-secondary">
+                    {timeframe === "today" ? "Today's revenue" : "Period revenue"}
+                  </span>
+                  <Button
+                    mode="subtle"
+                    size="micro"
+                    href="/dashboard/finance"
+                    aria-label="View revenue in finance"
+                  >
+                    View
+                  </Button>
+                </div>
                 {analyticsInitialLoading ? (
                   <>
                     <SkeletonText variant="text-title-small-medium" width="55%" />
@@ -375,16 +387,15 @@ function DashboardOverviewContent() {
                     <span className="text-title-small-medium text-text-tertiary tabular-nums">
                       —
                     </span>
-                    <button
+                    <Button
                       type="button"
-                      onClick={(event) => {
-                        event.preventDefault()
-                        void analyticsQuery.refresh()
-                      }}
-                      className="w-fit cursor-pointer text-left text-body-mini-medium text-blue-emphasis hover:underline"
+                      mode="secondary"
+                      size="micro"
+                      onClick={() => void analyticsQuery.refresh()}
+                      className="w-fit"
                     >
                       Retry analytics
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   <div
@@ -410,15 +421,22 @@ function DashboardOverviewContent() {
                     </span>
                   </div>
                 )}
-              </Link>
+              </div>
 
-              <Link
-                href="/dashboard/orders"
-                className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-bg-secondary px-3.5 py-3 transition-colors duration-150 ease-out hover:bg-control-hover/60 motion-reduce:transition-none"
-              >
-                <span className="truncate text-body-mini-medium text-text-secondary">
-                  Paid orders
-                </span>
+              <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <span className="truncate text-body-mini-medium text-text-secondary">
+                    Paid orders
+                  </span>
+                  <Button
+                    mode="subtle"
+                    size="micro"
+                    href="/dashboard/orders"
+                    aria-label="View paid orders"
+                  >
+                    View
+                  </Button>
+                </div>
                 {analyticsInitialLoading ? (
                   <>
                     <SkeletonText variant="text-title-small-medium" width="45%" />
@@ -450,15 +468,22 @@ function DashboardOverviewContent() {
                     </span>
                   </div>
                 )}
-              </Link>
+              </div>
 
-              <Link
-                href="/dashboard/orders"
-                className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-bg-secondary px-3.5 py-3 transition-colors duration-150 ease-out hover:bg-control-hover/60 motion-reduce:transition-none"
-              >
-                <span className="truncate text-body-mini-medium text-text-secondary">
-                  Awaiting verification
-                </span>
+              <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <span className="truncate text-body-mini-medium text-text-secondary">
+                    Awaiting verification
+                  </span>
+                  <Button
+                    mode="subtle"
+                    size="micro"
+                    href="/dashboard/orders"
+                    aria-label="View orders awaiting verification"
+                  >
+                    View
+                  </Button>
+                </div>
                 {ordersStatus.loading ? (
                   <>
                     <SkeletonText variant="text-title-small-medium" width="40%" />
@@ -488,7 +513,7 @@ function DashboardOverviewContent() {
                     </span>
                   </div>
                 )}
-              </Link>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -676,6 +701,67 @@ function DashboardOverviewContent() {
                 segments={orderStatusSegments}
                 ariaLabel="Orders grouped by payment and fulfillment status"
               />
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {canViewCustomers && acquisitionQuery.data ? (
+          <Card
+            padding="md"
+            className="border border-border-gray bg-bg-primary shadow-none"
+          >
+            <CardHeader>
+              <CardTitle className="text-body-regular-medium text-text-primary">
+                Customer acquisition
+              </CardTitle>
+              <CardAction>
+                <Button mode="ghost" href="/dashboard/customers">
+                  View CRM
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
+                  <p className="text-body-mini-regular text-text-secondary">Total CRM</p>
+                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
+                    {acquisitionQuery.data.totalCustomers}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
+                  <p className="text-body-mini-regular text-text-secondary">New (7d)</p>
+                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
+                    {acquisitionQuery.data.newLast7Days}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
+                  <p className="text-body-mini-regular text-text-secondary">New (30d)</p>
+                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
+                    {acquisitionQuery.data.newLast30Days}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
+                  <p className="text-body-mini-regular text-text-secondary">Repeat buyers</p>
+                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
+                    {acquisitionQuery.data.repeatBuyers}
+                  </p>
+                </div>
+              </div>
+              {acquisitionQuery.data.byChannel.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-body-mini-medium text-text-secondary">
+                    Channels:
+                  </span>
+                  {acquisitionQuery.data.byChannel.map((item) => (
+                    <Badge
+                      key={item.channel}
+                      title={`${item.channel} · ${item.count}`}
+                      type="blue"
+                      size="small"
+                    />
+                  ))}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
         ) : null}

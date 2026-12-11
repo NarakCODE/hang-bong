@@ -7,22 +7,20 @@ import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   CreditCardIcon,
+  DeliveryTruck01Icon,
   Message01Icon,
   Notification03Icon,
+  QrCodeIcon,
   SettingsIcon,
+  SlidersHorizontalIcon,
+  User02Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import {
-  MessageSquareIcon,
-  QrCodeIcon,
-  SlidersHorizontalIcon,
-  TruckIcon,
-  UserRoundIcon,
-} from "lucide-react"
 
 import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import {
   DashboardInlineError,
@@ -55,14 +53,26 @@ const GROUP_LABEL_HEIGHT = 24
 const GROUP_GAP = 16
 
 const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
-  profile: <UserRoundIcon aria-hidden="true" className="size-4 shrink-0" />,
+  profile: (
+    <HugeiconsIcon
+      icon={User02Icon}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    />
+  ),
   appearance: (
-    <SlidersHorizontalIcon aria-hidden="true" className="size-4 shrink-0" />
+    <HugeiconsIcon
+      icon={SlidersHorizontalIcon}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    />
   ),
   notifications: (
     <HugeiconsIcon
       icon={Notification03Icon}
-      strokeWidth={2}
+      strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
     />
@@ -70,7 +80,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   store: (
     <HugeiconsIcon
       icon={SettingsIcon}
-      strokeWidth={2}
+      strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
     />
@@ -78,7 +88,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   team: (
     <HugeiconsIcon
       icon={UserGroupIcon}
-      strokeWidth={2}
+      strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
     />
@@ -86,18 +96,47 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   billing: (
     <HugeiconsIcon
       icon={CreditCardIcon}
-      strokeWidth={2}
+      strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
     />
   ),
-  channels: <MessageSquareIcon aria-hidden="true" className="size-4 shrink-0" />,
-  payments: <QrCodeIcon aria-hidden="true" className="size-4 shrink-0" />,
-  delivery: <TruckIcon aria-hidden="true" className="size-4 shrink-0" />,
+  channels: (
+    <HugeiconsIcon
+      icon={Message01Icon}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    />
+  ),
+  payments: (
+    <HugeiconsIcon
+      icon={QrCodeIcon}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    />
+  ),
+  delivery: (
+    <HugeiconsIcon
+      icon={DeliveryTruck01Icon}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    />
+  ),
   "quick-replies": (
     <HugeiconsIcon
       icon={Message01Icon}
-      strokeWidth={2}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      className="size-4 shrink-0"
+    />
+  ),
+  webhooks: (
+    <HugeiconsIcon
+      icon={SlidersHorizontalIcon}
+      strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
     />
@@ -357,6 +396,12 @@ export function SettingsShell({
 
   return (
     <div className="flex min-h-svh w-full bg-bg-base text-text-primary">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {locale === "km" ? "រំលងទៅខ្លឹមសារចម្បង" : "Skip to main content"}
+      </a>
       <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-e border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
         <div className="flex flex-col gap-3">
           <Link
@@ -402,11 +447,12 @@ export function SettingsShell({
           </div>
         </div>
 
-        <nav
-          aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
-          style={{ "--item-height": `${ITEM_HEIGHT}px` } as React.CSSProperties}
-          className="relative mt-4 flex flex-1 flex-col overflow-y-auto"
-        >
+        <ScrollArea className="mt-4 min-h-0 flex-1">
+          <nav
+            aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
+            style={{ "--item-height": `${ITEM_HEIGHT}px` } as React.CSSProperties}
+            className="relative flex flex-col"
+          >
           {activeTop !== null && itemTopById.size > 0 ? (
             <ActiveBar
               top={activeTop}
@@ -450,7 +496,8 @@ export function SettingsShell({
               )
             })
           )}
-        </nav>
+          </nav>
+        </ScrollArea>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -540,9 +587,15 @@ export function SettingsShell({
               <button
                 type="button"
                 aria-label={locale === "km" ? "រំកិលទៅឆ្វេង" : "Scroll settings left"}
-                onClick={() =>
-                  mobileNavRef.current?.scrollBy({ left: -160, behavior: "smooth" })
-                }
+                onClick={() => {
+                  const prefersReduced =
+                    typeof window !== "undefined" &&
+                    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                  mobileNavRef.current?.scrollBy({
+                    left: -160,
+                    behavior: prefersReduced ? "auto" : "smooth",
+                  })
+                }}
                 className="absolute inset-y-0 start-0 flex w-8 items-center justify-center border-e border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <HugeiconsIcon
@@ -557,9 +610,15 @@ export function SettingsShell({
               <button
                 type="button"
                 aria-label={locale === "km" ? "រំកិលទៅស្តាំ" : "Scroll settings right"}
-                onClick={() =>
-                  mobileNavRef.current?.scrollBy({ left: 160, behavior: "smooth" })
-                }
+                onClick={() => {
+                  const prefersReduced =
+                    typeof window !== "undefined" &&
+                    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                  mobileNavRef.current?.scrollBy({
+                    left: 160,
+                    behavior: prefersReduced ? "auto" : "smooth",
+                  })
+                }}
                 className="absolute inset-y-0 end-0 flex w-8 items-center justify-center border-s border-border-gray bg-bg-primary/95 text-text-secondary backdrop-blur-xs hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <HugeiconsIcon
@@ -574,8 +633,10 @@ export function SettingsShell({
         </div>
 
         <main
+          id="main-content"
+          tabIndex={-1}
           className={cn(
-            "mx-auto flex w-full flex-1 scroll-pt-28 flex-col gap-5 px-4 py-6 sm:px-8 md:scroll-pt-8 md:pt-8 md:pb-10",
+            "mx-auto flex w-full flex-1 scroll-pt-28 flex-col gap-5 px-4 py-6 outline-none sm:px-8 md:scroll-pt-8 md:pt-8 md:pb-10",
             isWideSection ? "max-w-6xl" : "max-w-3xl"
           )}
         >

@@ -126,6 +126,7 @@ export interface OrderRecord {
   courierPayableFeeMinor?: number
   trackingNumber?: string | null
   trackingUrl?: string | null
+  trackingToken?: string | null
   paymentMethod: "khqr_slip" | "khqr_dynamic" | "aba_payway" | "cod" | "wallet"
   paidAt?: string
   slipImageUrl?: string | null
@@ -147,6 +148,8 @@ export interface ProductVariant {
   onHand: number
   reserved: number
   lowStockThreshold: number
+  barcode?: string | null
+  liveCode?: string | null
 }
 
 export interface ProductRecord {

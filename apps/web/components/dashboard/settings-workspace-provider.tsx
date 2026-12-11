@@ -308,6 +308,9 @@ function SettingsWorkspaceInner({
   const canViewBilling =
     hasStorePermission(role, "settings:billing") || canManageStore
   const canViewQuickReplies = hasStorePermission(role, "inbox:view")
+  const canViewWebhooks =
+    hasStorePermission(role, "webhooks:manage") ||
+    hasStorePermission(role, "builder:edit")
   const canManageSettings =
     canManageStore || canManageChannels || canManageDelivery
 
@@ -319,6 +322,7 @@ function SettingsWorkspaceInner({
       team: canViewTeam,
       billing: canViewBilling,
       quickReplies: canViewQuickReplies,
+      webhooks: canViewWebhooks,
     }),
     [
       canManageStore,
@@ -327,6 +331,7 @@ function SettingsWorkspaceInner({
       canViewTeam,
       canViewBilling,
       canViewQuickReplies,
+      canViewWebhooks,
     ]
   )
 

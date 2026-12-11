@@ -38,6 +38,7 @@ export async function listStoreChannels(storeId: string): Promise<{
     telegramAdapterEnabled: boolean
     durableInboundEnabled: boolean
     messengerEnabled: boolean
+    instagramEnabled: boolean
   }
 }> {
   const [connections, { entitlement }] = await Promise.all([
@@ -68,6 +69,7 @@ export async function listStoreChannels(storeId: string): Promise<{
       telegramAdapterEnabled: env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED,
       durableInboundEnabled: env.OMNICHANNEL_DURABLE_INBOUND_ENABLED,
       messengerEnabled: env.OMNICHANNEL_MESSENGER_ENABLED,
+      instagramEnabled: env.OMNICHANNEL_INSTAGRAM_ENABLED,
     },
   }
 }

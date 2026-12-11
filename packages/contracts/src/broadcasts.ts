@@ -12,6 +12,7 @@ export const broadcastAudienceModeSchema = z.enum(BROADCAST_AUDIENCE_MODES)
 export type BroadcastAudienceMode = z.infer<typeof broadcastAudienceModeSchema>
 
 export const BROADCAST_STATUSES = [
+  "scheduled",
   "queued",
   "sending",
   "completed",
@@ -51,6 +52,15 @@ export const createBroadcastBodySchema = broadcastAudienceInputSchema
       })
       .nullable()
       .optional(),
+    attachmentObjectKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(512)
+      .regex(/^[a-zA-Z0-9/._-]+$/, "Invalid attachment object key")
+      .nullable()
+      .optional(),
+    scheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
     ctaLabel: z.string().trim().max(48).nullable().optional(),
     ctaUrl: z
       .string()
@@ -92,6 +102,16 @@ export type BroadcastAudiencePreviewDto = z.infer<
   typeof broadcastAudiencePreviewDtoSchema
 >
 
+export const broadcastMediaUploadDtoSchema = z.object({
+  objectKey: z.string(),
+  url: z.string(),
+  mimeType: z.string(),
+  byteSize: z.number().int().nonnegative(),
+})
+export type BroadcastMediaUploadDto = z.infer<
+  typeof broadcastMediaUploadDtoSchema
+>
+
 export const broadcastDtoSchema = z.object({
   id: z.string().uuid(),
   storeId: z.string().uuid(),
@@ -99,6 +119,7 @@ export const broadcastDtoSchema = z.object({
   title: z.string(),
   messageText: z.string(),
   photoUrl: z.string().nullable(),
+  attachmentObjectKey: z.string().nullable(),
   ctaLabel: z.string().nullable(),
   ctaUrl: z.string().nullable(),
   audienceMode: broadcastAudienceModeSchema,
@@ -108,6 +129,7 @@ export const broadcastDtoSchema = z.object({
   totalRecipients: z.number().int().nonnegative(),
   sentCount: z.number().int().nonnegative(),
   failedCount: z.number().int().nonnegative(),
+  scheduledAt: z.string().nullable(),
   startedAt: z.string().nullable(),
   completedAt: z.string().nullable(),
   createdAt: z.string(),

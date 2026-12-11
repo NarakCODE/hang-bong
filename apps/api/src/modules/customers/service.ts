@@ -43,6 +43,7 @@ import {
 } from "@hangbong/db"
 
 import { likeContains } from "../../lib/cursor.js"
+import { dispatchStoreWebhookEvent } from "../growth/service.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { resolveMediaUrlSync } from "../../lib/media.js"
 import { publishStoreCustomersUpdatedEvent } from "../../lib/order-events.js"
@@ -689,7 +690,14 @@ export async function updateStoreCustomer(
 
   await invalidateCustomerCacheForCustomer(storeId, customerId)
   publishStoreCustomersUpdatedEvent(storeId, customerId)
-  return getStoreCustomerDetail(storeId, customerId)
+  const detail = await getStoreCustomerDetail(storeId, customerId)
+  void dispatchStoreWebhookEvent(storeId, "customer.updated", {
+    customerId: detail.id,
+    firstName: detail.firstName,
+    lastName: detail.lastName,
+    phone: detail.phone,
+  })
+  return detail
 }
 
 const MAX_STORE_CUSTOMER_LABELS = 50

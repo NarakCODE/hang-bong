@@ -264,6 +264,15 @@ export const normalizedChannelEventSchema = z.discriminatedUnion("kind", [
     title: z.string().nullable(),
   }),
   normalizedEventBaseSchema.extend({
+    kind: z.literal("comment"),
+    externalCommentId: z.string().min(1),
+    externalPostId: z.string().nullable(),
+    externalParentCommentId: z.string().nullable(),
+    actor: normalizedActorSchema,
+    text: z.string(),
+    isHidden: z.boolean().default(false),
+  }),
+  normalizedEventBaseSchema.extend({
     kind: z.literal("account_lifecycle"),
     externalAccountId: z.string().min(1),
     lifecycleEvent: z.enum([

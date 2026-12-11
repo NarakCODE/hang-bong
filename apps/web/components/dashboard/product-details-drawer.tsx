@@ -7,8 +7,10 @@ import {
   type LightboxMediaItem,
 } from "@/components/ui/image-lightbox"
 import {
+  ScanBarcodeIcon,
   UploadIcon
 } from "lucide-react"
+import { BarcodeScannerDialog } from "@/components/pos/barcode-scanner-dialog"
 import { buildProductDeepLink } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
@@ -62,6 +64,8 @@ type EditableVariantDraft = {
   sku: string
   priceInput: string
   lowStockThreshold: string
+  barcode: string
+  liveCode: string
   initialStock: string
   onHand: number
   reserved: number
@@ -125,6 +129,8 @@ function ProductDetailsDrawerInner({
       sku: variant.sku,
       priceInput: formatPriceInput(variant.priceMinor, activeStore.currency),
       lowStockThreshold: String(variant.lowStockThreshold),
+      barcode: variant.barcode ?? "",
+      liveCode: variant.liveCode ?? "",
       initialStock: String(variant.onHand),
       onHand: variant.onHand,
       reserved: variant.reserved,
@@ -134,6 +140,7 @@ function ProductDetailsDrawerInner({
   const [saving, setSaving] = React.useState(false)
   const [postingChannel, setPostingChannel] = React.useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
+  const [scanVariantId, setScanVariantId] = React.useState<string | null>(null)
   const [deleting, setDeleting] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const uploadingRef = React.useRef(false)
@@ -210,6 +217,8 @@ function ProductDetailsDrawerInner({
         0,
         Number.parseInt(draft.lowStockThreshold, 10) || 0
       ),
+      barcode: draft.barcode.trim() || null,
+      liveCode: draft.liveCode.trim().toUpperCase() || null,
     }))
     if (cleanedVariants.length === 0) {
       toast.warning({ heading: "Add at least one variant" })
@@ -589,6 +598,8 @@ function ProductDetailsDrawerInner({
                           priceInput:
                             activeStore.currency === "KHR" ? "10000" : "3.50",
                           lowStockThreshold: "5",
+                          barcode: "",
+                          liveCode: "",
                           initialStock: "10",
                           onHand: 10,
                           reserved: 0,
@@ -755,6 +766,50 @@ function ProductDetailsDrawerInner({
                               }
                             />
                           )}
+                          <div className="flex items-end gap-1.5">
+                            <div className="flex-1">
+                              <Input
+                                label="Barcode"
+                                placeholder="8850123456789"
+                                value={draft.barcode}
+                                onChange={(event) =>
+                                  setVariantDrafts((prev) =>
+                                    prev.map((item) =>
+                                      item.id === draft.id
+                                        ? { ...item, barcode: event.target.value }
+                                        : item
+                                    )
+                                  )
+                                }
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              mode="secondary"
+                              aria-label="Scan barcode"
+                              onClick={() => setScanVariantId(draft.id)}
+                              iconStart={
+                                <ScanBarcodeIcon className="size-4" aria-hidden="true" />
+                              }
+                            />
+                          </div>
+                          <Input
+                            label="Live sale code"
+                            placeholder="e.g. A01"
+                            value={draft.liveCode}
+                            onChange={(event) =>
+                              setVariantDrafts((prev) =>
+                                prev.map((item) =>
+                                  item.id === draft.id
+                                    ? {
+                                        ...item,
+                                        liveCode: event.target.value.toUpperCase(),
+                                      }
+                                    : item
+                                )
+                              )
+                            }
+                          />
                         </div>
                       ) : (
                         <div className="flex items-baseline justify-between gap-2">
@@ -793,8 +848,9 @@ function ProductDetailsDrawerInner({
           size="small"
         />
         <span className="text-body-mini-regular text-text-secondary tabular-nums">
-          {product.variants.length}{" "}
-          {product.variants.length === 1 ? "variant" : "variants"}
+          {new Intl.PluralRules("en-US").select(product.variants.length) === "one"
+            ? `${product.variants.length} variant`
+            : `${product.variants.length} variants`}
         </span>
       </div>
     ),
@@ -897,6 +953,22 @@ function ProductDetailsDrawerInner({
         overlayZIndex="drawer"
         isLoading={deleting}
         onConfirm={() => void handleConfirmDelete()}
+      />
+
+      <BarcodeScannerDialog
+        open={Boolean(scanVariantId)}
+        onOpenChange={(open) => {
+          if (!open) setScanVariantId(null)
+        }}
+        onDetected={(code) => {
+          if (!scanVariantId) return
+          setVariantDrafts((prev) =>
+            prev.map((item) =>
+              item.id === scanVariantId ? { ...item, barcode: code } : item
+            )
+          )
+          setScanVariantId(null)
+        }}
       />
 
       <ImageCropperDialog

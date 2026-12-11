@@ -1,11 +1,17 @@
+import { randomUUID } from "node:crypto"
+import sharp from "sharp"
 import { z } from "zod"
 
 import {
+  ERROR_CODES,
   broadcastAudienceInputSchema,
   broadcastListQuerySchema,
   createBroadcastBodySchema,
+  slipBodySchema,
 } from "@hangbong/contracts"
 
+import { AppError } from "../../lib/errors.js"
+import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
 import type { ZodApp } from "../../types.js"
@@ -73,6 +79,56 @@ export async function registerBroadcastRoutes(app: ZodApp): Promise<void> {
           request.params.broadcastId
         ),
       }
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/broadcasts/media",
+    {
+      preHandler: send,
+      schema: { params: storeParams, body: slipBodySchema },
+      bodyLimit: 8_000_000,
+    },
+    async (request, reply) => {
+      const buffer = Buffer.from(request.body.imageBase64, "base64")
+      if (buffer.length < 32 || buffer.length > 5_000_000) {
+        throw new AppError(
+          ERROR_CODES.VALIDATION_ERROR,
+          400,
+          "Broadcast image must be between 32 bytes and 5 MB"
+        )
+      }
+      let keepPng = request.body.contentType === "image/png"
+      try {
+        const meta = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata()
+        if (!meta.width || !meta.height) throw new Error("Missing dimensions")
+        if (meta.hasAlpha) keepPng = true
+      } catch {
+        throw new AppError(
+          ERROR_CODES.VALIDATION_ERROR,
+          400,
+          "Unsupported or corrupted image file"
+        )
+      }
+      const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 })
+        .rotate()
+        .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+      const normalized = keepPng
+        ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
+        : await pipeline.jpeg({ quality: 86, mozjpeg: true }).toBuffer()
+      const ext = keepPng ? "png" : "jpg"
+      const mimeType = keepPng ? "image/png" : "image/jpeg"
+      const objectKey = `stores/${request.params.storeId}/broadcasts/${randomUUID()}.${ext}`
+      const stored = await uploadMedia(objectKey, normalized, mimeType)
+      const url = (await resolveMediaUrl(stored)) ?? stored
+      return reply.code(201).send({
+        data: {
+          objectKey,
+          url,
+          mimeType,
+          byteSize: normalized.length,
+        },
+      })
     }
   )
 

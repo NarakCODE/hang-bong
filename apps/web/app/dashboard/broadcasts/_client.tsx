@@ -48,6 +48,7 @@ import {
   useCreateBroadcast,
   useCustomerLabels,
   usePreviewBroadcastAudience,
+  useUploadBroadcastMedia,
 } from "@/hooks"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
@@ -57,6 +58,7 @@ type StatusFilter = "all" | BroadcastStatus
 
 const STATUS_BADGE: Record<BroadcastStatus, { label: string; type: BadgeType }> =
   {
+    scheduled: { label: "Scheduled", type: "amber" },
     queued: { label: "Queued", type: "amber" },
     sending: { label: "Sending", type: "blue" },
     completed: { label: "Completed", type: "green" },
@@ -122,6 +124,7 @@ function CreateBroadcastSheet({
 }) {
   const previewAudience = usePreviewBroadcastAudience(storeId)
   const createBroadcast = useCreateBroadcast(storeId)
+  const uploadMedia = useUploadBroadcastMedia(storeId)
 
   const [title, setTitle] = React.useState("")
   const [audienceMode, setAudienceMode] =
@@ -130,10 +133,15 @@ function CreateBroadcastSheet({
   const [excludeLabelIds, setExcludeLabelIds] = React.useState<string[]>([])
   const [messageText, setMessageText] = React.useState("")
   const [photoUrl, setPhotoUrl] = React.useState("")
+  const [attachmentObjectKey, setAttachmentObjectKey] = React.useState<
+    string | null
+  >(null)
+  const [scheduledLocal, setScheduledLocal] = React.useState("")
   const [ctaLabel, setCtaLabel] = React.useState("")
   const [ctaUrl, setCtaUrl] = React.useState("")
   const [recipientCount, setRecipientCount] = React.useState<number | null>(null)
   const [confirmOpen, setConfirmOpen] = React.useState(false)
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   const previewRef = React.useRef(previewAudience.mutate)
   previewRef.current = previewAudience.mutate
@@ -178,6 +186,8 @@ function CreateBroadcastSheet({
     setExcludeLabelIds([])
     setMessageText("")
     setPhotoUrl("")
+    setAttachmentObjectKey(null)
+    setScheduledLocal("")
     setCtaLabel("")
     setCtaUrl("")
     setRecipientCount(null)
@@ -187,10 +197,16 @@ function CreateBroadcastSheet({
     list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
 
   const cleanBot = botUsername.trim().replace(/^@+/, "")
-  const maxMessageChars = photoUrl.trim() ? 1000 : 2000
+  const hasPhoto = Boolean(photoUrl.trim() || attachmentObjectKey)
+  const maxMessageChars = hasPhoto ? 1000 : 2000
   const hasCtaPair =
     (!ctaLabel.trim() && !ctaUrl.trim()) ||
     Boolean(ctaLabel.trim() && ctaUrl.trim())
+  const scheduledIso = React.useMemo(() => {
+    if (!scheduledLocal.trim()) return null
+    const d = new Date(scheduledLocal)
+    return Number.isNaN(d.getTime()) ? null : d.toISOString()
+  }, [scheduledLocal])
   const canSubmit =
     Boolean(title.trim()) &&
     Boolean(messageText.trim()) &&
@@ -199,12 +215,53 @@ function CreateBroadcastSheet({
     (audienceMode !== "labels" || includeLabelIds.length > 0) &&
     recipientCount !== 0
 
+  const handleImageSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    if (file.size > 5_000_000) {
+      toast.warning({ heading: "Image must be 5 MB or smaller" })
+      return
+    }
+    const base64 = await new Promise<string | null>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        const result = typeof reader.result === "string" ? reader.result : ""
+        const comma = result.indexOf(",")
+        resolve(comma >= 0 ? result.slice(comma + 1) : null)
+      }
+      reader.onerror = () => resolve(null)
+      reader.readAsDataURL(file)
+    })
+    if (!base64) return
+    const allowedType =
+      file.type === "image/png" ||
+      file.type === "image/webp" ||
+      file.type === "image/jpeg"
+        ? file.type
+        : "image/jpeg"
+    const res = await uploadMedia.mutate({
+      imageBase64: base64,
+      contentType: allowedType,
+    })
+    if (!res.ok) {
+      toast.warning({ heading: res.message })
+      return
+    }
+    setAttachmentObjectKey(res.data.objectKey)
+    toast.success({ heading: "Broadcast image uploaded" })
+  }
+
   const handleConfirmSend = async () => {
     if (!canSubmit || createBroadcast.pending) return
     const res = await createBroadcast.mutate({
       title: title.trim(),
       messageText: messageText.trim(),
       photoUrl: photoUrl.trim() || null,
+      attachmentObjectKey,
+      scheduledAt: scheduledIso,
       ctaLabel: ctaLabel.trim() || null,
       ctaUrl: ctaUrl.trim() || null,
       audienceMode,
@@ -221,8 +278,11 @@ function CreateBroadcastSheet({
       return
     }
     toast.success({
-      heading: "Broadcast queued",
-      description: `Sending to ${res.data.totalRecipients} customers via Telegram.`,
+      heading: res.data.status === "scheduled" ? "Broadcast scheduled" : "Broadcast queued",
+      description:
+        res.data.status === "scheduled"
+          ? `Will deliver to ${res.data.totalRecipients} customers at ${formatDateTime(res.data.scheduledAt)}.`
+          : `Sending to ${res.data.totalRecipients} customers via Telegram.`,
     })
     resetForm()
     onOpenChange(false)
@@ -432,16 +492,55 @@ function CreateBroadcastSheet({
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label
-                htmlFor="broadcast-photo-url"
-                className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary sm:col-span-2"
-              >
-                Optional image URL (HTTPS)
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="broadcast-photo-url"
+                    className="text-body-mini-medium text-text-secondary"
+                  >
+                    Optional photo (upload image or paste HTTPS URL)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      onChange={(e) => void handleImageSelected(e)}
+                    />
+                    <Button
+                      type="button"
+                      mode="secondary"
+                      loading={{ isLoading: uploadMedia.pending }}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {attachmentObjectKey ? "Replace image" : "Upload image"}
+                    </Button>
+                  </div>
+                </div>
                 <Input
                   id="broadcast-photo-url"
                   value={photoUrl}
                   onChange={(event) => setPhotoUrl(event.target.value)}
-                  placeholder="https://..."
+                  placeholder="https://... (optional if uploaded above)"
+                />
+                {attachmentObjectKey ? (
+                  <span className="font-mono text-body-micro-regular text-text-secondary">
+                    Uploaded: {attachmentObjectKey}
+                  </span>
+                ) : null}
+              </div>
+
+              <label
+                htmlFor="broadcast-scheduled-at"
+                className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary sm:col-span-2"
+              >
+                Schedule send (optional — leave empty to send immediately)
+                <Input
+                  id="broadcast-scheduled-at"
+                  type="datetime-local"
+                  value={scheduledLocal}
+                  onChange={(event) => setScheduledLocal(event.target.value)}
                 />
               </label>
 
@@ -537,9 +636,13 @@ function CreateBroadcastSheet({
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Send Telegram broadcast?"
-        description={`This will queue messages to ${recipientCount ?? 0} active Telegram ${(recipientCount ?? 0) === 1 ? "customer" : "customers"}.`}
-        confirmText="Send broadcast"
+        title={scheduledIso ? "Schedule Telegram broadcast?" : "Send Telegram broadcast?"}
+        description={
+          scheduledIso
+            ? `This will schedule messages to ${recipientCount ?? 0} customers for ${formatDateTime(scheduledIso)}.`
+            : `This will queue messages to ${recipientCount ?? 0} active Telegram ${(recipientCount ?? 0) === 1 ? "customer" : "customers"}.`
+        }
+        confirmText={scheduledIso ? "Schedule broadcast" : "Send broadcast"}
         cancelText="Back"
         isLoading={createBroadcast.pending}
         onConfirm={() => void handleConfirmSend()}
@@ -858,6 +961,9 @@ function BroadcastsWorkspaceInner() {
             className="w-full border-b border-border-gray pb-2"
           >
             <SegmentedToggleGroup.Item value="all">All</SegmentedToggleGroup.Item>
+            <SegmentedToggleGroup.Item value="scheduled">
+              Scheduled
+            </SegmentedToggleGroup.Item>
             <SegmentedToggleGroup.Item value="queued">
               Queued
             </SegmentedToggleGroup.Item>

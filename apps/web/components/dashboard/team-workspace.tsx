@@ -142,6 +142,7 @@ const PERMISSION_LABELS: Record<StorePermission, string> = {
   "customers:edit": "Edit customer notes, labels, contacts & archive",
   "broadcasts:view": "View Telegram broadcast campaigns",
   "broadcasts:send": "Create & send Telegram broadcasts",
+  "webhooks:manage": "Configure outbound webhooks & automations",
 }
 
 const PERMISSION_GROUPS: ReadonlyArray<PermissionGroupDef> = [
@@ -205,6 +206,7 @@ const PERMISSION_GROUPS: ReadonlyArray<PermissionGroupDef> = [
       "settings:delivery",
       "settings:payment",
       "settings:billing",
+      "webhooks:manage",
     ],
   },
 ]
@@ -240,12 +242,32 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
   const [inviteName, setInviteName] = React.useState("")
   const [inviteEmail, setInviteEmail] = React.useState("")
   const [inviteRole, setInviteRole] = React.useState<StoreRole>("cashier")
+  const [inviteErrors, setInviteErrors] = React.useState<{
+    name?: string
+    email?: string
+  }>({})
   const [inviting, setInviting] = React.useState(false)
   const invitingRef = React.useRef(false)
+  const inviteNameInputRef = React.useRef<HTMLInputElement | null>(null)
+  const inviteEmailInputRef = React.useRef<HTMLInputElement | null>(null)
 
   const handleInviteSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (invitingRef.current || !inviteEmail.trim() || !inviteName.trim()) return
+    if (invitingRef.current) return
+    const nextErrors: { name?: string; email?: string } = {}
+    if (!inviteName.trim()) {
+      nextErrors.name = "Enter the staff member's full name."
+    }
+    if (!inviteEmail.trim()) {
+      nextErrors.email = "Enter an email address."
+    }
+    if (nextErrors.name || nextErrors.email) {
+      setInviteErrors(nextErrors)
+      if (nextErrors.name) inviteNameInputRef.current?.focus()
+      else inviteEmailInputRef.current?.focus()
+      return
+    }
+    setInviteErrors({})
     invitingRef.current = true
     setInviting(true)
     try {
@@ -306,7 +328,11 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
               </h1>
             ) : null}
             <Badge
-              title={`${staff.length} ${staff.length === 1 ? "member" : "members"}`}
+              title={
+                new Intl.PluralRules("en-US").select(staff.length) === "one"
+                  ? `${staff.length} member`
+                  : `${staff.length} members`
+              }
               type="gray"
               size="small"
               className="tabular-nums"
@@ -425,7 +451,12 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                   ))}
                 </div>
 
-                <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Team members table"
+                  className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
+                >
                   <table className="w-full table-fixed border-collapse text-left">
                     <thead>
                       <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
@@ -516,6 +547,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
         open={inviteOpen}
         onOpenChange={(nextOpen) => {
           if (!nextOpen && invitingRef.current) return
+          if (!nextOpen) setInviteErrors({})
           setInviteOpen(nextOpen)
         }}
       >
@@ -538,23 +570,42 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
           <DialogBody>
             <form
               id="invite-staff-form"
+              noValidate
               onSubmit={(event) => void handleInviteSubmit(event)}
               className="flex flex-col gap-4"
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input
+                  ref={inviteNameInputRef}
                   label="Full name"
                   placeholder="e.g. Sokha Chan"
                   value={inviteName}
-                  onChange={(event) => setInviteName(event.target.value)}
+                  error={Boolean(inviteErrors.name)}
+                  errorMessage={inviteErrors.name}
+                  reserveFeedbackSpace
+                  onChange={(event) => {
+                    setInviteName(event.target.value)
+                    if (inviteErrors.name) {
+                      setInviteErrors((prev) => ({ ...prev, name: undefined }))
+                    }
+                  }}
                   required
                 />
                 <Input
+                  ref={inviteEmailInputRef}
                   label="Email address"
                   type="email"
                   placeholder="name@example.com"
                   value={inviteEmail}
-                  onChange={(event) => setInviteEmail(event.target.value)}
+                  error={Boolean(inviteErrors.email)}
+                  errorMessage={inviteErrors.email}
+                  reserveFeedbackSpace
+                  onChange={(event) => {
+                    setInviteEmail(event.target.value)
+                    if (inviteErrors.email) {
+                      setInviteErrors((prev) => ({ ...prev, email: undefined }))
+                    }
+                  }}
                   required
                 />
               </div>
@@ -605,7 +656,6 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
               type="submit"
               form="invite-staff-form"
               iconStart={<UserPlusIcon className="size-4" aria-hidden="true" />}
-              disabled={!inviteEmail.trim() || !inviteName.trim()}
               loading={{ isLoading: inviting }}
             >
               Send invitation

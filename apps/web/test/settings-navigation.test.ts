@@ -20,6 +20,7 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     team: true,
     billing: true,
     quickReplies: true,
+    webhooks: true,
   }
   const deliveryOnly = { store: false, channels: false, delivery: true }
 
@@ -36,6 +37,7 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
       "payments",
       "delivery",
       "quick-replies",
+      "webhooks",
     ]
   )
   assert.deepEqual(

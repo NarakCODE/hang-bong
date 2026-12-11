@@ -39,6 +39,7 @@ export type PageSearchIconId =
   | "payments"
   | "delivery"
   | "quick-replies"
+  | "webhooks"
   | "plus"
   | "external"
   | "admin"

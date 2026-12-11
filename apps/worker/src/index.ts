@@ -18,6 +18,11 @@ import {
   scheduleDailyOpsSummary,
   startDailyOpsWorker,
 } from "./daily-ops-summary.js"
+import {
+  createGrowthSchedulerWorker,
+  createWebhookDeliveryWorker,
+  scheduleGrowthJobs,
+} from "./growth-scheduler.js"
 import { startOutboxDispatcherLoop } from "./outbox-dispatcher.js"
 import {
   scheduleKhqrPoller,
@@ -31,10 +36,12 @@ import {
   channelInboundQueue,
   channelOutboundQueue,
   dailyOpsQueue,
+  growthSchedulerQueue,
   khqrQueue,
   paywayReconcileQueue,
   reservationQueue,
   telegramOutboundQueue,
+  webhookDeliveryQueue,
 } from "./queues.js"
 import { queueConnection, redis } from "./redis.js"
 import {
@@ -67,6 +74,8 @@ const reservationWorker = startReservationWorker()
 const khqrWorker = startKhqrWorker()
 const paywayReconcileWorker = startPaywayReconcileWorker()
 const dailyOpsWorker = startDailyOpsWorker()
+const growthSchedulerWorker = createGrowthSchedulerWorker()
+const webhookDeliveryWorker = createWebhookDeliveryWorker()
 
 attachWorkerErrorLog(telegramWorker, "telegram-outbound")
 attachWorkerErrorLog(channelOutboundWorker, "channel-outbound")
@@ -75,6 +84,8 @@ attachWorkerErrorLog(reservationWorker, "reservation-expiry")
 attachWorkerErrorLog(khqrWorker, "khqr-poller")
 attachWorkerErrorLog(paywayReconcileWorker, "payway-reconcile")
 attachWorkerErrorLog(dailyOpsWorker, "daily-ops-summary")
+attachWorkerErrorLog(growthSchedulerWorker, "growth-scheduler")
+attachWorkerErrorLog(webhookDeliveryWorker, "webhook-delivery")
 khqrWorker.on("failed", (job, error) => {
   console.error(
     JSON.stringify({
@@ -131,6 +142,7 @@ await scheduleOperationalPrune()
 await scheduleKhqrPoller()
 await schedulePaywayReconcile()
 await scheduleDailyOpsSummary()
+await scheduleGrowthJobs()
 await scheduleChannelOutboxRecovery()
 await scheduleChannelInboundRecovery()
 
@@ -269,6 +281,8 @@ async function shutdown(signal: string): Promise<void> {
     await khqrWorker.close()
     await paywayReconcileWorker.close()
     await dailyOpsWorker.close()
+    await growthSchedulerWorker.close()
+    await webhookDeliveryWorker.close()
     await telegramOutboundQueue.close()
     await channelOutboundQueue.close()
     await channelInboundQueue.close()
@@ -276,6 +290,8 @@ async function shutdown(signal: string): Promise<void> {
     await khqrQueue.close()
     await paywayReconcileQueue.close()
     await dailyOpsQueue.close()
+    await growthSchedulerQueue.close()
+    await webhookDeliveryQueue.close()
     await new Promise<void>((resolve, reject) => {
       health.close((error) => (error ? reject(error) : resolve()))
     })

@@ -42,6 +42,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   },
   { prefix: "/settings/delivery", anyOf: ["settings:delivery"] },
   { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
+  { prefix: "/settings/webhooks", anyOf: ["webhooks:manage", "builder:edit"] },
   {
     prefix: "/settings",
     anyOf: [

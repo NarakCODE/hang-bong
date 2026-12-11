@@ -5,6 +5,7 @@ import {
   type ChannelInboundJob,
   type ChannelOutboundJob,
   type TelegramOutboundJob,
+  type WebhookDeliveryJob,
 } from "@hangbong/contracts"
 
 import { buildChannelOutboundJobId } from "./modules/channels/telegram-adapter-pure.js"
@@ -43,6 +44,19 @@ export const channelOutboundQueue = new Queue<ChannelOutboundJob>(
     defaultJobOptions: {
       attempts: 8,
       backoff: { type: "exponential", delay: 1000 },
+      removeOnComplete: { count: 200, age: 3600 },
+      removeOnFail: { count: 500, age: 86400 },
+    },
+  }
+)
+
+export const webhookDeliveryQueue = new Queue<WebhookDeliveryJob>(
+  QUEUE_NAMES.webhookDelivery,
+  {
+    connection: bullConnection(),
+    defaultJobOptions: {
+      attempts: 5,
+      backoff: { type: "exponential", delay: 3000 },
       removeOnComplete: { count: 200, age: 3600 },
       removeOnFail: { count: 500, age: 86400 },
     },
@@ -89,6 +103,19 @@ export async function enqueueTelegramBulk(
   )
 }
 
+export async function enqueueWebhookDeliveryBulk(
+  jobs: readonly WebhookDeliveryJob[]
+): Promise<void> {
+  if (jobs.length === 0) return
+  await webhookDeliveryQueue.addBulk(
+    jobs.map((job) => ({
+      name: "deliver",
+      data: job,
+      opts: { jobId: `wh:${job.deliveryId}` },
+    }))
+  )
+}
+
 async function closeQueueSafely(queue: {
   waitUntilReady(): Promise<unknown>
   close(): Promise<void>
@@ -112,5 +139,6 @@ export async function closeQueues(): Promise<void> {
     closeQueueSafely(telegramOutboundQueue),
     closeQueueSafely(channelInboundQueue),
     closeQueueSafely(channelOutboundQueue),
+    closeQueueSafely(webhookDeliveryQueue),
   ])
 }

@@ -11,11 +11,15 @@ import {
   channelEntitlementSummarySchema,
   channelProviderSchema,
   conversationListQuerySchema,
+  customerAcquisitionDtoSchema,
   customerDetailDtoSchema,
   customerLabelDtoSchema,
   customerListMetaSchema,
   customerListQuerySchema,
   customerSummaryDtoSchema,
+  storeGrowthConfigSchema,
+  storeWebhookDeliveryDtoSchema,
+  storeWebhookDtoSchema,
   deliveryProviderPresetSchema,
   deliveryZoneSchema,
   inboxConversationItemSchema,
@@ -856,6 +860,50 @@ export function createReadApi(transport: ReadTransport) {
         transport.data(
           `${storePath(storeId)}/broadcasts/${requireUuid(broadcastId, "Broadcast id")}`,
           broadcastDetailDtoSchema,
+          call
+        )
+      )
+    },
+
+    getGrowthSettings(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/growth-settings"),
+          storeGrowthConfigSchema,
+          call
+        )
+      )
+    },
+
+    getCustomerAcquisition(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/customers/acquisition"),
+          customerAcquisitionDtoSchema,
+          call
+        )
+      )
+    },
+
+    listStoreWebhooks(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/webhooks"),
+          z.array(storeWebhookDtoSchema),
+          call
+        )
+      )
+    },
+
+    listWebhookDeliveries(
+      storeId: string,
+      webhookId: string,
+      call?: ApiCall
+    ) {
+      return settle(() =>
+        transport.data(
+          `${storePath(storeId)}/webhooks/${requireUuid(webhookId, "Webhook id")}/deliveries`,
+          z.array(storeWebhookDeliveryDtoSchema),
           call
         )
       )

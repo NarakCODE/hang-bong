@@ -330,11 +330,15 @@ export class TelegramOutboundAdapter implements WorkerOutboundAdapter {
 export function createWorkerOutboundRegistry(options?: {
   apiRoot?: string
   messengerEnabled?: boolean
+  instagramEnabled?: boolean
 }): WorkerOutboundRegistry {
   const registry = new WorkerOutboundRegistry()
   registry.register(new TelegramOutboundAdapter({ apiRoot: options?.apiRoot }))
   if (options?.messengerEnabled ?? env.OMNICHANNEL_MESSENGER_ENABLED) {
-    registry.register(new MessengerOutboundAdapter())
+    registry.register(new MessengerOutboundAdapter({ provider: "messenger" }))
+  }
+  if (options?.instagramEnabled ?? env.OMNICHANNEL_INSTAGRAM_ENABLED) {
+    registry.register(new MessengerOutboundAdapter({ provider: "instagram" }))
   }
   return registry
 }

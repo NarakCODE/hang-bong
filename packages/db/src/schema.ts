@@ -29,6 +29,7 @@ import type {
   OrderDraftItem,
   OrderFulfillmentMode,
   PaymentConfig,
+  StoreGrowthConfig,
   StructuredLocationSnapshotDto,
   UiConfig,
 } from "@hangbong/contracts"
@@ -544,6 +545,30 @@ export const stores = pgTable(
         activeEndTime: "08:00",
         customPolicyNote: "",
         dailyReplyCap: 50,
+      }),
+    growthConfigJson: jsonb("growth_config_json")
+      .$type<StoreGrowthConfig>()
+      .notNull()
+      .default({
+        autoPrint80mmOnPaid: false,
+        unpaidReminder: {
+          enabled: false,
+          delayMinutes: 30,
+          messageTemplate:
+            "Hi {{name}}, your order {{orderNumber}} ({{total}}) is still awaiting payment. Complete your payment before it expires.",
+        },
+        liveCommentCapture: {
+          enabled: false,
+          autoHidePhoneComments: true,
+          autoReplyOnComment: true,
+          sendPrivateDm: true,
+          replyTemplate:
+            "Got your order {{itemsSummary}}! Tap the link below to confirm quantity and pay quickly.",
+        },
+        securityAlerts: {
+          notifyOnLogin: false,
+        },
+        keywordRules: [],
       }),
     suspendedReason: text("suspended_reason"),
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
@@ -1083,6 +1108,8 @@ export const productVariants = pgTable(
     stockQty: integer("stock_qty").notNull().default(0),
     reservedQty: integer("reserved_qty").notNull().default(0),
     lowStockThreshold: integer("low_stock_threshold").notNull().default(0),
+    barcode: text("barcode"),
+    liveCode: text("live_code"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1240,6 +1267,7 @@ export const customerBroadcasts = pgTable(
     title: text("title").notNull(),
     messageText: text("message_text").notNull(),
     photoUrl: text("photo_url"),
+    attachmentObjectKey: text("attachment_object_key"),
     ctaLabel: text("cta_label"),
     ctaUrl: text("cta_url"),
     audienceMode: text("audience_mode").notNull(),
@@ -1255,6 +1283,7 @@ export const customerBroadcasts = pgTable(
     totalRecipients: integer("total_recipients").notNull().default(0),
     sentCount: integer("sent_count").notNull().default(0),
     failedCount: integer("failed_count").notNull().default(0),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -1777,6 +1806,10 @@ export const orders = pgTable(
       .default(0),
     trackingNumber: text("tracking_number"),
     trackingUrl: text("tracking_url"),
+    trackingToken: text("tracking_token")
+      .notNull()
+      .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     qrAccountId: uuid("qr_account_id"),
     qrBankName: text("qr_bank_name"),
     qrAccountName: text("qr_account_name"),
@@ -3042,4 +3075,57 @@ export type QuickReply = typeof quickReplies.$inferSelect
 export type OrderDraft = typeof orderDrafts.$inferSelect
 export type PaymentRequest = typeof paymentRequests.$inferSelect
 export type OutboxEvent = typeof outboxEvents.$inferSelect
+export const storeWebhooks = pgTable(
+  "store_webhooks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    eventsJson: jsonb("events_json").$type<string[]>().notNull().default([]),
+    signingSecretEncrypted: text("signing_secret_encrypted").notNull(),
+    secretHint: text("secret_hint").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    lastDeliveredAt: timestamp("last_delivered_at", { withTimezone: true }),
+    lastStatusCode: integer("last_status_code"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("store_webhooks_store_enabled_idx").on(table.storeId, table.enabled),
+  ]
+)
+
+export const storeWebhookDeliveries = pgTable(
+  "store_webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    webhookId: uuid("webhook_id")
+      .notNull()
+      .references(() => storeWebhooks.id, { onDelete: "cascade" }),
+    eventType: text("event_type").notNull(),
+    payloadJson: jsonb("payload_json").$type<Record<string, unknown>>().notNull(),
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    responseStatus: integer("response_status"),
+    errorMessage: text("error_message"),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("store_webhook_deliveries_webhook_created_idx").on(
+      table.webhookId,
+      table.createdAt.desc()
+    ),
+  ]
+)
+
+export type StoreWebhook = typeof storeWebhooks.$inferSelect
+export type StoreWebhookDelivery = typeof storeWebhookDeliveries.$inferSelect
 export type IdempotencyKey = typeof idempotencyKeys.$inferSelect

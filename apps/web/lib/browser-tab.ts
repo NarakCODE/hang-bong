@@ -135,6 +135,7 @@ export function resolveDashboardRouteTitle(
     if (sub === "notifications") return locale === "km" ? `ការជូនដំណឹង · ${labels.settings}` : `Notifications · ${labels.settings}`
     if (sub === "profile") return locale === "km" ? `គណនី · ${labels.settings}` : `Profile · ${labels.settings}`
     if (sub === "quick-replies") return locale === "km" ? `ចម្លើយរហ័ស · ${labels.settings}` : `Quick replies · ${labels.settings}`
+    if (sub === "webhooks") return locale === "km" ? `ស្វ័យប្រវត្តិកម្ម · ${labels.settings}` : `Automation & webhooks · ${labels.settings}`
     return labels.settings
   }
   return labels.overview

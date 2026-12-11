@@ -24,7 +24,7 @@ import {
   updateMessageDeliveryStatus,
 } from "@hangbong/db"
 
-import { readPrivateMedia } from "./media.js"
+import { readMediaObject, readPrivateMedia } from "./media.js"
 import { publishWorkerInboxFrame } from "./realtime-publish.js"
 import { bullConnection, redis } from "./redis.js"
 import {
@@ -457,7 +457,9 @@ async function resolvePhotoInput(
     return new InputFile(Buffer.from(job.photoBase64, "base64"), "attachment.jpg")
   }
   if (job.attachmentObjectKey) {
-    const bytes = await readPrivateMedia(job.attachmentObjectKey)
+    const bytes =
+      (await readPrivateMedia(job.attachmentObjectKey)) ??
+      (await readMediaObject(job.attachmentObjectKey))
     if (bytes) {
       const filename = job.attachmentObjectKey.split("/").pop() || "attachment.jpg"
       return new InputFile(bytes, filename)

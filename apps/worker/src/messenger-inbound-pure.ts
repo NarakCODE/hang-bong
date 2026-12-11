@@ -38,14 +38,62 @@ export function normalizeMessengerInboundPayload(
   now: Date = new Date()
 ): NormalizedChannelEvent[] {
   const wrapper = asRecord(payload)
-  const item = wrapper ? asRecord(wrapper.event) : null
-  if (!wrapper || !item) return []
+  if (!wrapper) return []
+
+  const change = asRecord(wrapper.change)
+  if (change) {
+    const field = asString(change.field)
+    const value = asRecord(change.value)
+    if (value && (field === "feed" || field === "comments")) {
+      const commentId = asString(value.comment_id) ?? asString(value.id)
+      const from = asRecord(value.from)
+      const senderId = (from ? asString(from.id) : null) ?? "unknown"
+      const senderName =
+        (from ? asString(from.name) : null) ??
+        (from ? asString(from.username) : null)
+      const messageText = asString(value.message) ?? asString(value.text) ?? ""
+      const createdTime =
+        typeof value.created_time === "number"
+          ? new Date(value.created_time * 1000).toISOString()
+          : null
+      if (!commentId) return []
+      return [
+        {
+          provider: ctx.provider,
+          storeId: ctx.storeId,
+          connectionId: ctx.connectionId,
+          dedupeKey,
+          providerEventAt: createdTime,
+          receivedAt: now.toISOString(),
+          providerMetadata: { pageId: ctx.externalAccountId },
+          kind: "comment",
+          externalCommentId: commentId,
+          externalPostId: asString(value.post_id) ?? asString(asRecord(value.media)?.id),
+          externalParentCommentId: asString(value.parent_id),
+          actor: {
+            externalUserId: senderId,
+            username: from ? asString(from.username) : null,
+            displayName: senderName,
+            firstName: senderName,
+            lastName: null,
+            avatarUrl: null,
+            locale: null,
+          },
+          text: messageText,
+          isHidden: value.is_hidden === true,
+        },
+      ]
+    }
+  }
+
+  const item = asRecord(wrapper.event)
+  if (!item) return []
 
   const ts = typeof item.timestamp === "number" ? new Date(item.timestamp) : null
   const providerEventAt =
     ts && !Number.isNaN(ts.getTime()) ? ts.toISOString() : null
   const base = {
-    provider: "messenger" as const,
+    provider: ctx.provider,
     storeId: ctx.storeId,
     connectionId: ctx.connectionId,
     dedupeKey,

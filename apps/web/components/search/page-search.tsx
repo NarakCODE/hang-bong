@@ -154,6 +154,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return (
         <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />
       )
+    case "webhooks":
+      return <SlidersHorizontalIcon aria-hidden="true" />
     case "plus":
       return <PlusIcon aria-hidden="true" />
     case "external":

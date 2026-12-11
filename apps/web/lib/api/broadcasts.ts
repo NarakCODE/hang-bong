@@ -4,7 +4,9 @@ import {
   broadcastAudienceInputSchema,
   broadcastAudiencePreviewDtoSchema,
   broadcastDetailDtoSchema,
+  broadcastMediaUploadDtoSchema,
   createBroadcastBodySchema,
+  slipBodySchema,
 } from "@hangbong/contracts"
 import type { z } from "zod"
 
@@ -53,5 +55,25 @@ export async function createStoreBroadcast(
       body: parsed.data,
       ...call,
     })
+  })
+}
+
+export async function uploadBroadcastMedia(
+  storeId: string,
+  input: z.input<typeof slipBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = slipBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      storePath(storeId, "/broadcasts/media"),
+      broadcastMediaUploadDtoSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
   })
 }

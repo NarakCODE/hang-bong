@@ -127,6 +127,15 @@ export const queryKeys = {
   broadcastDetail: (scope: MerchantScope, broadcastId: string) =>
     [...queryKeys.broadcasts(scope), "detail", broadcastId] as const,
 
+  growthSettings: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "growth-settings"] as const,
+  customerAcquisition: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "customer-acquisition"] as const,
+  storeWebhooks: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "webhooks"] as const,
+  webhookDeliveries: (scope: MerchantScope, webhookId: string) =>
+    [...queryKeys.storeWebhooks(scope), webhookId, "deliveries"] as const,
+
   analyticsRoot: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "analytics"] as const,
   analytics: (scope: MerchantScope, range: "today" | "7d" | "30d") =>

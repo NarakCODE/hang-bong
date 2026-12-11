@@ -1,10 +1,19 @@
-import type { NormalizedChannelEvent } from "@hangbong/contracts"
-import type {
-  applyChannelReceiptWatermark,
-  markInboundEventProcessed,
-  recordChannelEchoMessage,
-  recordChannelInboundMessage,
+import {
+  formatMinor,
+  parseLiveCommentOrder,
+  type NormalizedChannelEvent,
+} from "@hangbong/contracts"
+import {
+  createNotificationsForStore,
+  findActiveVariantsByLiveCodes,
+  loadStoreLiveCommentSettings,
+  type applyChannelReceiptWatermark,
+  type markInboundEventProcessed,
+  type recordChannelEchoMessage,
+  type recordChannelInboundMessage,
 } from "@hangbong/db"
+
+import { env } from "./env.js"
 
 import type { downloadAndStoreMetaImage } from "./media-fetch.js"
 import {
@@ -22,6 +31,11 @@ export type MessengerInboundDeps = {
   publishFrame: typeof publishWorkerInboxFrame
   commerceDeps?: MessengerCommerceDeps
   handleCommerce?: typeof maybeHandleMessengerCommerceTrigger
+  commentDeps?: {
+    accessToken: string
+    pageId: string
+    fetchImpl?: typeof fetch
+  }
 }
 
 export async function processNormalizedMessengerEvents(
@@ -59,7 +73,7 @@ export async function processNormalizedMessengerEvents(
       const recorded = await deps.recordInbound({
         storeId: event.storeId,
         connectionId: event.connectionId,
-        provider: "messenger",
+        provider: event.provider,
         externalThreadId: event.externalThreadId,
         externalUserId: event.actor.externalUserId,
         providerMessageId: event.externalMessageId,
@@ -107,7 +121,7 @@ export async function processNormalizedMessengerEvents(
       const recorded = await deps.recordInbound({
         storeId: event.storeId,
         connectionId: event.connectionId,
-        provider: "messenger",
+        provider: event.provider,
         externalThreadId: event.externalThreadId,
         externalUserId: event.actor.externalUserId,
         providerMessageId: event.externalEventId,
@@ -165,7 +179,7 @@ export async function processNormalizedMessengerEvents(
       const recorded = await deps.recordEcho({
         storeId: event.storeId,
         connectionId: event.connectionId,
-        provider: "messenger",
+        provider: event.provider,
         externalThreadId: event.externalThreadId,
         externalUserId: event.externalRecipientId,
         providerMessageId: event.externalMessageId,
@@ -199,6 +213,96 @@ export async function processNormalizedMessengerEvents(
           storeId: event.storeId,
           conversation: recorded.conversation,
         }).catch(() => {})
+      }
+      continue
+    }
+
+    if (event.kind === "comment") {
+      const store = await loadStoreLiveCommentSettings(event.storeId).catch(
+        () => null
+      )
+      const captureCfg = store?.growthConfigJson?.liveCommentCapture
+      if (store && captureCfg?.enabled) {
+        const parsed = parseLiveCommentOrder(event.text)
+        const doFetch = deps.commentDeps?.fetchImpl ?? fetch
+        const accessToken = deps.commentDeps?.accessToken
+        const pageId = deps.commentDeps?.pageId
+        const graphVer = env.META_GRAPH_API_VERSION
+
+        if (parsed.hasPhone && captureCfg.autoHidePhoneComments && accessToken) {
+          await doFetch(
+            `https://graph.facebook.com/${graphVer}/${encodeURIComponent(event.externalCommentId)}`,
+            {
+              method: "POST",
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              body: new URLSearchParams({
+                is_hidden: "true",
+                access_token: accessToken,
+              }).toString(),
+              signal: AbortSignal.timeout(8_000),
+            }
+          ).catch(() => undefined)
+        }
+
+        if (parsed.hasOrderIntent) {
+          const matched = await findActiveVariantsByLiveCodes(
+            event.storeId,
+            parsed.items.map((item) => item.code)
+          )
+          if (matched.length > 0) {
+            const byCode = new Map<string, (typeof matched)[number]>()
+            for (const row of matched) {
+              if (row.liveCode) byCode.set(row.liveCode.toUpperCase(), row)
+              byCode.set(row.sku.toUpperCase(), row)
+            }
+            const resolvedSummary = parsed.items
+              .map((item) => {
+                const hit = byCode.get(item.code.toUpperCase())
+                return hit
+                  ? `${hit.productName} (${hit.liveCode ?? hit.sku}) x${item.quantity} · ${formatMinor(hit.priceMinor * item.quantity, hit.currency)}`
+                  : `${item.code} x${item.quantity}`
+              })
+              .join(", ")
+
+            const storefrontBase =
+              env.MINI_APP_BASE_URL || "http://localhost:3000"
+            const checkoutUrl = `${storefrontBase}/s/${encodeURIComponent(store.slug)}?live=${encodeURIComponent(
+              parsed.items.map((i) => `${i.code}:${i.quantity}`).join(",")
+            )}`
+            const replyMessage = `${captureCfg.replyTemplate.replaceAll("{{itemsSummary}}", resolvedSummary)}\n\n${checkoutUrl}`
+
+            if (captureCfg.sendPrivateDm && accessToken && pageId) {
+              await doFetch(
+                `https://graph.facebook.com/${graphVer}/${encodeURIComponent(pageId)}/messages`,
+                {
+                  method: "POST",
+                  headers: {
+                    "content-type": "application/json",
+                    authorization: `Bearer ${accessToken}`,
+                  },
+                  body: JSON.stringify({
+                    recipient: { comment_id: event.externalCommentId },
+                    message: { text: replyMessage.slice(0, 1900) },
+                  }),
+                  signal: AbortSignal.timeout(8_000),
+                }
+              ).catch(() => undefined)
+            }
+
+            await createNotificationsForStore({
+              storeId: event.storeId,
+              permission: "orders:view",
+              type: "live_comment.captured",
+              severity: "info",
+              title: `Live comment order · ${event.actor.displayName || "Buyer"}`,
+              body: `${resolvedSummary}${parsed.hasPhone ? " (phone hidden automatically)" : ""}`,
+              href: "/dashboard/inbox",
+              entityType: "comment",
+              entityId: event.externalCommentId,
+              dedupeKey: `live-comment:${event.externalCommentId}`,
+            }).catch(() => undefined)
+          }
+        }
       }
       continue
     }

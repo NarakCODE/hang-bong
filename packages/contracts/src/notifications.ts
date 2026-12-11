@@ -28,6 +28,8 @@ export const NOTIFICATION_TYPES = [
   "store.suspended",
   "store.reactivated",
   "user.registration_pending",
+  "auth.new_login",
+  "live_comment.captured",
   "system.announcement",
 ] as const
 

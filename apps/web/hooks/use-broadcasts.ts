@@ -9,6 +9,7 @@ import type {
 import {
   createStoreBroadcast,
   previewStoreBroadcastAudience,
+  uploadBroadcastMedia,
 } from "@/lib/api/broadcasts"
 import { clientReads } from "@/lib/api/client-reads"
 import {
@@ -93,6 +94,29 @@ export function usePreviewBroadcastAudience(storeId: string | undefined) {
       ? previewStoreBroadcastAudience(storeId, body, call)
       : Promise.resolve(missingId("Store id"))
   })
+}
+
+export function useUploadBroadcastMedia(storeId: string | undefined) {
+  return useApiMutation(
+    (
+      input: WithCall<{
+        imageBase64: string
+        contentType:
+          | "image/jpeg"
+          | "image/png"
+          | "image/webp"
+          | "image/gif"
+          | "image/avif"
+          | "image/heic"
+          | "image/heif"
+      }>
+    ) => {
+      const { body, call } = splitCall(input)
+      return storeId
+        ? uploadBroadcastMedia(storeId, body, call)
+        : Promise.resolve(missingId("Store id"))
+    }
+  )
 }
 
 export function useCreateBroadcast(

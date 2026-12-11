@@ -262,6 +262,10 @@ export function MerchantHangBongProvider({
   const [currencyOverride, setCurrencyOverride] =
     React.useState<Currency | null>(null)
 
+  React.useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
+
   const principalId = merchant?.user.id ?? ""
   const storeId = impersonation?.storeId ?? merchant?.active.id ?? ""
   const role: StoreRole = merchant?.role ?? "owner"
@@ -1194,6 +1198,8 @@ export function MerchantHangBongProvider({
                 priceMinor: variant.priceMinor,
                 stockQty: variant.onHand,
                 lowStockThreshold: variant.lowStockThreshold,
+                ...(variant.barcode !== undefined ? { barcode: variant.barcode } : {}),
+                ...(variant.liveCode !== undefined ? { liveCode: variant.liveCode } : {}),
               })),
             },
             callScope
@@ -1284,6 +1290,8 @@ export function MerchantHangBongProvider({
                 priceMinor: variant.priceMinor,
                 stockQty: variant.onHand,
                 lowStockThreshold: variant.lowStockThreshold,
+                ...(variant.barcode !== undefined ? { barcode: variant.barcode } : {}),
+                ...(variant.liveCode !== undefined ? { liveCode: variant.liveCode } : {}),
               })),
             },
             ...callScope,
