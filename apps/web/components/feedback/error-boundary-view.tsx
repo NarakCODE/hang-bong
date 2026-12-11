@@ -8,7 +8,11 @@ import {
 } from "@/components/feedback/status-page"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, Copy01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown01Icon,
+  Copy01Icon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons"
 
 function extractErrorDetails(error: unknown): {
   message: string | null
@@ -63,10 +67,10 @@ function DigestCopyRow({ digest }: { digest: string }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-2 text-body-mini-regular text-text-tertiary">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-body-mini-regular text-text-tertiary">
         <span>Reference</span>
-        <code className="truncate font-mono text-body-mini-medium tabular-nums text-text-secondary">
+        <code className="break-all font-mono text-body-mini-medium tabular-nums text-text-secondary">
           {digest}
         </code>
       </div>
@@ -75,6 +79,7 @@ function DigestCopyRow({ digest }: { digest: string }) {
         type="button"
         mode="ghost"
         size="micro"
+        className="shrink-0 self-start"
         onClick={() => void handleCopy()}
         aria-label={copied ? "Reference ID copied" : "Copy reference ID"}
       >
@@ -132,7 +137,7 @@ export function ErrorBoundaryView({
   reset,
   code = "500",
   label = "Unexpected error",
-  title = "Something went wrong",
+  title = "Unable to load this page",
   description = "This page ran into an unexpected error. Try reloading or return to a safe view.",
   unavailableTitle = "HangBong API is unavailable",
   unavailableDescription = "The workspace could not reach the HangBong API. Check your connection and try again.",
@@ -153,6 +158,9 @@ export function ErrorBoundaryView({
     details.message && details.message.includes("HangBong API is unavailable")
   )
 
+  const resolvedCode = isApiUnavailable ? "503" : code
+  const resolvedLabel = isApiUnavailable ? "Service unavailable" : label
+  const resolvedTone = isApiUnavailable ? "amber" : "red"
   const resolvedTitle = isApiUnavailable ? unavailableTitle : title
   const resolvedDescription = isApiUnavailable
     ? unavailableDescription
@@ -172,13 +180,14 @@ export function ErrorBoundaryView({
 
   return (
     <StatusPage
-      code={isApiUnavailable ? "503" : code}
-      label={isApiUnavailable ? "Service unavailable" : label}
+      code={resolvedCode}
+      label={resolvedLabel}
       title={resolvedTitle}
       description={resolvedDescription}
-      tone={isApiUnavailable ? "amber" : "red"}
+      tone={resolvedTone}
       variant={variant}
       showChrome={showChrome}
+      hideHeaderMeta
       role="alert"
       primaryAction={
         <Button
@@ -202,7 +211,31 @@ export function ErrorBoundaryView({
         ) : undefined
       }
       footer={
-        details.digest ? <DigestCopyRow digest={details.digest} /> : undefined
+        <details className="group">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-body-mini-medium text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+            <span>Technical details</span>
+            <HugeiconsIcon
+              icon={ArrowDown01Icon}
+              strokeWidth={2}
+              className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <div className="mt-3 flex flex-col gap-2.5 rounded-lg border border-border-gray bg-bg-secondary p-3">
+            <div className="flex flex-wrap items-center gap-2 text-body-mini-regular text-text-secondary">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-1.5 shrink-0 rounded-full",
+                  resolvedTone === "amber" ? "bg-amber-base" : "bg-red-base"
+                )}
+              />
+              <span className="font-mono tabular-nums">{resolvedCode}</span>
+              <span aria-hidden="true">·</span>
+              <span>{resolvedLabel}</span>
+            </div>
+            {details.digest ? <DigestCopyRow digest={details.digest} /> : null}
+          </div>
+        </details>
       }
     />
   )

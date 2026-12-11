@@ -14,7 +14,7 @@ export type TextareaVariant = 'control' | 'chromeless';
 
 const TEXTAREA_SIZE_CLASSES: Record<TextareaSize, string> = {
   small: 'min-h-16 rounded-sm px-2 py-1.5 text-body-mini-regular',
-  regular: 'min-h-20.5 rounded-md px-2.5 py-2 text-body-small-regular',
+  regular: 'min-h-20.5 rounded-md px-2.5 py-2 text-base sm:text-body-small-regular',
   large: 'min-h-28 rounded-md px-3 py-2 text-body-regular',
 };
 
@@ -113,7 +113,7 @@ function Textarea({
         data-size={size}
         data-variant={variant}
         className={cn(
-          'w-full resize-none bg-transparent text-body-small-regular text-text-primary outline-none placeholder:select-none placeholder:font-normal placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:text-text-quaternary',
+          'w-full resize-none bg-transparent text-base text-text-primary outline-none placeholder:select-none placeholder:font-normal placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:text-text-quaternary sm:text-body-small-regular',
           fieldSizing && 'field-sizing-content',
           className,
           contentClassName,
@@ -129,7 +129,7 @@ function Textarea({
   const textareaClasses =
     variant === 'chromeless'
       ? cn(
-          'block min-h-0 w-full resize-none border-0 bg-transparent p-0 text-text-primary outline-none placeholder:select-none placeholder:font-normal placeholder:text-text-tertiary',
+          'block min-h-0 w-full resize-none border-0 bg-transparent p-0 text-text-primary outline-none forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[Highlight] placeholder:select-none placeholder:font-normal placeholder:text-text-tertiary',
           sizeClass,
           disabled && 'cursor-not-allowed text-text-quaternary placeholder:text-text-quaternary',
           readOnly && !disabled && 'cursor-default',
@@ -142,8 +142,8 @@ function Textarea({
           disabled
             ? 'cursor-not-allowed bg-bg-tertiary text-text-quaternary placeholder:text-text-quaternary dark:bg-bg-secondary'
             : readOnly
-              ? 'cursor-default bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:border-border-gray focus-visible:ring-[3px] focus-visible:ring-ring/10 dark:bg-bg-secondary'
-              : 'bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:border-ring/70 focus-visible:ring-[3px] focus-visible:ring-ring/20 not-focus-visible:hover:bg-control-hover dark:bg-bg-secondary',
+              ? 'cursor-default bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:border-border-gray focus-visible:ring-[3px] focus-visible:ring-ring/10 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[Highlight] dark:bg-bg-secondary'
+              : 'bg-control-bg text-text-primary shadow-low placeholder:text-text-tertiary focus-visible:border-ring/70 focus-visible:ring-[3px] focus-visible:ring-ring/20 not-focus-visible:hover:bg-control-hover forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[Highlight] dark:bg-bg-secondary dark:not-focus-visible:hover:bg-control-bg',
           error &&
             !disabled &&
             'border-fill-red focus-visible:border-fill-red focus-visible:ring-fill-red/20',

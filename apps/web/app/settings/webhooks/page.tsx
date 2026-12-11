@@ -11,18 +11,16 @@ import {
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/ui/card"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
+import {
+  SETTINGS_CONTROL_CLASS,
+  SettingsGroup,
+  SettingsRow,
+} from "@/components/dashboard/settings-group"
 import { useSettingsWorkspace } from "@/components/dashboard/settings-workspace-provider"
 import {
   useCreateStoreWebhook,
@@ -35,7 +33,6 @@ import {
 } from "@/hooks"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
-import { cn } from "@/lib/utils"
 
 export default function WebhooksAndAutomationSettingsPage() {
   const { activeStore } = useSettingsWorkspace()
@@ -70,7 +67,22 @@ export default function WebhooksAndAutomationSettingsPage() {
   const [revealedSecret, setRevealedSecret] =
     React.useState<StoreWebhookCreatedDto | null>(null)
   const [copiedSecret, setCopiedSecret] = React.useState(false)
+  const [copiedLink, setCopiedLink] = React.useState(false)
+  const [copyStatus, setCopyStatus] = React.useState("")
   const [deleteId, setDeleteId] = React.useState<string | null>(null)
+  const copyAnnounceTimer = React.useRef<number | null>(null)
+  const copyResetTimer = React.useRef<number | null>(null)
+
+  React.useEffect(() => {
+    return () => {
+      if (copyAnnounceTimer.current != null) {
+        window.clearTimeout(copyAnnounceTimer.current)
+      }
+      if (copyResetTimer.current != null) {
+        window.clearTimeout(copyResetTimer.current)
+      }
+    }
+  }, [])
 
   React.useEffect(() => {
     const cfg = growthQuery.data
@@ -118,7 +130,7 @@ export default function WebhooksAndAutomationSettingsPage() {
       toast.warning({ heading: res.message })
       return
     }
-    toast.success({ heading: "Automation preferences saved" })
+    toast.success({ heading: "Automation saved" })
   }
 
   const handleCreateWebhook = async (e: React.FormEvent) => {
@@ -137,7 +149,7 @@ export default function WebhooksAndAutomationSettingsPage() {
     setRevealedSecret(res.data)
     setHookName("")
     setHookUrl("")
-    toast.success({ heading: "Outbound webhook created" })
+    toast.success({ heading: "Webhook added" })
   }
 
   const toggleHookEvent = (event: StoreWebhookEvent) => {
@@ -146,383 +158,434 @@ export default function WebhooksAndAutomationSettingsPage() {
     )
   }
 
+  const announceCopyStatus = (message: string) => {
+    if (copyAnnounceTimer.current != null) {
+      window.clearTimeout(copyAnnounceTimer.current)
+    }
+    // Clear first so a repeat of the same message still updates the live region.
+    setCopyStatus("")
+    copyAnnounceTimer.current = window.setTimeout(() => {
+      setCopyStatus(message)
+    }, 50)
+  }
+
+  const copyMiniAppLink = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("clipboard unavailable")
+      }
+      await navigator.clipboard.writeText(tmaAdminUrl)
+      setCopiedLink(true)
+      announceCopyStatus("Mini App link copied")
+      if (copyResetTimer.current != null) {
+        window.clearTimeout(copyResetTimer.current)
+      }
+      copyResetTimer.current = window.setTimeout(() => {
+        setCopiedLink(false)
+      }, 2000)
+    } catch {
+      setCopiedLink(false)
+      if (copyResetTimer.current != null) {
+        window.clearTimeout(copyResetTimer.current)
+      }
+      announceCopyStatus("Could not copy the Mini App link")
+    }
+  }
+
+  const hooks = webhooksQuery.data ?? []
+  const pendingWebhook = hooks.find((hook) => hook.id === deleteId)
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-title-mini-medium text-text-primary">
-          Automation & webhooks
-        </h1>
-        <p className="mt-1 text-body-small-regular text-text-secondary">
-          Configure automated customer follow-ups, live comment order capture, security alerts, and signed webhooks for Google Sheets or n8n.
-        </p>
+    <div id="settings-webhooks" className="flex flex-col gap-8">
+      <div role="status" className="sr-only">
+        {copyStatus}
       </div>
+      <SettingsGroup title="Staff Mini App">
+        <SettingsRow
+          title="Mini App link"
+          description={
+            <span className="block min-w-0 font-mono break-all">{tmaAdminUrl}</span>
+          }
+          align="start"
+          action={
+            <Button
+              type="button"
+              mode="secondary"
+              size="small"
+              className="shrink-0"
+              onClick={() => {
+                void copyMiniAppLink()
+              }}
+              iconStart={
+                <HugeiconsIcon
+                  icon={copiedLink ? Tick02Icon : Copy01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              }
+            >
+              {copiedLink ? "Copied" : "Copy link"}
+            </Button>
+          }
+        />
+      </SettingsGroup>
 
-      <Card padding="md" className="border border-border-gray bg-bg-primary shadow-none">
-        <CardHeader>
-          <CardTitle className="text-body-regular-medium text-text-primary">
-            Staff Telegram Mini App
-          </CardTitle>
-          <CardDescription>
-            Pin this URL as a bot menu button or staff shortcut so cashiers can approve KHQR slips inside Telegram.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 pt-3 sm:flex-row sm:items-center">
-          <Input value={tmaAdminUrl} readOnly className="font-mono" />
-          <Button
-            type="button"
-            mode="secondary"
-            onClick={() => {
-              void navigator.clipboard?.writeText(tmaAdminUrl)
-              toast.success({ heading: "Copied Mini App console URL" })
-            }}
-            iconStart={
-              <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-            }
-          >
-            Copy URL
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card padding="md" className="border border-border-gray bg-bg-primary shadow-none">
-        <CardHeader>
-          <CardTitle className="text-body-regular-medium text-text-primary">
-            Growth & operations automation
-          </CardTitle>
-          <CardDescription>
-            Automate payment reminders, receipt printing, live-sale comment capture, and login notifications.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-3">
-          <form onSubmit={(e) => void handleSaveAutomation(e)} className="space-y-5">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-body-small-medium text-text-primary">
-                  Auto-open 80mm receipt on paid
-                </p>
-                <p className="text-body-mini-regular text-text-secondary">
-                  Automatically open the 80mm thermal receipt dialog immediately after approving an order slip.
-                </p>
-              </div>
+      <form onSubmit={(e) => void handleSaveAutomation(e)}>
+        <SettingsGroup
+          title="Automation"
+          action={
+            canEditGrowth ? (
+              <Button
+                type="submit"
+                mode="primary"
+                size="small"
+                loading={{ isLoading: updateGrowth.pending }}
+              >
+                Save
+              </Button>
+            ) : null
+          }
+        >
+          <SettingsRow
+            title="Open the 80mm receipt when an order is paid"
+            description="Opens the thermal receipt after you approve a paid order."
+            action={
               <Switch
+                className="shrink-0"
                 checked={autoPrint80mm}
                 disabled={!canEditGrowth}
                 onCheckedChange={setAutoPrint80mm}
+                aria-label="Open the 80mm receipt when an order is paid"
               />
-            </div>
-
-            <div className="flex items-start justify-between gap-4 border-t border-border-gray pt-4">
-              <div>
-                <p className="text-body-small-medium text-text-primary">
-                  Telegram login security alerts
-                </p>
-                <p className="text-body-mini-regular text-text-secondary">
-                  Notify linked store staff via Telegram whenever someone signs in to the merchant dashboard.
-                </p>
-              </div>
+            }
+          />
+          <SettingsRow
+            title="Send a Telegram alert on sign-in"
+            description="Linked staff get a Telegram message each time someone signs in."
+            action={
               <Switch
+                className="shrink-0"
                 checked={notifyLogin}
                 disabled={!canEditGrowth}
                 onCheckedChange={setNotifyLogin}
+                aria-label="Send a Telegram alert on sign-in"
+              />
+            }
+          />
+          <SettingsRow
+            title="Send an unpaid-order reminder"
+            description="One Telegram message with the payment link, after the delay below."
+            action={
+              <Switch
+                className="shrink-0"
+                checked={unpaidEnabled}
+                disabled={!canEditGrowth}
+                onCheckedChange={setUnpaidEnabled}
+                aria-label="Send an unpaid-order reminder"
+              />
+            }
+          />
+          {unpaidEnabled ? (
+            <SettingsRow
+              title="Delay"
+              htmlFor="unpaid-reminder-delay"
+              description="Minutes after checkout. Use 5 to 1,440."
+              action={
+                <Input
+                  id="unpaid-reminder-delay"
+                  aria-label="Reminder delay in minutes"
+                  type="number"
+                  min={5}
+                  max={1440}
+                  value={unpaidDelayMinutes}
+                  disabled={!canEditGrowth}
+                  onChange={(e) => setUnpaidDelayMinutes(e.target.value)}
+                  className={SETTINGS_CONTROL_CLASS}
+                />
+              }
+            />
+          ) : null}
+          {unpaidEnabled ? (
+            <SettingsRow
+              title="Reminder message"
+              htmlFor="unpaid-reminder-template"
+              description="Use {{name}}, {{orderNumber}}, {{total}}, and {{storeName}}."
+              align="start"
+              action={
+                <Input
+                  id="unpaid-reminder-template"
+                  aria-label="Reminder message"
+                  placeholder="Hi {{name}}, order {{orderNumber}} is waiting for payment."
+                  value={unpaidTemplate}
+                  disabled={!canEditGrowth}
+                  onChange={(e) => setUnpaidTemplate(e.target.value)}
+                  className={SETTINGS_CONTROL_CLASS}
+                />
+              }
+            />
+          ) : null}
+          <SettingsRow
+            title="Capture live comments"
+            description="Read order codes in Facebook and Instagram comments, then reply with a checkout link."
+            action={
+              <Switch
+                className="shrink-0"
+                checked={liveCaptureEnabled}
+                disabled={!canEditGrowth}
+                onCheckedChange={setLiveCaptureEnabled}
+                aria-label="Capture live comments"
+              />
+            }
+          />
+          {liveCaptureEnabled ? (
+            <SettingsRow
+              title="Hide comments that include a phone number"
+              description="Removes those comments from the live video."
+              action={
+                <Switch
+                  className="shrink-0"
+                  checked={autoHidePhone}
+                  disabled={!canEditGrowth}
+                  onCheckedChange={setAutoHidePhone}
+                  aria-label="Hide comments that include a phone number"
+                />
+              }
+            />
+          ) : null}
+          {liveCaptureEnabled ? (
+            <SettingsRow
+              title="Send a checkout link in a private message"
+              description="The buyer gets a direct message with the payment link."
+              action={
+                <Switch
+                  className="shrink-0"
+                  checked={sendPrivateDm}
+                  disabled={!canEditGrowth}
+                  onCheckedChange={setSendPrivateDm}
+                  aria-label="Send a checkout link in a private message"
+                />
+              }
+            />
+          ) : null}
+          {liveCaptureEnabled ? (
+            <SettingsRow
+              title="Private message"
+              htmlFor="live-reply-template"
+              description="Use {{itemsSummary}}. The checkout link is added after this message."
+              align="start"
+              action={
+                <Textarea
+                  id="live-reply-template"
+                  aria-label="Private message"
+                  placeholder="Got your order {{itemsSummary}}."
+                  rows={2}
+                  value={liveReplyTemplate}
+                  disabled={!canEditGrowth}
+                  onChange={(e) => setLiveReplyTemplate(e.target.value)}
+                  className={SETTINGS_CONTROL_CLASS}
+                />
+              }
+            />
+          ) : null}
+        </SettingsGroup>
+      </form>
+
+      <SettingsGroup title="Webhooks">
+        {revealedSecret ? (
+          <SettingsRow
+            title="Signing secret"
+            description={
+              <span className="block min-w-0 font-mono break-all">
+                Copy this secret now. It is not shown again. {revealedSecret.signingSecret}
+              </span>
+            }
+            align="start"
+            action={
+              <Button
+                type="button"
+                mode="secondary"
+                size="small"
+                className="shrink-0"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(revealedSecret.signingSecret)
+                  setCopiedSecret(true)
+                }}
+                iconStart={
+                  <HugeiconsIcon
+                    icon={copiedSecret ? Tick02Icon : Copy01Icon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                }
+              >
+                {copiedSecret ? "Copied" : "Copy secret"}
+              </Button>
+            }
+          />
+        ) : null}
+
+        {canManageWebhooks ? (
+          <form
+            onSubmit={(e) => void handleCreateWebhook(e)}
+            className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 sm:py-4"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <Input
+                label="Name"
+                placeholder="n8n order sync"
+                value={hookName}
+                onChange={(e) => setHookName(e.target.value)}
+                className="min-w-0"
+              />
+              <Input
+                label="HTTPS URL"
+                placeholder="https://hooks.example.com/hangbong"
+                value={hookUrl}
+                onChange={(e) => setHookUrl(e.target.value)}
+                className="min-w-0"
               />
             </div>
-
-            <div className="space-y-3 border-t border-border-gray pt-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-body-small-medium text-text-primary">
-                    Unpaid order Telegram reminder
-                  </p>
-                  <p className="text-body-mini-regular text-text-secondary">
-                    Send one automatic Telegram reminder with a direct tracking/payment link after checkout delay.
-                  </p>
-                </div>
-                <Switch
-                  checked={unpaidEnabled}
-                  disabled={!canEditGrowth}
-                  onCheckedChange={setUnpaidEnabled}
-                />
-              </div>
-              {unpaidEnabled ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                  <Input
-                    label="Delay (minutes)"
-                    type="number"
-                    min={5}
-                    max={1440}
-                    value={unpaidDelayMinutes}
-                    disabled={!canEditGrowth}
-                    onChange={(e) => setUnpaidDelayMinutes(e.target.value)}
-                  />
-                  <div className="sm:col-span-3">
-                    <Input
-                      label="Reminder template"
-                      value={unpaidTemplate}
-                      disabled={!canEditGrowth}
-                      onChange={(e) => setUnpaidTemplate(e.target.value)}
-                    />
-                  </div>
-                </div>
-              ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {STORE_WEBHOOK_EVENTS.map((ev) => {
+                const selected = hookEvents.includes(ev)
+                return (
+                  <Button
+                    key={ev}
+                    type="button"
+                    size="small"
+                    mode={selected ? "secondary" : "ghost"}
+                    aria-pressed={selected}
+                    onClick={() => toggleHookEvent(ev)}
+                  >
+                    {ev}
+                  </Button>
+                )
+              })}
             </div>
-
-            <div className="space-y-3 border-t border-border-gray pt-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-body-small-medium text-text-primary">
-                    Meta Live comment-to-DM & anti-poaching
-                  </p>
-                  <p className="text-body-mini-regular text-text-secondary">
-                    Parse Khmer/Latin live codes (e.g. A01, 111 ២ដប) on Facebook/Instagram comments, auto-hide buyer phone numbers, and DM a checkout link.
-                  </p>
-                </div>
-                <Switch
-                  checked={liveCaptureEnabled}
-                  disabled={!canEditGrowth}
-                  onCheckedChange={setLiveCaptureEnabled}
-                />
-              </div>
-              {liveCaptureEnabled ? (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap gap-6">
-                    <label className="flex items-center gap-2 text-body-small-regular text-text-secondary">
-                      <Switch
-                        checked={autoHidePhone}
-                        disabled={!canEditGrowth}
-                        onCheckedChange={setAutoHidePhone}
-                      />
-                      <span>Auto-hide phone numbers</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-body-small-regular text-text-secondary">
-                      <Switch
-                        checked={sendPrivateDm}
-                        disabled={!canEditGrowth}
-                        onCheckedChange={setSendPrivateDm}
-                      />
-                      <span>Send private DM checkout link</span>
-                    </label>
-                  </div>
-                  <Textarea
-                    label="Private DM template"
-                    rows={2}
-                    value={liveReplyTemplate}
-                    disabled={!canEditGrowth}
-                    onChange={(e) => setLiveReplyTemplate(e.target.value)}
-                  />
-                </div>
-              ) : null}
-            </div>
-
-            {canEditGrowth ? (
-              <div className="flex justify-end pt-2">
-                <Button
-                  type="submit"
-                  mode="primary"
-                  loading={{ isLoading: updateGrowth.pending }}
-                >
-                  Save automation settings
-                </Button>
-              </div>
-            ) : null}
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card padding="md" className="border border-border-gray bg-bg-primary shadow-none">
-        <CardHeader>
-          <CardTitle className="text-body-regular-medium text-text-primary">
-            Outbound webhooks (Google Sheets / n8n / Make)
-          </CardTitle>
-          <CardDescription>
-            Receive signed HMAC-SHA256 JSON events on `order.created`, `order.paid`, `order.fulfilled`, and CRM updates.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 pt-3">
-          {revealedSecret ? (
-            <div className="space-y-2 rounded-lg border border-border-gray bg-bg-secondary p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-body-small-medium text-text-primary">
-                  Signing secret (shown once)
-                </p>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(revealedSecret.signingSecret)
-                    setCopiedSecret(true)
-                  }}
-                  iconStart={
-                    <HugeiconsIcon
-                      icon={copiedSecret ? Tick02Icon : Copy01Icon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  }
-                >
-                  {copiedSecret ? "Copied" : "Copy secret"}
-                </Button>
-              </div>
-              <p className="break-all font-mono text-body-mini-regular text-text-secondary">
-                {revealedSecret.signingSecret}
-              </p>
-            </div>
-          ) : null}
-
-          {canManageWebhooks ? (
-            <form
-              onSubmit={(e) => void handleCreateWebhook(e)}
-              className="space-y-3 rounded-lg border border-border-gray bg-bg-secondary/40 p-4"
+            <Button
+              type="submit"
+              mode="primary"
+              size="small"
+              className="ms-auto"
+              loading={{ isLoading: createWebhook.pending }}
+              disabled={!hookName.trim() || !hookUrl.trim() || hookEvents.length === 0}
             >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Input
-                  label="Endpoint label"
-                  placeholder="n8n Order Sync"
-                  value={hookName}
-                  onChange={(e) => setHookName(e.target.value)}
-                />
-                <Input
-                  label="Webhook URL (HTTPS)"
-                  placeholder="https://hooks.example.com/hangbong"
-                  value={hookUrl}
-                  onChange={(e) => setHookUrl(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {STORE_WEBHOOK_EVENTS.map((ev) => {
-                  const selected = hookEvents.includes(ev)
-                  return (
-                    <button
-                      key={ev}
-                      type="button"
-                      onClick={() => toggleHookEvent(ev)}
-                      className={cn(
-                        "cursor-pointer rounded-full border px-2.5 py-1 text-body-micro-medium transition-none",
-                        selected
-                          ? "border-text-primary bg-control-selected text-text-primary"
-                          : "border-border-gray bg-bg-primary text-text-secondary"
-                      )}
-                    >
-                      {ev}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  mode="primary"
-                  loading={{ isLoading: createWebhook.pending }}
-                  disabled={!hookName.trim() || !hookUrl.trim() || hookEvents.length === 0}
-                >
-                  Add webhook endpoint
-                </Button>
-              </div>
-            </form>
-          ) : null}
+              Add webhook
+            </Button>
+          </form>
+        ) : null}
 
-          {(webhooksQuery.data ?? []).length === 0 ? (
-            <p className="text-body-small-regular text-text-secondary">
-              No outbound webhooks configured yet.
-            </p>
-          ) : (
-            <div className="divide-y divide-border-gray rounded-lg border border-border-gray">
-              {(webhooksQuery.data ?? []).map((hook) => (
-                <div
-                  key={hook.id}
-                  className="flex flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-body-small-medium text-text-primary">
-                        {hook.name}
-                      </span>
-                      <Badge
-                        title={
-                          hook.lastStatusCode
-                            ? `HTTP ${hook.lastStatusCode}`
-                            : "Ready"
-                        }
-                        type={
-                          hook.lastStatusCode && hook.lastStatusCode >= 400
-                            ? "red"
-                            : "gray"
-                        }
-                        size="micro"
-                      />
-                    </div>
-                    <p className="truncate font-mono text-body-micro-regular text-text-secondary">
-                      {hook.url} · {hook.secretHint}
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      {hook.events.map((ev) => (
-                        <Badge key={ev} title={ev} type="blue" size="micro" />
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Switch
-                      checked={hook.enabled}
-                      disabled={!canManageWebhooks}
-                      onCheckedChange={(enabled) =>
-                        void updateWebhook.mutate({
-                          webhookId: hook.id,
-                          patch: { enabled },
+        {hooks.length === 0 ? (
+          <p className="px-4 py-3.5 text-body-small-regular text-text-secondary sm:px-5 sm:py-4">
+            {canManageWebhooks
+              ? "No webhooks yet. Add an HTTPS URL above to receive order events."
+              : "No webhooks yet."}
+          </p>
+        ) : (
+          hooks.map((hook) => (
+            <SettingsRow
+              key={hook.id}
+              title={hook.name}
+              align="start"
+              description={
+                <span className="flex min-w-0 flex-col gap-1.5">
+                  <span className="block min-w-0 font-mono break-all">
+                    {hook.url} · {hook.secretHint}
+                  </span>
+                  <span className="flex flex-wrap gap-1">
+                    {hook.events.map((ev) => (
+                      <Badge key={ev} title={ev} type="blue" size="micro" />
+                    ))}
+                  </span>
+                </span>
+              }
+              action={
+                <>
+                  <Badge
+                    title={
+                      hook.lastStatusCode ? `HTTP ${hook.lastStatusCode}` : "Ready"
+                    }
+                    type={
+                      hook.lastStatusCode && hook.lastStatusCode >= 400
+                        ? "red"
+                        : "gray"
+                    }
+                    size="small"
+                  />
+                  <Switch
+                    className="shrink-0"
+                    checked={hook.enabled}
+                    disabled={!canManageWebhooks}
+                    aria-label={`Send events to ${hook.name}`}
+                    onCheckedChange={(enabled) =>
+                      void updateWebhook.mutate({
+                        webhookId: hook.id,
+                        patch: { enabled },
+                      })
+                    }
+                  />
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    className="shrink-0"
+                    loading={{ isLoading: testWebhook.pending }}
+                    onClick={() =>
+                      void testWebhook
+                        .mutate({ webhookId: hook.id })
+                        .then((res) => {
+                          if (res.ok) {
+                            toast.success({
+                              heading: "Test event queued. Check the endpoint logs.",
+                            })
+                          } else {
+                            toast.warning({ heading: res.message })
+                          }
                         })
-                      }
-                    />
+                    }
+                    iconStart={
+                      <HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />
+                    }
+                  >
+                    Send test
+                  </Button>
+                  {canManageWebhooks ? (
                     <Button
                       type="button"
-                      mode="secondary"
-                      loading={{ isLoading: testWebhook.pending }}
-                      onClick={() =>
-                        void testWebhook
-                          .mutate({ webhookId: hook.id })
-                          .then((res) => {
-                            if (res.ok) {
-                              toast.success({ heading: "Test event queued" })
-                            } else {
-                              toast.warning({ heading: res.message })
-                            }
-                          })
-                      }
+                      mode="ghost"
+                      size="icon-xs"
+                      className="shrink-0"
+                      aria-label={`Delete webhook ${hook.name}`}
+                      onClick={() => setDeleteId(hook.id)}
                       iconStart={
-                        <HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" />
+                        <HugeiconsIcon
+                          icon={Delete02Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
                       }
-                    >
-                      Test
-                    </Button>
-                    {canManageWebhooks ? (
-                      <Button
-                        type="button"
-                        mode="ghost"
-                        aria-label="Delete webhook"
-                        onClick={() => setDeleteId(hook.id)}
-                        iconStart={
-                          <HugeiconsIcon
-                            icon={Delete02Icon}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        }
-                      />
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    />
+                  ) : null}
+                </>
+              }
+            />
+          ))
+        )}
+      </SettingsGroup>
 
       <ConfirmDialog
         open={Boolean(deleteId)}
         onOpenChange={(open) => {
           if (!open) setDeleteId(null)
         }}
-        title="Delete outbound webhook?"
-        description="Pending retries and delivery history for this endpoint will be removed."
-        confirmText="Delete endpoint"
-        cancelText="Keep"
+        title={
+          pendingWebhook
+            ? `Delete webhook ${pendingWebhook.name}?`
+            : "Delete webhook?"
+        }
+        description="Delivery history and pending retries for this webhook are removed. This cannot be undone."
+        confirmText="Delete webhook"
+        cancelText="Cancel"
         isLoading={deleteWebhook.pending}
         onConfirm={() => {
           if (!deleteId) return

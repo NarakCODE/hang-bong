@@ -9,6 +9,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
+import { LightboxImage } from "@/components/ui/image-lightbox"
 import { useAccess } from "@/components/auth/access-provider"
 import {
   SETTINGS_CONTROL_CLASS,
@@ -59,6 +60,7 @@ export function SettingsProfileSection({
     "upload" | "google" | "remove" | null
   >(null)
   const [cropFile, setCropFile] = React.useState<File | null>(null)
+  const [failedPhotoSrc, setFailedPhotoSrc] = React.useState<string | null>(null)
   const [mfaSetupOpen, setMfaSetupOpen] = React.useState(false)
   const [mfaLockMessage, setMfaLockMessage] = React.useState("")
   const busyRef = React.useRef(false)
@@ -79,11 +81,14 @@ export function SettingsProfileSection({
     }
   }, [user])
 
+  const previewSrc = toSafeMediaUrl(user?.avatarUrl) ?? undefined
+  const photoFailed = Boolean(previewSrc) && failedPhotoSrc === previewSrc
+
   if (!user) return null
 
   const trimmedName = displayName.trim()
   const busy = busyAction !== null
-  const previewSrc = toSafeMediaUrl(user.avatarUrl) ?? undefined
+  const imageAlt = trimmedName || "User profile photo"
   const canRestoreGoogle =
     Boolean(user.googleAvatarUrl) && user.avatarSource !== "google"
 
@@ -224,14 +229,26 @@ export function SettingsProfileSection({
       />
       <div className="flex flex-col gap-4 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:px-5 sm:py-4">
         <div className="flex min-w-0 items-center gap-3.5">
-          <Avatar
-            src={previewSrc}
-            fallbackText={trimmedName || user.email || "User"}
-            imageAlt={trimmedName || "User profile photo"}
-            size={48}
-            textSize="large"
-            className="shrink-0 rounded-full"
-          />
+          {previewSrc && !photoFailed ? (
+            <LightboxImage
+              src={previewSrc}
+              alt={imageAlt}
+              caption={trimmedName || user.displayName}
+              width={48}
+              height={48}
+              buttonClassName="size-12 shrink-0 rounded-full after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-border"
+              className="size-full object-cover"
+              onError={() => setFailedPhotoSrc(previewSrc)}
+            />
+          ) : (
+            <Avatar
+              fallbackText={trimmedName || user.email || "User"}
+              imageAlt={imageAlt}
+              size={48}
+              textSize="large"
+              className="shrink-0 rounded-full"
+            />
+          )}
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-body-small-medium text-text-primary">
               {trimmedName || user.displayName}

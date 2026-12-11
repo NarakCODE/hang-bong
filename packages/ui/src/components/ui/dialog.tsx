@@ -115,7 +115,7 @@ function DialogOverlay({
       className={cn(
         'fixed inset-0 ease-out',
         animated &&
-          'data-[state=open]:animate-in data-[state=open]:duration-250 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:duration-180 data-[state=closed]:fade-out-0 data-[state=closed]:fill-mode-forwards has-[+[data-slot=dialog-content]_[data-slot=command-bar]]:animate-none! has-[+[data-slot=dialog-content]_[data-slot=command-bar]]:duration-0!',
+          'data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-100 motion-reduce:data-[state=closed]:duration-100 has-[+[data-slot=dialog-content]_[data-slot=command-bar]]:animate-none! has-[+[data-slot=dialog-content]_[data-slot=command-bar]]:duration-0!',
         zIndex === 'drawer' ? 'z-[60]' : 'z-50',
         darkerBackground ? 'bg-black/45' : 'bg-black/25',
         withBackdropBlur && 'backdrop-blur-[2px]',
@@ -202,7 +202,7 @@ function DialogContent({
       className={cn(
         'fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 origin-center flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-out outline-none',
         animated &&
-          'data-[state=open]:animate-in data-[state=open]:duration-250 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-180 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100 has-[[data-slot=command-bar]]:animate-none! has-[[data-slot=command-bar]]:duration-0!',
+          'data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100 motion-reduce:data-[state=open]:duration-100 motion-reduce:data-[state=closed]:duration-100 has-[[data-slot=command-bar]]:animate-none! has-[[data-slot=command-bar]]:duration-0!',
         zIndexClass,
         isStructured
           ? [
@@ -330,7 +330,7 @@ function DialogBody({
       <div
         data-slot="dialog-body"
         className={cn(
-          'scrollbar-custom min-h-0 flex-1 overflow-y-auto',
+          'scrollbar-custom min-h-0 flex-1 overflow-y-auto overscroll-contain',
           regionPaddingClasses,
           className,
         )}
@@ -357,7 +357,7 @@ function DialogBody({
       <div
         ref={viewportRef}
         className={cn(
-          'scrollbar-custom min-h-0 flex-1 overflow-y-auto',
+          'scrollbar-custom min-h-0 flex-1 overflow-y-auto overscroll-contain',
           regionPaddingClasses,
           viewportClassName,
         )}

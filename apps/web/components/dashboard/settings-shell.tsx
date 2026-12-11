@@ -15,6 +15,7 @@ import {
   SlidersHorizontalIcon,
   User02Icon,
   UserGroupIcon,
+  WebhookIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -135,7 +136,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   ),
   webhooks: (
     <HugeiconsIcon
-      icon={SlidersHorizontalIcon}
+      icon={WebhookIcon}
       strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
@@ -447,7 +448,10 @@ export function SettingsShell({
           </div>
         </div>
 
-        <ScrollArea className="mt-4 min-h-0 flex-1">
+        <ScrollArea
+          className="mt-4 min-h-0 flex-1"
+          viewportClassName="scroll-fade"
+        >
           <nav
             aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
             style={{ "--item-height": `${ITEM_HEIGHT}px` } as React.CSSProperties}

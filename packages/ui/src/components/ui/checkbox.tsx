@@ -21,8 +21,8 @@ function getCheckboxBoxClasses({
     disabled
       ? 'border-border-gray bg-bg-tertiary text-text-quaternary data-[state=checked]:border-border-gray data-[state=checked]:bg-bg-quaternary data-[state=checked]:text-text-tertiary data-[state=indeterminate]:border-border-gray data-[state=indeterminate]:bg-bg-quaternary data-[state=indeterminate]:text-text-tertiary'
       : color
-        ? 'border-fill-tertiary bg-control-bg data-[state=checked]:border-(--checkbox-color) data-[state=checked]:bg-(--checkbox-color) data-[state=checked]:text-text-white data-[state=indeterminate]:border-(--checkbox-color) data-[state=indeterminate]:bg-(--checkbox-color) data-[state=indeterminate]:text-text-white'
-        : 'border-fill-tertiary bg-control-bg data-[state=checked]:border-control-primary data-[state=checked]:bg-control-primary data-[state=checked]:text-text-inverse data-[state=indeterminate]:border-control-primary data-[state=indeterminate]:bg-control-primary data-[state=indeterminate]:text-text-inverse',
+        ? 'border-border-control bg-control-bg data-[state=checked]:border-(--checkbox-color) data-[state=checked]:bg-(--checkbox-color) data-[state=checked]:text-text-white data-[state=indeterminate]:border-(--checkbox-color) data-[state=indeterminate]:bg-(--checkbox-color) data-[state=indeterminate]:text-text-white'
+        : 'border-border-control bg-control-bg data-[state=checked]:border-control-primary data-[state=checked]:bg-control-primary data-[state=checked]:text-text-inverse data-[state=indeterminate]:border-control-primary data-[state=indeterminate]:bg-control-primary data-[state=indeterminate]:text-text-inverse',
   );
 }
 

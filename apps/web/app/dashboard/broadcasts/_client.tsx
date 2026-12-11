@@ -24,11 +24,11 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Pagination } from "@workspace/ui/components/ui/pagination"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
 import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/ui/sheet"
@@ -40,6 +40,7 @@ import {
   DashboardListSkeleton,
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
+import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { formatTelegramHandle } from "@/components/inbox/inbox-utils"
 import {
@@ -56,40 +57,53 @@ import { cn } from "@/lib/utils"
 
 type StatusFilter = "all" | BroadcastStatus
 
-const STATUS_BADGE: Record<BroadcastStatus, { label: string; type: BadgeType }> =
-  {
-    scheduled: { label: "Scheduled", type: "amber" },
-    queued: { label: "Queued", type: "amber" },
-    sending: { label: "Sending", type: "blue" },
-    completed: { label: "Completed", type: "green" },
-    failed: { label: "Failed", type: "red" },
-  }
+const STATUS_BADGE: Record<
+  BroadcastStatus,
+  { label: string; labelKm: string; type: BadgeType }
+> = {
+  scheduled: { label: "Scheduled", labelKm: "បានកំណត់ពេល", type: "amber" },
+  queued: { label: "Queued", labelKm: "ក្នុងជួររង់ចាំ", type: "amber" },
+  sending: { label: "Sending", labelKm: "កំពុងផ្ញើ", type: "blue" },
+  completed: { label: "Completed", labelKm: "បានបញ្ចប់", type: "green" },
+  failed: { label: "Failed", labelKm: "បរាជ័យ", type: "red" },
+}
 
-const RECIPIENT_BADGE: Record<string, { label: string; type: BadgeType }> = {
-  pending: { label: "Pending", type: "amber" },
-  sent: { label: "Sent", type: "green" },
-  failed: { label: "Failed", type: "red" },
+const RECIPIENT_BADGE: Record<
+  string,
+  { label: string; labelKm: string; type: BadgeType }
+> = {
+  pending: { label: "Pending", labelKm: "កំពុងរង់ចាំ", type: "amber" },
+  sent: { label: "Sent", labelKm: "បានផ្ញើ", type: "green" },
+  failed: { label: "Failed", labelKm: "បរាជ័យ", type: "red" },
 }
 
 const AUDIENCE_LABELS: Record<
   BroadcastAudienceMode,
-  { title: string; description: string }
+  { title: string; titleKm: string; description: string; descriptionKm: string }
 > = {
   all_telegram: {
     title: "All Telegram contacts",
+    titleKm: "ទំនាក់ទំនង Telegram ទាំងអស់",
     description: "Every active customer reachable via your Telegram bot.",
+    descriptionKm: "អតិថិជនសកម្មទាំងអស់ដែលអាចទាក់ទងបានតាមបូត Telegram របស់អ្នក។",
   },
   labels: {
     title: "Specific customer labels",
+    titleKm: "ស្លាកអតិថិជនជាក់លាក់",
     description: "Customers tagged with any of the included labels below.",
+    descriptionKm: "អតិថិជនដែលមានស្លាកណាមួយក្នុងបញ្ជីខាងក្រោម។",
   },
   leads_no_orders: {
     title: "Telegram /start leads (0 orders)",
+    titleKm: "អ្នកចុច /start (មិនទាន់បញ្ជាទិញ)",
     description: "Buyers who woke your bot but have not ordered yet.",
+    descriptionKm: "អ្នកដែលបានបើកបូតរបស់អ្នក ប៉ុន្តែមិនទាន់បានបញ្ជាទិញ។",
   },
   repeat_buyers: {
     title: "Repeat buyers (2+ paid orders)",
+    titleKm: "អតិថិជនទិញម្តងទៀត (បង់ប្រាក់ 2+ ដង)",
     description: "Loyal customers with at least 2 paid orders.",
+    descriptionKm: "អតិថិជនដែលបានបញ្ជាទិញ និងទូទាត់ប្រាក់យ៉ាងតិច 2 ដង។",
   },
 }
 
@@ -113,6 +127,7 @@ function CreateBroadcastSheet({
   onOpenChange,
   onCreated,
   impersonationSessionId,
+  isKm = false,
 }: {
   storeId: string
   botUsername: string
@@ -121,6 +136,7 @@ function CreateBroadcastSheet({
   onOpenChange: (open: boolean) => void
   onCreated: (createdId: string) => void
   impersonationSessionId?: string
+  isKm?: boolean
 }) {
   const previewAudience = usePreviewBroadcastAudience(storeId)
   const createBroadcast = useCreateBroadcast(storeId)
@@ -296,354 +312,437 @@ function CreateBroadcastSheet({
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="w-full gap-0 p-0 sm:max-w-xl">
-          <SheetHeader className="border-b border-border-gray px-5 py-4 pr-12">
-            <SheetTitle>New Telegram broadcast</SheetTitle>
+        <SheetContent className="w-full gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high sm:max-w-xl">
+          <SheetHeader className="border-b border-border-gray px-5 py-4 pe-12">
+            <SheetTitle>
+              {isKm ? "ផ្ញើសារជាក្រុមថ្មី" : "New Telegram broadcast"}
+            </SheetTitle>
             <SheetDescription>
-              Delivered cleanly at 25 messages/sec through your store bot.
+              {isKm
+                ? "ផ្ញើចេញតាមបូតហាងរបស់អ្នកក្នុងល្បឿន 25 សារ/វិនាទី។"
+                : "Delivered cleanly at 25 messages/sec through your store bot."}
             </SheetDescription>
           </SheetHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
-            <label
-              htmlFor="broadcast-title"
-              className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
-            >
-              Campaign name
-              <Input
-                id="broadcast-title"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="e.g. Weekend flash restock"
-                maxLength={80}
-              />
-            </label>
-
-            <div className="flex flex-col gap-2">
-              <span className="text-body-mini-medium text-text-secondary">
-                Target audience
-              </span>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {(
-                  Object.keys(AUDIENCE_LABELS) as BroadcastAudienceMode[]
-                ).map((mode) => {
-                  const selected = audienceMode === mode
-                  const info = AUDIENCE_LABELS[mode]
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setAudienceMode(mode)}
-                      aria-pressed={selected}
-                      className={cn(
-                        "flex cursor-pointer flex-col gap-0.5 rounded-lg border p-3 text-left transition-none",
-                        selected
-                          ? "border-text-primary bg-control-selected"
-                          : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
-                      )}
-                    >
-                      <span className="text-body-small-medium text-text-primary">
-                        {info.title}
-                      </span>
-                      <span className="text-body-micro-regular text-text-tertiary">
-                        {info.description}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {labels.length > 0 ? (
-              <div className="flex flex-col gap-3 rounded-xl border border-border-gray bg-bg-secondary/50 p-3.5">
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-body-mini-medium text-text-secondary">
-                    {audienceMode === "labels"
-                      ? "Include labels (required)"
-                      : "Filter to labels (optional)"}
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {labels.map((label) => {
-                      const active = includeLabelIds.includes(label.id)
-                      return (
-                        <button
-                          key={label.id}
-                          type="button"
-                          onClick={() => {
-                            setIncludeLabelIds((prev) => toggleId(prev, label.id))
-                            setExcludeLabelIds((prev) =>
-                              prev.filter((item) => item !== label.id)
-                            )
-                          }}
-                          className={cn(
-                            "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 transition-none",
-                            active
-                              ? "border-text-primary bg-control-selected"
-                              : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
-                          )}
-                        >
-                          {active ? (
-                            <CheckIcon
-                              aria-hidden="true"
-                              className="size-3 text-text-primary"
-                            />
-                          ) : null}
-                          <Badge
-                            title={label.name}
-                            type={label.color}
-                            size="micro"
-                          />
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-body-mini-medium text-text-secondary">
-                    Exclude labels (optional)
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {labels.map((label) => {
-                      const active = excludeLabelIds.includes(label.id)
-                      return (
-                        <button
-                          key={label.id}
-                          type="button"
-                          onClick={() => {
-                            setExcludeLabelIds((prev) => toggleId(prev, label.id))
-                            setIncludeLabelIds((prev) =>
-                              prev.filter((item) => item !== label.id)
-                            )
-                          }}
-                          className={cn(
-                            "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 transition-none",
-                            active
-                              ? "border-text-primary bg-control-selected"
-                              : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
-                          )}
-                        >
-                          {active ? (
-                            <CheckIcon
-                              aria-hidden="true"
-                              className="size-3 text-text-primary"
-                            />
-                          ) : null}
-                          <Badge
-                            title={label.name}
-                            type={label.color}
-                            size="micro"
-                          />
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            <div className="flex items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-2.5">
-              <span className="text-body-small-regular text-text-secondary">
-                Reachable Telegram audience
-              </span>
-              <span className="text-body-small-medium text-text-primary tabular-nums">
-                {previewAudience.pending && recipientCount === null
-                  ? "Calculating..."
-                  : recipientCount === null
-                    ? "—"
-                    : `${recipientCount} ${recipientCount === 1 ? "customer" : "customers"}`}
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
+          <form
+            id="create-broadcast-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (canSubmit) setConfirmOpen(true)
+            }}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="@container flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-5 py-5">
+              {/* Group 1: Campaign identity & audience */}
+              <section className="flex flex-col gap-4">
                 <label
-                  htmlFor="broadcast-message"
-                  className="text-body-mini-medium text-text-secondary"
+                  htmlFor="broadcast-title"
+                  className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
                 >
-                  Message
-                </label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setMessageText((prev) =>
-                        prev ? `${prev} {{first_name}}` : "Hi {{first_name}}, "
-                      )
+                  {isKm ? "ឈ្មោះយុទ្ធនាការ" : "Campaign name"}
+                  <Input
+                    id="broadcast-title"
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    placeholder={
+                      isKm
+                        ? "ឧ. ប្រូម៉ូសិនចុងសប្តាហ៍"
+                        : "e.g. Weekend flash restock"
                     }
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-gray bg-bg-primary px-2 py-0.5 text-body-micro-medium text-text-secondary hover:bg-control-hover/60"
-                  >
-                    <SparklesIcon aria-hidden="true" className="size-3" />
-                    Insert {"{{first_name}}"}
-                  </button>
-                  <span className="text-body-micro-regular text-text-tertiary tabular-nums">
-                    {messageText.length}/{maxMessageChars}
-                  </span>
-                </div>
-              </div>
-              <Textarea
-                id="broadcast-message"
-                value={messageText}
-                onChange={(event) => setMessageText(event.target.value)}
-                placeholder="Write your announcement or promo..."
-                rows={4}
-                maxLength={maxMessageChars}
-              />
-            </div>
+                    maxLength={80}
+                  />
+                </label>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5 sm:col-span-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="broadcast-photo-url"
-                    className="text-body-mini-medium text-text-secondary"
-                  >
-                    Optional photo (upload image or paste HTTPS URL)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="sr-only"
-                      onChange={(e) => void handleImageSelected(e)}
-                    />
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      loading={{ isLoading: uploadMedia.pending }}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {attachmentObjectKey ? "Replace image" : "Upload image"}
-                    </Button>
+                <div className="flex flex-col gap-2">
+                  <span className="text-body-mini-medium text-text-secondary">
+                    {isKm ? "ក្រុមអ្នកទទួលគោលដៅ" : "Target audience"}
+                  </span>
+                  <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-2">
+                    {(
+                      Object.keys(AUDIENCE_LABELS) as BroadcastAudienceMode[]
+                    ).map((mode) => {
+                      const selected = audienceMode === mode
+                      const info = AUDIENCE_LABELS[mode]
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setAudienceMode(mode)}
+                          aria-pressed={selected}
+                          className={cn(
+                            "flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-lg border p-3 text-start transition-none",
+                            selected
+                              ? "border-text-primary bg-control-selected"
+                              : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
+                          )}
+                        >
+                          <span className="text-body-small-medium text-text-primary">
+                            {isKm ? info.titleKm : info.title}
+                          </span>
+                          <span className="text-body-micro-regular text-text-tertiary">
+                            {isKm ? info.descriptionKm : info.description}
+                          </span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
-                <Input
-                  id="broadcast-photo-url"
-                  value={photoUrl}
-                  onChange={(event) => setPhotoUrl(event.target.value)}
-                  placeholder="https://... (optional if uploaded above)"
-                />
-                {attachmentObjectKey ? (
-                  <span className="font-mono text-body-micro-regular text-text-secondary">
-                    Uploaded: {attachmentObjectKey}
-                  </span>
+
+                {labels.length > 0 ? (
+                  <div className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-4">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-body-mini-medium text-text-secondary">
+                        {audienceMode === "labels"
+                          ? isKm
+                            ? "រួមបញ្ចូលស្លាក (ចាំបាច់)"
+                            : "Include labels (required)"
+                          : isKm
+                            ? "ច្រោះតាមស្លាក (ស្រេចចិត្ត)"
+                            : "Filter to labels (optional)"}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {labels.map((label) => {
+                          const active = includeLabelIds.includes(label.id)
+                          return (
+                            <button
+                              key={label.id}
+                              type="button"
+                              onClick={() => {
+                                setIncludeLabelIds((prev) =>
+                                  toggleId(prev, label.id)
+                                )
+                                setExcludeLabelIds((prev) =>
+                                  prev.filter((item) => item !== label.id)
+                                )
+                              }}
+                              className={cn(
+                                "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 transition-none",
+                                active
+                                  ? "border-text-primary bg-control-selected"
+                                  : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
+                              )}
+                            >
+                              {active ? (
+                                <CheckIcon
+                                  aria-hidden="true"
+                                  className="size-3 shrink-0 text-text-primary"
+                                />
+                              ) : null}
+                              <Badge
+                                title={label.name}
+                                type={label.color}
+                                size="micro"
+                              />
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-body-mini-medium text-text-secondary">
+                        {isKm
+                          ? "ដកចេញស្លាក (ស្រេចចិត្ត)"
+                          : "Exclude labels (optional)"}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {labels.map((label) => {
+                          const active = excludeLabelIds.includes(label.id)
+                          return (
+                            <button
+                              key={label.id}
+                              type="button"
+                              onClick={() => {
+                                setExcludeLabelIds((prev) =>
+                                  toggleId(prev, label.id)
+                                )
+                                setIncludeLabelIds((prev) =>
+                                  prev.filter((item) => item !== label.id)
+                                )
+                              }}
+                              className={cn(
+                                "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 transition-none",
+                                active
+                                  ? "border-text-primary bg-control-selected"
+                                  : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
+                              )}
+                            >
+                              {active ? (
+                                <CheckIcon
+                                  aria-hidden="true"
+                                  className="size-3 shrink-0 text-text-primary"
+                                />
+                              ) : null}
+                              <Badge
+                                title={label.name}
+                                type={label.color}
+                                size="micro"
+                              />
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
                 ) : null}
-              </div>
 
-              <label
-                htmlFor="broadcast-scheduled-at"
-                className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary sm:col-span-2"
-              >
-                Schedule send (optional — leave empty to send immediately)
-                <Input
-                  id="broadcast-scheduled-at"
-                  type="datetime-local"
-                  value={scheduledLocal}
-                  onChange={(event) => setScheduledLocal(event.target.value)}
-                />
-              </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-2.5">
+                  <span className="min-w-0 text-body-small-regular text-text-secondary">
+                    {isKm ? "អ្នកទទួល Telegram ដែលអាចផ្ញើដល់" : "Reachable Telegram audience"}
+                  </span>
+                  <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
+                    {previewAudience.pending && recipientCount === null
+                      ? isKm
+                        ? "កំពុងគណនា..."
+                        : "Calculating..."
+                      : recipientCount === null
+                        ? "—"
+                        : isKm
+                          ? `${recipientCount} អតិថិជន`
+                          : `${recipientCount} ${recipientCount === 1 ? "customer" : "customers"}`}
+                  </span>
+                </div>
+              </section>
 
-              <label
-                htmlFor="broadcast-cta-label"
-                className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
-              >
-                CTA button label
-                <Input
-                  id="broadcast-cta-label"
-                  value={ctaLabel}
-                  onChange={(event) => setCtaLabel(event.target.value)}
-                  placeholder="e.g. Open shop"
-                  maxLength={48}
-                />
-              </label>
-
-              <label
-                htmlFor="broadcast-cta-url"
-                className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
-              >
-                <span className="flex items-center justify-between gap-2">
-                  <span>CTA button URL</span>
-                  {cleanBot ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!ctaLabel.trim()) setCtaLabel("Open shop")
-                        setCtaUrl(`https://t.me/${cleanBot}`)
-                      }}
-                      className="cursor-pointer text-body-micro-medium text-text-link hover:underline"
+              {/* Group 2: Message & media */}
+              <section className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="broadcast-message"
+                      className="text-body-mini-medium text-text-secondary"
                     >
-                      Use bot link
-                    </button>
+                      {isKm ? "ខ្លឹមសារសារ" : "Message"}
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMessageText((prev) =>
+                            prev
+                              ? `${prev} {{first_name}}`
+                              : "Hi {{first_name}}, "
+                          )
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-gray bg-bg-primary px-2 py-0.5 text-body-micro-medium text-text-secondary hover:bg-control-hover/60"
+                      >
+                        <SparklesIcon
+                          aria-hidden="true"
+                          className="size-3 shrink-0"
+                        />
+                        {isKm ? "បញ្ចូល" : "Insert"} {"{{first_name}}"}
+                      </button>
+                      <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                        {messageText.length}/{maxMessageChars}
+                      </span>
+                    </div>
+                  </div>
+                  <Textarea
+                    id="broadcast-message"
+                    value={messageText}
+                    onChange={(event) => setMessageText(event.target.value)}
+                    placeholder={
+                      isKm
+                        ? "សរសេរសេចក្តីជូនដំណឹង ឬប្រូម៉ូសិនរបស់អ្នក..."
+                        : "Write your announcement or promo..."
+                    }
+                    rows={4}
+                    maxLength={maxMessageChars}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="broadcast-photo-url"
+                      className="min-w-0 text-body-mini-medium text-text-secondary"
+                    >
+                      {isKm
+                        ? "រូបភាពស្រេចចិត្ត (បញ្ចូលរូបភាព ឬដាក់តំណ HTTPS)"
+                        : "Optional photo (upload image or paste HTTPS URL)"}
+                    </label>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="sr-only"
+                        onChange={(e) => void handleImageSelected(e)}
+                      />
+                      <Button
+                        type="button"
+                        mode="secondary"
+                        loading={{ isLoading: uploadMedia.pending }}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        {attachmentObjectKey
+                          ? isKm
+                            ? "ប្តូររូបភាព"
+                            : "Replace image"
+                          : isKm
+                            ? "បញ្ចូលរូបភាព"
+                            : "Upload image"}
+                      </Button>
+                    </div>
+                  </div>
+                  <Input
+                    id="broadcast-photo-url"
+                    value={photoUrl}
+                    onChange={(event) => setPhotoUrl(event.target.value)}
+                    placeholder={
+                      isKm
+                        ? "https://... (ស្រេចចិត្តបើបានបញ្ចូលរួច)"
+                        : "https://... (optional if uploaded above)"
+                    }
+                  />
+                  {attachmentObjectKey ? (
+                    <span className="min-w-0 break-all font-mono text-body-micro-regular text-text-secondary">
+                      {isKm ? "បានបញ្ចូល៖" : "Uploaded:"} {attachmentObjectKey}
+                    </span>
                   ) : null}
-                </span>
-                <Input
-                  id="broadcast-cta-url"
-                  value={ctaUrl}
-                  onChange={(event) => setCtaUrl(event.target.value)}
-                  placeholder="https://t.me/..."
-                />
-              </label>
-            </div>
+                </div>
+              </section>
 
-            <div className="flex flex-col gap-2">
-              <span className="text-body-mini-medium text-text-secondary">
-                Preview
-              </span>
-              <div className="flex flex-col gap-2 rounded-xl border border-border-gray bg-bg-secondary p-3.5">
-                {photoUrl.trim() ? (
-                  <span className="truncate font-mono text-body-micro-regular text-text-tertiary">
-                    Photo: {photoUrl.trim()}
+              {/* Group 3: Schedule & CTA link */}
+              <section className="grid grid-cols-1 gap-3 @md:grid-cols-2">
+                <label
+                  htmlFor="broadcast-scheduled-at"
+                  className="flex min-w-0 flex-col gap-1.5 text-body-mini-medium text-text-secondary @md:col-span-2"
+                >
+                  {isKm
+                    ? "កំណត់ពេលផ្ញើ (ស្រេចចិត្ត — ទុកទទេដើម្បីផ្ញើភ្លាមៗ)"
+                    : "Schedule send (optional — leave empty to send immediately)"}
+                  <Input
+                    id="broadcast-scheduled-at"
+                    type="datetime-local"
+                    value={scheduledLocal}
+                    onChange={(event) => setScheduledLocal(event.target.value)}
+                  />
+                </label>
+
+                <label
+                  htmlFor="broadcast-cta-label"
+                  className="flex min-w-0 flex-col gap-1.5 text-body-mini-medium text-text-secondary"
+                >
+                  {isKm ? "អក្សរលើប៊ូតុង CTA" : "CTA button label"}
+                  <Input
+                    id="broadcast-cta-label"
+                    value={ctaLabel}
+                    onChange={(event) => setCtaLabel(event.target.value)}
+                    placeholder={isKm ? "ឧ. បើកហាង" : "e.g. Open shop"}
+                    maxLength={48}
+                  />
+                </label>
+
+                <label
+                  htmlFor="broadcast-cta-url"
+                  className="flex min-w-0 flex-col gap-1.5 text-body-mini-medium text-text-secondary"
+                >
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{isKm ? "តំណភ្ជាប់ប៊ូតុង CTA" : "CTA button URL"}</span>
+                    {cleanBot ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!ctaLabel.trim()) {
+                            setCtaLabel(isKm ? "បើកហាង" : "Open shop")
+                          }
+                          setCtaUrl(`https://t.me/${cleanBot}`)
+                        }}
+                        className="cursor-pointer text-body-micro-medium text-text-link hover:underline"
+                      >
+                        {isKm ? "ប្រើតំណបូត" : "Use bot link"}
+                      </button>
+                    ) : null}
                   </span>
-                ) : null}
-                <p className="whitespace-pre-wrap text-body-small-regular text-text-primary">
-                  {previewBubble}
-                </p>
-                {ctaLabel.trim() && ctaUrl.trim() ? (
-                  <div className="inline-flex w-fit items-center gap-1 rounded-md border border-border-gray bg-bg-primary px-2.5 py-1 text-body-mini-medium text-text-primary">
-                    <span>{ctaLabel.trim()}</span>
-                    <ExternalLinkIcon
-                      aria-hidden="true"
-                      className="size-3 text-text-tertiary"
-                    />
-                  </div>
-                ) : null}
-              </div>
+                  <Input
+                    id="broadcast-cta-url"
+                    value={ctaUrl}
+                    onChange={(event) => setCtaUrl(event.target.value)}
+                    placeholder="https://t.me/..."
+                  />
+                </label>
+              </section>
+
+              {/* Group 4: Preview */}
+              <section className="flex flex-col gap-2">
+                <span className="text-body-mini-medium text-text-secondary">
+                  {isKm ? "មើលជាមុន" : "Preview"}
+                </span>
+                <div className="flex min-w-0 flex-col gap-2 rounded-xl bg-bg-secondary p-4">
+                  {photoUrl.trim() ? (
+                    <span className="min-w-0 break-all font-mono text-body-micro-regular text-text-tertiary">
+                      {isKm ? "រូបភាព៖" : "Photo:"} {photoUrl.trim()}
+                    </span>
+                  ) : null}
+                  <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-body-small-regular text-text-primary">
+                    {previewBubble}
+                  </p>
+                  {ctaLabel.trim() && ctaUrl.trim() ? (
+                    <div className="inline-flex max-w-full min-w-0 w-fit items-center gap-1.5 rounded-md border border-border-gray bg-bg-primary px-2.5 py-1 text-body-mini-medium text-text-primary">
+                      <span className="min-w-0 truncate">{ctaLabel.trim()}</span>
+                      <ExternalLinkIcon
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-text-tertiary"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </section>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <SheetFooter className="sticky bottom-0 z-10 shrink-0 flex-row flex-wrap items-center justify-end gap-3 border-t border-border-gray bg-bg-primary px-5 py-3.5 md:static">
               <Button
                 type="button"
                 mode="secondary"
                 onClick={() => onOpenChange(false)}
               >
-                Cancel
+                {isKm ? "បោះបង់" : "Cancel"}
               </Button>
               <Button
-                type="button"
+                type="submit"
                 mode="primary"
                 disabled={!canSubmit}
                 iconStart={<SendIcon aria-hidden="true" />}
-                onClick={() => setConfirmOpen(true)}
               >
-                Review & send
+                {isKm ? "ពិនិត្យ និងផ្ញើ" : "Review & send"}
               </Button>
-            </div>
-          </div>
+            </SheetFooter>
+          </form>
         </SheetContent>
       </Sheet>
 
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={scheduledIso ? "Schedule Telegram broadcast?" : "Send Telegram broadcast?"}
+        title={
+          scheduledIso
+            ? isKm
+              ? "កំណត់ពេលផ្ញើសារ Telegram?"
+              : "Schedule Telegram broadcast?"
+            : isKm
+              ? "ផ្ញើសារ Telegram ឥឡូវនេះ?"
+              : "Send Telegram broadcast?"
+        }
         description={
           scheduledIso
-            ? `This will schedule messages to ${recipientCount ?? 0} customers for ${formatDateTime(scheduledIso)}.`
-            : `This will queue messages to ${recipientCount ?? 0} active Telegram ${(recipientCount ?? 0) === 1 ? "customer" : "customers"}.`
+            ? isKm
+              ? `សារនឹងត្រូវកំណត់ពេលផ្ញើទៅអតិថិជន ${recipientCount ?? 0} នាក់ នៅថ្ងៃ ${formatDateTime(scheduledIso)}។`
+              : `This will schedule messages to ${recipientCount ?? 0} customers for ${formatDateTime(scheduledIso)}.`
+            : isKm
+              ? `សារនឹងត្រូវផ្ញើទៅអតិថិជន Telegram សកម្មចំនួន ${recipientCount ?? 0} នាក់។`
+              : `This will queue messages to ${recipientCount ?? 0} active Telegram ${(recipientCount ?? 0) === 1 ? "customer" : "customers"}.`
         }
-        confirmText={scheduledIso ? "Schedule broadcast" : "Send broadcast"}
-        cancelText="Back"
+        confirmText={
+          scheduledIso
+            ? isKm
+              ? "កំណត់ពេលផ្ញើ"
+              : "Schedule broadcast"
+            : isKm
+              ? "ផ្ញើសារឥឡូវនេះ"
+              : "Send broadcast"
+        }
+        cancelText={isKm ? "ត្រឡប់ក្រោយ" : "Back"}
         isLoading={createBroadcast.pending}
         onConfirm={() => void handleConfirmSend()}
       />
@@ -658,6 +757,7 @@ function BroadcastDetailSheet({
   open,
   onOpenChange,
   impersonationSessionId,
+  isKm = false,
 }: {
   storeId: string
   broadcastId: string | undefined
@@ -665,6 +765,7 @@ function BroadcastDetailSheet({
   open: boolean
   onOpenChange: (open: boolean) => void
   impersonationSessionId?: string
+  isKm?: boolean
 }) {
   const detailQuery = useBroadcastDetail(
     storeId,
@@ -682,72 +783,80 @@ function BroadcastDetailSheet({
     : STATUS_BADGE.queued
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="border-b border-border-gray px-5 py-4 pr-12">
+      <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high sm:max-w-lg">
+        <SheetHeader className="border-b border-border-gray px-5 py-4 pe-12">
           <div className="flex flex-wrap items-center gap-2">
-            <SheetTitle>{broadcast?.title ?? "Broadcast"}</SheetTitle>
-            <Badge title={statusMeta.label} type={statusMeta.type} size="micro" />
+            <SheetTitle>
+              {broadcast?.title ?? (isKm ? "ផ្ញើសារជាក្រុម" : "Broadcast")}
+            </SheetTitle>
+            <Badge
+              title={isKm ? statusMeta.labelKm : statusMeta.label}
+              type={statusMeta.type}
+              size="micro"
+            />
           </div>
           <SheetDescription className="tabular-nums">
             {broadcast
-              ? `${AUDIENCE_LABELS[broadcast.audienceMode].title} · Created ${formatDateTime(broadcast.createdAt)}`
+              ? isKm
+                ? `${AUDIENCE_LABELS[broadcast.audienceMode].titleKm} · បានបង្កើត ${formatDateTime(broadcast.createdAt)}`
+                : `${AUDIENCE_LABELS[broadcast.audienceMode].title} · Created ${formatDateTime(broadcast.createdAt)}`
               : ""}
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-5 py-5">
           {broadcast ? (
             <>
-              <div className="grid grid-cols-3 divide-x divide-border-gray rounded-xl bg-bg-secondary py-3.5">
-                <div className="flex flex-col gap-1 px-3">
-                  <span className="text-body-micro-regular text-text-tertiary">
-                    Recipients
-                  </span>
-                  <span className="text-body-regular-medium text-text-primary tabular-nums">
-                    {broadcast.totalRecipients}
-                  </span>
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-3 divide-x divide-border-gray rounded-xl bg-bg-secondary py-3.5">
+                  <div className="flex min-w-0 flex-col gap-1 px-3">
+                    <span className="text-body-micro-regular text-text-tertiary">
+                      {isKm ? "អ្នកទទួល" : "Recipients"}
+                    </span>
+                    <span className="text-body-regular-medium text-text-primary tabular-nums">
+                      {broadcast.totalRecipients}
+                    </span>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-1 px-3">
+                    <span className="text-body-micro-regular text-text-tertiary">
+                      {isKm ? "បានផ្ញើ" : "Sent"}
+                    </span>
+                    <span className="text-body-regular-medium text-text-primary tabular-nums">
+                      {broadcast.sentCount}
+                    </span>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-1 px-3">
+                    <span className="text-body-micro-regular text-text-tertiary">
+                      {isKm ? "បរាជ័យ" : "Failed"}
+                    </span>
+                    <span className="text-body-regular-medium text-text-primary tabular-nums">
+                      {broadcast.failedCount}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex flex-col gap-1 px-3">
-                  <span className="text-body-micro-regular text-text-tertiary">
-                    Sent
+
+                <div className="flex min-w-0 flex-col gap-2 rounded-xl bg-bg-secondary p-4">
+                  <span className="text-body-micro-medium text-text-tertiary">
+                    {isKm ? "ខ្លឹមសារសារ" : "Message content"}
                   </span>
-                  <span className="text-body-regular-medium text-text-primary tabular-nums">
-                    {broadcast.sentCount}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1 px-3">
-                  <span className="text-body-micro-regular text-text-tertiary">
-                    Failed
-                  </span>
-                  <span className="text-body-regular-medium text-text-primary tabular-nums">
-                    {broadcast.failedCount}
-                  </span>
+                  <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-body-small-regular text-text-primary">
+                    {broadcast.messageText}
+                  </p>
+                  {broadcast.ctaLabel && broadcast.ctaUrl ? (
+                    <span className="min-w-0 break-all text-body-mini-medium text-text-secondary">
+                      {isKm ? "ប៊ូតុង៖" : "Button:"} {broadcast.ctaLabel} ({broadcast.ctaUrl})
+                    </span>
+                  ) : null}
                 </div>
               </div>
-
-              <div className="flex flex-col gap-2 rounded-xl border border-border-gray bg-bg-secondary/50 p-3.5">
-                <span className="text-body-micro-medium text-text-tertiary">
-                  Message content
-                </span>
-                <p className="whitespace-pre-wrap text-body-small-regular text-text-primary">
-                  {broadcast.messageText}
-                </p>
-                {broadcast.ctaLabel && broadcast.ctaUrl ? (
-                  <span className="text-body-mini-medium text-text-secondary">
-                    Button: {broadcast.ctaLabel} ({broadcast.ctaUrl})
-                  </span>
-                ) : null}
-              </div>
-
-              <Separator />
 
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="text-body-small-medium text-text-primary">
-                    Recipients
+                    {isKm ? "អ្នកទទួល" : "Recipients"}
                   </h2>
-                  <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                  <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
                     {detailQuery.loading && recipients.length === 0
                       ? "…"
                       : recipients.length}
@@ -760,13 +869,14 @@ function BroadcastDetailSheet({
                   </div>
                 ) : recipients.length === 0 ? (
                   <p className="text-body-mini-regular text-text-tertiary">
-                    No recipients recorded.
+                    {isKm ? "មិនទាន់មានកំណត់ត្រាអ្នកទទួលទេ។" : "No recipients recorded."}
                   </p>
                 ) : (
                   <div className="flex flex-col divide-y divide-border-gray rounded-xl border border-border-gray">
                     {recipients.map((recipient) => {
                       const badge = RECIPIENT_BADGE[recipient.status] ?? {
                         label: recipient.status,
+                        labelKm: recipient.status,
                         type: "gray" as const,
                       }
                       const fullName = [recipient.firstName, recipient.lastName]
@@ -778,7 +888,7 @@ function BroadcastDetailSheet({
                           key={recipient.id}
                           className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                         >
-                          <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="truncate text-body-small-medium text-text-primary">
                               {fullName || handle || `ID ${recipient.externalUserId}`}
                             </span>
@@ -791,9 +901,10 @@ function BroadcastDetailSheet({
                             </span>
                           </div>
                           <Badge
-                            title={badge.label}
+                            title={isKm ? badge.labelKm : badge.label}
                             type={badge.type}
                             size="micro"
+                            className="shrink-0"
                           />
                         </div>
                       )
@@ -819,14 +930,18 @@ function BroadcastsWorkspaceInner() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const impersonation = useImpersonationSession()
-  const { activeStore, role } = useHangBong()
+  const { activeStore, role, locale } = useHangBong()
+  const isKm = locale === "km"
 
   const canView =
     Boolean(impersonation) || hasStorePermission(role, "broadcasts:view")
   const canSend =
     !impersonation && hasStorePermission(role, "broadcasts:send")
+  const canManageBot =
+    !impersonation && hasStorePermission(role, "settings:bot")
 
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
+  const [connectBotOpen, setConnectBotOpen] = React.useState(false)
   const [searchInput, setSearchInput] = React.useState("")
   const [debouncedQuery, setDebouncedQuery] = React.useState("")
   const [page, setPage] = React.useState(1)
@@ -834,7 +949,8 @@ function BroadcastsWorkspaceInner() {
     React.useState<BroadcastDto | null>(null)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
 
-  const createOpen = searchParams.get("create") === "1" && canSend
+  const createOpen =
+    searchParams.get("create") === "1" && canSend && activeStore.botConnected
 
   const setCreateOpen = React.useCallback(
     (nextOpen: boolean) => {
@@ -891,11 +1007,19 @@ function BroadcastsWorkspaceInner() {
         <EmptyState
           size="page"
           icon="lock"
-          title="Broadcasts are restricted"
-          description="Only owners and managers can view or send Telegram broadcast campaigns."
+          title={
+            isKm
+              ? "ការផ្ញើសារជាក្រុមត្រូវបានដាក់កម្រិត"
+              : "Broadcasts are restricted"
+          }
+          description={
+            isKm
+              ? "មានតែម្ចាស់ហាង និងអ្នកគ្រប់គ្រងប៉ុណ្ណោះដែលអាចមើល ឬផ្ញើសារជាក្រុមតាម Telegram បាន។"
+              : "Only owners and managers can view or send Telegram broadcast campaigns."
+          }
           action={
             <Button mode="primary" href="/dashboard/customers">
-              Back to customers
+              {isKm ? "ត្រឡប់ទៅអតិថិជន" : "Back to customers"}
             </Button>
           }
         />
@@ -908,35 +1032,32 @@ function BroadcastsWorkspaceInner() {
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 className="text-title-mini-medium text-text-primary">
-              Telegram broadcasts
+            <h1
+              className={cn(
+                "text-title-mini-medium text-text-primary",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {isKm ? "ផ្ញើសារជាក្រុម Telegram" : "Telegram broadcasts"}
             </h1>
             <p className="text-body-small-regular text-text-secondary">
-              Send promotional drops, restock alerts, or lead follow-ups to
-              segmented Telegram customers.
+              {isKm
+                ? "ផ្ញើប្រូម៉ូសិន ការជូនដំណឹងស្តុកថ្មី ឬតាមដានអតិថិជនតាមក្រុមគោលដៅលើ Telegram។"
+                : "Send promotional drops, restock alerts, or lead follow-ups to segmented Telegram customers."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            {canSend && activeStore.botConnected ? (
+            {canSend ? (
               <Button
                 type="button"
                 mode="primary"
+                disabled={!activeStore.botConnected}
                 iconStart={<MegaphoneIcon aria-hidden="true" />}
                 onClick={() => setCreateOpen(true)}
               >
-                New broadcast
+                {isKm ? "បង្កើតសារថ្មី" : "New broadcast"}
               </Button>
             ) : null}
-            <Button
-              type="button"
-              mode="secondary"
-              iconStart="refresh"
-              loading={{ isLoading: broadcastsQuery.refreshing }}
-              disabled={broadcastsQuery.loading}
-              onClick={() => void broadcastsQuery.refresh()}
-            >
-              Refresh
-            </Button>
           </div>
         </div>
 
@@ -945,8 +1066,12 @@ function BroadcastsWorkspaceInner() {
             <SearchField
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search campaign title or message"
-              clearLabel="Clear broadcast search"
+              placeholder={
+                isKm
+                  ? "ស្វែងរកឈ្មោះយុទ្ធនាការ ឬខ្លឹមសារសារ"
+                  : "Search campaign title or message"
+              }
+              clearLabel={isKm ? "សម្អាតការស្វែងរក" : "Clear broadcast search"}
             />
           </div>
 
@@ -957,24 +1082,26 @@ function BroadcastsWorkspaceInner() {
               setStatusFilter(next as StatusFilter)
               setPage(1)
             }}
-            aria-label="Broadcast status filters"
+            aria-label={isKm ? "តម្រងស្ថានភាពផ្ញើសារ" : "Broadcast status filters"}
             className="w-full border-b border-border-gray pb-2"
           >
-            <SegmentedToggleGroup.Item value="all">All</SegmentedToggleGroup.Item>
+            <SegmentedToggleGroup.Item value="all">
+              {isKm ? "ទាំងអស់" : "All"}
+            </SegmentedToggleGroup.Item>
             <SegmentedToggleGroup.Item value="scheduled">
-              Scheduled
+              {isKm ? "បានកំណត់ពេល" : "Scheduled"}
             </SegmentedToggleGroup.Item>
             <SegmentedToggleGroup.Item value="queued">
-              Queued
+              {isKm ? "ក្នុងជួររង់ចាំ" : "Queued"}
             </SegmentedToggleGroup.Item>
             <SegmentedToggleGroup.Item value="sending">
-              Sending
+              {isKm ? "កំពុងផ្ញើ" : "Sending"}
             </SegmentedToggleGroup.Item>
             <SegmentedToggleGroup.Item value="completed">
-              Completed
+              {isKm ? "បានបញ្ចប់" : "Completed"}
             </SegmentedToggleGroup.Item>
             <SegmentedToggleGroup.Item value="failed">
-              Failed
+              {isKm ? "បរាជ័យ" : "Failed"}
             </SegmentedToggleGroup.Item>
           </SegmentedToggleGroup.Root>
         </div>
@@ -988,10 +1115,15 @@ function BroadcastsWorkspaceInner() {
         ) : null}
 
         {broadcastsQuery.loading ? (
-          <DashboardListSkeleton label="Loading broadcasts" rows={5} />
+          <DashboardListSkeleton
+            label={isKm ? "កំពុងផ្ទុកសារជាក្រុម" : "Loading broadcasts"}
+            rows={5}
+          />
         ) : broadcastsQuery.error && broadcasts.length === 0 ? (
           <DashboardQueryError
-            title="Could not load broadcasts"
+            title={
+              isKm ? "មិនអាចផ្ទុកសារជាក្រុមបានទេ" : "Could not load broadcasts"
+            }
             message={broadcastsQuery.error.message}
             onRetry={() => void broadcastsQuery.refresh()}
             retrying={broadcastsQuery.refreshing}
@@ -1002,8 +1134,14 @@ function BroadcastsWorkspaceInner() {
               <EmptyState
                 size="section"
                 icon="search"
-                title="No matching broadcasts"
-                description="Try clearing your search or switching the status tab."
+                title={
+                  isKm ? "រកមិនឃើញសារជាក្រុមដែលត្រូវគ្នាទេ" : "No matching broadcasts"
+                }
+                description={
+                  isKm
+                    ? "សូមសម្អាតពាក្យស្វែងរក ឬប្តូរតម្រងស្ថានភាព។"
+                    : "Try clearing your search or switching the status tab."
+                }
                 action={
                   <Button
                     mode="secondary"
@@ -1014,7 +1152,7 @@ function BroadcastsWorkspaceInner() {
                       setPage(1)
                     }}
                   >
-                    Reset filters
+                    {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
                   </Button>
                 }
               />
@@ -1022,20 +1160,40 @@ function BroadcastsWorkspaceInner() {
               <EmptyState
                 size="section"
                 icon="share"
-                title="Connect your Telegram bot first"
-                description="Once your Telegram bot is connected and customers tap /start, you can send targeted broadcasts here."
+                title={
+                  isKm ? "សូមភ្ជាប់បូត Telegram ជាមុនសិន" : "Connect your Telegram bot first"
+                }
+                description={
+                  canManageBot
+                    ? isKm
+                      ? "បន្ទាប់ពីភ្ជាប់បូត Telegram ហើយអតិថិជនចុច /start អ្នកអាចផ្ញើសារតាមក្រុមគោលដៅនៅទីនេះបាន។"
+                      : "Once your Telegram bot is connected and customers tap /start, you can send targeted broadcasts here."
+                    : isKm
+                      ? "សុំឱ្យម្ចាស់ហាងភ្ជាប់បូត Telegram ជាមុនសិន។ បន្ទាប់ពីអតិថិជនចុច /start អ្នកអាចផ្ញើសារតាមក្រុមគោលដៅនៅទីនេះបាន។"
+                      : "Ask a store owner to connect your Telegram bot first. Once connected and customers tap /start, you can send targeted broadcasts here."
+                }
                 action={
-                  <Button mode="primary" href="/settings/channels">
-                    Connect Telegram bot
-                  </Button>
+                  canManageBot ? (
+                    <Button
+                      type="button"
+                      mode="primary"
+                      onClick={() => setConnectBotOpen(true)}
+                    >
+                      {isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot"}
+                    </Button>
+                  ) : undefined
                 }
               />
             ) : (
               <EmptyState
                 size="section"
                 icon="share"
-                title="No broadcasts sent yet"
-                description="Reach customers who tapped /start, repeat buyers, or specific CRM label segments."
+                title={isKm ? "មិនទាន់មានសារជាក្រុមទេ" : "No broadcasts sent yet"}
+                description={
+                  isKm
+                    ? "ផ្ញើទៅកាន់អតិថិជនដែលបានចុច /start អតិថិជនទិញម្តងទៀត ឬតាមស្លាក CRM ជាក់លាក់។"
+                    : "Reach customers who tapped /start, repeat buyers, or specific CRM label segments."
+                }
                 action={
                   canSend ? (
                     <Button
@@ -1043,7 +1201,7 @@ function BroadcastsWorkspaceInner() {
                       iconStart={<MegaphoneIcon aria-hidden="true" />}
                       onClick={() => setCreateOpen(true)}
                     >
-                      Create first broadcast
+                      {isKm ? "បង្កើតសារជាក្រុមដំបូង" : "Create first broadcast"}
                     </Button>
                   ) : undefined
                 }
@@ -1070,7 +1228,7 @@ function BroadcastsWorkspaceInner() {
                         {item.title}
                       </span>
                       <Badge
-                        title={statusMeta.label}
+                        title={isKm ? statusMeta.labelKm : statusMeta.label}
                         type={statusMeta.type}
                         size="micro"
                       />
@@ -1079,11 +1237,16 @@ function BroadcastsWorkspaceInner() {
                       {item.messageText}
                     </p>
                     <div className="flex items-center justify-between gap-2 text-body-micro-regular text-text-tertiary tabular-nums">
-                      <span>{AUDIENCE_LABELS[item.audienceMode].title}</span>
                       <span>
-                        {item.sentCount}/{item.totalRecipients} sent
+                        {isKm
+                          ? AUDIENCE_LABELS[item.audienceMode].titleKm
+                          : AUDIENCE_LABELS[item.audienceMode].title}
+                      </span>
+                      <span>
+                        {item.sentCount}/{item.totalRecipients}{" "}
+                        {isKm ? "បានផ្ញើ" : "sent"}
                         {item.failedCount > 0
-                          ? ` · ${item.failedCount} failed`
+                          ? ` · ${item.failedCount} ${isKm ? "បរាជ័យ" : "failed"}`
                           : ""}
                       </span>
                     </div>
@@ -1103,14 +1266,20 @@ function BroadcastsWorkspaceInner() {
                 </colgroup>
                 <thead>
                   <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                    <th className="px-4 py-2.5 font-medium">Campaign</th>
-                    <th className="px-4 py-2.5 font-medium">Audience</th>
-                    <th className="px-4 py-2.5 text-right font-medium">
-                      Delivery
+                    <th className="px-4 py-2.5 font-medium">
+                      {isKm ? "យុទ្ធនាការ" : "Campaign"}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5 font-medium">
+                      {isKm ? "អ្នកទទួល" : "Audience"}
+                    </th>
                     <th className="px-4 py-2.5 text-right font-medium">
-                      Created
+                      {isKm ? "ការដឹកជញ្ជូន" : "Delivery"}
+                    </th>
+                    <th className="px-4 py-2.5 font-medium">
+                      {isKm ? "ស្ថានភាព" : "Status"}
+                    </th>
+                    <th className="px-4 py-2.5 text-right font-medium">
+                      {isKm ? "បានបង្កើត" : "Created"}
                     </th>
                   </tr>
                 </thead>
@@ -1141,20 +1310,22 @@ function BroadcastsWorkspaceInner() {
                         </td>
                         <td className="px-4 py-3">
                           <span className="block truncate text-body-small-regular text-text-secondary">
-                            {AUDIENCE_LABELS[item.audienceMode].title}
+                            {isKm
+                              ? AUDIENCE_LABELS[item.audienceMode].titleKm
+                              : AUDIENCE_LABELS[item.audienceMode].title}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right text-body-small-medium whitespace-nowrap text-text-primary tabular-nums">
                           {item.sentCount}/{item.totalRecipients}
                           {item.failedCount > 0 ? (
                             <span className="ml-1 text-body-micro-regular text-text-tertiary">
-                              ({item.failedCount} failed)
+                              ({item.failedCount} {isKm ? "បរាជ័យ" : "failed"})
                             </span>
                           ) : null}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <Badge
-                            title={statusMeta.label}
+                            title={isKm ? statusMeta.labelKm : statusMeta.label}
                             type={statusMeta.type}
                             size="small"
                           />
@@ -1177,7 +1348,7 @@ function BroadcastsWorkspaceInner() {
               onPageChange={setPage}
               isLoading={broadcastsQuery.isPlaceholderData}
               showPageIndicatorBetweenArrows
-              aria-label="Broadcasts pagination"
+              aria-label={isKm ? "ទំព័រសារជាក្រុម" : "Broadcasts pagination"}
             />
           </>
         )}
@@ -1191,6 +1362,7 @@ function BroadcastsWorkspaceInner() {
         onOpenChange={setCreateOpen}
         onCreated={(id) => setSelectedId(id)}
         impersonationSessionId={impersonation?.id}
+        isKm={isKm}
       />
 
       <BroadcastDetailSheet
@@ -1205,6 +1377,13 @@ function BroadcastsWorkspaceInner() {
           }
         }}
         impersonationSessionId={impersonation?.id}
+        isKm={isKm}
+      />
+
+      <ConnectTelegramBotDialog
+        open={connectBotOpen}
+        onOpenChange={setConnectBotOpen}
+        isKm={isKm}
       />
     </>
   )

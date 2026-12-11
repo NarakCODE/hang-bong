@@ -82,7 +82,7 @@ export function MobileBottomNav() {
 
   return (
     <nav
-      aria-label="Mobile dashboard navigation"
+      aria-label={locale === "km" ? "របាររុករកទូរសព្ទ" : "Mobile dashboard navigation"}
       className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-border-gray bg-bg-primary px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden"
     >
       {items.map((item) => {

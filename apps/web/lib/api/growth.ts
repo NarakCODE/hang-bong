@@ -3,11 +3,9 @@
 import {
   applyBotFlowTemplateBodySchema,
   createStoreWebhookBodySchema,
-  customerAcquisitionDtoSchema,
   publicOrderTrackingDtoSchema,
   storeGrowthConfigSchema,
   storeWebhookCreatedDtoSchema,
-  storeWebhookDeliveryDtoSchema,
   storeWebhookDtoSchema,
   updateStoreGrowthConfigBodySchema,
   updateStoreWebhookBodySchema,
@@ -175,10 +173,4 @@ export async function fetchPublicOrderTracking(trackingToken: string) {
       message: "Could not load tracking status",
     }
   }
-}
-
-export {
-  customerAcquisitionDtoSchema,
-  storeWebhookDeliveryDtoSchema,
-  storeWebhookDtoSchema,
 }

@@ -260,7 +260,12 @@ function AdminAuditLogsContent() {
 
                   {isExpanded ? (
                     <div className="px-4 pb-4 starting:opacity-0 starting:blur-[2px] transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none">
-                      <pre className="overflow-x-auto rounded-lg bg-bg-secondary p-3 font-mono text-body-mini-regular text-text-primary">
+                      <pre
+                        tabIndex={0}
+                        role="region"
+                        aria-label="Audit log payload"
+                        className="overflow-x-auto rounded-lg bg-bg-secondary p-3 font-mono text-body-mini-regular text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
                         {JSON.stringify(
                           {
                             id: entry.id,

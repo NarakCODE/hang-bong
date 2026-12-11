@@ -368,13 +368,18 @@ function PaymentRequestDialogBody({
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <DialogBody className="flex flex-col gap-4">
             {payableOrders.length > 0 ? (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-body-mini-medium text-text-secondary">
+              <div className="flex flex-col gap-2">
+                <label
+                  htmlFor="payment-request-type"
+                  className="w-max text-body-small-medium text-text-primary select-none"
+                >
                   Payment type
-                </span>
+                </label>
                 <Dropdown.Root>
                   <Dropdown.Trigger
+                    id="payment-request-type"
                     fullSizeAndButtonWithChevronToTheRight
+                    mode="field"
                     aria-label="Payment request type"
                   >
                     {mode === "order"
@@ -407,13 +412,18 @@ function PaymentRequestDialogBody({
             ) : null}
 
             {mode === "order" && payableOrders.length > 0 ? (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-body-mini-medium text-text-secondary">
+              <div className="flex flex-col gap-2">
+                <label
+                  htmlFor="payment-request-order"
+                  className="w-max text-body-small-medium text-text-primary select-none"
+                >
                   Customer order
-                </span>
+                </label>
                 <Dropdown.Root>
                   <Dropdown.Trigger
+                    id="payment-request-order"
                     fullSizeAndButtonWithChevronToTheRight
+                    mode="field"
                     aria-label="Select order"
                   >
                     {selectedOrder
@@ -458,13 +468,18 @@ function PaymentRequestDialogBody({
 
             {mode === "custom" ? (
               <div className="grid items-start gap-3 sm:grid-cols-[8rem_1fr]">
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-body-mini-medium text-text-secondary">
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="payment-request-currency"
+                    className="w-max text-body-small-medium text-text-primary select-none"
+                  >
                     Currency
-                  </span>
+                  </label>
                   <Dropdown.Root>
                     <Dropdown.Trigger
+                      id="payment-request-currency"
                       fullSizeAndButtonWithChevronToTheRight
+                      mode="field"
                       aria-label="Payment currency"
                     >
                       {currency}
@@ -504,13 +519,18 @@ function PaymentRequestDialogBody({
             ) : null}
 
             {matchingQrAccounts.length > 0 ? (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-body-mini-medium text-text-secondary">
+              <div className="flex flex-col gap-2">
+                <label
+                  htmlFor="payment-request-bank-qr"
+                  className="w-max text-body-small-medium text-text-primary select-none"
+                >
                   Bank QR account
-                </span>
+                </label>
                 <Dropdown.Root>
                   <Dropdown.Trigger
+                    id="payment-request-bank-qr"
                     fullSizeAndButtonWithChevronToTheRight
+                    mode="field"
                     aria-label="Bank QR account"
                   >
                     {selectedQrAccount
@@ -544,13 +564,18 @@ function PaymentRequestDialogBody({
               </div>
             ) : null}
 
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-mini-medium text-text-secondary">
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="payment-request-expiry"
+                className="w-max text-body-small-medium text-text-primary select-none"
+              >
                 Expires in
-              </span>
+              </label>
               <Dropdown.Root>
                 <Dropdown.Trigger
+                  id="payment-request-expiry"
                   fullSizeAndButtonWithChevronToTheRight
+                  mode="field"
                   aria-label="Payment request expiry"
                 >
                   {activeExpiryLabel}

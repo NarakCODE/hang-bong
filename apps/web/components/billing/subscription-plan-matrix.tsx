@@ -10,18 +10,23 @@ import type {
   SubscriptionPlanCode,
   SubscriptionPlanDto,
 } from "@hangbong/contracts"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
-  ArrowDownRightIcon,
-  BarChart3Icon,
+  ArrowDownRight01Icon,
+  ArrowUpRightIcon,
+  BarChartIcon,
   CreditCardIcon,
-  GlobeIcon,
+  EyeIcon,
+  Globe02Icon,
   InboxIcon,
+  MinusSignIcon,
   PackageIcon,
   QrCodeIcon,
-  StoreIcon,
-  UsersIcon,
-  type LucideIcon,
-} from "lucide-react"
+  RepeatIcon,
+  Store01Icon,
+  Tick02Icon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons";
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -46,17 +51,15 @@ import {
   type PlanMatrixCategoryId,
 } from "@/lib/billing-plan-matrix"
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowUpRightIcon, Tick02Icon, EyeIcon, MinusSignIcon, RepeatIcon } from "@hugeicons/core-free-icons";
 
-const CATEGORY_ICONS: Record<PlanMatrixCategoryId, LucideIcon> = {
-  store_management: StoreIcon,
-  sales_channels: GlobeIcon,
+const CATEGORY_ICONS: Record<PlanMatrixCategoryId, IconSvgElement> = {
+  store_management: Store01Icon,
+  sales_channels: Globe02Icon,
   inbox_automation: InboxIcon,
   orders_inventory: PackageIcon,
   payments_delivery: CreditCardIcon,
-  analytics_reporting: BarChart3Icon,
-  team_permissions: UsersIcon,
+  analytics_reporting: BarChartIcon,
+  team_permissions: UserGroupIcon,
 }
 
 export interface SubscriptionPlanMatrixProps {
@@ -81,15 +84,15 @@ export interface SubscriptionPlanMatrixProps {
 function resolveActionIcon(column: PlanColumnModel): React.ReactNode {
   switch (column.actionKind) {
     case "upgrade":
-      return <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" />
+      return <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={1.75} aria-hidden="true" />
     case "downgrade":
-      return <ArrowDownRightIcon aria-hidden="true" />
+      return <HugeiconsIcon icon={ArrowDownRight01Icon} strokeWidth={1.75} aria-hidden="true" />
     case "renew":
-      return <HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />
+      return <HugeiconsIcon icon={RepeatIcon} strokeWidth={1.75} aria-hidden="true" />
     case "pending_payment":
-      return <QrCodeIcon aria-hidden="true" />
+      return <HugeiconsIcon icon={QrCodeIcon} strokeWidth={1.75} aria-hidden="true" />
     case "pending_review":
-      return <HugeiconsIcon icon={EyeIcon} strokeWidth={2} aria-hidden="true" />
+      return <HugeiconsIcon icon={EyeIcon} strokeWidth={1.75} aria-hidden="true" />
     default:
       return undefined
   }
@@ -125,7 +128,7 @@ function PlanCtaButton({
         <Button
           type="button"
           mode={column.ctaMode}
-          iconStart={icon ?? <CreditCardIcon aria-hidden="true" />}
+          iconStart={icon ?? <HugeiconsIcon icon={CreditCardIcon} strokeWidth={1.75} aria-hidden="true" />}
           loading={isLoading ? { isLoading: true } : undefined}
           disabled={column.ctaDisabled}
           aria-label={column.ctaAriaLabel}
@@ -200,12 +203,12 @@ function FeatureValueCell({
       {value.kind === "boolean" ? (
         value.included ? (
           <span className="inline-flex items-center justify-center">
-            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4 text-green-emphasis" />
+            <HugeiconsIcon icon={Tick02Icon} strokeWidth={1.75} aria-hidden="true" className="size-4 text-green-emphasis" />
             <span className="sr-only">Included in {planName}</span>
           </span>
         ) : (
           <span className="inline-flex items-center justify-center">
-            <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-4 text-text-quaternary" />
+            <HugeiconsIcon icon={MinusSignIcon} strokeWidth={1.75} aria-hidden="true" className="size-4 text-text-tertiary" />
             <span className="sr-only">Not included in {planName}</span>
           </span>
         )
@@ -243,7 +246,7 @@ function CategoryHeaderRow({
             data-slot="card"
             className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border-gray bg-control-bg text-text-primary"
           >
-            <Icon aria-hidden="true" className="size-4" />
+            <HugeiconsIcon icon={Icon} strokeWidth={1.75} aria-hidden="true" className="size-4" />
           </div>
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-body-regular-medium text-text-primary">

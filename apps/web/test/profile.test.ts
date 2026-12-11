@@ -79,6 +79,8 @@ test("SettingsProfileSection renders Google avatar, upload controls, and Google 
   )
   assert.match(googleHtml, /Using your Google profile photo\./)
   assert.match(googleHtml, /https:\/\/lh3\.googleusercontent\.com\/a\/photo/)
+  assert.match(googleHtml, /data-slot="lightbox-trigger"/)
+  assert.match(googleHtml, /Preview Sophea Meas/)
   assert.match(googleHtml, /Upload new/)
   assert.match(googleHtml, /id="profile-mfa"/)
   assert.match(googleHtml, /aria-checked="false"/)

@@ -14,7 +14,6 @@ import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { Pagination } from "@workspace/ui/components/ui/pagination"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import {
   AdjustStockDialog,
   type StockAdjustTarget,
@@ -51,6 +50,11 @@ import { Add01Icon } from "@hugeicons/core-free-icons";
 
 const STOCK_HISTORY_DRAWER_ID = "hangbong-stock-history"
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
+const STATUS_FILTER_LABELS: Record<ProductStatusFilter, string> = {
+  all: "All",
+  published: "Published",
+  draft: "Draft",
+}
 const STOCK_HISTORY_PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX_LENGTH = 80
@@ -487,42 +491,46 @@ export default function ProductsPage() {
               clearLabel="Clear product search"
             />
           </div>
-          <Tabs.Root
-            value={statusFilter}
-            onValueChange={(next) => {
-              const parsed = PRODUCT_STATUS_FILTERS.find(
-                (option) => option === next
-              )
-              if (parsed) setStatusFilter(parsed)
-            }}
-          >
-            <Tabs.List
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              buttonWithChevron
               aria-label="Filter products by status"
-              className="flex-wrap border-b border-fill-quaternary"
+              className="w-full min-w-36 justify-between tabular-nums sm:w-auto"
             >
-              <Tabs.Trigger value="all" className="h-9 tabular-nums">
-                All (
-                <span className="inline-block min-w-[2ch] text-center tabular-nums">
-                  {counts ? counts.all : "–"}
+              <span className="inline-flex items-center gap-1.5">
+                <span>{STATUS_FILTER_LABELS[statusFilter]}</span>
+                <span className="min-w-[2ch] text-center text-body-mini-regular text-text-tertiary tabular-nums">
+                  {counts ? counts[statusFilter] : "–"}
                 </span>
-                )
-              </Tabs.Trigger>
-              <Tabs.Trigger value="published" className="h-9 tabular-nums">
-                Published (
-                <span className="inline-block min-w-[2ch] text-center tabular-nums">
-                  {counts ? counts.published : "–"}
-                </span>
-                )
-              </Tabs.Trigger>
-              <Tabs.Trigger value="draft" className="h-9 tabular-nums">
-                Draft (
-                <span className="inline-block min-w-[2ch] text-center tabular-nums">
-                  {counts ? counts.draft : "–"}
-                </span>
-                )
-              </Tabs.Trigger>
-            </Tabs.List>
-          </Tabs.Root>
+              </span>
+            </Dropdown.Trigger>
+            <Dropdown.Content align="end" size={184}>
+              <Dropdown.RadioGroup
+                value={statusFilter}
+                onValueChange={(next) => {
+                  const parsed = PRODUCT_STATUS_FILTERS.find(
+                    (option) => option === next
+                  )
+                  if (parsed) setStatusFilter(parsed)
+                }}
+              >
+                {PRODUCT_STATUS_FILTERS.map((option) => (
+                  <Dropdown.RadioItem
+                    key={option}
+                    value={option}
+                    className="tabular-nums"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{STATUS_FILTER_LABELS[option]}</span>
+                      <span className="min-w-[2ch] text-body-mini-regular text-text-tertiary tabular-nums">
+                        {counts ? counts[option] : "–"}
+                      </span>
+                    </span>
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
         </div>
 
         {productsQuery.error && productPage !== undefined ? (
@@ -682,8 +690,11 @@ export default function ProductsPage() {
                 <div
                   key={`${paginationKey}:${currentPage}`}
                   aria-busy={switchingPage}
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Products table"
                   className={cn(
-                    "hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary transition-opacity duration-150 ease-out motion-reduce:transition-none sm:block",
+                    "hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary transition-opacity duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:block",
                     switchingPage && "opacity-60"
                   )}
                 >

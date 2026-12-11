@@ -36,6 +36,14 @@ export interface SettingsNavItem {
 
 export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
   {
+    id: "store",
+    href: "/settings/store",
+    group: "preferences",
+    labelEn: "General",
+    labelKm: "ហាង",
+    keywords: "store name slug url location currency support delete",
+  },
+  {
     id: "profile",
     href: "/settings/profile",
     group: "preferences",
@@ -58,14 +66,6 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     labelEn: "Notifications",
     labelKm: "ការជូនដំណឹង",
     keywords: "alerts telegram order notifications bell",
-  },
-  {
-    id: "store",
-    href: "/settings/store",
-    group: "store",
-    labelEn: "General",
-    labelKm: "ហាង",
-    keywords: "store name slug url location currency support delete",
   },
   {
     id: "team",

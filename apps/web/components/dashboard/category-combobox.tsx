@@ -294,7 +294,7 @@ export function CategoryCombobox({
                 type="button"
                 mode="primary"
                 iconStart="plus"
-                disabled={!draftName.trim() || creating}
+                disabled={creating}
                 loading={{ isLoading: creating }}
                 onClick={() => void performCreate(draftName, draftNameKm)}
               >

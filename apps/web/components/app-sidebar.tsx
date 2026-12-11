@@ -3,15 +3,6 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import {
-  LandmarkIcon,
-  MegaphoneIcon,
-  PackageIcon,
-  ReceiptTextIcon,
-  TagsIcon,
-  UserRoundIcon,
-} from "lucide-react"
-
 import { Button } from "@workspace/ui/components/ui/button"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
 import {
@@ -49,7 +40,7 @@ import {
   type StorePermission,
 } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowUpRightIcon, CreditCardIcon, InboxIcon, DashboardSquare01Icon, Message01Icon, SidebarLeftIcon, SettingsIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { ArrowUpRightIcon, BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 
 type SidebarSectionId = "desk" | "catalog" | "telegram" | "insights" | "store"
 
@@ -58,7 +49,6 @@ interface NavItemConfig {
   href: string
   icon: React.ReactNode
   permission?: StorePermission
-  anyOfPermissions?: readonly StorePermission[]
   badgeCount?: number
   section?: SidebarSectionId
   keywords?: string
@@ -141,7 +131,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "inbox",
       href: "/dashboard/inbox",
-      icon: <HugeiconsIcon icon={InboxIcon} strokeWidth={2} aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={InboxIcon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "inbox:view",
       badgeCount: inboxUnreadCount,
       section: "desk",
@@ -150,7 +140,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "overview",
       href: "/dashboard?view=overview",
-      icon: <HugeiconsIcon icon={DashboardSquare01Icon} strokeWidth={2} aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={DashboardSquare01Icon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "analytics:view",
       section: "desk",
       keywords: "home dashboard summary",
@@ -158,7 +148,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "orders",
       href: "/dashboard/orders",
-      icon: <ReceiptTextIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={Invoice01Icon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "orders:view",
       badgeCount: hasStorePermission(role, "orders:verify_payment")
         ? awaitingVerificationCount
@@ -169,7 +159,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "customers",
       href: "/dashboard/customers",
-      icon: <UserRoundIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={User02Icon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "customers:view",
       section: "desk",
       keywords: "crm buyers telegram contacts users phone",
@@ -177,7 +167,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "products",
       href: "/dashboard/products",
-      icon: <PackageIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={PackageIcon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "catalog:view",
       section: "catalog",
       keywords: "inventory stock sku variants",
@@ -185,7 +175,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "categories",
       href: "/dashboard/categories",
-      icon: <TagsIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={Tag01Icon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "catalog:view",
       section: "catalog",
       keywords: "collections menu groups",
@@ -193,7 +183,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "builder",
       href: "/dashboard/builder",
-      icon: <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={Message01Icon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "builder:edit",
       section: "telegram",
       keywords: "bot auto reply mini app flow",
@@ -201,7 +191,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "broadcasts",
       href: "/dashboard/broadcasts",
-      icon: <MegaphoneIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={Megaphone01Icon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "broadcasts:view",
       section: "telegram",
       keywords: "broadcast campaigns telegram promo labels audience",
@@ -209,7 +199,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "finance",
       href: "/dashboard/finance",
-      icon: <LandmarkIcon aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={BankIcon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "finance:view",
       section: "insights",
       keywords: "payway settlements payouts delivery zones",
@@ -217,7 +207,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "team",
       href: "/dashboard/team",
-      icon: <HugeiconsIcon icon={UserGroupIcon} strokeWidth={2} aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={UserGroupIcon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "team:view",
       section: "store",
       keywords: "staff roles invites permissions",
@@ -225,41 +215,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     {
       key: "billing",
       href: "/dashboard/billing",
-      icon: <HugeiconsIcon icon={CreditCardIcon} strokeWidth={2} aria-hidden="true" />,
+      icon: <HugeiconsIcon icon={CreditCardIcon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "settings:billing",
       section: "store",
       keywords: "plan subscription usage",
     },
   ]
 
-  const settingsNavItem: NavItemConfig = {
-    key: "settings",
-    href: "/settings",
-    icon: <HugeiconsIcon icon={SettingsIcon} strokeWidth={2} aria-hidden="true" />,
-    anyOfPermissions: [
+  const isNavItemVisible = (item: NavItemConfig) =>
+    !item.permission || hasStorePermission(role, item.permission)
+
+  const visibleItems = navItems.filter(isNavItemVisible)
+  const canOpenSettings = (
+    [
       "settings:payment",
       "settings:delivery",
       "settings:channels",
       "settings:bot",
-    ],
-    keywords: "bakong khqr telegram bot payment delivery carriers shipping",
-  }
-
-  const isNavItemVisible = (item: NavItemConfig) => {
-    if (item.anyOfPermissions) {
-      return item.anyOfPermissions.some((perm) => hasStorePermission(role, perm))
-    }
-    return !item.permission || hasStorePermission(role, item.permission)
-  }
-
-  const visibleItems = navItems.filter(isNavItemVisible)
-  const canOpenSettings = isNavItemVisible(settingsNavItem)
+    ] as const
+  ).some((perm) => hasStorePermission(role, perm))
   const canInvite = hasStorePermission(role, "team:invite_below_manager")
 
-  const matchedRouteHref = matchRouteHref(
-    pathname,
-    canOpenSettings ? [...visibleItems, settingsNavItem] : visibleItems
-  )
+  const matchedRouteHref = matchRouteHref(pathname, visibleItems)
   const activeHref =
     pendingNav && pendingNav.from === pathname ? pendingNav.to : matchedRouteHref
 
@@ -375,6 +352,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <StoreSwitcher
                 stores={storeOptions}
                 value={activeStore.id}
+                locale={locale}
                 onValueChange={setActiveStoreId}
                 settingsHref={canOpenSettings ? "/settings" : undefined}
                 inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
@@ -384,7 +362,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     : () =>
                         toast.warning({
                           heading:
-                            "Store settings require the owner role in HangBong",
+                            locale === "km"
+                              ? "ការកំណត់ហាងត្រូវការសិទ្ធិជាម្ចាស់ហាង"
+                              : "Store settings require the owner role in HangBong",
                         })
                 }
                 onInviteClick={
@@ -392,7 +372,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     ? undefined
                     : () =>
                         toast.warning({
-                          heading: "Staff invitations require owner or manager role",
+                          heading:
+                            locale === "km"
+                              ? "ការអញ្ជើញបុគ្គលិកត្រូវការសិទ្ធិម្ចាស់ហាង ឬអ្នកគ្រប់គ្រង"
+                              : "Staff invitations require owner or manager role",
                         })
                 }
                 createStoreHref="/onboarding?mode=new-store"
@@ -474,9 +457,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-text-tertiary" />
             </Link>
           </div>
-        ) : null}
-        {canOpenSettings ? (
-          <SidebarMenu>{renderNavLink(settingsNavItem)}</SidebarMenu>
         ) : null}
         <NavUser
           user={{

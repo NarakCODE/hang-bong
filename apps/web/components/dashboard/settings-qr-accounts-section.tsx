@@ -651,13 +651,18 @@ function QrAccountEditorForm({
               onChange={(event) => setAccountNumberMasked(event.target.value)}
               reserveFeedbackSpace
             />
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-mini-medium text-text-secondary">
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="qr-currency"
+                className="w-max text-body-small-medium text-text-primary select-none"
+              >
                 Currency
-              </span>
+              </label>
               <Dropdown.Root>
                 <Dropdown.Trigger
+                  id="qr-currency"
                   fullSizeAndButtonWithChevronToTheRight
+                  mode="field"
                   aria-label="QR currency"
                 >
                   {currency === "KHR" ? "KHR (៛)" : "USD ($)"}
@@ -679,21 +684,14 @@ function QrAccountEditorForm({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="qr-instructions"
-              className="text-body-mini-medium text-text-secondary"
-            >
-              Payment instructions (optional)
-            </label>
-            <Textarea
-              id="qr-instructions"
-              rows={2}
-              placeholder="Include your order number in the transfer remark and send the screenshot."
-              value={instructions}
-              onChange={(event) => setInstructions(event.target.value)}
-            />
-          </div>
+          <Textarea
+            id="qr-instructions"
+            label="Payment instructions (optional)"
+            rows={2}
+            placeholder="Include your order number in the transfer remark and send the screenshot."
+            value={instructions}
+            onChange={(event) => setInstructions(event.target.value)}
+          />
 
           <div className="flex items-center justify-between gap-3 rounded-lg bg-bg-secondary px-3 py-2.5">
             <div className="flex flex-col gap-0.5">

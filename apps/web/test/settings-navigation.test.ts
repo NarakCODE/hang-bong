@@ -27,10 +27,10 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
   assert.deepEqual(
     getVisibleSettingsNavItems(fullAccess).map((item) => item.id),
     [
+      "store",
       "profile",
       "appearance",
       "notifications",
-      "store",
       "team",
       "billing",
       "channels",

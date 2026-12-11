@@ -96,7 +96,7 @@ function RadioGroupItem({
       aria-readonly={readOnly || undefined}
       tabIndex={readOnly ? -1 : tabIndex}
       className={cn(
-        'flex min-h-[13px] min-w-[13px] size-[13px] shrink-0 appearance-none items-center justify-center rounded-full border-[1.5px] border-fill-tertiary bg-control-bg outline-none transition-[background-color,border-color] duration-150 ease-out data-[state=checked]:border-fill-primary data-[state=checked]:bg-fill-primary motion-reduce:transition-none',
+        'flex min-h-[13px] min-w-[13px] size-[13px] shrink-0 appearance-none items-center justify-center rounded-full border-[1.5px] border-border-control bg-control-bg outline-none transition-[background-color,border-color] duration-150 ease-out data-[state=checked]:border-fill-primary data-[state=checked]:bg-fill-primary motion-reduce:transition-none',
         hasChildren
           ? 'pointer-events-none'
           : 'cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base',

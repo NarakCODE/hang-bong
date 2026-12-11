@@ -114,7 +114,7 @@ export interface DrawerStoreState {
 
 type StoreListener = () => void;
 
-const EXIT_ANIMATION_MS = 500;
+const EXIT_ANIMATION_MS = 180;
 const removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const listeners = new Set<StoreListener>();
 
@@ -494,7 +494,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
         {withOverlay ? (
           <DialogPrimitive.Overlay
             data-slot="drawer-overlay"
-            className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] ease-drawer data-[state=open]:animate-in data-[state=open]:duration-400 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:duration-280 data-[state=closed]:fade-out-0 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-200 motion-reduce:data-[state=closed]:duration-150"
+            className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] ease-drawer data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-150 motion-reduce:data-[state=closed]:duration-100"
           />
         ) : null}
 
@@ -520,7 +520,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
             }
           }}
           className={cn(
-            'fixed z-50 flex flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-drawer outline-none data-[state=open]:animate-in data-[state=open]:duration-400 data-[state=closed]:animate-out data-[state=closed]:duration-280 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-200 motion-reduce:data-[state=open]:fade-in-0 motion-reduce:data-[state=closed]:duration-150 motion-reduce:data-[state=closed]:fade-out-0',
+            'fixed z-50 flex flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-drawer outline-none data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-150 motion-reduce:data-[state=open]:fade-in-0 motion-reduce:data-[state=closed]:duration-100 motion-reduce:data-[state=closed]:fade-out-0',
             PLACEMENT_CLASSES[placement],
             'motion-reduce:data-[state=open]:[--tw-enter-translate-x:0px] motion-reduce:data-[state=open]:[--tw-enter-translate-y:0px] motion-reduce:data-[state=closed]:[--tw-exit-translate-x:0px] motion-reduce:data-[state=closed]:[--tw-exit-translate-y:0px]',
             className,

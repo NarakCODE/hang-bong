@@ -103,8 +103,12 @@ function StoreLifecycleDrawer({
 
   const [suspendDialogOpen, setSuspendDialogOpen] = React.useState(false)
   const [suspendReason, setSuspendReason] = React.useState("")
+  const [suspendError, setSuspendError] = React.useState<string | null>(null)
   const [impersonateDialogOpen, setImpersonateDialogOpen] = React.useState(false)
   const [impersonateReason, setImpersonateReason] = React.useState("")
+  const [impersonateError, setImpersonateError] = React.useState<string | null>(null)
+  const suspendInputRef = React.useRef<HTMLTextAreaElement | null>(null)
+  const impersonateInputRef = React.useRef<HTMLInputElement | null>(null)
 
   const syncingLogo = store ? isActionPending(`store:logo:${store.id}`) : false
   const resyncingWebhook = store
@@ -137,7 +141,13 @@ function StoreLifecycleDrawer({
 
   const handleConfirmSuspend = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!store || !suspendReason.trim() || suspending) return
+    if (!store || suspending) return
+    if (!suspendReason.trim()) {
+      setSuspendError("Enter a suspension reason or ticket reference.")
+      suspendInputRef.current?.focus()
+      return
+    }
+    setSuspendError(null)
     const ok = await suspendStore(store.id, suspendReason.trim())
     if (!ok) return
     setSuspendReason("")
@@ -146,7 +156,13 @@ function StoreLifecycleDrawer({
 
   const handleStartImpersonation = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!store || !impersonateReason.trim() || impersonating) return
+    if (!store || impersonating) return
+    if (!impersonateReason.trim()) {
+      setImpersonateError("Enter a support ticket or reason.")
+      impersonateInputRef.current?.focus()
+      return
+    }
+    setImpersonateError(null)
     const ok = await startImpersonation(store.id, impersonateReason.trim())
     if (!ok) return
     setImpersonateReason("")
@@ -160,7 +176,7 @@ function StoreLifecycleDrawer({
       <Sheet open={Boolean(store)} onOpenChange={(open) => !open && onClose()}>
         <SheetContent
           side="right"
-          className="w-full gap-0 overflow-y-auto border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
+          className="w-full gap-0 overflow-y-auto overscroll-contain border-border-gray bg-bg-primary p-0 text-text-primary shadow-high duration-200 ease-out data-closed:duration-150 sm:max-w-lg"
         >
           {store ? (
             <>
@@ -547,7 +563,10 @@ function StoreLifecycleDrawer({
       <Dialog
         open={suspendDialogOpen}
         onOpenChange={(open) => {
-          if (!suspending) setSuspendDialogOpen(open)
+          if (!suspending) {
+            if (!open) setSuspendError(null)
+            setSuspendDialogOpen(open)
+          }
         }}
       >
         <DialogContent
@@ -570,14 +589,21 @@ function StoreLifecycleDrawer({
           <DialogBody>
             <form
               id="suspend-store-form"
+              noValidate
               onSubmit={(event) => void handleConfirmSuspend(event)}
               className="flex flex-col gap-3"
             >
               <Textarea
+                ref={suspendInputRef}
                 label="Suspension reason"
                 placeholder="Describe policy violation or ticket reference (for example #TKT-918)"
                 value={suspendReason}
-                onChange={(event) => setSuspendReason(event.target.value)}
+                error={Boolean(suspendError)}
+                errorMessage={suspendError ?? undefined}
+                onChange={(event) => {
+                  setSuspendReason(event.target.value)
+                  if (suspendError) setSuspendError(null)
+                }}
                 required
               />
             </form>
@@ -596,7 +622,6 @@ function StoreLifecycleDrawer({
               form="suspend-store-form"
               mode="destructive"
               iconStart="warning"
-              disabled={!suspendReason.trim()}
               loading={{ isLoading: suspending }}
             >
               Suspend store
@@ -608,7 +633,10 @@ function StoreLifecycleDrawer({
       <Dialog
         open={impersonateDialogOpen}
         onOpenChange={(open) => {
-          if (!impersonating) setImpersonateDialogOpen(open)
+          if (!impersonating) {
+            if (!open) setImpersonateError(null)
+            setImpersonateDialogOpen(open)
+          }
         }}
       >
         <DialogContent
@@ -632,14 +660,22 @@ function StoreLifecycleDrawer({
           <DialogBody>
             <form
               id="impersonate-store-form"
+              noValidate
               onSubmit={(event) => void handleStartImpersonation(event)}
               className="flex flex-col gap-3"
             >
               <Input
+                ref={impersonateInputRef}
                 label="Support ticket or reason"
                 placeholder="Ticket #TKT-924 — investigate KHQR slip status"
                 value={impersonateReason}
-                onChange={(event) => setImpersonateReason(event.target.value)}
+                error={Boolean(impersonateError)}
+                errorMessage={impersonateError ?? undefined}
+                reserveFeedbackSpace
+                onChange={(event) => {
+                  setImpersonateReason(event.target.value)
+                  if (impersonateError) setImpersonateError(null)
+                }}
                 autoFocus
                 required
               />
@@ -659,7 +695,6 @@ function StoreLifecycleDrawer({
               form="impersonate-store-form"
               mode="primary"
               iconStart="eye"
-              disabled={!impersonateReason.trim()}
               loading={{ isLoading: impersonating }}
             >
               Open read-only view
@@ -848,7 +883,12 @@ function AdminStoresContent() {
             })}
           </div>
 
-          <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Stores table"
+            className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
+          >
             <table className="w-full min-w-[680px] table-fixed border-collapse text-start">
               <thead>
                 <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">

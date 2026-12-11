@@ -610,7 +610,12 @@ export function PaymentsInboxPanel({
             </div>
 
             {/* Desktop table (>= md) */}
-            <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary md:block">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Payment requests table"
+              className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:block"
+            >
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">

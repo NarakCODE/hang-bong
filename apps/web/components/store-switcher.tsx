@@ -8,7 +8,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { HangBongMark } from "@/components/brand/hangbong-logo"
-import { getStoreLogoUrl } from "@/lib/hangbong-types"
+import { getStoreLogoUrl, type Locale } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -101,12 +101,17 @@ function StoreThumb({ src, size = "sm" }: StoreThumbProps) {
   )
 }
 
-function formatStoreMeta(store: StoreOption): string | null {
+function formatStoreMeta(
+  store: StoreOption,
+  isKm = false
+): string | null {
   const parts: string[] = []
   if (store.location) parts.push(store.location)
   if (typeof store.memberCount === "number") {
     parts.push(
-      `${store.memberCount} ${store.memberCount === 1 ? "member" : "members"}`
+      isKm
+        ? `${store.memberCount} សមាជិក`
+        : `${store.memberCount} ${store.memberCount === 1 ? "member" : "members"}`
     )
   }
   return parts.length > 0 ? parts.join(" · ") : null
@@ -116,6 +121,7 @@ export interface StoreSwitcherProps {
   stores?: StoreOption[]
   value?: string
   defaultValue?: string
+  locale?: Locale
   onValueChange?: (storeId: string) => void
   isSwitching?: boolean
   isLoggingOut?: boolean
@@ -134,6 +140,7 @@ export function StoreSwitcher({
   stores = DEFAULT_STORES,
   value: controlledValue,
   defaultValue,
+  locale = "en",
   onValueChange,
   isSwitching = false,
   isLoggingOut = false,
@@ -160,7 +167,8 @@ export function StoreSwitcher({
   const selectedId = controlledValue ?? internalValue
   const selectedStore =
     stores.find((store) => store.id === selectedId) ?? stores[0]
-  const activeMeta = selectedStore ? formatStoreMeta(selectedStore) : null
+  const isKm = locale === "km"
+  const activeMeta = selectedStore ? formatStoreMeta(selectedStore, isKm) : null
 
   const handleSelect = (storeId: string) => {
     if (logoutPending || isSwitching) return
@@ -210,8 +218,12 @@ export function StoreSwitcher({
           id={triggerId}
           aria-label={
             selectedStore?.name
-              ? `${selectedStore.name} — Switch store`
-              : "Select store — Switch store"
+              ? isKm
+                ? `${selectedStore.name} — ប្តូរហាង`
+                : `${selectedStore.name} — Switch store`
+              : isKm
+                ? "ជ្រើសរើសហាង — ប្តូរហាង"
+                : "Select store — Switch store"
           }
           mode="ghost"
           fullSizeAndButtonWithChevronToTheRight
@@ -220,7 +232,7 @@ export function StoreSwitcher({
           className="w-full"
           iconStart={<StoreThumb src={selectedStore?.logoUrl} size="sm" />}
         >
-          {selectedStore?.name ?? "Select store"}
+          {selectedStore?.name ?? (isKm ? "ជ្រើសរើសហាង" : "Select store")}
         </Combobox.Trigger>
         <Combobox.Content
           align="start"
@@ -256,7 +268,7 @@ export function StoreSwitcher({
                       onSettingsClick?.(selectedStore)
                     }}
                   >
-                    Settings
+                    {isKm ? "ការកំណត់" : "Settings"}
                   </Button>
                   <Button
                     mode="secondary"
@@ -269,7 +281,7 @@ export function StoreSwitcher({
                       onInviteClick?.(selectedStore)
                     }}
                   >
-                    Invite
+                    {isKm ? "អញ្ជើញ" : "Invite"}
                   </Button>
                 </div>
               </div>
@@ -278,16 +290,18 @@ export function StoreSwitcher({
           ) : null}
           <Combobox.Command>
             <Combobox.Input
-              placeholder="Search stores"
+              placeholder={isKm ? "ស្វែងរកហាង" : "Search stores"}
               value={search}
               onValueChange={setSearch}
               onClear={() => setSearch("")}
-              clearLabel="Clear store search"
+              clearLabel={isKm ? "សម្អាតការស្វែងរកហាង" : "Clear store search"}
               autoFocus
             />
             <Combobox.List height={220}>
-              <Combobox.Empty>No stores found</Combobox.Empty>
-              <Combobox.Group heading="Switch store">
+              <Combobox.Empty>
+                {isKm ? "រកមិនឃើញហាងទេ" : "No stores found"}
+              </Combobox.Empty>
+              <Combobox.Group heading={isKm ? "ប្តូរហាង" : "Switch store"}>
                 {stores.map((store) => {
                   const isActive = store.id === selectedStore?.id
                   return (
@@ -341,7 +355,7 @@ export function StoreSwitcher({
                     onCreateStore?.()
                   }}
                 >
-                  Create store
+                  {isKm ? "បង្កើតហាងថ្មី" : "Create store"}
                 </Combobox.StandaloneLink>
               ) : (
                 <Combobox.StandaloneButton
@@ -351,7 +365,7 @@ export function StoreSwitcher({
                     onCreateStore?.()
                   }}
                 >
-                  Create store
+                  {isKm ? "បង្កើតហាងថ្មី" : "Create store"}
                 </Combobox.StandaloneButton>
               )}
             </div>
@@ -368,7 +382,7 @@ export function StoreSwitcher({
                 }}
                 className="w-full justify-start px-2 font-normal text-text-primary transition-none"
               >
-                Log out
+                {isKm ? "ចាកចេញ" : "Log out"}
               </Button>
             </div>
           </Combobox.Command>

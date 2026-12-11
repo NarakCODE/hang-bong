@@ -120,6 +120,10 @@ export function PaymentStatusView({
   const initiateCheckoutMutation = useInitiatePublicPaywayCheckout()
   const submitProofMutation = useSubmitPublicPaymentProof()
   const [locale, setLocale] = React.useState<"en" | "km">("en")
+
+  React.useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
   const [nowMs, setNowMs] = React.useState<number | null>(null)
   const [checking, setChecking] = React.useState(false)
   const [startingOption, setStartingOption] =
@@ -743,7 +747,7 @@ export function PaymentStatusView({
                 >
                   {locale === "km"
                     ? "ភស្តុតាងទូទាត់មុនត្រូវបានបដិសេធ។ សូមផ្ញើភស្តុតាងថ្មីខាងក្រោម។"
-                    : "Previous payment proof was rejected. Please resubmit your transfer proof below."}
+                    : "Previous payment proof was rejected. Resubmit your transfer proof below."}
                 </div>
               ) : isReviewRequired ? (
                 <div

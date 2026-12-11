@@ -1528,7 +1528,12 @@ function RevenueAndPlansTab({
               ))}
             </div>
 
-            <div className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Subscription plans table"
+              className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
+            >
               <table className="w-full min-w-[640px] table-fixed border-collapse text-start">
                 <colgroup>
                   <col className="w-36" />

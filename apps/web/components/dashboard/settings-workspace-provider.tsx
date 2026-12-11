@@ -9,6 +9,7 @@ import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useAccess } from "@/components/auth/access-provider"
+import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { runServerAction, useUploadProductImage } from "@/hooks"
 import { useSerializedAutoSave } from "@/hooks/use-auto-save"
@@ -30,7 +31,6 @@ import {
 import type { SettingsAccess } from "@/lib/settings-navigation"
 import { uploadValidatedImages } from "@/lib/upload-image"
 
-const BOTFATHER_DEEPLINK = "https://t.me/BotFather"
 const STORE_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const TELEGRAM_CHANNEL_ID_RE =
   /^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,20})$/
@@ -199,7 +199,6 @@ function SettingsWorkspaceInner({
     aiAutoReplyConfig,
     updateStoreAiAutoReplyConfig,
     updateStoreSettings,
-    connectStoreBotToken,
     isActionPending,
   } = useHangBong()
 
@@ -248,10 +247,6 @@ function SettingsWorkspaceInner({
   const uploadingQrRef = React.useRef(false)
   const uploadMediaMutation = useUploadProductImage(activeStore.id)
   const [connectOpen, setConnectOpen] = React.useState(false)
-  const [botToken, setBotToken] = React.useState("")
-  const [botConnecting, setBotConnecting] = React.useState(false)
-  const botConnectingRef = React.useRef(false)
-  const [botError, setBotError] = React.useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
   const deletingRef = React.useRef(false)
@@ -296,6 +291,7 @@ function SettingsWorkspaceInner({
       normalizeLocationDetail(activeStore.locationDetail)
     )
   const autoSave = useSerializedAutoSave(550)
+  const botConnecting = isActionPending("store:bot-connect")
   const settingsBusy =
     pendingAction !== null || isActionPending("store:bot")
 
@@ -677,42 +673,6 @@ function SettingsWorkspaceInner({
     }
   }
 
-  const handleConnectSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (botConnectingRef.current) return
-    const trimmed = botToken.trim()
-    if (!trimmed) {
-      setBotError("Paste the bot token from @BotFather.")
-      return
-    }
-    setBotError(null)
-    botConnectingRef.current = true
-    setBotConnecting(true)
-    try {
-      const result = await connectStoreBotToken(trimmed)
-      if (!result.ok) {
-        setBotError(result.message)
-        toast.error({
-          heading: "Could not connect Telegram bot",
-          description: result.message,
-        })
-        return
-      }
-      setBotToken("")
-      setConnectOpen(false)
-      const handle = result.botUsername
-        ? `@${result.botUsername.replace(/^@/, "")}`
-        : null
-      toast.success({
-        heading: handle ? `Connected ${handle}` : "Telegram bot connected",
-        description: "Webhook registered and Mini App menu button configured.",
-      })
-    } finally {
-      botConnectingRef.current = false
-      setBotConnecting(false)
-    }
-  }
-
   const runSettingsAction = async (
     action: "reconnect" | "disconnect",
     patch: Parameters<typeof updateStoreSettings>[0]
@@ -854,96 +814,18 @@ function SettingsWorkspaceInner({
         scheduleStoreSave,
         flushStoreSave,
         handleFieldKeyDown,
-        openConnectBotModal: () => {
-          setBotError(null)
-          setConnectOpen(true)
-        },
+        openConnectBotModal: () => setConnectOpen(true),
         openDeleteStoreModal: () => setDeleteOpen(true),
         runSettingsAction,
       }}
     >
       {children}
 
-      <Dialog
+      <ConnectTelegramBotDialog
         open={connectOpen}
-        onOpenChange={(nextOpen) => {
-          if (botConnectingRef.current && !nextOpen) return
-          setConnectOpen(nextOpen)
-          if (!nextOpen) {
-            setBotError(null)
-          }
-        }}
-      >
-        <Dialog.Content
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <Dialog.Header divider className="flex-row items-start justify-between">
-            <div className="flex flex-col gap-1">
-              <Dialog.Title className="text-title-mini-medium text-text-primary">
-                Connect Telegram bot
-              </Dialog.Title>
-              <Dialog.Description className="text-body-small-regular text-text-secondary">
-                Paste the API token from @BotFather to register the webhook for
-                this store.
-              </Dialog.Description>
-            </div>
-            <Dialog.CloseButton />
-          </Dialog.Header>
-
-          <form id="connect-bot-form" onSubmit={handleConnectSubmit}>
-            <Dialog.Body className="flex flex-col gap-3">
-              <Input
-                label="BotFather token"
-                endLabel={
-                  <a
-                    href={BOTFATHER_DEEPLINK}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-body-mini-regular text-text-secondary underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-                  >
-                    @BotFather
-                  </a>
-                }
-                type="password"
-                autoFocus
-                reserveFeedbackSpace
-                placeholder="123456789:AAH..."
-                value={botToken}
-                onChange={(event) => {
-                  setBotToken(event.target.value)
-                  if (botError) setBotError(null)
-                }}
-                error={Boolean(botError)}
-                errorMessage={botError ?? undefined}
-              />
-            </Dialog.Body>
-          </form>
-
-          <Dialog.Footer divider>
-            <Button
-              mode="ghost"
-              type="button"
-              disabled={botConnecting}
-              onClick={() => setConnectOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              mode="primary"
-              type="submit"
-              form="connect-bot-form"
-              iconStart="check"
-              loading={{ isLoading: botConnecting }}
-            >
-              Connect bot
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
+        onOpenChange={setConnectOpen}
+        isKm={locale === "km"}
+      />
 
       <ConfirmDialog
         open={deleteOpen}

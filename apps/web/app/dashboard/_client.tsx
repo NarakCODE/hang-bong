@@ -183,7 +183,7 @@ function DashboardOverviewContent() {
     return [
       {
         key: "paid",
-        label: "Paid & fulfilled",
+        label: locale === "km" ? "បានបង់ និងដឹកជញ្ជូន" : "Paid & fulfilled",
         value: paidCount,
         formattedValue: `${paidCount}`,
         sublabel: formatMoney(paidTotal, currency),
@@ -193,7 +193,7 @@ function DashboardOverviewContent() {
       },
       {
         key: "awaiting",
-        label: "Awaiting slip",
+        label: locale === "km" ? "រង់ចាំវិក្កយបត្រ" : "Awaiting slip",
         value: awaitingCount,
         formattedValue: `${awaitingCount}`,
         sublabel: formatMoney(awaitingTotal, currency),
@@ -203,7 +203,7 @@ function DashboardOverviewContent() {
       },
       {
         key: "pending",
-        label: "Pending payment",
+        label: locale === "km" ? "រង់ចាំការទូទាត់" : "Pending payment",
         value: pendingCount,
         formattedValue: `${pendingCount}`,
         sublabel: formatMoney(pendingTotal, currency),
@@ -213,7 +213,7 @@ function DashboardOverviewContent() {
       },
       {
         key: "closed",
-        label: "Refunded / closed",
+        label: locale === "km" ? "បានសងប្រាក់ / បិទ" : "Refunded / closed",
         value: closedCount,
         formattedValue: `${closedCount}`,
         sublabel: formatMoney(closedTotal, currency),
@@ -222,7 +222,7 @@ function DashboardOverviewContent() {
         toneClass: closedCount > 0 ? "text-red-emphasis" : "text-text-secondary",
       },
     ]
-  }, [orders, currency])
+  }, [orders, currency, locale])
 
   const lowStockVariants = React.useMemo(() => {
     const items: {
@@ -259,17 +259,30 @@ function DashboardOverviewContent() {
     const fallbackHref = hasStorePermission(role, "orders:view")
       ? "/dashboard/orders"
       : "/dashboard/products"
+    const isKm = locale === "km"
     const fallbackLabel = hasStorePermission(role, "orders:view")
-      ? "Go to orders"
-      : "Go to products"
+      ? isKm
+        ? "ទៅកាន់ការបញ្ជាទិញ"
+        : "Go to orders"
+      : isKm
+        ? "ទៅកាន់ផលិតផល"
+        : "Go to products"
 
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
           icon="lock"
-          title="Analytics are limited to owner and manager roles"
-          description="Your current role has direct access to your daily workspace."
+          title={
+            isKm
+              ? "របាយការណ៍វិភាគត្រូវបានកំណត់សម្រាប់ម្ចាស់ហាង និងអ្នកគ្រប់គ្រង"
+              : "Analytics are limited to owner and manager roles"
+          }
+          description={
+            isKm
+              ? "តួនាទីបច្ចុប្បន្នរបស់អ្នកអាចចូលប្រើផ្នែកការងារប្រចាំថ្ងៃបានដោយផ្ទាល់។"
+              : "Your current role has direct access to your daily workspace."
+          }
           action={
             <Button mode="primary" href={fallbackHref}>
               {fallbackLabel}
@@ -280,40 +293,52 @@ function DashboardOverviewContent() {
     )
   }
 
+  const isKm = locale === "km"
+
   return (
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h1
             className={cn(
               "text-title-mini-medium text-text-primary",
-              locale === "km" && "leading-relaxed"
+              isKm && "leading-relaxed"
             )}
           >
-            {locale === "km" ? `សួស្តី, ${activeStore.name}` : activeStore.name}
+            {isKm ? `សួស្តី, ${activeStore.name}` : activeStore.name}
           </h1>
           <div className="flex items-center gap-2">
             <Dropdown.Root>
               <Dropdown.Trigger
                 buttonWithChevron
                 iconStart="calendar"
-                aria-label="Analytics timeframe"
+                aria-label={isKm ? "រយៈពេលវិភាគ" : "Analytics timeframe"}
                 className="min-w-32 justify-between"
               >
                 {timeframe === "today"
-                  ? "Today"
+                  ? isKm
+                    ? "ថ្ងៃនេះ"
+                    : "Today"
                   : timeframe === "7d"
-                    ? "Last 7 days"
-                    : "Last 30 days"}
+                    ? isKm
+                      ? "7 ថ្ងៃចុងក្រោយ"
+                      : "Last 7 days"
+                    : isKm
+                      ? "30 ថ្ងៃចុងក្រោយ"
+                      : "Last 30 days"}
               </Dropdown.Trigger>
               <Dropdown.Content align="end" size={160}>
                 <Dropdown.RadioGroup
                   value={timeframe}
                   onValueChange={(next) => setTimeframe(next as Timeframe)}
                 >
-                  <Dropdown.RadioItem value="today">Today</Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="7d">Last 7 days</Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="today">
+                    {isKm ? "ថ្ងៃនេះ" : "Today"}
+                  </Dropdown.RadioItem>
+                  <Dropdown.RadioItem value="7d">
+                    {isKm ? "7 ថ្ងៃចុងក្រោយ" : "Last 7 days"}
+                  </Dropdown.RadioItem>
                   <Dropdown.RadioItem value="30d">
-                    Last 30 days
+                    {isKm ? "30 ថ្ងៃចុងក្រោយ" : "Last 30 days"}
                   </Dropdown.RadioItem>
                 </Dropdown.RadioGroup>
               </Dropdown.Content>
@@ -330,14 +355,14 @@ function DashboardOverviewContent() {
               iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" />}
             >
               {pendingOrders.length > 0
-                ? locale === "km"
+                ? isKm
                   ? `ផ្ទៀងផ្ទាត់ (${pendingOrders.length})`
                   : `Verify slips (${pendingOrders.length})`
                 : !activeStore.botConnected
-                  ? locale === "km"
+                  ? isKm
                     ? "ភ្ជាប់បូត"
                     : "Connect channel"
-                  : locale === "km"
+                  : isKm
                     ? "មើលការបញ្ជាទិញ"
                     : "View orders"}
             </Button>
@@ -349,32 +374,43 @@ function DashboardOverviewContent() {
           className="border border-border-gray bg-bg-primary shadow-none"
         >
           <CardHeader>
-            <CardTitle className="text-body-regular-medium text-text-primary">
-              Shift snapshot
+            <CardTitle
+              className={cn(
+                "text-body-regular-medium text-text-primary",
+                isKm && "leading-relaxed"
+              )}
+            >
+              {isKm ? "ទិដ្ឋភាពការងារវេននេះ" : "Shift snapshot"}
             </CardTitle>
             <CardAction>
               <Button mode="ghost" href="/dashboard/finance">
-                Finance
+                {isKm ? "ហិរញ្ញវត្ថុ" : "Finance"}
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent className="pt-3">
             <div
-              aria-label="Key store metrics"
+              aria-label={isKm ? "សូចនាករសំខាន់ៗរបស់ហាង" : "Key store metrics"}
               className="grid gap-3 sm:grid-cols-3"
             >
               <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate text-body-mini-medium text-text-secondary">
-                    {timeframe === "today" ? "Today's revenue" : "Period revenue"}
+                    {timeframe === "today"
+                      ? isKm
+                        ? "ចំណូលថ្ងៃនេះ"
+                        : "Today's revenue"
+                      : isKm
+                        ? "ចំណូលក្នុងរយៈពេលនេះ"
+                        : "Period revenue"}
                   </span>
                   <Button
                     mode="subtle"
                     size="micro"
                     href="/dashboard/finance"
-                    aria-label="View revenue in finance"
+                    aria-label={isKm ? "មើលចំណូលក្នុងហិរញ្ញវត្ថុ" : "View revenue in finance"}
                   >
-                    View
+                    {isKm ? "មើល" : "View"}
                   </Button>
                 </div>
                 {analyticsInitialLoading ? (
@@ -394,7 +430,7 @@ function DashboardOverviewContent() {
                       onClick={() => void analyticsQuery.refresh()}
                       className="w-fit"
                     >
-                      Retry analytics
+                      {isKm ? "ព្យាយាមផ្ទុកម្តងទៀត" : "Retry analytics"}
                     </Button>
                   </>
                 ) : (
@@ -417,7 +453,13 @@ function DashboardOverviewContent() {
                       ) : null}
                     </div>
                     <span className="truncate text-body-mini-regular text-text-tertiary">
-                      {timeframe === "today" ? "Paid today" : "Paid in period"}
+                      {timeframe === "today"
+                        ? isKm
+                          ? "បានបង់ថ្ងៃនេះ"
+                          : "Paid today"
+                        : isKm
+                          ? "បានបង់ក្នុងរយៈពេលនេះ"
+                          : "Paid in period"}
                     </span>
                   </div>
                 )}
@@ -426,15 +468,15 @@ function DashboardOverviewContent() {
               <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate text-body-mini-medium text-text-secondary">
-                    Paid orders
+                    {isKm ? "ការបញ្ជាទិញបានបង់" : "Paid orders"}
                   </span>
                   <Button
                     mode="subtle"
                     size="micro"
                     href="/dashboard/orders"
-                    aria-label="View paid orders"
+                    aria-label={isKm ? "មើលការបញ្ជាទិញបានបង់" : "View paid orders"}
                   >
-                    View
+                    {isKm ? "មើល" : "View"}
                   </Button>
                 </div>
                 {analyticsInitialLoading ? (
@@ -448,7 +490,7 @@ function DashboardOverviewContent() {
                       —
                     </span>
                     <span className="text-body-mini-regular text-text-tertiary">
-                      Confirmed via KHQR
+                      {isKm ? "ផ្ទៀងផ្ទាត់តាម KHQR" : "Confirmed via KHQR"}
                     </span>
                   </>
                 ) : (
@@ -463,8 +505,12 @@ function DashboardOverviewContent() {
                     </span>
                     <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
                       {visibleAnalytics
-                        ? `${visibleAnalytics.totalOrderCount} total orders`
-                        : "Confirmed via KHQR"}
+                        ? isKm
+                          ? `${visibleAnalytics.totalOrderCount} ការបញ្ជាទិញសរុប`
+                          : `${visibleAnalytics.totalOrderCount} total orders`
+                        : isKm
+                          ? "ផ្ទៀងផ្ទាត់តាម KHQR"
+                          : "Confirmed via KHQR"}
                     </span>
                   </div>
                 )}
@@ -473,15 +519,15 @@ function DashboardOverviewContent() {
               <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate text-body-mini-medium text-text-secondary">
-                    Awaiting verification
+                    {isKm ? "រង់ចាំការផ្ទៀងផ្ទាត់" : "Awaiting verification"}
                   </span>
                   <Button
                     mode="subtle"
                     size="micro"
                     href="/dashboard/orders"
-                    aria-label="View orders awaiting verification"
+                    aria-label={isKm ? "មើលការបញ្ជាទិញរង់ចាំផ្ទៀងផ្ទាត់" : "View orders awaiting verification"}
                   >
-                    View
+                    {isKm ? "មើល" : "View"}
                   </Button>
                 </div>
                 {ordersStatus.loading ? (
@@ -503,13 +549,21 @@ function DashboardOverviewContent() {
                         {pendingOrders.length}
                       </span>
                       {pendingOrders.length > 0 ? (
-                        <Badge title="Needs review" type="amber" size="small" />
+                        <Badge
+                          title={isKm ? "ត្រូវពិនិត្យ" : "Needs review"}
+                          type="amber"
+                          size="small"
+                        />
                       ) : (
-                        <Badge title="All clear" type="green" size="small" />
+                        <Badge
+                          title={isKm ? "រួចរាល់ទាំងអស់" : "All clear"}
+                          type="green"
+                          size="small"
+                        />
                       )}
                     </div>
                     <span className="truncate text-body-mini-regular text-text-tertiary">
-                      Tier-1 KHQR bank slips
+                      {isKm ? "វិក្កយបត្រផ្ទេរប្រាក់ KHQR" : "Tier-1 KHQR bank slips"}
                     </span>
                   </div>
                 )}
@@ -524,24 +578,29 @@ function DashboardOverviewContent() {
             className="border border-border-gray bg-bg-primary shadow-none"
           >
             <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
-                Awaiting KHQR slip verification
+              <CardTitle
+                className={cn(
+                  "text-body-regular-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {isKm ? "រង់ចាំផ្ទៀងផ្ទាត់វិក្កយបត្រ KHQR" : "Awaiting KHQR slip verification"}
               </CardTitle>
               <CardAction>
                 <Button mode="ghost" href="/dashboard/orders">
-                  View all
+                  {isKm ? "មើលទាំងអស់" : "View all"}
                 </Button>
               </CardAction>
             </CardHeader>
             <CardContent className="min-h-40 pt-3">
               {ordersStatus.loading ? (
                 <DashboardInlineListSkeleton
-                  label="Loading pending orders"
+                  label={isKm ? "កំពុងផ្ទុកការបញ្ជាទិញរង់ចាំ" : "Loading pending orders"}
                   rows={3}
                 />
               ) : ordersStatus.error && orders.length === 0 ? (
                 <DashboardQueryError
-                  title="Could not load pending slips"
+                  title={isKm ? "មិនអាចផ្ទុកវិក្កយបត្ររង់ចាំបានទេ" : "Could not load pending slips"}
                   message={ordersStatus.error}
                   onRetry={() => void ordersStatus.retry()}
                   retrying={ordersStatus.refreshing}
@@ -550,8 +609,12 @@ function DashboardOverviewContent() {
                 <EmptyState
                   size="inline"
                   icon="wallet-content"
-                  title="No pending slips"
-                  description="All uploaded KHQR transfer slips have been verified."
+                  title={isKm ? "គ្មានវិក្កយបត្ររង់ចាំទេ" : "No pending slips"}
+                  description={
+                    isKm
+                      ? "វិក្កយបត្រផ្ទេរប្រាក់ KHQR ដែលបានបញ្ចូលទាំងអស់ត្រូវបានផ្ទៀងផ្ទាត់រួចហើយ។"
+                      : "All uploaded KHQR transfer slips have been verified."
+                  }
                 />
               ) : (
                 <div className="flex flex-col divide-y divide-border-gray">
@@ -598,24 +661,29 @@ function DashboardOverviewContent() {
             className="border border-border-gray bg-bg-primary shadow-none"
           >
             <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
-                Low-stock alerts
+              <CardTitle
+                className={cn(
+                  "text-body-regular-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {isKm ? "ការជូនដំណឹងស្តុកទំនិញតិច" : "Low-stock alerts"}
               </CardTitle>
               <CardAction>
                 <Button mode="ghost" href="/dashboard/products">
-                  Manage stock
+                  {isKm ? "គ្រប់គ្រងស្តុក" : "Manage stock"}
                 </Button>
               </CardAction>
             </CardHeader>
             <CardContent className="min-h-40 pt-3">
               {productsStatus.loading ? (
                 <DashboardInlineListSkeleton
-                  label="Loading low-stock alerts"
+                  label={isKm ? "កំពុងផ្ទុកស្តុកទំនិញតិច" : "Loading low-stock alerts"}
                   rows={3}
                 />
               ) : productsStatus.error && products.length === 0 ? (
                 <DashboardQueryError
-                  title="Could not load inventory"
+                  title={isKm ? "មិនអាចផ្ទុកស្តុកទំនិញបានទេ" : "Could not load inventory"}
                   message={productsStatus.error}
                   onRetry={() => void productsStatus.retry()}
                   retrying={productsStatus.refreshing}
@@ -624,8 +692,12 @@ function DashboardOverviewContent() {
                 <EmptyState
                   size="inline"
                   icon="box"
-                  title="Inventory healthy"
-                  description="Every active variant is above its low-stock threshold."
+                  title={isKm ? "ស្តុកទំនិញគ្រប់គ្រាន់" : "Inventory healthy"}
+                  description={
+                    isKm
+                      ? "គ្រប់ជម្រើសទំនិញសកម្មទាំងអស់មានចំនួនលើសកម្រិតកំណត់។"
+                      : "Every active variant is above its low-stock threshold."
+                  }
                 />
               ) : (
                 <div className="flex flex-col divide-y divide-border-gray">
@@ -660,8 +732,12 @@ function DashboardOverviewContent() {
                         <Badge
                           title={
                             item.available === 0
-                              ? "Out of stock"
-                              : `${item.available} left`
+                              ? isKm
+                                ? "អស់ស្តុក"
+                                : "Out of stock"
+                              : isKm
+                                ? `នៅសល់ ${item.available}`
+                                : `${item.available} left`
                           }
                           type={item.available === 0 ? "red" : "amber"}
                           size="small"
@@ -670,7 +746,7 @@ function DashboardOverviewContent() {
                           mode="secondary"
                           href="/dashboard/products"
                         >
-                          Restock
+                          {isKm ? "បន្ថែមស្តុក" : "Restock"}
                         </Button>
                       </div>
                     </div>
@@ -687,19 +763,28 @@ function DashboardOverviewContent() {
             className="border border-border-gray bg-bg-primary shadow-none"
           >
             <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
-                Order status mix
+              <CardTitle
+                className={cn(
+                  "text-body-regular-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {isKm ? "សមាមាត្រស្ថានភាពការបញ្ជាទិញ" : "Order status mix"}
               </CardTitle>
               <CardAction>
                 <Button mode="ghost" href="/dashboard/orders">
-                  View orders
+                  {isKm ? "មើលការបញ្ជាទិញ" : "View orders"}
                 </Button>
               </CardAction>
             </CardHeader>
             <CardContent className="pt-3">
               <SegmentedBreakdownBar
                 segments={orderStatusSegments}
-                ariaLabel="Orders grouped by payment and fulfillment status"
+                ariaLabel={
+                  isKm
+                    ? "ការបញ្ជាទិញបែងចែកតាមស្ថានភាពទូទាត់ និងការដឹកជញ្ជូន"
+                    : "Orders grouped by payment and fulfillment status"
+                }
               />
             </CardContent>
           </Card>
@@ -711,37 +796,50 @@ function DashboardOverviewContent() {
             className="border border-border-gray bg-bg-primary shadow-none"
           >
             <CardHeader>
-              <CardTitle className="text-body-regular-medium text-text-primary">
-                Customer acquisition
+              <CardTitle
+                className={cn(
+                  "text-body-regular-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {isKm ? "កំណើនអតិថិជន" : "Customer acquisition"}
               </CardTitle>
               <CardAction>
                 <Button mode="ghost" href="/dashboard/customers">
-                  View CRM
+                  {isKm ? "មើលអតិថិជន" : "View CRM"}
                 </Button>
               </CardAction>
             </CardHeader>
             <CardContent className="space-y-4 pt-3">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">Total CRM</p>
+                  <p className="text-body-mini-regular text-text-secondary">
+                    {isKm ? "អតិថិជនសរុប" : "Total CRM"}
+                  </p>
                   <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
                     {acquisitionQuery.data.totalCustomers}
                   </p>
                 </div>
                 <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">New (7d)</p>
+                  <p className="text-body-mini-regular text-text-secondary">
+                    {isKm ? "ថ្មី (7 ថ្ងៃ)" : "New (7d)"}
+                  </p>
                   <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
                     {acquisitionQuery.data.newLast7Days}
                   </p>
                 </div>
                 <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">New (30d)</p>
+                  <p className="text-body-mini-regular text-text-secondary">
+                    {isKm ? "ថ្មី (30 ថ្ងៃ)" : "New (30d)"}
+                  </p>
                   <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
                     {acquisitionQuery.data.newLast30Days}
                   </p>
                 </div>
                 <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">Repeat buyers</p>
+                  <p className="text-body-mini-regular text-text-secondary">
+                    {isKm ? "អតិថិជនទិញម្តងទៀត" : "Repeat buyers"}
+                  </p>
                   <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
                     {acquisitionQuery.data.repeatBuyers}
                   </p>
@@ -750,7 +848,7 @@ function DashboardOverviewContent() {
               {acquisitionQuery.data.byChannel.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-body-mini-medium text-text-secondary">
-                    Channels:
+                    {isKm ? "ឆានែល:" : "Channels:"}
                   </span>
                   {acquisitionQuery.data.byChannel.map((item) => (
                     <Badge

@@ -99,6 +99,12 @@ export function SaasLandingPage({
         aria-hidden="true"
         className="editorial-surface-noise pointer-events-none fixed inset-0 z-30"
       />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Skip to main content
+      </a>
       {/* Fixed Single-Line Header Using System Surface Tokens */}
       <header
         className={cn(
@@ -235,7 +241,7 @@ export function SaasLandingPage({
         ) : null}
       </header>
 
-      <main className="dh-scope">
+      <main id="main-content" tabIndex={-1} className="dh-scope outline-none">
         <Hero31 signedIn={signedIn} dashboardHref={dashboardHref} />
         <FeatureGrid />
         <CambodiaCoverage />

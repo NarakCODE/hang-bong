@@ -1,4 +1,6 @@
-export type Locale = "en" | "km"
+import type { AppLocale } from "@/src/i18n/config"
+
+export type Locale = AppLocale
 export type Currency = "USD" | "KHR"
 
 import {
@@ -295,7 +297,8 @@ export interface StoreWorkspace {
 }
 
 export function getStoreLogoUrl(seed: string): string {
-  return `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(seed)}`
+  const normalized = seed.trim() || "Felix"
+  return `https://api.dicebear.com/11.x/glass/svg?seed=${encodeURIComponent(normalized)}`
 }
 
 export function getUserAvatarUrl(seed: string | number): string {
@@ -352,7 +355,7 @@ export const NAV_LABELS: Record<
     finance: "Finance",
     products: "Products",
     categories: "Categories",
-    builder: "Telegram chat shop",
+    builder: "Chat bot",
     broadcasts: "Broadcasts",
     team: "Team",
     billing: "Billing",
@@ -367,7 +370,7 @@ export const NAV_LABELS: Record<
     finance: "ហិរញ្ញវត្ថុ",
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
-    builder: "ហាងជជែក Telegram",
+    builder: "ឆាតបូត",
     broadcasts: "ផ្ញើសារជាក្រុម",
     team: "ក្រុមការងារ",
     billing: "គម្រោងសេវា",
