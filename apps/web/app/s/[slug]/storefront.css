@@ -4,6 +4,13 @@ body.hangbong-tma-root {
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html.hangbong-tma-root {
+  scroll-padding-block-start: calc(
+    6.5rem + var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px))
+  );
 }
 
 .hangbong-tma,
@@ -149,26 +156,31 @@ body.hangbong-tma-root {
   border-bottom: 1px solid var(--tgui--divider, var(--border-gray));
 }
 
-.hangbong-tma .hangbong-tma-pressable {
+body.hangbong-tma-root .hangbong-tma-pressable {
   transition:
+    transform 120ms ease-out,
     background-color 120ms ease-out,
     opacity 120ms ease-out,
     border-color 120ms ease-out;
 }
 
-.hangbong-tma .hangbong-tma-pressable:active {
-  opacity: 0.78;
+body.hangbong-tma-root .hangbong-tma-pressable:active {
+  transform: scale(0.985);
+  opacity: 0.84;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .hangbong-tma .hangbong-tma-pressable:hover {
+  body.hangbong-tma-root .hangbong-tma-pressable:hover {
     background-color: var(--control-hover);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hangbong-tma .hangbong-tma-pressable {
+  body.hangbong-tma-root .hangbong-tma-pressable {
     transition: none;
+  }
+  body.hangbong-tma-root .hangbong-tma-pressable:active {
+    transform: none;
   }
 }
 
@@ -213,76 +225,76 @@ body.hangbong-tma-root {
     max(1rem, var(--hangbong-tma-safe-left));
 }
 
-.hangbong-tma .hangbong-tma-chips {
+body.hangbong-tma-root .hangbong-tma-chips {
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  touch-action: pan-x;
+  touch-action: pan-x pan-y;
   padding-inline: 1rem;
   padding-block: 0.25rem;
   scroll-snap-type: x proximity;
 }
 
-.hangbong-tma .hangbong-tma-chips > * {
+body.hangbong-tma-root .hangbong-tma-chips > * {
   flex: 0 0 auto;
   max-width: 12rem;
   scroll-snap-align: start;
 }
 
-.hangbong-tma .hangbong-tma-carousel {
+body.hangbong-tma-root .hangbong-tma-carousel {
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   overscroll-behavior-x: contain;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
 }
 
-.hangbong-tma .hangbong-tma-carousel > * {
+body.hangbong-tma-root .hangbong-tma-carousel > * {
   flex: 0 0 100%;
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
 
-.hangbong-tma .hangbong-tma-sheet-scroll {
+body.hangbong-tma-root .hangbong-tma-sheet-scroll {
   overscroll-behavior: contain;
 }
 
-.hangbong-tma .hangbong-tma-hero,
-.hangbong-tma .hangbong-tma-thumb {
+body.hangbong-tma-root .hangbong-tma-hero,
+body.hangbong-tma-root .hangbong-tma-thumb {
   overflow: hidden;
   background-color: var(--tgui--tertiary_bg_color);
   outline: 1px solid var(--tgui--outline);
   outline-offset: -1px;
 }
 
-.hangbong-tma .hangbong-tma-hero {
+body.hangbong-tma-root .hangbong-tma-hero {
   border-radius: 1rem;
 }
 
-.hangbong-tma .hangbong-tma-thumb {
+body.hangbong-tma-root .hangbong-tma-thumb {
   border-radius: 0.5rem;
   opacity: 0.75;
 }
 
-.hangbong-tma .hangbong-tma-thumb[data-selected="true"] {
+body.hangbong-tma-root .hangbong-tma-thumb[data-selected="true"] {
   outline: 2px solid var(--tgui--button_color);
   outline-offset: -2px;
   opacity: 1;
 }
 
-.hangbong-tma .hangbong-tma-tone-success {
+body.hangbong-tma-root .hangbong-tma-tone-success {
   color: var(--green-emphasis);
 }
 
-.hangbong-tma .hangbong-tma-tone-warning {
+body.hangbong-tma-root .hangbong-tma-tone-warning {
   color: var(--amber-emphasis);
 }
 
-.hangbong-tma .hangbong-tma-modal-footer {
+body.hangbong-tma-root .hangbong-tma-modal-footer {
   background-color: var(--tgui--bg_color);
   border-top: 1px solid var(--tgui--divider);
-  padding-bottom: max(1rem, var(--tgui--safe_area_inset_bottom));
+  padding-bottom: max(1rem, var(--tgui--safe_area_inset_bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .hangbong-tma .hangbong-tma-snackbar {
@@ -303,36 +315,34 @@ body.hangbong-tma-root {
   display: none;
 }
 
-.hangbong-tma button,
-.hangbong-tma a,
-.hangbong-tma [role="button"],
-.hangbong-tma [role="tab"],
-.hangbong-tma label {
+body.hangbong-tma-root button,
+body.hangbong-tma-root a,
+body.hangbong-tma-root [role="button"],
+body.hangbong-tma-root [role="tab"],
+body.hangbong-tma-root label {
   touch-action: manipulation;
 }
 
-.hangbong-tma button,
-.hangbong-tma [role="button"],
-.hangbong-tma [role="tab"],
-.hangbong-tma .hangbong-tma-tabbar,
-.hangbong-tma .hangbong-tma-chips {
+body.hangbong-tma-root button,
+body.hangbong-tma-root [role="button"],
+body.hangbong-tma-root [role="tab"],
+body.hangbong-tma-root .hangbong-tma-tabbar,
+body.hangbong-tma-root .hangbong-tma-chips {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
 
-.hangbong-tma .hangbong-tma-card-media img {
+body.hangbong-tma-root .hangbong-tma-card-media img {
   -webkit-touch-callout: none;
   -webkit-user-drag: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-@media (pointer: coarse) {
-  .hangbong-tma input,
-  .hangbong-tma textarea,
-  .hangbong-tma select {
-    font-size: max(16px, 1rem);
-    line-height: 1.375;
-  }
+body.hangbong-tma-root input,
+body.hangbong-tma-root textarea,
+body.hangbong-tma-root select {
+  font-size: max(16px, 1rem);
+  line-height: 1.375;
 }

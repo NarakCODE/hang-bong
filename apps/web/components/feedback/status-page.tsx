@@ -40,8 +40,10 @@ export interface StatusPageProps {
   primaryAction?: React.ReactNode
   /** Secondary navigation link or button. */
   secondaryAction?: React.ReactNode
-  /** Optional reference digest or recovery links below a hairline divider. */
+  /** Optional reference digest or recovery links. */
   footer?: React.ReactNode
+  /** Hide the top status code/label row when surfaced inside technical details. @default false */
+  hideHeaderMeta?: boolean
   className?: string
 }
 
@@ -61,9 +63,12 @@ export function StatusPage({
   primaryAction,
   secondaryAction,
   footer,
+  hideHeaderMeta = false,
   className,
 }: StatusPageProps) {
   const hasActions = Boolean(primaryAction || secondaryAction)
+  const showDistinctLabel =
+    label.trim().toLowerCase() !== title.trim().toLowerCase()
 
   const content = (
     <div
@@ -73,34 +78,38 @@ export function StatusPage({
         className
       )}
     >
-      <div className="flex items-center gap-2 text-body-mini-medium text-text-tertiary">
-        <span
-          aria-hidden="true"
-          className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT_CLASS[tone])}
-        />
-        <span className="font-mono tabular-nums">{code}</span>
-        <span aria-hidden="true">·</span>
-        <span>{label}</span>
+      {!hideHeaderMeta ? (
+        <div className="mb-3 flex items-center gap-2 text-body-mini-medium text-text-tertiary">
+          <span
+            aria-hidden="true"
+            className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT_CLASS[tone])}
+          />
+          <span className="font-mono tabular-nums">{code}</span>
+          {showDistinctLabel ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{label}</span>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-2">
+        <h1 className="text-title-small-medium text-text-primary">{title}</h1>
+
+        <p className="max-w-prose text-body-regular-spaced text-text-secondary">
+          {description}
+        </p>
       </div>
 
-      <h1 className="mt-3 text-title-small-medium text-text-primary">
-        {title}
-      </h1>
-
-      <p className="mt-2.5 max-w-prose text-body-regular-spaced text-text-secondary">
-        {description}
-      </p>
-
       {hasActions ? (
-        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+        <div className="mt-6 flex flex-wrap items-center gap-3">
           {primaryAction}
           {secondaryAction}
         </div>
       ) : null}
 
-      {footer ? (
-        <div className="mt-8 border-t border-border-gray pt-5">{footer}</div>
-      ) : null}
+      {footer ? <div className="mt-6">{footer}</div> : null}
     </div>
   )
 
@@ -113,7 +122,7 @@ export function StatusPage({
   }
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-bg-base px-6 py-8 text-text-primary sm:px-12 lg:py-12">
+    <div className="flex min-h-dvh flex-col bg-bg-base px-6 py-8 text-text-primary sm:px-12 lg:py-12">
       {showChrome ? (
         <header className="mx-auto flex w-full max-w-md items-center">
           <Link
@@ -124,23 +133,11 @@ export function StatusPage({
             <HangBongLogo className="h-5 w-auto text-blue-emphasis dark:text-text-primary" />
           </Link>
         </header>
-      ) : (
-        <div aria-hidden="true" />
-      )}
+      ) : null}
 
       <main className="mx-auto flex w-full max-w-md flex-1 items-center py-12">
         {content}
       </main>
-
-      {showChrome ? (
-        <footer className="mx-auto w-full max-w-md">
-          <p className="text-body-mini-regular text-text-tertiary">
-            Copyright 2026 HangBong. All rights reserved.
-          </p>
-        </footer>
-      ) : (
-        <div aria-hidden="true" />
-      )}
     </div>
   )
 }

@@ -329,14 +329,16 @@ async function parseMetaSendResponse(
 }
 
 export class MessengerOutboundAdapter implements WorkerOutboundAdapter {
-  readonly provider = "messenger" as const
+  readonly provider: "messenger" | "instagram"
   private readonly graphVersion: string
   private readonly fetchImpl: MessengerFetchImpl
 
   constructor(options?: {
+    provider?: "messenger" | "instagram"
     graphVersion?: string
     fetchImpl?: MessengerFetchImpl
   }) {
+    this.provider = options?.provider ?? "messenger"
     this.graphVersion = options?.graphVersion ?? env.META_GRAPH_API_VERSION
     this.fetchImpl = options?.fetchImpl ?? fetch
   }

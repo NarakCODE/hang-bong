@@ -14,7 +14,10 @@ import {
   closeDb,
   customers,
   getDb,
+  markBroadcastSending,
   orders,
+  recordBroadcastRecipientFailed,
+  recordBroadcastRecipientSent,
   storeEntitlements,
   storeMembers,
   stores,
@@ -332,5 +335,259 @@ describe("Customer capture from Telegram /start & CRM API E2E", () => {
     assert.equal(archivedList.json().data.length, 1)
     assert.equal(archivedList.json().meta.counts.active, 0)
     assert.equal(archivedList.json().meta.counts.archived, 1)
+  })
+
+  it("manages customer labels, previews segments, enforces broadcast RBAC, and tracks delivery completion", async () => {
+    const [owner] = await db
+      .insert(users)
+      .values({
+        email: nextEmail("bcowner"),
+        passwordHash: "hash",
+        displayName: "Broadcast Owner",
+        platformRole: "user",
+        approvalStatus: "approved",
+      })
+      .returning()
+    const [cashier] = await db
+      .insert(users)
+      .values({
+        email: nextEmail("bccashier"),
+        passwordHash: "hash",
+        displayName: "Broadcast Cashier",
+        platformRole: "user",
+        approvalStatus: "approved",
+      })
+      .returning()
+    assert.ok(owner && cashier)
+    createdUserIds.add(owner.id)
+    createdUserIds.add(cashier.id)
+
+    const [store] = await db
+      .insert(stores)
+      .values({
+        name: "Broadcast Shop",
+        slug: `bc-shop-${runId}`,
+        status: "active",
+        currency: "USD",
+        paymentConfigJson: defaultPaymentConfig({
+          merchantName: "Broadcast Shop",
+          currency: "USD",
+        }),
+        uiConfigJson: defaultUiConfig("Broadcast Shop"),
+        botUiConfigJson: defaultBotUiConfig("Broadcast Shop"),
+      })
+      .returning()
+    assert.ok(store)
+    createdStoreIds.add(store.id)
+
+    await db.insert(storeEntitlements).values({
+      storeId: store.id,
+      plan: "growth",
+      maxProducts: 200,
+      khqrTier: "tier2",
+      walletEnabled: false,
+    })
+    await db.insert(storeMembers).values([
+      { storeId: store.id, userId: owner.id, role: "owner" },
+      { storeId: store.id, userId: cashier.id, role: "cashier" },
+    ])
+    await syncTelegramBotChannelConnection({
+      storeId: store.id,
+      botToken: `888111:${runId}-token`,
+      botId: "888111",
+      botUsername: `bc_${runId}_bot`,
+      webhookSecretHash: "secret-hash",
+    })
+
+    const custA = await ensureCustomer(
+      fakeTelegramContext({
+        id: 9200001,
+        first_name: "Sokha",
+        username: "sokha_vip",
+        language_code: "km",
+      }),
+      store.id,
+      { forceRefresh: true }
+    )
+    const custB = await ensureCustomer(
+      fakeTelegramContext({
+        id: 9200002,
+        first_name: "Vanna",
+        username: "vanna_lead",
+        language_code: "en",
+      }),
+      store.id,
+      { forceRefresh: true }
+    )
+    assert.ok(custA && custB)
+
+    // CustA has 2 paid orders -> repeat buyer; CustB has 0 -> lead
+    await db.insert(orders).values([
+      {
+        storeId: store.id,
+        customerId: custA.id,
+        orderNumber: `BC-${runId}-1`,
+        paymentStatus: "paid",
+        fulfillmentStatus: "completed",
+        origin: "telegram",
+        paymentMethod: "khqr_direct",
+        currency: "USD",
+        subtotalMinor: 500,
+        totalMinor: 500,
+        expiresAt: new Date(Date.now() + 3600_000),
+      },
+      {
+        storeId: store.id,
+        customerId: custA.id,
+        orderNumber: `BC-${runId}-2`,
+        paymentStatus: "paid",
+        fulfillmentStatus: "completed",
+        origin: "telegram",
+        paymentMethod: "khqr_direct",
+        currency: "USD",
+        subtotalMinor: 700,
+        totalMinor: 700,
+        expiresAt: new Date(Date.now() + 3600_000),
+      },
+    ])
+
+    const ownerJwt = signMemberToken(owner)
+    const cashierJwt = signMemberToken(cashier)
+
+    // Labels CRUD + duplicate guard + filter
+    const labelRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${store.id}/customer-labels`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: { name: "VIP", color: "amber" },
+    })
+    assert.equal(labelRes.statusCode, 201)
+    const vipLabelId = labelRes.json().data.id
+
+    const dupLabelRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${store.id}/customer-labels`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: { name: "vip", color: "blue" },
+    })
+    assert.equal(dupLabelRes.statusCode, 409)
+
+    const tagRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/stores/${store.id}/customers/${custA.id}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: { labelIds: [vipLabelId] },
+    })
+    assert.equal(tagRes.statusCode, 200)
+    assert.equal(tagRes.json().data.labels.length, 1)
+
+    const filteredCustomers = await app.inject({
+      method: "GET",
+      url: `/api/v1/stores/${store.id}/customers?labelId=${vipLabelId}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+    })
+    assert.equal(filteredCustomers.statusCode, 200)
+    assert.equal(filteredCustomers.json().data.length, 1)
+    assert.equal(filteredCustomers.json().data[0].id, custA.id)
+
+    // Audience preview checks
+    const leadPreview = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${store.id}/broadcasts/preview`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: { audienceMode: "leads_no_orders" },
+    })
+    assert.equal(leadPreview.statusCode, 200)
+    assert.equal(leadPreview.json().data.recipientCount, 1)
+
+    const repeatPreview = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${store.id}/broadcasts/preview`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: { audienceMode: "repeat_buyers" },
+    })
+    assert.equal(repeatPreview.statusCode, 200)
+    assert.equal(repeatPreview.json().data.recipientCount, 1)
+
+    // Cashier forbidden on broadcasts
+    const cashierSend = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${store.id}/broadcasts`,
+      headers: { authorization: `Bearer ${cashierJwt}` },
+      payload: {
+        title: "Forbidden",
+        messageText: "Hi",
+        audienceMode: "all_telegram",
+      },
+    })
+    assert.equal(cashierSend.statusCode, 403)
+
+    // Owner sends broadcast to all Telegram contacts
+    const sendRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${store.id}/broadcasts`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: {
+        title: "Restock drop",
+        messageText: "Hi {{first_name}}, save <10% & free delivery today!",
+        ctaLabel: "Open shop",
+        ctaUrl: `https://t.me/bc_${runId}_bot`,
+        audienceMode: "all_telegram",
+      },
+    })
+    assert.equal(sendRes.statusCode, 201)
+    const broadcast = sendRes.json().data
+    assert.equal(broadcast.totalRecipients, 2)
+    assert.equal(broadcast.recipients.length, 2)
+
+    // Simulate worker tracking transitions + idempotency
+    await markBroadcastSending(store.id, broadcast.id)
+    const firstRec = broadcast.recipients[0]!
+    const secondRec = broadcast.recipients[1]!
+    assert.equal(
+      await recordBroadcastRecipientSent({
+        storeId: store.id,
+        broadcastId: broadcast.id,
+        recipientId: firstRec.id,
+        providerMessageId: "tg-msg-1",
+      }),
+      true
+    )
+    assert.equal(
+      await recordBroadcastRecipientSent({
+        storeId: store.id,
+        broadcastId: broadcast.id,
+        recipientId: firstRec.id,
+        providerMessageId: "tg-msg-1",
+      }),
+      false
+    )
+    assert.equal(
+      await recordBroadcastRecipientFailed({
+        storeId: store.id,
+        broadcastId: broadcast.id,
+        recipientId: secondRec.id,
+        errorMessage: "telegram 403",
+      }),
+      true
+    )
+
+    const detailAfter = await app.inject({
+      method: "GET",
+      url: `/api/v1/stores/${store.id}/broadcasts/${broadcast.id}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+    })
+    assert.equal(detailAfter.statusCode, 200)
+    assert.equal(detailAfter.json().data.status, "completed")
+    assert.equal(detailAfter.json().data.sentCount, 1)
+    assert.equal(detailAfter.json().data.failedCount, 1)
+
+    const delLabel = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/stores/${store.id}/customer-labels/${vipLabelId}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+    })
+    assert.equal(delLabel.statusCode, 200)
+    await telegramOutboundQueue.drain(true).catch(() => undefined)
   })
 })

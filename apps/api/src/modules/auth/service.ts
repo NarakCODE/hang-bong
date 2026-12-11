@@ -89,6 +89,7 @@ import {
   type GeoRequestContext,
 } from "../../lib/geo-policy.js"
 import { emitPlatformNotifications } from "../notifications/service.js"
+import { notifyStaffLoginSecurityAlerts } from "../growth/service.js"
 import { generateTotpSecret, otpauthUrl, verifyTotp } from "../../lib/totp.js"
 import {
   resolveMediaUrl,
@@ -2152,6 +2153,12 @@ async function issueAccessForUser(
     oauthRows,
     resolveMediaUrlSync
   )
+  void notifyStaffLoginSecurityAlerts({
+    userId: user.id,
+    displayName: user.displayName,
+    email: user.email,
+    method: amr.join("+"),
+  })
   return issueAccess(user, amr, onboardingComplete, resolved)
 }
 

@@ -23,6 +23,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   { prefix: "/dashboard/products", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/builder", anyOf: ["builder:edit"] },
+  { prefix: "/dashboard/broadcasts", anyOf: ["broadcasts:view"] },
   { prefix: "/dashboard/team", anyOf: ["team:view"] },
   {
     prefix: "/dashboard/billing",
@@ -41,6 +42,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   },
   { prefix: "/settings/delivery", anyOf: ["settings:delivery"] },
   { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
+  { prefix: "/settings/webhooks", anyOf: ["webhooks:manage", "builder:edit"] },
   {
     prefix: "/settings",
     anyOf: [
@@ -82,6 +84,7 @@ const MERCHANT_FALLBACKS = [
   "/dashboard/categories",
   "/dashboard",
   "/dashboard/builder",
+  "/dashboard/broadcasts",
   "/dashboard/team",
   "/settings",
 ] as const

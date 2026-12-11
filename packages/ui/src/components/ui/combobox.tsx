@@ -548,7 +548,15 @@ function ComboboxInput({
   return (
     <div
       data-slot="combobox-input-wrapper"
-      className={cn('flex items-center gap-2 border-b border-border-gray px-2.5 py-2', classNameWrapper)}
+      onMouseDown={(event) => {
+        if (event.button !== 0 || internalRef.current?.disabled) return;
+        const target = event.target;
+        if (!(target instanceof Element) || target === internalRef.current) return;
+        if (target.closest('input, button, a, label')) return;
+        event.preventDefault();
+        internalRef.current?.focus();
+      }}
+      className={cn('flex cursor-text items-center gap-2 border-b border-border-gray px-2.5 py-2', classNameWrapper)}
     >
       {loading ? (
         <Spinner aria-hidden="true" className="size-3.5 shrink-0 text-text-tertiary" />
@@ -568,6 +576,7 @@ function ComboboxInput({
       {showClear ? (
         <button
           type="button"
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             onClear?.();
             internalRef.current?.focus();
@@ -689,7 +698,7 @@ function ComboboxLabel({ size = 'small', className, ...props }: ComboboxLabelPro
 }
 
 const ROW_BASE_CLASSES =
-  'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-colors duration-100 ease-out';
+  'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none';
 
 export interface ComboboxItemProps extends ComponentProps<typeof CommandPrimitive.Item> {
   /** Icon name, descriptor, or node before the label. */

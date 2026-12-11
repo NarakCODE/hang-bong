@@ -48,7 +48,9 @@ export function NavUser({
 }) {
   const router = useRouter()
   const { isMobile } = useSidebar()
-  const { role, linkCurrentStaffTelegram, isActionPending } = useHangBong()
+  const { role, locale, linkCurrentStaffTelegram, isActionPending } =
+    useHangBong()
+  const isKm = locale === "km"
   const access = useAccess()
   const [isLoggingOut, startLogoutTransition] = React.useTransition()
   const logoutLockRef = React.useRef(false)
@@ -143,7 +145,7 @@ export function NavUser({
                 }
                 onSelect={() => router.push("/settings/profile")}
               >
-                User profile
+                {isKm ? "ប្រវត្តិរូប" : "Profile"}
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="transition-none"
@@ -166,7 +168,7 @@ export function NavUser({
                   void linkCurrentStaffTelegram()
                 }}
               >
-                Link Telegram alerts
+                {isKm ? "ភ្ជាប់ការជូនដំណឹង Telegram" : "Link Telegram alerts"}
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="transition-none"
@@ -175,7 +177,7 @@ export function NavUser({
                 }
                 onSelect={() => router.push("/settings/notifications")}
               >
-                Alert preferences
+                {isKm ? "ការជូនដំណឹង" : "Notifications"}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             {canOpenTeam || canOpenSettings ? (
@@ -190,7 +192,7 @@ export function NavUser({
                       }
                       onSelect={() => router.push("/dashboard/team")}
                     >
-                      Team & roles
+                      {isKm ? "ក្រុមការងារ និងតួនាទី" : "Team & roles"}
                     </DropdownMenuItem>
                   ) : null}
                   {canOpenSettings ? (
@@ -199,7 +201,7 @@ export function NavUser({
                       start="settings"
                       onSelect={() => router.push("/settings")}
                     >
-                      Store settings
+                      {isKm ? "ការកំណត់" : "Settings"}
                     </DropdownMenuItem>
                   ) : null}
                 </DropdownMenuGroup>
@@ -216,7 +218,7 @@ export function NavUser({
                   disabled={isLoggingOut}
                   onSelect={() => router.push("/admin")}
                 >
-                  Platform admin
+                  {isKm ? "គ្រប់គ្រងប្រព័ន្ធ" : "Platform admin"}
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem
@@ -246,7 +248,7 @@ export function NavUser({
                   })
                 }}
               >
-                Log out
+                {isKm ? "ចាកចេញ" : "Log out"}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

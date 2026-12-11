@@ -248,6 +248,14 @@ export const variantInputSchema = z.object({
   priceMinor: z.number().int().nonnegative().max(100_000_000_000),
   stockQty: z.number().int().nonnegative().max(1_000_000).default(0),
   lowStockThreshold: z.number().int().nonnegative().max(1_000_000).default(0),
+  barcode: z.string().trim().max(64).nullable().optional(),
+  liveCode: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, "Live code must be alphanumeric")
+    .nullable()
+    .optional(),
 })
 
 export const productBodySchema = z.object({

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next"
+import createNextIntlPlugin from "next-intl/plugin"
 
 import { loadRootEnv } from "./lib/load-root-env"
 import { ensureSystemCaCertificates } from "./lib/system-ca"
@@ -6,9 +7,14 @@ import { ensureSystemCaCertificates } from "./lib/system-ca"
 loadRootEnv()
 ensureSystemCaCertificates()
 
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts")
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@workspace/ui", "@hangbong/contracts"],
+  outputFileTracingIncludes: {
+    "/*": ["./messages/**/*.json"],
+  },
   images: {
     formats: ["image/avif", "image/webp"],
   },
@@ -20,4 +26,4 @@ const nextConfig: NextConfig = {
   },
 }
 
-export default nextConfig
+export default withNextIntl(nextConfig)

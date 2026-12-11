@@ -5,7 +5,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ImageCropperDialog } from "@/components/ui/image-cropper-dialog"
 import { LightboxImage } from "@/components/ui/image-lightbox"
-import { SlidersHorizontalIcon } from "lucide-react"
+import { ScanBarcodeIcon, SlidersHorizontalIcon } from "lucide-react"
+import { BarcodeScannerDialog } from "@/components/pos/barcode-scanner-dialog"
 import { buildProductDeepLink } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
@@ -54,6 +55,8 @@ type VariantDraft = {
   sku: string
   priceInput: string
   lowStockThreshold: string
+  barcode: string
+  liveCode: string
   initialStock: string
   onHand: number
   reserved: number
@@ -90,6 +93,8 @@ function buildInitialVariantDrafts(
       sku: variant.sku,
       priceInput: formatPriceInput(variant.priceMinor, storeCurrency),
       lowStockThreshold: String(variant.lowStockThreshold),
+      barcode: variant.barcode ?? "",
+      liveCode: variant.liveCode ?? "",
       initialStock: String(variant.onHand),
       onHand: variant.onHand,
       reserved: variant.reserved,
@@ -104,6 +109,8 @@ function buildInitialVariantDrafts(
       sku: `HB-${suffix}`,
       priceInput: defaultPriceInput(storeCurrency),
       lowStockThreshold: "5",
+      barcode: "",
+      liveCode: "",
       initialStock: "20",
       onHand: 20,
       reserved: 0,
@@ -240,9 +247,13 @@ export function ProductFormPage({
           parsePriceInput(draft.priceInput, activeStore.currency) !==
             orig.priceMinor ||
           Number.parseInt(draft.lowStockThreshold, 10) !==
-            orig.lowStockThreshold
+            orig.lowStockThreshold ||
+          draft.barcode !== (orig.barcode ?? "") ||
+          draft.liveCode !== (orig.liveCode ?? "")
         )
       })
+
+  const [scanVariantId, setScanVariantId] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     if (!isDirty || saving || deleting) return
@@ -374,6 +385,8 @@ export function ProductFormPage({
           sku: `HB-${suffix}-2`,
           priceInput: base.priceInput,
           lowStockThreshold: "5",
+          barcode: "",
+          liveCode: "",
           initialStock: base.initialStock,
           onHand: Number.parseInt(base.initialStock, 10) || 0,
           reserved: 0,
@@ -418,6 +431,8 @@ export function ProductFormPage({
           0,
           Number.parseInt(draft.lowStockThreshold, 10) || 0
         ),
+        barcode: draft.barcode.trim() || null,
+        liveCode: draft.liveCode.trim().toUpperCase() || null,
       }
     })
 
@@ -946,6 +961,8 @@ export function ProductFormPage({
                           sku: `HB-${Date.now().toString().slice(-4)}-${prev.length + 1}`,
                           priceInput: defaultPriceInput(activeStore.currency),
                           lowStockThreshold: "5",
+                          barcode: "",
+                          liveCode: "",
                           initialStock: "10",
                           onHand: 10,
                           reserved: 0,
@@ -1189,6 +1206,54 @@ export function ProductFormPage({
                               }
                             />
                           )}
+                          <div className="flex items-end gap-1.5">
+                            <div className="flex-1">
+                              <Input
+                                label="Barcode"
+                                placeholder="8850123456789"
+                                value={draft.barcode}
+                                disabled={isReadOnly}
+                                onChange={(event) =>
+                                  setVariantDrafts((prev) =>
+                                    prev.map((item) =>
+                                      item.id === draft.id
+                                        ? { ...item, barcode: event.target.value }
+                                        : item
+                                    )
+                                  )
+                                }
+                              />
+                            </div>
+                            {!isReadOnly ? (
+                              <Button
+                                type="button"
+                                mode="secondary"
+                                aria-label="Scan barcode"
+                                onClick={() => setScanVariantId(draft.id)}
+                                iconStart={
+                                  <ScanBarcodeIcon className="size-4" aria-hidden="true" />
+                                }
+                              />
+                            ) : null}
+                          </div>
+                          <Input
+                            label="Live sale code"
+                            placeholder="e.g. A01"
+                            value={draft.liveCode}
+                            disabled={isReadOnly}
+                            onChange={(event) =>
+                              setVariantDrafts((prev) =>
+                                prev.map((item) =>
+                                  item.id === draft.id
+                                    ? {
+                                        ...item,
+                                        liveCode: event.target.value.toUpperCase(),
+                                      }
+                                    : item
+                                )
+                              )
+                            }
+                          />
                         </div>
                       </div>
                     )
@@ -1218,6 +1283,8 @@ export function ProductFormPage({
                                 activeStore.currency
                               ),
                               lowStockThreshold: "5",
+                              barcode: "",
+                              liveCode: "",
                               initialStock: "10",
                               onHand: 10,
                               reserved: 0,
@@ -1445,6 +1512,22 @@ export function ProductFormPage({
           />
         </>
       ) : null}
+
+      <BarcodeScannerDialog
+        open={Boolean(scanVariantId)}
+        onOpenChange={(open) => {
+          if (!open) setScanVariantId(null)
+        }}
+        onDetected={(code) => {
+          if (!scanVariantId) return
+          setVariantDrafts((prev) =>
+            prev.map((item) =>
+              item.id === scanVariantId ? { ...item, barcode: code } : item
+            )
+          )
+          setScanVariantId(null)
+        }}
+      />
 
       <ImageCropperDialog
         open={Boolean(cropImageFile)}

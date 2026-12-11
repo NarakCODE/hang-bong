@@ -76,6 +76,7 @@ function SearchFieldGroup({
   variant = 'control',
   error = false,
   className,
+  onMouseDown,
   ...props
 }: SearchFieldGroupProps) {
   const resolvedSize: SearchFieldSize =
@@ -84,7 +85,7 @@ function SearchFieldGroup({
   const surfaceClasses =
     variant === 'chromeless'
       ? cn(
-          'relative flex w-full min-w-0 items-center gap-1 border-0 bg-transparent p-0 outline-none',
+          'relative flex w-full min-w-0 items-center gap-1 border-0 bg-transparent p-0 outline-none not-data-disabled:not-data-readonly:cursor-text',
           resolvedSize === 'mini' ||
             resolvedSize === 'micro' ||
             resolvedSize === 'small'
@@ -95,20 +96,39 @@ function SearchFieldGroup({
           'data-disabled:cursor-not-allowed data-disabled:text-text-quaternary data-readonly:not-data-disabled:cursor-default',
         )
       : cn(
-          'relative flex w-full min-w-0 items-center gap-1 border-[1.5px] border-transparent bg-bg-primary text-text-primary shadow-low outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none dark:bg-bg-secondary',
+          'relative flex w-full min-w-0 items-center gap-1 border-[1.5px] border-transparent bg-bg-primary text-text-primary shadow-low outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-out not-data-disabled:not-data-readonly:cursor-text motion-reduce:transition-none dark:bg-bg-secondary',
           SEARCH_FIELD_SIZE_CLASSES[resolvedSize],
-          'has-[input:focus-visible]:border-ring/70 has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/20 not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-hover dark:not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-bg',
+          'has-[input:focus-visible]:border-ring/70 has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/20 forced-colors:has-[input:focus-visible]:outline-2 forced-colors:has-[input:focus-visible]:outline-[Highlight] not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-hover dark:not-data-disabled:not-data-readonly:not-has-[input:focus-visible]:hover:bg-control-bg',
           'data-readonly:not-data-disabled:cursor-default data-readonly:not-data-disabled:has-[input:focus-visible]:border-border-gray data-readonly:not-data-disabled:has-[input:focus-visible]:ring-ring/10',
           'data-disabled:cursor-not-allowed data-disabled:bg-bg-tertiary data-disabled:text-text-quaternary data-disabled:shadow-none dark:data-disabled:bg-bg-secondary',
-          'not-data-disabled:in-data-invalid:border-fill-red not-data-disabled:has-[[aria-invalid=true]]:border-fill-red not-data-disabled:has-[[aria-invalid=true]]:has-[input:focus-visible]:ring-fill-red/20',
+          'not-data-disabled:in-data-invalid:border-fill-red not-data-disabled:in-data-invalid:has-[input:focus-visible]:ring-[3px] not-data-disabled:in-data-invalid:has-[input:focus-visible]:ring-fill-red/20 not-data-disabled:has-[[aria-invalid=true]]:border-fill-red not-data-disabled:has-[[aria-invalid=true]]:has-[input:focus-visible]:ring-[3px] not-data-disabled:has-[[aria-invalid=true]]:has-[input:focus-visible]:ring-fill-red/20',
           error &&
-            'not-data-disabled:border-fill-red not-data-disabled:has-[input:focus-visible]:border-fill-red not-data-disabled:has-[input:focus-visible]:ring-fill-red/20',
+            'not-data-disabled:border-fill-red not-data-disabled:has-[input:focus-visible]:border-fill-red not-data-disabled:has-[input:focus-visible]:ring-[3px] not-data-disabled:has-[input:focus-visible]:ring-fill-red/20',
         );
 
   return (
     <InputGroup
       data-size={resolvedSize}
       data-variant={variant}
+      onMouseDown={(event) => {
+        onMouseDown?.(event);
+        if (event.defaultPrevented || event.button !== 0) return;
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (
+          target.closest(
+            'input, textarea, select, button, a, label, [contenteditable="true"]',
+          )
+        ) {
+          return;
+        }
+        const control = event.currentTarget.querySelector<HTMLInputElement>(
+          'input:not(:disabled)',
+        );
+        if (!control) return;
+        event.preventDefault();
+        control.focus();
+      }}
       className={mergePartClassName(surfaceClasses, className)}
       {...props}
     />

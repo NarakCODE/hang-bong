@@ -20,6 +20,7 @@ const INPUT_GROUP_SIZE_CLASSES: Record<InputGroupSize, string> = {
 function InputGroup({
   size = "regular",
   className,
+  onMouseDown,
   ...props
 }: React.ComponentProps<"div"> & { size?: InputGroupSize }) {
   return (
@@ -27,16 +28,37 @@ function InputGroup({
       data-slot="input-group"
       data-size={size}
       role="group"
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        if (event.defaultPrevented || event.button !== 0) return
+        const target = event.target
+        if (!(target instanceof Element)) return
+        if (
+          target.closest(
+            'input, textarea, select, button, a, label, [contenteditable="true"]'
+          )
+        ) {
+          return
+        }
+        const control = event.currentTarget.querySelector<HTMLElement>(
+          "input:not(:disabled), textarea:not(:disabled)"
+        )
+        if (!control) return
+        event.preventDefault()
+        control.focus()
+      }}
       className={cn(
-        "group/input-group relative flex w-full min-w-0 items-center border-[1.5px] border-transparent bg-bg-primary text-text-primary shadow-low transition-[background-color,border-color,box-shadow] duration-150 ease-out outline-none motion-reduce:transition-none dark:bg-bg-secondary",
+        "group/input-group relative flex w-full min-w-0 items-center border-[1.5px] border-transparent bg-bg-primary text-text-primary shadow-low transition-[background-color,border-color,box-shadow] duration-150 ease-out outline-none not-has-[:disabled]:not-has-[:read-only]:cursor-text motion-reduce:transition-none dark:bg-bg-secondary",
         INPUT_GROUP_SIZE_CLASSES[size],
         "has-[>textarea]:h-auto",
         "has-[>[data-align=inline-start]]:[&>input]:pl-2",
         "has-[>[data-align=inline-end]]:[&>input]:pr-2",
         "has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:items-stretch",
         "has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:items-stretch",
-        "has-[[data-slot=input-group-control]:focus-visible]:border-ring/75 has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20",
-        "has-[[data-slot][aria-invalid=true]]:border-fill-red has-[[data-slot][aria-invalid=true]]:ring-[3px] has-[[data-slot][aria-invalid=true]]:ring-fill-red/20",
+        "not-has-[[data-slot=input-group-control]:focus-visible]:not-has-[:disabled]:not-has-[:read-only]:hover:bg-control-hover dark:not-has-[[data-slot=input-group-control]:focus-visible]:not-has-[:disabled]:not-has-[:read-only]:hover:bg-control-bg",
+        "has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-bg-tertiary has-[:disabled]:text-text-quaternary dark:has-[:disabled]:bg-bg-secondary",
+        "has-[[data-slot=input-group-control]:focus-visible]:border-ring/70 has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] has-[[data-slot=input-group-control]:focus-visible]:ring-ring/20 forced-colors:has-[[data-slot=input-group-control]:focus-visible]:outline-2 forced-colors:has-[[data-slot=input-group-control]:focus-visible]:outline-[Highlight]",
+        "not-has-[:disabled]:has-[[data-slot][aria-invalid=true]]:border-fill-red not-has-[:disabled]:has-[[data-slot][aria-invalid=true]]:has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] not-has-[:disabled]:has-[[data-slot][aria-invalid=true]]:has-[[data-slot=input-group-control]:focus-visible]:ring-fill-red/20",
         className
       )}
       {...props}
@@ -68,7 +90,7 @@ const inputGroupAddonVariants = cva(
 function InputGroupAddon({
   className,
   align = "inline-start",
-  onClick,
+  onMouseDown,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof inputGroupAddonVariants>) {
   return (
@@ -77,15 +99,23 @@ function InputGroupAddon({
       data-slot="input-group-addon"
       data-align={align}
       className={cn(inputGroupAddonVariants({ align }), className)}
-      onClick={(event) => {
-        onClick?.(event)
-        if (event.defaultPrevented) return
-        if ((event.target as HTMLElement).closest("button, a, label")) {
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        if (event.defaultPrevented || event.button !== 0) return
+        if (
+          (event.target as HTMLElement).closest(
+            "button, a, label, input, textarea, select"
+          )
+        ) {
           return
         }
-        event.currentTarget.parentElement
-          ?.querySelector<HTMLElement>("input, textarea")
-          ?.focus()
+        const control =
+          event.currentTarget.parentElement?.querySelector<HTMLElement>(
+            "input:not(:disabled), textarea:not(:disabled)"
+          )
+        if (!control) return
+        event.preventDefault()
+        control.focus()
       }}
       {...props}
     />

@@ -55,6 +55,8 @@ type VariantInput = {
   priceMinor: number
   stockQty?: number
   lowStockThreshold?: number
+  barcode?: string | null
+  liveCode?: string | null
 }
 
 export async function listCategories(storeId: string) {
@@ -337,6 +339,8 @@ export async function createProduct(
                 : (variant.stockQty ?? 0),
             reservedQty: 0,
             lowStockThreshold: variant.lowStockThreshold ?? 0,
+            barcode: variant.barcode?.trim() || null,
+            liveCode: variant.liveCode?.trim().toUpperCase() || null,
           }))
         )
         .returning()
@@ -452,6 +456,12 @@ export async function updateProduct(
                 sku: variant.sku,
                 priceMinor: variant.priceMinor,
                 lowStockThreshold: variant.lowStockThreshold ?? 0,
+                ...(variant.barcode !== undefined
+                  ? { barcode: variant.barcode?.trim() || null }
+                  : {}),
+                ...(variant.liveCode !== undefined
+                  ? { liveCode: variant.liveCode?.trim().toUpperCase() || null }
+                  : {}),
                 updatedAt: new Date(),
               })
               .where(
@@ -474,6 +484,8 @@ export async function updateProduct(
                   : (variant.stockQty ?? 0),
               reservedQty: 0,
               lowStockThreshold: variant.lowStockThreshold ?? 0,
+              barcode: variant.barcode?.trim() || null,
+              liveCode: variant.liveCode?.trim().toUpperCase() || null,
             })
           }
         }
@@ -892,6 +904,8 @@ function toProduct(product: Product, variants: ProductVariant[]) {
       reservedQty: variant.reservedQty,
       availableQty: variant.stockQty - variant.reservedQty,
       lowStockThreshold: variant.lowStockThreshold,
+      barcode: variant.barcode ?? null,
+      liveCode: variant.liveCode ?? null,
     })),
   }
 }

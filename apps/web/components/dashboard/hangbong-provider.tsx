@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
+import { useLocale } from "next-intl"
 
 import {
   defaultAiAutoReplyConfig,
@@ -58,6 +59,11 @@ import { useWorkspaceSync,
 } from "@/lib/sync/use-workspace-sync"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { MerchantPersistenceBridge } from "@/components/providers/merchant-persistence-bridge"
+import {
+  applyLocaleToDocument,
+  resolveSupportedLocale,
+  setLocaleCookie,
+} from "@/src/i18n/config"
 import {
   formatMoney,
   getStoreLogoUrl,
@@ -156,7 +162,10 @@ interface HangBongContextValue {
     nameKm?: string
   ) => Promise<CategoryRecord | null>
   botUiConfig: BotUiConfig
-  updateStoreBotUiConfig: (config: BotUiConfig) => Promise<boolean>
+  updateStoreBotUiConfig: (
+    config: BotUiConfig,
+    options?: { quiet?: boolean }
+  ) => Promise<boolean>
   aiAutoReplyConfig: AiAutoReplyConfig
   updateStoreAiAutoReplyConfig: (
     config: AiAutoReplyConfig,
@@ -256,11 +265,31 @@ export function MerchantHangBongProvider({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const router = useRouter()
+  const intlLocale = resolveSupportedLocale(useLocale())
   const merchant = useMerchantWorkspace()
   const impersonation = useImpersonationSession()
-  const [locale, setLocale] = React.useState<Locale>("en")
+  const [localeOverride, setLocaleOverride] = React.useState<Locale | null>(
+    null
+  )
+  const locale: Locale = localeOverride ?? intlLocale
   const [currencyOverride, setCurrencyOverride] =
     React.useState<Currency | null>(null)
+
+  const setLocale = React.useCallback(
+    (nextLocale: Locale) => {
+      const resolved = resolveSupportedLocale(nextLocale)
+      setLocaleOverride(resolved)
+      setLocaleCookie(resolved)
+      applyLocaleToDocument(resolved)
+      router.refresh()
+    },
+    [router]
+  )
+
+  React.useEffect(() => {
+    applyLocaleToDocument(locale)
+  }, [locale])
 
   const principalId = merchant?.user.id ?? ""
   const storeId = impersonation?.storeId ?? merchant?.active.id ?? ""
@@ -1194,6 +1223,8 @@ export function MerchantHangBongProvider({
                 priceMinor: variant.priceMinor,
                 stockQty: variant.onHand,
                 lowStockThreshold: variant.lowStockThreshold,
+                ...(variant.barcode !== undefined ? { barcode: variant.barcode } : {}),
+                ...(variant.liveCode !== undefined ? { liveCode: variant.liveCode } : {}),
               })),
             },
             callScope
@@ -1284,6 +1315,8 @@ export function MerchantHangBongProvider({
                 priceMinor: variant.priceMinor,
                 stockQty: variant.onHand,
                 lowStockThreshold: variant.lowStockThreshold,
+                ...(variant.barcode !== undefined ? { barcode: variant.barcode } : {}),
+                ...(variant.liveCode !== undefined ? { liveCode: variant.liveCode } : {}),
               })),
             },
             ...callScope,
@@ -1448,7 +1481,10 @@ export function MerchantHangBongProvider({
   )
 
   const updateStoreBotUiConfig = React.useCallback(
-    async (config: BotUiConfig): Promise<boolean> => {
+    async (
+      config: BotUiConfig,
+      options?: { quiet?: boolean }
+    ): Promise<boolean> => {
       const res = await runAction("store:bot-ui", async () => {
         const outcome = await sync.runMutation<
           "store.bot_ui",
@@ -1467,15 +1503,19 @@ export function MerchantHangBongProvider({
           return false
         }
         if (outcome.status === "queued") {
-          toast.info({ heading: "Bot chat UI saved offline — pending sync" })
+          if (!options?.quiet) {
+            toast.info({ heading: "Bot chat UI saved offline — pending sync" })
+          }
           return true
         }
-        toast.success({
-          heading: "Bot chat UI saved",
-          description: outcome.data.telegramSynced
-            ? "Commands and menu button synced to Telegram."
-            : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
-        })
+        if (!options?.quiet) {
+          toast.success({
+            heading: "Bot chat UI saved",
+            description: outcome.data.telegramSynced
+              ? "Commands and menu button synced to Telegram."
+              : "Saved locally. Connect a bot with HTTPS to sync live to Telegram.",
+          })
+        }
         return true
       })
       return res.ok ? res.value : false
@@ -1701,9 +1741,14 @@ export function MerchantHangBongProvider({
         if (!result.ok) {
           return { ok: false as const, message: result.message }
         }
-        await queryClient.invalidateQueries({
-          queryKey: queryKeys.store(merchantScope),
-        })
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.store(merchantScope),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.channels(merchantScope),
+          }),
+        ])
         return { ok: true as const, botUsername: result.data.botUsername }
       })
       if (!res.ok) {
@@ -1906,6 +1951,7 @@ export function MerchantHangBongProvider({
       isSwitchingStore,
       role,
       locale,
+      setLocale,
       currency,
       setCurrency,
       storeStatus,

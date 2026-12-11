@@ -951,7 +951,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
                   <Badge
                     type="number"
                     mode="primary"
-                    className="absolute left-4 -top-1.5 m-0 min-w-6 justify-center tabular-nums"
+                    className="absolute start-4 -top-1.5 m-0 min-w-6 justify-center tabular-nums"
                   >
                     {cartSummary.count}
                   </Badge>
@@ -973,7 +973,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
                   <Badge
                     type="dot"
                     mode="primary"
-                    className="absolute -right-2 -top-0.5 m-0"
+                    className="absolute -end-2 -top-0.5 m-0"
                   />
                 ) : null}
               </div>

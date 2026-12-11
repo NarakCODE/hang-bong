@@ -539,6 +539,7 @@ export function OnboardingWizard({
     const candidate = botToken.trim()
     if (!isValidBotToken(candidate)) {
       setErrors((prev) => ({ ...prev, botToken: copy.bot.errors.tokenInvalid }))
+      primaryFieldRef.current?.focus()
       return false
     }
     const targetStoreId = createdStoreId ?? existingStore?.id
@@ -1596,7 +1597,7 @@ export function OnboardingWizard({
                     type="button"
                     mode="secondary"
                     size="small"
-                    disabled={!botToken.trim() || isBusy}
+                    disabled={isBusy}
                     iconStart={<KeyRoundIcon aria-hidden="true" />}
                     loading={{ isLoading: botVerifying }}
                     onClick={() => void handleVerifyBotToken()}

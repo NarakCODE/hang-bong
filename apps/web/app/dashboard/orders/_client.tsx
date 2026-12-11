@@ -371,7 +371,10 @@ export default function OrdersPage() {
             {/* Desktop table (>= sm) */}
             <div
               key={`${filter}:${search.trim()}`}
-              className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary sm:block"
+              tabIndex={0}
+              role="region"
+              aria-label="Orders table"
+              className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
             >
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
@@ -427,8 +430,10 @@ export default function OrdersPage() {
                         </td>
                         <td className="hidden px-4 py-3 md:table-cell">
                           <span className="block truncate text-body-small-regular text-text-secondary">
-                            {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
-                            {order.items[0]?.name}
+                            {new Intl.PluralRules("en-US").select(itemCount) === "one"
+                              ? `${itemCount} item`
+                              : `${itemCount} items`}{" "}
+                            · {order.items[0]?.name}
                           </span>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">

@@ -119,10 +119,15 @@ const tabsListVariants = cva(
         regular: '',
         large: '',
       },
+      divider: {
+        none: '',
+        bottom: 'border-b border-fill-quaternary',
+      },
     },
     defaultVariants: {
       variant: 'line',
       size: 'regular',
+      divider: 'none',
     },
   },
 );
@@ -136,6 +141,7 @@ function TabsList({
   className,
   variant = 'line',
   size = 'regular',
+  divider = 'none',
   loop = true,
   ref,
   ...props
@@ -153,7 +159,7 @@ function TabsList({
       data-variant={variant}
       data-size={size}
       loop={loop}
-      className={cn(tabsListVariants({ variant, size }), scrollMaskClass, className)}
+      className={cn(tabsListVariants({ variant, size, divider }), scrollMaskClass, className)}
       {...props}
     />
   );

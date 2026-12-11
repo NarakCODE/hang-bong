@@ -34,6 +34,7 @@ import { publishInboxEvent } from "../lib/ws-hub.js"
 import { enqueueChannelInbound } from "../queues.js"
 import { publicCatalog } from "../modules/catalog/service.js"
 import { ensureTelegramConnectionForStore } from "../modules/channels/service.js"
+import { matchKeywordAutoReply } from "../modules/growth/service.js"
 import {
   classifyInboundPrivateMessage,
   shouldClearAutomationPauseForCustomerTrigger,
@@ -711,6 +712,33 @@ export function registerBotHandlers(
       customer.languageCode ?? ctx.from?.language_code
     )
     const copy = getBotCopy(locale)
+
+    const matchedRule = matchKeywordAutoReply(
+      store.growthConfigJson?.keywordRules ?? [],
+      text
+    )
+    if (matchedRule) {
+      const targetUrl = matchedRule.productId
+        ? `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}?product=${encodeURIComponent(matchedRule.productId)}`
+        : `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
+      const replyMarkup = matchedRule.attachStorefrontButton
+        ? {
+            inline_keyboard: [
+              [
+                {
+                  text: locale === "km" ? "បើកហាង" : "Open Shop",
+                  web_app: { url: targetUrl },
+                },
+              ],
+            ],
+          }
+        : undefined
+      await ctx.reply(matchedRule.replyText, {
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+      })
+      return
+    }
+
     await handleTelegramAiAutoReply({
       ctx,
       store,

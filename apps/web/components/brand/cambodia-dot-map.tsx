@@ -654,7 +654,7 @@ export function CambodiaDotMap({
           <span
             key={meridian.lon}
             style={{ left: `${(meridian.x / projection.width) * 100}%` }}
-            className="absolute -translate-x-1/2 font-mono text-body-micro-regular text-text-quaternary tabular-nums"
+            className="absolute -translate-x-1/2 font-mono text-body-micro-regular text-text-tertiary tabular-nums"
           >
             {meridian.label}
           </span>
@@ -724,7 +724,7 @@ export function CambodiaDotMap({
       {resolvedShowCoordinates && telemetryCityId ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-2 right-2 hidden items-center gap-1.5 rounded-md border border-border-gray bg-bg-primary/90 px-2 py-1 font-mono text-body-micro-regular text-text-quaternary tabular-nums backdrop-blur-xs sm:inline-flex"
+          className="pointer-events-none absolute top-2 right-2 hidden items-center gap-1.5 rounded-md border border-border-gray bg-bg-primary/90 px-2 py-1 font-mono text-body-micro-regular text-text-tertiary tabular-nums backdrop-blur-xs sm:inline-flex"
         >
           <span
             className={cn(

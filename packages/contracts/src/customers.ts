@@ -12,11 +12,54 @@ export const CUSTOMER_STATUS_FILTERS = ["active", "archived", "all"] as const
 export const customerStatusFilterSchema = z.enum(CUSTOMER_STATUS_FILTERS)
 export type CustomerStatusFilter = z.infer<typeof customerStatusFilterSchema>
 
+export const CUSTOMER_LABEL_COLORS = [
+  "gray",
+  "blue",
+  "green",
+  "amber",
+  "red",
+  "purple",
+] as const
+export const customerLabelColorSchema = z.enum(CUSTOMER_LABEL_COLORS)
+export type CustomerLabelColor = z.infer<typeof customerLabelColorSchema>
+
+export const customerLabelDtoSchema = z.object({
+  id: z.string().uuid(),
+  storeId: z.string().uuid(),
+  name: z.string(),
+  color: customerLabelColorSchema,
+  customerCount: z.number().int().nonnegative().default(0),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+export type CustomerLabelDto = z.infer<typeof customerLabelDtoSchema>
+
+export const createCustomerLabelBodySchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  color: customerLabelColorSchema.default("blue"),
+})
+export type CreateCustomerLabelBody = z.infer<
+  typeof createCustomerLabelBodySchema
+>
+
+export const updateCustomerLabelBodySchema = z
+  .object({
+    name: z.string().trim().min(1).max(40).optional(),
+    color: customerLabelColorSchema.optional(),
+  })
+  .refine((value) => value.name !== undefined || value.color !== undefined, {
+    message: "At least one field must be provided",
+  })
+export type UpdateCustomerLabelBody = z.infer<
+  typeof updateCustomerLabelBodySchema
+>
+
 export const customerListQuerySchema = cursorQuerySchema.extend({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   page: z.coerce.number().int().min(1).max(1_000_000).optional(),
   status: customerStatusFilterSchema.default("active"),
   provider: channelProviderSchema.optional(),
+  labelId: z.string().uuid().optional(),
 })
 export type CustomerListQuery = z.infer<typeof customerListQuerySchema>
 
@@ -27,6 +70,7 @@ export const updateCustomerBodySchema = z
     phone: z.string().trim().max(32).nullable().optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
     archived: z.boolean().optional(),
+    labelIds: z.array(z.string().uuid()).max(20).optional(),
   })
   .refine(
     (value) =>
@@ -34,7 +78,8 @@ export const updateCustomerBodySchema = z
       value.lastName !== undefined ||
       value.phone !== undefined ||
       value.notes !== undefined ||
-      value.archived !== undefined,
+      value.archived !== undefined ||
+      value.labelIds !== undefined,
     { message: "At least one field must be provided" }
   )
 export type UpdateCustomerBody = z.infer<typeof updateCustomerBodySchema>
@@ -85,6 +130,7 @@ export const customerSummaryDtoSchema = z.object({
   conversationId: z.string().uuid().nullable(),
   primaryChannel: customerChannelContactDtoSchema.nullable(),
   channels: z.array(customerChannelContactDtoSchema),
+  labels: z.array(customerLabelDtoSchema).default([]),
 })
 export type CustomerSummaryDto = z.infer<typeof customerSummaryDtoSchema>
 

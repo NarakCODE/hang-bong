@@ -120,9 +120,12 @@ export function ProductDetailModal({
     onSelectImage(nextIdx)
     const el = carouselRef.current
     if (!el || el.clientWidth <= 0) return
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
     el.scrollTo({
       left: nextIdx * el.clientWidth,
-      behavior: "smooth",
+      behavior: prefersReduced ? "auto" : "smooth",
     })
   }, [onSelectImage])
 
@@ -262,7 +265,7 @@ export function ProductDetailModal({
               ) : null}
               {renderedProduct.nameKm &&
               renderedProduct.nameKm !== renderedProduct.name ? (
-                <Caption level="1" className="leading-relaxed">
+                <Caption level="1" lang="km" className="leading-relaxed">
                   {renderedProduct.nameKm}
                 </Caption>
               ) : null}

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { useLocale } from "next-intl"
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -21,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
@@ -105,6 +107,7 @@ function connectionPillProps(
 
 export function NotificationBell() {
   const router = useRouter()
+  const isKm = useLocale() === "km"
   const {
     items,
     unreadCount,
@@ -165,8 +168,12 @@ export function NotificationBell() {
           size="small"
           aria-label={
             unreadCount > 0
-              ? `Notifications (${unreadCount} unread)`
-              : "Notifications"
+              ? isKm
+                ? `ការជូនដំណឹង (${unreadCount} មិនទាន់អាន)`
+                : `Notifications (${unreadCount} unread)`
+              : isKm
+                ? "ការជូនដំណឹង"
+                : "Notifications"
           }
           className="relative min-w-8 justify-center px-1.5"
         >
@@ -191,7 +198,7 @@ export function NotificationBell() {
         <div className="flex min-h-8 items-center justify-between gap-2 px-3.5 pt-3 pb-2">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="text-body-regular-medium text-text-primary">
-              Notifications
+              {isKm ? "ការជូនដំណឹង" : "Notifications"}
             </h2>
             {statusPill ? (
               <Badge
@@ -211,20 +218,22 @@ export function NotificationBell() {
               onClick={() => void handleMarkAllRead()}
               className="text-text-secondary"
             >
-              Mark all read
+              {isKm ? "អានទាំងអស់" : "Mark all read"}
             </Button>
           ) : null}
         </div>
 
         <div className="px-3.5 pb-2.5">
           <SegmentedToggleGroup.Root
-            aria-label="Filter notifications"
+            aria-label={isKm ? "តម្រងការជូនដំណឹង" : "Filter notifications"}
             value={filter}
             onValueChange={(value) => setFilter(value as NotificationFilter)}
           >
-            <SegmentedToggleGroup.Item value="all">All</SegmentedToggleGroup.Item>
+            <SegmentedToggleGroup.Item value="all">
+              {isKm ? "ទាំងអស់" : "All"}
+            </SegmentedToggleGroup.Item>
             <SegmentedToggleGroup.Item value="unread" className="gap-1.5">
-              <span>Unread</span>
+              <span>{isKm ? "មិនទាន់អាន" : "Unread"}</span>
               <span
                 aria-hidden={unreadCount === 0 ? true : undefined}
                 className={cn(
@@ -240,7 +249,8 @@ export function NotificationBell() {
 
         <Separator />
 
-        <div className="max-h-96 overflow-y-auto divide-y divide-border-gray">
+        <ScrollArea viewportClassName="max-h-96">
+          <div className="divide-y divide-border-gray">
           {loading && items.length === 0 ? (
             <SkeletonGroup
               label="Loading notifications"
@@ -262,13 +272,21 @@ export function NotificationBell() {
               icon="bell"
               title={
                 filter === "unread"
-                  ? "No unread notifications"
-                  : "No notifications yet"
+                  ? isKm
+                    ? "គ្មានការជូនដំណឹងមិនទាន់អានទេ"
+                    : "No unread notifications"
+                  : isKm
+                    ? "មិនទាន់មានការជូនដំណឹងទេ"
+                    : "No notifications yet"
               }
               description={
                 filter === "unread"
-                  ? "All recent notifications have been read."
-                  : "Order, stock, and account alerts appear here."
+                  ? isKm
+                    ? "ការជូនដំណឹងថ្មីៗទាំងអស់ត្រូវបានអានរួចហើយ។"
+                    : "All recent notifications have been read."
+                  : isKm
+                    ? "ការជូនដំណឹងអំពីការបញ្ជាទិញ ស្តុកទំនិញ និងគណនីនឹងបង្ហាញនៅទីនេះ។"
+                    : "Order, stock, and account alerts appear here."
               }
               className="px-4 py-8"
             />
@@ -331,14 +349,17 @@ export function NotificationBell() {
                         aria-hidden="true"
                         className="size-2 rounded-full bg-blue-emphasis"
                       />
-                      <span className="sr-only">Unread</span>
+                      <span className="sr-only">
+                        {isKm ? "មិនទាន់អាន" : "Unread"}
+                      </span>
                     </span>
                   ) : null}
                 </button>
               )
             })
           )}
-        </div>
+          </div>
+        </ScrollArea>
 
         {hasMore ? (
           <>
@@ -352,7 +373,7 @@ export function NotificationBell() {
                 onClick={() => void loadMore()}
                 className="w-full justify-center text-text-secondary"
               >
-                Load more
+                {isKm ? "ផ្ទុកបន្ថែម" : "Load more"}
               </Button>
             </div>
           </>

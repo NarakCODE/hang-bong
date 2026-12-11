@@ -136,6 +136,34 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applyGlassEffectsToDocument(glassEffects)
   }, [glassEffects])
 
+  React.useEffect(() => {
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
+      return
+    }
+    const root = document.documentElement
+    const reconcile = () => {
+      const wrongTheme = resolvedTheme === "dark" ? "light" : "dark"
+      if (
+        !root.classList.contains(resolvedTheme) ||
+        root.classList.contains(wrongTheme) ||
+        root.style.colorScheme !== resolvedTheme
+      ) {
+        applyThemeToDocument(resolvedTheme, root)
+      }
+      const hasGlassClass = root.classList.contains("glass")
+      const hasGlassAttr = root.getAttribute("data-glass") === "true"
+      if (hasGlassClass !== glassEffects || hasGlassAttr !== glassEffects) {
+        applyGlassEffectsToDocument(glassEffects, root)
+      }
+    }
+    const observer = new MutationObserver(reconcile)
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-glass"],
+    })
+    return () => observer.disconnect()
+  }, [resolvedTheme, glassEffects])
+
   const setTheme = React.useCallback((nextTheme: string) => {
     const normalized = parseStoredTheme(nextTheme)
     try {

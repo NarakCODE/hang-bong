@@ -103,7 +103,19 @@ export function StorefrontHeader({
 
       <div className="hangbong-tma-sticky-bar flex flex-col gap-2 py-2.5">
         <div className="px-4">
-          <div className="flex h-10 items-center gap-2 rounded-lg border border-border-gray bg-bg-primary px-3 focus-within:ring-2 focus-within:ring-ring">
+          <div
+            onMouseDown={(event) => {
+              if (event.button !== 0) return
+              const target = event.target
+              if (!(target instanceof Element)) return
+              if (target.closest("input, button")) return
+              const input = event.currentTarget.querySelector("input")
+              if (!input) return
+              event.preventDefault()
+              input.focus()
+            }}
+            className="flex h-10 cursor-text items-center gap-2 rounded-lg border border-border-control bg-bg-primary px-3 has-[input:focus-visible]:border-ring/70 has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/20"
+          >
             <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-tertiary" />
             <input
               type="search"
@@ -115,7 +127,7 @@ export function StorefrontHeader({
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search products"
               aria-label="Search products"
-              className="min-w-0 flex-1 bg-transparent text-base text-text-primary placeholder:text-text-tertiary focus:outline-none sm:text-body-small-regular"
+              className="min-w-0 flex-1 bg-transparent text-base text-text-primary placeholder:text-text-tertiary outline-none"
             />
             {search ? (
               <button

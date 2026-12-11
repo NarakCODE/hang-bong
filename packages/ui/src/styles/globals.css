@@ -78,6 +78,8 @@
   --text-body-micro--line-height: 0.875rem;
   --text-body-micro--letter-spacing: 0.01em;
   --color-brand-cobalt: var(--brand-cobalt);
+  --color-brand-mark: var(--brand-mark);
+  --color-brand-mark-ink: var(--brand-mark-ink);
   --color-hangbong-primary: var(--hangbong-primary);
   --color-pos-action: var(--pos-action);
   --color-bg-base: var(--bg-base);
@@ -145,6 +147,7 @@
   --color-text-tooltip: var(--text-tooltip);
   --color-text-tooltip-secondary: var(--text-tooltip-secondary);
   --color-border-gray: var(--border-gray);
+  --color-border-control: var(--border-control);
   --color-stroke-sunburst: var(--stroke-sunburst);
   --color-stroke-sunburst-loading: var(--stroke-sunburst-loading);
   --color-red-base: var(--red-base);
@@ -210,6 +213,11 @@
   --shadow-surface-neutral-hover: var(--surface-neutral-hover-shadow);
   --shadow-surface-recessed: var(--surface-recessed-shadow);
   --shadow-surface-elevated: var(--surface-elevated-shadow);
+  --color-switch-thumb-top: var(--switch-thumb-top);
+  --color-switch-thumb-bottom: var(--switch-thumb-bottom);
+  --shadow-switch-track-unchecked: var(--switch-track-unchecked-shadow);
+  --shadow-switch-track-checked: var(--switch-track-checked-shadow);
+  --shadow-switch-thumb: var(--switch-thumb-shadow);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -348,6 +356,8 @@
   --brand-black: #000000;
   --hangbong-primary: #1647ff;
   --brand-cobalt: var(--hangbong-primary);
+  --brand-mark: #2563ff;
+  --brand-mark-ink: #090d16;
   --bg-base: #ffffff;
   --bg-primary: #ffffff;
   --bg-secondary: #fafafa;
@@ -390,7 +400,7 @@
   --fill-quaternary: #e8e8e8;
   --fill-quinary: #f0f0f0;
   --fill-inverse: #ffffff;
-  --fill-green: oklch(62.695% 0.18045 148.232);
+  --fill-green: oklch(0.53 0.15 150);
   --fill-green-hover: color-mix(
     in oklch,
     oklch(62.695% 0.18045 148.232) 10%,
@@ -430,6 +440,7 @@
   --text-tooltip: #ffffff;
   --text-tooltip-secondary: #b4b4b4;
   --border-gray: #eeeeee;
+  --border-control: #8a8a91;
   --stroke-sunburst: rgb(255, 255, 255);
   --stroke-sunburst-loading: rgba(255, 255, 255, 0.8);
   --red-base: oklch(63.7% 0.237 25.331);
@@ -498,6 +509,20 @@
   --surface-elevated-shadow:
     0 0 0 1px var(--color-shadow-ring-2), 0 4px 8px -2px var(--color-shadow-1),
     0 12px 24px -4px var(--color-shadow-2);
+  --switch-on-width-default: 1.5px;
+  --switch-on-start-default: 8.25px;
+  --switch-off-end-default: 5.5px;
+  --switch-off-end-lg: 6.5px;
+  --switch-off-border-width: 1.5px;
+  --switch-thumb-top: #ffffff;
+  --switch-thumb-bottom: #edf0f3;
+  --switch-track-unchecked-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.14), inset 0 0 0 1px rgb(0 0 0 / 0.06);
+  --switch-track-checked-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.16), inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  --switch-thumb-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.18), 0 2px 4px rgb(0 0 0 / 0.1);
 }
 
 .dark {
@@ -588,7 +613,7 @@
   --fill-quaternary: #232221;
   --fill-quinary: #2b2a28;
   --fill-inverse: #121110;
-  --fill-green: oklch(0.792 0.209 151.711);
+  --fill-green: oklch(0.53 0.14 152);
   --fill-green-hover: color-mix(
     in oklch,
     oklch(0.792 0.209 151.711) 90%,
@@ -632,6 +657,7 @@
   --text-tooltip: #ecebe9;
   --text-tooltip-secondary: #b4b4b4;
   --border-gray: #2e2d2b;
+  --border-control: #787672;
   --stroke-sunburst: rgba(255, 255, 255, 0.4);
   --stroke-sunburst-loading: rgba(255, 255, 255, 0.15);
   --red-base: oklch(0.704 0.191 22.216);
@@ -708,6 +734,15 @@
   --info-solid: oklch(0.52 0.16 245);
   --info-foreground: oklch(0.985 0 0);
   --hairline: oklch(1 0 0 / 6%);
+  --switch-thumb-top: #ffffff;
+  --switch-thumb-bottom: #e5e7eb;
+  --switch-track-unchecked-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --switch-track-checked-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --switch-thumb-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85), 0 0 0 0.5px rgb(0 0 0 / 0.35),
+    0 2px 5px rgb(0 0 0 / 0.45);
 }
 
 @layer base {
@@ -754,17 +789,12 @@
   html {
     @apply font-sans antialiased;
     font-synthesis-weight: none;
-    scrollbar-gutter: stable;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }
-  /* html already reserves the scrollbar gutter stably; prevent Radix/react-remove-scroll
-     from collapsing the gutter or adding duplicate body right-margin/padding when dialogs/sheets lock scroll. */
-  body[data-scroll-locked] {
-    margin-right: 0 !important;
-    padding-right: 0 !important;
-    --removed-body-scroll-bar-size: 0px !important;
+  html[lang="km"] {
+    line-height: 1.625;
   }
   h1,
   h2,
@@ -1399,7 +1429,7 @@
     [data-slot="input-surface"][data-variant="control"],
     [data-slot="textarea"][data-variant="control"],
     [data-slot="input-group"]:not([data-variant="chromeless"])
-  ):not(:disabled):not([data-disabled]):not([readonly]):not([data-readonly]):not(:focus-visible):not(:has(:is(input, textarea):focus-visible)):hover {
+  ):not(:disabled):not([data-disabled]):not([readonly]):not([data-readonly]):not(:has([readonly])):not(:focus-visible):not(:has(:is(input, textarea):focus-visible)):hover {
   background-color: var(--glass-btn-secondary-hover);
   border-color: transparent;
   --tw-shadow: var(--surface-neutral-hover-shadow);
@@ -1411,7 +1441,7 @@
     [data-slot="input-surface"][data-variant="control"],
     [data-slot="textarea"][data-variant="control"],
     [data-slot="input-group"]:not([data-variant="chromeless"])
-  ):not(:disabled):not([data-disabled]):is(:focus-visible, :has(:is(input, textarea):focus-visible)) {
+  ):not(:disabled):not([data-disabled]):not([readonly]):not([data-readonly]):not(:has([readonly])):is(:focus-visible, :has(:is(input, textarea):focus-visible)) {
   background-color: var(--glass-field-focus-bg);
   border-color: var(--glass-field-focus-border);
   --tw-shadow: var(--surface-neutral-shadow);

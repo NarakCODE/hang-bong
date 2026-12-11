@@ -7,6 +7,7 @@ import {
 import { env } from "../../env.js"
 import { AppError } from "../../lib/errors.js"
 
+import { InstagramChannelAdapter } from "./instagram-adapter.js"
 import { MessengerChannelAdapter } from "./messenger-adapter.js"
 import { TelegramChannelAdapter } from "./telegram-adapter.js"
 
@@ -42,12 +43,17 @@ export class ChannelRegistry {
 export function createChannelRegistry(options?: {
   telegramAdapter?: ChannelAdapter
   messengerAdapter?: ChannelAdapter
+  instagramAdapter?: ChannelAdapter
   messengerEnabled?: boolean
+  instagramEnabled?: boolean
 }): ChannelRegistry {
   const registry = new ChannelRegistry()
   registry.register(options?.telegramAdapter ?? new TelegramChannelAdapter())
   if (options?.messengerEnabled ?? env.OMNICHANNEL_MESSENGER_ENABLED) {
     registry.register(options?.messengerAdapter ?? new MessengerChannelAdapter())
+  }
+  if (options?.instagramEnabled ?? env.OMNICHANNEL_INSTAGRAM_ENABLED) {
+    registry.register(options?.instagramAdapter ?? new InstagramChannelAdapter())
   }
   return registry
 }

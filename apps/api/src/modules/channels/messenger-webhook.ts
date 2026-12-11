@@ -33,6 +33,7 @@ export const MESSENGER_WEBHOOK_BODY_LIMIT = 1_048_576
 
 export type MessengerWebhookDeps = {
   enabled: boolean
+  instagramEnabled?: boolean
   appSecret: string | undefined
   verifyToken: string | undefined
   findConnection(
@@ -42,6 +43,7 @@ export type MessengerWebhookDeps = {
   recordEvent(input: {
     storeId: string
     connectionId: string
+    provider?: ChannelProvider
     eventType: string
     dedupeKey: string
     payload: Record<string, unknown>
@@ -54,6 +56,7 @@ export type MessengerWebhookDeps = {
 export function createDefaultMessengerWebhookDeps(): MessengerWebhookDeps {
   return {
     enabled: env.OMNICHANNEL_MESSENGER_ENABLED,
+    instagramEnabled: env.OMNICHANNEL_INSTAGRAM_ENABLED,
     appSecret: env.META_APP_SECRET,
     verifyToken: env.META_WEBHOOK_VERIFY_TOKEN,
     findConnection: (provider, externalAccountId) =>
@@ -62,7 +65,7 @@ export function createDefaultMessengerWebhookDeps(): MessengerWebhookDeps {
       const { event, inserted } = await recordInboundEvent({
         storeId: input.storeId,
         connectionId: input.connectionId,
-        provider: "messenger",
+        provider: input.provider ?? "messenger",
         eventType: input.eventType,
         dedupeKey: input.dedupeKey,
         payload: input.payload,
@@ -176,10 +179,14 @@ export async function registerMessengerWebhookRoutes(
         const toEnqueue: ChannelInboundJob[] = []
 
         for (const event of events) {
-          let connection = connectionCache.get(event.pageId)
+          if (event.provider === "instagram" && !deps.instagramEnabled) {
+            continue
+          }
+          const cacheKey = `${event.provider}:${event.pageId}`
+          let connection = connectionCache.get(cacheKey)
           if (connection === undefined) {
-            connection = await deps.findConnection("messenger", event.pageId)
-            connectionCache.set(event.pageId, connection)
+            connection = await deps.findConnection(event.provider, event.pageId)
+            connectionCache.set(cacheKey, connection)
           }
           // Unknown/disconnected Pages are acknowledged but never routed.
           if (!connection) continue
@@ -188,6 +195,7 @@ export async function registerMessengerWebhookRoutes(
           const recorded = await deps.recordEvent({
             storeId: connection.storeId,
             connectionId: connection.id,
+            provider: event.provider,
             eventType: event.eventType,
             dedupeKey: event.dedupeKey,
             payload: event.payload,
@@ -198,7 +206,7 @@ export async function registerMessengerWebhookRoutes(
               inboundEventId: recorded.eventId,
               storeId: connection.storeId,
               connectionId: connection.id,
-              provider: "messenger",
+              provider: event.provider,
             })
           }
           touched.add(connection.id)

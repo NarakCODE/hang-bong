@@ -596,7 +596,7 @@ function Composer({
       {disclaimer ? (
         <p
           data-slot="composer-disclaimer"
-          className="relative z-[5] select-none px-3 py-2 text-center text-body-mini-regular text-text-quaternary"
+          className="relative z-[5] select-none px-3 py-2 text-center text-body-mini-regular text-text-tertiary"
         >
           {disclaimer}
         </p>

@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { Button, buttonVariants } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
-import { InputGroup } from "@workspace/ui/components/ui/input-group"
+import { InputGroup, InputGroupInput } from "@workspace/ui/components/ui/input-group"
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@workspace/ui/components/ui/input-otp"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { SegmentedTabs, SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
@@ -206,6 +207,35 @@ test("globals.css defines all glass surface primitives and shadow tokens", () =>
   )
   assert.match(smallGroup, /\bh-7\b/)
   assert.match(smallGroup, /rounded-sm/)
+  assert.match(inputHtml, /has-\[\[data-slot=input\]:focus-visible\]:border-ring\/70/)
+  assert.doesNotMatch(inputHtml, /\bhas-focus-visible:/)
+  const standaloneInputHtml = renderToStaticMarkup(
+    React.createElement(Input, { standalone: true, placeholder: "Name" })
+  )
+  assert.match(standaloneInputHtml, /not-focus-visible:/)
+  const errorGroupHtml = renderToStaticMarkup(
+    React.createElement(
+      InputGroup,
+      null,
+      React.createElement(InputGroupInput, { "aria-invalid": true })
+    )
+  )
+  assert.match(errorGroupHtml, /has-\[\[data-slot=input-group-control\]:focus-visible\]:ring-fill-red\/20/)
+  assert.doesNotMatch(errorGroupHtml, /has-\[\[data-slot\]\[aria-invalid=true\]\]:ring-\[3px\]/)
+  const otpHtml = renderToStaticMarkup(
+    React.createElement(InputOTP, {
+      maxLength: 2,
+      "aria-invalid": true,
+      children: React.createElement(
+        InputOTPGroup,
+        null,
+        React.createElement(InputOTPSlot, { index: 0 }),
+        React.createElement(InputOTPSlot, { index: 1 })
+      ),
+    })
+  )
+  assert.match(otpHtml, /group\/otp-group/)
+  assert.doesNotMatch(otpHtml, /has-aria-invalid:ring-\[3px\]/)
 
   const regularSegment = renderToStaticMarkup(
     React.createElement(

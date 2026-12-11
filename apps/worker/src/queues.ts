@@ -5,6 +5,7 @@ import {
   type ChannelInboundJob,
   type ChannelOutboundJob,
   type TelegramOutboundJob,
+  type WebhookDeliveryJob,
 } from "@hangbong/contracts"
 
 import { queueConnection } from "./redis.js"
@@ -79,6 +80,40 @@ export const dailyOpsQueue = new Queue(QUEUE_NAMES.dailyOpsSummary, {
     removeOnFail: { count: 50 },
   },
 })
+
+export const growthSchedulerQueue = new Queue(QUEUE_NAMES.growthScheduler, {
+  connection: queueConnection,
+  defaultJobOptions: {
+    removeOnComplete: { count: 20 },
+    removeOnFail: { count: 50 },
+  },
+})
+
+export const webhookDeliveryQueue = new Queue<WebhookDeliveryJob>(
+  QUEUE_NAMES.webhookDelivery,
+  {
+    connection: queueConnection,
+    defaultJobOptions: {
+      attempts: 5,
+      backoff: { type: "exponential", delay: 3000 },
+      removeOnComplete: { count: 200, age: 3600 },
+      removeOnFail: { count: 500, age: 86400 },
+    },
+  }
+)
+
+export async function enqueueWebhookDeliveryBulk(
+  jobs: readonly WebhookDeliveryJob[]
+): Promise<void> {
+  if (jobs.length === 0) return
+  await webhookDeliveryQueue.addBulk(
+    jobs.map((job) => ({
+      name: "deliver",
+      data: job,
+      opts: { jobId: `wh:${job.deliveryId}` },
+    }))
+  )
+}
 
 export async function enqueueOutbound(job: TelegramOutboundJob): Promise<void> {
   await telegramOutboundQueue.add(job.kind, {

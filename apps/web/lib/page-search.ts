@@ -26,6 +26,7 @@ export type PageSearchIconId =
   | "products"
   | "categories"
   | "builder"
+  | "broadcasts"
   | "finance"
   | "team"
   | "billing"
@@ -38,6 +39,7 @@ export type PageSearchIconId =
   | "payments"
   | "delivery"
   | "quick-replies"
+  | "webhooks"
   | "plus"
   | "external"
   | "admin"
@@ -177,6 +179,14 @@ export function buildMerchantPageSearchGroups(input: {
     href: "/dashboard/builder",
     icon: "builder",
     keywords: ["builder", "bot", "auto reply", "mini app", "flow", "chat shop"],
+  })
+  addPage(hasStorePermission(role, "broadcasts:view"), {
+    id: "page-broadcasts",
+    titleEn: labelsEn.broadcasts,
+    titleKm: labelsKm.broadcasts,
+    href: "/dashboard/broadcasts",
+    icon: "broadcasts",
+    keywords: ["broadcast", "campaign", "telegram", "promo", "mass message", "labels"],
   })
   addPage(hasStorePermission(role, "finance:view"), {
     id: "page-finance",
