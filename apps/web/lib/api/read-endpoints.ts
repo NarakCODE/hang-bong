@@ -3,11 +3,16 @@ import {
   adminStoreQuerySchema,
   adminUserQuerySchema,
   analyticsQuerySchema,
+  broadcastDetailDtoSchema,
+  broadcastDtoSchema,
+  broadcastListMetaSchema,
+  broadcastListQuerySchema,
   channelConnectionDtoSchema,
   channelEntitlementSummarySchema,
   channelProviderSchema,
   conversationListQuerySchema,
   customerDetailDtoSchema,
+  customerLabelDtoSchema,
   customerListMetaSchema,
   customerListQuerySchema,
   customerSummaryDtoSchema,
@@ -793,6 +798,7 @@ export function createReadApi(transport: ReadTransport) {
               q: parsed.data.q || undefined,
               status: parsed.data.status,
               provider: parsed.data.provider,
+              labelId: parsed.data.labelId,
             },
           }
         )
@@ -804,6 +810,52 @@ export function createReadApi(transport: ReadTransport) {
         transport.data(
           `${storePath(storeId)}/customers/${requireUuid(customerId, "Customer id")}`,
           customerDetailDtoSchema,
+          call
+        )
+      )
+    },
+
+    listCustomerLabels(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/customer-labels"),
+          z.array(customerLabelDtoSchema),
+          call
+        )
+      )
+    },
+
+    listBroadcasts(
+      storeId: string,
+      query?: z.input<typeof broadcastListQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = broadcastListQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.page(
+          storePath(storeId, "/broadcasts"),
+          broadcastDtoSchema,
+          {
+            ...call,
+            metaSchema: broadcastListMetaSchema,
+            query: {
+              cursor: parsed.data.cursor,
+              page: parsed.data.page,
+              limit: parsed.data.limit,
+              q: parsed.data.q || undefined,
+              status: parsed.data.status,
+            },
+          }
+        )
+      })
+    },
+
+    getBroadcast(storeId: string, broadcastId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          `${storePath(storeId)}/broadcasts/${requireUuid(broadcastId, "Broadcast id")}`,
+          broadcastDetailDtoSchema,
           call
         )
       )

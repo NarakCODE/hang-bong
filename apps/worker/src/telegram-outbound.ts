@@ -15,7 +15,10 @@ import {
   clearProductChannelMessage,
   decryptSecret,
   deliveredKeyCiphertexts,
+  markBroadcastSending,
   productChannelSyncSnapshot,
+  recordBroadcastRecipientFailed,
+  recordBroadcastRecipientSent,
   sha256Hex,
   storeBotTokenCiphertext,
   updateMessageDeliveryStatus,
@@ -88,7 +91,31 @@ export function startTelegramOutboundWorker(options?: {
         throw new DelayedError()
       }
       try {
+        if (data.broadcastId) {
+          await markBroadcastSending(data.storeId, data.broadcastId).catch(
+            () => {}
+          )
+        }
         const result = await deliver(data, options?.apiRoot)
+        if (data.broadcastId && data.broadcastRecipientId) {
+          const updated = await recordBroadcastRecipientSent({
+            storeId: data.storeId,
+            broadcastId: data.broadcastId,
+            recipientId: data.broadcastRecipientId,
+            providerMessageId: result.providerMessageId,
+          }).catch(() => false)
+          if (updated) {
+            await redis
+              .publish(
+                `orders:events:${data.storeId}`,
+                JSON.stringify({
+                  type: "broadcasts_updated",
+                  broadcastId: data.broadcastId,
+                })
+              )
+              .catch(() => {})
+          }
+        }
         if (data.inboxMessageId) {
           const updated = await updateMessageDeliveryStatus({
             storeId: data.storeId,
@@ -125,6 +152,35 @@ export function startTelegramOutboundWorker(options?: {
               })()
             : error
 
+        if (
+          data.broadcastId &&
+          data.broadcastRecipientId &&
+          isFinalOutboundFailure(
+            finalError,
+            job.attemptsMade,
+            job.opts.attempts ?? 1
+          )
+        ) {
+          const errMsg =
+            finalError instanceof Error ? finalError.message : "Delivery failed"
+          const updated = await recordBroadcastRecipientFailed({
+            storeId: data.storeId,
+            broadcastId: data.broadcastId,
+            recipientId: data.broadcastRecipientId,
+            errorMessage: redactOutboundSecrets(errMsg),
+          }).catch(() => false)
+          if (updated) {
+            await redis
+              .publish(
+                `orders:events:${data.storeId}`,
+                JSON.stringify({
+                  type: "broadcasts_updated",
+                  broadcastId: data.broadcastId,
+                })
+              )
+              .catch(() => {})
+          }
+        }
         if (
           data.inboxMessageId &&
           isFinalOutboundFailure(

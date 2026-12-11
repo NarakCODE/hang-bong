@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   LandmarkIcon,
+  MegaphoneIcon,
   PackageIcon,
   ReceiptTextIcon,
   TagsIcon,
@@ -196,6 +197,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       permission: "builder:edit",
       section: "telegram",
       keywords: "bot auto reply mini app flow",
+    },
+    {
+      key: "broadcasts",
+      href: "/dashboard/broadcasts",
+      icon: <MegaphoneIcon aria-hidden="true" />,
+      permission: "broadcasts:view",
+      section: "telegram",
+      keywords: "broadcast campaigns telegram promo labels audience",
     },
     {
       key: "finance",

@@ -100,6 +100,7 @@ export const queryKeys = {
       q?: string
       status: string
       provider?: string
+      labelId?: string
     }
   ) =>
     [
@@ -109,6 +110,22 @@ export const queryKeys = {
     ] as const,
   customerDetail: (scope: MerchantScope, customerId: string) =>
     [...queryKeys.customers(scope), "detail", customerId] as const,
+  customerLabels: (scope: MerchantScope) =>
+    [...queryKeys.customers(scope), "labels"] as const,
+
+  broadcasts: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "broadcasts"] as const,
+  broadcastPage: (
+    scope: MerchantScope,
+    filters: { page: number; limit: number; q?: string; status?: string }
+  ) =>
+    [
+      ...queryKeys.broadcasts(scope),
+      "page",
+      canonicalFilters(filters),
+    ] as const,
+  broadcastDetail: (scope: MerchantScope, broadcastId: string) =>
+    [...queryKeys.broadcasts(scope), "detail", broadcastId] as const,
 
   analyticsRoot: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "analytics"] as const,

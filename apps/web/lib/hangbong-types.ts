@@ -334,6 +334,7 @@ export const NAV_LABELS: Record<
     products: string
     categories: string
     builder: string
+    broadcasts: string
     team: string
     billing: string
     settings: string
@@ -349,6 +350,7 @@ export const NAV_LABELS: Record<
     products: "Products",
     categories: "Categories",
     builder: "Telegram chat shop",
+    broadcasts: "Broadcasts",
     team: "Team",
     billing: "Billing",
     settings: "Settings",
@@ -363,6 +365,7 @@ export const NAV_LABELS: Record<
     products: "ផលិតផល",
     categories: "ប្រភេទទំនិញ",
     builder: "ហាងជជែក Telegram",
+    broadcasts: "ផ្ញើសារជាក្រុម",
     team: "ក្រុមការងារ",
     billing: "គម្រោងសេវា",
     settings: "ការកំណត់",

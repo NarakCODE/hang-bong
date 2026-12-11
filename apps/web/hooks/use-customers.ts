@@ -1,13 +1,20 @@
 "use client"
 
 import type {
+  CreateCustomerLabelBody,
   CustomerListQuery,
   CustomerStatusFilter,
   UpdateCustomerBody,
+  UpdateCustomerLabelBody,
 } from "@hangbong/contracts"
 
 import { clientReads } from "@/lib/api/client-reads"
-import { updateStoreCustomer } from "@/lib/api/customers"
+import {
+  createCustomerLabel,
+  deleteCustomerLabel,
+  updateCustomerLabel,
+  updateStoreCustomer,
+} from "@/lib/api/customers"
 import {
   impersonationCall,
   missingId,
@@ -31,6 +38,7 @@ export type CustomerPageQuery = {
   q: string
   status: CustomerStatusFilter
   provider?: CustomerListQuery["provider"]
+  labelId?: string
 }
 
 export function useCustomers(
@@ -39,7 +47,7 @@ export function useCustomers(
   scope?: ReadScope
 ) {
   const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
-  const { page, limit, q, status, provider } = query
+  const { page, limit, q, status, provider, labelId } = query
   return useApiQuery({
     queryKey: queryKeys.customerPage(merchantScope, {
       page,
@@ -47,6 +55,7 @@ export function useCustomers(
       q,
       status,
       ...(provider ? { provider } : {}),
+      ...(labelId ? { labelId } : {}),
     }),
     enabled,
     staleTime: QUERY_POLICIES.customers.staleTime,
@@ -56,7 +65,7 @@ export function useCustomers(
       storeId
         ? clientReads.listCustomers(
             storeId,
-            { page, limit, q: q || undefined, status, provider },
+            { page, limit, q: q || undefined, status, provider, labelId },
             impersonationCall(scope?.impersonationSessionId)
           )
         : Promise.resolve(missingId("Store id")),
@@ -104,6 +113,95 @@ export function useUpdateCustomer(
           queryKeys.customerDetail(merchantScope, updated.id),
           updated
         )
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.customers(merchantScope),
+        })
+      },
+    }
+  )
+}
+
+export function useCustomerLabels(
+  storeId: string | undefined,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  return useApiQuery({
+    queryKey: queryKeys.customerLabels(merchantScope),
+    enabled,
+    staleTime: QUERY_POLICIES.customers.staleTime,
+    gcTime: QUERY_POLICIES.customers.gcTime,
+    query: () =>
+      storeId
+        ? clientReads.listCustomerLabels(
+            storeId,
+            impersonationCall(scope?.impersonationSessionId)
+          )
+        : Promise.resolve(missingId("Store id")),
+  })
+}
+
+export function useCreateCustomerLabel(
+  storeId: string | undefined,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope } = useMerchantQueryScope(storeId, scope)
+  return useApiMutation(
+    (input: WithCall<CreateCustomerLabelBody>) => {
+      const { body, call } = splitCall(input)
+      return storeId
+        ? createCustomerLabel(storeId, body, call)
+        : Promise.resolve(missingId("Store id"))
+    },
+    {
+      onSuccess: (_created, _input, queryClient) => {
+        if (!merchantScope.storeId || !merchantScope.principalId) return
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.customers(merchantScope),
+        })
+      },
+    }
+  )
+}
+
+export function useUpdateCustomerLabel(
+  storeId: string | undefined,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope } = useMerchantQueryScope(storeId, scope)
+  return useApiMutation(
+    (input: WithCall<{ labelId: string; patch: UpdateCustomerLabelBody }>) => {
+      const { body, call } = splitCall(input)
+      return storeId
+        ? updateCustomerLabel(storeId, body.labelId, body.patch, call)
+        : Promise.resolve(missingId("Store id"))
+    },
+    {
+      onSuccess: (_updated, _input, queryClient) => {
+        if (!merchantScope.storeId || !merchantScope.principalId) return
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.customers(merchantScope),
+        })
+      },
+    }
+  )
+}
+
+export function useDeleteCustomerLabel(
+  storeId: string | undefined,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope } = useMerchantQueryScope(storeId, scope)
+  return useApiMutation(
+    (input: WithCall<{ labelId: string }>) => {
+      const { body, call } = splitCall(input)
+      return storeId
+        ? deleteCustomerLabel(storeId, body.labelId, call)
+        : Promise.resolve(missingId("Store id"))
+    },
+    {
+      onSuccess: (_deleted, _input, queryClient) => {
+        if (!merchantScope.storeId || !merchantScope.principalId) return
         void queryClient.invalidateQueries({
           queryKey: queryKeys.customers(merchantScope),
         })

@@ -64,6 +64,13 @@
       "when": 1796660000000,
       "tag": "0008_customer_crm",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796670000000,
+      "tag": "0009_customer_labels_and_broadcasts",
+      "breakpoints": true
     }
   ]
 }

@@ -1175,6 +1175,139 @@ export const customers = pgTable(
   ]
 )
 
+export const customerLabels = pgTable(
+  "customer_labels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    color: text("color").notNull().default("blue"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("customer_labels_store_id_id_uq").on(table.storeId, table.id),
+    uniqueIndex("customer_labels_store_name_lower_uidx").on(
+      table.storeId,
+      sql`lower(${table.name})`
+    ),
+  ]
+)
+
+export const customerLabelAssignments = pgTable(
+  "customer_label_assignments",
+  {
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    labelId: uuid("label_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({
+      name: "customer_label_assignments_pk",
+      columns: [table.customerId, table.labelId],
+    }),
+    index("customer_label_assignments_store_label_idx").on(
+      table.storeId,
+      table.labelId,
+      table.customerId
+    ),
+    foreignKey({
+      name: "customer_label_assignments_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "customer_label_assignments_label_store_fk",
+      columns: [table.storeId, table.labelId],
+      foreignColumns: [customerLabels.storeId, customerLabels.id],
+    }).onDelete("cascade"),
+  ]
+)
+
+export const customerBroadcasts = pgTable(
+  "customer_broadcasts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    messageText: text("message_text").notNull(),
+    photoUrl: text("photo_url"),
+    ctaLabel: text("cta_label"),
+    ctaUrl: text("cta_url"),
+    audienceMode: text("audience_mode").notNull(),
+    includeLabelIds: jsonb("include_label_ids")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    excludeLabelIds: jsonb("exclude_label_ids")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    status: text("status").notNull().default("queued"),
+    totalRecipients: integer("total_recipients").notNull().default(0),
+    sentCount: integer("sent_count").notNull().default(0),
+    failedCount: integer("failed_count").notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("customer_broadcasts_store_id_id_uq").on(table.storeId, table.id),
+    index("customer_broadcasts_store_created_idx").on(
+      table.storeId,
+      table.createdAt.desc(),
+      table.id.desc()
+    ),
+  ]
+)
+
+export const customerBroadcastRecipients = pgTable(
+  "customer_broadcast_recipients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    broadcastId: uuid("broadcast_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    externalUserId: text("external_user_id").notNull(),
+    status: text("status").notNull().default("pending"),
+    providerMessageId: text("provider_message_id"),
+    errorMessage: text("error_message"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("customer_broadcast_recipients_broadcast_customer_uq").on(
+      table.broadcastId,
+      table.customerId
+    ),
+    index("customer_broadcast_recipients_store_broadcast_status_idx").on(
+      table.storeId,
+      table.broadcastId,
+      table.status
+    ),
+    foreignKey({
+      name: "customer_broadcast_recipients_broadcast_store_fk",
+      columns: [table.storeId, table.broadcastId],
+      foreignColumns: [customerBroadcasts.storeId, customerBroadcasts.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "customer_broadcast_recipients_cust_store_fk",
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customers.storeId, customers.id],
+    }).onDelete("cascade"),
+  ]
+)
+
 export const channelConnections = pgTable(
   "channel_connections",
   {

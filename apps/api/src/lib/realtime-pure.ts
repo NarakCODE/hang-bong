@@ -1332,6 +1332,10 @@ export class RealtimeHub {
             customerId?: string
           }
         | {
+            type: "broadcasts_updated"
+            broadcastId?: string
+          }
+        | {
             type: "billing_updated"
             planCode?: string
             status?: string
@@ -1373,6 +1377,20 @@ export class RealtimeHub {
         for (const client of clients) {
           this.queueSend(client, {
             event: "store.customers_updated",
+            data: frame,
+          })
+        }
+        return
+      }
+      if (event.type === "broadcasts_updated") {
+        const frame = {
+          type: "store.broadcasts_updated" as const,
+          storeId,
+          ...(event.broadcastId ? { broadcastId: event.broadcastId } : {}),
+        }
+        for (const client of clients) {
+          this.queueSend(client, {
+            event: "store.broadcasts_updated",
             data: frame,
           })
         }

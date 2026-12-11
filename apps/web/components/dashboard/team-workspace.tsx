@@ -139,7 +139,9 @@ const PERMISSION_LABELS: Record<StorePermission, string> = {
   "finance:refund": "Issue order refunds",
   "finance:export": "Export CSV & Excel reconciliation",
   "customers:view": "View customer directory & profiles",
-  "customers:edit": "Edit customer notes, contacts & archive",
+  "customers:edit": "Edit customer notes, labels, contacts & archive",
+  "broadcasts:view": "View Telegram broadcast campaigns",
+  "broadcasts:send": "Create & send Telegram broadcasts",
 }
 
 const PERMISSION_GROUPS: ReadonlyArray<PermissionGroupDef> = [
@@ -163,8 +165,13 @@ const PERMISSION_GROUPS: ReadonlyArray<PermissionGroupDef> = [
   },
   {
     id: "customers",
-    title: "Customers",
-    permissions: ["customers:view", "customers:edit"],
+    title: "Customers & broadcasts",
+    permissions: [
+      "customers:view",
+      "customers:edit",
+      "broadcasts:view",
+      "broadcasts:send",
+    ],
   },
   {
     id: "catalog",

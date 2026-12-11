@@ -181,6 +181,11 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     customerId: z.string().uuid().optional(),
   }),
   z.object({
+    type: z.literal("store.broadcasts_updated"),
+    storeId: z.string().uuid(),
+    broadcastId: z.string().uuid().optional(),
+  }),
+  z.object({
     type: z.literal("store.billing_updated"),
     storeId: z.string().uuid(),
     planCode: z.string().optional(),
@@ -414,6 +419,11 @@ export const realtimeSseEventSchema = z.discriminatedUnion("type", [
     type: z.literal("store.customers_updated"),
     storeId: z.string().uuid(),
     customerId: z.string().uuid().optional(),
+  }),
+  z.object({
+    type: z.literal("store.broadcasts_updated"),
+    storeId: z.string().uuid(),
+    broadcastId: z.string().uuid().optional(),
   }),
   z.object({
     type: z.literal("store.billing_updated"),

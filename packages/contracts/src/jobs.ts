@@ -44,6 +44,8 @@ export const telegramOutboundJobSchema = z.object({
   inboxMessageId: z.uuid().optional(),
   conversationId: z.uuid().optional(),
   attachmentObjectKey: z.string().max(512).optional(),
+  broadcastId: z.uuid().optional(),
+  broadcastRecipientId: z.uuid().optional(),
   replyRows: z.array(z.array(replyButtonSchema).max(8)).max(8).optional(),
   replyUrlButtons: z.array(replyUrlButtonSchema).max(8).optional(),
 })

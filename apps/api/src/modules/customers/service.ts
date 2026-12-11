@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   exists,
@@ -14,18 +15,24 @@ import {
 
 import {
   ERROR_CODES,
+  type CreateCustomerLabelBody,
   type CustomerChannelContactDto,
   type CustomerDetailDto,
+  type CustomerLabelColor,
+  type CustomerLabelDto,
   type CustomerListMeta,
   type CustomerListQuery,
   type CustomerOrderItemDto,
   type CustomerSummaryDto,
   type UpdateCustomerBody,
+  type UpdateCustomerLabelBody,
 } from "@hangbong/contracts"
 import {
   channelConnections,
   channelContacts,
   conversations,
+  customerLabelAssignments,
+  customerLabels,
   customers,
   findCustomerChannelContact,
   getActiveTelegramConnection,
@@ -36,7 +43,7 @@ import {
 } from "@hangbong/db"
 
 import { likeContains } from "../../lib/cursor.js"
-import { AppError } from "../../lib/errors.js"
+import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { resolveMediaUrlSync } from "../../lib/media.js"
 import { publishStoreCustomersUpdatedEvent } from "../../lib/order-events.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
@@ -198,7 +205,8 @@ async function hydrateCustomerSummaries(
   if (rows.length === 0) return []
   const customerIds = rows.map((row) => row.id)
 
-  const [contactRows, orderAggRows, conversationRows] = await Promise.all([
+  const [contactRows, orderAggRows, conversationRows, labelRows] =
+    await Promise.all([
     db
       .select({
         id: channelContacts.id,
@@ -260,6 +268,31 @@ async function hydrateCustomerSummaries(
         desc(conversations.updatedAt),
         desc(conversations.id)
       ),
+    db
+      .select({
+        customerId: customerLabelAssignments.customerId,
+        id: customerLabels.id,
+        storeId: customerLabels.storeId,
+        name: customerLabels.name,
+        color: customerLabels.color,
+        createdAt: customerLabels.createdAt,
+        updatedAt: customerLabels.updatedAt,
+      })
+      .from(customerLabelAssignments)
+      .innerJoin(
+        customerLabels,
+        and(
+          eq(customerLabels.storeId, storeId),
+          eq(customerLabels.id, customerLabelAssignments.labelId)
+        )
+      )
+      .where(
+        and(
+          eq(customerLabelAssignments.storeId, storeId),
+          inArray(customerLabelAssignments.customerId, customerIds)
+        )
+      )
+      .orderBy(asc(sql`lower(${customerLabels.name})`)),
   ])
 
   const channelsByCustomer = new Map<string, CustomerChannelContactDto[]>()
@@ -318,6 +351,21 @@ async function hydrateCustomerSummaries(
     }
   }
 
+  const labelsByCustomer = new Map<string, CustomerLabelDto[]>()
+  for (const row of labelRows) {
+    const list = labelsByCustomer.get(row.customerId) ?? []
+    list.push({
+      id: row.id,
+      storeId: row.storeId,
+      name: row.name,
+      color: row.color as CustomerLabelColor,
+      customerCount: 0,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    })
+    labelsByCustomer.set(row.customerId, list)
+  }
+
   return rows.map((customer) => {
     const channels = channelsByCustomer.get(customer.id) ?? []
     const primaryChannel = channels[0] ?? null
@@ -356,6 +404,7 @@ async function hydrateCustomerSummaries(
       conversationId: conversationByCustomer.get(customer.id) ?? null,
       primaryChannel,
       channels,
+      labels: labelsByCustomer.get(customer.id) ?? [],
     }
   })
 }
@@ -422,6 +471,21 @@ export async function listStoreCustomers(
       )
     : undefined
 
+  const labelFilter = query.labelId
+    ? exists(
+        db
+          .select({ one: sql`1` })
+          .from(customerLabelAssignments)
+          .where(
+            and(
+              eq(customerLabelAssignments.storeId, storeId),
+              eq(customerLabelAssignments.customerId, customers.id),
+              eq(customerLabelAssignments.labelId, query.labelId)
+            )
+          )
+      )
+    : undefined
+
   const cursorFilter = resolved.cursor
     ? or(
         lt(customers.updatedAt, resolved.cursor.createdAt),
@@ -436,6 +500,7 @@ export async function listStoreCustomers(
     eq(customers.storeId, storeId),
     statusFilter,
     providerFilter,
+    labelFilter,
     searchFilter
   )
   const pageWhere = cursorFilter ? and(baseWhere, cursorFilter) : baseWhere
@@ -456,7 +521,7 @@ export async function listStoreCustomers(
       .orderBy(desc(customers.updatedAt), desc(customers.id))
       .limit(resolved.limit + 1)
       .offset(resolved.offset),
-    pattern || query.provider
+    pattern || query.provider || query.labelId
       ? db
           .select({ count: sql<number>`count(*)::int` })
           .from(customers)
@@ -560,25 +625,223 @@ export async function updateStoreCustomer(
   const lastName = cleanNullableText(body.lastName)
   const phone = cleanNullableText(body.phone)
   const notes = cleanNullableText(body.notes)
+  const uniqueLabelIds =
+    body.labelIds !== undefined ? Array.from(new Set(body.labelIds)) : null
 
-  await db
-    .update(customers)
-    .set({
-      ...(firstName !== undefined ? { firstName } : {}),
-      ...(lastName !== undefined ? { lastName } : {}),
-      ...(firstName !== undefined || lastName !== undefined
-        ? { profileCustomized: true }
-        : {}),
-      ...(phone !== undefined ? { phone } : {}),
-      ...(notes !== undefined ? { notes } : {}),
-      ...(body.archived !== undefined
-        ? { archivedAt: body.archived ? (existing.archivedAt ?? now) : null }
-        : {}),
-      updatedAt: now,
-    })
-    .where(and(eq(customers.id, customerId), eq(customers.storeId, storeId)))
+  if (uniqueLabelIds && uniqueLabelIds.length > 0) {
+    const owned = await db
+      .select({ id: customerLabels.id })
+      .from(customerLabels)
+      .where(
+        and(
+          eq(customerLabels.storeId, storeId),
+          inArray(customerLabels.id, uniqueLabelIds)
+        )
+      )
+    if (owned.length !== uniqueLabelIds.length) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "One or more customer labels do not belong to this store"
+      )
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(customers)
+      .set({
+        ...(firstName !== undefined ? { firstName } : {}),
+        ...(lastName !== undefined ? { lastName } : {}),
+        ...(firstName !== undefined || lastName !== undefined
+          ? { profileCustomized: true }
+          : {}),
+        ...(phone !== undefined ? { phone } : {}),
+        ...(notes !== undefined ? { notes } : {}),
+        ...(body.archived !== undefined
+          ? { archivedAt: body.archived ? (existing.archivedAt ?? now) : null }
+          : {}),
+        updatedAt: now,
+      })
+      .where(and(eq(customers.id, customerId), eq(customers.storeId, storeId)))
+
+    if (uniqueLabelIds !== null) {
+      await tx
+        .delete(customerLabelAssignments)
+        .where(
+          and(
+            eq(customerLabelAssignments.storeId, storeId),
+            eq(customerLabelAssignments.customerId, customerId)
+          )
+        )
+      if (uniqueLabelIds.length > 0) {
+        await tx.insert(customerLabelAssignments).values(
+          uniqueLabelIds.map((labelId) => ({
+            storeId,
+            customerId,
+            labelId,
+            createdAt: now,
+          }))
+        )
+      }
+    }
+  })
 
   await invalidateCustomerCacheForCustomer(storeId, customerId)
   publishStoreCustomersUpdatedEvent(storeId, customerId)
   return getStoreCustomerDetail(storeId, customerId)
+}
+
+const MAX_STORE_CUSTOMER_LABELS = 50
+
+export async function listStoreCustomerLabels(
+  storeId: string
+): Promise<CustomerLabelDto[]> {
+  const rows = await db
+    .select({
+      id: customerLabels.id,
+      storeId: customerLabels.storeId,
+      name: customerLabels.name,
+      color: customerLabels.color,
+      createdAt: customerLabels.createdAt,
+      updatedAt: customerLabels.updatedAt,
+      customerCount: sql<number>`count(${customerLabelAssignments.customerId})::int`,
+    })
+    .from(customerLabels)
+    .leftJoin(
+      customerLabelAssignments,
+      and(
+        eq(customerLabelAssignments.storeId, storeId),
+        eq(customerLabelAssignments.labelId, customerLabels.id)
+      )
+    )
+    .where(eq(customerLabels.storeId, storeId))
+    .groupBy(customerLabels.id)
+    .orderBy(asc(sql`lower(${customerLabels.name})`))
+
+  return rows.map((row) => ({
+    id: row.id,
+    storeId: row.storeId,
+    name: row.name,
+    color: row.color as CustomerLabelColor,
+    customerCount: row.customerCount ?? 0,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }))
+}
+
+export async function createStoreCustomerLabel(
+  storeId: string,
+  body: CreateCustomerLabelBody
+): Promise<CustomerLabelDto> {
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(customerLabels)
+    .where(eq(customerLabels.storeId, storeId))
+  if ((countRow?.count ?? 0) >= MAX_STORE_CUSTOMER_LABELS) {
+    throw new AppError(
+      ERROR_CODES.ENTITLEMENT_LIMIT,
+      409,
+      "Maximum number of customer labels reached"
+    )
+  }
+
+  try {
+    const [created] = await db
+      .insert(customerLabels)
+      .values({
+        storeId,
+        name: body.name,
+        color: body.color,
+      })
+      .returning()
+    if (!created) {
+      throw new AppError(ERROR_CODES.INTERNAL, 500, "Failed to create label")
+    }
+    publishStoreCustomersUpdatedEvent(storeId)
+    return {
+      id: created.id,
+      storeId: created.storeId,
+      name: created.name,
+      color: created.color as CustomerLabelColor,
+      customerCount: 0,
+      createdAt: created.createdAt.toISOString(),
+      updatedAt: created.updatedAt.toISOString(),
+    }
+  } catch (error) {
+    if (pgErrorCode(error) === "23505") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "A label with this name already exists"
+      )
+    }
+    throw error
+  }
+}
+
+export async function updateStoreCustomerLabel(
+  storeId: string,
+  labelId: string,
+  body: UpdateCustomerLabelBody
+): Promise<CustomerLabelDto> {
+  try {
+    const [updated] = await db
+      .update(customerLabels)
+      .set({
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.color !== undefined ? { color: body.color } : {}),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(customerLabels.id, labelId), eq(customerLabels.storeId, storeId))
+      )
+      .returning()
+    if (!updated) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Customer label not found")
+    }
+    const [countRow] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(customerLabelAssignments)
+      .where(
+        and(
+          eq(customerLabelAssignments.storeId, storeId),
+          eq(customerLabelAssignments.labelId, labelId)
+        )
+      )
+    publishStoreCustomersUpdatedEvent(storeId)
+    return {
+      id: updated.id,
+      storeId: updated.storeId,
+      name: updated.name,
+      color: updated.color as CustomerLabelColor,
+      customerCount: countRow?.count ?? 0,
+      createdAt: updated.createdAt.toISOString(),
+      updatedAt: updated.updatedAt.toISOString(),
+    }
+  } catch (error) {
+    if (pgErrorCode(error) === "23505") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "A label with this name already exists"
+      )
+    }
+    throw error
+  }
+}
+
+export async function deleteStoreCustomerLabel(
+  storeId: string,
+  labelId: string
+): Promise<{ id: string; deleted: boolean }> {
+  const [deleted] = await db
+    .delete(customerLabels)
+    .where(and(eq(customerLabels.id, labelId), eq(customerLabels.storeId, storeId)))
+    .returning({ id: customerLabels.id })
+  if (!deleted) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Customer label not found")
+  }
+  publishStoreCustomersUpdatedEvent(storeId)
+  return { id: deleted.id, deleted: true }
 }
