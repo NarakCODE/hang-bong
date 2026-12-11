@@ -44,8 +44,10 @@ export default function CategoriesPage() {
   const [addOpen, setAddOpen] = React.useState(false)
   const [newCategoryName, setNewCategoryName] = React.useState("")
   const [newCategoryKm, setNewCategoryKm] = React.useState("")
+  const [nameError, setNameError] = React.useState<string | null>(null)
   const [creating, setCreating] = React.useState(false)
   const creatingRef = React.useRef(false)
+  const categoryNameInputRef = React.useRef<HTMLInputElement | null>(null)
   const [reorderingKey, setReorderingKey] = React.useState<string | null>(null)
   const reorderingRef = React.useRef(false)
 
@@ -69,7 +71,13 @@ export default function CategoriesPage() {
 
   const handleAddCategory = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (creatingRef.current || !newCategoryName.trim()) return
+    if (creatingRef.current) return
+    if (!newCategoryName.trim()) {
+      setNameError("Enter a category name.")
+      categoryNameInputRef.current?.focus()
+      return
+    }
+    setNameError(null)
     creatingRef.current = true
     setCreating(true)
     try {
@@ -255,6 +263,7 @@ export default function CategoriesPage() {
         open={addOpen}
         onOpenChange={(nextOpen) => {
           if (!nextOpen && creatingRef.current) return
+          if (!nextOpen) setNameError(null)
           setAddOpen(nextOpen)
         }}
       >
@@ -278,6 +287,7 @@ export default function CategoriesPage() {
           <DialogBody>
             <form
               id="add-category-form"
+              noValidate
               onSubmit={(event) => void handleAddCategory(event)}
               className="flex flex-col gap-4"
             >
@@ -287,6 +297,7 @@ export default function CategoriesPage() {
                 </span>
                 <div className="flex flex-col gap-3">
                   <Input
+                    ref={categoryNameInputRef}
                     label={
                       <span className="text-body-mini-medium text-text-secondary">
                         English
@@ -294,7 +305,13 @@ export default function CategoriesPage() {
                     }
                     placeholder="e.g. Seasonal specials"
                     value={newCategoryName}
-                    onChange={(event) => setNewCategoryName(event.target.value)}
+                    error={Boolean(nameError)}
+                    errorMessage={nameError ?? undefined}
+                    reserveFeedbackSpace
+                    onChange={(event) => {
+                      setNewCategoryName(event.target.value)
+                      if (nameError) setNameError(null)
+                    }}
                     required
                   />
                   <Input
@@ -325,7 +342,6 @@ export default function CategoriesPage() {
               type="submit"
               form="add-category-form"
               iconStart="plus"
-              disabled={!newCategoryName.trim()}
               loading={{ isLoading: creating }}
             >
               Add category

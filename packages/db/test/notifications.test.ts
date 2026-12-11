@@ -50,6 +50,8 @@ describe("notification contracts", () => {
       "store.suspended",
       "store.reactivated",
       "user.registration_pending",
+      "auth.new_login",
+      "live_comment.captured",
       "system.announcement",
     ])
     assert.deepEqual(NOTIFICATION_SEVERITIES, [

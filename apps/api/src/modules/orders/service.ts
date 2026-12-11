@@ -81,6 +81,7 @@ import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { enqueueTelegram, enqueueTelegramBulk } from "../../queues.js"
 import { invalidatePublicCatalog } from "../catalog/service.js"
 import { safeEnqueueChannelOutbound } from "../channels/service.js"
+import { dispatchStoreWebhookEvent } from "../growth/service.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import {
   buildOrderDeliverySnapshotColumns,
@@ -582,6 +583,14 @@ export async function finalizeCreatedOrder(
   })
   await invalidatePublicCatalog(store.id)
   await enqueueOrderChannelSync(store.id, created.id)
+  void dispatchStoreWebhookEvent(store.id, "order.created", {
+    orderId: created.id,
+    orderNumber: created.orderNumber,
+    status: unifiedStatus,
+    currency: created.currency,
+    totalMinor: created.totalMinor,
+    trackingToken: created.trackingToken,
+  })
   return created
 }
 
@@ -1102,6 +1111,11 @@ export async function decidePayment(
     })
     await invalidatePublicCatalog(storeId)
     await enqueueOrderChannelSync(storeId, order.id)
+    void dispatchStoreWebhookEvent(storeId, "order.cancelled", {
+      orderId: nextOrder.id,
+      orderNumber: nextOrder.orderNumber,
+      reason: reason ?? null,
+    })
     return presentOrder(nextOrder, await itemsOf(order.id))
   }
   let paid: { alreadyPaid: boolean; order: Order }
@@ -1154,6 +1168,14 @@ export async function decidePayment(
         currency: paid.order.currency,
       },
       dedupeKey: `order:paid:${paid.order.id}`,
+    })
+    void dispatchStoreWebhookEvent(storeId, "order.paid", {
+      orderId: paid.order.id,
+      orderNumber: paid.order.orderNumber,
+      currency: paid.order.currency,
+      totalMinor: paid.order.totalMinor,
+      paidAt: paid.order.paidAt?.toISOString() ?? new Date().toISOString(),
+      trackingToken: paid.order.trackingToken,
     })
   }
   publishStoreOrderEvent(storeId, {
@@ -1524,6 +1546,16 @@ export async function fulfillOrder(
       updated.fulfillmentStatus
     ),
   })
+  if (status === "shipped" || status === "completed") {
+    void dispatchStoreWebhookEvent(storeId, "order.fulfilled", {
+      orderId: updated.id,
+      orderNumber: updated.orderNumber,
+      fulfillmentStatus: updated.fulfillmentStatus,
+      trackingNumber: updated.trackingNumber ?? null,
+      trackingUrl: updated.trackingUrl ?? null,
+      trackingToken: updated.trackingToken,
+    })
+  }
   return presentOrder(updated, await itemsOf(order.id))
 }
 
@@ -1895,6 +1927,14 @@ export async function notifyOrderPaidEffects(
   })
   await invalidatePublicCatalog(order.storeId)
   await enqueueOrderChannelSync(order.storeId, order.id)
+  void dispatchStoreWebhookEvent(order.storeId, "order.paid", {
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    currency: order.currency,
+    totalMinor: order.totalMinor,
+    paidAt: order.paidAt?.toISOString() ?? new Date().toISOString(),
+    trackingToken: order.trackingToken,
+  })
 }
 
 export async function presentOrderByRow(order: Order) {
@@ -1957,6 +1997,7 @@ async function notifyPaid(order: Order): Promise<void> {
   const digital = items.some((item) => item.fulfillmentType === "digital_key")
   const jobs: TelegramOutboundJob[] = []
   const tgChatId = tgContact ? Number(tgContact.externalUserId) : Number.NaN
+  const trackLink = `${env.MINI_APP_BASE_URL}/track/${encodeURIComponent(order.trackingToken)}`
   if (Number.isSafeInteger(tgChatId)) {
     jobs.push({
       groupKey: order.storeId,
@@ -1966,7 +2007,7 @@ async function notifyPaid(order: Order): Promise<void> {
       orderId: order.id,
       text: digital
         ? undefined
-        : `Payment received for ${order.orderNumber}. The store is preparing your order.`,
+        : `Payment received for ${order.orderNumber}. The store is preparing your order.\nTrack order: ${trackLink}`,
     })
   } else {
     const paymentToken = digital
@@ -2232,6 +2273,7 @@ async function presentOrder(
     courierPayableFeeMinor: order.courierPayableFeeMinor,
     trackingNumber: order.trackingNumber ?? null,
     trackingUrl: order.trackingUrl ?? null,
+    trackingToken: order.trackingToken,
     exchangeRateKhr: order.exchangeRateKhr,
     paidMinor: order.paidMinor,
     refundedMinor: order.refundedMinor,

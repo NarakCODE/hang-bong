@@ -18,6 +18,7 @@ import {
   ActivityIcon,
   FileCheck2Icon,
   LandmarkIcon,
+  MegaphoneIcon,
   MessageSquareIcon,
   PackageIcon,
   PlusIcon,
@@ -110,6 +111,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return (
         <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />
       )
+    case "broadcasts":
+      return <MegaphoneIcon aria-hidden="true" />
     case "finance":
       return <LandmarkIcon aria-hidden="true" />
     case "team":
@@ -151,6 +154,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return (
         <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />
       )
+    case "webhooks":
+      return <SlidersHorizontalIcon aria-hidden="true" />
     case "plus":
       return <PlusIcon aria-hidden="true" />
     case "external":

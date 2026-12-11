@@ -20,22 +20,24 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     team: true,
     billing: true,
     quickReplies: true,
+    webhooks: true,
   }
   const deliveryOnly = { store: false, channels: false, delivery: true }
 
   assert.deepEqual(
     getVisibleSettingsNavItems(fullAccess).map((item) => item.id),
     [
+      "store",
       "profile",
       "appearance",
       "notifications",
-      "store",
       "team",
       "billing",
       "channels",
       "payments",
       "delivery",
       "quick-replies",
+      "webhooks",
     ]
   )
   assert.deepEqual(

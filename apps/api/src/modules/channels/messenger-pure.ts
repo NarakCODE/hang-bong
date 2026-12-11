@@ -11,6 +11,8 @@ export const MESSENGER_OAUTH_SCOPES = [
   "pages_messaging",
   "pages_show_list",
   "pages_manage_metadata",
+  "pages_read_engagement",
+  "pages_manage_engagement",
 ] as const
 
 export const MESSENGER_SUBSCRIBED_FIELDS = [
@@ -19,6 +21,7 @@ export const MESSENGER_SUBSCRIBED_FIELDS = [
   "message_deliveries",
   "message_reads",
   "message_echoes",
+  "feed",
 ] as const
 
 export const MESSENGER_MAX_TEXT_LENGTH = 2000
@@ -77,12 +80,12 @@ function shortHash(value: unknown): string {
 type MessagingItem = Record<string, unknown>
 
 export type MessengerWebhookEvent = {
+  provider: "messenger" | "instagram"
   pageId: string
   eventType: string
   dedupeKey: string
   providerEventAt: Date | null
-  /** Stored as the durable `inbound_events` payload: one messaging item. */
-  payload: { pageId: string; event: MessagingItem }
+  payload: Record<string, unknown>
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -168,9 +171,17 @@ export function splitMessengerWebhookBody(body: unknown): {
   const root = asRecord(body)
   const events: MessengerWebhookEvent[] = []
   let ignored = 0
-  if (!root || root.object !== "page" || !Array.isArray(root.entry)) {
+  const rootObject = root ? asString(root.object) : null
+  if (
+    !root ||
+    (rootObject !== "page" && rootObject !== "instagram") ||
+    !Array.isArray(root.entry)
+  ) {
     return { events, ignored: 1 }
   }
+  const provider: "messenger" | "instagram" =
+    rootObject === "instagram" ? "instagram" : "messenger"
+
   for (const rawEntry of root.entry) {
     const entry = asRecord(rawEntry)
     const pageId = entry ? asString(entry.id) : null
@@ -179,7 +190,8 @@ export function splitMessengerWebhookBody(body: unknown): {
       continue
     }
     const items = Array.isArray(entry.messaging) ? entry.messaging : []
-    if (items.length === 0) {
+    const changes = Array.isArray(entry.changes) ? entry.changes : []
+    if (items.length === 0 && changes.length === 0) {
       ignored += 1
       continue
     }
@@ -195,11 +207,42 @@ export function splitMessengerWebhookBody(body: unknown): {
           ? new Date(item.timestamp)
           : null
       events.push({
+        provider,
         pageId,
         eventType,
         dedupeKey,
         providerEventAt: ts && !Number.isNaN(ts.getTime()) ? ts : null,
-        payload: { pageId, event: item },
+        payload: { provider, pageId, event: item },
+      })
+    }
+    for (const rawChange of changes) {
+      const change = asRecord(rawChange)
+      const field = change ? asString(change.field) : null
+      const value = change ? asRecord(change.value) : null
+      if (!change || !value || (field !== "feed" && field !== "comments")) {
+        ignored += 1
+        continue
+      }
+      const itemKind = asString(value.item)
+      const verb = asString(value.verb)
+      const isComment =
+        (field === "feed" && itemKind === "comment" && verb === "add") ||
+        (field === "comments" && Boolean(asString(value.id)))
+      if (!isComment) {
+        ignored += 1
+        continue
+      }
+      const commentId =
+        asString(value.comment_id) ?? asString(value.id) ?? shortHash([pageId, value])
+      const tsSec =
+        typeof value.created_time === "number" ? value.created_time * 1000 : NaN
+      events.push({
+        provider,
+        pageId,
+        eventType: "comment",
+        dedupeKey: `${provider}:comment:${pageId}:${commentId}`,
+        providerEventAt: Number.isFinite(tsSec) ? new Date(tsSec) : null,
+        payload: { provider, pageId, change },
       })
     }
   }

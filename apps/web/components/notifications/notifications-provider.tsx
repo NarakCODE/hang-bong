@@ -134,6 +134,7 @@ const SSE_EVENT_NAMES = [
   "store.delivery_updated",
   "store.qr_updated",
   "store.customers_updated",
+  "store.broadcasts_updated",
   "store.billing_updated",
   "store.subscribed",
   "store.unsubscribed",
@@ -735,6 +736,16 @@ export function NotificationsProvider({
                 q.queryKey[0] === "merchant" &&
                 q.queryKey[3] === frame.storeId &&
                 q.queryKey[4] === "customers",
+            })
+            break
+          }
+          case "store.broadcasts_updated": {
+            void queryClient.invalidateQueries({
+              predicate: (q) =>
+                Array.isArray(q.queryKey) &&
+                q.queryKey[0] === "merchant" &&
+                q.queryKey[3] === frame.storeId &&
+                q.queryKey[4] === "broadcasts",
             })
             break
           }

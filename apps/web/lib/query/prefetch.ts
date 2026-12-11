@@ -136,6 +136,32 @@ export function prefetchDashboardRoute(options: {
           )
         ),
     })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.customerLabels(scope),
+      staleTime: QUERY_POLICIES.customers.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listCustomerLabels(scope.storeId, call)),
+    })
+    return
+  }
+
+  if (route === "/dashboard/broadcasts" && can("broadcasts:view")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.broadcastPage(scope, {
+        page: 1,
+        limit: 20,
+        q: "",
+      }),
+      staleTime: QUERY_POLICIES.customers.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listBroadcasts(
+            scope.storeId,
+            { page: 1, limit: 20 },
+            call
+          )
+        ),
+    })
     return
   }
 

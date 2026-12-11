@@ -11,6 +11,8 @@ export const QUEUE_NAMES = {
   khqrPoller: "khqr-poller",
   paywayReconcile: "payway-reconcile",
   dailyOpsSummary: "daily-ops-summary",
+  growthScheduler: "growth-scheduler",
+  webhookDelivery: "webhook-delivery",
 } as const
 
 const replyButtonSchema = z.object({
@@ -44,6 +46,8 @@ export const telegramOutboundJobSchema = z.object({
   inboxMessageId: z.uuid().optional(),
   conversationId: z.uuid().optional(),
   attachmentObjectKey: z.string().max(512).optional(),
+  broadcastId: z.uuid().optional(),
+  broadcastRecipientId: z.uuid().optional(),
   replyRows: z.array(z.array(replyButtonSchema).max(8)).max(8).optional(),
   replyUrlButtons: z.array(replyUrlButtonSchema).max(8).optional(),
 })
@@ -84,3 +88,14 @@ export const paywayReconcileJobSchema = z.object({
 export const dailyOpsSummaryJobSchema = z.object({
   lookbackHours: z.number().int().min(1).max(168).default(24),
 })
+
+export const growthSchedulerJobSchema = z.object({
+  limit: z.number().int().min(1).max(200).default(50),
+})
+
+export const webhookDeliveryJobSchema = z.object({
+  deliveryId: z.string().uuid(),
+  storeId: z.string().uuid(),
+  webhookId: z.string().uuid(),
+})
+export type WebhookDeliveryJob = z.infer<typeof webhookDeliveryJobSchema>

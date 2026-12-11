@@ -5,6 +5,7 @@ import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
 import { buildGoogleMapsUrl } from "@hangbong/location"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import {
+  CopyIcon,
   MapPinIcon,
   PhoneIcon,
   PrinterIcon,
@@ -28,7 +29,7 @@ import {
   type PrintableOrderData,
   type PrintTemplateId,
 } from "@/components/pos/order-print-dialog"
-import { useOrderTransactions } from "@/hooks"
+import { useGrowthSettings, useOrderTransactions } from "@/hooks"
 import {
   computeOrderPaymentProgress,
   formatFinanceMethodLabel,
@@ -156,11 +157,34 @@ export function OrderDetailsDrawer({
   onRequestReject: (id: string) => void
 }) {
   const { activeStore, orders, currency } = useHangBong()
+  const growthQuery = useGrowthSettings(activeStore.id, undefined, {
+    enabled: Boolean(activeStore.id && orderId),
+  })
   const [printOpen, setPrintOpen] = React.useState(false)
   const [printTemplate, setPrintTemplate] =
     React.useState<PrintTemplateId>("receipt_80mm")
 
   const order = orderId ? (orders.find((o) => o.id === orderId) ?? null) : null
+  const prevPaymentStatusRef = React.useRef<{ id: string; status: string } | null>(null)
+  React.useEffect(() => {
+    if (!order) {
+      prevPaymentStatusRef.current = null
+      return
+    }
+    const nextStatus = order.paymentStatus ?? order.status
+    const prev = prevPaymentStatusRef.current
+    prevPaymentStatusRef.current = { id: order.id, status: nextStatus }
+    if (
+      prev &&
+      prev.id === order.id &&
+      prev.status !== "paid" &&
+      nextStatus === "paid" &&
+      growthQuery.data?.autoPrint80mmOnPaid
+    ) {
+      setPrintTemplate("receipt_80mm")
+      setPrintOpen(true)
+    }
+  }, [growthQuery.data?.autoPrint80mmOnPaid, order])
   const currentIndex = orderId ? orderIds.indexOf(orderId) : -1
   const hasPrev = currentIndex > 0
   const hasNext = currentIndex >= 0 && currentIndex < orderIds.length - 1
@@ -394,8 +418,10 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
         <div className="flex items-baseline justify-between gap-3">
           <div className="flex flex-col gap-0.5">
             <span className="text-body-mini-regular text-text-secondary">
-              {totalUnits} {totalUnits === 1 ? "item" : "items"} ·{" "}
-              {paymentMethodLabel(order.paymentMethod)}
+              {new Intl.PluralRules("en-US").select(totalUnits) === "one"
+                ? `${totalUnits} item`
+                : `${totalUnits} items`}{" "}
+              · {paymentMethodLabel(order.paymentMethod)}
             </span>
             <span className="text-title-small-medium text-text-primary tabular-nums">
               {formatMoney(effectiveTotalMinor, currency)}
@@ -709,6 +735,24 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                   {order.trackingNumber}
                 </span>
               )}
+            </div>
+          ) : null}
+
+          {order.trackingToken ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3 py-2 text-body-mini-regular">
+              <span className="text-text-secondary">Customer tracking link</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `${window.location.origin}/track/${order.trackingToken}`
+                  void navigator.clipboard?.writeText(url)
+                  toast.success({ heading: "Copied order tracking link" })
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
+              >
+                <CopyIcon className="size-3" aria-hidden="true" />
+                <span>Copy link</span>
+              </button>
             </div>
           ) : null}
 

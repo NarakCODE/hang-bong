@@ -28,6 +28,8 @@ export const NOTIFICATION_TYPES = [
   "store.suspended",
   "store.reactivated",
   "user.registration_pending",
+  "auth.new_login",
+  "live_comment.captured",
   "system.announcement",
 ] as const
 
@@ -179,6 +181,11 @@ export const wsServerFrameSchema = z.discriminatedUnion("type", [
     type: z.literal("store.customers_updated"),
     storeId: z.string().uuid(),
     customerId: z.string().uuid().optional(),
+  }),
+  z.object({
+    type: z.literal("store.broadcasts_updated"),
+    storeId: z.string().uuid(),
+    broadcastId: z.string().uuid().optional(),
   }),
   z.object({
     type: z.literal("store.billing_updated"),
@@ -414,6 +421,11 @@ export const realtimeSseEventSchema = z.discriminatedUnion("type", [
     type: z.literal("store.customers_updated"),
     storeId: z.string().uuid(),
     customerId: z.string().uuid().optional(),
+  }),
+  z.object({
+    type: z.literal("store.broadcasts_updated"),
+    storeId: z.string().uuid(),
+    broadcastId: z.string().uuid().optional(),
   }),
   z.object({
     type: z.literal("store.billing_updated"),

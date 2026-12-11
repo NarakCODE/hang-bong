@@ -43,7 +43,7 @@ function ScrollArea({
         data-slot="scroll-area-viewport"
         ref={viewportRef}
         className={cn(
-          "size-full rounded-[inherit] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+          "size-full rounded-[inherit] overscroll-contain outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
           orientation === "vertical" && "[&>div]:block!",
           viewportClassName
         )}

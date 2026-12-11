@@ -1,27 +1,37 @@
 import * as React from "react"
 
 import {
-  HANG_BONG_ISOTYPE_PATH,
+  HANG_BONG_LEGACY_ISOTYPE_PATH,
+  HANG_BONG_LEGACY_MARK_VARIANTS,
+  HANG_BONG_MARK_PATH,
+  HANG_BONG_MARK_TRANSFORM,
   HANG_BONG_MARK_VARIANTS,
+  type HangBongMarkGeneration,
   type HangBongMarkVariant,
 } from "@/lib/brand-icon"
 import { cn } from "@/lib/utils"
 
-export type { HangBongMarkVariant }
+export type { HangBongMarkGeneration, HangBongMarkVariant }
 
 export interface HangBongMarkProps extends React.SVGProps<SVGSVGElement> {
+  /** `current` is the new-brand square mark. `legacy` is the rounded cobalt h. */
+  generation?: HangBongMarkGeneration
   variant?: HangBongMarkVariant
   showLocalBadge?: boolean
 }
 
 export function HangBongMark({
   className,
+  generation = "current",
   variant = "cobalt",
   showLocalBadge,
   ...props
 }: HangBongMarkProps) {
   const clipId = `hangbong-mark-${React.useId().replace(/:/g, "")}`
-  const spec = HANG_BONG_MARK_VARIANTS[variant]
+  const spec =
+    generation === "legacy"
+      ? HANG_BONG_LEGACY_MARK_VARIANTS[variant]
+      : HANG_BONG_MARK_VARIANTS[variant]
   const renderBadge = showLocalBadge ?? variant === "local"
 
   return (
@@ -31,15 +41,18 @@ export function HangBongMark({
       fill="none"
       aria-hidden="true"
       data-variant={variant}
+      data-generation={generation}
       className={cn("shrink-0", className)}
       {...props}
     >
-      <defs>
-        <clipPath id={clipId}>
-          <rect width="256" height="256" rx="56" />
-        </clipPath>
-      </defs>
-      <g clipPath={`url(#${clipId})`}>
+      {generation === "legacy" ? (
+        <defs>
+          <clipPath id={clipId}>
+            <rect width="256" height="256" rx="56" />
+          </clipPath>
+        </defs>
+      ) : null}
+      <g clipPath={generation === "legacy" ? `url(#${clipId})` : undefined}>
         <rect width="256" height="256" className={spec.tileClass} />
         {spec.borderClass ? (
           <rect
@@ -47,13 +60,23 @@ export function HangBongMark({
             y="4"
             width="248"
             height="248"
-            rx="52"
+            rx={generation === "legacy" ? 52 : undefined}
             fill="none"
             strokeWidth={spec.borderWidth ?? 8}
             className={spec.borderClass}
           />
         ) : null}
-        <path className={spec.markClass} d={HANG_BONG_ISOTYPE_PATH} />
+        {generation === "legacy" ? (
+          <path className={spec.markClass} d={HANG_BONG_LEGACY_ISOTYPE_PATH} />
+        ) : (
+          <g transform={HANG_BONG_MARK_TRANSFORM}>
+            <path
+              className={spec.markClass}
+              fillRule="evenodd"
+              d={HANG_BONG_MARK_PATH}
+            />
+          </g>
+        )}
         {renderBadge ? (
           <>
             <circle
@@ -93,11 +116,13 @@ export function HangBongWordmark({
 }
 
 export interface HangBongLogoProps extends React.HTMLAttributes<HTMLSpanElement> {
+  generation?: HangBongMarkGeneration
   variant?: HangBongMarkVariant
 }
 
 export function HangBongLogo({
   className,
+  generation = "current",
   variant = "cobalt",
   ...props
 }: HangBongLogoProps) {
@@ -109,7 +134,11 @@ export function HangBongLogo({
       )}
       {...props}
     >
-      <HangBongMark variant={variant} className="h-full w-auto shrink-0" />
+      <HangBongMark
+        generation={generation}
+        variant={variant}
+        className="h-full w-auto shrink-0"
+      />
       <HangBongWordmark className="text-current" />
     </span>
   )

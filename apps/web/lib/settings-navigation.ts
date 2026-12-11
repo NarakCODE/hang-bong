@@ -11,6 +11,7 @@ export type SettingsSectionId =
   | "payments"
   | "delivery"
   | "quick-replies"
+  | "webhooks"
 
 export type SettingsNavGroup = "preferences" | "store" | "features"
 
@@ -21,6 +22,7 @@ export interface SettingsAccess {
   team?: boolean
   billing?: boolean
   quickReplies?: boolean
+  webhooks?: boolean
 }
 
 export interface SettingsNavItem {
@@ -33,6 +35,14 @@ export interface SettingsNavItem {
 }
 
 export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
+  {
+    id: "store",
+    href: "/settings/store",
+    group: "preferences",
+    labelEn: "General",
+    labelKm: "ហាង",
+    keywords: "store name slug url location currency support delete",
+  },
   {
     id: "profile",
     href: "/settings/profile",
@@ -56,14 +66,6 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     labelEn: "Notifications",
     labelKm: "ការជូនដំណឹង",
     keywords: "alerts telegram order notifications bell",
-  },
-  {
-    id: "store",
-    href: "/settings/store",
-    group: "store",
-    labelEn: "General",
-    labelKm: "ហាង",
-    keywords: "store name slug url location currency support delete",
   },
   {
     id: "team",
@@ -113,6 +115,14 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     labelKm: "ចម្លើយរហ័ស",
     keywords: "inbox slash templates canned responses shortcuts",
   },
+  {
+    id: "webhooks",
+    href: "/settings/webhooks",
+    group: "features",
+    labelEn: "Automation & webhooks",
+    labelKm: "ស្វ័យប្រវត្តិកម្ម និង Webhooks",
+    keywords: "webhook automation reminder auto print live comment security alert telegram mini app",
+  },
 ] as const
 
 export function canAccessSettingsSection(
@@ -137,6 +147,8 @@ export function canAccessSettingsSection(
       return access.delivery
     case "quick-replies":
       return Boolean(access.quickReplies)
+    case "webhooks":
+      return Boolean(access.webhooks)
   }
 }
 

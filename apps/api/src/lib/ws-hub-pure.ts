@@ -791,6 +791,10 @@ export class WsHub {
             customerId?: string
           }
         | {
+            type: "broadcasts_updated"
+            broadcastId?: string
+          }
+        | {
             type: "billing_updated"
             planCode?: string
             status?: string
@@ -822,7 +826,15 @@ export class WsHub {
                     ? { customerId: event.customerId }
                     : {}),
                 } satisfies WsServerFrame)
-              : event.type === "billing_updated"
+              : event.type === "broadcasts_updated"
+                ? JSON.stringify({
+                    type: "store.broadcasts_updated",
+                    storeId,
+                    ...(event.broadcastId
+                      ? { broadcastId: event.broadcastId }
+                      : {}),
+                  } satisfies WsServerFrame)
+                : event.type === "billing_updated"
               ? JSON.stringify({
                   type: "store.billing_updated",
                   storeId,

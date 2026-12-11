@@ -1,15 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="HangBong (Local)">
   <title>HangBong (Local)</title>
-  <defs>
-    <clipPath id="hangbong-icon-clip-local-dark">
-      <rect width="256" height="256" rx="56" />
-    </clipPath>
-  </defs>
-  <g clip-path="url(#hangbong-icon-clip-local-dark)">
-    <rect width="256" height="256" fill="#18181A" />
-    <rect x="4" y="4" width="248" height="248" rx="52" fill="none" stroke="#2E2D2B" stroke-width="8" />
-    <path fill="#FFFFFF" d="M0 28H20A60 60 0 0 1 80 88V168A12 12 0 0 0 104 168V148A60 60 0 0 1 224 148V256H176V148A12 12 0 0 0 152 148V168A60 60 0 0 1 32 168V88A12 12 0 0 0 20 76H0Z" />
+  <rect width="256" height="256" fill="#18181A" />
+  <rect x="4" y="4" width="248" height="248" fill="none" stroke="#2E2D2B" stroke-width="8" />
+  <g transform="translate(45.5, 62) scale(1.32)">
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M2 0H23Q25 0 25 2V37.5H50V2Q50 0 52 0H96A29 29 0 0 1 117.68 48.26A30 30 0 0 1 97 100H52Q50 100 50 98V62.5H25V98Q25 100 23 100H2Q0 100 0 98V2Q0 0 2 0ZM75 25H94.75A6.25 6.25 0 0 1 94.75 37.5H75V25ZM75 62.5H96.25A6.25 6.25 0 0 1 96.25 75H75V62.5Z" />
+  </g>
     <circle cx="204" cy="52" r="36" fill="#18181A" />
     <circle cx="204" cy="52" r="24" fill="#F59E0B" />
-  </g>
 </svg>

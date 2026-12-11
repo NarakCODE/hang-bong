@@ -43,11 +43,13 @@ import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
 import { registerAdminRoutes } from "./modules/admin/routes.js"
 import { registerAuthRoutes } from "./modules/auth/routes.js"
 import { registerBillingRoutes } from "./modules/billing/routes.js"
+import { registerBroadcastRoutes } from "./modules/broadcasts/routes.js"
 import { registerCatalogRoutes } from "./modules/catalog/routes.js"
 import { registerChannelRoutes } from "./modules/channels/routes.js"
 import { registerCustomerRoutes } from "./modules/customers/routes.js"
 import { registerDeliveryRoutes } from "./modules/delivery/routes.js"
 import { registerFinanceRoutes } from "./modules/finance/routes.js"
+import { registerGrowthRoutes } from "./modules/growth/routes.js"
 import { registerInboxRoutes, registerPublicPayRoutes } from "./modules/inbox/routes.js"
 import { registerManualQrRoutes } from "./modules/manual-qr/routes.js"
 import { registerNotificationRoutes } from "./modules/notifications/routes.js"
@@ -55,6 +57,7 @@ import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerRealtimeRoutes } from "./modules/realtime/routes.js"
 import { registerStorefrontRoutes } from "./modules/storefront/routes.js"
 import { registerStoreRoutes } from "./modules/stores/routes.js"
+import { registerTmaAdminRoutes } from "./modules/tma-admin/routes.js"
 import { startStoreCacheSubscriber } from "./modules/stores/service.js"
 
 export { isOperationalRequestAuthorized }
@@ -385,6 +388,7 @@ export async function buildApp(options?: {
   await registerFinanceRoutes(app)
   await registerCatalogRoutes(app)
   await registerCustomerRoutes(app)
+  await registerBroadcastRoutes(app)
   await registerOrderRoutes(app)
   await registerStorefrontRoutes(app)
   await registerAdminRoutes(app, { emailTransport: options?.emailTransport })
@@ -394,5 +398,7 @@ export async function buildApp(options?: {
   await registerNotificationRoutes(app)
   await registerRealtimeRoutes(app)
   await registerWebhookRoutes(app)
+  await registerGrowthRoutes(app)
+  await registerTmaAdminRoutes(app)
   return app
 }

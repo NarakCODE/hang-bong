@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next"
+import { NextIntlClientProvider } from "next-intl"
+import { getLocale, getMessages } from "next-intl/server"
 import { Geist_Mono, Kantumruy_Pro, Plus_Jakarta_Sans } from "next/font/google"
 import localFont from "next/font/local"
 
@@ -17,19 +19,66 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
+  themeColor: "#2563FF",
+}
+
+const DEFAULT_SITE_URL = "https://hangbong.com"
+const OG_TITLE = "HangBong — Chat. Live. Orders."
+const OG_DESCRIPTION =
+  "One platform for Telegram, Messenger, and Instagram chats, live comment capture, and order tracking."
+
+function resolveSiteUrl(): string {
+  const candidate =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || DEFAULT_SITE_URL
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.origin
+    }
+  } catch {
+    // Fall back to canonical production origin when env value is malformed.
+  }
+  return DEFAULT_SITE_URL
 }
 
 export async function generateMetadata(): Promise<Metadata> {
   const isLocal = isLocalRuntime({ nodeEnv: process.env.NODE_ENV })
   const icons = resolveBrowserTabIcons({ isLocal })
+  const siteUrl = resolveSiteUrl()
 
   return {
+    metadataBase: new URL(siteUrl),
     title: {
       default: isLocal ? "[Local] HangBong" : "HangBong",
       template: isLocal ? "[Local] %s | HangBong" : "%s | HangBong",
     },
-    description:
-      "HangBong — Telegram Mini App commerce & KHQR merchant dashboard for Cambodia SMEs.",
+    description: OG_DESCRIPTION,
+    openGraph: {
+      type: "website",
+      siteName: "HangBong",
+      title: OG_TITLE,
+      description: OG_DESCRIPTION,
+      url: siteUrl,
+      images: [
+        {
+          url: "/og-image.png",
+          width: 1200,
+          height: 630,
+          alt: OG_TITLE,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: OG_TITLE,
+      description: OG_DESCRIPTION,
+      images: [
+        {
+          url: "/og-image.png",
+          alt: OG_TITLE,
+        },
+      ],
+    },
     icons: {
       icon: [
         {
@@ -79,14 +128,17 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-wordmark",
 })
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const locale = await getLocale()
+  const messages = await getMessages()
+
   return (
     <html
-      lang="en"
+      lang={locale}
       suppressHydrationWarning
       className={cn(
         "antialiased font-sans",
@@ -103,16 +155,18 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body>
-        <ThemeProvider>
-          <QueryProvider>
-            <BrowserTabController />
-            <TooltipProvider>
-              {children}
-              <AppToaster />
-            </TooltipProvider>
-          </QueryProvider>
-        </ThemeProvider>
+      <body className={locale === "km" ? "leading-relaxed" : undefined}>
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          <ThemeProvider>
+            <QueryProvider>
+              <BrowserTabController />
+              <TooltipProvider>
+                {children}
+                <AppToaster />
+              </TooltipProvider>
+            </QueryProvider>
+          </ThemeProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   )

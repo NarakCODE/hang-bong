@@ -23,7 +23,8 @@ const SETUP_STEP_COUNT = 3
 
 /** Sidebar promo for the remaining store setup step. Hidden once setup is finished or dismissed. */
 export function StoreSetupCard() {
-  const { activeStore, currency, dismissOnboarding } = useHangBong()
+  const { activeStore, currency, locale, dismissOnboarding } = useHangBong()
+  const isKm = locale === "km"
   const [khqrPreviewOpen, setKhqrPreviewOpen] = React.useState(false)
   const preset = getBusinessPreset(activeStore.businessType)
 
@@ -31,19 +32,19 @@ export function StoreSetupCard() {
     {
       key: "basicsDone" as const,
       stepParam: "basics" as const,
-      title: "Store basics",
+      title: isKm ? "ព័ត៌មានមូលដ្ឋានហាង" : "Store basics",
       done: activeStore.onboarding.basicsDone,
     },
     {
       key: "botDone" as const,
       stepParam: "bot" as const,
-      title: "Connect Telegram bot",
+      title: isKm ? "ភ្ជាប់បូត Telegram" : "Connect Telegram bot",
       done: activeStore.onboarding.botDone,
     },
     {
       key: "khqrDone" as const,
       stepParam: "connect" as const,
-      title: "Link Telegram alerts & KHQR",
+      title: isKm ? "ភ្ជាប់ការជូនដំណឹង Telegram និង KHQR" : "Link Telegram alerts & KHQR",
       done: activeStore.onboarding.khqrDone,
     },
   ]
@@ -63,12 +64,12 @@ export function StoreSetupCard() {
   return (
     <>
       <section
-        aria-label="Finish store setup"
+        aria-label={isKm ? "បញ្ចប់ការរៀបចំហាង" : "Finish store setup"}
         className="rounded-xl border border-border-gray bg-bg-primary p-3 shadow-none group-data-[collapsible=icon]:hidden"
       >
         <div className="flex items-start gap-2">
           <h2 className="min-w-0 flex-1 text-body-small-medium text-text-primary">
-            Finish store setup
+            {isKm ? "បញ្ចប់ការរៀបចំហាង" : "Finish store setup"}
           </h2>
           <span className="shrink-0 text-body-mini-medium text-text-secondary tabular-nums">
             {completedStepCount}/{SETUP_STEP_COUNT}
@@ -77,7 +78,7 @@ export function StoreSetupCard() {
             mode="ghost"
             size="icon-sm"
             className="-mt-1 -mr-1"
-            aria-label="Dismiss setup checklist"
+            aria-label={isKm ? "បិទបញ្ជីរៀបចំហាង" : "Dismiss setup checklist"}
             onClick={dismissOnboarding}
           >
             <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
@@ -87,12 +88,12 @@ export function StoreSetupCard() {
           className="mt-2.5"
           size="sm"
           value={(completedStepCount / SETUP_STEP_COUNT) * 100}
-          label="Setup completion"
+          label={isKm ? "វឌ្ឍនភាពរៀបចំហាង" : "Setup completion"}
         />
         <p className="mt-2 text-body-mini-regular text-text-secondary">
           {nextStep.title}
         </p>
-        {preset.recommendedFeatures[0] ? (
+        {!isKm && preset.recommendedFeatures[0] ? (
           <p className="mt-1 text-body-micro-regular text-text-tertiary">
             Recommended for {preset.label.toLowerCase()}:{" "}
             {preset.recommendedFeatures[0].toLowerCase()}
@@ -104,14 +105,14 @@ export function StoreSetupCard() {
               mode="secondary"
               onClick={() => setKhqrPreviewOpen(true)}
             >
-              Test $1.00 QR
+              {isKm ? "សាកល្បង QR $1.00" : "Test $1.00 QR"}
             </Button>
           ) : (
             <Button
               mode="secondary"
               href={`/onboarding?store=${activeStore.id}&step=${nextStep.stepParam}`}
             >
-              Open setup
+              {isKm ? "បើកការរៀបចំ" : "Open setup"}
             </Button>
           )}
         </div>
@@ -127,12 +128,15 @@ export function StoreSetupCard() {
         >
           <DialogHeader divider>
             <div className="flex items-start justify-between gap-3">
-              <DialogTitle>Sample $1.00 KHQR card</DialogTitle>
+              <DialogTitle>
+                {isKm ? "កាត KHQR សាកល្បង $1.00" : "Sample $1.00 KHQR card"}
+              </DialogTitle>
               <DialogCloseButton />
             </div>
             <DialogDescription>
-              Test scanning this card in ABA Mobile, ACLEDA, Wing, or Bakong to
-              confirm your Bakong ID before going live.
+              {isKm
+                ? "សាកល្បងស្កេនកាតនេះក្នុង ABA Mobile, ACLEDA, Wing ឬ Bakong ដើម្បីផ្ទៀងផ្ទាត់គណនី Bakong របស់អ្នកមុនដំណើរការ។"
+                : "Test scanning this card in ABA Mobile, ACLEDA, Wing, or Bakong to confirm your Bakong ID before going live."}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="flex justify-center">
@@ -150,14 +154,14 @@ export function StoreSetupCard() {
               mode="secondary"
               onClick={() => setKhqrPreviewOpen(false)}
             >
-              Close
+              {isKm ? "បិទ" : "Close"}
             </Button>
             <Button
               type="button"
               mode="primary"
               onClick={() => setKhqrPreviewOpen(false)}
             >
-              Done
+              {isKm ? "រួចរាល់" : "Done"}
             </Button>
           </DialogFooter>
         </DialogContent>

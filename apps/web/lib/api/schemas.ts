@@ -249,6 +249,8 @@ export const variantSchema = z.object({
   reservedQty: z.number().int(),
   availableQty: z.number().int(),
   lowStockThreshold: z.number().int(),
+  barcode: z.string().nullable().optional(),
+  liveCode: z.string().nullable().optional(),
 })
 
 export const productSchema = z.object({
@@ -376,6 +378,7 @@ export const orderSchema = z.object({
   courierPayableFeeMinor: z.number().int().nonnegative().optional(),
   trackingNumber: z.string().nullable().optional(),
   trackingUrl: z.string().nullable().optional(),
+  trackingToken: z.string().optional(),
   totalLabel: z.string(),
   khqrString: z.string().nullable(),
   khqrImageUrl: z.string().nullable(),

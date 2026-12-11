@@ -17,7 +17,7 @@ export default function GlobalError({
   return (
     <html lang="en" className="font-sans antialiased">
       <body className="bg-bg-base text-text-primary">
-        <title>Something went wrong | HangBong</title>
+        <title>Unable to load this page | HangBong</title>
         <ErrorBoundaryView
           error={error}
           retry={retry}

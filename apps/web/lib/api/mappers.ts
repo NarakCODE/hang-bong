@@ -264,6 +264,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
     courierPayableFeeMinor: order.courierPayableFeeMinor ?? 0,
     trackingNumber: order.trackingNumber ?? null,
     trackingUrl: order.trackingUrl ?? null,
+    trackingToken: order.trackingToken ?? null,
     paymentMethod:
       order.paymentMethod === "wallet"
         ? "wallet"
@@ -344,6 +345,8 @@ export function mapApiProductToUi(product: ApiProductRecord): ProductRecord {
       onHand: variant.stockQty,
       reserved: variant.reservedQty,
       lowStockThreshold: variant.lowStockThreshold,
+      barcode: variant.barcode ?? null,
+      liveCode: variant.liveCode ?? null,
     })),
   }
 }

@@ -60,6 +60,7 @@ import { cn } from "@workspace/ui/lib/utils"
 export type ButtonMode =
   | "primary"
   | "secondary"
+  | "field"
   | "tertiary"
   | "ghost"
   | "subtle"
@@ -173,6 +174,8 @@ const MODE_CLASSES: Record<ResolvedMode, string> = {
     "bg-primary text-primary-foreground shadow-button-primary hover:bg-control-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
   secondary:
     "bg-control-bg text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed",
+  field:
+    "border border-transparent bg-bg-primary font-normal text-text-primary shadow-low not-focus-visible:hover:bg-control-hover focus-visible:border-ring/70 focus-visible:ring-3 focus-visible:ring-ring/20 active:bg-control-selected dark:bg-bg-secondary dark:not-focus-visible:hover:bg-control-bg",
   tertiary: "bg-bg-tertiary text-text-primary active:bg-bg-quaternary",
   ghost:
     "bg-transparent text-text-primary hover:bg-control-hover active:bg-control-selected",

@@ -16,6 +16,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover"
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { cn } from "@/lib/utils"
@@ -189,7 +190,8 @@ export function WorkspaceSyncIndicator({
         {sync.items.length > 0 ? (
           <>
             <Separator />
-            <div className="flex max-h-48 flex-col divide-y divide-border-gray overflow-y-auto">
+            <ScrollArea viewportClassName="max-h-48">
+              <div className="flex flex-col divide-y divide-border-gray">
               {sync.items.slice(0, 6).map((item) => (
                 <div
                   key={item.id}
@@ -242,7 +244,8 @@ export function WorkspaceSyncIndicator({
                   +{sync.items.length - 6} more queued
                 </span>
               ) : null}
-            </div>
+              </div>
+            </ScrollArea>
           </>
         ) : null}
 

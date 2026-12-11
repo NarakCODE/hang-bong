@@ -53,7 +53,7 @@ test("root error boundary handles generic errors, digest reference, and API outa
   )
   assert.match(genericHtml, /role="alert"/)
   assert.match(genericHtml, />500</)
-  assert.match(genericHtml, />Something went wrong</)
+  assert.match(genericHtml, />Unable to load this page</)
   assert.match(genericHtml, /Try again/)
   assert.match(genericHtml, /href="\/"/)
   assert.match(genericHtml, /next-digest-123/)
@@ -87,7 +87,7 @@ test("dashboard, admin, and storefront error boundaries preserve segment copy", 
   )
   assert.match(adminHtml, /role="alert"/)
   assert.match(adminHtml, />500</)
-  assert.match(adminHtml, />Something went wrong</)
+  assert.match(adminHtml, />Unable to load this page</)
   assert.match(adminHtml, /href="\/admin"/)
 
   const storefrontHtml = renderToStaticMarkup(

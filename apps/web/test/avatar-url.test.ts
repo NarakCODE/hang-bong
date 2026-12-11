@@ -6,9 +6,25 @@ import { Avatar } from "@workspace/ui/components/ui/avatar"
 
 import { safeCustomerAvatar } from "@/components/inbox/inbox-utils"
 import { mapApiMemberToStaff } from "@/lib/api/mappers"
-import { getUserAvatarUrl, resolveUserAvatarUrl } from "@/lib/hangbong-types"
+import {
+  getStoreLogoUrl,
+  getUserAvatarUrl,
+  resolveUserAvatarUrl,
+} from "@/lib/hangbong-types"
 
 test("user and customer avatar helpers use dicebear 11.x jonna seeded URLs with safe media precedence", () => {
+  assert.equal(
+    getStoreLogoUrl("Felix"),
+    "https://api.dicebear.com/11.x/glass/svg?seed=Felix"
+  )
+  assert.equal(
+    getStoreLogoUrl("  "),
+    "https://api.dicebear.com/11.x/glass/svg?seed=Felix"
+  )
+  assert.equal(
+    getStoreLogoUrl("roast-co"),
+    "https://api.dicebear.com/11.x/glass/svg?seed=roast-co"
+  )
   assert.equal(
     getUserAvatarUrl("Felix"),
     "https://api.dicebear.com/11.x/jonna/svg?seed=Felix"

@@ -237,6 +237,8 @@ export interface SpinnerProps extends Omit<ComponentProps<'svg'>, 'strokeWidth'>
   label?: string;
   /** Stroke width passed to the underlying Hugeicons icon. */
   strokeWidth?: number;
+  /** Rotation cadence (`"fast"` uses `0.45s` for compact controls). */
+  speed?: 'default' | 'fast';
 }
 
 /** Inline icon spinner preserved for button, combobox, and composer loading slots. */
@@ -244,6 +246,7 @@ function Spinner({
   className,
   label,
   strokeWidth = 2,
+  speed = 'default',
   'aria-label': ariaLabel,
   'aria-hidden': ariaHidden,
   ...props
@@ -259,7 +262,13 @@ function Spinner({
       role={isHidden ? undefined : 'status'}
       aria-label={isHidden ? undefined : resolvedLabel}
       aria-hidden={isHidden ? true : undefined}
-      className={cn('size-4 motion-safe:animate-spin motion-reduce:animate-pulse', className)}
+      className={cn(
+        'size-4 motion-reduce:animate-pulse',
+        speed === 'fast'
+          ? 'motion-safe:animate-[spin_0.45s_linear_infinite]'
+          : 'motion-safe:animate-spin',
+        className,
+      )}
       {...props}
     />
   );

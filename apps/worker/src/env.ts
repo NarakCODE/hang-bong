@@ -49,6 +49,8 @@ export const env = {
     process.env.OMNICHANNEL_DURABLE_INBOUND_ENABLED === "true",
   OMNICHANNEL_MESSENGER_ENABLED:
     process.env.OMNICHANNEL_MESSENGER_ENABLED === "true",
+  OMNICHANNEL_INSTAGRAM_ENABLED:
+    process.env.OMNICHANNEL_INSTAGRAM_ENABLED === "true",
   MESSENGER_COMMERCE_ENABLED:
     process.env.MESSENGER_COMMERCE_ENABLED === "true",
   MINI_APP_BASE_URL: optional("MINI_APP_BASE_URL")?.replace(/\/$/, ""),

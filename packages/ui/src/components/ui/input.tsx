@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from "react"
 import {
   AlertCircle,
@@ -159,7 +160,7 @@ const INPUT_TEXT_SIZE_CLASSES: Record<InputSize, string> = {
   mini: "text-body-mini-regular placeholder:text-body-mini-regular",
   micro: "text-body-mini-regular placeholder:text-body-mini-regular",
   small: "text-body-mini-regular placeholder:text-body-mini-regular",
-  regular: "text-body-small-regular placeholder:text-body-small-regular",
+  regular: "text-base placeholder:text-base sm:text-body-small-regular sm:placeholder:text-body-small-regular",
   large: "text-body-regular placeholder:text-body-regular",
 }
 
@@ -285,6 +286,22 @@ function Input({
       .filter(Boolean)
       .join(" ") || undefined
 
+  const internalInputRef = useRef<HTMLInputElement | null>(null)
+  const externalInputRef = (restProps as { ref?: Ref<HTMLInputElement> }).ref
+
+  const assignInputRef = (node: HTMLInputElement | null) => {
+    internalInputRef.current = node
+    if (typeof externalInputRef === "function") {
+      externalInputRef(node)
+    } else if (
+      externalInputRef &&
+      typeof externalInputRef === "object" &&
+      "current" in externalInputRef
+    ) {
+      ;(externalInputRef as { current: HTMLInputElement | null }).current = node
+    }
+  }
+
   const surfaceClasses =
     variant === "chromeless"
       ? cn(
@@ -299,11 +316,11 @@ function Input({
           disabled
             ? "cursor-not-allowed bg-bg-tertiary text-text-quaternary dark:bg-bg-secondary"
             : readOnly
-              ? "cursor-default bg-bg-primary text-text-primary shadow-low focus-visible:border-border-gray focus-visible:ring-[3px] focus-visible:ring-ring/10 has-focus-visible:border-border-gray has-focus-visible:ring-[3px] has-focus-visible:ring-ring/10 dark:bg-bg-secondary"
-              : "bg-bg-primary text-text-primary shadow-low not-has-focus-visible:hover:bg-control-hover focus-visible:border-ring/70 focus-visible:ring-[3px] focus-visible:ring-ring/20 has-focus-visible:border-ring/70 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/20 dark:bg-bg-secondary not-has-focus-visible:dark:hover:bg-control-bg",
+              ? "cursor-default bg-bg-primary text-text-primary shadow-low focus-visible:border-border-gray focus-visible:ring-[3px] focus-visible:ring-ring/10 has-[[data-slot=input]:focus-visible]:border-border-gray has-[[data-slot=input]:focus-visible]:ring-[3px] has-[[data-slot=input]:focus-visible]:ring-ring/10 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[Highlight] forced-colors:has-[[data-slot=input]:focus-visible]:outline-2 forced-colors:has-[[data-slot=input]:focus-visible]:outline-[Highlight] dark:bg-bg-secondary"
+              : "bg-bg-primary text-text-primary shadow-low not-focus-visible:not-has-[[data-slot=input]:focus-visible]:hover:bg-control-hover focus-visible:border-ring/70 focus-visible:ring-[3px] focus-visible:ring-ring/20 has-[[data-slot=input]:focus-visible]:border-ring/70 has-[[data-slot=input]:focus-visible]:ring-[3px] has-[[data-slot=input]:focus-visible]:ring-ring/20 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-[Highlight] forced-colors:has-[[data-slot=input]:focus-visible]:outline-2 forced-colors:has-[[data-slot=input]:focus-visible]:outline-[Highlight] dark:bg-bg-secondary dark:not-focus-visible:not-has-[[data-slot=input]:focus-visible]:hover:bg-control-bg",
           error &&
             !disabled &&
-            "border-fill-red focus-visible:border-fill-red focus-visible:ring-fill-red/20 has-focus-visible:border-fill-red has-focus-visible:ring-fill-red/20"
+            "border-fill-red focus-visible:border-fill-red focus-visible:ring-fill-red/20 has-[[data-slot=input]:focus-visible]:border-fill-red has-[[data-slot=input]:focus-visible]:ring-fill-red/20"
         )
 
   const sharedInputProps: ComponentProps<"input"> = {
@@ -442,9 +459,26 @@ function Input({
         data-slot="input-surface"
         data-size={resolvedSize}
         data-variant={variant}
+        onMouseDown={(event) => {
+          if (disabled || event.button !== 0) return
+          const target = event.target
+          if (!(target instanceof Element) || target === internalInputRef.current) {
+            return
+          }
+          if (
+            target.closest(
+              'input, textarea, select, button, a, label, [role="listbox"], [role="option"], [contenteditable="true"]'
+            )
+          ) {
+            return
+          }
+          event.preventDefault()
+          internalInputRef.current?.focus()
+        }}
         className={cn(
           surfaceClasses,
           "flex items-center gap-1",
+          !disabled && !readOnly && "cursor-text",
           inputWrapperClassName
         )}
       >
@@ -474,6 +508,7 @@ function Input({
             inputClassName
           )}
           {...sharedInputProps}
+          ref={assignInputRef}
         />
         {endIconNode ? (
           onEndIconClick ? (
@@ -483,8 +518,10 @@ function Input({
               disabled={disabled}
               aria-label={endIconLabel ?? "Input action"}
               className={cn(
-                "flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-text-secondary transition-colors duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none [&>*]:size-full",
-                INPUT_ICON_SIZE_CLASSES[resolvedSize]
+                "flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors duration-150 ease-out outline-none select-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
+                resolvedSize === "regular" || resolvedSize === "large"
+                  ? "-mr-1 size-6 [&>*]:size-4"
+                  : cn(INPUT_ICON_SIZE_CLASSES[resolvedSize], "[&>*]:size-full")
               )}
             >
               {endIconNode}

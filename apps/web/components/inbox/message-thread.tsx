@@ -2912,7 +2912,7 @@ function MessageThreadInner({
                     onSubmit={() => void triggerSend()}
                     cardProps={{
                       className:
-                        "rounded-xl border border-border-gray bg-bg-primary shadow-none focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25",
+                        "rounded-xl border border-border-gray bg-bg-primary shadow-none has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-ring/25",
                     }}
                     className="[&_[data-slot=composer-editor]]:px-3 [&_[data-slot=composer-editor]]:pt-2.5 [&_[data-slot=composer-editor]]:pb-1 [&_[data-slot=composer-footer]]:px-2 [&_[data-slot=composer-footer]]:pt-0.5 [&_[data-slot=composer-footer]]:pb-1.5"
                     topElement={
@@ -3504,7 +3504,7 @@ function MessageThreadInner({
                     {paletteState.emptyMessage}
                   </div>
                 ) : (
-                  <div className="max-h-64 divide-y divide-border-gray overflow-y-auto">
+                  <div className="max-h-64 divide-y divide-border-gray overflow-y-auto overscroll-contain">
                     {paletteState.actions.map((action, idx) => {
                       const isActive = idx === activeHighlightedIndex
                       const isFirstReplyAfterCommands =

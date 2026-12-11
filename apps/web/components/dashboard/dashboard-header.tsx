@@ -211,9 +211,13 @@ export function DashboardHeader() {
         <Button
           mode="ghost"
           aria-label={
-            currency === "USD"
-              ? "USD — Toggle display currency"
-              : "KHR ៛ — Toggle display currency"
+            locale === "km"
+              ? currency === "USD"
+                ? "USD — ប្តូររូបិយប័ណ្ណបង្ហាញ"
+                : "KHR ៛ — ប្តូររូបិយប័ណ្ណបង្ហាញ"
+              : currency === "USD"
+                ? "USD — Toggle display currency"
+                : "KHR ៛ — Toggle display currency"
           }
           className="hidden w-16 justify-center tabular-nums sm:inline-flex"
           onClick={() => setCurrency(currency === "USD" ? "KHR" : "USD")}
@@ -224,7 +228,7 @@ export function DashboardHeader() {
         <Button
           mode="ghost"
           aria-label={
-            locale === "en" ? "EN — Switch language" : "ខ្មែរ — Switch language"
+            locale === "en" ? "EN — Switch language" : "ខ្មែរ — ប្តូរភាសា"
           }
           className="hidden w-12 justify-center sm:inline-flex"
           onClick={() => setLocale(locale === "en" ? "km" : "en")}

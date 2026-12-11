@@ -65,6 +65,8 @@ export default function AdminKycPage() {
   )
   const [rejectOpen, setRejectOpen] = React.useState(false)
   const [rejectNote, setRejectNote] = React.useState("")
+  const [rejectError, setRejectError] = React.useState<string | null>(null)
+  const rejectInputRef = React.useRef<HTMLTextAreaElement | null>(null)
   const [pendingDecisionById, setPendingDecisionById] = React.useState<
     Record<string, "approved" | "rejected">
   >({})
@@ -103,7 +105,13 @@ export default function AdminKycPage() {
 
   const handleRejectSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!activeSubmission || !rejectNote.trim()) return
+    if (!activeSubmission) return
+    if (!rejectNote.trim()) {
+      setRejectError("Enter a rejection reason for the merchant.")
+      rejectInputRef.current?.focus()
+      return
+    }
+    setRejectError(null)
     const submissionId = activeSubmission.id
     if (isActionPending(`kyc:review:${submissionId}`)) return
     setPendingDecisionById((prev) => ({ ...prev, [submissionId]: "rejected" }))
@@ -418,6 +426,7 @@ export default function AdminKycPage() {
         open={rejectOpen}
         onOpenChange={(open) => {
           if (!(activeReviewPending && activeDecision === "rejected")) {
+            if (!open) setRejectError(null)
             setRejectOpen(open)
           }
         }}
@@ -441,14 +450,21 @@ export default function AdminKycPage() {
           <DialogBody>
             <form
               id="reject-kyc-form"
+              noValidate
               onSubmit={(event) => void handleRejectSubmit(event)}
               className="flex flex-col gap-3"
             >
               <Textarea
+                ref={rejectInputRef}
                 label="Rejection reason"
                 placeholder="For example: Patent tax certificate is expired or Bakong ID does not match legal name."
                 value={rejectNote}
-                onChange={(event) => setRejectNote(event.target.value)}
+                error={Boolean(rejectError)}
+                errorMessage={rejectError ?? undefined}
+                onChange={(event) => {
+                  setRejectNote(event.target.value)
+                  if (rejectError) setRejectError(null)
+                }}
                 required
               />
             </form>
@@ -467,7 +483,6 @@ export default function AdminKycPage() {
               form="reject-kyc-form"
               mode="destructive"
               iconStart="x"
-              disabled={!rejectNote.trim()}
               loading={{
                 isLoading:
                   activeReviewPending && activeDecision === "rejected",
