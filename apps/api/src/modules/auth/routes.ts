@@ -30,6 +30,7 @@ import { env } from "../../env.js"
 import type { EmailTransport } from "../../lib/email.js"
 import { resolveRequestGeoContext } from "../../lib/geo-policy.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
+import { emailSuperAdminMerchantReview } from "../admin/service.js"
 
 import {
   beginMfaSetup,
@@ -419,6 +420,30 @@ export async function registerAuthRoutes(
     async (request, reply) => {
       const data = await uploadUserAvatar(request.auth!, request.body)
       return reply.code(201).send({ data })
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/me/email-super-admin",
+    { preHandler: [requireUser] },
+    async (request) => {
+      const actor = request.auth!
+      return {
+        data: await emailSuperAdminMerchantReview(
+          {
+            userId: actor.userId,
+            actorUserId: actor.userId,
+            requestId: request.id,
+            cooldownSeconds: 300,
+            requireNonApproved: true,
+            requestedByLabel: "Merchant self-request (Pending Approval page)",
+          },
+          {
+            emailTransport: options?.emailTransport,
+            logger: request.log,
+          }
+        ),
+      }
     }
   )
 }

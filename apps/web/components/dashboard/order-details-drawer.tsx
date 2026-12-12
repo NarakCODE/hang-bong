@@ -431,7 +431,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           <button
             type="button"
             onClick={handleCopyOrderNumber}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-bg-primary px-2.5 font-mono text-body-mini-medium text-text-secondary transition-[background-color,color] duration-150 ease-out hover:bg-control-hover hover:text-text-primary active:bg-control-selected motion-reduce:transition-none"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-bg-primary ps-2 pe-2.5 font-mono text-body-mini-medium text-text-secondary transition-[background-color,color] duration-150 ease-out hover:bg-control-hover hover:text-text-primary active:bg-control-selected motion-reduce:transition-none"
           >
             <span
               key={copiedRef ? "copied" : "copy"}

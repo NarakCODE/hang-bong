@@ -69,7 +69,10 @@ export default async function OnboardingPage({
       <PendingApprovalScreen
         status={session.user.approvalStatus}
         reviewNote={session.user.reviewNote}
+        displayName={session.user.displayName}
         email={session.user.email}
+        avatarUrl={session.user.avatarUrl}
+        linkedProviders={session.user.linkedProviders}
       />
     )
   }

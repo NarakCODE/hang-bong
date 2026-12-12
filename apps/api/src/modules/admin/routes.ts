@@ -21,6 +21,7 @@ import { requirePlatformPermission } from "../../middleware/auth-merchant.js"
 import {
   adminStore,
   createImpersonation,
+  emailSuperAdminMerchantReview,
   getCountryAccessPolicyAdmin,
   issueCountryAccessVerificationTokenAdmin,
   listAdminDeadLetterOutbox,
@@ -98,6 +99,33 @@ export async function registerAdminRoutes(
             actorUserId: actor.userId,
             decision: request.body.decision,
             note: request.body.note,
+            requestId: request.id,
+          },
+          {
+            emailTransport: options?.emailTransport,
+            logger: request.log,
+          }
+        ),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/admin/users/:userId/email-super-admin",
+    {
+      preHandler: requirePlatformPermission("users:manage"),
+      schema: { params: userParams },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await emailSuperAdminMerchantReview(
+          {
+            userId: request.params.userId,
+            actorUserId: actor.userId,
             requestId: request.id,
           },
           {

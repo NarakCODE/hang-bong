@@ -143,7 +143,7 @@ function ConfirmDialog({
           }}
           onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
-            "fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 origin-center flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100 motion-reduce:data-[state=open]:duration-100 motion-reduce:data-[state=closed]:duration-100",
+            "fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 origin-center flex-col overflow-hidden rounded-[16px] border border-transparent bg-bg-primary text-text-primary shadow-high ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100 motion-reduce:data-[state=open]:duration-100 motion-reduce:data-[state=closed]:duration-100",
             zIndexClass,
             SIZE_CLASSES[size],
             contentClassName

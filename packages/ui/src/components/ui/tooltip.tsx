@@ -121,7 +121,7 @@ const TooltipLayout = {
     <div
       data-slot="tooltip-layout-body"
       style={style}
-      className={cn('flex max-h-60 flex-col gap-2 overflow-y-auto', className)}
+      className={cn('flex max-h-60 flex-col gap-2 overflow-y-auto overscroll-contain', className)}
     >
       {children}
     </div>

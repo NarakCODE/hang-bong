@@ -78,6 +78,13 @@
       "when": 1796680000000,
       "tag": "0010_growth_and_omnichannel",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796690000000,
+      "tag": "0011_store_sync_actions_and_delta_indexes",
+      "breakpoints": true
     }
   ]
 }

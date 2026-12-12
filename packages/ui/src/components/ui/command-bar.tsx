@@ -171,10 +171,10 @@ function CommandItem({
       disabled={disabled}
       forceMount={forceMount}
       className={cn(
-        "relative flex cursor-pointer items-center rounded-md text-text-primary select-none outline-none data-[selected=true]:bg-control-hover data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-secondary data-[selected=true]:[&_svg]:text-text-primary",
+        "relative flex cursor-pointer items-center text-text-primary select-none outline-none data-[selected=true]:bg-control-hover data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-secondary data-[selected=true]:[&_svg]:text-text-primary",
         inDialog
-          ? "min-h-9 gap-2.5 px-2.5 py-2 text-body-regular"
-          : "min-h-8 gap-2 px-2 py-1.5 text-body-small-regular",
+          ? "min-h-9 gap-2.5 rounded-md px-2.5 py-2 text-body-regular"
+          : "min-h-8 gap-2 rounded-sm px-2 py-1.5 text-body-small-regular",
         className
       )}
       {...props}

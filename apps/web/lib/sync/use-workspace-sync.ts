@@ -7,6 +7,7 @@ import type {
   PatchConversationBody,
   SendInboxMessageBody,
   SetMessageReactionBody,
+  SyncEntityType,
 } from "@hangbong/contracts"
 import type { InfiniteData } from "@tanstack/react-query"
 
@@ -63,6 +64,7 @@ import { useAppQueryClient } from "@/lib/query/hooks"
 import { queryKeys } from "@/lib/query/keys"
 import { isMerchantScopeReady, type MerchantScope } from "@/lib/query/scope"
 import {
+  mergeCategoriesDeltaInCache,
   mergeOrdersDeltaInCache,
   mergeProductsDeltaInCache,
   rollbackOptimisticInboxMessage,
@@ -70,6 +72,27 @@ import {
 } from "@/lib/realtime/query-cache-sync"
 
 const SYNC_DELAY_THRESHOLD_MS = 2_000
+const MAX_DELTA_SYNC_PAGES = 10
+const MAX_FALLBACK_DELTA_PAGES = 5
+
+function syncCheckpointStorageKey(scope: MerchantScope): string {
+  return `hb_sync_${scope.principalId}_${scope.impersonationScope}_${scope.storeId}`
+}
+
+async function loadSyncCheckpoint(scope: MerchantScope): Promise<number | null> {
+  const raw = await defaultPersistenceDriver.getItem(syncCheckpointStorageKey(scope))
+  if (!raw) return null
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null
+}
+
+function saveSyncCheckpoint(scope: MerchantScope, seq: number): void {
+  if (!Number.isInteger(seq) || seq < 0) return
+  void defaultPersistenceDriver.setItem(
+    syncCheckpointStorageKey(scope),
+    String(seq)
+  )
+}
 
 export type WorkspaceSyncStatus =
   | "synced"
@@ -287,6 +310,10 @@ export function useWorkspaceSync({
   const flushingRef = React.useRef(false)
   const flushAgainRef = React.useRef(false)
   const deltaSyncInFlightRef = React.useRef<Promise<void> | null>(null)
+  const syncSeqRef = React.useRef<number | null>(null)
+  const runDeltaSyncRef = React.useRef<
+    (reason: "sse_reconnected" | "online" | "manual") => Promise<void>
+  >(async () => {})
   const retryTimerRef = React.useRef<number | null>(null)
   const delayTimerRef = React.useRef<number | null>(null)
   const [isFlushing, setIsFlushing] = React.useState(false)
@@ -817,6 +844,145 @@ export function useWorkspaceSync({
     flushQueueRef.current = flushQueue
   }, [flushQueue])
 
+  const runLegacyTimestampDeltaSync = React.useCallback(
+    async (
+      targetScope: MerchantScope,
+      activeStoreId: string,
+      detectedDeltas: Array<{
+        entityType: "order" | "product"
+        entityId: string
+        updatedAt: string | null | undefined
+      }>
+    ) => {
+      if (canViewOrders) {
+        const orderEntries = queryClient.getQueriesData<
+          InfiniteData<Page<OrderRecord>, string | undefined>
+        >({
+          queryKey: queryKeys.orders(targetScope),
+        })
+        const cachedOrders = orderEntries.flatMap(([, data]) =>
+          data ? data.pages.flatMap((page) => page.data) : []
+        )
+        const orderWatermark = maxIsoTimestamp(
+          cachedOrders.map((item) => item.updatedAt ?? item.createdAt)
+        )
+        if (orderWatermark) {
+          let cursor: string | undefined
+          for (let pageIndex = 0; pageIndex < MAX_FALLBACK_DELTA_PAGES; pageIndex += 1) {
+            const ordersRes = await runServerAction(() =>
+              clientReads.listOrders(
+                activeStoreId,
+                { updatedAfter: orderWatermark, cursor, limit: 100 },
+                callScope
+              )
+            )
+            if (!ordersRes.ok) {
+              if (ordersRes.status >= 500 || ordersRes.status === 0) {
+                setLastSyncError(ordersRes.message)
+              }
+              break
+            }
+            for (const order of ordersRes.data.data) {
+              detectedDeltas.push({
+                entityType: "order",
+                entityId: order.id,
+                updatedAt: order.updatedAt ?? order.createdAt,
+              })
+            }
+            mergeOrdersDeltaInCache({
+              queryClient,
+              scope: targetScope,
+              items: ordersRes.data.data,
+            })
+            if (!ordersRes.data.meta.hasMore || !ordersRes.data.meta.nextCursor) {
+              break
+            }
+            cursor = ordersRes.data.meta.nextCursor
+          }
+        }
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.analyticsRoot(targetScope),
+          refetchType: "active",
+        })
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.finance(targetScope),
+          refetchType: "active",
+        })
+      }
+
+      if (canViewCatalog) {
+        const productEntries = queryClient.getQueriesData<unknown>({
+          queryKey: queryKeys.products(targetScope),
+        })
+        const cachedProducts: ProductRecord[] = []
+        for (const [key, data] of productEntries) {
+          if (!data) continue
+          if (key[5] === "infinite") {
+            const inf = data as InfiniteData<Page<ProductRecord>, string | undefined>
+            cachedProducts.push(...inf.pages.flatMap((page) => page.data))
+          } else if (key[5] === "page") {
+            const pg = data as Page<ProductRecord>
+            cachedProducts.push(...pg.data)
+          }
+        }
+        const productWatermark = maxIsoTimestamp(
+          cachedProducts.map((item) => item.updatedAt)
+        )
+        if (productWatermark) {
+          let cursor: string | undefined
+          for (let pageIndex = 0; pageIndex < MAX_FALLBACK_DELTA_PAGES; pageIndex += 1) {
+            const productsRes = await runServerAction(() =>
+              clientReads.listProducts(
+                activeStoreId,
+                { updatedAfter: productWatermark, cursor, limit: 100 },
+                callScope
+              )
+            )
+            if (!productsRes.ok) break
+            for (const product of productsRes.data.data) {
+              detectedDeltas.push({
+                entityType: "product",
+                entityId: product.id,
+                updatedAt: product.updatedAt,
+              })
+            }
+            mergeProductsDeltaInCache({
+              queryClient,
+              scope: targetScope,
+              items: productsRes.data.data,
+            })
+            if (!productsRes.data.meta.hasMore || !productsRes.data.meta.nextCursor) {
+              break
+            }
+            cursor = productsRes.data.meta.nextCursor
+          }
+        }
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.categories(targetScope),
+          refetchType: "active",
+        })
+      }
+
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.store(targetScope),
+        refetchType: "active",
+      })
+      if (canViewTeam) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.team(targetScope),
+          refetchType: "active",
+        })
+      }
+      if (canViewInbox) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.conversationsRoot(targetScope),
+          refetchType: "active",
+        })
+      }
+    },
+    [callScope, canViewCatalog, canViewInbox, canViewOrders, canViewTeam, queryClient]
+  )
+
   const runDeltaSync = React.useCallback(
     async (_reason: "sse_reconnected" | "online" | "manual") => {
       const targetScope = scopeRef.current
@@ -841,98 +1007,179 @@ export function useWorkspaceSync({
             updatedAt: string | null | undefined
           }> = []
 
-          if (canViewOrders) {
-            const orderEntries = queryClient.getQueriesData<
-              InfiniteData<Page<OrderRecord>, string | undefined>
-            >({
-              queryKey: queryKeys.orders(targetScope),
-            })
-            const cachedOrders = orderEntries.flatMap(([, data]) =>
-              data ? data.pages.flatMap((page) => page.data) : []
-            )
-            const orderWatermark = maxIsoTimestamp(
-              cachedOrders.map((item) => item.updatedAt ?? item.createdAt)
-            )
-            if (orderWatermark) {
-              const ordersRes = await runServerAction(() =>
-                clientReads.listOrders(
+          const currentSeq = syncSeqRef.current
+          let fallbackNeeded = false
+          let ordersTouched = false
+          const invalidatedDomains = new Set<SyncEntityType>()
+
+          if (currentSeq !== null) {
+            let cursorSeq = currentSeq
+            for (let pageIndex = 0; pageIndex < MAX_DELTA_SYNC_PAGES; pageIndex += 1) {
+              const deltaRes = await runServerAction(() =>
+                clientReads.getStoreSyncDelta(
                   activeStoreId,
-                  { updatedAfter: orderWatermark, limit: 100 },
+                  { afterSeq: cursorSeq, limit: 100 },
                   callScope
                 )
               )
-              if (ordersRes.ok) {
-                for (const order of ordersRes.data.data) {
+              if (!deltaRes.ok) {
+                if (deltaRes.status === 404 || deltaRes.status === 501) {
+                  fallbackNeeded = true
+                } else if (deltaRes.status >= 500 || deltaRes.status === 0) {
+                  setLastSyncError(deltaRes.message)
+                }
+                break
+              }
+
+              const { meta, upserts, deletes, invalidations } = deltaRes.data
+              cursorSeq = meta.nextSeq
+              syncSeqRef.current = meta.nextSeq
+              saveSyncCheckpoint(targetScope, meta.nextSeq)
+
+              if (meta.resyncRequired) {
+                fallbackNeeded = true
+                break
+              }
+
+              if (canViewOrders && (upserts.orders.length > 0 || deletes.orders.length > 0)) {
+                ordersTouched = true
+                for (const order of upserts.orders) {
                   detectedDeltas.push({
                     entityType: "order",
                     entityId: order.id,
                     updatedAt: order.updatedAt ?? order.createdAt,
                   })
                 }
+                for (const deletedId of deletes.orders) {
+                  detectedDeltas.push({
+                    entityType: "order",
+                    entityId: deletedId,
+                    updatedAt: meta.serverTime,
+                  })
+                }
                 mergeOrdersDeltaInCache({
                   queryClient,
                   scope: targetScope,
-                  items: ordersRes.data.data,
+                  items: upserts.orders,
+                  deletedIds: deletes.orders,
                 })
-              } else if (ordersRes.status >= 500 || ordersRes.status === 0) {
-                setLastSyncError(ordersRes.message)
               }
-            }
-            void queryClient.invalidateQueries({
-              queryKey: queryKeys.analyticsRoot(targetScope),
-              refetchType: "active",
-            })
-            void queryClient.invalidateQueries({
-              queryKey: queryKeys.finance(targetScope),
-              refetchType: "active",
-            })
-          }
 
-          if (canViewCatalog) {
-            const productEntries = queryClient.getQueriesData<unknown>({
-              queryKey: queryKeys.products(targetScope),
-            })
-            const cachedProducts: ProductRecord[] = []
-            for (const [key, data] of productEntries) {
-              if (!data) continue
-              if (key[5] === "infinite") {
-                const inf = data as InfiniteData<Page<ProductRecord>, string | undefined>
-                cachedProducts.push(...inf.pages.flatMap((page) => page.data))
-              } else if (key[5] === "page") {
-                const pg = data as Page<ProductRecord>
-                cachedProducts.push(...pg.data)
-              }
-            }
-            const productWatermark = maxIsoTimestamp(
-              cachedProducts.map((item) => item.updatedAt)
-            )
-            if (productWatermark) {
-              const productsRes = await runServerAction(() =>
-                clientReads.listProducts(
-                  activeStoreId,
-                  { updatedAfter: productWatermark, limit: 100 },
-                  callScope
-                )
-              )
-              if (productsRes.ok) {
-                for (const product of productsRes.data.data) {
+              if (
+                canViewCatalog &&
+                (upserts.products.length > 0 || deletes.products.length > 0)
+              ) {
+                for (const product of upserts.products) {
                   detectedDeltas.push({
                     entityType: "product",
                     entityId: product.id,
                     updatedAt: product.updatedAt,
                   })
                 }
+                for (const deletedId of deletes.products) {
+                  detectedDeltas.push({
+                    entityType: "product",
+                    entityId: deletedId,
+                    updatedAt: meta.serverTime,
+                  })
+                }
                 mergeProductsDeltaInCache({
                   queryClient,
                   scope: targetScope,
-                  items: productsRes.data.data,
+                  items: upserts.products,
+                  deletedIds: deletes.products,
                 })
               }
+
+              if (
+                canViewCatalog &&
+                (upserts.categories.length > 0 || deletes.categories.length > 0)
+              ) {
+                mergeCategoriesDeltaInCache({
+                  queryClient,
+                  scope: targetScope,
+                  items: upserts.categories,
+                  deletedIds: deletes.categories,
+                })
+              }
+
+              for (const domain of invalidations) {
+                invalidatedDomains.add(domain)
+              }
+
+              if (!meta.hasMore) break
             }
-            void queryClient.invalidateQueries({
-              queryKey: queryKeys.categories(targetScope),
-              refetchType: "active",
-            })
+          } else {
+            const bootRes = await runServerAction(() =>
+              clientReads.getStoreSyncDelta(activeStoreId, {}, callScope)
+            )
+            if (bootRes.ok) {
+              syncSeqRef.current = bootRes.data.meta.latestSeq
+              saveSyncCheckpoint(targetScope, bootRes.data.meta.latestSeq)
+            }
+            fallbackNeeded = true
+          }
+
+          if (fallbackNeeded) {
+            await runLegacyTimestampDeltaSync(
+              targetScope,
+              activeStoreId,
+              detectedDeltas
+            )
+          } else {
+            // Targeted invalidation only for domains with real actions since afterSeq.
+            if (ordersTouched && canViewOrders) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.analyticsRoot(targetScope),
+                refetchType: "active",
+              })
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.finance(targetScope),
+                refetchType: "active",
+              })
+            }
+            if (invalidatedDomains.has("store")) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.store(targetScope),
+                refetchType: "active",
+              })
+            }
+            if (invalidatedDomains.has("team") && canViewTeam) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.team(targetScope),
+                refetchType: "active",
+              })
+            }
+            if (invalidatedDomains.has("customer")) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.customers(targetScope),
+                refetchType: "active",
+              })
+            }
+            if (invalidatedDomains.has("delivery")) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.deliverySettings(targetScope),
+                refetchType: "active",
+              })
+            }
+            if (invalidatedDomains.has("qr")) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.storeQrAccounts(targetScope),
+                refetchType: "active",
+              })
+            }
+            if (invalidatedDomains.has("billing")) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.storeBilling(targetScope),
+                refetchType: "active",
+              })
+            }
+            if (invalidatedDomains.has("broadcast")) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.broadcasts(targetScope),
+                refetchType: "active",
+              })
+            }
           }
 
           if (detectedDeltas.length > 0 && queueRef.current.length > 0) {
@@ -953,22 +1200,6 @@ export function useWorkspaceSync({
             }
           }
 
-          void queryClient.invalidateQueries({
-            queryKey: queryKeys.store(targetScope),
-            refetchType: "active",
-          })
-          if (canViewTeam) {
-            void queryClient.invalidateQueries({
-              queryKey: queryKeys.team(targetScope),
-              refetchType: "active",
-            })
-          }
-          if (canViewInbox) {
-            void queryClient.invalidateQueries({
-              queryKey: queryKeys.conversationsRoot(targetScope),
-              refetchType: "active",
-            })
-          }
           setLastDeltaSyncedAt(Date.now())
           setLastSyncError(null)
         } finally {
@@ -983,17 +1214,22 @@ export function useWorkspaceSync({
     [
       callScope,
       canViewCatalog,
-      canViewInbox,
       canViewOrders,
       canViewTeam,
       commitQueue,
       queryClient,
+      runLegacyTimestampDeltaSync,
     ]
   )
 
   React.useEffect(() => {
+    runDeltaSyncRef.current = runDeltaSync
+  }, [runDeltaSync])
+
+  React.useEffect(() => {
     return subscribeScopeRevocation(() => {
       queueRef.current = []
+      syncSeqRef.current = null
       setQueue([])
       if (retryTimerRef.current !== null) {
         window.clearTimeout(retryTimerRef.current)
@@ -1005,10 +1241,28 @@ export function useWorkspaceSync({
   React.useEffect(() => {
     if (!isMerchantScopeReady(scope)) {
       queueRef.current = []
+      syncSeqRef.current = null
       setQueue([])
       return
     }
     let active = true
+    void loadSyncCheckpoint(scope).then(async (restoredSeq) => {
+      if (!active) return
+      if (restoredSeq !== null) {
+        syncSeqRef.current = restoredSeq
+        if (isOnlineRef.current) {
+          void runDeltaSyncRef.current("online")
+        }
+        return
+      }
+      if (!isOnlineRef.current || !storeIdRef.current) return
+      const bootRes = await runServerAction(() =>
+        clientReads.getStoreSyncDelta(storeIdRef.current, {}, callScope)
+      )
+      if (!active || !bootRes.ok) return
+      syncSeqRef.current = bootRes.data.meta.latestSeq
+      saveSyncCheckpoint(scope, bootRes.data.meta.latestSeq)
+    })
     void loadPersistentMutationQueue(defaultPersistenceDriver, scope).then(
       (restored) => {
         if (!active) return
@@ -1031,6 +1285,7 @@ export function useWorkspaceSync({
       }
     }
   }, [
+    callScope,
     scheduleNextRetryTimer,
     scope,
     scope.impersonationScope,

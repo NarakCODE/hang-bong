@@ -54,8 +54,11 @@ import {
   storeDeliverySettingsBundleSchema,
   storePaywayConfigDtoSchema,
   storeQrAccountSchema,
+  storeSyncDeltaMetaSchema,
+  storeSyncDeltaQuerySchema,
   subscriptionPlanSchema,
   subscriptionPaymentSubmissionSchema,
+  syncEntityTypeSchema,
   type AdminBillingSubmissionsQuery,
   type ConversationListQuery,
   type InboxProductSearchQuery,
@@ -148,6 +151,21 @@ const auditQuerySchema = z.object({
 type InboxEntryKitData = z.infer<typeof inboxEntryKitSchema> & {
   productLinks: z.infer<typeof entryKitProductLinkSchema>[]
 }
+
+const storeSyncDeltaResponseSchema = z.object({
+  meta: storeSyncDeltaMetaSchema,
+  upserts: z.object({
+    orders: z.array(orderSchema),
+    products: z.array(productSchema),
+    categories: z.array(categorySchema),
+  }),
+  deletes: z.object({
+    orders: z.array(z.string()),
+    products: z.array(z.string()),
+    categories: z.array(z.string()),
+  }),
+  invalidations: z.array(syncEntityTypeSchema),
+})
 
 function storePath(storeId: string, suffix = ""): string {
   return `/api/v1/stores/${requireUuid(storeId, "Store id")}${suffix}`
@@ -907,6 +925,29 @@ export function createReadApi(transport: ReadTransport) {
           call
         )
       )
+    },
+
+    getStoreSyncDelta(
+      storeId: string,
+      query?: { afterSeq?: number; limit?: number; entities?: string },
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = storeSyncDeltaQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          storePath(storeId, "/sync/delta"),
+          storeSyncDeltaResponseSchema,
+          {
+            ...call,
+            query: {
+              afterSeq: parsed.data.afterSeq,
+              limit: parsed.data.limit,
+              entities: parsed.data.entities,
+            },
+          }
+        )
+      })
     },
   }
 }

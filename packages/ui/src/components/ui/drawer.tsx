@@ -343,7 +343,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
                 }
                 className="group inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 pl-1 text-left text-title-mini-medium text-text-primary transition-[background-color] duration-150 ease-out hover:bg-control-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5 motion-reduce:transition-none" />
+                <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary transition-transform duration-150 ease-out rtl:-scale-x-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:rtl:group-hover:translate-x-0.5 motion-reduce:transition-none" />
                 <TitleComponent className="truncate text-title-mini-medium text-text-primary">
                   {header?.title ?? 'Drawer'}
                 </TitleComponent>
@@ -520,7 +520,7 @@ function DrawerSheetInstance({ drawer }: { drawer: DrawerInstance }) {
             }
           }}
           className={cn(
-            'fixed z-50 flex flex-col overflow-hidden rounded-[16px] bg-bg-primary text-text-primary shadow-high ease-drawer outline-none data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-150 motion-reduce:data-[state=open]:fade-in-0 motion-reduce:data-[state=closed]:duration-100 motion-reduce:data-[state=closed]:fade-out-0',
+            'fixed z-50 flex flex-col overflow-hidden rounded-[16px] border border-transparent bg-bg-primary text-text-primary shadow-high ease-drawer outline-none data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-150 motion-reduce:data-[state=open]:fade-in-0 motion-reduce:data-[state=closed]:duration-100 motion-reduce:data-[state=closed]:fade-out-0',
             PLACEMENT_CLASSES[placement],
             'motion-reduce:data-[state=open]:[--tw-enter-translate-x:0px] motion-reduce:data-[state=open]:[--tw-enter-translate-y:0px] motion-reduce:data-[state=closed]:[--tw-exit-translate-x:0px] motion-reduce:data-[state=closed]:[--tw-exit-translate-y:0px]',
             className,

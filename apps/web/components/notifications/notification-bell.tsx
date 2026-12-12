@@ -164,8 +164,9 @@ export function NotificationBell() {
     <DropdownMenu open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
+          type="button"
           mode="ghost"
-          size="small"
+          size="icon-sm"
           aria-label={
             unreadCount > 0
               ? isKm
@@ -175,16 +176,21 @@ export function NotificationBell() {
                 ? "ការជូនដំណឹង"
                 : "Notifications"
           }
-          className="relative min-w-8 justify-center px-1.5"
+          className="relative"
         >
-          <HugeiconsIcon icon={Notification03Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0" />
+          <HugeiconsIcon
+            icon={Notification03Icon}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="size-4 shrink-0"
+          />
           {unreadCount > 0 ? (
-            <Badge
-              title={unreadCount > 99 ? "99+" : unreadCount}
-              type="blue"
-              size="micro"
-              className="pointer-events-none absolute -top-1 left-4 min-w-5 justify-center tabular-nums"
-            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-0.5 -end-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-red px-1 text-body-micro-medium leading-none text-text-inverse ring-2 ring-bg-primary tabular-nums select-none"
+            >
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
           ) : null}
         </Button>
       </DropdownMenuTrigger>
@@ -249,7 +255,7 @@ export function NotificationBell() {
 
         <Separator />
 
-        <ScrollArea viewportClassName="max-h-96">
+        <ScrollArea viewportClassName="max-h-96 overscroll-contain">
           <div className="divide-y divide-border-gray">
           {loading && items.length === 0 ? (
             <SkeletonGroup

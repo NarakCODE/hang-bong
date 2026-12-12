@@ -135,7 +135,7 @@ function ListRoot({
       background={background}
       padding={padding}
       onKeyDown={handleKeyDown}
-      className={cn('bg-bg-primary shadow-medium', className)}
+      className={cn('border border-transparent bg-bg-primary shadow-medium', className)}
       {...props}
     />
   );

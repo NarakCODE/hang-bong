@@ -12,10 +12,11 @@ import {
 } from "@/lib/query/scope"
 
 export const PERSISTENCE_SCHEMA_VERSION = "v1"
-export const PERSISTENCE_BUSTER = "catalog-v1"
+export const PERSISTENCE_BUSTER = "workspace-v2"
 export const PERSISTENCE_MAX_AGE_MS = 60 * 60_000
 export const PERSISTENCE_MAX_BYTES = 5 * 1024 * 1024
 export const PERSISTENCE_MAX_PAGES = 3
+export const PERSISTENCE_MAX_ORDER_PAGES = 1
 
 export type PersistenceEnvelope = {
   version: typeof PERSISTENCE_SCHEMA_VERSION
@@ -58,12 +59,22 @@ export function isPersistableCatalogKey(
   ) {
     return true
   }
-  if (queryKey.length !== 7 || queryKey[4] !== "products") {
+  if (queryKey.length !== 7) {
     return false
   }
+  const domain = queryKey[4]
   const kind = queryKey[5]
   const filters = queryKey[6]
   if (!isPlainRecord(filters)) return false
+  if (domain === "orders") {
+    return (
+      kind === "infinite" &&
+      (filters.status === undefined || filters.status === "")
+    )
+  }
+  if (domain !== "products") {
+    return false
+  }
   if (kind === "infinite") {
     return true
   }
@@ -80,16 +91,20 @@ export function isPersistableCatalogKey(
   return false
 }
 
-function trimInfinitePages(data: unknown): unknown {
+function trimInfinitePages(data: unknown, queryKey: QueryKey): unknown {
   if (!isPlainRecord(data)) return data
   if (!Array.isArray(data.pages) || !Array.isArray(data.pageParams)) {
     return data
   }
-  if (data.pages.length <= PERSISTENCE_MAX_PAGES) return data
+  const maxPages =
+    Array.isArray(queryKey) && queryKey[4] === "orders"
+      ? PERSISTENCE_MAX_ORDER_PAGES
+      : PERSISTENCE_MAX_PAGES
+  if (data.pages.length <= maxPages) return data
   return {
     ...data,
-    pages: data.pages.slice(0, PERSISTENCE_MAX_PAGES),
-    pageParams: data.pageParams.slice(0, PERSISTENCE_MAX_PAGES),
+    pages: data.pages.slice(0, maxPages),
+    pageParams: data.pageParams.slice(0, maxPages),
   }
 }
 
@@ -124,7 +139,7 @@ export function buildPersistenceEnvelope(
       ...query,
       state: {
         ...query.state,
-        data: trimInfinitePages(query.state.data),
+        data: trimInfinitePages(query.state.data, query.queryKey),
       },
     }))
     .sort(

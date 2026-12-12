@@ -963,12 +963,16 @@
     background-color: transparent;
     background-clip: padding-box;
   }
-  &:hover::-webkit-scrollbar-thumb,
   &:focus-within::-webkit-scrollbar-thumb {
     background-color: var(--fill-tertiary);
   }
-  &::-webkit-scrollbar-thumb:hover {
-    background-color: var(--fill-secondary);
+  @media (hover: hover) {
+    &:hover::-webkit-scrollbar-thumb {
+      background-color: var(--fill-tertiary);
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background-color: var(--fill-secondary);
+    }
   }
 }
 
@@ -977,9 +981,13 @@
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
   }
-  .scrollbar-custom:hover,
   .scrollbar-custom:focus-within {
     scrollbar-color: var(--fill-tertiary) transparent;
+  }
+  @media (hover: hover) {
+    .scrollbar-custom:hover {
+      scrollbar-color: var(--fill-tertiary) transparent;
+    }
   }
 }
 .foundation-row-enter {
@@ -1394,9 +1402,11 @@
   backdrop-filter: var(--glass-blur-subtle);
 }
 
-:is(html[data-glass="true"], html.glass)
-  [data-slot="button"][data-mode="secondary"]:not(:disabled):not([aria-disabled="true"]):not(.bg-transparent):hover {
-  background-color: var(--glass-btn-secondary-hover);
+@media (hover: hover) {
+  :is(html[data-glass="true"], html.glass)
+    [data-slot="button"][data-mode="secondary"]:not(:disabled):not([aria-disabled="true"]):not(.bg-transparent):hover {
+    background-color: var(--glass-btn-secondary-hover);
+  }
 }
 
 :is(html[data-glass="true"], html.glass)
@@ -1423,16 +1433,18 @@
   backdrop-filter: var(--glass-blur-subtle);
 }
 
-:is(html[data-glass="true"], html.glass)
-  :where(
-    [data-slot="input"][data-variant="control"],
-    [data-slot="input-surface"][data-variant="control"],
-    [data-slot="textarea"][data-variant="control"],
-    [data-slot="input-group"]:not([data-variant="chromeless"])
-  ):not(:disabled):not([data-disabled]):not([readonly]):not([data-readonly]):not(:has([readonly])):not(:focus-visible):not(:has(:is(input, textarea):focus-visible)):hover {
-  background-color: var(--glass-btn-secondary-hover);
-  border-color: transparent;
-  --tw-shadow: var(--surface-neutral-hover-shadow);
+@media (hover: hover) {
+  :is(html[data-glass="true"], html.glass)
+    :where(
+      [data-slot="input"][data-variant="control"],
+      [data-slot="input-surface"][data-variant="control"],
+      [data-slot="textarea"][data-variant="control"],
+      [data-slot="input-group"]:not([data-variant="chromeless"])
+    ):not(:disabled):not([data-disabled]):not([readonly]):not([data-readonly]):not(:has([readonly])):not(:focus-visible):not(:has(:is(input, textarea):focus-visible)):hover {
+    background-color: var(--glass-btn-secondary-hover);
+    border-color: transparent;
+    --tw-shadow: var(--surface-neutral-hover-shadow);
+  }
 }
 
 :is(html[data-glass="true"], html.glass)

@@ -4,7 +4,6 @@ import * as React from "react"
 import { LightboxImage } from "@/components/ui/image-lightbox"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { SlidersHorizontalIcon, UploadIcon } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -20,7 +19,8 @@ import {
 } from "@/components/dashboard/adjust-stock-dialog"
 import {
   BatchEditDialog,
-  BulkImportExportDialog,
+  ExportCatalogCsvDialog,
+  ImportCatalogCsvDialog,
 } from "@/components/dashboard/catalog-bulk-dialogs"
 import {
   DashboardInlineError,
@@ -46,7 +46,13 @@ import {
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  Clock01Icon,
+  DownloadIcon,
+  EditIcon,
+  Upload01Icon,
+} from "@hugeicons/core-free-icons"
 
 const STOCK_HISTORY_DRAWER_ID = "hangbong-stock-history"
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
@@ -213,7 +219,8 @@ export default function ProductsPage() {
     isActionPending,
   } = useHangBong()
 
-  const [bulkImportOpen, setBulkImportOpen] = React.useState(false)
+  const [importOpen, setImportOpen] = React.useState(false)
+  const [exportOpen, setExportOpen] = React.useState(false)
   const [batchEditOpen, setBatchEditOpen] = React.useState(false)
 
   const [search, setSearch] = React.useState("")
@@ -415,17 +422,44 @@ export default function ProductsPage() {
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {canEditCatalog ? (
+              <Button
+                mode="secondary"
+                iconStart={
+                  <HugeiconsIcon
+                    icon={Upload01Icon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                }
+                onClick={() => setImportOpen(true)}
+              >
+                Import
+              </Button>
+            ) : null}
             <Button
               mode="secondary"
-              iconStart={<UploadIcon aria-hidden="true" />}
-              onClick={() => setBulkImportOpen(true)}
+              iconStart={
+                <HugeiconsIcon
+                  icon={DownloadIcon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              }
+              onClick={() => setExportOpen(true)}
             >
-              Import / export
+              Export
             </Button>
             {canEditCatalog || canAdjustStock ? (
               <Button
                 mode="secondary"
-                iconStart={<SlidersHorizontalIcon aria-hidden="true" />}
+                iconStart={
+                  <HugeiconsIcon
+                    icon={EditIcon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                }
                 onClick={() => setBatchEditOpen(true)}
               >
                 Batch edit
@@ -433,6 +467,13 @@ export default function ProductsPage() {
             ) : null}
             <Button
               mode="secondary"
+              iconStart={
+                <HugeiconsIcon
+                  icon={Clock01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              }
               onClick={openHistoryDrawer}
             >
               Stock history
@@ -899,14 +940,21 @@ export default function ProductsPage() {
         onConfirm={adjustStock}
       />
 
-      <BulkImportExportDialog
-        open={bulkImportOpen}
-        onOpenChange={setBulkImportOpen}
+      <ImportCatalogCsvDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
         products={bulkCatalogProducts}
         categories={categories}
         currency={activeStore.currency}
         canEditCatalog={canEditCatalog}
         onImportComplete={() => void productsQuery.refresh()}
+      />
+
+      <ExportCatalogCsvDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        products={bulkCatalogProducts}
+        currency={activeStore.currency}
       />
 
       <BatchEditDialog

@@ -20,6 +20,7 @@ import {
 } from "@/hooks"
 import {
   createStoreImpersonation,
+  emailSuperAdminForMerchant,
   overrideStoreEntitlement,
   reactivateAdminStore,
   resyncAdminWebhook,
@@ -73,6 +74,7 @@ interface AdminContextValue {
     decision: UserApprovalStatus,
     note?: string
   ) => Promise<boolean>
+  emailSuperAdmin: (userId: string) => Promise<boolean>
   suspendStore: (storeId: string, reason: string) => Promise<boolean>
   reactivateStore: (storeId: string) => Promise<boolean>
   overrideEntitlement: (
@@ -440,6 +442,31 @@ export function AdminProvider({
     [invalidateAdminStores, invalidateAdminUsers, refreshAuditIfActive, runAction]
   )
 
+  const emailSuperAdmin = React.useCallback(
+    async (userId: string): Promise<boolean> => {
+      const res = await runAction(`user:email-super-admin:${userId}`, async () => {
+        const result = await runServerAction(() =>
+          emailSuperAdminForMerchant(userId)
+        )
+        if (!result.ok) {
+          toast.error({
+            heading: "Could not send email",
+            description: result.message,
+          })
+          return false
+        }
+        refreshAuditIfActive()
+        toast.success({
+          heading: "Email sent to Super Admin",
+          description: `Review summary delivered to ${result.data.recipient}.`,
+        })
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [refreshAuditIfActive, runAction]
+  )
+
   const startImpersonation = React.useCallback(
     async (storeId: string, reason: string): Promise<boolean> => {
       const res = await runAction(`store:impersonate:${storeId}`, async () => {
@@ -499,6 +526,7 @@ export function AdminProvider({
       pendingKeys: pending.pendingKeys,
       isActionPending: pending.isPending,
       reviewUserApproval,
+      emailSuperAdmin,
       suspendStore,
       reactivateStore,
       overrideEntitlement,
@@ -525,6 +553,7 @@ export function AdminProvider({
       pending.pendingKeys,
       pending.isPending,
       reviewUserApproval,
+      emailSuperAdmin,
       suspendStore,
       reactivateStore,
       overrideEntitlement,

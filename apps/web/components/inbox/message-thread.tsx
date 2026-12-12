@@ -2353,9 +2353,19 @@ function MessageThreadInner({
                 <Button
                   type="button"
                   mode={isPaused ? "secondary" : "ghost"}
+                  aria-label={
+                    isPaused
+                      ? locale === "km"
+                        ? "បន្តបូត"
+                        : "Resume bot"
+                      : locale === "km"
+                        ? "ផ្អាកបូត"
+                        : "Pause bot"
+                  }
+                  className="max-xl:size-8 max-xl:ps-0 max-xl:pe-0"
                   iconStart={
                     isPaused ? (
-                      <PlayIcon aria-hidden="true" />
+                      <PlayIcon aria-hidden="true" className="translate-x-0.5" />
                     ) : (
                       <PauseIcon aria-hidden="true" />
                     )
@@ -2958,7 +2968,12 @@ function MessageThreadInner({
                                   type="button"
                                   size="micro"
                                   mode="secondary"
-                                  iconStart={<PlayIcon aria-hidden="true" />}
+                                  iconStart={
+                                    <PlayIcon
+                                      aria-hidden="true"
+                                      className="translate-x-px"
+                                    />
+                                  }
                                   loading={{ isLoading: togglingHandover }}
                                   onClick={() => onToggleAutomation(false)}
                                 >
