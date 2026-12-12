@@ -76,6 +76,7 @@ import {
 } from "../../middleware/auth-merchant.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { publishStoreDeliveryUpdatedEvent } from "../../lib/order-events.js"
+import { emitStoreSyncAction } from "../../lib/sync-stream.js"
 import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
 import { emitStoreNotifications } from "../notifications/service.js"
@@ -117,6 +118,12 @@ export function publishStoreCacheInvalidation(
   storeId: string,
   slug?: string
 ): void {
+  emitStoreSyncAction({
+    storeId,
+    entityType: "store",
+    entityId: storeId,
+    op: "upsert",
+  })
   void redis
     .publish(
       STORE_CACHE_INVALIDATE_CHANNEL,

@@ -16,6 +16,7 @@ import type {
 import type { InboxWsFrame } from "@/components/notifications/notifications-provider"
 import type { StoreChannelsOverview } from "@/lib/api/channels"
 import type {
+  CategoryRecord,
   OrderRecord,
   ProductListMeta,
   ProductRecord,
@@ -773,10 +774,12 @@ export function mergeOrdersDeltaInCache(options: {
   queryClient: QueryClient
   scope: MerchantScope
   items: readonly OrderRecord[]
+  deletedIds?: readonly string[]
 }): void {
-  const { queryClient, scope, items } = options
-  if (items.length === 0) return
+  const { queryClient, scope, items, deletedIds = [] } = options
+  if (items.length === 0 && deletedIds.length === 0) return
   const byId = new Map(items.map((item) => [item.id, item]))
+  const deletedSet = new Set(deletedIds)
   let needsFilteredInvalidate = false
 
   const matches = queryClient.getQueriesData<OrdersInfinite>({
@@ -792,7 +795,11 @@ export function mergeOrdersDeltaInCache(options: {
 
     const updatedPages = data.pages.map((page, index) => {
       if (index === 0 && !hasStatusFilter) {
-        const merged = new Map(page.data.map((row) => [row.id, row]))
+        const merged = new Map(
+          page.data
+            .filter((row) => !deletedSet.has(row.id))
+            .map((row) => [row.id, row])
+        )
         for (const item of items) merged.set(item.id, item)
         return {
           ...page,
@@ -801,7 +808,9 @@ export function mergeOrdersDeltaInCache(options: {
       }
       return {
         ...page,
-        data: page.data.map((row) => byId.get(row.id) ?? row),
+        data: page.data
+          .filter((row) => !deletedSet.has(row.id))
+          .map((row) => byId.get(row.id) ?? row),
       }
     })
     queryClient.setQueryData<OrdersInfinite>(key, { ...data, pages: updatedPages })
@@ -812,6 +821,12 @@ export function mergeOrdersDeltaInCache(options: {
       queryKeys.orderDetail(scope, order.id),
       (existing) => (existing ? order : existing)
     )
+  }
+  for (const deletedId of deletedIds) {
+    queryClient.removeQueries({
+      queryKey: queryKeys.orderDetail(scope, deletedId),
+      exact: true,
+    })
   }
 
   if (needsFilteredInvalidate) {
@@ -829,10 +844,12 @@ export function mergeProductsDeltaInCache(options: {
   queryClient: QueryClient
   scope: MerchantScope
   items: readonly ProductRecord[]
+  deletedIds?: readonly string[]
 }): void {
-  const { queryClient, scope, items } = options
-  if (items.length === 0) return
+  const { queryClient, scope, items, deletedIds = [] } = options
+  if (items.length === 0 && deletedIds.length === 0) return
   const byId = new Map(items.map((item) => [item.id, item]))
+  const deletedSet = new Set(deletedIds)
   const matches = queryClient.getQueriesData<unknown>({
     queryKey: queryKeys.products(scope),
   })
@@ -845,7 +862,11 @@ export function mergeProductsDeltaInCache(options: {
       if (!Array.isArray(data.pages) || data.pages.length === 0) continue
       const nextPages = data.pages.map((page, index) => {
         if (index === 0) {
-          const merged = new Map(page.data.map((row) => [row.id, row]))
+          const merged = new Map(
+            page.data
+              .filter((row) => !deletedSet.has(row.id))
+              .map((row) => [row.id, row])
+          )
           for (const item of items) merged.set(item.id, item)
           return {
             ...page,
@@ -854,7 +875,9 @@ export function mergeProductsDeltaInCache(options: {
         }
         return {
           ...page,
-          data: page.data.map((row) => byId.get(row.id) ?? row),
+          data: page.data
+            .filter((row) => !deletedSet.has(row.id))
+            .map((row) => byId.get(row.id) ?? row),
         }
       })
       queryClient.setQueryData<ProductsInfinite>(key, { ...data, pages: nextPages })
@@ -862,20 +885,13 @@ export function mergeProductsDeltaInCache(options: {
     }
     if (kind === "page") {
       const data = rawData as Page<ProductRecord, ProductListMeta>
-      const filters = (key[6] ?? {}) as { q?: string; status?: string }
-      const isDefaultPage = !filters.q && (!filters.status || filters.status === "all")
-      if (!isDefaultPage) {
-        queryClient.setQueryData<Page<ProductRecord, ProductListMeta>>(key, {
-          ...data,
-          data: data.data.map((row) => byId.get(row.id) ?? row),
-        })
-      } else {
-        const nextRows = data.data.map((row) => byId.get(row.id) ?? row)
-        queryClient.setQueryData<Page<ProductRecord, ProductListMeta>>(key, {
-          ...data,
-          data: nextRows,
-        })
-      }
+      const nextRows = data.data
+        .filter((row) => !deletedSet.has(row.id))
+        .map((row) => byId.get(row.id) ?? row)
+      queryClient.setQueryData<Page<ProductRecord, ProductListMeta>>(key, {
+        ...data,
+        data: nextRows,
+      })
     }
   }
 
@@ -885,4 +901,37 @@ export function mergeProductsDeltaInCache(options: {
       (existing) => (existing ? product : existing)
     )
   }
+  for (const deletedId of deletedIds) {
+    queryClient.removeQueries({
+      queryKey: queryKeys.productDetail(scope, deletedId),
+      exact: true,
+    })
+  }
+}
+
+export function mergeCategoriesDeltaInCache(options: {
+  queryClient: QueryClient
+  scope: MerchantScope
+  items: readonly CategoryRecord[]
+  deletedIds?: readonly string[]
+}): void {
+  const { queryClient, scope, items, deletedIds = [] } = options
+  if (items.length === 0 && deletedIds.length === 0) return
+  const deletedSet = new Set(deletedIds)
+  queryClient.setQueryData<CategoryRecord[]>(
+    queryKeys.categories(scope),
+    (existing) => {
+      if (!existing) return existing
+      const merged = new Map(
+        existing
+          .filter((row) => !deletedSet.has(row.id))
+          .map((row) => [row.id, row])
+      )
+      for (const item of items) merged.set(item.id, item)
+      return Array.from(merged.values()).sort((a, b) => {
+        if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder
+        return a.name.localeCompare(b.name)
+      })
+    }
+  )
 }

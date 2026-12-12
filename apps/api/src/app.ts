@@ -57,6 +57,7 @@ import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerRealtimeRoutes } from "./modules/realtime/routes.js"
 import { registerStorefrontRoutes } from "./modules/storefront/routes.js"
 import { registerStoreRoutes } from "./modules/stores/routes.js"
+import { registerSyncRoutes } from "./modules/sync/routes.js"
 import { registerTmaAdminRoutes } from "./modules/tma-admin/routes.js"
 import { startStoreCacheSubscriber } from "./modules/stores/service.js"
 
@@ -399,6 +400,7 @@ export async function buildApp(options?: {
   await registerRealtimeRoutes(app)
   await registerWebhookRoutes(app)
   await registerGrowthRoutes(app)
+  await registerSyncRoutes(app)
   await registerTmaAdminRoutes(app)
   return app
 }

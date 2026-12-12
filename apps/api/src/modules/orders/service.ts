@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto"
-import { and, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
 
 import {
   ERROR_CODES,
@@ -1645,49 +1645,8 @@ function statusFilterCondition(rawStatus: string | undefined) {
   }
 }
 
-async function listOrders(
-  storeId: string,
-  query: {
-    cursor?: string
-    limit: number
-    status?: string
-    updatedAfter?: string
-  },
-  customerId: string | null
-) {
-  const cursor = query.cursor ? decodeCursor(query.cursor) : null
-  const updatedAfterDate = query.updatedAfter
-    ? new Date(query.updatedAfter)
-    : null
-  const statusCondition = statusFilterCondition(query.status)
-  const rows = await db
-    .select()
-    .from(orders)
-    .where(
-      and(
-        eq(orders.storeId, storeId),
-        customerId ? eq(orders.customerId, customerId) : undefined,
-        statusCondition,
-        updatedAfterDate && !Number.isNaN(updatedAfterDate.getTime())
-          ? gte(orders.updatedAt, updatedAfterDate)
-          : undefined,
-        cursor
-          ? or(
-              lt(orders.createdAt, cursor.createdAt),
-              and(
-                eq(orders.createdAt, cursor.createdAt),
-                lt(orders.id, cursor.id)
-              )
-            )
-          : undefined
-      )
-    )
-    .orderBy(
-      updatedAfterDate ? desc(orders.updatedAt) : desc(orders.createdAt),
-      desc(orders.id)
-    )
-    .limit(query.limit + 1)
-  const page = rows.slice(0, query.limit)
+async function hydrateOrderRows(storeId: string, page: readonly Order[]) {
+  if (page.length === 0) return []
   const orderIds = page.map((o) => o.id)
   const customerIds = [...new Set(page.map((o) => o.customerId))]
   const [customerRows, itemRows, txRows, tgContactRows] = await Promise.all([
@@ -1761,7 +1720,7 @@ async function listOrders(
       })
     }
   }
-  const presented = await Promise.all(
+  return Promise.all(
     page.map((order) =>
       presentOrder(
         order,
@@ -1772,6 +1731,77 @@ async function listOrders(
       )
     )
   )
+}
+
+export async function hydrateOrdersByIds(
+  storeId: string,
+  orderIds: readonly string[]
+) {
+  if (orderIds.length === 0) return []
+  const uniqueIds = [...new Set(orderIds)]
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.storeId, storeId), inArray(orders.id, uniqueIds)))
+    .orderBy(desc(orders.updatedAt), desc(orders.id))
+  return hydrateOrderRows(storeId, rows)
+}
+
+async function listOrders(
+  storeId: string,
+  query: {
+    cursor?: string
+    limit: number
+    status?: string
+    updatedAfter?: string
+  },
+  customerId: string | null
+) {
+  const cursor = query.cursor ? decodeCursor(query.cursor) : null
+  const updatedAfterDate = query.updatedAfter
+    ? new Date(query.updatedAfter)
+    : null
+  const isDeltaMode = Boolean(
+    updatedAfterDate && !Number.isNaN(updatedAfterDate.getTime())
+  )
+  const statusCondition = statusFilterCondition(query.status)
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.storeId, storeId),
+        customerId ? eq(orders.customerId, customerId) : undefined,
+        statusCondition,
+        isDeltaMode && updatedAfterDate
+          ? gte(orders.updatedAt, updatedAfterDate)
+          : undefined,
+        cursor
+          ? isDeltaMode
+            ? or(
+                gt(orders.updatedAt, cursor.createdAt),
+                and(
+                  eq(orders.updatedAt, cursor.createdAt),
+                  gt(orders.id, cursor.id)
+                )
+              )
+            : or(
+                lt(orders.createdAt, cursor.createdAt),
+                and(
+                  eq(orders.createdAt, cursor.createdAt),
+                  lt(orders.id, cursor.id)
+                )
+              )
+          : undefined
+      )
+    )
+    .orderBy(
+      isDeltaMode ? asc(orders.updatedAt) : desc(orders.createdAt),
+      isDeltaMode ? asc(orders.id) : desc(orders.id)
+    )
+    .limit(query.limit + 1)
+  const page = rows.slice(0, query.limit)
+  const presented = await hydrateOrderRows(storeId, page)
   const last = page.at(-1)
   return {
     data: presented,
@@ -1779,7 +1809,10 @@ async function listOrders(
       hasMore: rows.length > query.limit,
       nextCursor:
         rows.length > query.limit && last
-          ? encodeCursor(last.createdAt, last.id)
+          ? encodeCursor(
+              isDeltaMode ? last.updatedAt : last.createdAt,
+              last.id
+            )
           : null,
     },
   }

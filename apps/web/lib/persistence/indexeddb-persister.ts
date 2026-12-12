@@ -7,7 +7,7 @@ export interface PersistenceDriver {
 
 const DEFAULT_DB_NAME = "hangbong_query_cache"
 const DEFAULT_STORE_NAME = "scopes"
-const ALLOWED_KEY_PREFIXES = ["hb_qcache_", "hb_mqueue_"] as const
+const ALLOWED_KEY_PREFIXES = ["hb_qcache_", "hb_mqueue_", "hb_sync_"] as const
 
 function isAllowedPersistenceKey(key: string): boolean {
   return ALLOWED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))

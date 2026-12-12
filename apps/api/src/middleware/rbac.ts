@@ -19,6 +19,7 @@ import {
 
 import { AppError } from "../lib/errors.js"
 import { redis } from "../lib/redis.js"
+import { emitStoreSyncAction } from "../lib/sync-stream.js"
 import { TtlCache } from "../lib/ttl-cache.js"
 import {
   assertUserApproved,
@@ -67,6 +68,12 @@ export function clearLocalStoreAccessCache(storeId: string): void {
 
 export async function invalidateStoreAccess(storeId: string): Promise<void> {
   localMemberCache.deleteByPrefix(`${storeId}:`)
+  emitStoreSyncAction({
+    storeId,
+    entityType: "team",
+    entityId: storeId,
+    op: "upsert",
+  })
   await redis.eval(
     BUMP_RBAC_VERSION_LUA,
     1,
