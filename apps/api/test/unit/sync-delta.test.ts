@@ -4,6 +4,12 @@ import { describe, it } from "node:test"
 import { coalesceSyncActions } from "@hangbong/db"
 
 import {
+  formatSyncDeltaPrometheusMetrics,
+  getSyncDeltaStats,
+  recordSyncDeltaMetric,
+  resetSyncDeltaStatsForTest,
+} from "../../src/modules/sync/sync-metrics.js"
+import {
   allowedSyncEntitiesForRole,
   partitionCoalescedForStage2,
   planStage1FromHotTail,
@@ -130,5 +136,33 @@ describe("two-stage delta sync engine", () => {
     })
     assert.deepEqual(reconciled.upserts, [{ id: ID_1 }])
     assert.deepEqual(reconciled.deletes, [ID_2])
+  })
+
+  it("tracks sync source counters and latency buckets in Prometheus format", () => {
+    resetSyncDeltaStatsForTest()
+    recordSyncDeltaMetric({
+      source: "redis_hot_tail",
+      durationMs: 8.5,
+      actionCount: 12,
+      coalescedCount: 4,
+      resyncRequired: false,
+    })
+    recordSyncDeltaMetric({
+      source: "postgres",
+      durationMs: 42.0,
+      actionCount: 0,
+      coalescedCount: 0,
+      resyncRequired: true,
+    })
+    const snapshot = getSyncDeltaStats()
+    assert.equal(snapshot.requestsBySource.redis_hot_tail, 1)
+    assert.equal(snapshot.requestsBySource.postgres, 1)
+    assert.equal(snapshot.resyncRequiredTotal, 1)
+    assert.equal(snapshot.actionsScannedTotal, 12)
+    assert.equal(snapshot.actionsCoalescedTotal, 4)
+    const prom = formatSyncDeltaPrometheusMetrics(snapshot)
+    assert.ok(prom.includes('hangbong_sync_delta_requests_total{source="redis_hot_tail"} 1'))
+    assert.ok(prom.includes('hangbong_sync_delta_duration_ms_bucket{le="10"} 1'))
+    assert.ok(prom.includes('hangbong_sync_delta_duration_ms_bucket{le="50"} 2'))
   })
 })

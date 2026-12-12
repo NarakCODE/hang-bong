@@ -167,7 +167,7 @@ type ResolvedMode = ButtonMode | "pos-action" | "link"
 type NormalizedSize = "micro" | "small" | "regular" | "large"
 
 const BASE_BUTTON_CLASSES =
-  "group/button relative inline-flex shrink-0 items-center justify-center whitespace-nowrap select-none outline-none [transition:transform_160ms_var(--ease-drawer),background-color_180ms_ease-out,box-shadow_220ms_ease-out,border-color_150ms_ease-out,color_160ms_ease-out,opacity_150ms_ease-out] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "group/button relative inline-flex shrink-0 items-center justify-center border border-transparent whitespace-nowrap select-none outline-none [transition:transform_160ms_var(--ease-drawer),background-color_180ms_ease-out,box-shadow_220ms_ease-out,border-color_150ms_ease-out,color_160ms_ease-out,opacity_150ms_ease-out] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const DIRECTIONAL_BUTTON_ICONS = new Set<string>([
   "arrow-left",
@@ -179,34 +179,41 @@ const DIRECTIONAL_BUTTON_ICONS = new Set<string>([
 
 const MODE_CLASSES: Record<ResolvedMode, string> = {
   primary:
-    "border border-transparent bg-primary text-primary-foreground shadow-button-primary hover:bg-control-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
+    "bg-primary text-primary-foreground shadow-button-primary hover:bg-control-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
   secondary:
-    "border border-transparent bg-control-bg text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed",
+    "bg-control-bg text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed",
   field:
-    "border border-transparent bg-bg-primary font-normal text-text-primary shadow-low not-focus-visible:hover:bg-control-hover focus-visible:border-ring/70 focus-visible:ring-3 focus-visible:ring-ring/20 active:bg-control-selected dark:bg-bg-secondary dark:not-focus-visible:hover:bg-control-bg",
+    "bg-bg-primary font-normal text-text-primary shadow-low not-focus-visible:hover:bg-control-hover focus-visible:border-ring/70 focus-visible:ring-3 focus-visible:ring-ring/20 active:bg-control-selected dark:bg-bg-secondary dark:not-focus-visible:hover:bg-control-bg",
   tertiary: "bg-bg-tertiary text-text-primary active:bg-bg-quaternary",
   ghost:
     "bg-transparent text-text-primary hover:bg-control-hover active:bg-control-selected",
   subtle:
     "bg-transparent text-text-secondary hover:bg-bg-tertiary hover:text-text-primary active:bg-bg-quaternary active:text-text-primary",
   destructive:
-    "border border-transparent bg-fill-red text-text-white shadow-button-destructive hover:bg-fill-red-hover focus-visible:ring-2 focus-visible:ring-red-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
+    "bg-fill-red text-text-white shadow-button-destructive hover:bg-fill-red-hover focus-visible:ring-2 focus-visible:ring-red-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
   dashed:
-    "border border-dashed border-fill-tertiary bg-transparent text-text-secondary hover:border-fill-secondary hover:bg-control-hover hover:text-text-primary active:bg-control-selected",
+    "border-dashed border-fill-tertiary bg-transparent text-text-secondary hover:border-fill-secondary hover:bg-control-hover hover:text-text-primary active:bg-control-selected",
   "pos-action":
-    "border border-transparent bg-pos-action text-primary-foreground shadow-button-pos-action hover:brightness-105 focus-visible:ring-2 focus-visible:ring-orange-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:brightness-95",
-  link: "text-primary underline-offset-4 hover:underline",
+    "bg-pos-action text-primary-foreground shadow-button-pos-action hover:brightness-105 focus-visible:ring-2 focus-visible:ring-orange-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:brightness-95",
+  link: "h-auto border-0 px-0 text-primary underline-offset-4 hover:underline",
 }
 
-const DISABLED_CLASSES = "border border-transparent bg-bg-secondary text-text-tertiary shadow-none"
+const DISABLED_CLASSES = "bg-bg-secondary text-text-tertiary shadow-none"
 const DISABLED_TRANSPARENT_CLASSES =
   "bg-transparent text-text-tertiary shadow-none"
 
 const SIZE_CLASSES: Record<NormalizedSize, string> = {
-  micro: "h-6 rounded-sm px-1.5 text-body-micro-medium [&_svg]:size-3",
-  small: "h-7 rounded-sm px-2 text-body-mini-medium [&_svg]:size-3.5",
-  regular: "h-8 rounded-md px-2.5 text-body-small-medium [&_svg]:size-4",
-  large: "h-9 rounded-md px-3 text-body-regular-medium [&_svg]:size-4",
+  micro: "h-6 rounded-sm text-body-micro-medium [&_svg]:size-3",
+  small: "h-7 rounded-sm text-body-mini-medium [&_svg]:size-3.5",
+  regular: "h-8 rounded-md text-body-small-medium [&_svg]:size-4",
+  large: "h-9 rounded-md text-body-regular-medium [&_svg]:size-4",
+}
+
+const DEFAULT_PADDING_CLASSES: Record<NormalizedSize, string> = {
+  micro: "px-1.5",
+  small: "px-2",
+  regular: "px-2.5",
+  large: "px-3",
 }
 
 const OPTICAL_START_SIZE_CLASSES: Record<NormalizedSize, string> = {
@@ -221,6 +228,20 @@ const OPTICAL_END_SIZE_CLASSES: Record<NormalizedSize, string> = {
   small: "ps-2 pe-1.5",
   regular: "ps-2.5 pe-2",
   large: "ps-3 pe-2.5",
+}
+
+const OPTICAL_BOTH_SIZE_CLASSES: Record<NormalizedSize, string> = {
+  micro: "px-1",
+  small: "px-1.5",
+  regular: "px-2",
+  large: "px-2.5",
+}
+
+const SLOT_OPTICAL_PADDING_CLASSES: Record<NormalizedSize, string> = {
+  micro: "has-[>svg:first-child]:ps-1 has-[>svg:last-child]:pe-1",
+  small: "has-[>svg:first-child]:ps-1.5 has-[>svg:last-child]:pe-1.5",
+  regular: "has-[>svg:first-child]:ps-2 has-[>svg:last-child]:pe-2",
+  large: "has-[>svg:first-child]:ps-2.5 has-[>svg:last-child]:pe-2.5",
 }
 
 const ICON_ONLY_SIZE_CLASSES: Record<NormalizedSize, string> = {
@@ -275,20 +296,26 @@ const buttonVariants = cva(BASE_BUTTON_CLASSES, {
       link: MODE_CLASSES.link,
     },
     size: {
-      micro: `${SIZE_CLASSES.micro} ${CONTENT_GAP_CLASSES.micro}`,
-      small: `${SIZE_CLASSES.small} ${CONTENT_GAP_CLASSES.small}`,
-      regular: `${SIZE_CLASSES.regular} ${CONTENT_GAP_CLASSES.regular}`,
-      large: `${SIZE_CLASSES.large} ${CONTENT_GAP_CLASSES.large}`,
-      default: `${SIZE_CLASSES.regular} ${CONTENT_GAP_CLASSES.regular}`,
-      xs: `${SIZE_CLASSES.micro} ${CONTENT_GAP_CLASSES.micro}`,
-      sm: `${SIZE_CLASSES.small} ${CONTENT_GAP_CLASSES.small}`,
-      lg: `${SIZE_CLASSES.large} ${CONTENT_GAP_CLASSES.large}`,
+      micro: `${SIZE_CLASSES.micro} ${DEFAULT_PADDING_CLASSES.micro} ${SLOT_OPTICAL_PADDING_CLASSES.micro} ${CONTENT_GAP_CLASSES.micro}`,
+      small: `${SIZE_CLASSES.small} ${DEFAULT_PADDING_CLASSES.small} ${SLOT_OPTICAL_PADDING_CLASSES.small} ${CONTENT_GAP_CLASSES.small}`,
+      regular: `${SIZE_CLASSES.regular} ${DEFAULT_PADDING_CLASSES.regular} ${SLOT_OPTICAL_PADDING_CLASSES.regular} ${CONTENT_GAP_CLASSES.regular}`,
+      large: `${SIZE_CLASSES.large} ${DEFAULT_PADDING_CLASSES.large} ${SLOT_OPTICAL_PADDING_CLASSES.large} ${CONTENT_GAP_CLASSES.large}`,
+      default: `${SIZE_CLASSES.regular} ${DEFAULT_PADDING_CLASSES.regular} ${SLOT_OPTICAL_PADDING_CLASSES.regular} ${CONTENT_GAP_CLASSES.regular}`,
+      xs: `${SIZE_CLASSES.micro} ${DEFAULT_PADDING_CLASSES.micro} ${SLOT_OPTICAL_PADDING_CLASSES.micro} ${CONTENT_GAP_CLASSES.micro}`,
+      sm: `${SIZE_CLASSES.small} ${DEFAULT_PADDING_CLASSES.small} ${SLOT_OPTICAL_PADDING_CLASSES.small} ${CONTENT_GAP_CLASSES.small}`,
+      lg: `${SIZE_CLASSES.large} ${DEFAULT_PADDING_CLASSES.large} ${SLOT_OPTICAL_PADDING_CLASSES.large} ${CONTENT_GAP_CLASSES.large}`,
       icon: ICON_ONLY_SIZE_CLASSES.regular,
       "icon-xs": ICON_ONLY_SIZE_CLASSES.micro,
       "icon-sm": ICON_ONLY_SIZE_CLASSES.small,
       "icon-lg": ICON_ONLY_SIZE_CLASSES.large,
     },
   },
+  compoundVariants: [
+    {
+      variant: "link",
+      className: "h-auto border-0 px-0",
+    },
+  ],
   defaultVariants: {
     variant: "secondary",
     size: "regular",
@@ -428,8 +455,19 @@ function Button({
     children !== null &&
     children !== false &&
     children !== ""
-  const hasStartIcon = iconStart !== undefined
-  const hasEndIcon = iconEnd !== undefined
+  const iconStrokeWidth = resolvedMode === "field" ? 1.5 : 2
+  const startNode =
+    iconStart !== undefined && iconStart !== null && iconStart !== false
+      ? renderButtonIcon(iconStart, iconStrokeWidth)
+      : null
+  const endNode =
+    iconEnd !== undefined && iconEnd !== null && iconEnd !== false
+      ? renderButtonIcon(iconEnd, iconStrokeWidth)
+      : null
+  const hasStartIcon =
+    startNode !== null && startNode !== undefined && startNode !== false
+  const hasEndIcon =
+    endNode !== null && endNode !== undefined && endNode !== false
   const isIconOnly =
     forceIconOnly || (!hasChildren && (hasStartIcon || hasEndIcon))
 
@@ -442,13 +480,6 @@ function Button({
 
   // Always use the centered spinner overlay while loading, preserving exact button width.
   const useCenteredOverlay = isLoading
-  const iconStrokeWidth = resolvedMode === "field" ? 1.5 : 2
-  const startNode = hasStartIcon
-    ? renderButtonIcon(iconStart, iconStrokeWidth)
-    : null
-  const endNode = hasEndIcon
-    ? renderButtonIcon(iconEnd, iconStrokeWidth)
-    : null
 
   let modeClasses = MODE_CLASSES[resolvedMode]
   if (
@@ -457,7 +488,7 @@ function Button({
     !isDisabled
   ) {
     modeClasses =
-      "border border-transparent bg-bg-base text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed"
+      "bg-bg-base text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed"
   }
 
   if (isDisabled) {
@@ -468,28 +499,34 @@ function Button({
     } else if (resolvedMode === "dashed") {
       modeClasses = cn(
         DISABLED_CLASSES,
-        "border border-dashed border-border-gray"
+        "border-dashed border-border-gray"
       )
+    } else if (resolvedMode === "link") {
+      modeClasses = "h-auto border-0 px-0 text-text-tertiary shadow-none"
     } else {
       modeClasses = DISABLED_CLASSES
     }
   }
 
-  const opticalPaddingClass =
-    !isIconOnly && !asChild && resolvedMode !== "link"
-      ? hasStartIcon && !hasEndIcon
-        ? OPTICAL_START_SIZE_CLASSES[normalizedSize]
-        : hasEndIcon && !hasStartIcon
-          ? OPTICAL_END_SIZE_CLASSES[normalizedSize]
-          : undefined
-      : undefined
+  const paddingClass =
+    isIconOnly || resolvedMode === "link"
+      ? undefined
+      : asChild
+        ? `${DEFAULT_PADDING_CLASSES[normalizedSize]} ${SLOT_OPTICAL_PADDING_CLASSES[normalizedSize]}`
+        : hasStartIcon && hasEndIcon
+          ? OPTICAL_BOTH_SIZE_CLASSES[normalizedSize]
+          : hasStartIcon
+            ? OPTICAL_START_SIZE_CLASSES[normalizedSize]
+            : hasEndIcon
+              ? OPTICAL_END_SIZE_CLASSES[normalizedSize]
+              : DEFAULT_PADDING_CLASSES[normalizedSize]
 
   const classes = cn(
     BASE_BUTTON_CLASSES,
     isIconOnly
       ? ICON_ONLY_SIZE_CLASSES[normalizedSize]
       : SIZE_CLASSES[normalizedSize],
-    opticalPaddingClass,
+    paddingClass,
     asChild && !isIconOnly && CONTENT_GAP_CLASSES[normalizedSize],
     modeClasses,
     error && "outline-1 -outline-offset-1 outline-red-base",

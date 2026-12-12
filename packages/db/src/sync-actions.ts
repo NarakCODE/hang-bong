@@ -165,12 +165,23 @@ export function coalesceSyncActions(
 
 export async function pruneStoreSyncActions(
   olderThan: Date,
+  options?: { batchSize?: number },
   executor?: DbExecutor
 ): Promise<number> {
   const db = executor ?? getDb()
+  const batchSize = Math.min(5_000, Math.max(1, options?.batchSize ?? 1_000))
   const rows = await db
     .delete(storeSyncActions)
-    .where(lt(storeSyncActions.occurredAt, olderThan))
+    .where(
+      inArray(
+        storeSyncActions.seq,
+        db
+          .select({ seq: storeSyncActions.seq })
+          .from(storeSyncActions)
+          .where(lt(storeSyncActions.occurredAt, olderThan))
+          .limit(batchSize)
+      )
+    )
     .returning({ seq: sql<number>`${storeSyncActions.seq}` })
   return rows.length
 }

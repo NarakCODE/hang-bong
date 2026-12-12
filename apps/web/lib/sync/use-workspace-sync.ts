@@ -311,6 +311,9 @@ export function useWorkspaceSync({
   const flushAgainRef = React.useRef(false)
   const deltaSyncInFlightRef = React.useRef<Promise<void> | null>(null)
   const syncSeqRef = React.useRef<number | null>(null)
+  const runDeltaSyncRef = React.useRef<
+    (reason: "sse_reconnected" | "online" | "manual") => Promise<void>
+  >(async () => {})
   const retryTimerRef = React.useRef<number | null>(null)
   const delayTimerRef = React.useRef<number | null>(null)
   const [isFlushing, setIsFlushing] = React.useState(false)
@@ -1220,6 +1223,10 @@ export function useWorkspaceSync({
   )
 
   React.useEffect(() => {
+    runDeltaSyncRef.current = runDeltaSync
+  }, [runDeltaSync])
+
+  React.useEffect(() => {
     return subscribeScopeRevocation(() => {
       queueRef.current = []
       syncSeqRef.current = null
@@ -1243,6 +1250,9 @@ export function useWorkspaceSync({
       if (!active) return
       if (restoredSeq !== null) {
         syncSeqRef.current = restoredSeq
+        if (isOnlineRef.current) {
+          void runDeltaSyncRef.current("online")
+        }
         return
       }
       if (!isOnlineRef.current || !storeIdRef.current) return

@@ -3,6 +3,7 @@ import test from "node:test"
 
 import {
   PERSISTENCE_MAX_AGE_MS,
+  PERSISTENCE_MAX_ORDER_PAGES,
   PERSISTENCE_MAX_PAGES,
   buildPersistenceEnvelope,
   createScopeStorageKey,
@@ -63,7 +64,12 @@ test("persistence allowlist permits only catalog/category/delivery settings read
     false
   )
   assert.equal(isPersistableCatalogKey(queryKeys.stockHistory(SCOPE_A, { page: 1, limit: 10 }), SCOPE_A), false)
-  assert.equal(isPersistableCatalogKey(queryKeys.orderInfinite(SCOPE_A), SCOPE_A), false)
+  assert.equal(isPersistableCatalogKey(queryKeys.orderInfinite(SCOPE_A), SCOPE_A), true)
+  assert.equal(
+    isPersistableCatalogKey(queryKeys.orderInfinite(SCOPE_A, { status: "unpaid" }), SCOPE_A),
+    false
+  )
+  assert.equal(isPersistableCatalogKey(queryKeys.orderDetail(SCOPE_A, "ord-1"), SCOPE_A), false)
   assert.equal(isPersistableCatalogKey(queryKeys.conversations(SCOPE_A), SCOPE_A), false)
   assert.equal(isPersistableCatalogKey(queryKeys.paymentRequests(SCOPE_A), SCOPE_A), false)
   assert.equal(isPersistableCatalogKey(queryKeys.storefront({ slug: "demo" }), SCOPE_A), false)
@@ -75,59 +81,82 @@ test("persistence allowlist permits only catalog/category/delivery settings read
   assert.equal(isPersistableCatalogKey(queryKeys.categories(SCOPE_IMP), SCOPE_A), false)
   assert.ok(QUERY_POLICIES.catalog.gcTime >= PERSISTENCE_MAX_AGE_MS)
   assert.ok(QUERY_POLICIES.categories.gcTime >= PERSISTENCE_MAX_AGE_MS)
+  assert.ok(QUERY_POLICIES.orders.gcTime >= PERSISTENCE_MAX_AGE_MS)
   assert.equal(QUERY_POLICIES.publicPayment.gcTime, 0)
 })
 
 test("envelope builder bounds infinite pages and byte budget, and rejects expired, corrupt, or cross-scope envelopes", () => {
   const qc = makeServerQueryClient()
   const now = 1_700_000_000_000
+  try {
+    qc.setQueryData(
+      queryKeys.categories(SCOPE_A),
+      [{ id: "cat-1", name: "Drinks" }],
+      { updatedAt: now - 10_000 }
+    )
+    qc.setQueryData(
+      queryKeys.productInfinite(SCOPE_A, { limit: 100 }),
+      {
+        pages: [
+          { data: [{ id: "p1" }], meta: { hasMore: true, nextCursor: "c1" } },
+          { data: [{ id: "p2" }], meta: { hasMore: true, nextCursor: "c2" } },
+          { data: [{ id: "p3" }], meta: { hasMore: true, nextCursor: "c3" } },
+          { data: [{ id: "p4" }], meta: { hasMore: false, nextCursor: null } },
+        ],
+        pageParams: [undefined, "c1", "c2", "c3"],
+      },
+      { updatedAt: now - 5_000 }
+    )
+    qc.setQueryData(
+      queryKeys.orderInfinite(SCOPE_A),
+      {
+        pages: [
+          { data: [{ id: "o1" }], meta: { hasMore: true, nextCursor: "oc1" } },
+          { data: [{ id: "o2" }], meta: { hasMore: false, nextCursor: null } },
+        ],
+        pageParams: [undefined, "oc1"],
+      },
+      { updatedAt: now - 1_000 }
+    )
+    qc.setQueryData(
+      queryKeys.orderInfinite(SCOPE_A, { status: "unpaid" }),
+      { pages: [{ data: [{ id: "o-unpaid" }], meta: { hasMore: false, nextCursor: null } }], pageParams: [undefined] },
+      { updatedAt: now }
+    )
+    qc.setQueryData(queryKeys.conversations(SCOPE_A), { pages: [], pageParams: [] }, { updatedAt: now })
+    qc.setQueryData(queryKeys.categories(SCOPE_B), [{ id: "cat-b" }], { updatedAt: now })
 
-  qc.setQueryData(
-    queryKeys.categories(SCOPE_A),
-    [{ id: "cat-1", name: "Drinks" }],
-    { updatedAt: now - 10_000 }
-  )
-  qc.setQueryData(
-    queryKeys.productInfinite(SCOPE_A, { limit: 100 }),
-    {
-      pages: [
-        { data: [{ id: "p1" }], meta: { hasMore: true, nextCursor: "c1" } },
-        { data: [{ id: "p2" }], meta: { hasMore: true, nextCursor: "c2" } },
-        { data: [{ id: "p3" }], meta: { hasMore: true, nextCursor: "c3" } },
-        { data: [{ id: "p4" }], meta: { hasMore: false, nextCursor: null } },
-      ],
-      pageParams: [undefined, "c1", "c2", "c3"],
-    },
-    { updatedAt: now - 5_000 }
-  )
-  qc.setQueryData(queryKeys.orderInfinite(SCOPE_A), { pages: [], pageParams: [] }, { updatedAt: now })
-  qc.setQueryData(queryKeys.categories(SCOPE_B), [{ id: "cat-b" }], { updatedAt: now })
+    const built = buildPersistenceEnvelope(qc, SCOPE_A, now)
+    assert.ok(built)
+    assert.equal(built.envelope.state.queries.length, 3)
 
-  const built = buildPersistenceEnvelope(qc, SCOPE_A, now)
-  assert.ok(built)
-  assert.equal(built.envelope.state.queries.length, 2)
+    const parsedOk = parsePersistenceEnvelope(built.serialized, SCOPE_A, now)
+    assert.equal(parsedOk.status, "ok")
+    if (parsedOk.status === "ok") {
+      const prodInf = parsedOk.state.queries.find((q) => q.queryKey[4] === "products")
+      const prodData = prodInf?.state.data as { pages: unknown[] }
+      assert.equal(prodData.pages.length, PERSISTENCE_MAX_PAGES)
 
-  const parsedOk = parsePersistenceEnvelope(built.serialized, SCOPE_A, now)
-  assert.equal(parsedOk.status, "ok")
-  if (parsedOk.status === "ok") {
-    const inf = parsedOk.state.queries.find((q) => q.queryKey[4] === "products")
-    const data = inf?.state.data as { pages: unknown[] }
-    assert.equal(data.pages.length, PERSISTENCE_MAX_PAGES)
+      const orderInf = parsedOk.state.queries.find((q) => q.queryKey[4] === "orders")
+      const orderData = orderInf?.state.data as { pages: unknown[] }
+      assert.equal(orderData.pages.length, PERSISTENCE_MAX_ORDER_PAGES)
+    }
+
+    assert.equal(parsePersistenceEnvelope("{bad-json", SCOPE_A, now).status, "invalid")
+    assert.equal(parsePersistenceEnvelope(built.serialized, SCOPE_B, now).status, "invalid")
+    assert.equal(parsePersistenceEnvelope(built.serialized, SCOPE_IMP, now).status, "invalid")
+    assert.equal(
+      parsePersistenceEnvelope(built.serialized, SCOPE_A, now + PERSISTENCE_MAX_AGE_MS + 1).status,
+      "expired"
+    )
+
+    const tight = buildPersistenceEnvelope(qc, SCOPE_A, now, 350)
+    if (tight) {
+      assert.equal(tight.envelope.state.queries.length, 1)
+    }
+  } finally {
+    qc.clear()
   }
-
-  assert.equal(parsePersistenceEnvelope("{bad-json", SCOPE_A, now).status, "invalid")
-  assert.equal(parsePersistenceEnvelope(built.serialized, SCOPE_B, now).status, "invalid")
-  assert.equal(parsePersistenceEnvelope(built.serialized, SCOPE_IMP, now).status, "invalid")
-  assert.equal(
-    parsePersistenceEnvelope(built.serialized, SCOPE_A, now + PERSISTENCE_MAX_AGE_MS + 1).status,
-    "expired"
-  )
-
-  const tight = buildPersistenceEnvelope(qc, SCOPE_A, now, 350)
-  if (tight) {
-    assert.equal(tight.envelope.state.queries.length, 1)
-  }
-  qc.clear()
 })
 
 test("scope lifecycle discards stale async restores after revocation and cleans up corrupt storage safely", async () => {

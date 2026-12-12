@@ -9,6 +9,7 @@ import type {
 
 import type { Transaction } from "./client.js"
 import { getDb } from "./client.js"
+import { pruneStoreSyncActions } from "./sync-actions.js"
 import {
   adminImpersonationSessions,
   customerWallets,
@@ -932,6 +933,7 @@ export async function expireDueReservations(limit = 50): Promise<Order[]> {
 export async function pruneOperationalRecords(options?: {
   retentionDays?: number
   unreadNotificationRetentionDays?: number
+  syncActionRetentionDays?: number
   batchSize?: number
 }): Promise<{
   stockReservations: number
@@ -939,16 +941,24 @@ export async function pruneOperationalRecords(options?: {
   adminImpersonationSessions: number
   storeInvitations: number
   notifications: number
+  storeSyncActions: number
 }> {
   const retentionDays = Math.max(1, options?.retentionDays ?? 30)
   const unreadNotificationRetentionDays = Math.max(
     1,
     options?.unreadNotificationRetentionDays ?? 90
   )
+  const syncActionRetentionDays = Math.max(
+    1,
+    options?.syncActionRetentionDays ?? 14
+  )
   const batchSize = Math.min(5_000, Math.max(1, options?.batchSize ?? 1_000))
   const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
   const unreadCutoff = new Date(
     Date.now() - unreadNotificationRetentionDays * 24 * 60 * 60 * 1000
+  )
+  const syncActionCutoff = new Date(
+    Date.now() - syncActionRetentionDays * 24 * 60 * 60 * 1000
   )
   const db = getDb()
 
@@ -959,6 +969,7 @@ export async function pruneOperationalRecords(options?: {
     deletedInvitations,
     deletedNotifications,
     deletedIdempotencyKeys,
+    deletedSyncActions,
   ] = await Promise.all([
     db
       .delete(stockReservations)
@@ -1054,6 +1065,7 @@ export async function pruneOperationalRecords(options?: {
         )
       )
       .returning({ id: idempotencyKeys.id }),
+    pruneStoreSyncActions(syncActionCutoff, { batchSize }, db),
   ])
 
   void deletedIdempotencyKeys
@@ -1064,6 +1076,7 @@ export async function pruneOperationalRecords(options?: {
     adminImpersonationSessions: deletedImpersonations.length,
     storeInvitations: deletedInvitations.length,
     notifications: deletedNotifications.length,
+    storeSyncActions: deletedSyncActions,
   }
 }
 

@@ -109,6 +109,7 @@ export function OnboardingShell({
               mode="ghost"
               size="small"
               aria-label={logoutLabel}
+              className="max-sm:size-7 max-sm:ps-0 max-sm:pe-0"
               iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}

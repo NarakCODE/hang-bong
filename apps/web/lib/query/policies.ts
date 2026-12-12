@@ -17,7 +17,7 @@ export const QUERY_POLICIES = {
   categories: { staleTime: 10 * 60_000, gcTime: 60 * 60_000 },
   inventory: { staleTime: 15_000, gcTime: 10 * 60_000 },
   customers: { staleTime: 2 * 60_000, gcTime: 30 * 60_000 },
-  orders: { staleTime: 30_000, gcTime: 30 * 60_000 },
+  orders: { staleTime: 30_000, gcTime: 60 * 60_000 },
   paymentRequests: { staleTime: 0, gcTime: 5 * 60_000 },
   notifications: { staleTime: 30_000, gcTime: 15 * 60_000 },
   analytics: { staleTime: 2 * 60_000, gcTime: 15 * 60_000 },

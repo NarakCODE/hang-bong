@@ -246,10 +246,19 @@ function PaginationPrevious({
     <PaginationLink
       aria-label="Go to previous page"
       size="regular"
-      className={cn('pl-2!', className)}
+      className={cn(
+        'max-sm:size-8 max-sm:px-0! sm:ps-2! sm:pe-2.5!',
+        className,
+      )}
       {...props}
     >
-      <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} aria-hidden="true" className="rtl:-scale-x-100" data-icon="inline-start" />
+      <HugeiconsIcon
+        icon={ArrowLeft01Icon}
+        strokeWidth={2}
+        aria-hidden="true"
+        className="max-sm:-translate-x-px max-sm:rtl:translate-x-px rtl:-scale-x-100"
+        data-icon="inline-start"
+      />
       <span className="hidden sm:block">{text}</span>
     </PaginationLink>
   );
@@ -264,11 +273,20 @@ function PaginationNext({
     <PaginationLink
       aria-label="Go to next page"
       size="regular"
-      className={cn('pr-2!', className)}
+      className={cn(
+        'max-sm:size-8 max-sm:px-0! sm:ps-2.5! sm:pe-2!',
+        className,
+      )}
       {...props}
     >
       <span className="hidden sm:block">{text}</span>
-      <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="rtl:-scale-x-100" data-icon="inline-end" />
+      <HugeiconsIcon
+        icon={ArrowRight01Icon}
+        strokeWidth={2}
+        aria-hidden="true"
+        className="max-sm:translate-x-px max-sm:rtl:-translate-x-px rtl:-scale-x-100"
+        data-icon="inline-end"
+      />
     </PaginationLink>
   );
 }

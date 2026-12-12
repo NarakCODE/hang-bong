@@ -368,3 +368,51 @@ test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens,
     )
   }
 })
+
+test("Button applies mutually exclusive optical padding and consistent border-box geometry", () => {
+  const startIconHtml = renderToStaticMarkup(
+    React.createElement(Button, { iconStart: "plus" }, "Add")
+  )
+  assert.match(startIconHtml, /\bps-2\b/)
+  assert.match(startIconHtml, /\bpe-2\.5\b/)
+  assert.doesNotMatch(startIconHtml, /\bpx-2\.5\b/)
+
+  const dualIconHtml = renderToStaticMarkup(
+    React.createElement(Button, { iconStart: "filter", iconEnd: "chevron-down" }, "Filter")
+  )
+  assert.match(dualIconHtml, /\bpx-2\b/)
+  assert.doesNotMatch(dualIconHtml, /\bpx-2\.5\b/)
+
+  const falsyIconHtml = renderToStaticMarkup(
+    React.createElement(Button, { iconStart: null, iconEnd: "not-an-icon" }, "Plain")
+  )
+  assert.match(falsyIconHtml, /\bpx-2\.5\b/)
+  assert.doesNotMatch(falsyIconHtml, /\bps-2\b/)
+
+  const ghostHtml = renderToStaticMarkup(
+    React.createElement(Button, { mode: "ghost" }, "Cancel")
+  )
+  assert.match(ghostHtml, /\bborder\b/)
+  assert.match(ghostHtml, /\bborder-transparent\b/)
+
+  const linkHtml = renderToStaticMarkup(
+    React.createElement(Button, { variant: "link" }, "Learn more")
+  )
+  assert.match(linkHtml, /\bpx-0\b/)
+  assert.match(linkHtml, /\bh-auto\b/)
+  assert.match(linkHtml, /\bborder-0\b/)
+  assert.doesNotMatch(linkHtml, /\bpx-2\.5\b/)
+
+  const asChildHtml = renderToStaticMarkup(
+    React.createElement(
+      Button,
+      { asChild: true },
+      React.createElement("a", { href: "/demo" }, "Open")
+    )
+  )
+  assert.match(asChildHtml, /has-\[&gt;svg:first-child\]:ps-2/)
+  assert.match(asChildHtml, /has-\[&gt;svg:last-child\]:pe-2/)
+
+  assert.match(buttonVariants({ variant: "link" }), /\bpx-0\b/)
+  assert.match(buttonVariants({ variant: "link" }), /\bh-auto\b/)
+})
