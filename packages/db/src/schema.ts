@@ -1085,6 +1085,11 @@ export const products = pgTable(
     unique("products_store_id_id_uq").on(table.storeId, table.id),
     index("products_store_category_idx").on(table.storeId, table.categoryId),
     index("products_store_active_idx").on(table.storeId, table.active),
+    index("products_store_updated_id_idx").on(
+      table.storeId,
+      table.updatedAt.asc(),
+      table.id.asc()
+    ),
     foreignKey({
       name: "products_cat_store_fk",
       columns: [table.storeId, table.categoryId],
@@ -1859,6 +1864,11 @@ export const orders = pgTable(
       table.storeId,
       table.createdAt.desc(),
       table.id.desc()
+    ),
+    index("orders_store_updated_id_idx").on(
+      table.storeId,
+      table.updatedAt.asc(),
+      table.id.asc()
     ),
     index("orders_store_location_province_idx")
       .on(
@@ -3126,6 +3136,30 @@ export const storeWebhookDeliveries = pgTable(
   ]
 )
 
+export const storeSyncActions = pgTable(
+  "store_sync_actions",
+  {
+    seq: bigserial("seq", { mode: "number" }).primaryKey(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    op: text("op").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("store_sync_actions_store_seq_idx").on(
+      table.storeId,
+      table.seq.asc()
+    ),
+    index("store_sync_actions_occurred_at_idx").on(table.occurredAt.asc()),
+  ]
+)
+
+export type StoreSyncAction = typeof storeSyncActions.$inferSelect
 export type StoreWebhook = typeof storeWebhooks.$inferSelect
 export type StoreWebhookDelivery = typeof storeWebhookDeliveries.$inferSelect
 export type IdempotencyKey = typeof idempotencyKeys.$inferSelect

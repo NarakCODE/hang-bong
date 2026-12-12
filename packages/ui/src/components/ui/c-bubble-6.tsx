@@ -46,7 +46,7 @@ export function QuickReplyBubbleGroup({
                   icon={ArrowUpRight01Icon}
                   strokeWidth={2}
                   aria-hidden="true"
-                  className="ms-1 inline size-3.5 align-text-bottom"
+                  className="ms-1 inline size-3.5 align-text-bottom rtl:-scale-x-100"
                 />
               </a>
             </BubbleContent>

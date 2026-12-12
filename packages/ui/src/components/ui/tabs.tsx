@@ -124,6 +124,13 @@ const tabsListVariants = cva(
         bottom: 'border-b border-fill-quaternary',
       },
     },
+    compoundVariants: [
+      {
+        variant: 'default',
+        size: 'large',
+        className: 'rounded-lg',
+      },
+    ],
     defaultVariants: {
       variant: 'line',
       size: 'regular',

@@ -682,7 +682,7 @@ function SuggestionInput({
       id={listboxId}
       role="listbox"
       data-slot="suggestion-input-dropdown"
-      className="absolute top-[calc(100%+6px)] right-0 left-0 z-50 overflow-hidden rounded-lg bg-bg-primary p-1 shadow-medium"
+      className="absolute top-[calc(100%+6px)] right-0 left-0 z-50 overflow-hidden rounded-lg border border-transparent bg-bg-primary p-1 shadow-medium"
     >
       {showLoadingSkeleton ? (
         <div className="flex flex-col gap-1 p-1" aria-busy="true">
@@ -694,7 +694,7 @@ function SuggestionInput({
           ))}
         </div>
       ) : (
-        <div className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
+        <div className="flex max-h-60 flex-col gap-0.5 overflow-y-auto overscroll-contain">
           {filteredSuggestions.map((suggestion, index) => {
             const isHighlighted = index === highlightedIndex
             return (

@@ -57,6 +57,11 @@ import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerRealtimeRoutes } from "./modules/realtime/routes.js"
 import { registerStorefrontRoutes } from "./modules/storefront/routes.js"
 import { registerStoreRoutes } from "./modules/stores/routes.js"
+import { registerSyncRoutes } from "./modules/sync/routes.js"
+import {
+  formatSyncDeltaPrometheusMetrics,
+  getSyncDeltaStats,
+} from "./modules/sync/sync-metrics.js"
 import { registerTmaAdminRoutes } from "./modules/tma-admin/routes.js"
 import { startStoreCacheSubscriber } from "./modules/stores/service.js"
 
@@ -253,9 +258,9 @@ export async function buildApp(options?: {
       .header("content-type", "text/plain; version=0.0.4; charset=utf-8")
       .header("cache-control", "no-store")
       .send(
-        formatRealtimePrometheusMetrics(realtimeHub.getStats(), {
+        `${formatRealtimePrometheusMetrics(realtimeHub.getStats(), {
           memoryWarnMb: env.SSE_MEMORY_WARN_MB,
-        })
+        })}\n${formatSyncDeltaPrometheusMetrics(getSyncDeltaStats())}`
       )
   })
 
@@ -325,6 +330,7 @@ export async function buildApp(options?: {
         ...(authorizedOps
           ? {
               realtime,
+              sync: getSyncDeltaStats(),
               process: {
                 uptimeSeconds: Math.floor(process.uptime()),
                 rssBytes: process.memoryUsage().rss,
@@ -399,6 +405,7 @@ export async function buildApp(options?: {
   await registerRealtimeRoutes(app)
   await registerWebhookRoutes(app)
   await registerGrowthRoutes(app)
+  await registerSyncRoutes(app)
   await registerTmaAdminRoutes(app)
   return app
 }

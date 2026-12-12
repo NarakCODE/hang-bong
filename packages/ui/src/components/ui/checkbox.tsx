@@ -38,12 +38,12 @@ function renderIndicatorGlyph({
     <>
       <span className="hidden items-center justify-center group-data-[state=checked]/box:inline-flex [&>svg]:animate-in [&>svg]:fade-in-0 [&>svg]:zoom-in-50 [&>svg]:duration-150 [&>svg]:ease-out [&>svg]:motion-reduce:zoom-in-100">
         {selectedIcon ?? (
-          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3 stroke-[2.5] animate-in fade-in-0 zoom-in-50 duration-150 ease-out motion-reduce:zoom-in-100" />
+          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} aria-hidden="true" className="size-3 animate-in fade-in-0 zoom-in-50 duration-150 ease-out motion-reduce:zoom-in-100" />
         )}
       </span>
       <span className="hidden items-center justify-center group-data-[state=indeterminate]/box:inline-flex [&>svg]:animate-in [&>svg]:fade-in-0 [&>svg]:zoom-in-50 [&>svg]:duration-150 [&>svg]:ease-out [&>svg]:motion-reduce:zoom-in-100">
         {indeterminateIcon ?? (
-          <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" className="size-3 stroke-[2.5] animate-in fade-in-0 zoom-in-50 duration-150 ease-out motion-reduce:zoom-in-100" />
+          <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2.5} aria-hidden="true" className="size-3 animate-in fade-in-0 zoom-in-50 duration-150 ease-out motion-reduce:zoom-in-100" />
         )}
       </span>
     </>

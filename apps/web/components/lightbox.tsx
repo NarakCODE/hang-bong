@@ -368,7 +368,11 @@ function LightboxPrevious({
     >
       {children ?? (
         <>
-          <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} />
+          <HugeiconsIcon
+            icon={ArrowLeft01Icon}
+            strokeWidth={2}
+            className="-translate-x-px rtl:translate-x-px"
+          />
           <span className="sr-only">Previous</span>
         </>
       )}
@@ -396,7 +400,11 @@ function LightboxNext({
     >
       {children ?? (
         <>
-          <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} />
+          <HugeiconsIcon
+            icon={ArrowRight01Icon}
+            strokeWidth={2}
+            className="translate-x-px rtl:-translate-x-px"
+          />
           <span className="sr-only">Next</span>
         </>
       )}

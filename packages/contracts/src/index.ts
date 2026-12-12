@@ -17,6 +17,7 @@ export * from "./location.js"
 export * from "./manual-qr.js"
 export * from "./markets.js"
 export * from "./payway.js"
+export * from "./sync.js"
 export {
   formatMinor,
   khqrAmountToMinor,

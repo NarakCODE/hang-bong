@@ -83,7 +83,7 @@ function Avatar({
       aria-busy={isLoading || undefined}
       style={{ width: size, height: size, ...style }}
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md select-none after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/8 dark:after:ring-white/12',
+        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md select-none after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/10 dark:after:ring-white/10',
         className,
       )}
       {...props}

@@ -45,13 +45,13 @@ function Attachment({
 }
 
 const attachmentMediaVariants = cva(
-  "relative flex aspect-square w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg-secondary text-text-primary ring-1 ring-inset ring-border group-data-[orientation=vertical]/attachment:aspect-4/3 group-data-[orientation=vertical]/attachment:w-full group-data-[size=sm]/attachment:w-9 group-data-[size=xs]/attachment:w-7 group-data-[size=xs]/attachment:rounded-md group-data-[state=error]/attachment:bg-red-muted-fill group-data-[state=error]/attachment:text-red-emphasis [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-5 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5",
+  "relative flex aspect-square w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-bg-secondary text-text-primary ring-1 ring-inset ring-border group-data-[orientation=vertical]/attachment:aspect-4/3 group-data-[orientation=vertical]/attachment:w-full group-data-[size=sm]/attachment:w-9 group-data-[size=xs]/attachment:w-7 group-data-[size=xs]/attachment:rounded-sm group-data-[state=error]/attachment:bg-red-muted-fill group-data-[state=error]/attachment:text-red-emphasis [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-5 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
         icon: "",
         image:
-          "opacity-70 group-data-[state=done]/attachment:opacity-100 group-data-[state=idle]/attachment:opacity-100 *:[img]:size-full *:[img]:object-cover",
+          "ring-0 opacity-70 group-data-[state=done]/attachment:opacity-100 group-data-[state=idle]/attachment:opacity-100 *:[img]:size-full *:[img]:object-cover *:[img]:outline *:[img]:outline-1 *:[img]:-outline-offset-1 *:[img]:outline-black/10 dark:*:[img]:outline-white/10",
       },
     },
     defaultVariants: {

@@ -332,4 +332,13 @@ export {
   updatePlatformQrAccount,
   updateSubscriptionPlan,
 } from "./billing.js"
+export {
+  coalesceSyncActions,
+  getStoreSyncSeqBounds,
+  listStoreSyncActionsAfterSeq,
+  pruneStoreSyncActions,
+  recordStoreSyncAction,
+  type CoalescedSyncAction,
+  type StoreSyncActionRecord,
+} from "./sync-actions.js"
 export * from "./schema.js"

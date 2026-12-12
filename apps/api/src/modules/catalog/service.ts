@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, gte, ilike, inArray, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, exists, gt, gte, ilike, inArray, lt, or, sql } from "drizzle-orm"
 
 import {
   ERROR_CODES,
@@ -28,6 +28,7 @@ import {
 import { AppError, pgErrorCode } from "../../lib/errors.js"
 import { resolveMediaUrlSync } from "../../lib/media.js"
 import { redis } from "../../lib/redis.js"
+import { emitStoreSyncAction } from "../../lib/sync-stream.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import { loadStore } from "../stores/service.js"
 import {
@@ -68,6 +69,20 @@ export async function listCategories(storeId: string) {
   return rows.map(toCategory)
 }
 
+export async function hydrateCategoriesByIds(
+  storeId: string,
+  categoryIds: readonly string[]
+) {
+  if (categoryIds.length === 0) return []
+  const uniqueIds = [...new Set(categoryIds)]
+  const rows = await db
+    .select()
+    .from(categories)
+    .where(and(eq(categories.storeId, storeId), inArray(categories.id, uniqueIds)))
+    .orderBy(asc(categories.sortOrder), asc(categories.createdAt))
+  return rows.map(toCategory)
+}
+
 export async function createCategory(
   storeId: string,
   input: { name: string; nameKm: string; sortOrder: number; active: boolean }
@@ -79,6 +94,12 @@ export async function createCategory(
   if (!row)
     throw new AppError(ERROR_CODES.INTERNAL, 500, "Category was not created")
   await invalidatePublicCatalog(storeId)
+  emitStoreSyncAction({
+    storeId,
+    entityType: "category",
+    entityId: row.id,
+    op: "upsert",
+  })
   return toCategory(row)
 }
 
@@ -99,6 +120,12 @@ export async function updateCategory(
     .returning()
   if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Category not found")
   await invalidatePublicCatalog(storeId)
+  emitStoreSyncAction({
+    storeId,
+    entityType: "category",
+    entityId: row.id,
+    op: "upsert",
+  })
   return toCategory(row)
 }
 
@@ -113,6 +140,12 @@ export async function deleteCategory(storeId: string, categoryId: string) {
     if (!row)
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Category not found")
     await invalidatePublicCatalog(storeId)
+    emitStoreSyncAction({
+      storeId,
+      entityType: "category",
+      entityId: row.id,
+      op: "delete",
+    })
     return { id: row.id, deleted: true }
   } catch (error) {
     if (pgErrorCode(error) === "23503") {
@@ -154,23 +187,34 @@ export async function listProducts(storeId: string, query: ProductListQuery) {
         )
       )
     : undefined
-  const cursorFilter = resolved.cursor
-    ? or(
-        lt(products.createdAt, resolved.cursor.createdAt),
-        and(
-          eq(products.createdAt, resolved.cursor.createdAt),
-          lt(products.id, resolved.cursor.id)
-        )
-      )
-    : undefined
-
   const updatedAfterDate = query.updatedAfter
     ? new Date(query.updatedAfter)
     : null
-  const updatedAfterFilter =
+  const isDeltaMode = Boolean(
     updatedAfterDate && !Number.isNaN(updatedAfterDate.getTime())
+  )
+  const updatedAfterFilter =
+    isDeltaMode && updatedAfterDate
       ? gte(products.updatedAt, updatedAfterDate)
       : undefined
+  const cursorFilter = resolved.cursor
+    ? isDeltaMode
+      ? or(
+          gt(products.updatedAt, resolved.cursor.createdAt),
+          and(
+            eq(products.updatedAt, resolved.cursor.createdAt),
+            gt(products.id, resolved.cursor.id)
+          )
+        )
+      : or(
+          lt(products.createdAt, resolved.cursor.createdAt),
+          and(
+            eq(products.createdAt, resolved.cursor.createdAt),
+            lt(products.id, resolved.cursor.id)
+          )
+        )
+    : undefined
+
   const baseWhere = and(
     eq(products.storeId, storeId),
     activeFilter,
@@ -179,26 +223,28 @@ export async function listProducts(storeId: string, query: ProductListQuery) {
   )
   const pageWhere = cursorFilter ? and(baseWhere, cursorFilter) : baseWhere
 
-  const [[countsRow], rows, filteredCountRows] = await Promise.all([
-    db
-      .select({
-        all: sql<number>`count(*)::int`,
-        published: sql<number>`count(*) filter (where ${products.active} = true)::int`,
-        draft: sql<number>`count(*) filter (where ${products.active} = false)::int`,
-      })
-      .from(products)
-      .where(eq(products.storeId, storeId)),
+  const [countsRows, rows, filteredCountRows] = await Promise.all([
+    isDeltaMode
+      ? Promise.resolve([])
+      : db
+          .select({
+            all: sql<number>`count(*)::int`,
+            published: sql<number>`count(*) filter (where ${products.active} = true)::int`,
+            draft: sql<number>`count(*) filter (where ${products.active} = false)::int`,
+          })
+          .from(products)
+          .where(eq(products.storeId, storeId)),
     db
       .select()
       .from(products)
       .where(pageWhere)
       .orderBy(
-        updatedAfterFilter ? desc(products.updatedAt) : desc(products.createdAt),
-        desc(products.id)
+        isDeltaMode ? asc(products.updatedAt) : desc(products.createdAt),
+        isDeltaMode ? asc(products.id) : desc(products.id)
       )
       .limit(resolved.limit + 1)
-      .offset(resolved.offset),
-    pattern
+      .offset(isDeltaMode ? 0 : resolved.offset),
+    pattern && !isDeltaMode
       ? db
           .select({ count: sql<number>`count(*)::int` })
           .from(products)
@@ -206,55 +252,35 @@ export async function listProducts(storeId: string, query: ProductListQuery) {
       : Promise.resolve(null),
   ])
 
+  const countsRow = countsRows[0]
   const counts = {
     all: countsRow?.all ?? 0,
     published: countsRow?.published ?? 0,
     draft: countsRow?.draft ?? 0,
   }
-  const total = filteredCountRows
-    ? (filteredCountRows[0]?.count ?? 0)
-    : query.status === "published"
-      ? counts.published
-      : query.status === "draft"
-        ? counts.draft
-        : counts.all
+  const total = isDeltaMode
+    ? rows.length
+    : filteredCountRows
+      ? (filteredCountRows[0]?.count ?? 0)
+      : query.status === "published"
+        ? counts.published
+        : query.status === "draft"
+          ? counts.draft
+          : counts.all
 
   const {
     items: page,
     hasMore,
     nextCursor,
   } = slicePageRows(rows, resolved.limit, (product) => ({
-    createdAt: product.createdAt,
+    createdAt: isDeltaMode ? product.updatedAt : product.createdAt,
     id: product.id,
   }))
 
-  const variants = page.length
-    ? await db
-        .select()
-        .from(productVariants)
-        .where(
-          and(
-            eq(productVariants.storeId, storeId),
-            inArray(
-              productVariants.productId,
-              page.map((product) => product.id)
-            )
-          )
-        )
-        .orderBy(asc(productVariants.createdAt), asc(productVariants.id))
-    : []
-
-  const variantsByProduct = new Map<string, ProductVariant[]>()
-  for (const variant of variants) {
-    const list = variantsByProduct.get(variant.productId) ?? []
-    list.push(variant)
-    variantsByProduct.set(variant.productId, list)
-  }
+  const data = await hydrateProductRows(storeId, page)
 
   return {
-    data: page.map((product) =>
-      toProduct(product, variantsByProduct.get(product.id) ?? [])
-    ),
+    data,
     meta: buildProductListMeta({
       hasMore,
       nextCursor,
@@ -264,6 +290,51 @@ export async function listProducts(storeId: string, query: ProductListQuery) {
       counts,
     }),
   }
+}
+
+async function hydrateProductRows(
+  storeId: string,
+  page: readonly Product[]
+) {
+  if (page.length === 0) return []
+  const variants = await db
+    .select()
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.storeId, storeId),
+        inArray(
+          productVariants.productId,
+          page.map((product) => product.id)
+        )
+      )
+    )
+    .orderBy(asc(productVariants.createdAt), asc(productVariants.id))
+
+  const variantsByProduct = new Map<string, ProductVariant[]>()
+  for (const variant of variants) {
+    const list = variantsByProduct.get(variant.productId) ?? []
+    list.push(variant)
+    variantsByProduct.set(variant.productId, list)
+  }
+
+  return page.map((product) =>
+    toProduct(product, variantsByProduct.get(product.id) ?? [])
+  )
+}
+
+export async function hydrateProductsByIds(
+  storeId: string,
+  productIds: readonly string[]
+) {
+  if (productIds.length === 0) return []
+  const uniqueIds = [...new Set(productIds)]
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.storeId, storeId), inArray(products.id, uniqueIds)))
+    .orderBy(desc(products.updatedAt), desc(products.id))
+  return hydrateProductRows(storeId, rows)
 }
 
 export async function getProduct(storeId: string, productId: string) {
@@ -357,6 +428,12 @@ export async function createProduct(
     throw error
   }
   await invalidatePublicCatalog(storeId)
+  emitStoreSyncAction({
+    storeId,
+    entityType: "product",
+    entityId: createdProduct.id,
+    op: "upsert",
+  })
   if (input.postToChannel && input.active) {
     try {
       const posted = await postProductToChannel(storeId, createdProduct.id)
@@ -514,6 +591,12 @@ export async function updateProduct(
     throw error
   }
   await invalidatePublicCatalog(storeId)
+  emitStoreSyncAction({
+    storeId,
+    entityType: "product",
+    entityId: updated.id,
+    op: "upsert",
+  })
   if (existing.telegramChannelMessageId !== null) {
     await enqueueChannelProductSync(storeId, updated.id)
   } else if (patch.postToChannel && updated.active) {
@@ -540,6 +623,12 @@ export async function deleteProduct(storeId: string, productId: string) {
   try {
     await db.delete(products).where(eq(products.id, existing.id))
     await invalidatePublicCatalog(storeId)
+    emitStoreSyncAction({
+      storeId,
+      entityType: "product",
+      entityId: existing.id,
+      op: "delete",
+    })
     return { id: existing.id, deleted: true }
   } catch (error) {
     if (pgErrorCode(error) === "23503") {
@@ -549,6 +638,12 @@ export async function deleteProduct(storeId: string, productId: string) {
         .where(eq(products.id, existing.id))
         .returning()
       await invalidatePublicCatalog(storeId)
+      emitStoreSyncAction({
+        storeId,
+        entityType: "product",
+        entityId: existing.id,
+        op: "upsert",
+      })
       if (existing.telegramChannelMessageId !== null) {
         await enqueueChannelProductSync(storeId, existing.id)
       }
@@ -646,6 +741,12 @@ export async function adjustStock(
     adjustVariantStock(tx, { storeId, actorUserId, ...input })
   )
   await invalidatePublicCatalog(storeId)
+  emitStoreSyncAction({
+    storeId,
+    entityType: "product",
+    entityId: result.log.productId,
+    op: "upsert",
+  })
   await syncChannelIfPosted(storeId, result.log.productId)
   const previousAvailable = result.resultingAvailable - input.delta
   const [variantInfo] = await db
@@ -723,6 +824,12 @@ export async function importDigitalKeys(
     })
   )
   await invalidatePublicCatalog(storeId)
+  emitStoreSyncAction({
+    storeId,
+    entityType: "product",
+    entityId: result.productId,
+    op: "upsert",
+  })
   await syncChannelIfPosted(storeId, result.productId)
   return { inserted: result.inserted, stockQty: result.stockQty }
 }

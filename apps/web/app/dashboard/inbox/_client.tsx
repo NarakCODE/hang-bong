@@ -1291,6 +1291,7 @@ function InboxWorkspace() {
             <Button
               type="button"
               mode="secondary"
+              className="max-sm:size-8 max-sm:ps-0 max-sm:pe-0"
               iconStart={<QrCodeIcon aria-hidden="true" />}
               aria-label={locale === "km" ? "តំណហាង" : "Entry kit"}
               onClick={() => setEntryKitOpen(true)}
