@@ -221,3 +221,41 @@ export async function reviewAdminUserApproval(
     )
   })
 }
+
+const superAdminEmailResultSchema = z.object({
+  sent: z.boolean(),
+  recipient: z.string(),
+  merchantId: z.string(),
+  sentAt: z.string(),
+})
+
+export async function emailSuperAdminForMerchant(
+  userId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `/api/v1/admin/users/${requireUuid(userId, "User id")}/email-super-admin`,
+      superAdminEmailResultSchema,
+      {
+        method: "POST",
+        body: {},
+        ...call,
+      }
+    )
+  )
+}
+
+export async function requestSuperAdminApprovalEmail(call?: ApiCall) {
+  return settle(() =>
+    apiData(
+      "/api/v1/auth/me/email-super-admin",
+      superAdminEmailResultSchema,
+      {
+        method: "POST",
+        body: {},
+        ...call,
+      }
+    )
+  )
+}

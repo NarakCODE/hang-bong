@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import type { UserApprovalStatus } from "@hangbong/contracts"
+import { MailIcon } from "lucide-react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { RepeatIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -18,6 +19,7 @@ import {
 } from "@workspace/ui/components/ui/skeleton"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 
 import { useAdmin } from "@/components/admin/admin-provider"
 import { useAdminUsers } from "@/hooks"
@@ -97,6 +99,7 @@ function AdminApprovalsContent() {
     adminRole,
     impersonation,
     reviewUserApproval,
+    emailSuperAdmin,
     isActionPending,
   } = useAdmin()
   const canManageUsers = hasPlatformPermission(adminRole, "users:manage")
@@ -150,6 +153,9 @@ function AdminApprovalsContent() {
 
   const activePending = activeUser
     ? isActionPending(`user:approval:${activeUser.id}`)
+    : false
+  const activeEmailPending = activeUser
+    ? isActionPending(`user:email-super-admin:${activeUser.id}`)
     : false
   const activeDecision = activeUser
     ? pendingDecisionById[activeUser.id]
@@ -300,6 +306,9 @@ function AdminApprovalsContent() {
                     {users.map((user) => {
                       const isSelected = activeUser?.id === user.id
                       const badge = APPROVAL_BADGE[user.approvalStatus]
+                      const rowEmailPending = isActionPending(
+                        `user:email-super-admin:${user.id}`
+                      )
                       return (
                         <ListItem.Root
                           key={user.id}
@@ -349,6 +358,28 @@ function AdminApprovalsContent() {
                               }
                             />
                           </ListItem.PrimaryAction>
+                          <ListItem.Actions align="center">
+                            <Tooltip content="Email Super Admin">
+                              <Button
+                                type="button"
+                                mode="ghost"
+                                size="icon-sm"
+                                disabled={rowEmailPending}
+                                loading={{ isLoading: rowEmailPending }}
+                                aria-label={`Email Super Admin about ${user.displayName}`}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  void emailSuperAdmin(user.id)
+                                }}
+                              >
+                                <MailIcon
+                                  aria-hidden="true"
+                                  strokeWidth={1.75}
+                                  className="size-3.5 shrink-0"
+                                />
+                              </Button>
+                            </Tooltip>
+                          </ListItem.Actions>
                         </ListItem.Root>
                       )
                     })}
@@ -409,6 +440,23 @@ function AdminApprovalsContent() {
                     </span>
                   </div>
                 </div>
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  disabled={activeEmailPending}
+                  loading={{ isLoading: activeEmailPending }}
+                  iconStart={
+                    <MailIcon
+                      aria-hidden="true"
+                      strokeWidth={1.75}
+                      className="size-3.5 shrink-0"
+                    />
+                  }
+                  onClick={() => void emailSuperAdmin(activeUser.id)}
+                >
+                  Email Super Admin
+                </Button>
               </div>
 
               <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-body-small-regular sm:grid-cols-2">

@@ -1,13 +1,8 @@
 "use client"
 
 import * as React from "react"
-import {
-  FileSpreadsheetIcon,
-  UploadIcon,
-} from "lucide-react"
 
 import type { Currency } from "@hangbong/contracts"
-import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Checkbox } from "@workspace/ui/components/ui/checkbox"
 import {
@@ -20,10 +15,12 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
+import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { Tag } from "@workspace/ui/components/ui/pill-tag"
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -33,8 +30,13 @@ import {
   type ProductRecord,
   type ProductVariant,
 } from "@/lib/hangbong-types"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, DownloadIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react"
+import {
+  DownloadIcon,
+  FileSpreadsheetIcon,
+  Tick02Icon,
+  Upload01Icon,
+} from "@hugeicons/core-free-icons"
 
 interface CsvImportRowPreview {
   rowNumber: number
@@ -170,7 +172,7 @@ function downloadCsvFile(filename: string, content: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 500)
 }
 
-export interface BulkImportExportDialogProps {
+export interface ImportCatalogCsvDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   products: ProductRecord[]
@@ -180,7 +182,7 @@ export interface BulkImportExportDialogProps {
   onImportComplete?: () => void
 }
 
-export function BulkImportExportDialog({
+export function ImportCatalogCsvDialog({
   open,
   onOpenChange,
   products,
@@ -188,8 +190,8 @@ export function BulkImportExportDialog({
   currency,
   canEditCatalog,
   onImportComplete,
-}: BulkImportExportDialogProps) {
-  const { activeStore, addProduct, updateProduct } = useHangBong()
+}: ImportCatalogCsvDialogProps) {
+  const { addProduct, updateProduct } = useHangBong()
 
   const [csvText, setCsvText] = React.useState("")
   const [applying, setApplying] = React.useState(false)
@@ -207,28 +209,6 @@ export function BulkImportExportDialog({
     () => previewRows.filter((row) => row.error !== null),
     [previewRows]
   )
-
-  const handleExportCsv = () => {
-    const exportRows = products.flatMap((product) =>
-      product.variants.map((variant) => ({
-        sku: variant.sku,
-        name: product.name,
-        nameKm: product.nameKm,
-        variantTitle: variant.title,
-        priceMinor: variant.priceMinor,
-        stockQty: variant.onHand,
-        lowStockThreshold: variant.lowStockThreshold,
-      }))
-    )
-    const csv = serializeCatalogToCsv(exportRows, currency)
-    downloadCsvFile(
-      `hangbong-catalog-${activeStore.slug || "store"}.csv`,
-      csv
-    )
-    toast.success({
-      heading: `Exported ${exportRows.length} variants to CSV`,
-    })
-  }
 
   const handleDownloadTemplate = () => {
     downloadCsvFile(
@@ -312,7 +292,7 @@ export function BulkImportExportDialog({
       }
 
       toast.success({
-        heading: `Applied ${validRows.length} CSV rows`,
+        heading: `Imported ${validRows.length} CSV ${validRows.length === 1 ? "row" : "rows"}`,
         description: `${createdCount} created · ${updatedCount} updated`,
       })
       setCsvText("")
@@ -333,56 +313,26 @@ export function BulkImportExportDialog({
         hasAccessibleDescription
       >
         <DialogHeader divider>
-          <DialogTitle className="text-title-mini-medium text-text-primary">
-            Import & export catalog CSV
-          </DialogTitle>
-          <DialogDescription className="text-body-mini-regular text-text-secondary">
-            Upload or paste CSV rows with live validation before applying updates.
+          <DialogTitle>Import catalog CSV</DialogTitle>
+          <DialogDescription>
+            Upload or paste CSV rows to create new products or update variants by SKU.
           </DialogDescription>
         </DialogHeader>
 
         <DialogBody>
-          <div className="flex flex-col gap-5">
-            {/* Export & template bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bg-secondary p-4">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-body-small-medium text-text-primary">
-                  Catalog spreadsheet tools
-                </span>
-                <span className="text-body-mini-regular text-text-secondary">
-                  Export active variants with stock or grab the import header.
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  mode="secondary"
-                  iconStart={<FileSpreadsheetIcon aria-hidden="true" />}
-                  onClick={handleDownloadTemplate}
-                >
-                  Download template
-                </Button>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  iconStart={<HugeiconsIcon icon={DownloadIcon} strokeWidth={2} aria-hidden="true" />}
-                  onClick={handleExportCsv}
-                >
-                  Export CSV
-                </Button>
-              </div>
-            </div>
-
-            {/* File upload & paste area */}
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="catalog-csv-paste"
-                  className="text-body-small-medium text-text-primary"
-                >
-                  CSV data
-                </label>
-                <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-6">
+            {/* Upload & template strip */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-bg-secondary p-3.5">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
+                  <span className="text-body-small-medium text-text-primary">
+                    Upload a CSV file
+                  </span>
+                  <span className="wrap-anywhere text-body-mini-regular text-text-secondary">
+                    Columns: sku, name, name_km, variant_title, price, stock_qty, low_stock_threshold
+                  </span>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -393,119 +343,204 @@ export function BulkImportExportDialog({
                   <Button
                     type="button"
                     mode="ghost"
-                    size="micro"
-                    onClick={() =>
-                      setCsvText(
-                        currency === "KHR" ? SAMPLE_CSV_KHR : SAMPLE_CSV_USD
-                      )
+                    size="small"
+                    iconStart={
+                      <HugeiconsIcon
+                        icon={FileSpreadsheetIcon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
                     }
+                    onClick={handleDownloadTemplate}
                   >
-                    Load sample
+                    Template
                   </Button>
                   <Button
                     type="button"
                     mode="secondary"
-                    size="micro"
-                    iconStart={<UploadIcon aria-hidden="true" />}
+                    size="small"
+                    iconStart={
+                      <HugeiconsIcon
+                        icon={Upload01Icon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    }
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    Upload CSV file
+                    Choose CSV
                   </Button>
                 </div>
               </div>
-              <Textarea
-                id="catalog-csv-paste"
-                rows={5}
-                value={csvText}
-                onChange={(event) => setCsvText(event.target.value)}
-                placeholder="sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold"
-                className="font-mono text-body-mini-regular"
-              />
-            </div>
 
-            {/* Live dry-run preview table */}
-            {previewRows.length > 0 ? (
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-body-small-medium text-text-primary">
-                    Dry-run preview
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      title={`${validRows.length} valid`}
-                      type="green"
-                      size="small"
-                    />
-                    {errorRows.length > 0 ? (
-                      <Badge
-                        title={`${errorRows.length} errors`}
-                        type="red"
+                  <label
+                    htmlFor="catalog-csv-paste"
+                    className="text-body-small-medium text-text-primary select-none"
+                  >
+                    CSV rows
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {csvText.trim().length > 0 ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
                         size="small"
-                      />
+                        onClick={() => setCsvText("")}
+                      >
+                        Clear
+                      </Button>
                     ) : null}
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="small"
+                      onClick={() =>
+                        setCsvText(
+                          currency === "KHR" ? SAMPLE_CSV_KHR : SAMPLE_CSV_USD
+                        )
+                      }
+                    >
+                      Load sample
+                    </Button>
                   </div>
                 </div>
-
-                <div className="overflow-x-auto rounded-lg border border-border-gray">
-                  <table className="w-full table-fixed border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-border-gray bg-bg-secondary text-body-mini-medium text-text-secondary">
-                        <th className="w-[8%] px-3 py-2 font-medium">Row</th>
-                        <th className="w-[16%] px-3 py-2 font-medium">SKU</th>
-                        <th className="w-[30%] px-3 py-2 font-medium">
-                          Product & variant
-                        </th>
-                        <th className="w-[16%] px-3 py-2 text-right font-medium">
-                          Price
-                        </th>
-                        <th className="w-[10%] px-3 py-2 text-right font-medium">
-                          Stock
-                        </th>
-                        <th className="w-[20%] px-3 py-2 font-medium">
-                          Validation
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border-gray text-body-mini-regular">
-                      {previewRows.map((row) => (
-                        <tr key={`${row.rowNumber}-${row.sku}`}>
-                          <td className="px-3 py-2 text-text-tertiary tabular-nums">
-                            {row.rowNumber}
-                          </td>
-                          <td className="truncate px-3 py-2 font-mono text-text-primary">
-                            {row.sku || "—"}
-                          </td>
-                          <td className="truncate px-3 py-2 text-text-primary">
-                            <span className="font-medium">{row.name || "—"}</span>
-                            <span className="text-text-tertiary">
-                              {" "}
-                              · {row.variantTitle}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2 text-right text-text-primary tabular-nums">
-                            {formatMoney(row.priceMinor, currency)}
-                          </td>
-                          <td className="px-3 py-2 text-right text-text-primary tabular-nums">
-                            {row.stockQty}
-                          </td>
-                          <td className="truncate px-3 py-2">
-                            {row.error ? (
-                              <Badge
-                                title={row.error}
-                                type="red"
-                                size="micro"
-                              />
-                            ) : (
-                              <Badge title="Valid" type="green" size="micro" />
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Textarea
+                  id="catalog-csv-paste"
+                  rows={5}
+                  value={csvText}
+                  onChange={(event) => setCsvText(event.target.value)}
+                  placeholder="sku,name,name_km,variant_title,price,stock_qty,low_stock_threshold"
+                  contentClassName="font-mono text-body-mini-regular"
+                />
               </div>
-            ) : null}
+            </div>
+
+            {/* Live dry-run preview */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Dry-run preview
+                </span>
+                {previewRows.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Tag className="border border-green-border bg-green-muted-fill text-body-mini-medium text-green-emphasis tabular-nums">
+                      {validRows.length} valid
+                    </Tag>
+                    {errorRows.length > 0 ? (
+                      <Tag className="border border-red-border bg-red-muted-fill text-body-mini-medium text-red-emphasis tabular-nums">
+                        {errorRows.length}{" "}
+                        {errorRows.length === 1 ? "error" : "errors"}
+                      </Tag>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              {previewRows.length === 0 ? (
+                <div className="rounded-lg bg-bg-secondary px-4 py-6">
+                  <EmptyState
+                    size="inline"
+                    icon="clipboard"
+                    title="No rows to preview yet"
+                    description="Choose a .csv file or paste rows above to validate SKUs, prices, and stock before importing."
+                  />
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-lg border border-border-gray">
+                  <ScrollArea
+                    viewportClassName="max-h-64 scroll-pt-9"
+                    viewportLabel="CSV import preview"
+                  >
+                    <table className="w-full table-fixed border-collapse text-start">
+                      <thead className="sticky top-0 z-10 bg-bg-secondary">
+                        <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
+                          <th className="w-12 px-2.5 py-2 font-medium sm:px-3">
+                            Row
+                          </th>
+                          <th className="hidden w-28 px-3 py-2 font-medium sm:table-cell">
+                            SKU
+                          </th>
+                          <th className="w-auto px-2.5 py-2 font-medium sm:px-3">
+                            Product & variant
+                          </th>
+                          <th className="w-20 px-2.5 py-2 text-end font-medium sm:w-24 sm:px-3">
+                            Price
+                          </th>
+                          <th className="hidden w-16 px-3 py-2 text-end font-medium md:table-cell">
+                            Stock
+                          </th>
+                          <th className="w-24 px-2.5 py-2 text-end font-medium sm:w-32 sm:px-3">
+                            Status
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border-gray text-body-mini-regular">
+                        {previewRows.map((row) => {
+                          const fullName = `${row.name || "—"} · ${row.variantTitle}`
+                          return (
+                            <tr key={`${row.rowNumber}-${row.sku}`}>
+                              <td className="px-2.5 py-2 text-text-tertiary tabular-nums sm:px-3">
+                                {row.rowNumber}
+                              </td>
+                              <td
+                                title={row.sku || undefined}
+                                className="hidden truncate px-3 py-2 font-mono text-text-primary sm:table-cell"
+                              >
+                                {row.sku || "—"}
+                              </td>
+                              <td
+                                title={fullName}
+                                className="min-w-0 px-2.5 py-2 text-text-primary sm:px-3"
+                              >
+                                <div className="truncate">
+                                  <span className="font-medium">
+                                    {row.name || "—"}
+                                  </span>
+                                  <span className="text-text-tertiary">
+                                    {" "}
+                                    · {row.variantTitle}
+                                  </span>
+                                </div>
+                                {row.sku ? (
+                                  <div
+                                    title={row.sku}
+                                    className="truncate font-mono text-body-micro-regular text-text-tertiary sm:hidden"
+                                  >
+                                    {row.sku}
+                                  </div>
+                                ) : null}
+                              </td>
+                              <td className="px-2.5 py-2 text-end text-text-primary tabular-nums sm:px-3">
+                                {formatMoney(row.priceMinor, currency)}
+                              </td>
+                              <td className="hidden px-3 py-2 text-end text-text-primary tabular-nums md:table-cell">
+                                {row.stockQty}
+                              </td>
+                              <td
+                                title={row.error ?? "Valid"}
+                                className="px-2.5 py-2 text-end sm:px-3"
+                              >
+                                {row.error ? (
+                                  <Tag className="max-w-full border border-red-border bg-red-muted-fill text-body-micro-medium text-red-emphasis">
+                                    <span className="truncate">{row.error}</span>
+                                  </Tag>
+                                ) : (
+                                  <Tag className="border border-green-border bg-green-muted-fill text-body-micro-medium text-green-emphasis">
+                                    Valid
+                                  </Tag>
+                                )}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </ScrollArea>
+                </div>
+              )}
+            </div>
           </div>
         </DialogBody>
 
@@ -521,14 +556,255 @@ export function BulkImportExportDialog({
           <Button
             type="button"
             mode="primary"
-            iconStart={<UploadIcon aria-hidden="true" />}
+            iconStart={
+              <HugeiconsIcon
+                icon={Upload01Icon}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            }
             loading={{ isLoading: applying }}
             disabled={!canEditCatalog || validRows.length === 0 || applying}
             onClick={() => void handleApplyValidRows()}
           >
-            Apply {validRows.length} valid{" "}
+            Import {validRows.length}{" "}
             {validRows.length === 1 ? "row" : "rows"}
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type ExportCatalogScope = "all" | "published" | "draft"
+
+export interface ExportCatalogCsvDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  products: ProductRecord[]
+  currency: Currency
+}
+
+export function ExportCatalogCsvDialog({
+  open,
+  onOpenChange,
+  products,
+  currency,
+}: ExportCatalogCsvDialogProps) {
+  const { activeStore } = useHangBong()
+  const [scope, setScope] = React.useState<ExportCatalogScope>("all")
+
+  const rowsByScope = React.useMemo(() => {
+    const toRows = (list: ProductRecord[]) =>
+      list.flatMap((product) =>
+        product.variants.map((variant) => ({
+          sku: variant.sku,
+          name: product.name,
+          nameKm: product.nameKm,
+          variantTitle: variant.title,
+          priceMinor: variant.priceMinor,
+          stockQty: variant.onHand,
+          lowStockThreshold: variant.lowStockThreshold,
+        }))
+      )
+
+    const all = toRows(products)
+    const published = toRows(products.filter((product) => product.active))
+    const draft = toRows(products.filter((product) => !product.active))
+    return { all, published, draft }
+  }, [products])
+
+  const selectedRows = rowsByScope[scope]
+  const fileName =
+    scope === "all"
+      ? `hangbong-catalog-${activeStore.slug || "store"}.csv`
+      : `hangbong-catalog-${activeStore.slug || "store"}-${scope}.csv`
+
+  const handleExportCsv = () => {
+    if (selectedRows.length === 0) return
+    const csv = serializeCatalogToCsv(selectedRows, currency)
+    downloadCsvFile(fileName, csv)
+    toast.success({
+      heading: `Exported ${selectedRows.length} ${selectedRows.length === 1 ? "variant" : "variants"} to CSV`,
+    })
+    onOpenChange(false)
+  }
+
+  const handleDownloadTemplate = () => {
+    downloadCsvFile(
+      "hangbong-catalog-template.csv",
+      currency === "KHR" ? SAMPLE_CSV_KHR : SAMPLE_CSV_USD
+    )
+    toast.success({ heading: "CSV template downloaded" })
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        variant="structured"
+        size="md"
+        contentPadding="regions"
+        hasAccessibleTitle
+        hasAccessibleDescription
+      >
+        <DialogHeader divider>
+          <DialogTitle>Export catalog CSV</DialogTitle>
+          <DialogDescription>
+            Download store variants with SKU, price, and current stock levels.
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogBody>
+          {rowsByScope.all.length === 0 ? (
+            <div className="py-4">
+              <EmptyState
+                size="inline"
+                icon="box"
+                title="No products to export"
+                description="Add products to your catalog first, or download a blank CSV template to prepare an import."
+                action={
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="small"
+                    iconStart={
+                      <HugeiconsIcon
+                        icon={FileSpreadsheetIcon}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    }
+                    onClick={handleDownloadTemplate}
+                  >
+                    Download template
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-2">
+                <span className="text-body-small-medium text-text-primary">
+                  Products to include
+                </span>
+                <RadioGroup
+                  value={scope}
+                  onValueChange={(next) =>
+                    setScope(next as ExportCatalogScope)
+                  }
+                  aria-label="Products to include in export"
+                >
+                  <RadioGroupItem value="all">
+                    <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+                      <span>All products</span>
+                      <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+                        {rowsByScope.all.length}{" "}
+                        {rowsByScope.all.length === 1 ? "variant" : "variants"}
+                      </span>
+                    </span>
+                  </RadioGroupItem>
+                  <RadioGroupItem
+                    value="published"
+                    disabled={rowsByScope.published.length === 0}
+                  >
+                    <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+                      <span>Published only</span>
+                      <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+                        {rowsByScope.published.length}{" "}
+                        {rowsByScope.published.length === 1
+                          ? "variant"
+                          : "variants"}
+                      </span>
+                    </span>
+                  </RadioGroupItem>
+                  <RadioGroupItem
+                    value="draft"
+                    disabled={rowsByScope.draft.length === 0}
+                  >
+                    <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+                      <span>Drafts only</span>
+                      <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+                        {rowsByScope.draft.length}{" "}
+                        {rowsByScope.draft.length === 1
+                          ? "variant"
+                          : "variants"}
+                      </span>
+                    </span>
+                  </RadioGroupItem>
+                </RadioGroup>
+              </div>
+
+              <dl className="grid grid-cols-1 gap-2 rounded-lg bg-bg-secondary p-3.5 text-body-mini-regular sm:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-0.5 sm:col-span-2">
+                  <dt className="text-text-tertiary">File name</dt>
+                  <dd
+                    title={fileName}
+                    className="truncate font-mono text-text-primary"
+                  >
+                    {fileName}
+                  </dd>
+                </div>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <dt className="text-text-tertiary">Rows</dt>
+                  <dd className="text-text-primary tabular-nums">
+                    {selectedRows.length}{" "}
+                    {selectedRows.length === 1 ? "variant" : "variants"}
+                  </dd>
+                </div>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <dt className="text-text-tertiary">Currency</dt>
+                  <dd className="font-mono text-text-primary">{currency}</dd>
+                </div>
+              </dl>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-body-mini-regular text-text-secondary">
+                <span>Need an empty spreadsheet for importing?</span>
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="small"
+                  iconStart={
+                    <HugeiconsIcon
+                      icon={FileSpreadsheetIcon}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  }
+                  onClick={handleDownloadTemplate}
+                >
+                  Download template
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogBody>
+
+        <DialogFooter divider>
+          <Button
+            type="button"
+            mode="secondary"
+            onClick={() => onOpenChange(false)}
+          >
+            {rowsByScope.all.length === 0 ? "Close" : "Cancel"}
+          </Button>
+          {rowsByScope.all.length > 0 ? (
+            <Button
+              type="button"
+              mode="primary"
+              iconStart={
+                <HugeiconsIcon
+                  icon={DownloadIcon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              }
+              disabled={selectedRows.length === 0}
+              onClick={handleExportCsv}
+            >
+              Export {selectedRows.length}{" "}
+              {selectedRows.length === 1 ? "variant" : "variants"}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -579,6 +855,7 @@ export function BatchEditDialog({
   const [valueInput, setValueInput] = React.useState("10")
   const [note, setNote] = React.useState("")
   const [applying, setApplying] = React.useState(false)
+  const adjustmentTypeId = React.useId()
 
   const allRows = React.useMemo(
     () =>
@@ -749,170 +1026,246 @@ export function BatchEditDialog({
         </DialogHeader>
 
         <DialogBody>
-          <div className="flex flex-col gap-5">
-            {/* Action controls */}
-            <div className="grid items-start gap-3 sm:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-body-small-medium text-text-primary">
-                  Adjustment type
-                </span>
-                <Dropdown.Root>
-                  <Dropdown.Trigger
-                    fullSizeAndButtonWithChevronToTheRight
-                    aria-label="Adjustment type"
-                    className="w-full"
-                  >
-                    {activeModeLabel}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content align="start" fullWidth>
-                    <Dropdown.RadioGroup
-                      value={actionMode}
-                      onValueChange={(next) => {
-                        const matched = BATCH_ACTION_OPTIONS.find(
-                          (item) => item.id === next
-                        )
-                        if (matched) setActionMode(matched.id)
-                      }}
-                    >
-                      {BATCH_ACTION_OPTIONS.map((option) => (
-                        <Dropdown.RadioItem key={option.id} value={option.id}>
-                          {option.label}
-                        </Dropdown.RadioItem>
-                      ))}
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Content>
-                </Dropdown.Root>
-              </div>
-
-              <Input
-                label={
-                  actionMode === "price_pct_up" ||
-                  actionMode === "price_pct_down"
-                    ? "Percentage (%)"
-                    : actionMode === "stock_delta"
-                      ? "Quantity delta (+/-)"
-                      : `Amount (${currency})`
-                }
-                type="number"
-                step={
-                  actionMode === "stock_delta"
-                    ? "1"
-                    : currency === "KHR" && actionMode === "price_set"
-                      ? "100"
-                      : "0.01"
-                }
-                value={valueInput}
-                onChange={(event) => setValueInput(event.target.value)}
-                inputClassName="font-mono tabular-nums"
-              />
-
-              <Input
-                label="Audit note"
-                endLabel="Optional"
-                placeholder="Seasonal pricing update"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
+          {allRows.length === 0 ? (
+            <div className="py-4">
+              <EmptyState
+                size="inline"
+                icon="box"
+                title="No variants to edit"
+                description="Add products with variants to your catalog before running batch price or stock updates."
               />
             </div>
+          ) : (
+            <div className="flex flex-col gap-6">
+              {/* Action controls */}
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <label
+                      htmlFor={adjustmentTypeId}
+                      className="w-max text-body-small-medium text-text-primary select-none"
+                    >
+                      Adjustment type
+                    </label>
+                    <Dropdown.Root>
+                      <Dropdown.Trigger
+                        id={adjustmentTypeId}
+                        fullSizeAndButtonWithChevronToTheRight
+                        mode="field"
+                        className="w-full"
+                      >
+                        {activeModeLabel}
+                      </Dropdown.Trigger>
+                      <Dropdown.Content align="start" fullWidth>
+                        <Dropdown.RadioGroup
+                          value={actionMode}
+                          onValueChange={(next) => {
+                            const matched = BATCH_ACTION_OPTIONS.find(
+                              (item) => item.id === next
+                            )
+                            if (matched) setActionMode(matched.id)
+                          }}
+                        >
+                          {BATCH_ACTION_OPTIONS.map((option) => (
+                            <Dropdown.RadioItem key={option.id} value={option.id}>
+                              {option.label}
+                            </Dropdown.RadioItem>
+                          ))}
+                        </Dropdown.RadioGroup>
+                      </Dropdown.Content>
+                    </Dropdown.Root>
+                  </div>
 
-            <Separator />
-
-            {/* Variant selector table */}
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="w-full sm:max-w-xs">
-                  <SearchField
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value)}
-                    placeholder="Filter variants by name or SKU"
-                    clearLabel="Clear variant filter"
+                  <Input
+                    label={
+                      actionMode === "price_pct_up" ||
+                      actionMode === "price_pct_down"
+                        ? "Percentage (%)"
+                        : actionMode === "stock_delta"
+                          ? "Quantity delta (+/-)"
+                          : `Amount (${currency})`
+                    }
+                    type="number"
+                    step={
+                      actionMode === "stock_delta"
+                        ? "1"
+                        : currency === "KHR" && actionMode === "price_set"
+                          ? "100"
+                          : "0.01"
+                    }
+                    value={valueInput}
+                    onChange={(event) => setValueInput(event.target.value)}
+                    inputClassName="font-mono tabular-nums"
                   />
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-body-mini-regular text-text-secondary tabular-nums">
-                    {selectedIds.length} of {allRows.length} selected
-                  </span>
-                  <Button
-                    type="button"
-                    mode="ghost"
-                    size="micro"
-                    onClick={() =>
-                      setSelectedIds(
-                        allFilteredSelected
-                          ? []
-                          : filteredRows.map(({ variant }) => variant.id)
-                      )
-                    }
-                  >
-                    {allFilteredSelected ? "Clear selection" : "Select visible"}
-                  </Button>
-                </div>
+
+                {actionMode === "stock_delta" ? (
+                  <Input
+                    label="Audit note"
+                    endLabel="Optional"
+                    placeholder="Seasonal restock or recount"
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                ) : null}
               </div>
 
-              <ScrollArea
-                className="rounded-lg border border-border-gray"
-                viewportClassName="max-h-72"
-                viewportLabel="Batch edit variants list"
-              >
-                <table className="w-full table-fixed border-collapse text-left">
-                  <thead className="sticky top-0 z-10 bg-bg-secondary">
-                    <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
-                      <th className="w-[8%] px-3 py-2 font-medium">Pick</th>
-                      <th className="w-[38%] px-3 py-2 font-medium">
-                        Product & variant
-                      </th>
-                      <th className="w-[18%] px-3 py-2 font-medium">SKU</th>
-                      <th className="w-[18%] px-3 py-2 text-right font-medium">
-                        Current
-                      </th>
-                      <th className="w-[18%] px-3 py-2 text-right font-medium">
-                        Preview
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-gray text-body-mini-regular">
-                    {filteredRows.map(({ product, variant }) => {
-                      const isPicked = selectedIds.includes(variant.id)
-                      const preview = computeNextMetric(product, variant)
-                      return (
-                        <tr
-                          key={variant.id}
-                          className="transition-none hover:bg-control-hover/40"
+              {/* Variant selector */}
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1 sm:max-w-xs">
+                    <SearchField
+                      value={filter}
+                      onChange={(event) => setFilter(event.target.value)}
+                      placeholder="Filter variants by name or SKU"
+                      clearLabel="Clear variant filter"
+                    />
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                      {selectedIds.length} of {allRows.length} selected
+                    </span>
+                    {selectedIds.length > 0 ? (
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="small"
+                        onClick={() => setSelectedIds([])}
+                      >
+                        Clear
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+
+                {filteredRows.length === 0 ? (
+                  <div className="rounded-lg bg-bg-secondary px-4 py-8">
+                    <EmptyState
+                      size="inline"
+                      icon="filter"
+                      title="No matching variants"
+                      description={`No variants match "${filter.trim()}".`}
+                      action={
+                        <Button
+                          type="button"
+                          mode="secondary"
+                          size="small"
+                          onClick={() => setFilter("")}
                         >
-                          <td className="px-3 py-2">
+                          Clear filter
+                        </Button>
+                      }
+                    />
+                  </div>
+                ) : (
+                  <ScrollArea
+                    className="rounded-lg border border-border-gray"
+                    viewportClassName="max-h-72 scroll-pt-9"
+                    viewportLabel="Batch edit variants list"
+                  >
+                    <table className="w-full table-fixed border-collapse text-start">
+                      <thead className="sticky top-0 z-10 bg-bg-secondary">
+                        <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
+                          <th className="w-10 px-2.5 py-2 font-medium sm:px-3">
                             <Checkbox
                               disablePadding
-                              checked={isPicked}
-                              aria-label={`Select ${product.name} ${variant.title}`}
-                              onCheckedChange={() => toggleVariant(variant.id)}
+                              checked={allFilteredSelected}
+                              aria-label={
+                                allFilteredSelected
+                                  ? "Clear visible selection"
+                                  : "Select visible variants"
+                              }
+                              onCheckedChange={() =>
+                                setSelectedIds(
+                                  allFilteredSelected
+                                    ? []
+                                    : filteredRows.map(
+                                        ({ variant }) => variant.id
+                                      )
+                                )
+                              }
                             />
-                          </td>
-                          <td className="truncate px-3 py-2 text-text-primary">
-                            <span className="font-medium">{product.name}</span>
-                            <span className="text-text-tertiary">
-                              {" "}
-                              · {variant.title}
-                            </span>
-                          </td>
-                          <td className="truncate px-3 py-2 font-mono text-text-secondary">
-                            {variant.sku}
-                          </td>
-                          <td className="px-3 py-2 text-right text-text-secondary tabular-nums">
-                            {preview.currentLabel}
-                          </td>
-                          <td className="px-3 py-2 text-right font-medium text-text-primary tabular-nums">
-                            {isPicked && hasValidValue
-                              ? preview.nextLabel
-                              : "—"}
-                          </td>
+                          </th>
+                          <th className="w-auto px-2.5 py-2 font-medium sm:px-3">
+                            Product & variant
+                          </th>
+                          <th className="hidden w-28 px-3 py-2 font-medium sm:table-cell">
+                            SKU
+                          </th>
+                          <th className="w-20 px-2.5 py-2 text-end font-medium sm:w-28 sm:px-3">
+                            Current
+                          </th>
+                          <th className="w-20 px-2.5 py-2 text-end font-medium sm:w-28 sm:px-3">
+                            Preview
+                          </th>
                         </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </ScrollArea>
+                      </thead>
+                      <tbody className="divide-y divide-border-gray text-body-mini-regular">
+                        {filteredRows.map(({ product, variant }) => {
+                          const isPicked = selectedIds.includes(variant.id)
+                          const preview = computeNextMetric(product, variant)
+                          const fullTitle = `${product.name} · ${variant.title}`
+                          return (
+                            <tr
+                              key={variant.id}
+                              className="transition-none hover:bg-control-hover/40"
+                            >
+                              <td className="px-2.5 py-2 sm:px-3">
+                                <Checkbox
+                                  disablePadding
+                                  checked={isPicked}
+                                  aria-label={`Select ${product.name} ${variant.title}`}
+                                  onCheckedChange={() =>
+                                    toggleVariant(variant.id)
+                                  }
+                                />
+                              </td>
+                              <td
+                                title={fullTitle}
+                                className="min-w-0 px-2.5 py-2 text-text-primary sm:px-3"
+                              >
+                                <div className="truncate">
+                                  <span className="font-medium">
+                                    {product.name}
+                                  </span>
+                                  <span className="text-text-tertiary">
+                                    {" "}
+                                    · {variant.title}
+                                  </span>
+                                </div>
+                                {variant.sku ? (
+                                  <div
+                                    title={variant.sku}
+                                    className="truncate font-mono text-body-micro-regular text-text-tertiary sm:hidden"
+                                  >
+                                    {variant.sku}
+                                  </div>
+                                ) : null}
+                              </td>
+                              <td
+                                title={variant.sku}
+                                className="hidden truncate px-3 py-2 font-mono text-text-secondary sm:table-cell"
+                              >
+                                {variant.sku}
+                              </td>
+                              <td className="px-2.5 py-2 text-end text-text-secondary tabular-nums sm:px-3">
+                                {preview.currentLabel}
+                              </td>
+                              <td className="px-2.5 py-2 text-end font-medium text-text-primary tabular-nums sm:px-3">
+                                {isPicked && hasValidValue
+                                  ? preview.nextLabel
+                                  : "—"}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </ScrollArea>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </DialogBody>
 
         <DialogFooter divider>
@@ -922,19 +1275,21 @@ export function BatchEditDialog({
             disabled={applying}
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            {allRows.length === 0 ? "Close" : "Cancel"}
           </Button>
-          <Button
-            type="button"
-            mode="primary"
-            iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-            loading={{ isLoading: applying }}
-            disabled={selectedRows.length === 0 || !hasValidValue || applying}
-            onClick={() => void handleApplyBatch()}
-          >
-            Apply to {selectedRows.length}{" "}
-            {selectedRows.length === 1 ? "variant" : "variants"}
-          </Button>
+          {allRows.length > 0 ? (
+            <Button
+              type="button"
+              mode="primary"
+              iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
+              loading={{ isLoading: applying }}
+              disabled={selectedRows.length === 0 || !hasValidValue || applying}
+              onClick={() => void handleApplyBatch()}
+            >
+              Apply to {selectedRows.length}{" "}
+              {selectedRows.length === 1 ? "variant" : "variants"}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

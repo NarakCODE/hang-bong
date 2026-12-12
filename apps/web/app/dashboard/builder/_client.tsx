@@ -81,7 +81,7 @@ function TelegramChatShopBuilderInner() {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 p-4 md:p-6">
         <BotChatUiEditor
           title={locale === "km" ? "ឆាតបូត" : "Chat bot"}
           isKm={locale === "km"}

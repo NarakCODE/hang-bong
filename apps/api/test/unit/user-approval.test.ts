@@ -11,6 +11,8 @@ import {
 } from "@hangbong/contracts"
 
 import {
+  SUPER_ADMIN_NOTIFY_EMAIL,
+  buildSuperAdminMerchantReviewEmail,
   buildUserApprovalEmail,
   evaluateUserApprovalAccess,
   validateUserApprovalReviewTarget,
@@ -124,6 +126,38 @@ describe("user approval pure helpers, contracts, and migration", () => {
     })
     assert.ok(rejected.html.includes("Invalid &lt;ID&gt;"))
     assert.ok(rejected.text.includes("Reason: Invalid <ID>"))
+
+    assert.equal(SUPER_ADMIN_NOTIFY_EMAIL, "channarakluy@gmail.com")
+    const summary = buildSuperAdminMerchantReviewEmail({
+      merchantId: "11111111-1111-4111-8111-111111111111",
+      displayName: "<Sokha>",
+      businessNames: ["Sokha <Coffee>"],
+      email: "sokha@example.com",
+      signupCountryCode: "kh",
+      oauthContacts: [
+        { provider: "telegram", email: null, username: "sokha_shop" },
+      ],
+      supportHandles: ["@sokhasupport"],
+      submittedAt: "2026-12-12T10:00:00.000Z",
+      approvalStatus: "pending",
+      reviewNote: "Needs <check>",
+      reviewUrl: "https://app.hangbong.com/admin/approvals?q=sokha%40example.com",
+      requestedBy: "Super Admin (channarakluy@gmail.com)",
+    })
+    assert.ok(summary.subject.includes("Pending"))
+    assert.ok(summary.subject.includes("Sokha <Coffee>"))
+    assert.ok(summary.html.includes("Sokha &lt;Coffee&gt;"))
+    assert.ok(summary.html.includes("&lt;Sokha&gt;"))
+    assert.ok(summary.html.includes("11111111-1111-4111-8111-111111111111"))
+    assert.ok(summary.html.includes("@sokha_shop"))
+    assert.ok(summary.html.includes("2026-12-12 10:00:00 UTC"))
+    assert.ok(
+      summary.html.includes(
+        "https://app.hangbong.com/admin/approvals?q=sokha%40example.com"
+      )
+    )
+    assert.ok(summary.text.includes("Merchant ID: 11111111-1111-4111-8111-111111111111"))
+    assert.ok(summary.text.includes("Direct review link: https://app.hangbong.com/admin/approvals?q=sokha%40example.com"))
   })
 
   it("registers idempotent 0007_user_approval_status migration with approved backfill before pending default", () => {

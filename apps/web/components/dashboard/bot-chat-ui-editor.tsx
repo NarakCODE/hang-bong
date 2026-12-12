@@ -12,8 +12,8 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { Separator } from "@workspace/ui/components/ui/separator"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { StoreLogo } from "@/components/brand/store-logo"
 import {
@@ -533,7 +533,7 @@ function BotChatUiEditorInner({
               type="button"
               mode="primary"
               iconStart={
-                <HugeiconsIcon icon={Link01Icon} strokeWidth={1.75} aria-hidden="true" />
+                <HugeiconsIcon icon={Link01Icon} strokeWidth={2} aria-hidden="true" />
               }
               onClick={onConnectBot}
             >
@@ -544,7 +544,7 @@ function BotChatUiEditorInner({
               mode="primary"
               href={connectBotHref}
               iconStart={
-                <HugeiconsIcon icon={Link01Icon} strokeWidth={1.75} aria-hidden="true" />
+                <HugeiconsIcon icon={Link01Icon} strokeWidth={2} aria-hidden="true" />
               }
             >
               {isKm ? "ភ្ជាប់ bot" : "Connect bot"}
@@ -556,9 +556,9 @@ function BotChatUiEditorInner({
               mode="ghost"
               iconStart={
                 botLinkAction.copied ? (
-                  <HugeiconsIcon icon={Tick02Icon} strokeWidth={1.75} aria-hidden="true" />
+                  <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
                 ) : (
-                  <HugeiconsIcon icon={Copy01Icon} strokeWidth={1.75} aria-hidden="true" />
+                  <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
                 )
               }
               onClick={botLinkAction.onCopy}
@@ -622,6 +622,7 @@ function BotChatUiEditorInner({
                     <Dropdown.Root>
                       <Dropdown.Trigger
                         fullSizeAndButtonWithChevronToTheRight
+                        mode="field"
                         aria-label={`${
                           draft.language === "km"
                             ? "Khmer"
@@ -793,8 +794,8 @@ function BotChatUiEditorInner({
                       ref={addMenuButtonRef}
                       type="button"
                       mode="secondary"
-                      size="micro"
-                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={1.75} aria-hidden="true" />}
+                      size="small"
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={addMenuItem}
                     >
                       {isKm ? "បន្ថែមប៊ូតុង" : "Add button"}
@@ -802,7 +803,7 @@ function BotChatUiEditorInner({
                   ) : null}
                 </div>
 
-                <div className="hidden @md:grid @md:grid-cols-[minmax(0,1fr)_10rem_5.5rem] @md:items-center @md:gap-2 px-0.5 text-body-mini-medium text-text-secondary">
+                <div className="hidden @md:grid @md:grid-cols-[minmax(0,1fr)_10rem_6.5rem] @md:items-center @md:gap-2 px-0.5 text-body-mini-medium text-text-secondary">
                   <span>{isKm ? "អក្សរប៊ូតុង" : "Button label"}</span>
                   <span>{isKm ? "សកម្មភាព" : "Action"}</span>
                   <span className="sr-only">Row actions</span>
@@ -820,9 +821,9 @@ function BotChatUiEditorInner({
                     return (
                     <div
                       key={menuKeys[index] ?? `menu-${index}`}
-                      className="flex flex-col gap-2 @md:flex-row @md:items-start"
+                      className="grid grid-cols-1 gap-2 @md:grid-cols-[minmax(0,1fr)_10rem_6.5rem] @md:items-start"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0">
                         <Input
                           ref={(node) => {
                             menuInputRefs.current[index] = node
@@ -840,12 +841,13 @@ function BotChatUiEditorInner({
                           }
                         />
                       </div>
-                      <div className="@md:w-40">
+                      <div className="min-w-0">
                         <Dropdown.Root>
                           <Dropdown.Trigger
-                            buttonWithChevron
+                            fullSizeAndButtonWithChevronToTheRight
+                            mode="field"
                             aria-label={`Button ${index + 1} action`}
-                            className="w-full justify-between"
+                            className="w-full"
                           >
                             {MENU_ACTION_LABELS[item.action]}
                           </Dropdown.Trigger>
@@ -874,40 +876,36 @@ function BotChatUiEditorInner({
                           </Dropdown.Content>
                         </Dropdown.Root>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5 @md:pt-1">
+                      <div className="flex shrink-0 items-center gap-1">
                         <Button
                           type="button"
                           mode="ghost"
-                          size="micro"
+                          size="icon"
                           disabled={index === 0}
                           aria-label={`Move ${itemName} up`}
+                          iconStart={<HugeiconsIcon icon={ArrowUpIcon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() => moveMenuItem(index, -1)}
-                        >
-                          <HugeiconsIcon icon={ArrowUpIcon} strokeWidth={1.75} aria-hidden="true" className="size-3.5" />
-                        </Button>
+                        />
                         <Button
                           type="button"
                           mode="ghost"
-                          size="micro"
+                          size="icon"
                           disabled={index === draft.persistentMenu.length - 1}
                           aria-label={`Move ${itemName} down`}
+                          iconStart={<HugeiconsIcon icon={ArrowDownIcon} strokeWidth={2} aria-hidden="true" />}
                           onClick={() => moveMenuItem(index, 1)}
-                        >
-                          <HugeiconsIcon icon={ArrowDownIcon} strokeWidth={1.75} aria-hidden="true" className="size-3.5" />
-                        </Button>
+                        />
                         {draft.persistentMenu.length > 1 ? (
                           <Button
                             type="button"
                             mode="ghost"
-                            size="micro"
-                            className="ms-1"
+                            size="icon"
                             aria-label={`Remove ${itemName}`}
+                            iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
                             onClick={() => removeMenuItem(index)}
-                          >
-                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={1.75} aria-hidden="true" className="size-3.5" />
-                          </Button>
+                          />
                         ) : (
-                          <span className="ms-1 inline-block size-6" aria-hidden="true" />
+                          <span className="inline-block size-8 shrink-0" aria-hidden="true" />
                         )}
                       </div>
                     </div>
@@ -937,8 +935,8 @@ function BotChatUiEditorInner({
                       ref={addCommandButtonRef}
                       type="button"
                       mode="secondary"
-                      size="micro"
-                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={1.75} aria-hidden="true" />}
+                      size="small"
+                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
                       onClick={addCommand}
                     >
                       {isKm ? "បន្ថែមពាក្យបញ្ជា" : "Add command"}
@@ -946,7 +944,7 @@ function BotChatUiEditorInner({
                   ) : null}
                 </div>
 
-                <div className="hidden @md:grid @md:grid-cols-[9rem_minmax(0,1fr)_1.5rem] @md:items-center @md:gap-2 px-0.5 text-body-mini-medium text-text-secondary">
+                <div className="hidden @md:grid @md:grid-cols-[9rem_minmax(0,1fr)_2rem] @md:items-center @md:gap-2 px-0.5 text-body-mini-medium text-text-secondary">
                   <span>{isKm ? "ពាក្យបញ្ជា" : "Command"}</span>
                   <span>{isKm ? "ការពិពណ៌នា" : "Description"}</span>
                   <span className="sr-only">Row actions</span>
@@ -972,9 +970,9 @@ function BotChatUiEditorInner({
                     return (
                     <div
                       key={commandKeys[index] ?? `cmd-${index}`}
-                      className="flex flex-col gap-2 @md:flex-row @md:items-start"
+                      className="grid grid-cols-1 gap-2 @md:grid-cols-[9rem_minmax(0,1fr)_2rem] @md:items-start"
                     >
-                      <div className="@md:w-36">
+                      <div className="min-w-0">
                         <Input
                           ref={(node) => {
                             commandInputRefs.current[index] = node
@@ -996,7 +994,7 @@ function BotChatUiEditorInner({
                           }
                         />
                       </div>
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0">
                         <Input
                           aria-label={`Command ${index + 1} description`}
                           placeholder="View your recent orders"
@@ -1014,19 +1012,16 @@ function BotChatUiEditorInner({
                         />
                       </div>
                       {draft.commands.length > 1 ? (
-                        <div className="shrink-0 @md:pt-1">
-                          <Button
-                            type="button"
-                            mode="ghost"
-                            size="micro"
-                            aria-label={`Remove ${cmdLabel}`}
-                            onClick={() => removeCommand(index)}
-                          >
-                            <HugeiconsIcon icon={Delete02Icon} strokeWidth={1.75} aria-hidden="true" className="size-3.5" />
-                          </Button>
-                        </div>
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          size="icon"
+                          aria-label={`Remove ${cmdLabel}`}
+                          iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
+                          onClick={() => removeCommand(index)}
+                        />
                       ) : (
-                        <span className="hidden size-6 shrink-0 @md:inline-block" aria-hidden="true" />
+                        <span className="hidden size-8 shrink-0 @md:inline-block" aria-hidden="true" />
                       )}
                     </div>
                   )})}
@@ -1096,13 +1091,14 @@ function BotChatUiEditorInner({
                     </div>
                     <Dropdown.Root>
                       <Dropdown.Trigger
-                        buttonWithChevron
+                        fullSizeAndButtonWithChevronToTheRight
+                        mode="field"
                         aria-label={`${
                           (draft.catalogView ?? "list") === "image"
                             ? "Image view"
                             : "List view"
                         } — default product view`}
-                        className="w-full justify-between sm:w-auto sm:min-w-32 sm:shrink-0"
+                        className="w-full sm:w-36 sm:shrink-0"
                       >
                         {(draft.catalogView ?? "list") === "image"
                           ? "Image view"
@@ -1200,24 +1196,23 @@ function BotChatUiEditorInner({
           <h2 id="bot-live-preview-heading" className="sr-only">
             {isKm ? "ការមើលជាមុន" : "Live preview"}
           </h2>
-          <div
-            role="group"
+          <SegmentedToggleGroup.Root
+            size="small"
+            value={previewScreen}
+            onValueChange={(next) => setPreviewScreen(next as ChatPreviewScreen)}
             aria-label="Preview screen"
-            className="flex flex-wrap items-center gap-1"
+            className="w-full"
           >
             {PREVIEW_SCREEN_OPTIONS.map((screen) => (
-              <Button
+              <SegmentedToggleGroup.Item
                 key={screen.id}
-                type="button"
-                size="micro"
-                mode={previewScreen === screen.id ? "secondary" : "ghost"}
-                aria-pressed={previewScreen === screen.id}
-                onClick={() => setPreviewScreen(screen.id)}
+                value={screen.id}
+                className="flex-1"
               >
                 {screen.label}
-              </Button>
+              </SegmentedToggleGroup.Item>
             ))}
-          </div>
+          </SegmentedToggleGroup.Root>
 
           <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-border-gray bg-bg-base text-text-primary">
             {/* Telegram chat header */}
@@ -1236,14 +1231,6 @@ function BotChatUiEditorInner({
                   {activeStore.botUsername || "@your_store_bot"} · bot
                 </p>
               </div>
-              <Button
-                type="button"
-                mode="ghost"
-                size="micro"
-                onClick={() => setPreviewScreen("welcome")}
-              >
-                /start
-              </Button>
             </div>
 
             {/* Chat message area */}
@@ -1259,20 +1246,20 @@ function BotChatUiEditorInner({
               </div>
 
               {previewScreen === "welcome" ? (
-                <div className="max-w-prose self-start whitespace-pre-line rounded-xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
+                <div className="max-w-prose self-start whitespace-pre-line rounded-xl bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
                   {previewWelcome}
                 </div>
               ) : null}
 
               {previewScreen === "support" ? (
-                <div className="max-w-prose self-start whitespace-pre-line rounded-xl border border-border-gray bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
+                <div className="max-w-prose self-start whitespace-pre-line rounded-xl bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
                   {draft.supportText?.trim() ||
                     "Send a message here and the store will reply in this chat."}
                 </div>
               ) : null}
 
               {previewScreen === "catalog" ? (
-                <div className="flex flex-col gap-2 self-start rounded-xl border border-border-gray bg-bg-primary p-3 text-body-small-regular text-text-primary">
+                <div className="flex flex-col gap-2 self-start rounded-xl bg-bg-primary p-3 text-body-small-regular text-text-primary">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="text-body-small-medium text-text-primary">
                       {(draft.catalogView ?? "list") === "image"
@@ -1288,7 +1275,7 @@ function BotChatUiEditorInner({
                   {sampleProducts.length > 0 ? (
                     (draft.catalogView ?? "list") === "image" ? (
                       <div className="flex flex-col gap-2">
-                        <div className="flex aspect-video items-center justify-center rounded-lg border border-border-gray bg-bg-secondary text-body-mini-regular text-text-tertiary">
+                        <div className="flex aspect-video items-center justify-center rounded-md bg-bg-secondary text-body-mini-regular text-text-tertiary">
                           {Math.min(draft.catalogPageSize, 10, publishedProducts.length) > 1
                             ? `Product photos (1–${Math.min(draft.catalogPageSize, 10, publishedProducts.length)} / ${publishedProducts.length})`
                             : `Product photo (1 / ${publishedProducts.length})`}
@@ -1354,7 +1341,7 @@ function BotChatUiEditorInner({
               ) : null}
 
               {previewScreen === "commands" ? (
-                <div className="flex flex-col gap-1 self-start rounded-xl border border-border-gray bg-bg-primary p-3">
+                <div className="flex flex-col gap-1 self-start rounded-xl bg-bg-primary p-3">
                   {draft.commands.map((cmd, idx) => (
                     <div
                       key={commandKeys[idx] ?? `preview-cmd-${idx}`}

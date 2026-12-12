@@ -11,8 +11,9 @@ import {
   Message01Icon,
   Notification03Icon,
   QrCodeIcon,
-  SettingsIcon,
+  SentIcon,
   SlidersHorizontalIcon,
+  Store01Icon,
   User02Icon,
   UserGroupIcon,
   WebhookIcon,
@@ -50,7 +51,8 @@ import {
 import { cn } from "@/lib/utils"
 
 const ITEM_HEIGHT = 36
-const GROUP_LABEL_HEIGHT = 24
+const ITEM_GAP = 4
+const GROUP_LABEL_HEIGHT = 28
 const GROUP_GAP = 16
 
 const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
@@ -80,7 +82,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   ),
   store: (
     <HugeiconsIcon
-      icon={SettingsIcon}
+      icon={Store01Icon}
       strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
@@ -104,7 +106,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   ),
   channels: (
     <HugeiconsIcon
-      icon={Message01Icon}
+      icon={SentIcon}
       strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
@@ -291,10 +293,11 @@ export function SettingsShell({
     groupedSections.forEach((section, groupIdx) => {
       if (groupIdx > 0) y += GROUP_GAP
       y += GROUP_LABEL_HEIGHT
-      for (const item of section.items) {
+      section.items.forEach((item, itemIdx) => {
+        if (itemIdx > 0) y += ITEM_GAP
         map.set(item.id, y)
         y += ITEM_HEIGHT
-      }
+      })
     })
     return {
       itemTopById: map,
@@ -367,7 +370,7 @@ export function SettingsShell({
         onPointerDown={() => setNavInputMode("pointer")}
         onKeyDown={(event) => handleDesktopNavKeyDown(event, index)}
         className={cn(
-          "relative z-10 flex h-9 items-center gap-2.5 rounded-md px-2.5 text-body-small-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "relative z-10 flex h-9 items-center gap-2 rounded-md px-2 text-body-small-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isActive
             ? "text-text-primary"
             : cn(
@@ -399,39 +402,45 @@ export function SettingsShell({
     <div className="flex min-h-svh w-full bg-bg-base text-text-primary">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[70] focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {locale === "km" ? "រំលងទៅខ្លឹមសារចម្បង" : "Skip to main content"}
       </a>
-      <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-e border-border-gray bg-bg-sidebar px-3 py-4 md:flex lg:w-64">
-        <div className="flex flex-col gap-3">
-          <Link
-            href={backHref}
-            className="inline-flex h-8 w-fit items-center gap-2 rounded-md px-2.5 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-          >
-            <HugeiconsIcon
-              icon={ArrowLeft01Icon}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="size-4 shrink-0"
-            />
-            <span className={locale === "km" ? "leading-relaxed" : undefined}>
-              {backLabel}
-            </span>
-          </Link>
-
-          <div className="flex items-center justify-between gap-2 px-2.5">
-            <span className="text-body-regular-medium text-text-primary">
-              {locale === "km" ? "ការកំណត់ទាំងអស់" : "All settings"}
-            </span>
-            <PageSearchTrigger variant="icon" />
+      <aside className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-e border-border-gray bg-bg-sidebar md:flex">
+        <div className="flex flex-col gap-2 p-2">
+          <div className="flex items-center justify-between gap-1">
+            <Link
+              href={backHref}
+              className="inline-flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            >
+              <HugeiconsIcon
+                icon={ArrowLeft01Icon}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className="size-4 shrink-0"
+              />
+              <span
+                className={cn(
+                  "truncate",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {backLabel}
+              </span>
+            </Link>
+            <div className="flex shrink-0 items-center gap-1">
+              <PageSearchTrigger variant="icon" />
+              <ModeToggle />
+            </div>
           </div>
 
-          <div ref={searchContainerRef} className="relative px-2.5">
+          <div ref={searchContainerRef} className="relative">
             <SearchField
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={locale === "km" ? "ស្វែងរក..." : "Quick search"}
+              placeholder={
+                locale === "km" ? "ស្វែងរកការកំណត់..." : "Search settings"
+              }
               aria-label="Search settings"
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
@@ -441,7 +450,7 @@ export function SettingsShell({
               }}
             />
             {!searchQuery ? (
-              <Kbd className="pointer-events-none absolute top-1/2 end-4 -translate-y-1/2">
+              <Kbd className="pointer-events-none absolute top-1/2 end-2.5 -translate-y-1/2">
                 /
               </Kbd>
             ) : null}
@@ -449,59 +458,79 @@ export function SettingsShell({
         </div>
 
         <ScrollArea
-          className="mt-4 min-h-0 flex-1"
-          viewportClassName="scroll-fade"
+          className="min-h-0 flex-1"
+          viewportClassName="scroll-fade overscroll-contain px-2 pt-1 pb-4"
         >
           <nav
             aria-label={locale === "km" ? "ផ្នែកការកំណត់" : "Settings sections"}
             style={{ "--item-height": `${ITEM_HEIGHT}px` } as React.CSSProperties}
             className="relative flex flex-col"
           >
-          {activeTop !== null && itemTopById.size > 0 ? (
-            <ActiveBar
-              top={activeTop}
-              className={
-                navInputMode === "keyboard" ? "transition-none" : undefined
-              }
-            />
-          ) : null}
+            {activeTop !== null && itemTopById.size > 0 ? (
+              <ActiveBar
+                top={activeTop}
+                className={
+                  navInputMode === "keyboard" ? "transition-none" : undefined
+                }
+              />
+            ) : null}
 
-          {groupedSections.length === 0 ? (
-            <span className="px-2.5 py-3 text-body-mini-regular text-text-tertiary">
-              {locale === "km" ? "រកមិនឃើញ" : "No matching settings"}
-            </span>
-          ) : (
-            groupedSections.map((section, groupIdx) => {
-              const label =
-                locale === "km"
-                  ? GROUP_LABELS[section.group].km
-                  : GROUP_LABELS[section.group].en
-              return (
-                <div
-                  key={section.group}
-                  className={cn("flex flex-col", groupIdx > 0 && "mt-4")}
-                >
-                  <div className="flex h-6 items-center px-2.5">
-                    <span
-                      className={cn(
-                        "text-body-mini-medium text-text-tertiary",
-                        locale === "km" && "leading-relaxed"
-                      )}
-                    >
-                      {label}
-                    </span>
+            {groupedSections.length === 0 ? (
+              <span className="px-2 py-3 text-body-mini-regular text-text-tertiary">
+                {locale === "km" ? "រកមិនឃើញ" : "No matching settings"}
+              </span>
+            ) : (
+              groupedSections.map((section, groupIdx) => {
+                const label =
+                  locale === "km"
+                    ? GROUP_LABELS[section.group].km
+                    : GROUP_LABELS[section.group].en
+                return (
+                  <div
+                    key={section.group}
+                    className={cn("flex flex-col", groupIdx > 0 && "mt-4")}
+                  >
+                    <div className="flex h-7 items-center px-2">
+                      <span
+                        className={cn(
+                          "truncate text-body-mini-medium text-text-tertiary",
+                          locale === "km" && "leading-relaxed"
+                        )}
+                      >
+                        {label}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {section.items.map((item) => {
+                        const idx = runningIndex
+                        runningIndex += 1
+                        return renderDesktopItem(item, idx)
+                      })}
+                    </div>
                   </div>
-                  {section.items.map((item) => {
-                    const idx = runningIndex
-                    runningIndex += 1
-                    return renderDesktopItem(item, idx)
-                  })}
-                </div>
-              )
-            })
-          )}
+                )
+              })
+            )}
           </nav>
         </ScrollArea>
+
+        {activeStore.name ? (
+          <div className="border-t border-border-gray p-2">
+            <div className="flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5">
+              <span
+                className={cn(
+                  "truncate text-body-small-medium text-text-primary",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {activeStore.name}
+              </span>
+              <span className="truncate text-body-mini-regular text-text-tertiary">
+                {activeStore.slug ? `@${activeStore.slug}` : locale === "km" ? "ការកំណត់ហាង" : "Store settings"}
+              </span>
+            </div>
+          </div>
+        ) : null}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
