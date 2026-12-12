@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import {
   BOT_FLOW_TEMPLATES,
   type BotFlowTemplate,
@@ -9,7 +8,17 @@ import {
   type KeywordMatchType,
   type KeywordRule,
 } from "@hangbong/contracts"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
+import {
+  Add01Icon,
+  Coffee01Icon,
+  Delete02Icon,
+  LaptopIcon,
+  ShoppingBag01Icon,
+  SparklesIcon,
+  Store01Icon,
+  Wallet01Icon,
+} from "@hugeicons/core-free-icons"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
@@ -33,12 +42,12 @@ const MATCH_TYPE_LABELS: Record<KeywordMatchType, { en: string; km: string }> = 
   regex: { en: "Regex pattern", km: "លំនាំ Regex" },
 }
 
-const TEMPLATE_NUCLEO_ICON_SRC: Partial<Record<BusinessType, string>> = {
-  food_beverage: "/nucleo/book-open.svg",
-  clothing_fashion: "/nucleo/shopping.svg",
-  beauty_skincare: "/nucleo/eye.svg",
-  electronics_gadgets: "/nucleo/box.svg",
-  digital_goods: "/nucleo/wallet-content.svg",
+const TEMPLATE_HUGEICON_MAP: Partial<Record<BusinessType, IconSvgElement>> = {
+  food_beverage: Coffee01Icon,
+  clothing_fashion: ShoppingBag01Icon,
+  beauty_skincare: SparklesIcon,
+  electronics_gadgets: LaptopIcon,
+  digital_goods: Wallet01Icon,
 }
 
 export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
@@ -58,6 +67,9 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
   const [newAttachButton, setNewAttachButton] = React.useState(true)
   const [templateConfirm, setTemplateConfirm] =
     React.useState<BotFlowTemplate | null>(null)
+  const [applyingTemplateId, setApplyingTemplateId] = React.useState<
+    string | null
+  >(null)
   const [deleteRuleId, setDeleteRuleId] = React.useState<string | null>(null)
   const keywordsInputRef = React.useRef<HTMLInputElement | null>(null)
   const replyInputRef = React.useRef<HTMLTextAreaElement | null>(null)
@@ -149,25 +161,31 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
 
   const handleApplyTemplate = async () => {
     if (!templateConfirm) return
-    const res = await applyTemplate.mutate({
-      templateId: templateConfirm.id,
-      overwriteRules: false,
-      updateWelcomeMessage: true,
-    })
-    setTemplateConfirm(null)
-    if (!res.ok) {
-      toast.warning({ heading: res.message })
-      return
+    const target = templateConfirm
+    setApplyingTemplateId(target.id)
+    try {
+      const res = await applyTemplate.mutate({
+        templateId: target.id,
+        overwriteRules: false,
+        updateWelcomeMessage: true,
+      })
+      setTemplateConfirm(null)
+      if (!res.ok) {
+        toast.warning({ heading: res.message })
+        return
+      }
+      setRules(res.data.keywordRules)
+      toast.success({
+        heading: isKm
+          ? `បានប្រើគំរូចាប់ផ្តើម ${target.nameKm}`
+          : `Applied ${target.name} starter pack`,
+        description: isKm
+          ? "សារស្វាគមន៍ និងច្បាប់ឆ្លើយតបតាមពាក្យគន្លឹះកំពុងដំណើរការ។"
+          : "Welcome message and keyword auto-replies are active.",
+      })
+    } finally {
+      setApplyingTemplateId(null)
     }
-    setRules(res.data.keywordRules)
-    toast.success({
-      heading: isKm
-        ? `បានប្រើគំរូចាប់ផ្តើម ${templateConfirm.nameKm}`
-        : `Applied ${templateConfirm.name} starter pack`,
-      description: isKm
-        ? "សារស្វាគមន៍ និងច្បាប់ឆ្លើយតបតាមពាក្យគន្លឹះកំពុងដំណើរការ។"
-        : "Welcome message and keyword auto-replies are active.",
-    })
   }
 
   const deleteTargetRule = deleteRuleId
@@ -201,24 +219,20 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
         </div>
         <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
           {BOT_FLOW_TEMPLATES.map((tpl) => {
-            const iconSrc =
-              TEMPLATE_NUCLEO_ICON_SRC[tpl.businessType] ?? "/nucleo/bot.svg"
+            const templateIcon =
+              TEMPLATE_HUGEICON_MAP[tpl.businessType] ?? Store01Icon
             return (
               <div
                 key={tpl.id}
                 className="flex h-full min-w-0 flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-4"
               >
-                <div className="flex min-w-0 flex-col gap-5">
+                <div className="flex min-w-0 flex-col gap-3">
                   <div className="flex items-center justify-between gap-3">
-                    <Image
-                      src={iconSrc}
-                      alt=""
+                    <HugeiconsIcon
+                      icon={templateIcon}
+                      strokeWidth={2}
                       aria-hidden="true"
-                      width={32}
-                      height={32}
-                      unoptimized
-                      decoding="async"
-                      className="size-8 shrink-0 select-none"
+                      className="size-5 shrink-0 text-text-secondary"
                     />
                     <Badge
                       title={
@@ -253,8 +267,9 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
                   type="button"
                   mode="secondary"
                   size="small"
-                  className="mt-auto self-end"
-                  loading={{ isLoading: applyTemplate.pending }}
+                  className="mt-auto self-start"
+                  disabled={applyTemplate.pending && applyingTemplateId !== tpl.id}
+                  loading={{ isLoading: applyingTemplateId === tpl.id }}
                   onClick={() => setTemplateConfirm(tpl)}
                 >
                   {isKm ? "ប្រើគំរូចាប់ផ្តើម" : "Apply starter"}
@@ -384,7 +399,9 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
                 type="submit"
                 mode="primary"
                 loading={{ isLoading: updateGrowth.pending }}
-                iconStart={<PlusIcon className="size-4" aria-hidden="true" />}
+                iconStart={
+                  <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
+                }
               >
                 {isKm ? "បន្ថែមច្បាប់" : "Add rule"}
               </Button>
@@ -450,13 +467,20 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
                     <Button
                       type="button"
                       mode="ghost"
+                      size="icon-sm"
                       aria-label={
                         isKm
                           ? `លុបច្បាប់សម្រាប់ ${rule.keywords.join(", ")}`
                           : `Delete rule for ${rule.keywords.join(", ")}`
                       }
                       onClick={() => setDeleteRuleId(rule.id)}
-                      iconStart={<Trash2Icon className="size-4" aria-hidden="true" />}
+                      iconStart={
+                        <HugeiconsIcon
+                          icon={Delete02Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      }
                     />
                   </div>
                 </div>

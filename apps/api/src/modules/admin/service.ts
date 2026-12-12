@@ -19,6 +19,7 @@ import {
   hashWebhookSecret,
   kycSubmissions,
   listDeadLetterOutboxEvents,
+  oauthAccounts,
   orders,
   platformAuditLogs,
   products,
@@ -37,6 +38,7 @@ import { env } from "../../env.js"
 import { decodeCursor, encodeCursor, likeContains } from "../../lib/cursor.js"
 import { defaultEmailTransport, type EmailTransport } from "../../lib/email.js"
 import { AppError } from "../../lib/errors.js"
+import { redis } from "../../lib/redis.js"
 import {
   clearCountryPolicyRuntimeOverride,
   getEffectiveCountryPolicyConfig,
@@ -45,6 +47,8 @@ import {
 } from "../../lib/geo-policy.js"
 import { issueGeoVerificationToken } from "../../lib/geo-policy-pure.js"
 import {
+  SUPER_ADMIN_NOTIFY_EMAIL,
+  buildSuperAdminMerchantReviewEmail,
   buildUserApprovalEmail,
   validateUserApprovalReviewTarget,
 } from "../../lib/user-approval-pure.js"
@@ -1208,4 +1212,157 @@ export async function reviewUserApproval(
 
   const [dto] = await enrichAdminUsers([updated])
   return dto!
+}
+
+const SUPER_ADMIN_EMAIL_COOLDOWN_SECONDS = 30
+
+export async function emailSuperAdminMerchantReview(
+  input: {
+    userId: string
+    actorUserId: string
+    requestId: string
+    cooldownSeconds?: number
+    requireNonApproved?: boolean
+    requestedByLabel?: string
+  },
+  deps?: {
+    emailTransport?: EmailTransport
+    logger?: { error: (obj: Record<string, unknown>, msg: string) => void }
+  }
+) {
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  if (!emailTransport.isEmailConfigured()) {
+    throw new AppError(
+      ERROR_CODES.INTERNAL,
+      503,
+      "Email delivery is not configured on the server"
+    )
+  }
+
+  const [[target], [actor], ownedStores, userOAuthRows] = await Promise.all([
+    db.select().from(users).where(eq(users.id, input.userId)).limit(1),
+    db
+      .select({ email: users.email, displayName: users.displayName })
+      .from(users)
+      .where(eq(users.id, input.actorUserId))
+      .limit(1),
+    db
+      .select({
+        name: stores.name,
+        supportHandle: stores.supportHandle,
+      })
+      .from(storeMembers)
+      .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+      .where(
+        and(
+          eq(storeMembers.userId, input.userId),
+          eq(storeMembers.role, "owner"),
+          isNull(stores.deletedAt)
+        )
+      ),
+    db
+      .select({
+        provider: oauthAccounts.provider,
+        email: oauthAccounts.email,
+        username: oauthAccounts.username,
+      })
+      .from(oauthAccounts)
+      .where(eq(oauthAccounts.userId, input.userId)),
+  ])
+
+  if (!target) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Merchant account not found")
+  }
+
+  if (input.requireNonApproved && target.approvalStatus === "approved") {
+    throw new AppError(
+      ERROR_CODES.CONFLICT,
+      409,
+      "Your merchant account is already approved."
+    )
+  }
+
+  const cooldownSeconds =
+    input.cooldownSeconds ?? SUPER_ADMIN_EMAIL_COOLDOWN_SECONDS
+  const lockKey = `admin:email_super_admin:${target.id}`
+  const acquired = await redis
+    .set(lockKey, "1", "EX", cooldownSeconds, "NX")
+    .catch(() => "OK")
+  if (acquired !== "OK") {
+    throw new AppError(
+      ERROR_CODES.RATE_LIMITED,
+      429,
+      "A review email was just sent for this merchant. Please wait a moment before sending again."
+    )
+  }
+
+  const baseUrl = env.MINI_APP_BASE_URL.replace(/\/$/, "")
+  const lookupToken = target.email?.trim() || target.displayName.trim()
+  const reviewUrl = lookupToken
+    ? `${baseUrl}/admin/approvals?q=${encodeURIComponent(lookupToken)}`
+    : `${baseUrl}/admin/approvals`
+
+  const requestedBy =
+    input.requestedByLabel ??
+    (actor?.email
+      ? `${actor.displayName} (${actor.email})`
+      : (actor?.displayName ?? input.actorUserId))
+
+  const emailPayload = buildSuperAdminMerchantReviewEmail({
+    merchantId: target.id,
+    displayName: target.displayName,
+    businessNames: ownedStores.map((s) => s.name).filter(Boolean),
+    email: target.email,
+    signupCountryCode: target.signupCountryCode,
+    oauthContacts: userOAuthRows,
+    supportHandles: ownedStores
+      .map((s) => s.supportHandle)
+      .filter((h): h is string => Boolean(h?.trim())),
+    submittedAt: target.createdAt.toISOString(),
+    approvalStatus: target.approvalStatus,
+    reviewNote: target.reviewNote,
+    reviewUrl,
+    requestedBy,
+  })
+
+  try {
+    await emailTransport.sendEmail({
+      to: SUPER_ADMIN_NOTIFY_EMAIL,
+      subject: emailPayload.subject,
+      html: emailPayload.html,
+      text: emailPayload.text,
+    })
+  } catch (error) {
+    await redis.del(lockKey).catch(() => {})
+    const detail = error instanceof Error ? error.message : "Unknown error"
+    deps?.logger?.error(
+      { userId: target.id, recipient: SUPER_ADMIN_NOTIFY_EMAIL, error: detail },
+      "Failed to send super admin merchant review email"
+    )
+    throw new AppError(
+      ERROR_CODES.INTERNAL,
+      502,
+      "Failed to send review email to Super Admin"
+    )
+  }
+
+  const sentAt = new Date().toISOString()
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "user.approval_email_super_admin",
+    targetType: "user",
+    targetId: target.id,
+    requestId: input.requestId,
+    metadata: {
+      recipient: SUPER_ADMIN_NOTIFY_EMAIL,
+      approvalStatus: target.approvalStatus,
+    },
+  })
+
+  return {
+    sent: true,
+    recipient: SUPER_ADMIN_NOTIFY_EMAIL,
+    merchantId: target.id,
+    sentAt,
+  }
 }

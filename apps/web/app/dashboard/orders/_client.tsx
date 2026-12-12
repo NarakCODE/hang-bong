@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
+import { Combobox } from "@workspace/ui/components/ui/combobox"
 import {
   Dialog,
   DialogBody,
@@ -39,7 +40,6 @@ import {
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import {
@@ -59,7 +59,6 @@ import {
   ResourceIndexPage,
   ResourceIndexTableFrame,
   ResourceIndexToolbar,
-  ResourceIndexViewBar,
   type ResourceIndexKpiItemProps,
 } from "@/components/dashboard/resource-index-layout"
 import {
@@ -118,6 +117,28 @@ const STATUS_PILL_CLASSES: Record<OrderStatus, string> = {
     "border border-purple-border bg-purple-muted-fill text-purple-emphasis",
   rejected: "border border-red-border bg-red-muted-fill text-red-emphasis",
   expired: "border border-border-gray bg-bg-secondary text-text-tertiary",
+}
+
+const STATUS_FILTER_DOT_CLASSES: Record<StatusFilter, string> = {
+  all: "border border-text-tertiary bg-transparent",
+  awaiting_verification: "bg-amber-base",
+  pending_payment: "bg-text-tertiary",
+  to_prepare: "bg-blue-base",
+  shipped: "bg-cyan-base",
+  completed: "bg-green-base",
+  closed: "bg-red-base",
+}
+
+function StatusFilterDot({ status }: { status: StatusFilter }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "size-2 shrink-0 rounded-full",
+        STATUS_FILTER_DOT_CLASSES[status]
+      )}
+    />
+  )
 }
 
 function OrderStatusIcon({ status }: { status: OrderStatus }) {
@@ -254,6 +275,7 @@ export default function OrdersPage() {
   } = useHangBong()
 
   const [filter, setFilter] = React.useState<StatusFilter>("all")
+  const [statusOpen, setStatusOpen] = React.useState(false)
   const [paymentFilter, setPaymentFilter] =
     React.useState<PaymentMethodFilter>("all")
   const [fulfillmentFilter, setFulfillmentFilter] =
@@ -405,8 +427,8 @@ export default function OrdersPage() {
     })
   }, [])
 
-  const filterTabs: { id: StatusFilter; label: string; count: number }[] = [
-    { id: "all", label: "All", count: counts.all },
+  const statusOptions: { id: StatusFilter; label: string; count: number }[] = [
+    { id: "all", label: "All statuses", count: counts.all },
     ...(canViewAllOrders
       ? [
           {
@@ -434,6 +456,8 @@ export default function OrdersPage() {
         ]
       : []),
   ]
+  const activeStatusOption =
+    statusOptions.find((option) => option.id === filter) ?? statusOptions[0]!
 
   const kpiItems: ResourceIndexKpiItemProps[] = [
     {
@@ -525,31 +549,6 @@ export default function OrdersPage() {
               : undefined
           }
           khmer={locale === "km"}
-        />
-
-        <ResourceIndexViewBar
-          tabs={
-            <SegmentedToggleGroup.Root
-              size="regular"
-              value={filter}
-              onValueChange={(next) => setFilter(next as StatusFilter)}
-              aria-label="Order status views"
-              className="w-full"
-            >
-              {filterTabs.map((tab) => (
-                <SegmentedToggleGroup.Item
-                  key={tab.id}
-                  value={tab.id}
-                  className="gap-1.5"
-                >
-                  <span>{tab.label}</span>
-                  <span className="min-w-4 text-center text-body-mini-regular text-text-tertiary tabular-nums">
-                    {tab.count}
-                  </span>
-                </SegmentedToggleGroup.Item>
-              ))}
-            </SegmentedToggleGroup.Root>
-          }
           actions={
             <>
               <Button
@@ -588,6 +587,60 @@ export default function OrdersPage() {
           }
           filters={
             <>
+              <Combobox.Root open={statusOpen} onOpenChange={setStatusOpen}>
+                <Combobox.Trigger
+                  buttonWithChevron
+                  mode="secondary"
+                  iconStart={
+                    filter === "all" ? undefined : (
+                      <StatusFilterDot status={filter} />
+                    )
+                  }
+                  aria-label="Filter orders by status"
+                >
+                  {filter === "all" ? "Status" : activeStatusOption.label}
+                </Combobox.Trigger>
+                <Combobox.Content align="end" sideOffset={6} size={240}>
+                  <Combobox.Command>
+                    <Combobox.Input placeholder="Filter status…" />
+                    <Combobox.List>
+                      <Combobox.Empty>No status found.</Combobox.Empty>
+                      <Combobox.Group>
+                        {statusOptions.map((option) => (
+                          <Combobox.Item
+                            key={option.id}
+                            value={option.label}
+                            start={<StatusFilterDot status={option.id} />}
+                            onSelect={() => {
+                              setFilter(option.id)
+                              setStatusOpen(false)
+                            }}
+                            end={
+                              <span className="inline-flex shrink-0 items-center gap-2">
+                                <span className="min-w-4 text-end text-body-mini-regular text-text-tertiary tabular-nums">
+                                  {option.count}
+                                </span>
+                                <CheckIcon
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "size-3.5 shrink-0",
+                                    filter === option.id
+                                      ? "text-text-primary opacity-100"
+                                      : "opacity-0"
+                                  )}
+                                />
+                              </span>
+                            }
+                          >
+                            {option.label}
+                          </Combobox.Item>
+                        ))}
+                      </Combobox.Group>
+                    </Combobox.List>
+                  </Combobox.Command>
+                </Combobox.Content>
+              </Combobox.Root>
+
               {!isFulfillmentOnly ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

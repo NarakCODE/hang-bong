@@ -369,31 +369,29 @@ function DashboardOverviewContent() {
           </div>
         </div>
 
-        <Card
-          padding="md"
-          className="border border-border-gray bg-bg-primary shadow-none"
+        <section
+          aria-labelledby="shift-snapshot-heading"
+          className="flex flex-col gap-3"
         >
-          <CardHeader>
-            <CardTitle
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id="shift-snapshot-heading"
               className={cn(
-                "text-body-regular-medium text-text-primary",
+                "min-w-0 wrap-anywhere text-body-regular-medium text-text-primary",
                 isKm && "leading-relaxed"
               )}
             >
               {isKm ? "ទិដ្ឋភាពការងារវេននេះ" : "Shift snapshot"}
-            </CardTitle>
-            <CardAction>
-              <Button mode="ghost" href="/dashboard/finance">
-                {isKm ? "ហិរញ្ញវត្ថុ" : "Finance"}
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="pt-3">
-            <div
-              aria-label={isKm ? "សូចនាករសំខាន់ៗរបស់ហាង" : "Key store metrics"}
-              className="grid gap-3 sm:grid-cols-3"
-            >
-              <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
+            </h2>
+            <Button mode="ghost" size="small" href="/dashboard/finance">
+              {isKm ? "ហិរញ្ញវត្ថុ" : "Finance"}
+            </Button>
+          </div>
+          <div
+            aria-label={isKm ? "សូចនាករសំខាន់ៗរបស់ហាង" : "Key store metrics"}
+            className="grid gap-3 sm:grid-cols-3"
+          >
+            <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border-gray bg-bg-primary p-4">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate text-body-mini-medium text-text-secondary">
                     {timeframe === "today"
@@ -465,7 +463,7 @@ function DashboardOverviewContent() {
                 )}
               </div>
 
-              <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
+            <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border-gray bg-bg-primary p-4">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate text-body-mini-medium text-text-secondary">
                     {isKm ? "ការបញ្ជាទិញបានបង់" : "Paid orders"}
@@ -516,7 +514,7 @@ function DashboardOverviewContent() {
                 )}
               </div>
 
-              <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
+            <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border-gray bg-bg-primary p-4">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <span className="truncate text-body-mini-medium text-text-secondary">
                     {isKm ? "រង់ចាំការផ្ទៀងផ្ទាត់" : "Awaiting verification"}
@@ -568,9 +566,8 @@ function DashboardOverviewContent() {
                   </div>
                 )}
               </div>
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
 
         <section className="grid gap-6 lg:grid-cols-2">
           <Card
@@ -791,77 +788,74 @@ function DashboardOverviewContent() {
         ) : null}
 
         {canViewCustomers && acquisitionQuery.data ? (
-          <Card
-            padding="md"
-            className="border border-border-gray bg-bg-primary shadow-none"
+          <section
+            aria-labelledby="customer-acquisition-heading"
+            className="flex flex-col gap-3"
           >
-            <CardHeader>
-              <CardTitle
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="customer-acquisition-heading"
                 className={cn(
-                  "text-body-regular-medium text-text-primary",
+                  "min-w-0 wrap-anywhere text-body-regular-medium text-text-primary",
                   isKm && "leading-relaxed"
                 )}
               >
                 {isKm ? "កំណើនអតិថិជន" : "Customer acquisition"}
-              </CardTitle>
-              <CardAction>
-                <Button mode="ghost" href="/dashboard/customers">
-                  {isKm ? "មើលអតិថិជន" : "View CRM"}
-                </Button>
-              </CardAction>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-3">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">
-                    {isKm ? "អតិថិជនសរុប" : "Total CRM"}
-                  </p>
-                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
-                    {acquisitionQuery.data.totalCustomers}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">
-                    {isKm ? "ថ្មី (7 ថ្ងៃ)" : "New (7d)"}
-                  </p>
-                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
-                    {acquisitionQuery.data.newLast7Days}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">
-                    {isKm ? "ថ្មី (30 ថ្ងៃ)" : "New (30d)"}
-                  </p>
-                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
-                    {acquisitionQuery.data.newLast30Days}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-border-gray bg-bg-secondary/40 p-3">
-                  <p className="text-body-mini-regular text-text-secondary">
-                    {isKm ? "អតិថិជនទិញម្តងទៀត" : "Repeat buyers"}
-                  </p>
-                  <p className="mt-1 text-title-mini-medium text-text-primary tabular-nums">
-                    {acquisitionQuery.data.repeatBuyers}
-                  </p>
-                </div>
+              </h2>
+              <Button mode="ghost" size="small" href="/dashboard/customers">
+                {isKm ? "មើលអតិថិជន" : "View CRM"}
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border-gray bg-bg-primary p-4">
+                <p className="truncate text-body-mini-regular text-text-secondary">
+                  {isKm ? "អតិថិជនសរុប" : "Total CRM"}
+                </p>
+                <p className="text-title-mini-medium text-text-primary tabular-nums">
+                  {acquisitionQuery.data.totalCustomers}
+                </p>
               </div>
-              {acquisitionQuery.data.byChannel.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-body-mini-medium text-text-secondary">
-                    {isKm ? "ឆានែល:" : "Channels:"}
-                  </span>
-                  {acquisitionQuery.data.byChannel.map((item) => (
-                    <Badge
-                      key={item.channel}
-                      title={`${item.channel} · ${item.count}`}
-                      type="blue"
-                      size="small"
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
+              <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border-gray bg-bg-primary p-4">
+                <p className="truncate text-body-mini-regular text-text-secondary">
+                  {isKm ? "ថ្មី (7 ថ្ងៃ)" : "New (7d)"}
+                </p>
+                <p className="text-title-mini-medium text-text-primary tabular-nums">
+                  {acquisitionQuery.data.newLast7Days}
+                </p>
+              </div>
+              <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border-gray bg-bg-primary p-4">
+                <p className="truncate text-body-mini-regular text-text-secondary">
+                  {isKm ? "ថ្មី (30 ថ្ងៃ)" : "New (30d)"}
+                </p>
+                <p className="text-title-mini-medium text-text-primary tabular-nums">
+                  {acquisitionQuery.data.newLast30Days}
+                </p>
+              </div>
+              <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border-gray bg-bg-primary p-4">
+                <p className="truncate text-body-mini-regular text-text-secondary">
+                  {isKm ? "អតិថិជនទិញម្តងទៀត" : "Repeat buyers"}
+                </p>
+                <p className="text-title-mini-medium text-text-primary tabular-nums">
+                  {acquisitionQuery.data.repeatBuyers}
+                </p>
+              </div>
+            </div>
+            {acquisitionQuery.data.byChannel.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-body-mini-medium text-text-secondary">
+                  {isKm ? "ឆានែល:" : "Channels:"}
+                </span>
+                {acquisitionQuery.data.byChannel.map((item) => (
+                  <Badge
+                    key={item.channel}
+                    title={`${item.channel} · ${item.count}`}
+                    type="blue"
+                    size="small"
+                  />
+                ))}
+              </div>
+            ) : null}
+          </section>
         ) : null}
       </div>
   )
