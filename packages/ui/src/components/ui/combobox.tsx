@@ -468,7 +468,7 @@ function ComboboxContent({
       onOpenAutoFocus={handleOpenAutoFocus}
       style={fullWidth ? style : { minWidth: size, ...style }}
       className={cn(
-        'z-50 origin-(--radix-popover-content-transform-origin) overflow-hidden rounded-lg bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] motion-reduce:data-[state=open]:zoom-in-100',
+        'z-50 origin-(--radix-popover-content-transform-origin) overflow-hidden rounded-lg border border-transparent bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] motion-reduce:data-[state=open]:zoom-in-100',
         animateClose &&
           'data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=closed]:zoom-out-100',
         fullWidth && 'min-w-(--radix-popover-trigger-width)',
@@ -698,7 +698,7 @@ function ComboboxLabel({ size = 'small', className, ...props }: ComboboxLabelPro
 }
 
 const ROW_BASE_CLASSES =
-  'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none';
+  'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none';
 
 export interface ComboboxItemProps extends ComponentProps<typeof CommandPrimitive.Item> {
   /** Icon name, descriptor, or node before the label. */

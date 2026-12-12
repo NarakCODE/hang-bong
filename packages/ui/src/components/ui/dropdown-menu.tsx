@@ -378,7 +378,7 @@ function DropdownPortal(props: DropdownPortalProps) {
 }
 
 const MENU_SURFACE_CLASSES =
-  'z-[60] max-h-(--radix-dropdown-menu-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
+  'z-[60] max-h-(--radix-dropdown-menu-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg border border-transparent bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
 
 export interface DropdownContentProps
   extends ComponentProps<typeof DropdownMenuPrimitive.Content> {
@@ -438,14 +438,14 @@ function DropdownContent({
         fullWidth && 'min-w-(--radix-dropdown-menu-trigger-width)',
         pinnedBottom
           ? 'flex flex-col overflow-hidden p-0'
-          : 'scrollbar-custom overflow-x-hidden overflow-y-auto p-1',
+          : 'scrollbar-custom overflow-x-hidden overflow-y-auto overscroll-contain p-1',
         className,
       )}
       {...props}
     >
       {pinnedBottom ? (
         <>
-          <div className="scrollbar-custom min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-1">
+          <div className="scrollbar-custom min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-1">
             {children}
           </div>
           <div className="shrink-0 border-t border-border-gray p-1">{pinnedBottom}</div>
@@ -548,7 +548,7 @@ function DropdownItem({
   );
 
   const itemClasses = cn(
-    'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover [&_svg]:pointer-events-none [&_svg]:shrink-0',
+    'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover [&_svg]:pointer-events-none [&_svg]:shrink-0',
     inset && 'pl-8',
     isDestructive && 'text-red-emphasis data-[highlighted]:bg-bg-red-hover',
     hasDisabledTooltip && 'cursor-not-allowed opacity-50 data-[highlighted]:bg-transparent',
@@ -653,7 +653,7 @@ function DropdownCheckboxItem({
       onCheckedChange={onCheckedChange}
       disabled={disabled}
       className={cn(
-        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         inset && 'pl-8',
         className,
       )}
@@ -728,7 +728,7 @@ function DropdownRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset || undefined}
       className={cn(
-        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         inset && 'pl-8',
         className,
       )}
@@ -853,7 +853,7 @@ function DropdownSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset || undefined}
       className={cn(
-        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[state=open]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'group/item relative flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-body-small-regular text-text-primary select-none outline-none transition-none data-[highlighted]:bg-control-hover data-[state=open]:bg-control-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         inset && 'pl-8',
         className,
       )}
@@ -867,7 +867,8 @@ function DropdownSubTrigger({
       {!hideChevron ? (
         <ChevronRight
           aria-hidden="true"
-          className="ml-auto size-3.5 shrink-0 text-text-tertiary"
+          strokeWidth={1.5}
+          className="ml-auto size-3.5 shrink-0 text-text-tertiary rtl:-scale-x-100"
         />
       ) : null}
     </DropdownMenuPrimitive.SubTrigger>
@@ -907,14 +908,14 @@ function DropdownSubContent({
           submenusGrowUpward && 'origin-bottom -translate-y-full',
           pinnedBottom
             ? 'flex flex-col overflow-hidden p-0'
-            : 'scrollbar-custom overflow-x-hidden overflow-y-auto p-1',
+            : 'scrollbar-custom overflow-x-hidden overflow-y-auto overscroll-contain p-1',
           className,
         )}
         {...props}
       >
         {pinnedBottom ? (
           <>
-            <div className="scrollbar-custom max-h-64 overflow-x-hidden overflow-y-auto p-1">
+            <div className="scrollbar-custom max-h-64 overflow-x-hidden overflow-y-auto overscroll-contain p-1">
               {children}
             </div>
             <div className="shrink-0 border-t border-border-gray p-1">{pinnedBottom}</div>

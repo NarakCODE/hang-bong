@@ -169,11 +169,19 @@ type NormalizedSize = "micro" | "small" | "regular" | "large"
 const BASE_BUTTON_CLASSES =
   "group/button relative inline-flex shrink-0 items-center justify-center whitespace-nowrap select-none outline-none [transition:transform_160ms_var(--ease-drawer),background-color_180ms_ease-out,box-shadow_220ms_ease-out,border-color_150ms_ease-out,color_160ms_ease-out,opacity_150ms_ease-out] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
+const DIRECTIONAL_BUTTON_ICONS = new Set<string>([
+  "arrow-left",
+  "arrow-right",
+  "chevron-left",
+  "chevron-right",
+  "arrow-up-right",
+])
+
 const MODE_CLASSES: Record<ResolvedMode, string> = {
   primary:
-    "bg-primary text-primary-foreground shadow-button-primary hover:bg-control-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
+    "border border-transparent bg-primary text-primary-foreground shadow-button-primary hover:bg-control-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
   secondary:
-    "bg-control-bg text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed",
+    "border border-transparent bg-control-bg text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed",
   field:
     "border border-transparent bg-bg-primary font-normal text-text-primary shadow-low not-focus-visible:hover:bg-control-hover focus-visible:border-ring/70 focus-visible:ring-3 focus-visible:ring-ring/20 active:bg-control-selected dark:bg-bg-secondary dark:not-focus-visible:hover:bg-control-bg",
   tertiary: "bg-bg-tertiary text-text-primary active:bg-bg-quaternary",
@@ -182,15 +190,15 @@ const MODE_CLASSES: Record<ResolvedMode, string> = {
   subtle:
     "bg-transparent text-text-secondary hover:bg-bg-tertiary hover:text-text-primary active:bg-bg-quaternary active:text-text-primary",
   destructive:
-    "bg-fill-red text-text-white shadow-button-destructive hover:bg-fill-red-hover focus-visible:ring-2 focus-visible:ring-red-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
+    "border border-transparent bg-fill-red text-text-white shadow-button-destructive hover:bg-fill-red-hover focus-visible:ring-2 focus-visible:ring-red-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:opacity-90",
   dashed:
     "border border-dashed border-fill-tertiary bg-transparent text-text-secondary hover:border-fill-secondary hover:bg-control-hover hover:text-text-primary active:bg-control-selected",
   "pos-action":
-    "bg-pos-action text-primary-foreground shadow-button-pos-action hover:brightness-105 focus-visible:ring-2 focus-visible:ring-orange-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:brightness-95",
+    "border border-transparent bg-pos-action text-primary-foreground shadow-button-pos-action hover:brightness-105 focus-visible:ring-2 focus-visible:ring-orange-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:brightness-95",
   link: "text-primary underline-offset-4 hover:underline",
 }
 
-const DISABLED_CLASSES = "bg-bg-secondary text-text-tertiary shadow-none"
+const DISABLED_CLASSES = "border border-transparent bg-bg-secondary text-text-tertiary shadow-none"
 const DISABLED_TRANSPARENT_CLASSES =
   "bg-transparent text-text-tertiary shadow-none"
 
@@ -199,6 +207,20 @@ const SIZE_CLASSES: Record<NormalizedSize, string> = {
   small: "h-7 rounded-sm px-2 text-body-mini-medium [&_svg]:size-3.5",
   regular: "h-8 rounded-md px-2.5 text-body-small-medium [&_svg]:size-4",
   large: "h-9 rounded-md px-3 text-body-regular-medium [&_svg]:size-4",
+}
+
+const OPTICAL_START_SIZE_CLASSES: Record<NormalizedSize, string> = {
+  micro: "ps-1 pe-1.5",
+  small: "ps-1.5 pe-2",
+  regular: "ps-2 pe-2.5",
+  large: "ps-2.5 pe-3",
+}
+
+const OPTICAL_END_SIZE_CLASSES: Record<NormalizedSize, string> = {
+  micro: "ps-1.5 pe-1",
+  small: "ps-2 pe-1.5",
+  regular: "ps-2.5 pe-2",
+  large: "ps-3 pe-2.5",
 }
 
 const ICON_ONLY_SIZE_CLASSES: Record<NormalizedSize, string> = {
@@ -287,11 +309,19 @@ function isIconDescriptor(
 }
 
 /** Maps a named icon string, descriptor, or custom node into an aria-hidden graphic. */
-function renderButtonIcon(value: ButtonIconValue): ReactNode {
+function renderButtonIcon(value: ButtonIconValue, strokeWidth: number): ReactNode {
   if (typeof value === "string") {
     if (value in BUTTON_ICONS) {
       const IconComponent = BUTTON_ICONS[value as ButtonIconName]
-      return <IconComponent aria-hidden="true" />
+      return (
+        <IconComponent
+          aria-hidden="true"
+          strokeWidth={strokeWidth}
+          className={
+            DIRECTIONAL_BUTTON_ICONS.has(value) ? "rtl:-scale-x-100" : undefined
+          }
+        />
+      )
     }
     return null
   }
@@ -302,8 +332,10 @@ function renderButtonIcon(value: ButtonIconValue): ReactNode {
       return (
         <IconComponent
           aria-hidden="true"
+          strokeWidth={strokeWidth}
           className={cn(
             value.variant === "filled" && "fill-current",
+            DIRECTIONAL_BUTTON_ICONS.has(value.name) && "rtl:-scale-x-100",
             value.className
           )}
         />
@@ -410,8 +442,13 @@ function Button({
 
   // Always use the centered spinner overlay while loading, preserving exact button width.
   const useCenteredOverlay = isLoading
-  const startNode = hasStartIcon ? renderButtonIcon(iconStart) : null
-  const endNode = hasEndIcon ? renderButtonIcon(iconEnd) : null
+  const iconStrokeWidth = resolvedMode === "field" ? 1.5 : 2
+  const startNode = hasStartIcon
+    ? renderButtonIcon(iconStart, iconStrokeWidth)
+    : null
+  const endNode = hasEndIcon
+    ? renderButtonIcon(iconEnd, iconStrokeWidth)
+    : null
 
   let modeClasses = MODE_CLASSES[resolvedMode]
   if (
@@ -420,7 +457,7 @@ function Button({
     !isDisabled
   ) {
     modeClasses =
-      "bg-bg-base text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed"
+      "border border-transparent bg-bg-base text-text-primary shadow-surface-neutral hover:bg-control-hover hover:shadow-surface-neutral-hover focus-visible:shadow-low-focus focus-visible:ring-0 active:bg-control-selected active:shadow-surface-recessed"
   }
 
   if (isDisabled) {
@@ -438,11 +475,21 @@ function Button({
     }
   }
 
+  const opticalPaddingClass =
+    !isIconOnly && !asChild && resolvedMode !== "link"
+      ? hasStartIcon && !hasEndIcon
+        ? OPTICAL_START_SIZE_CLASSES[normalizedSize]
+        : hasEndIcon && !hasStartIcon
+          ? OPTICAL_END_SIZE_CLASSES[normalizedSize]
+          : undefined
+      : undefined
+
   const classes = cn(
     BASE_BUTTON_CLASSES,
     isIconOnly
       ? ICON_ONLY_SIZE_CLASSES[normalizedSize]
       : SIZE_CLASSES[normalizedSize],
+    opticalPaddingClass,
     asChild && !isIconOnly && CONTENT_GAP_CLASSES[normalizedSize],
     modeClasses,
     error && "outline-1 -outline-offset-1 outline-red-base",

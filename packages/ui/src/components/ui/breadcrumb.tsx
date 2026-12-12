@@ -151,7 +151,7 @@ function Breadcrumb({
             className="flex min-w-0 shrink items-center gap-0.5"
           >
             {index > 0 ? (
-              <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className={cn('size-3.5 shrink-0 text-text-quaternary', separatorClassName)} />
+              <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className={cn('size-3.5 shrink-0 text-text-quaternary rtl:-scale-x-100', separatorClassName)} />
             ) : null}
             {child}
           </li>

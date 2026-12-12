@@ -69,7 +69,7 @@ function ContextMenuContent({
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
         className={cn(
-          "z-50 max-h-(--radix-context-menu-content-available-height) max-w-[calc(100vw-1.5rem)] min-w-40 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border border-border-gray bg-bg-primary p-1 text-text-primary shadow-high duration-150 ease-out outline-hidden data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100 motion-reduce:data-open:[--tw-enter-translate-x:0px] motion-reduce:data-open:[--tw-enter-translate-y:0px] motion-reduce:data-closed:[--tw-exit-translate-x:0px] motion-reduce:data-closed:[--tw-exit-translate-y:0px]",
+          "z-50 max-h-(--radix-context-menu-content-available-height) max-w-[calc(100vw-1.5rem)] min-w-40 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border-gray bg-bg-primary p-1 text-text-primary shadow-high duration-150 ease-out outline-hidden data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100 motion-reduce:data-open:[--tw-enter-translate-x:0px] motion-reduce:data-open:[--tw-enter-translate-y:0px] motion-reduce:data-closed:[--tw-exit-translate-x:0px] motion-reduce:data-closed:[--tw-exit-translate-y:0px]",
           className
         )}
         {...props}
@@ -93,7 +93,7 @@ function ContextMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/context-menu-item relative flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-[variant=destructive]:text-red-emphasis data-[variant=destructive]:focus:bg-red-muted-fill data-[variant=destructive]:focus:text-red-emphasis data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 data-[variant=destructive]:*:[svg]:text-red-emphasis",
+        "group/context-menu-item relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-[variant=destructive]:text-red-emphasis data-[variant=destructive]:focus:bg-red-muted-fill data-[variant=destructive]:focus:text-red-emphasis data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 data-[variant=destructive]:*:[svg]:text-red-emphasis",
         className
       )}
       {...props}
@@ -114,13 +114,13 @@ function ContextMenuSubTrigger({
       data-slot="context-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-open:bg-control-hover data-open:text-text-primary [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-open:bg-control-hover data-open:text-text-primary [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
         className
       )}
       {...props}
     >
       {children}
-      <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" className="ml-auto" />
+      <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={1.5} aria-hidden="true" className="ml-auto rtl:-scale-x-100" />
     </ContextMenuPrimitive.SubTrigger>
   )
 }
@@ -133,7 +133,7 @@ function ContextMenuSubContent({
     <ContextMenuPrimitive.SubContent
       data-slot="context-menu-sub-content"
       className={cn(
-        "z-50 max-w-[calc(100vw-1.5rem)] min-w-36 origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-lg border border-border-gray bg-bg-primary p-1 text-text-primary shadow-high duration-150 ease-out data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100 motion-reduce:data-open:[--tw-enter-translate-x:0px] motion-reduce:data-open:[--tw-enter-translate-y:0px] motion-reduce:data-closed:[--tw-exit-translate-x:0px] motion-reduce:data-closed:[--tw-exit-translate-y:0px]",
+        "z-50 max-h-(--radix-context-menu-content-available-height) max-w-[calc(100vw-1.5rem)] min-w-36 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border-gray bg-bg-primary p-1 text-text-primary shadow-high duration-150 ease-out data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100 motion-reduce:data-open:[--tw-enter-translate-x:0px] motion-reduce:data-open:[--tw-enter-translate-y:0px] motion-reduce:data-closed:[--tw-exit-translate-x:0px] motion-reduce:data-closed:[--tw-exit-translate-y:0px]",
         className
       )}
       {...props}
@@ -155,7 +155,7 @@ function ContextMenuCheckboxItem({
       data-slot="context-menu-checkbox-item"
       data-inset={inset}
       className={cn(
-        "relative flex cursor-pointer items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "relative flex cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
         className
       )}
       checked={checked}
@@ -184,7 +184,7 @@ function ContextMenuRadioItem({
       data-slot="context-menu-radio-item"
       data-inset={inset}
       className={cn(
-        "relative flex cursor-pointer items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "relative flex cursor-pointer items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-body-small-regular text-text-primary transition-none outline-hidden select-none focus:bg-control-hover focus:text-text-primary data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
         className
       )}
       {...props}
