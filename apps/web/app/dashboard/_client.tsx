@@ -619,7 +619,7 @@ function DashboardOverviewContent() {
                     <Link
                       key={order.id}
                       href={`/dashboard/orders?order=${order.id}`}
-                      className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-none hover:bg-control-hover/60"
+                      className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition-none hover:bg-brand-tint-subtle"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span

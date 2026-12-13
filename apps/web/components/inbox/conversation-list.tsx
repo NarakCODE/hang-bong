@@ -393,8 +393,8 @@ export function ConversationList({
                   className={cn(
                     "flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     isSelected
-                      ? "bg-control-selected"
-                      : "hover:bg-control-hover/60"
+                      ? "bg-brand-tint-hover"
+                      : "hover:bg-brand-tint-subtle"
                   )}
                 >
                   <div className="relative shrink-0">
@@ -412,12 +412,7 @@ export function ConversationList({
                       className="rounded-full"
                     />
                     <span
-                      className={cn(
-                        "pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full ring-2",
-                        isSelected
-                          ? "bg-control-selected ring-control-selected"
-                          : "bg-bg-primary ring-bg-primary"
-                      )}
+                      className="pointer-events-none absolute -right-0.5 -bottom-0.5 inline-flex overflow-hidden rounded-full bg-bg-primary ring-2 ring-bg-primary"
                     >
                       <ChannelBadge
                         channel={conv.channel}

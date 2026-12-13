@@ -655,7 +655,7 @@ export function PaymentsInboxPanel({
                     return (
                       <tr
                         key={req.id}
-                        className="align-top transition-none hover:bg-control-hover/40"
+                        className="align-top transition-none hover:bg-brand-tint-subtle"
                       >
                         <td className="px-4 py-3">
                           <div className="flex min-w-0 flex-col gap-0.5">

@@ -466,6 +466,7 @@ export function mapStoreRecordToAdmin(
           : "unsubmitted",
     gmv24hMinorUsd: store.gmv24hMinorUsd ?? 0,
     orders24h: store.orders24h ?? 0,
+    subscription: store.subscription ?? null,
     createdAt: formatShortTimestamp(store.createdAt),
     recentWebhooks: [],
   }
@@ -497,6 +498,7 @@ const KNOWN_AUDIT_ACTIONS = new Set<PlatformAuditLogRecord["action"]>([
   "store.suspend",
   "store.reactivate",
   "store.entitlement",
+  "store.plan_activated",
   "store.impersonate",
   "store.webhook_resync",
   "store.logo_sync",
@@ -511,6 +513,7 @@ const KNOWN_AUDIT_ACTIONS = new Set<PlatformAuditLogRecord["action"]>([
   "user.approval_approved",
   "user.approval_rejected",
   "user.approval_pending",
+  "user.plan_assigned",
 ])
 
 export function mapApiAuditLogToAdmin(

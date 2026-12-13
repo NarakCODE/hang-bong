@@ -1,6 +1,8 @@
 "use server"
 
 import {
+  activateStorePlanBodySchema,
+  activateUserPlanBodySchema,
   adminStoreQuerySchema,
   adminUserQuerySchema,
   entitlementPatchSchema,
@@ -93,6 +95,22 @@ export async function overrideStoreEntitlement(
     if (!parsed.success) invalidInput(parsed.error)
     return apiData(storePath(storeId, "/entitlement"), storeRecordSchema, {
       method: "PATCH",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function activateAdminStorePlan(
+  storeId: string,
+  input: z.input<typeof activateStorePlanBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = activateStorePlanBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/plan/activate"), adminStoreRecordSchema, {
+      method: "POST",
       body: parsed.data,
       ...call,
     })
@@ -212,6 +230,26 @@ export async function reviewAdminUserApproval(
     if (!parsed.success) invalidInput(parsed.error)
     return apiData(
       `/api/v1/admin/users/${requireUuid(userId, "User id")}/review`,
+      adminUserRecordSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
+  })
+}
+
+export async function activateAdminUserPlan(
+  userId: string,
+  input: z.input<typeof activateUserPlanBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = activateUserPlanBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      `/api/v1/admin/users/${requireUuid(userId, "User id")}/plan/activate`,
       adminUserRecordSchema,
       {
         method: "POST",

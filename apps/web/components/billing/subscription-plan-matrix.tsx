@@ -463,7 +463,7 @@ export function SubscriptionPlanMatrix({
                   {category.rows.map((row) => (
                     <tr
                       key={row.id}
-                      className="transition-none hover:bg-control-hover/40"
+                      className="transition-none hover:bg-brand-tint-subtle"
                     >
                       <FeatureLabelCell row={row} />
                       {columns.map((col) => (
@@ -574,7 +574,7 @@ export function SubscriptionPlanMatrix({
                     {category.rows.map((row) => (
                       <tr
                         key={row.id}
-                        className="transition-none hover:bg-control-hover/40"
+                        className="transition-none hover:bg-brand-tint-subtle"
                       >
                         <FeatureLabelCell row={row} compact />
                         <FeatureValueCell

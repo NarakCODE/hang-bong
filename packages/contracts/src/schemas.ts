@@ -10,6 +10,11 @@ import {
   orderFulfillmentModeSchema,
 } from "./delivery.js"
 import { structuredLocationInputSchema } from "./location.js"
+import {
+  adminPlanDurationModeSchema,
+  adminPlanAssignmentSchema,
+  subscriptionBillingCycleSchema,
+} from "./billing.js"
 import { CURRENCIES } from "./money.js"
 import { cursorQuerySchema, pageMetaSchema } from "./pagination.js"
 import { paymentConfigSchema } from "./payment-config.js"
@@ -193,6 +198,7 @@ export const reviewUserApprovalBodySchema = z
   .object({
     decision: userApprovalStatusSchema,
     note: z.string().trim().max(500).optional(),
+    assignedPlan: adminPlanAssignmentSchema.nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (
@@ -366,13 +372,32 @@ export const suspendStoreBodySchema = z.object({
   reason: z.string().trim().min(1).max(300),
 })
 
-export const entitlementPatchSchema = z.object({
-  plan: z.enum(["free", "starter", "growth", "pro"]),
-  maxProducts: z.number().int().min(1).max(100_000),
-  khqrTier: z.enum(["tier1", "tier2"]),
-  walletEnabled: z.boolean(),
-  overrides: z.record(z.string(), z.unknown()).optional(),
-})
+export const entitlementPatchSchema = z
+  .object({
+    plan: z.enum(["free", "starter", "growth", "pro"]),
+    maxProducts: z.number().int().min(1).max(100_000),
+    khqrTier: z.enum(["tier1", "tier2"]),
+    walletEnabled: z.boolean(),
+    overrides: z.record(z.string(), z.unknown()).optional(),
+    billingCycle: subscriptionBillingCycleSchema.optional(),
+    durationMode: adminPlanDurationModeSchema.optional(),
+    durationDays: z.number().int().min(1).max(3650).optional(),
+    extendCurrentPeriod: z.boolean().optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.plan !== "free" &&
+      data.durationMode === "custom_days" &&
+      data.durationDays === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["durationDays"],
+        message: "Duration days are required for custom duration",
+      })
+    }
+  })
 
 export const adminStoreQuerySchema = cursorQuerySchema.extend({
   status: z.enum(["draft", "active", "suspended"]).optional(),

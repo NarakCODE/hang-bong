@@ -8,13 +8,16 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
+import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
 
 const FOOTER_COLUMNS = [
   {
-    title: "Product",
+    title: "Platform",
     links: [
-      { label: "Features", href: "#features" },
+      { label: "Live workflow", href: "#demo" },
+      { label: "Modules", href: "#features" },
+      { label: "Channels", href: "#channels" },
       { label: "Coverage", href: "#coverage" },
       { label: "Pricing", href: "#pricing" },
     ],
@@ -52,24 +55,38 @@ export function FooterGlow() {
   }
 
   return (
-    <footer
-      id="footer"
-      className="scroll-mt-20 border-t border-border-gray bg-bg-secondary text-text-primary"
-    >
-      <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-8 sm:py-16">
-        <div className="flex flex-col items-start justify-between gap-6 border-b border-border-gray pb-12 md:flex-row md:items-center">
-          <div className="max-w-lg">
-            <h2 className="text-title-small-medium tracking-tight text-text-primary">
-              Launch your Telegram store in minutes
-            </h2>
-            <p className="mt-1.5 text-body-small-regular text-text-secondary">
-              Connect your bot, upload products, and start accepting Bakong KHQR.
-            </p>
-          </div>
+    <>
+      <section
+        id="start"
+        aria-labelledby="start-heading"
+        className="scroll-mt-20 bg-bg-base py-16 text-text-primary sm:py-24"
+      >
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-center px-4 text-center sm:px-6">
+          <Tag className="gap-2 border border-border-gray bg-bg-primary px-3 py-1 text-body-mini-regular text-text-secondary">
+            <span className="font-medium text-text-primary">Free to start</span>
+            <span>No per-order commission</span>
+          </Tag>
+
+          <h2
+            id="start-heading"
+            className="mt-6 max-w-xl text-3xl font-medium tracking-tight text-balance sm:text-5xl"
+          >
+            <span className="block text-text-primary">
+              Start with HangBong.
+            </span>
+            <span className="block text-text-secondary">
+              Launch in minutes.
+            </span>
+          </h2>
+
+          <p className="mt-4 max-w-md text-body-regular leading-relaxed text-text-secondary">
+            Connect your Telegram bot, upload Khmer and English products, and
+            accept Bakong KHQR across every branch.
+          </p>
 
           <form
             onSubmit={handleSubmit}
-            className="flex w-full max-w-md flex-col gap-2 sm:flex-row sm:items-start"
+            className="mt-8 flex w-full max-w-md flex-col gap-2 sm:flex-row sm:items-start"
           >
             <div className="min-w-0 flex-1">
               <Input
@@ -100,69 +117,85 @@ export function FooterGlow() {
             </Button>
           </form>
         </div>
+      </section>
 
-        <div className="grid grid-cols-2 gap-8 py-12 md:grid-cols-12">
-          <div className="col-span-2 flex flex-col gap-3 md:col-span-6">
-            <Link
-              href="/"
-              aria-label="HangBong home"
-              className="inline-flex w-fit items-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <HangBongLogo className="h-5 w-auto dark:text-text-primary" />
-            </Link>
-            <p className="max-w-xs text-body-small-regular text-text-secondary">
-              Telegram Mini App storefronts, omnichannel chat, and Bakong KHQR
-              settlement for Cambodian merchants.
-            </p>
+      <footer
+        id="footer"
+        className="scroll-mt-20 border-t border-border-gray bg-bg-base text-text-primary"
+      >
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+          <div className="grid grid-cols-2 gap-8 py-12 sm:grid-cols-3 md:grid-cols-12">
+            <div className="col-span-2 flex flex-col gap-3 sm:col-span-3 md:col-span-6">
+              <Link
+                href="/"
+                aria-label="HangBong home"
+                className="inline-flex w-fit items-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <HangBongLogo
+                  variant="cobalt"
+                  className="h-5 w-auto dark:text-text-primary"
+                />
+              </Link>
+              <p className="max-w-xs text-body-small-regular text-text-secondary">
+                Telegram Mini App storefronts, omnichannel chat, and Bakong
+                KHQR settlement for Cambodian merchants.
+              </p>
+            </div>
+
+            {FOOTER_COLUMNS.map((column) => (
+              <div
+                key={column.title}
+                className="flex flex-col gap-2.5 md:col-span-2"
+              >
+                <h3 className="text-body-mini-medium text-text-tertiary">
+                  {column.title}
+                </h3>
+                <ul className="flex flex-col gap-2">
+                  {column.links.map((link) => (
+                    <li key={link.label}>
+                      <Link
+                        href={link.href}
+                        className="text-body-small-regular text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                      >
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
 
-          {FOOTER_COLUMNS.map((column) => (
-            <div key={column.title} className="flex flex-col gap-2.5 md:col-span-2">
-              <h3 className="text-body-mini-medium text-text-tertiary">
-                {column.title}
-              </h3>
-              <ul className="flex flex-col gap-2">
-                {column.links.map((link) => (
-                  <li key={link.label}>
-                    <Link
-                      href={link.href}
-                      className="text-body-small-regular text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
-                    >
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <div className="flex flex-col gap-4 border-t border-border-gray py-6 text-body-mini-regular text-text-tertiary sm:flex-row sm:items-center sm:justify-between">
+            <small className="order-2 text-body-mini-regular sm:order-1">
+              Copyright 2026 HangBong. All rights reserved.
+            </small>
+            <nav
+              aria-label="Footer links"
+              className="order-1 flex items-center gap-5 sm:order-2"
+            >
+              <Link
+                href="/privacy"
+                className="transition-colors duration-150 ease-out hover:text-text-primary"
+              >
+                Privacy
+              </Link>
+              <Link
+                href="/terms"
+                className="transition-colors duration-150 ease-out hover:text-text-primary"
+              >
+                Terms
+              </Link>
+              <Link
+                href="/login"
+                className="transition-colors duration-150 ease-out hover:text-text-primary"
+              >
+                Sign in
+              </Link>
+            </nav>
+          </div>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border-gray pt-6 text-body-mini-regular text-text-tertiary">
-          <small className="text-body-mini-regular">
-            Copyright 2026 HangBong. All rights reserved.
-          </small>
-          <nav aria-label="Footer links" className="flex items-center gap-5">
-            <Link
-              href="/privacy"
-              className="transition-colors duration-150 ease-out hover:text-text-primary"
-            >
-              Privacy
-            </Link>
-            <Link
-              href="/terms"
-              className="transition-colors duration-150 ease-out hover:text-text-primary"
-            >
-              Terms
-            </Link>
-            <Link
-              href="/login"
-              className="transition-colors duration-150 ease-out hover:text-text-primary"
-            >
-              Sign in
-            </Link>
-          </nav>
-        </div>
-      </div>
-    </footer>
+      </footer>
+    </>
   )
 }

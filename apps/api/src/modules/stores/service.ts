@@ -30,12 +30,14 @@ import {
   validateStructuredLocation,
 } from "@hangbong/location"
 import {
+  activateStoreSubscriptionPlan,
   categories,
   decryptSecret,
   deliveryZones,
   disconnectTelegramBotChannelConnection,
   ensureDefaultOrganizationForStore,
   ensureStoreDeliverySettings,
+  ensureStoreSubscription,
   findActiveChannelConnectionByExternalAccount,
   getActiveTelegramConnection,
   getDb,
@@ -263,6 +265,19 @@ export async function createStore(
         : `${baseSlug.slice(0, 42)}-${randomBytes(2).toString("hex")}`
     try {
       return await db.transaction(async (tx) => {
+        const [lockedOwner] = await tx
+          .select({
+            id: users.id,
+            reviewedByUserId: users.reviewedByUserId,
+            assignedPlanCode: users.assignedPlanCode,
+            assignedPlanCycle: users.assignedPlanCycle,
+            assignedPlanDurationDays: users.assignedPlanDurationDays,
+            assignedPlanNoExpiry: users.assignedPlanNoExpiry,
+            assignedPlanAppliedAt: users.assignedPlanAppliedAt,
+          })
+          .from(users)
+          .where(eq(users.id, userId))
+          .for("update")
         const { organizationId } = await ensureDefaultOrganizationForStore(tx, {
           userId,
           storeName: input.name,
@@ -313,6 +328,51 @@ export async function createStore(
           })
           .returning()
         if (!entitlement) throw new Error("entitlement insert failed")
+        await ensureStoreSubscription(tx, store.id)
+
+        let effectiveStore = store
+        let effectiveEntitlement = entitlement
+        if (lockedOwner?.assignedPlanCode && !lockedOwner.assignedPlanAppliedAt) {
+          const appliedNow = new Date()
+          const durationMode = lockedOwner.assignedPlanNoExpiry
+            ? "no_expiry"
+            : lockedOwner.assignedPlanDurationDays != null
+              ? "custom_days"
+              : "cycle"
+          const activated = await activateStoreSubscriptionPlan(
+            {
+              storeId: store.id,
+              actorUserId: lockedOwner.reviewedByUserId ?? userId,
+              planCode: lockedOwner.assignedPlanCode,
+              billingCycle: lockedOwner.assignedPlanCycle ?? "monthly",
+              durationMode,
+              durationDays: lockedOwner.assignedPlanDurationDays,
+              now: appliedNow,
+            },
+            { tx }
+          )
+          effectiveEntitlement = activated.entitlement
+          if (activated.entitlement.khqrTier === "tier2") {
+            const [tier2Store] = await tx
+              .update(stores)
+              .set({
+                paymentConfigJson: {
+                  ...store.paymentConfigJson,
+                  tier: "tier2",
+                  mode: "dynamic_qr_api",
+                },
+                updatedAt: appliedNow,
+              })
+              .where(eq(stores.id, store.id))
+              .returning()
+            if (tier2Store) effectiveStore = tier2Store
+          }
+          await tx
+            .update(users)
+            .set({ assignedPlanAppliedAt: appliedNow, updatedAt: appliedNow })
+            .where(eq(users.id, userId))
+        }
+
         await ensureStoreDeliverySettings(tx, store.id)
         if (categoryRows.length > 0) {
           await tx.insert(categories).values(
@@ -325,7 +385,7 @@ export async function createStore(
             }))
           )
         }
-        return toStoreDto(store, entitlement, {
+        return toStoreDto(effectiveStore, effectiveEntitlement, {
           botConnected: false,
           botId: null,
           botUsername: null,

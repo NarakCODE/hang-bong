@@ -511,6 +511,7 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
       />
 
       <ConfirmDialog
+        variant="destructive"
         open={Boolean(deleteRuleId)}
         onOpenChange={(open) => {
           if (!open) setDeleteRuleId(null)

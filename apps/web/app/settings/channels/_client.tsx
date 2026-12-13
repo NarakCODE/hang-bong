@@ -2,7 +2,10 @@
 
 import * as React from "react"
 
-import { SettingsAiAutoReplySection } from "@/components/dashboard/settings-ai-auto-reply-section"
+import {
+  SettingsAiAutoReplySection,
+  type SettingsAiAutoReplyActions,
+} from "@/components/dashboard/settings-ai-auto-reply-section"
 import { SettingsChannelsSection } from "@/components/dashboard/settings-channels-section"
 import { SETTINGS_CONTROL_CLASS } from "@/components/dashboard/settings-group"
 import {
@@ -11,6 +14,7 @@ import {
 } from "@/components/dashboard/settings-workspace-provider"
 
 function SettingsChannelsContent() {
+  const aiActionsRef = React.useRef<SettingsAiAutoReplyActions | null>(null)
   const {
     activeStore,
     locale,
@@ -38,7 +42,7 @@ function SettingsChannelsContent() {
   if (storeUnavailable || !canManageChannels) return null
 
   return (
-    <div id="settings-channels" className="flex flex-col gap-8">
+    <div id="settings-channels">
       <SettingsChannelsSection
         storeId={activeStore.id}
         activeStore={activeStore}
@@ -78,13 +82,20 @@ function SettingsChannelsContent() {
           })
         }
         fieldClass={SETTINGS_CONTROL_CLASS}
-      />
-      <SettingsAiAutoReplySection
-        key={activeStore.id}
-        config={aiAutoReplyConfig}
-        locale={locale}
-        readOnly={!canManageBot || Boolean(impersonation)}
-        onSave={updateStoreAiAutoReplyConfig}
+        aiAutoReplyConfig={aiAutoReplyConfig}
+        canManageAutomation={canManageBot}
+        onBeforeCloseAutomation={() => aiActionsRef.current?.save()}
+        automationSection={
+          <SettingsAiAutoReplySection
+            key={activeStore.id}
+            embedded
+            actionsRef={aiActionsRef}
+            config={aiAutoReplyConfig}
+            locale={locale}
+            readOnly={!canManageBot || Boolean(impersonation)}
+            onSave={updateStoreAiAutoReplyConfig}
+          />
+        }
       />
     </div>
   )

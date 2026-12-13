@@ -20,24 +20,22 @@ export function CambodiaCoverage() {
     <section
       id="coverage"
       aria-labelledby="cambodia-coverage-heading"
-      className="scroll-mt-20 border-b border-border-gray bg-bg-base text-text-primary"
+      className="scroll-mt-20 bg-bg-base py-16 text-text-primary sm:py-24"
     >
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-8 sm:py-24">
-        <div className="max-w-xl">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        <div className="mx-auto max-w-2xl text-center">
           <h2
             id="cambodia-coverage-heading"
-            className="text-title-small-medium tracking-tight text-text-primary sm:text-3xl"
-          >
-            Built for Cambodia commerce
-          </h2>
-          <p className="mt-2 max-w-prose text-body-regular text-text-secondary">
+            className="text-3xl font-medium tracking-tight text-balance text-text-primary sm:text-5xl"
+          >Built for Cambodia commerce</h2>
+          <p className="mt-4 text-body-regular leading-relaxed text-text-secondary sm:text-title-mini-regular sm:leading-relaxed">
             From Phnom Penh coffee bars to coastal Kampot kitchens, branches stay
             in sync over Telegram and Bakong KHQR.
           </p>
         </div>
 
-        {/* Concentric outer rounded-2xl (18px) = p-2 (8px) + inner rounded-lg (10px) */}
-        <div className="mt-10 rounded-2xl border border-border-gray bg-bg-primary p-2">
+        {/* Concentric outer rounded-2xl = p-2 + inner borderless rounded-lg panes */}
+        <div className="mt-10 rounded-2xl border border-border-gray bg-bg-secondary p-2">
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
             <div className="flex flex-col justify-between overflow-hidden rounded-lg bg-bg-base p-2 sm:p-4 lg:col-span-8">
               <CambodiaDotMap
@@ -49,7 +47,7 @@ export function CambodiaCoverage() {
               />
             </div>
 
-            <div className="flex flex-col justify-between rounded-lg bg-bg-secondary p-5 sm:p-6 lg:col-span-4">
+            <div className="flex flex-col justify-between rounded-lg bg-bg-primary p-5 sm:p-6 lg:col-span-4">
               <div>
                 <p className="text-body-mini-medium text-text-tertiary">
                   Active commerce hubs
@@ -66,33 +64,35 @@ export function CambodiaCoverage() {
                       aria-label="Select Cambodian city hub"
                       className="w-full"
                     >
-                    {CAMBODIA_HUBS.map((hub) => {
-                      const isActive = hub.id === activeHub.id
+                      {CAMBODIA_HUBS.map((hub) => {
+                        const isActive = hub.id === activeHub.id
 
-                      return (
-                        <Tabs.Trigger
-                          key={hub.id}
-                          value={hub.id}
-                          className="w-full justify-between gap-2"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                "size-1.5 shrink-0 rounded-full",
-                                isActive ? "bg-blue-base" : "bg-text-quaternary"
-                              )}
-                            />
-                            <span>{hub.name}</span>
-                          </span>
-                          <span className="hidden font-mono text-body-micro-regular text-text-tertiary tabular-nums sm:inline">
-                            {hub.coordinates}
-                          </span>
-                        </Tabs.Trigger>
-                      )
-                    })}
-                  </Tabs.List>
-                </Tabs.Root>
+                        return (
+                          <Tabs.Trigger
+                            key={hub.id}
+                            value={hub.id}
+                            className="w-full justify-between gap-2"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  "size-1.5 shrink-0 rounded-full",
+                                  isActive
+                                    ? "bg-blue-base"
+                                    : "bg-text-quaternary"
+                                )}
+                              />
+                              <span>{hub.name}</span>
+                            </span>
+                            <span className="hidden font-mono text-body-micro-regular text-text-tertiary tabular-nums sm:inline">
+                              {hub.coordinates}
+                            </span>
+                          </Tabs.Trigger>
+                        )
+                      })}
+                    </Tabs.List>
+                  </Tabs.Root>
                 </div>
               </div>
 

@@ -7,6 +7,10 @@ import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import { Button, buttonVariants } from "@workspace/ui/components/ui/button"
+import {
+  EmptyState,
+  resolveNucleoIconSrc,
+} from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { InputGroup, InputGroupInput } from "@workspace/ui/components/ui/input-group"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@workspace/ui/components/ui/input-otp"
@@ -22,10 +26,15 @@ import { ThemeProvider } from "@/components/theme-provider"
 import {
   APPEARANCE_INIT_SCRIPT,
   GLASS_STORAGE_KEY,
+  THEME_PRESET_ATTRIBUTE,
+  THEME_PRESET_STORAGE_KEY,
   applyGlassEffectsToDocument,
+  applyThemePresetToDocument,
   applyThemeToDocument,
   parseStoredGlassEffects,
   parseStoredTheme,
+  parseStoredThemePreset,
+  resolveThemePresetValue,
   resolveThemeValue,
 } from "@/lib/appearance"
 
@@ -81,6 +90,17 @@ test("appearance helpers parse storage for light and dark only and toggle docume
   assert.equal(root.classes.has("light"), false)
   assert.equal(root.style.colorScheme, "dark")
 
+  assert.equal(parseStoredThemePreset(null), "blue")
+  assert.equal(parseStoredThemePreset("carbon"), "carbon")
+  assert.equal(parseStoredThemePreset("bogus"), "blue")
+  assert.equal(resolveThemePresetValue("carbon"), "carbon")
+  assert.equal(resolveThemePresetValue("blue"), "blue")
+
+  applyThemePresetToDocument("carbon", root)
+  assert.equal(root.attrs.get(THEME_PRESET_ATTRIBUTE), "carbon")
+  applyThemePresetToDocument("blue", root)
+  assert.equal(root.attrs.get(THEME_PRESET_ATTRIBUTE), "blue")
+
   applyGlassEffectsToDocument(true, root)
   assert.equal(root.attrs.get("data-glass"), "true")
   assert.equal(root.classes.has("glass"), true)
@@ -90,6 +110,7 @@ test("appearance helpers parse storage for light and dark only and toggle docume
   assert.equal(root.classes.has("glass"), false)
 
   assert.match(APPEARANCE_INIT_SCRIPT, new RegExp(GLASS_STORAGE_KEY))
+  assert.match(APPEARANCE_INIT_SCRIPT, new RegExp(THEME_PRESET_STORAGE_KEY))
   assert.doesNotMatch(APPEARANCE_INIT_SCRIPT, /prefers-color-scheme/)
 })
 
@@ -111,6 +132,9 @@ test("SettingsAppearanceSection uses dropdown menus for theme, language, and cur
   assert.match(html, /aria-label="Color theme"/)
   assert.match(html, /Light/)
   assert.doesNotMatch(html, />System</)
+  assert.match(html, /Theme preset/)
+  assert.match(html, /aria-label="Theme preset"/)
+  assert.match(html, /Brand blue/)
   assert.match(html, /Language &amp; display/)
   assert.match(html, /aria-label="Language"/)
   assert.match(html, /English/)
@@ -133,6 +157,43 @@ test("globals.css defines all glass surface primitives and shadow tokens", () =>
     "utf8"
   )
   for (const token of [
+    "--brand-blue-50: rgb(0 69 255 / 7%);",
+    "--brand-blue-100: rgb(0 69 255 / 14%);",
+    "--brand-blue-200: rgb(0 71 255 / 25%);",
+    "--brand-blue-300: rgb(0 72 255 / 42%);",
+    "--brand-blue-600: #2563ff;",
+    "--brand-blue-975: rgb(17 82 245 / 13%);",
+    "--brand-blue-950: rgb(20 87 252 / 27%);",
+    "--brand-blue-900: rgb(25 89 254 / 50%);",
+    "--brand-blue-800: rgb(25 90 252 / 69%);",
+    "--bg-canvas: #ffffff;",
+    "--bg-canvas: #090d16;",
+    "--bg-surface: #f8fafc;",
+    "--bg-surface: #111827;",
+    "--border-subtle: rgb(15 23 42 / 8%);",
+    "--border-subtle: rgb(255 255 255 / 10%);",
+    "--brand-solid: var(--brand-blue-600);",
+    "--brand-tint-subtle: var(--brand-blue-50);",
+    "--brand-tint-subtle: var(--brand-blue-975);",
+    "--brand-tint-hover: var(--brand-blue-100);",
+    "--brand-tint-hover: var(--brand-blue-950);",
+    "--brand-tint-border: var(--brand-blue-200);",
+    "--brand-tint-border: var(--brand-blue-900);",
+    "--brand-focus-ring: var(--brand-blue-300);",
+    "--brand-focus-ring: var(--brand-blue-800);",
+    '[data-theme="dark"]',
+    "--blue-muted-fill: var(--brand-tint-hover);",
+    "--blue-border: var(--brand-tint-border);",
+    "--carbon-void: #060709;",
+    "--cold-graphite: #171a21;",
+    "--aero-slate: #858a92;",
+    "--vapor-white: #e6e7e9;",
+    ':root[data-theme-preset="carbon"]',
+    '.dark[data-theme-preset="carbon"]',
+    "--brand-solid: var(--cold-graphite);",
+    "--brand-solid: var(--vapor-white);",
+    "--blue-muted-fill: rgb(23 26 33 / 10%);",
+    "--blue-muted-fill: rgb(133 138 146 / 18%);",
     "--shadow-button-destructive: var(--surface-solid-shadow)",
     "--shadow-surface-solid: var(--surface-solid-shadow)",
     "--shadow-surface-neutral: var(--surface-neutral-shadow)",
@@ -415,4 +476,28 @@ test("Button applies mutually exclusive optical padding and consistent border-bo
 
   assert.match(buttonVariants({ variant: "link" }), /\bpx-0\b/)
   assert.match(buttonVariants({ variant: "link" }), /\bh-auto\b/)
+
+  assert.equal(resolveNucleoIconSrc("inbox", "blue"), "/nucleo/inbox.svg")
+  assert.equal(resolveNucleoIconSrc("inbox", "carbon"), "/nucleo/carbon/inbox.svg")
+  const emptyBlueHtml = renderToStaticMarkup(
+    React.createElement(EmptyState, { icon: "inbox", title: "Empty" })
+  )
+  assert.match(emptyBlueHtml, /src="\/nucleo\/inbox\.svg"/)
+
+  const nucleoDir = path.join(repoRoot, "apps/web/public/nucleo")
+  const blueSvgs = fs
+    .readdirSync(nucleoDir)
+    .filter((entry) => entry.endsWith(".svg"))
+  assert.ok(blueSvgs.length > 0)
+  for (const file of blueSvgs) {
+    const carbonSvg = fs.readFileSync(
+      path.join(nucleoDir, "carbon", file),
+      "utf8"
+    )
+    assert.doesNotMatch(
+      carbonSvg,
+      /rgba\((?:37,\s*99,\s*255|20,\s*60,\s*214|214,\s*228,\s*255|163,\s*194,\s*255)/,
+      `Expected carbon Nucleo SVG ${file} not to contain blue stops`
+    )
+  }
 })

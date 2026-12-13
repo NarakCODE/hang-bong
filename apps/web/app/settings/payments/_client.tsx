@@ -16,7 +16,6 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/components/dashboard/settings-group"
-import { SettingsPaywaySection } from "@/components/dashboard/settings-payway-section"
 import { SettingsQrAccountsSection } from "@/components/dashboard/settings-qr-accounts-section"
 import { useSettingsWorkspace } from "@/components/dashboard/settings-workspace-provider"
 import { LightboxImage } from "@/components/ui/image-lightbox"
@@ -299,12 +298,6 @@ export default function SettingsPaymentsPage() {
       <SettingsQrAccountsSection
         storeId={activeStore.id}
         defaultCurrency={storeCurrency}
-        impersonationSessionId={impersonation?.id}
-        readOnly={!canManageStore || Boolean(impersonation)}
-      />
-
-      <SettingsPaywaySection
-        storeId={activeStore.id}
         impersonationSessionId={impersonation?.id}
         readOnly={!canManageStore || Boolean(impersonation)}
       />

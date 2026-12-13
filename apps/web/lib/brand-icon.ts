@@ -5,12 +5,12 @@ export const HANG_BONG_LEGACY_ISOTYPE_PATH =
 /** @deprecated Use `HANG_BONG_LEGACY_ISOTYPE_PATH`. The live mark is `HANG_BONG_MARK_PATH`. */
 export const HANG_BONG_ISOTYPE_PATH = HANG_BONG_LEGACY_ISOTYPE_PATH
 
-/** New square mark from `new-brand`, drawn in a 127×100 box. */
+/** New square mark from `new-brand`, drawn in a 100×100 box. */
 export const HANG_BONG_MARK_PATH =
-  "M2 0H23Q25 0 25 2V37.5H50V2Q50 0 52 0H96A29 29 0 0 1 117.68 48.26A30 30 0 0 1 97 100H52Q50 100 50 98V62.5H25V98Q25 100 23 100H2Q0 100 0 98V2Q0 0 2 0ZM75 25H94.75A6.25 6.25 0 0 1 94.75 37.5H75V25ZM75 62.5H96.25A6.25 6.25 0 0 1 96.25 75H75V62.5Z"
+  "M4 0H16Q20 0 20 4V36Q20 40 24 40H40V4Q40 0 44 0H80A20 20 0 0 1 100 20V38A14 14 0 0 1 90 50A14 14 0 0 1 100 62V80A20 20 0 0 1 80 100H44Q40 100 40 96V64Q40 60 44 60H56Q60 60 60 64V76Q60 80 64 80H76Q80 80 80 76V64Q80 60 76 60H64Q60 60 60 56V40H76Q80 40 80 36V24Q80 20 76 20H64Q60 20 60 24V40H40V56Q40 60 36 60H24Q20 60 20 64V96Q20 100 16 100H4Q0 100 0 96V4Q0 0 4 0Z"
 
-/** Places the 127×100 mark in the 256 canvas the same way as the new-brand icon files. */
-export const HANG_BONG_MARK_TRANSFORM = "translate(45.5, 62) scale(1.32)"
+/** Places the 100×100 mark in the 256 canvas the same way as the new-brand icon files. */
+export const HANG_BONG_MARK_TRANSFORM = "translate(62, 62) scale(1.32)"
 
 export const HANG_BONG_MARK_BLUE = "#2563FF"
 export const HANG_BONG_MARK_INK = "#090D16"
@@ -116,7 +116,7 @@ const FAVICON_SVG_SPECS: Record<BrandFaviconVariant, FaviconSvgSpec> = {
     tileFill: "#F59E0B",
     markFill: "#18181A",
     badgeHaloFill: "#F59E0B",
-    badgeDotFill: "#1647FF",
+    badgeDotFill: HANG_BONG_MARK_BLUE,
   },
   "local-dark": {
     title: "HangBong (Local)",
@@ -174,7 +174,7 @@ export function renderBrandFaviconSvg(variant: BrandFaviconVariant): string {
   <title>${spec.title}</title>
   <rect width="256" height="256" fill="${spec.tileFill}" />${borderRect}
   <g transform="${HANG_BONG_MARK_TRANSFORM}">
-    <path fill="${spec.markFill}" fill-rule="evenodd" d="${HANG_BONG_MARK_PATH}" />
+    <path fill="${spec.markFill}" d="${HANG_BONG_MARK_PATH}" />
   </g>${badgeOverlay}
 </svg>
 `

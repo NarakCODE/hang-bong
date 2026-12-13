@@ -284,7 +284,7 @@ function ListItemRoot({
     <Comp
       data-slot="list-item-root"
       className={cn(
-        'group/list-item flex min-w-0 items-start rounded-md transition-colors duration-150 ease-out motion-reduce:transition-none has-[:enabled:hover]:bg-control-hover has-[a:hover]:bg-control-hover has-focus-visible:bg-control-hover has-[[data-list-primary-action]:focus-visible]:outline-2 has-[[data-list-primary-action]:focus-visible]:-outline-offset-2 has-[[data-list-primary-action]:focus-visible]:outline-blue-base',
+        'group/list-item flex min-w-0 items-start rounded-md transition-colors duration-150 ease-out motion-reduce:transition-none not-data-[selected=true]:has-[:enabled:hover]:bg-brand-tint-subtle not-data-[selected=true]:has-[a:hover]:bg-brand-tint-subtle not-data-[selected=true]:has-focus-visible:bg-brand-tint-subtle has-[[data-list-primary-action]:focus-visible]:outline-2 has-[[data-list-primary-action]:focus-visible]:-outline-offset-2 has-[[data-list-primary-action]:focus-visible]:outline-blue-base',
         className,
       )}
       {...props}

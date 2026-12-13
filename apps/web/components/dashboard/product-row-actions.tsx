@@ -15,8 +15,8 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu"
 import { toast } from "@workspace/ui/components/ui/toast"
 import type { ProductRecord, ProductVariant } from "@/lib/hangbong-types"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { SentIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Package01Icon, SentIcon } from "@hugeicons/core-free-icons"
 
 export interface ProductRowActionsProps {
   product: ProductRecord
@@ -31,6 +31,7 @@ export interface ProductRowActionsProps {
   onAdjustStock: (product: ProductRecord, variant: ProductVariant) => void
   onTogglePublish: (product: ProductRecord) => void
   onPostToChannel: (productId: string) => Promise<boolean>
+  onDelete: (product: ProductRecord) => void
 }
 
 export function ProductRowActions({
@@ -46,6 +47,7 @@ export function ProductRowActions({
   onAdjustStock,
   onTogglePublish,
   onPostToChannel,
+  onDelete,
 }: ProductRowActionsProps) {
   const [postingChannel, setPostingChannel] = React.useState(false)
   const postingChannelRef = React.useRef(false)
@@ -112,7 +114,14 @@ export function ProductRowActions({
             ) : null}
             {canAdjustStock ? (
               <DropdownMenuItem
-                start="sliders"
+                start={
+                  <HugeiconsIcon
+                    icon={Package01Icon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className="size-4"
+                  />
+                }
                 onSelect={() => onAdjustStock(product, variant)}
               >
                 Adjust stock
@@ -153,6 +162,22 @@ export function ProductRowActions({
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuGroup>
+        ) : null}
+
+        {canEditCatalog ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                start="trash"
+                variant="destructive"
+                disabled={isTogglingPublish}
+                onSelect={() => onDelete(product)}
+              >
+                Delete product
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>

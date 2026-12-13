@@ -1208,7 +1208,7 @@ export function BatchEditDialog({
                           return (
                             <tr
                               key={variant.id}
-                              className="transition-none hover:bg-control-hover/40"
+                              className="transition-none hover:bg-brand-tint-subtle"
                             >
                               <td className="px-2.5 py-2 sm:px-3">
                                 <Checkbox

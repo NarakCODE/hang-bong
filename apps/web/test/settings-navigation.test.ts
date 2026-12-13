@@ -10,6 +10,7 @@ import {
   getVisibleSettingsNavItems,
   resolveSettingsSectionByPathname,
   resolveSettingsSectionFromTab,
+  resolveSettingsSectionLabel,
 } from "@/lib/settings-navigation"
 
 test("settings navigation resolves RBAC visibility, legacy tab redirects, and active paths", () => {
@@ -76,6 +77,8 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     buildSettingsRedirectHref(new URLSearchParams(), fullAccess),
     "/settings/profile"
   )
+  assert.equal(resolveSettingsSectionLabel("channels", "en"), "Connect Apps")
+  assert.equal(resolveSettingsSectionLabel("channels", "km"), "ភ្ជាប់កម្មវិធី")
 
   assert.equal(merchantRouteAllowed("manager", "/settings/delivery"), true)
   assert.equal(merchantRouteAllowed("manager", "/settings/store"), false)

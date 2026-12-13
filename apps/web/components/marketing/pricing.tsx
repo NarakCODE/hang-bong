@@ -18,24 +18,27 @@ export function Pricing() {
     <section
       id="pricing"
       aria-labelledby="pricing-heading"
-      className="scroll-mt-20 bg-bg-base text-text-primary"
+      className="scroll-mt-20 bg-bg-base py-16 text-text-primary sm:py-24"
     >
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-8 sm:py-24">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <h2
-              id="pricing-heading"
-              className="text-title-small-medium tracking-tight text-text-primary sm:text-3xl"
-            >
-              Clear plans for every stage
-            </h2>
-            <p className="mt-2 text-body-regular text-text-secondary">
-              Zero per-order commission on every tier.
-            </p>
-          </div>
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
+          <h2
+            id="pricing-heading"
+            className="text-3xl font-medium tracking-tight text-balance sm:text-5xl"
+          >
+            <span className="block text-text-primary">
+              Clear plans for every stage,
+            </span>
+            <span className="block text-text-secondary">
+              zero per-order commission.
+            </span>
+          </h2>
+          <p className="mt-4 text-body-regular text-text-secondary sm:text-title-mini-regular">
+            Keep 100% of every Bakong KHQR sale across all four tiers.
+          </p>
 
-          {/* Concentric frame: outer rounded-xl (14px) = p-1.5 (6px) + trigger rounded-md (8px) */}
-          <div className="rounded-xl border border-border-gray bg-bg-secondary p-1.5">
+          {/* Concentric frame: outer rounded-xl + p-1.5 + trigger rounded-md */}
+          <div className="mt-8 rounded-xl border border-border-gray bg-bg-secondary p-1.5">
             <SegmentedTabs.Root
               value={period}
               onValueChange={(next) => setPeriod(next as "monthly" | "yearly")}
@@ -55,7 +58,7 @@ export function Pricing() {
           </div>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PRICING_TIERS.map((tier) => {
             const monthlyDisplay =
               period === "yearly" ? tier.yearlyUsd : tier.monthlyUsd
@@ -126,7 +129,7 @@ export function Pricing() {
           })}
         </div>
 
-        <p className="mt-8 text-body-small-regular text-text-secondary">
+        <p className="mt-8 text-center text-body-small-regular text-text-secondary">
           Operating 15+ branches or need custom onboarding?{" "}
           <Link
             href="/signup?next=/onboarding&plan=pro"

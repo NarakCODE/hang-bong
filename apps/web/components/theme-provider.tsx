@@ -6,34 +6,47 @@ import {
   APPEARANCE_CHANGE_EVENT,
   GLASS_STORAGE_KEY,
   THEME_CHANGE_EVENT,
+  THEME_PRESET_ATTRIBUTE,
+  THEME_PRESET_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyGlassEffectsToDocument,
+  applyThemePresetToDocument,
   applyThemeToDocument,
   parseStoredGlassEffects,
   parseStoredTheme,
+  parseStoredThemePreset,
+  resolveThemePresetValue,
   resolveThemeValue,
   type ResolvedTheme,
+  type ThemePreset,
 } from "@/lib/appearance"
 
 export type Theme = "light" | "dark"
-export type { ResolvedTheme }
+export type { ResolvedTheme, ThemePreset }
 
 interface ThemeContextValue {
   theme: Theme
   setTheme: (theme: string) => void
   resolvedTheme: ResolvedTheme
   themes: Theme[]
+  themePreset: ThemePreset
+  setThemePreset: (preset: string) => void
+  presets: ThemePreset[]
   glassEffects: boolean
   setGlassEffects: (enabled: boolean) => void
 }
 
 const THEMES: Theme[] = ["light", "dark"]
+const PRESETS: ThemePreset[] = ["blue", "carbon"]
 
 const ThemeContext = React.createContext<ThemeContextValue>({
   theme: "light",
   setTheme: () => undefined,
   resolvedTheme: "light",
   themes: THEMES,
+  themePreset: "blue",
+  setThemePreset: () => undefined,
+  presets: PRESETS,
   glassEffects: false,
   setGlassEffects: () => undefined,
 })
@@ -78,6 +91,33 @@ function getServerStoredGlassEffects(): boolean {
   return false
 }
 
+function readStoredThemePreset(): ThemePreset {
+  if (typeof window === "undefined") return "blue"
+  try {
+    return parseStoredThemePreset(
+      window.localStorage.getItem(THEME_PRESET_STORAGE_KEY)
+    )
+  } catch {
+    return "blue"
+  }
+}
+
+function getServerStoredThemePreset(): ThemePreset {
+  return "blue"
+}
+
+function subscribeStoredThemePreset(callback: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === THEME_PRESET_STORAGE_KEY) callback()
+  }
+  window.addEventListener("storage", onStorage)
+  window.addEventListener(APPEARANCE_CHANGE_EVENT, callback)
+  return () => {
+    window.removeEventListener("storage", onStorage)
+    window.removeEventListener(APPEARANCE_CHANGE_EVENT, callback)
+  }
+}
+
 function subscribeStoredGlassEffects(callback: () => void) {
   const onStorage = (event: StorageEvent) => {
     if (event.key === GLASS_STORAGE_KEY) callback()
@@ -91,6 +131,18 @@ function subscribeStoredGlassEffects(callback: () => void) {
 }
 
 function syncThemeToDocument(resolved: ResolvedTheme) {
+  withDisabledTransitions(() => {
+    applyThemeToDocument(resolved)
+  })
+}
+
+function syncThemePresetToDocument(preset: ThemePreset) {
+  withDisabledTransitions(() => {
+    applyThemePresetToDocument(preset)
+  })
+}
+
+function withDisabledTransitions(apply: () => void) {
   if (typeof document === "undefined") return
   const style = document.createElement("style")
   style.appendChild(
@@ -100,7 +152,7 @@ function syncThemeToDocument(resolved: ResolvedTheme) {
   )
   document.head.appendChild(style)
 
-  applyThemeToDocument(resolved)
+  apply()
 
   window.getComputedStyle(document.body)
   window.setTimeout(() => {
@@ -120,6 +172,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     readStoredTheme,
     getServerStoredTheme
   )
+  const themePreset = React.useSyncExternalStore(
+    subscribeStoredThemePreset,
+    readStoredThemePreset,
+    getServerStoredThemePreset
+  )
   const glassEffects = React.useSyncExternalStore(
     subscribeStoredGlassEffects,
     readStoredGlassEffects,
@@ -127,10 +184,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   )
 
   const resolvedTheme = resolveThemeValue(theme)
+  const resolvedPreset = resolveThemePresetValue(themePreset)
 
   React.useEffect(() => {
     syncThemeToDocument(resolvedTheme)
   }, [resolvedTheme])
+
+  React.useEffect(() => {
+    syncThemePresetToDocument(resolvedPreset)
+  }, [resolvedPreset])
 
   React.useEffect(() => {
     applyGlassEffectsToDocument(glassEffects)
@@ -150,6 +212,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       ) {
         applyThemeToDocument(resolvedTheme, root)
       }
+      if (root.getAttribute(THEME_PRESET_ATTRIBUTE) !== resolvedPreset) {
+        applyThemePresetToDocument(resolvedPreset, root)
+      }
       const hasGlassClass = root.classList.contains("glass")
       const hasGlassAttr = root.getAttribute("data-glass") === "true"
       if (hasGlassClass !== glassEffects || hasGlassAttr !== glassEffects) {
@@ -159,10 +224,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const observer = new MutationObserver(reconcile)
     observer.observe(root, {
       attributes: true,
-      attributeFilter: ["class", "style", "data-glass"],
+      attributeFilter: ["class", "style", "data-glass", THEME_PRESET_ATTRIBUTE],
     })
     return () => observer.disconnect()
-  }, [resolvedTheme, glassEffects])
+  }, [resolvedTheme, resolvedPreset, glassEffects])
 
   const setTheme = React.useCallback((nextTheme: string) => {
     const normalized = parseStoredTheme(nextTheme)
@@ -172,6 +237,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // ignore storage errors
     }
     window.dispatchEvent(new Event(THEME_CHANGE_EVENT))
+  }, [])
+
+  const setThemePreset = React.useCallback((nextPreset: string) => {
+    const normalized = parseStoredThemePreset(nextPreset)
+    try {
+      window.localStorage.setItem(THEME_PRESET_STORAGE_KEY, normalized)
+    } catch {
+      // ignore storage errors
+    }
+    syncThemePresetToDocument(normalized)
+    window.dispatchEvent(new Event(APPEARANCE_CHANGE_EVENT))
   }, [])
 
   const setGlassEffects = React.useCallback((enabled: boolean) => {
@@ -193,10 +269,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setTheme,
       resolvedTheme,
       themes: THEMES,
+      themePreset: resolvedPreset,
+      setThemePreset,
+      presets: PRESETS,
       glassEffects,
       setGlassEffects,
     }),
-    [theme, setTheme, resolvedTheme, glassEffects, setGlassEffects]
+    [
+      theme,
+      setTheme,
+      resolvedTheme,
+      resolvedPreset,
+      setThemePreset,
+      glassEffects,
+      setGlassEffects,
+    ]
   )
 
   return (

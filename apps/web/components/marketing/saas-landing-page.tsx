@@ -11,18 +11,23 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
+import { BentoShowcase } from "@/components/marketing/bento-showcase"
 import { CambodiaCoverage } from "@/components/marketing/cambodia-coverage"
+import { ChannelConnect } from "@/components/marketing/channel-connect"
+import { FaqSection } from "@/components/marketing/faq-section"
 import { FeatureGrid } from "@/components/marketing/feature-grid"
 import { FooterGlow } from "@/components/marketing/footer-glow"
 import { Hero31 } from "@/components/marketing/hero-31"
 import { Pricing } from "@/components/marketing/pricing"
 import { ThemeSwitcher } from "@/components/theme-switcher"
-import { cn } from "@/lib/utils"
 
 const NAV_LINKS = [
-  { href: "#features", label: "Features" },
+  { href: "#demo", label: "Workflow" },
+  { href: "#features", label: "Modules" },
+  { href: "#channels", label: "Channels" },
   { href: "#coverage", label: "Coverage" },
   { href: "#pricing", label: "Pricing" },
+  { href: "#faq", label: "FAQ" },
 ] as const
 
 export function SaasLandingPage({
@@ -32,20 +37,10 @@ export function SaasLandingPage({
   signedIn: boolean
   dashboardHref: string
 }) {
-  const [scrolled, setScrolled] = React.useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
-  React.useEffect(() => {
-    const updateScroll = () => {
-      setScrolled(window.scrollY > 12)
-    }
-    updateScroll()
-    window.addEventListener("scroll", updateScroll, { passive: true })
-    return () => window.removeEventListener("scroll", updateScroll)
-  }, [])
-
   return (
-    <div className="relative min-h-dvh overflow-x-clip bg-bg-base text-text-primary">
+    <div className="relative flex min-h-dvh flex-col bg-bg-base text-text-primary">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -53,41 +48,25 @@ export function SaasLandingPage({
         Skip to main content
       </a>
 
-      <header
-        className={cn(
-          "fixed top-0 right-0 left-0 z-40 border-b transition-[background-color,border-color] duration-150 ease-out motion-reduce:transition-none",
-          scrolled
-            ? "border-border-gray bg-bg-base text-text-primary"
-            : "dark border-transparent bg-bg-transparent text-text-white"
-        )}
-      >
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
+      <header className="sticky top-0 z-40 border-b border-border-gray bg-bg-base text-text-primary transition-[border-color] duration-150 ease-out motion-reduce:transition-none">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link
             href="/"
             aria-label="HangBong home"
             className="flex shrink-0 items-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <HangBongLogo
-              className={cn(
-                "h-5 w-auto",
-                scrolled
-                  ? "dark:text-text-primary"
-                  : "text-text-white"
-              )}
+              variant="cobalt"
+              className="h-5 w-auto dark:text-text-primary"
             />
           </Link>
 
-          <nav aria-label="Primary" className="hidden items-center gap-7 md:flex">
+          <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className={cn(
-                  "text-body-small-medium transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none",
-                  scrolled
-                    ? "text-text-secondary hover:text-text-primary"
-                    : "text-text-white opacity-85 hover:opacity-100"
-                )}
+                className="text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
               >
                 {item.label}
               </a>
@@ -146,12 +125,7 @@ export function SaasLandingPage({
               <>
                 <Link
                   href="/login"
-                  className={cn(
-                    "hidden px-2.5 py-1.5 text-body-small-medium transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:inline-flex",
-                    scrolled
-                      ? "text-text-secondary hover:text-text-primary"
-                      : "text-text-white opacity-85 hover:opacity-100"
-                  )}
+                  className="hidden px-2.5 py-1.5 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:inline-flex"
                 >
                   Sign in
                 </Link>
@@ -209,11 +183,18 @@ export function SaasLandingPage({
         ) : null}
       </header>
 
-      <main id="main-content" tabIndex={-1} className="outline-none">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 overflow-x-clip outline-none"
+      >
         <Hero31 signedIn={signedIn} dashboardHref={dashboardHref} />
+        <BentoShowcase />
         <FeatureGrid />
+        <ChannelConnect />
         <CambodiaCoverage />
         <Pricing />
+        <FaqSection />
         <FooterGlow />
       </main>
     </div>

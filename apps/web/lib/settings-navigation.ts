@@ -57,7 +57,7 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     group: "preferences",
     labelEn: "Appearance",
     labelKm: "រូបរាង",
-    keywords: "theme dark light glass language khmer english currency usd khr",
+    keywords: "theme dark light preset blue carbon monochrome glass language khmer english currency usd khr",
   },
   {
     id: "notifications",
@@ -87,9 +87,9 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     id: "channels",
     href: "/settings/channels",
     group: "store",
-    labelEn: "Channels & AI",
-    labelKm: "បណ្តាញ និង AI",
-    keywords: "telegram bot messenger facebook webhook auto reply",
+    labelEn: "Connect Apps",
+    labelKm: "ភ្ជាប់កម្មវិធី",
+    keywords: "connect apps channels telegram bot messenger facebook webhook auto reply",
   },
   {
     id: "payments",
@@ -97,7 +97,7 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     group: "store",
     labelEn: "Payments",
     labelKm: "ការទូទាត់",
-    keywords: "khqr bakong qr accounts aba payway checkout",
+    keywords: "khqr bakong qr accounts bank transfer checkout",
   },
   {
     id: "delivery",

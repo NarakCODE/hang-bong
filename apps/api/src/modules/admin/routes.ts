@@ -2,6 +2,8 @@ import { z } from "zod"
 
 import {
   ERROR_CODES,
+  activateStorePlanBodySchema,
+  activateUserPlanBodySchema,
   adminStoreQuerySchema,
   adminUserQuerySchema,
   countryAccessPolicyOverrideSchema,
@@ -19,6 +21,8 @@ import type { ZodApp } from "../../types.js"
 import { requirePlatformPermission } from "../../middleware/auth-merchant.js"
 
 import {
+  activateAdminStorePlan,
+  activateUserPlanAdmin,
   adminStore,
   createImpersonation,
   emailSuperAdminMerchantReview,
@@ -99,6 +103,7 @@ export async function registerAdminRoutes(
             actorUserId: actor.userId,
             decision: request.body.decision,
             note: request.body.note,
+            assignedPlan: request.body.assignedPlan,
             requestId: request.id,
           },
           {
@@ -106,6 +111,34 @@ export async function registerAdminRoutes(
             logger: request.log,
           }
         ),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/admin/users/:userId/plan/activate",
+    {
+      preHandler: requirePlatformPermission("users:manage"),
+      schema: { params: userParams, body: activateUserPlanBodySchema },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await activateUserPlanAdmin({
+          userId: request.params.userId,
+          actorUserId: actor.userId,
+          requestId: request.id,
+          storeId: request.body.storeId,
+          planCode: request.body.planCode,
+          billingCycle: request.body.billingCycle,
+          durationMode: request.body.durationMode,
+          durationDays: request.body.durationDays,
+          extendCurrentPeriod: request.body.extendCurrentPeriod,
+          note: request.body.note,
+        }),
       }
     }
   )
@@ -204,6 +237,42 @@ export async function registerAdminRoutes(
           khqrTier: request.body.khqrTier,
           walletEnabled: request.body.walletEnabled,
           overrides: request.body.overrides,
+          billingCycle: request.body.billingCycle,
+          durationMode: request.body.durationMode,
+          durationDays: request.body.durationDays,
+          extendCurrentPeriod: request.body.extendCurrentPeriod,
+          note: request.body.note,
+        }),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/admin/stores/:storeId/plan/activate",
+    {
+      preHandler: requirePlatformPermission("entitlements:write"),
+      schema: { params: storeParams, body: activateStorePlanBodySchema },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await activateAdminStorePlan({
+          storeId: request.params.storeId,
+          actorUserId: actor.userId,
+          requestId: request.id,
+          planCode: request.body.planCode,
+          billingCycle: request.body.billingCycle,
+          durationMode: request.body.durationMode,
+          durationDays: request.body.durationDays,
+          extendCurrentPeriod: request.body.extendCurrentPeriod,
+          maxProducts: request.body.maxProducts,
+          khqrTier: request.body.khqrTier,
+          walletEnabled: request.body.walletEnabled,
+          overrides: request.body.overrides,
+          note: request.body.note,
         }),
       }
     }

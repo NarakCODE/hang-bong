@@ -70,11 +70,7 @@ export function HangBongMark({
           <path className={spec.markClass} d={HANG_BONG_LEGACY_ISOTYPE_PATH} />
         ) : (
           <g transform={HANG_BONG_MARK_TRANSFORM}>
-            <path
-              className={spec.markClass}
-              fillRule="evenodd"
-              d={HANG_BONG_MARK_PATH}
-            />
+            <path className={spec.markClass} d={HANG_BONG_MARK_PATH} />
           </g>
         )}
         {renderBadge ? (

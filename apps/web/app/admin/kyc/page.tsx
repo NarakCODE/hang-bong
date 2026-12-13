@@ -232,10 +232,10 @@ export default function AdminKycPage() {
                       return (
                         <ListItem.Root
                           key={item.id}
+                          data-selected={isSelected || undefined}
                           className={cn(
                             "rounded-lg transition-none",
-                            isSelected &&
-                              "bg-blue-muted-fill has-[:enabled:hover]:bg-blue-muted-fill"
+                            isSelected && "bg-blue-muted-fill"
                           )}
                         >
                           <ListItem.PrimaryAction

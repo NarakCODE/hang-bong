@@ -14,10 +14,12 @@ import {
   getDb,
   notifications,
   platformAuditLogs,
+  processSubscriptionExpirationsAndReminders,
   sha256Hex,
   storeEntitlements,
   storeInvitations,
   storeMembers,
+  storeSubscriptions,
   stores,
   users,
 } from "@hangbong/db"
@@ -30,6 +32,7 @@ import { invalidateUserAuthCache } from "../src/middleware/auth-merchant.js"
 import {
   channelInboundQueue,
   channelOutboundQueue,
+  closeQueues,
   telegramOutboundQueue,
 } from "../src/queues.js"
 import { cleanupTestStores } from "./helpers/cleanup.js"
@@ -123,6 +126,7 @@ describe("Super admin registration review & authorization E2E", () => {
 
   after(async () => {
     await app.close().catch(() => undefined)
+    await closeQueues()
     await Promise.allSettled([
       telegramOutboundQueue.close(),
       channelInboundQueue.close(),
@@ -594,5 +598,127 @@ describe("Super admin registration review & authorization E2E", () => {
     })
     assert.equal(acceptRejected.statusCode, 403)
     assert.equal(acceptRejected.json().error.code, ERROR_CODES.ACCOUNT_REJECTED)
+  })
+
+  it("supports pre-assigned launch plans at approval and manual store/user plan activation without expiry drift", async () => {
+    const [superAdmin] = await db
+      .insert(users)
+      .values({
+        email: nextEmail("plan-super"),
+        passwordHash: "hash",
+        displayName: "Plan Super Admin",
+        platformRole: "super_admin",
+        approvalStatus: "approved",
+        mfaEnabled: true,
+      })
+      .returning()
+    assert.ok(superAdmin)
+    createdUserIds.add(superAdmin.id)
+
+    const superToken = signStaffToken({
+      ...superAdmin,
+      platformRole: "super_admin",
+    })
+
+    const regRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/register",
+      remoteAddress: nextIp(),
+      payload: {
+        email: nextEmail("launch-client"),
+        password: "StrongPassword#123",
+        displayName: "Launch Client",
+      },
+    })
+    assert.equal(regRes.statusCode, 201)
+    const clientId = regRes.json().data.user.id as string
+    const clientToken = regRes.json().data.accessToken as string
+    createdUserIds.add(clientId)
+
+    const approveWithPlanRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/users/${clientId}/review`,
+      headers: { authorization: `Bearer ${superToken}` },
+      payload: {
+        decision: "approved",
+        note: "Launch partner comp",
+        assignedPlan: {
+          planCode: "growth",
+          billingCycle: "yearly",
+          durationMode: "no_expiry",
+        },
+      },
+    })
+    assert.equal(approveWithPlanRes.statusCode, 200)
+    assert.equal(approveWithPlanRes.json().data.assignedPlan.planCode, "growth")
+    assert.equal(
+      approveWithPlanRes.json().data.assignedPlan.durationMode,
+      "no_expiry"
+    )
+
+    const createFirstRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/stores",
+      headers: { authorization: `Bearer ${clientToken}` },
+      payload: { name: `Launch Growth ${runId}`, currency: "USD" },
+    })
+    assert.equal(createFirstRes.statusCode, 201)
+    const storeId = createFirstRes.json().data.id as string
+    createdStoreIds.add(storeId)
+    assert.equal(createFirstRes.json().data.entitlement.plan, "growth")
+    assert.equal(createFirstRes.json().data.entitlement.khqrTier, "tier2")
+
+    const [initialSub] = await db
+      .select()
+      .from(storeSubscriptions)
+      .where(eq(storeSubscriptions.storeId, storeId))
+    assert.equal(initialSub?.planCode, "growth")
+    assert.equal(initialSub?.billingCycle, "yearly")
+    assert.equal(initialSub?.status, "active")
+    assert.equal(initialSub?.currentPeriodEnd, null)
+
+    // Expiration sweep must not downgrade no-expiry comped plans
+    const sweepRes = await processSubscriptionExpirationsAndReminders(
+      new Date(Date.now() + 365 * 86_400_000)
+    )
+    assert.equal(sweepRes.expiredStoreIds.includes(storeId), false)
+
+    // Manually activate Pro for 45 days via store endpoint -> syncs entitlements + subscription
+    const activateStoreRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/stores/${storeId}/plan/activate`,
+      headers: { authorization: `Bearer ${superToken}` },
+      payload: {
+        planCode: "pro",
+        billingCycle: "monthly",
+        durationMode: "custom_days",
+        durationDays: 45,
+        note: "Upgraded manually",
+      },
+    })
+    assert.equal(activateStoreRes.statusCode, 200)
+    assert.equal(activateStoreRes.json().data.entitlement.plan, "pro")
+    assert.equal(activateStoreRes.json().data.subscription.planCode, "pro")
+    assert.equal(activateStoreRes.json().data.subscription.status, "active")
+    assert.ok(activateStoreRes.json().data.subscription.daysRemaining >= 44)
+
+    // Manually switch to comped Starter via user-level endpoint
+    const activateUserRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/users/${clientId}/plan/activate`,
+      headers: { authorization: `Bearer ${superToken}` },
+      payload: {
+        storeId,
+        planCode: "starter",
+        billingCycle: "yearly",
+        durationMode: "no_expiry",
+      },
+    })
+    assert.equal(activateUserRes.statusCode, 200)
+    assert.equal(activateUserRes.json().data.ownedStores[0].plan, "starter")
+    assert.equal(
+      activateUserRes.json().data.ownedStores[0].subscription.currentPeriodEnd,
+      null
+    )
   })
 })

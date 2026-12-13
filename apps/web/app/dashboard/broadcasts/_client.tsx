@@ -9,26 +9,26 @@ import type {
   CustomerLabelDto,
 } from "@hangbong/contracts"
 import {
-  CheckIcon,
   ExternalLinkIcon,
   MegaphoneIcon,
   SendIcon,
-  SparklesIcon,
 } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
+import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Pagination } from "@workspace/ui/components/ui/pagination"
+import { Tag } from "@workspace/ui/components/ui/pill-tag"
+import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@workspace/ui/components/ui/sheet"
@@ -119,7 +119,100 @@ function formatDateTime(iso: string | null | undefined): string {
   })
 }
 
-function CreateBroadcastSheet({
+interface CreateBroadcastFormErrors {
+  title?: string
+  audience?: string
+  messageText?: string
+  photoUrl?: string
+  scheduledLocal?: string
+  ctaLabel?: string
+  ctaUrl?: string
+}
+
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
+export function validateCreateBroadcastForm(input: {
+  title: string
+  audienceMode: BroadcastAudienceMode
+  includeLabelIds: readonly string[]
+  recipientCount: number | null
+  messageText: string
+  maxMessageChars: number
+  photoUrl: string
+  scheduledLocal: string
+  ctaLabel: string
+  ctaUrl: string
+  isKm?: boolean
+}): CreateBroadcastFormErrors {
+  const errors: CreateBroadcastFormErrors = {}
+  const km = Boolean(input.isKm)
+
+  if (!input.title.trim()) {
+    errors.title = km ? "សូមបញ្ចូលឈ្មោះយុទ្ធនាការ។" : "Enter a campaign name."
+  }
+
+  if (input.audienceMode === "labels" && input.includeLabelIds.length === 0) {
+    errors.audience = km
+      ? "សូមជ្រើសរើសស្លាកអតិថិជនយ៉ាងតិច ១។"
+      : "Select at least one customer label."
+  } else if (input.recipientCount === 0) {
+    errors.audience = km
+      ? "គ្មានអតិថិជន Telegram ដែលអាចផ្ញើដល់សម្រាប់ក្រុមនេះទេ។"
+      : "No reachable Telegram customers match this audience."
+  }
+
+  const trimmedMessage = input.messageText.trim()
+  if (!trimmedMessage) {
+    errors.messageText = km ? "សូមបញ្ចូលខ្លឹមសារសារ។" : "Enter a broadcast message."
+  } else if (trimmedMessage.length > input.maxMessageChars) {
+    errors.messageText = km
+      ? `សារត្រូវតែមាន ${input.maxMessageChars} តួអក្សរ ឬតិចជាងនេះ។`
+      : `Shorten your message to ${input.maxMessageChars} characters or fewer.`
+  }
+
+  const trimmedPhoto = input.photoUrl.trim()
+  if (trimmedPhoto && !isValidHttpUrl(trimmedPhoto)) {
+    errors.photoUrl = km
+      ? "សូមបញ្ចូលតំណ http:// ឬ https:// ដែលត្រឹមត្រូវ។"
+      : "Enter a valid http:// or https:// URL."
+  }
+
+  const trimmedScheduled = input.scheduledLocal.trim()
+  if (trimmedScheduled) {
+    const parsed = new Date(trimmedScheduled)
+    if (Number.isNaN(parsed.getTime())) {
+      errors.scheduledLocal = km
+        ? "សូមជ្រើសរើសកាលបរិច្ឆេទ និងម៉ោងដែលត្រឹមត្រូវ។"
+        : "Enter a valid date and time."
+    }
+  }
+
+  const trimmedCtaLabel = input.ctaLabel.trim()
+  const trimmedCtaUrl = input.ctaUrl.trim()
+  if (trimmedCtaUrl && !trimmedCtaLabel) {
+    errors.ctaLabel = km
+      ? "សូមបញ្ចូលអក្សរលើប៊ូតុង។"
+      : "Enter a button label."
+  }
+  if (trimmedCtaLabel && !trimmedCtaUrl) {
+    errors.ctaUrl = km ? "សូមបញ្ចូលតំណភ្ជាប់ប៊ូតុង។" : "Enter a button URL."
+  } else if (trimmedCtaUrl && !isValidHttpUrl(trimmedCtaUrl)) {
+    errors.ctaUrl = km
+      ? "សូមបញ្ចូលតំណ http:// ឬ https:// ដែលត្រឹមត្រូវ។"
+      : "Enter a valid http:// or https:// URL."
+  }
+
+  return errors
+}
+
+export function CreateBroadcastDialog({
   storeId,
   botUsername,
   labels,
@@ -128,6 +221,7 @@ function CreateBroadcastSheet({
   onCreated,
   impersonationSessionId,
   isKm = false,
+  disablePortal = false,
 }: {
   storeId: string
   botUsername: string
@@ -137,7 +231,17 @@ function CreateBroadcastSheet({
   onCreated: (createdId: string) => void
   impersonationSessionId?: string
   isKm?: boolean
+  disablePortal?: boolean
 }) {
+  const formId = React.useId()
+  const titleId = React.useId()
+  const audienceHeadingId = React.useId()
+  const messageId = React.useId()
+  const photoUrlId = React.useId()
+  const scheduledId = React.useId()
+  const ctaLabelId = React.useId()
+  const ctaUrlId = React.useId()
+
   const previewAudience = usePreviewBroadcastAudience(storeId)
   const createBroadcast = useCreateBroadcast(storeId)
   const uploadMedia = useUploadBroadcastMedia(storeId)
@@ -157,18 +261,31 @@ function CreateBroadcastSheet({
   const [ctaUrl, setCtaUrl] = React.useState("")
   const [recipientCount, setRecipientCount] = React.useState<number | null>(null)
   const [confirmOpen, setConfirmOpen] = React.useState(false)
+  const [fieldErrors, setFieldErrors] = React.useState<CreateBroadcastFormErrors>({})
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const titleInputRef = React.useRef<HTMLInputElement | null>(null)
+  const messageInputRef = React.useRef<HTMLTextAreaElement | null>(null)
+  const photoUrlInputRef = React.useRef<HTMLInputElement | null>(null)
+  const scheduledInputRef = React.useRef<HTMLInputElement | null>(null)
+  const ctaLabelInputRef = React.useRef<HTMLInputElement | null>(null)
+  const ctaUrlInputRef = React.useRef<HTMLInputElement | null>(null)
+  const audienceGroupRef = React.useRef<HTMLDivElement | null>(null)
 
   const previewRef = React.useRef(previewAudience.mutate)
-  previewRef.current = previewAudience.mutate
+  React.useEffect(() => {
+    previewRef.current = previewAudience.mutate
+  }, [previewAudience.mutate])
 
   const includeKey = includeLabelIds.join(",")
   const excludeKey = excludeLabelIds.join(",")
+  const effectiveRecipientCount =
+    audienceMode === "labels" && includeLabelIds.length === 0
+      ? 0
+      : recipientCount
 
   React.useEffect(() => {
     if (!open || !storeId) return
     if (audienceMode === "labels" && includeLabelIds.length === 0) {
-      setRecipientCount(0)
       return
     }
     const timer = window.setTimeout(() => {
@@ -207,6 +324,7 @@ function CreateBroadcastSheet({
     setCtaLabel("")
     setCtaUrl("")
     setRecipientCount(null)
+    setFieldErrors({})
   }
 
   const toggleId = (list: string[], id: string): string[] =>
@@ -215,21 +333,11 @@ function CreateBroadcastSheet({
   const cleanBot = botUsername.trim().replace(/^@+/, "")
   const hasPhoto = Boolean(photoUrl.trim() || attachmentObjectKey)
   const maxMessageChars = hasPhoto ? 1000 : 2000
-  const hasCtaPair =
-    (!ctaLabel.trim() && !ctaUrl.trim()) ||
-    Boolean(ctaLabel.trim() && ctaUrl.trim())
   const scheduledIso = React.useMemo(() => {
     if (!scheduledLocal.trim()) return null
     const d = new Date(scheduledLocal)
     return Number.isNaN(d.getTime()) ? null : d.toISOString()
   }, [scheduledLocal])
-  const canSubmit =
-    Boolean(title.trim()) &&
-    Boolean(messageText.trim()) &&
-    messageText.trim().length <= maxMessageChars &&
-    hasCtaPair &&
-    (audienceMode !== "labels" || includeLabelIds.length > 0) &&
-    recipientCount !== 0
 
   const handleImageSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -270,8 +378,66 @@ function CreateBroadcastSheet({
     toast.success({ heading: "Broadcast image uploaded" })
   }
 
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (createBroadcast.pending) return
+    const nextErrors = validateCreateBroadcastForm({
+      title,
+      audienceMode,
+      includeLabelIds,
+      recipientCount: effectiveRecipientCount,
+      messageText,
+      maxMessageChars,
+      photoUrl,
+      scheduledLocal,
+      ctaLabel,
+      ctaUrl,
+      isKm,
+    })
+    setFieldErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) {
+      if (nextErrors.title) {
+        titleInputRef.current?.focus()
+      } else if (nextErrors.audience) {
+        audienceGroupRef.current
+          ?.querySelector<HTMLElement>('[role="radio"]')
+          ?.focus()
+      } else if (nextErrors.messageText) {
+        messageInputRef.current?.focus()
+      } else if (nextErrors.photoUrl) {
+        photoUrlInputRef.current?.focus()
+      } else if (nextErrors.scheduledLocal) {
+        scheduledInputRef.current?.focus()
+      } else if (nextErrors.ctaLabel) {
+        ctaLabelInputRef.current?.focus()
+      } else if (nextErrors.ctaUrl) {
+        ctaUrlInputRef.current?.focus()
+      }
+      return
+    }
+    setConfirmOpen(true)
+  }
+
   const handleConfirmSend = async () => {
-    if (!canSubmit || createBroadcast.pending) return
+    if (createBroadcast.pending) return
+    const nextErrors = validateCreateBroadcastForm({
+      title,
+      audienceMode,
+      includeLabelIds,
+      recipientCount: effectiveRecipientCount,
+      messageText,
+      maxMessageChars,
+      photoUrl,
+      scheduledLocal,
+      ctaLabel,
+      ctaUrl,
+      isKm,
+    })
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      setConfirmOpen(false)
+      return
+    }
     const res = await createBroadcast.mutate({
       title: title.trim(),
       messageText: messageText.trim(),
@@ -311,95 +477,168 @@ function CreateBroadcastSheet({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent className="w-full gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high sm:max-w-xl">
-          <SheetHeader className="border-b border-border-gray px-5 py-4 pe-12">
-            <SheetTitle>
-              {isKm ? "ផ្ញើសារជាក្រុមថ្មី" : "New Telegram broadcast"}
-            </SheetTitle>
-            <SheetDescription>
-              {isKm
-                ? "ផ្ញើចេញតាមបូតហាងរបស់អ្នកក្នុងល្បឿន 25 សារ/វិនាទី។"
-                : "Delivered cleanly at 25 messages/sec through your store bot."}
-            </SheetDescription>
-          </SheetHeader>
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!createBroadcast.pending) onOpenChange(nextOpen)
+        }}
+      >
+        <Dialog.Content
+          variant="structured"
+          size="lg"
+          contentPadding="regions"
+          hasAccessibleTitle
+          hasAccessibleDescription
+          disablePortal={disablePortal}
+          onOpenAutoFocus={(event) => {
+            if (titleInputRef.current) {
+              event.preventDefault()
+              titleInputRef.current.focus()
+            }
+          }}
+          onEscapeKeyDown={(event) => {
+            if (createBroadcast.pending) event.preventDefault()
+          }}
+          onInteractOutside={(event) => {
+            if (createBroadcast.pending) event.preventDefault()
+          }}
+        >
+          <Dialog.Header divider className="flex-row items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <Dialog.Title>
+                <span className={isKm ? "leading-relaxed" : undefined}>
+                  {isKm ? "ផ្ញើសារជាក្រុមថ្មី" : "New Telegram broadcast"}
+                </span>
+              </Dialog.Title>
+              <Dialog.Description>
+                <span className={isKm ? "leading-relaxed" : undefined}>
+                  {isKm
+                    ? "ផ្ញើតាមបូតហាងរបស់អ្នក (អតិបរមា 25 សារ/វិនាទី)។"
+                    : "Sent through your store bot (up to 25 messages/sec)."}
+                </span>
+              </Dialog.Description>
+            </div>
+            <Dialog.CloseButton
+              aria-label={isKm ? "បិទប្រអប់ផ្ញើសារ" : "Close broadcast dialog"}
+              disabled={createBroadcast.pending}
+            />
+          </Dialog.Header>
 
           <form
-            id="create-broadcast-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (canSubmit) setConfirmOpen(true)
-            }}
+            id={formId}
+            noValidate
+            onSubmit={handleSubmit}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="@container flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-5 py-5">
+            <Dialog.Body>
+              <div className="@container flex flex-col gap-6">
               {/* Group 1: Campaign identity & audience */}
               <section className="flex flex-col gap-4">
-                <label
-                  htmlFor="broadcast-title"
-                  className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
-                >
-                  {isKm ? "ឈ្មោះយុទ្ធនាការ" : "Campaign name"}
-                  <Input
-                    id="broadcast-title"
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    placeholder={
-                      isKm
-                        ? "ឧ. ប្រូម៉ូសិនចុងសប្តាហ៍"
-                        : "e.g. Weekend flash restock"
+                <Input
+                  ref={titleInputRef}
+                  id={titleId}
+                  name="title"
+                  label={isKm ? "ឈ្មោះយុទ្ធនាការ" : "Campaign name"}
+                  value={title}
+                  onChange={(event) => {
+                    setTitle(event.target.value)
+                    if (fieldErrors.title) {
+                      setFieldErrors((prev) => ({ ...prev, title: undefined }))
                     }
-                    maxLength={80}
-                  />
-                </label>
+                  }}
+                  placeholder={
+                    isKm
+                      ? "ឧ. ប្រូម៉ូសិនចុងសប្តាហ៍"
+                      : "e.g. Weekend flash restock"
+                  }
+                  maxLength={80}
+                  required
+                  error={Boolean(fieldErrors.title)}
+                  errorMessage={fieldErrors.title}
+                  reserveFeedbackSpace
+                />
 
                 <div className="flex flex-col gap-2">
-                  <span className="text-body-mini-medium text-text-secondary">
+                  <span
+                    id={audienceHeadingId}
+                    className="text-body-small-medium text-text-primary"
+                  >
                     {isKm ? "ក្រុមអ្នកទទួលគោលដៅ" : "Target audience"}
                   </span>
-                  <div className="grid grid-cols-1 gap-2.5 @md:grid-cols-2">
+                  <RadioGroup
+                    ref={audienceGroupRef}
+                    value={audienceMode}
+                    onValueChange={(next) => {
+                      setAudienceMode(next as BroadcastAudienceMode)
+                      if (fieldErrors.audience) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          audience: undefined,
+                        }))
+                      }
+                    }}
+                    aria-labelledby={audienceHeadingId}
+                    className="grid grid-cols-1 gap-2.5 @md:grid-cols-2"
+                  >
                     {(
                       Object.keys(AUDIENCE_LABELS) as BroadcastAudienceMode[]
                     ).map((mode) => {
                       const selected = audienceMode === mode
                       const info = AUDIENCE_LABELS[mode]
                       return (
-                        <button
+                        <RadioGroupItem
                           key={mode}
-                          type="button"
-                          onClick={() => setAudienceMode(mode)}
-                          aria-pressed={selected}
+                          value={mode}
+                          disablePadding
+                          disableHover
+                          radioClassName="sr-only"
+                          childrenWrapperClassName="flex-col items-start gap-0.5 w-full"
                           className={cn(
-                            "flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-lg border p-3 text-start transition-none",
+                            "flex h-auto w-full min-w-0 cursor-pointer flex-col items-start rounded-lg border p-3 text-start transition-none",
                             selected
-                              ? "border-text-primary bg-control-selected"
-                              : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
+                              ? "border-fill-secondary bg-control-selected text-text-primary"
+                              : "border-border-gray bg-bg-primary hover:bg-control-hover"
                           )}
                         >
-                          <span className="text-body-small-medium text-text-primary">
+                          <span
+                            className={cn(
+                              "text-body-small-medium text-text-primary",
+                              isKm && "leading-relaxed"
+                            )}
+                          >
                             {isKm ? info.titleKm : info.title}
                           </span>
-                          <span className="text-body-micro-regular text-text-tertiary">
+                          <span
+                            className={cn(
+                              "text-body-micro-regular text-text-tertiary",
+                              isKm && "leading-relaxed"
+                            )}
+                          >
                             {isKm ? info.descriptionKm : info.description}
                           </span>
-                        </button>
+                        </RadioGroupItem>
                       )
                     })}
-                  </div>
+                  </RadioGroup>
                 </div>
 
                 {labels.length > 0 ? (
                   <div className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-4">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-body-mini-medium text-text-secondary">
-                        {audienceMode === "labels"
-                          ? isKm
-                            ? "រួមបញ្ចូលស្លាក (ចាំបាច់)"
-                            : "Include labels (required)"
-                          : isKm
-                            ? "ច្រោះតាមស្លាក (ស្រេចចិត្ត)"
-                            : "Filter to labels (optional)"}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-body-mini-medium text-text-secondary">
+                          {isKm ? "រួមបញ្ចូលស្លាក" : "Include labels"}
+                        </span>
+                        <span className="text-body-mini-regular text-text-tertiary">
+                          {audienceMode === "labels"
+                            ? isKm
+                              ? "ចាំបាច់"
+                              : "Required"
+                            : isKm
+                              ? "ស្រេចចិត្ត"
+                              : "Optional"}
+                        </span>
+                      </div>
                       <div className="flex flex-wrap gap-1.5">
                         {labels.map((label) => {
                           const active = includeLabelIds.includes(label.id)
@@ -407,6 +646,7 @@ function CreateBroadcastSheet({
                             <button
                               key={label.id}
                               type="button"
+                              aria-pressed={active}
                               onClick={() => {
                                 setIncludeLabelIds((prev) =>
                                   toggleId(prev, label.id)
@@ -414,25 +654,25 @@ function CreateBroadcastSheet({
                                 setExcludeLabelIds((prev) =>
                                   prev.filter((item) => item !== label.id)
                                 )
+                                if (fieldErrors.audience) {
+                                  setFieldErrors((prev) => ({
+                                    ...prev,
+                                    audience: undefined,
+                                  }))
+                                }
                               }}
-                              className={cn(
-                                "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 transition-none",
-                                active
-                                  ? "border-text-primary bg-control-selected"
-                                  : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
-                              )}
+                              className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                              {active ? (
-                                <CheckIcon
-                                  aria-hidden="true"
-                                  className="size-3 shrink-0 text-text-primary"
-                                />
-                              ) : null}
-                              <Badge
-                                title={label.name}
-                                type={label.color}
-                                size="micro"
-                              />
+                              <Tag
+                                className={cn(
+                                  "min-h-6 px-2.5 py-0.5 text-body-mini-medium transition-none",
+                                  active
+                                    ? "border border-transparent bg-fill-primary text-text-inverse hover:bg-fill-primary-hover"
+                                    : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
+                                )}
+                              >
+                                {label.name}
+                              </Tag>
                             </button>
                           )
                         })}
@@ -440,11 +680,14 @@ function CreateBroadcastSheet({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-body-mini-medium text-text-secondary">
-                        {isKm
-                          ? "ដកចេញស្លាក (ស្រេចចិត្ត)"
-                          : "Exclude labels (optional)"}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-body-mini-medium text-text-secondary">
+                          {isKm ? "ដកចេញស្លាក" : "Exclude labels"}
+                        </span>
+                        <span className="text-body-mini-regular text-text-tertiary">
+                          {isKm ? "ស្រេចចិត្ត" : "Optional"}
+                        </span>
+                      </div>
                       <div className="flex flex-wrap gap-1.5">
                         {labels.map((label) => {
                           const active = excludeLabelIds.includes(label.id)
@@ -452,6 +695,7 @@ function CreateBroadcastSheet({
                             <button
                               key={label.id}
                               type="button"
+                              aria-pressed={active}
                               onClick={() => {
                                 setExcludeLabelIds((prev) =>
                                   toggleId(prev, label.id)
@@ -459,25 +703,25 @@ function CreateBroadcastSheet({
                                 setIncludeLabelIds((prev) =>
                                   prev.filter((item) => item !== label.id)
                                 )
+                                if (fieldErrors.audience) {
+                                  setFieldErrors((prev) => ({
+                                    ...prev,
+                                    audience: undefined,
+                                  }))
+                                }
                               }}
-                              className={cn(
-                                "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 transition-none",
-                                active
-                                  ? "border-text-primary bg-control-selected"
-                                  : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
-                              )}
+                              className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                              {active ? (
-                                <CheckIcon
-                                  aria-hidden="true"
-                                  className="size-3 shrink-0 text-text-primary"
-                                />
-                              ) : null}
-                              <Badge
-                                title={label.name}
-                                type={label.color}
-                                size="micro"
-                              />
+                              <Tag
+                                className={cn(
+                                  "min-h-6 px-2.5 py-0.5 text-body-mini-medium transition-none",
+                                  active
+                                    ? "border border-transparent bg-fill-primary text-text-inverse hover:bg-fill-primary-hover"
+                                    : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
+                                )}
+                              >
+                                {label.name}
+                              </Tag>
                             </button>
                           )
                         })}
@@ -486,92 +730,119 @@ function CreateBroadcastSheet({
                   </div>
                 ) : null}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-2.5">
-                  <span className="min-w-0 text-body-small-regular text-text-secondary">
-                    {isKm ? "អ្នកទទួល Telegram ដែលអាចផ្ញើដល់" : "Reachable Telegram audience"}
-                  </span>
-                  <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
-                    {previewAudience.pending && recipientCount === null
-                      ? isKm
-                        ? "កំពុងគណនា..."
-                        : "Calculating..."
-                      : recipientCount === null
-                        ? "—"
-                        : isKm
-                          ? `${recipientCount} អតិថិជន`
-                          : `${recipientCount} ${recipientCount === 1 ? "customer" : "customers"}`}
-                  </span>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-2.5">
+                    <span className="min-w-0 text-body-small-regular text-text-secondary">
+                      {isKm ? "អ្នកទទួល Telegram ដែលអាចផ្ញើដល់" : "Reachable Telegram audience"}
+                    </span>
+                    <span className="min-w-20 shrink-0 text-right text-body-small-medium text-text-primary tabular-nums">
+                      {previewAudience.pending && effectiveRecipientCount === null
+                        ? isKm
+                          ? "កំពុងគណនា…"
+                          : "Calculating…"
+                        : effectiveRecipientCount === null
+                          ? "—"
+                          : isKm
+                            ? `${effectiveRecipientCount} អតិថិជន`
+                            : `${effectiveRecipientCount} ${effectiveRecipientCount === 1 ? "customer" : "customers"}`}
+                    </span>
+                  </div>
+                  {fieldErrors.audience ? (
+                    <span
+                      role="alert"
+                      className="text-body-small-medium text-red-emphasis"
+                    >
+                      {fieldErrors.audience}
+                    </span>
+                  ) : null}
                 </div>
               </section>
 
               {/* Group 2: Message & media */}
-              <section className="flex flex-col gap-3">
-                <div className="flex flex-col gap-1.5">
+              <section className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
-                      htmlFor="broadcast-message"
-                      className="text-body-mini-medium text-text-secondary"
+                      htmlFor={messageId}
+                      className="text-body-small-medium text-text-primary select-none"
                     >
                       {isKm ? "ខ្លឹមសារសារ" : "Message"}
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
+                      <Button
                         type="button"
-                        onClick={() =>
+                        mode="secondary"
+                        size="micro"
+                        iconStart="sparkles"
+                        onClick={() => {
                           setMessageText((prev) =>
                             prev
                               ? `${prev} {{first_name}}`
                               : "Hi {{first_name}}, "
                           )
-                        }
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-gray bg-bg-primary px-2 py-0.5 text-body-micro-medium text-text-secondary hover:bg-control-hover/60"
+                          if (fieldErrors.messageText) {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              messageText: undefined,
+                            }))
+                          }
+                        }}
                       >
-                        <SparklesIcon
-                          aria-hidden="true"
-                          className="size-3 shrink-0"
-                        />
                         {isKm ? "បញ្ចូល" : "Insert"} {"{{first_name}}"}
-                      </button>
-                      <span className="text-body-micro-regular text-text-tertiary tabular-nums">
+                      </Button>
+                      <span className="min-w-16 text-right text-body-micro-regular text-text-tertiary tabular-nums">
                         {messageText.length}/{maxMessageChars}
                       </span>
                     </div>
                   </div>
                   <Textarea
-                    id="broadcast-message"
+                    ref={messageInputRef}
+                    id={messageId}
+                    name="messageText"
                     value={messageText}
-                    onChange={(event) => setMessageText(event.target.value)}
+                    onChange={(event) => {
+                      setMessageText(event.target.value)
+                      if (fieldErrors.messageText) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          messageText: undefined,
+                        }))
+                      }
+                    }}
                     placeholder={
                       isKm
-                        ? "សរសេរសេចក្តីជូនដំណឹង ឬប្រូម៉ូសិនរបស់អ្នក..."
-                        : "Write your announcement or promo..."
+                        ? "សរសេរសេចក្តីជូនដំណឹង ឬប្រូម៉ូសិនរបស់អ្នក…"
+                        : "Write your announcement or promo…"
                     }
                     rows={4}
                     maxLength={maxMessageChars}
+                    required
+                    error={Boolean(fieldErrors.messageText)}
+                    errorMessage={fieldErrors.messageText}
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="broadcast-photo-url"
-                      className="min-w-0 text-body-mini-medium text-text-secondary"
-                    >
-                      {isKm
-                        ? "រូបភាពស្រេចចិត្ត (បញ្ចូលរូបភាព ឬដាក់តំណ HTTPS)"
-                        : "Optional photo (upload image or paste HTTPS URL)"}
-                    </label>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="sr-only"
-                        onChange={(e) => void handleImageSelected(e)}
-                      />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="hidden"
+                    onChange={(e) => void handleImageSelected(e)}
+                  />
+                  <Input
+                    ref={photoUrlInputRef}
+                    id={photoUrlId}
+                    name="photoUrl"
+                    type="url"
+                    label={isKm ? "រូបភាព" : "Photo"}
+                    endLabel={
                       <Button
                         type="button"
                         mode="secondary"
+                        size="micro"
                         loading={{ isLoading: uploadMedia.pending }}
                         onClick={() => fileInputRef.current?.click()}
                       >
@@ -583,85 +854,134 @@ function CreateBroadcastSheet({
                             ? "បញ្ចូលរូបភាព"
                             : "Upload image"}
                       </Button>
-                    </div>
-                  </div>
-                  <Input
-                    id="broadcast-photo-url"
-                    value={photoUrl}
-                    onChange={(event) => setPhotoUrl(event.target.value)}
-                    placeholder={
-                      isKm
-                        ? "https://... (ស្រេចចិត្តបើបានបញ្ចូលរួច)"
-                        : "https://... (optional if uploaded above)"
                     }
+                    value={photoUrl}
+                    onChange={(event) => {
+                      setPhotoUrl(event.target.value)
+                      if (fieldErrors.photoUrl) {
+                        setFieldErrors((prev) => ({ ...prev, photoUrl: undefined }))
+                      }
+                    }}
+                    placeholder="https://example.com/promo.jpg"
+                    hint={
+                      isKm
+                        ? "បញ្ចូលរូបភាព ឬដាក់តំណ HTTPS (ស្រេចចិត្ត)។"
+                        : "Optional — upload an image or paste an HTTPS URL."
+                    }
+                    error={Boolean(fieldErrors.photoUrl)}
+                    errorMessage={fieldErrors.photoUrl}
+                    reserveFeedbackSpace
                   />
                   {attachmentObjectKey ? (
-                    <span className="min-w-0 break-all font-mono text-body-micro-regular text-text-secondary">
-                      {isKm ? "បានបញ្ចូល៖" : "Uploaded:"} {attachmentObjectKey}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 break-all font-mono text-body-micro-regular text-text-secondary">
+                        {isKm ? "បានបញ្ចូល៖" : "Uploaded:"} {attachmentObjectKey}
+                      </span>
+                      <Button
+                        type="button"
+                        mode="ghost"
+                        size="micro"
+                        onClick={() => setAttachmentObjectKey(null)}
+                      >
+                        {isKm ? "ដកចេញ" : "Remove"}
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
               </section>
 
               {/* Group 3: Schedule & CTA link */}
-              <section className="grid grid-cols-1 gap-3 @md:grid-cols-2">
-                <label
-                  htmlFor="broadcast-scheduled-at"
-                  className="flex min-w-0 flex-col gap-1.5 text-body-mini-medium text-text-secondary @md:col-span-2"
-                >
-                  {isKm
-                    ? "កំណត់ពេលផ្ញើ (ស្រេចចិត្ត — ទុកទទេដើម្បីផ្ញើភ្លាមៗ)"
-                    : "Schedule send (optional — leave empty to send immediately)"}
-                  <Input
-                    id="broadcast-scheduled-at"
-                    type="datetime-local"
-                    value={scheduledLocal}
-                    onChange={(event) => setScheduledLocal(event.target.value)}
-                  />
-                </label>
+              <section className="grid grid-cols-1 items-start gap-3 @md:grid-cols-2">
+                <Input
+                  ref={scheduledInputRef}
+                  id={scheduledId}
+                  name="scheduledAt"
+                  type="datetime-local"
+                  label={isKm ? "កំណត់ពេលផ្ញើ" : "Schedule send"}
+                  endLabel={isKm ? "ស្រេចចិត្ត" : "Optional"}
+                  hint={
+                    isKm
+                      ? "ទុកទទេដើម្បីផ្ញើភ្លាមៗ។"
+                      : "Leave empty to send immediately."
+                  }
+                  value={scheduledLocal}
+                  onChange={(event) => {
+                    setScheduledLocal(event.target.value)
+                    if (fieldErrors.scheduledLocal) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        scheduledLocal: undefined,
+                      }))
+                    }
+                  }}
+                  error={Boolean(fieldErrors.scheduledLocal)}
+                  errorMessage={fieldErrors.scheduledLocal}
+                  reserveFeedbackSpace
+                  className="@md:col-span-2"
+                />
 
-                <label
-                  htmlFor="broadcast-cta-label"
-                  className="flex min-w-0 flex-col gap-1.5 text-body-mini-medium text-text-secondary"
-                >
-                  {isKm ? "អក្សរលើប៊ូតុង CTA" : "CTA button label"}
-                  <Input
-                    id="broadcast-cta-label"
-                    value={ctaLabel}
-                    onChange={(event) => setCtaLabel(event.target.value)}
-                    placeholder={isKm ? "ឧ. បើកហាង" : "e.g. Open shop"}
-                    maxLength={48}
-                  />
-                </label>
+                <Input
+                  ref={ctaLabelInputRef}
+                  id={ctaLabelId}
+                  name="ctaLabel"
+                  label={isKm ? "អក្សរលើប៊ូតុង CTA" : "CTA button label"}
+                  endLabel={isKm ? "ស្រេចចិត្ត" : "Optional"}
+                  value={ctaLabel}
+                  onChange={(event) => {
+                    setCtaLabel(event.target.value)
+                    if (fieldErrors.ctaLabel) {
+                      setFieldErrors((prev) => ({ ...prev, ctaLabel: undefined }))
+                    }
+                  }}
+                  placeholder={isKm ? "ឧ. បើកហាង" : "e.g. Open shop"}
+                  maxLength={48}
+                  error={Boolean(fieldErrors.ctaLabel)}
+                  errorMessage={fieldErrors.ctaLabel}
+                  reserveFeedbackSpace
+                />
 
-                <label
-                  htmlFor="broadcast-cta-url"
-                  className="flex min-w-0 flex-col gap-1.5 text-body-mini-medium text-text-secondary"
-                >
-                  <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span>{isKm ? "តំណភ្ជាប់ប៊ូតុង CTA" : "CTA button URL"}</span>
-                    {cleanBot ? (
-                      <button
+                <Input
+                  ref={ctaUrlInputRef}
+                  id={ctaUrlId}
+                  name="ctaUrl"
+                  type="url"
+                  label={isKm ? "តំណភ្ជាប់ប៊ូតុង CTA" : "CTA button URL"}
+                  endLabel={
+                    cleanBot ? (
+                      <Button
                         type="button"
+                        mode="ghost"
+                        size="micro"
                         onClick={() => {
                           if (!ctaLabel.trim()) {
                             setCtaLabel(isKm ? "បើកហាង" : "Open shop")
                           }
                           setCtaUrl(`https://t.me/${cleanBot}`)
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            ctaLabel: undefined,
+                            ctaUrl: undefined,
+                          }))
                         }}
-                        className="cursor-pointer text-body-micro-medium text-text-link hover:underline"
                       >
                         {isKm ? "ប្រើតំណបូត" : "Use bot link"}
-                      </button>
-                    ) : null}
-                  </span>
-                  <Input
-                    id="broadcast-cta-url"
-                    value={ctaUrl}
-                    onChange={(event) => setCtaUrl(event.target.value)}
-                    placeholder="https://t.me/..."
-                  />
-                </label>
+                      </Button>
+                    ) : (
+                      isKm ? "ស្រេចចិត្ត" : "Optional"
+                    )
+                  }
+                  value={ctaUrl}
+                  onChange={(event) => {
+                    setCtaUrl(event.target.value)
+                    if (fieldErrors.ctaUrl) {
+                      setFieldErrors((prev) => ({ ...prev, ctaUrl: undefined }))
+                    }
+                  }}
+                  placeholder="https://t.me/your_bot"
+                  error={Boolean(fieldErrors.ctaUrl)}
+                  errorMessage={fieldErrors.ctaUrl}
+                  reserveFeedbackSpace
+                />
               </section>
 
               {/* Group 4: Preview */}
@@ -670,16 +990,17 @@ function CreateBroadcastSheet({
                   {isKm ? "មើលជាមុន" : "Preview"}
                 </span>
                 <div className="flex min-w-0 flex-col gap-2 rounded-xl bg-bg-secondary p-4">
-                  {photoUrl.trim() ? (
+                  {hasPhoto ? (
                     <span className="min-w-0 break-all font-mono text-body-micro-regular text-text-tertiary">
-                      {isKm ? "រូបភាព៖" : "Photo:"} {photoUrl.trim()}
+                      {isKm ? "រូបភាព៖" : "Photo:"}{" "}
+                      {photoUrl.trim() || attachmentObjectKey}
                     </span>
                   ) : null}
                   <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-body-small-regular text-text-primary">
                     {previewBubble}
                   </p>
                   {ctaLabel.trim() && ctaUrl.trim() ? (
-                    <div className="inline-flex max-w-full min-w-0 w-fit items-center gap-1.5 rounded-md border border-border-gray bg-bg-primary px-2.5 py-1 text-body-mini-medium text-text-primary">
+                    <div className="inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md border border-border-gray bg-bg-primary px-2.5 py-1 text-body-mini-medium text-text-primary">
                       <span className="min-w-0 truncate">{ctaLabel.trim()}</span>
                       <ExternalLinkIcon
                         aria-hidden="true"
@@ -689,32 +1010,42 @@ function CreateBroadcastSheet({
                   ) : null}
                 </div>
               </section>
-            </div>
-
-            <SheetFooter className="sticky bottom-0 z-10 shrink-0 flex-row flex-wrap items-center justify-end gap-3 border-t border-border-gray bg-bg-primary px-5 py-3.5 md:static">
-              <Button
-                type="button"
-                mode="secondary"
-                onClick={() => onOpenChange(false)}
-              >
-                {isKm ? "បោះបង់" : "Cancel"}
-              </Button>
-              <Button
-                type="submit"
-                mode="primary"
-                disabled={!canSubmit}
-                iconStart={<SendIcon aria-hidden="true" />}
-              >
-                {isKm ? "ពិនិត្យ និងផ្ញើ" : "Review & send"}
-              </Button>
-            </SheetFooter>
+              </div>
+            </Dialog.Body>
           </form>
-        </SheetContent>
-      </Sheet>
+
+          <Dialog.Footer divider className="flex-wrap">
+            <Button
+              type="button"
+              mode="ghost"
+              disabled={createBroadcast.pending}
+              onClick={() => onOpenChange(false)}
+            >
+              {isKm ? "បោះបង់" : "Cancel"}
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              mode="primary"
+              loading={{ isLoading: createBroadcast.pending }}
+              iconStart={<SendIcon aria-hidden="true" />}
+            >
+              {scheduledIso
+                ? isKm
+                  ? "កំណត់ពេលផ្ញើ"
+                  : "Schedule broadcast"
+                : isKm
+                  ? "ផ្ញើសារ"
+                  : "Send broadcast"}
+            </Button>
+          </Dialog.Footer>
+        </Dialog.Content>
+      </Dialog>
 
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
+        overlayZIndex="drawer"
         title={
           scheduledIso
             ? isKm
@@ -726,12 +1057,20 @@ function CreateBroadcastSheet({
         }
         description={
           scheduledIso
-            ? isKm
-              ? `សារនឹងត្រូវកំណត់ពេលផ្ញើទៅអតិថិជន ${recipientCount ?? 0} នាក់ នៅថ្ងៃ ${formatDateTime(scheduledIso)}។`
-              : `This will schedule messages to ${recipientCount ?? 0} customers for ${formatDateTime(scheduledIso)}.`
-            : isKm
-              ? `សារនឹងត្រូវផ្ញើទៅអតិថិជន Telegram សកម្មចំនួន ${recipientCount ?? 0} នាក់។`
-              : `This will queue messages to ${recipientCount ?? 0} active Telegram ${(recipientCount ?? 0) === 1 ? "customer" : "customers"}.`
+            ? effectiveRecipientCount === null
+              ? isKm
+                ? `សារនឹងត្រូវកំណត់ពេលផ្ញើនៅថ្ងៃ ${formatDateTime(scheduledIso)}។`
+                : `This will schedule messages for ${formatDateTime(scheduledIso)}.`
+              : isKm
+                ? `សារនឹងត្រូវកំណត់ពេលផ្ញើទៅអតិថិជន ${effectiveRecipientCount} នាក់ នៅថ្ងៃ ${formatDateTime(scheduledIso)}។`
+                : `This will schedule messages to ${effectiveRecipientCount} ${effectiveRecipientCount === 1 ? "customer" : "customers"} for ${formatDateTime(scheduledIso)}.`
+            : effectiveRecipientCount === null
+              ? isKm
+                ? "សារនឹងត្រូវផ្ញើទៅអតិថិជន Telegram ដែលត្រូវគ្នា។"
+                : "This will queue messages to matching active Telegram customers."
+              : isKm
+                ? `សារនឹងត្រូវផ្ញើទៅអតិថិជន Telegram សកម្មចំនួន ${effectiveRecipientCount} នាក់។`
+                : `This will queue messages to ${effectiveRecipientCount} active Telegram ${effectiveRecipientCount === 1 ? "customer" : "customers"}.`
         }
         confirmText={
           scheduledIso
@@ -1221,7 +1560,7 @@ function BroadcastsWorkspaceInner() {
                       setSelectedBroadcast(item)
                       setSelectedId(item.id)
                     }}
-                    className="flex w-full flex-col gap-2 p-3.5 text-left transition-none hover:bg-control-hover/60"
+                    className="flex w-full flex-col gap-2 p-3.5 text-left transition-none hover:bg-brand-tint-subtle"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-body-small-medium text-text-primary">
@@ -1289,7 +1628,7 @@ function BroadcastsWorkspaceInner() {
                     return (
                       <tr
                         key={item.id}
-                        className="relative transition-none hover:bg-control-hover/60"
+                        className="relative transition-none hover:bg-brand-tint-subtle"
                       >
                         <td className="px-4 py-3">
                           <div className="flex min-w-0 flex-col gap-0.5">
@@ -1354,7 +1693,7 @@ function BroadcastsWorkspaceInner() {
         )}
       </div>
 
-      <CreateBroadcastSheet
+      <CreateBroadcastDialog
         storeId={activeStore.id}
         botUsername={activeStore.botUsername}
         labels={storeLabels}
