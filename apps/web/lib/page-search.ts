@@ -194,7 +194,7 @@ export function buildMerchantPageSearchGroups(input: {
     titleKm: labelsKm.finance,
     href: "/dashboard/finance",
     icon: "finance",
-    keywords: ["finance", "payway", "settlements", "payouts", "export"],
+    keywords: ["finance", "settlements", "payouts", "export"],
   })
   addPage(hasStorePermission(role, "team:view"), {
     id: "page-team",

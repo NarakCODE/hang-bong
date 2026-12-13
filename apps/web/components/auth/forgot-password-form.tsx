@@ -14,12 +14,17 @@ import {
 } from "@workspace/ui/components/ui/input-otp"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { getPasswordStrength } from "@/components/auth/password-strength"
+import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import {
   cancelPasswordResetOtpAction,
   forgotPasswordAction,
   resendPasswordResetOtpAction,
   type ForgotPasswordFormState,
 } from "@/lib/auth/actions"
+import {
+  TURNSTILE_MISSING_MESSAGE,
+  resolveTurnstileSiteKey,
+} from "@/lib/auth/turnstile"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
@@ -55,6 +60,25 @@ export function ForgotPasswordForm({
   const [cancelling, setCancelling] = React.useState(false)
   const [resendNotice, setResendNotice] = React.useState<string | null>(null)
   const [resendError, setResendError] = React.useState<string | null>(null)
+  const turnstileEnabled = Boolean(resolveTurnstileSiteKey())
+  const [turnstileToken, setTurnstileToken] = React.useState("")
+  const [turnstileResetSignal, setTurnstileResetSignal] = React.useState(0)
+  const [turnstileError, setTurnstileError] = React.useState<string | null>(
+    null
+  )
+
+  const handleTurnstileTokenChange = React.useCallback((nextToken: string) => {
+    setTurnstileToken(nextToken)
+    if (nextToken) {
+      setTurnstileError(null)
+    }
+  }, [])
+
+  const resetTurnstile = React.useCallback(() => {
+    setTurnstileToken("")
+    setTurnstileError(null)
+    setTurnstileResetSignal((prev) => prev + 1)
+  }, [])
 
   const [clientErrors, setClientErrors] = React.useState<{
     email?: string
@@ -81,6 +105,7 @@ export function ForgotPasswordForm({
         setCode("")
         setResendNotice(null)
         setResendError(null)
+        resetTurnstile()
       }
       if (
         nextState.step === "verify" &&
@@ -96,11 +121,15 @@ export function ForgotPasswordForm({
         setCooldownSeconds(0)
         setResendNotice(null)
         setResendError(null)
+        resetTurnstile()
       }
       if (nextState.step === "request" || nextState.step === "success") {
         setCooldownSeconds(0)
         setResendNotice(null)
         setResendError(null)
+        resetTurnstile()
+      } else if (nextState.error || nextState.fieldErrors) {
+        resetTurnstile()
       }
       setClientErrors({})
       setDirtyFields({
@@ -172,6 +201,12 @@ export function ForgotPasswordForm({
         setClientErrors({ email: "Enter a valid work email address." })
         return
       }
+      if (turnstileEnabled && !turnstileToken) {
+        event.preventDefault()
+        setTurnstileError(TURNSTILE_MISSING_MESSAGE)
+        return
+      }
+      setTurnstileError(null)
       setClientErrors({})
       return
     }
@@ -207,17 +242,30 @@ export function ForgotPasswordForm({
         setClientErrors(nextErrors)
         return
       }
+      if (turnstileEnabled && !turnstileToken) {
+        event.preventDefault()
+        setTurnstileError(TURNSTILE_MISSING_MESSAGE)
+        return
+      }
+      setTurnstileError(null)
       setClientErrors({})
     }
   }
 
   async function handleResend() {
     if (resending || cancelling || pending || cooldownSeconds > 0) return
+    if (turnstileEnabled && !turnstileToken) {
+      setTurnstileError(TURNSTILE_MISSING_MESSAGE)
+      return
+    }
     setResending(true)
+    setTurnstileError(null)
     setResendNotice(null)
     setResendError(null)
     try {
-      const result = await resendPasswordResetOtpAction()
+      const result = await resendPasswordResetOtpAction({
+        ...(turnstileToken ? { turnstileToken } : {}),
+      })
       if (result.ok) {
         setCooldownSeconds(result.resendCooldownSeconds)
         setResendNotice(result.message)
@@ -233,6 +281,7 @@ export function ForgotPasswordForm({
       setResendError("Could not resend verification code. Try again.")
     } finally {
       setResending(false)
+      resetTurnstile()
     }
   }
 
@@ -409,6 +458,14 @@ export function ForgotPasswordForm({
               </form>
 
               <div className="mt-3 flex flex-col gap-2">
+                <TurnstileWidget
+                  key="forgot-verify"
+                  action="forgot_password_resend"
+                  onTokenChange={handleTurnstileTokenChange}
+                  resetSignal={turnstileResetSignal}
+                  errorMessage={turnstileError}
+                />
+
                 <Button
                   mode="secondary"
                   secondarySurface="page"
@@ -550,6 +607,14 @@ export function ForgotPasswordForm({
                   errorMessage={resolvedConfirmError}
                 />
 
+                <TurnstileWidget
+                  key="forgot-password"
+                  action="reset_password"
+                  onTokenChange={handleTurnstileTokenChange}
+                  resetSignal={turnstileResetSignal}
+                  errorMessage={turnstileError}
+                />
+
                 <Button
                   mode="primary"
                   size="large"
@@ -602,6 +667,14 @@ export function ForgotPasswordForm({
                 reserveFeedbackSpace
                 error={Boolean(resolvedEmailError)}
                 errorMessage={resolvedEmailError}
+              />
+
+              <TurnstileWidget
+                key="forgot-request"
+                action="forgot_password"
+                onTokenChange={handleTurnstileTokenChange}
+                resetSignal={turnstileResetSignal}
+                errorMessage={turnstileError}
               />
 
               <Button

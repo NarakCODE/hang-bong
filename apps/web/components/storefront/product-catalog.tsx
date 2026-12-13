@@ -19,6 +19,7 @@ interface ProductCatalogProps {
   currency: "USD" | "KHR"
   productLayout: StorefrontUiConfig["productLayout"]
   cart: Record<string, number>
+  activeCategoryLabel?: string
   hasActiveFilters: boolean
   onResetFilters: () => void
   onSelectProduct: (productId: string, variantId: string) => void
@@ -79,7 +80,10 @@ function ProductActionControls({
         }}
         className={cn(
           widthClass,
-          "hangbong-tma-pressable flex h-9 items-center justify-center rounded-lg border border-border-gray bg-bg-secondary px-2.5 text-body-small-medium text-text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          "hangbong-tma-pressable flex h-9 items-center justify-center rounded-lg border px-2.5 text-body-small-medium tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          totalQty > 0
+            ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+            : "border-border-gray bg-bg-secondary text-text-primary"
         )}
       >
         {totalQty > 0 ? `In cart (${totalQty})` : "Options"}
@@ -148,6 +152,7 @@ export function ProductCatalog({
   currency,
   productLayout,
   cart,
+  activeCategoryLabel,
   hasActiveFilters,
   onResetFilters,
   onSelectProduct,
@@ -182,77 +187,117 @@ export function ProductCatalog({
     )
   }
 
-  if (productLayout === "list_compact") {
-    const validProducts = products.filter((p) => p.variants.length > 0)
-    return (
-      <div className="mx-4 mt-3 divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
-        {validProducts.map((product) => {
-          const defaultVariant = product.variants[0]!
-          const safeProductImage = toSafeMediaUrl(product.imageUrl)
-          const priceSummary = getProductPriceSummary(product)
-          const priceLabel = priceSummary.hasMultiplePrices
-            ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
-            : formatMoney(defaultVariant.priceMinor, currency)
-          const variantGroupLabel = formatVariantGroupLabel(product)
+  const visibleProducts = products.filter((p) => p.variants.length > 0)
+  const summaryLabel = activeCategoryLabel || "All items"
+  const catalogSummary = (
+    <div className="flex items-baseline justify-between gap-3 px-4 pt-3">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span
+          className={cn(
+            "truncate text-body-mini-medium text-text-secondary",
+            KHMER_SCRIPT_RE.test(summaryLabel) && "leading-relaxed"
+          )}
+        >
+          {summaryLabel}
+        </span>
+        <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+          {visibleProducts.length}
+        </span>
+      </div>
+      {hasActiveFilters ? (
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic("selection")
+            onResetFilters()
+          }}
+          className="hangbong-tma-pressable shrink-0 rounded-md px-1.5 py-0.5 text-body-mini-medium text-blue-emphasis focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Reset
+        </button>
+      ) : null}
+    </div>
+  )
 
-          return (
-            <div key={product.id} className="flex items-center gap-3 p-3">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic("selection")
-                  onSelectProduct(product.id, defaultVariant.id)
-                }}
-                className="hangbong-tma-pressable flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <div className="hangbong-tma-card-media flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border">
-                  {safeProductImage ? (
-                    <NextImage
-                      src={safeProductImage}
-                      alt={product.name}
-                      width={56}
-                      height={56}
-                      unoptimized
-                      draggable={false}
-                      className="block size-full object-cover"
-                    />
-                  ) : (
-                    <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-5 text-text-tertiary" />
-                  )}
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span
+  if (productLayout === "list_compact") {
+    return (
+      <div className="flex flex-col pb-2">
+        {catalogSummary}
+        <div className="mx-4 mt-2 divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary">
+          {visibleProducts.map((product) => {
+            const defaultVariant = product.variants[0]!
+            const safeProductImage = toSafeMediaUrl(product.imageUrl)
+            const priceSummary = getProductPriceSummary(product)
+            const priceLabel = priceSummary.hasMultiplePrices
+              ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
+              : formatMoney(defaultVariant.priceMinor, currency)
+            const variantGroupLabel = formatVariantGroupLabel(product)
+            const outOfStock = priceSummary.totalAvailable <= 0
+
+            return (
+              <div key={product.id} className="flex items-center gap-3 p-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("selection")
+                    onSelectProduct(product.id, defaultVariant.id)
+                  }}
+                  className="hangbong-tma-pressable flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div
                     className={cn(
-                      "line-clamp-1 text-body-small-medium text-text-primary",
-                      KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
+                      "hangbong-tma-card-media flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-bg-secondary ring-1 ring-inset ring-border",
+                      outOfStock && "opacity-60"
                     )}
                   >
-                    {product.name}
-                  </span>
-                  {variantGroupLabel ? (
-                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary">
-                      {variantGroupLabel}
+                    {safeProductImage ? (
+                      <NextImage
+                        src={safeProductImage}
+                        alt={product.name}
+                        width={56}
+                        height={56}
+                        unoptimized
+                        draggable={false}
+                        className="block size-full object-cover"
+                      />
+                    ) : (
+                      <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-5 text-text-tertiary" />
+                    )}
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span
+                      className={cn(
+                        "line-clamp-1 text-body-small-medium text-text-primary",
+                        KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
+                      )}
+                    >
+                      {product.name}
                     </span>
-                  ) : product.nameKm && product.nameKm !== product.name ? (
-                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary leading-relaxed">
-                      {product.nameKm}
+                    {variantGroupLabel ? (
+                      <span className="line-clamp-1 text-body-mini-regular text-text-secondary">
+                        {variantGroupLabel}
+                      </span>
+                    ) : product.nameKm && product.nameKm !== product.name ? (
+                      <span className="line-clamp-1 text-body-mini-regular text-text-secondary leading-relaxed">
+                        {product.nameKm}
+                      </span>
+                    ) : null}
+                    <span className="text-body-small-medium text-text-primary tabular-nums">
+                      {priceLabel}
                     </span>
-                  ) : null}
-                  <span className="text-body-small-medium text-text-primary tabular-nums">
-                    {priceLabel}
-                  </span>
-                </div>
-              </button>
+                  </div>
+                </button>
 
-              <ProductActionControls
-                product={product}
-                cart={cart}
-                onSelectProduct={onSelectProduct}
-                onUpdateCart={onUpdateCart}
-              />
-            </div>
-          )
-        })}
+                <ProductActionControls
+                  product={product}
+                  cart={cart}
+                  onSelectProduct={onSelectProduct}
+                  onUpdateCart={onUpdateCart}
+                />
+              </div>
+            )
+          })}
+        </div>
       </div>
     )
   }
@@ -260,27 +305,98 @@ export function ProductCatalog({
   const isFeatured = productLayout === "featured_cards"
 
   return (
-    <div
-      className={cn(
-        "px-4 pt-3",
-        isFeatured ? "flex flex-col gap-3" : "grid grid-cols-2 gap-2.5"
-      )}
-    >
-      {products.map((product) => {
-        const defaultVariant = product.variants[0]
-        if (!defaultVariant) return null
-        const safeProductImage = toSafeMediaUrl(product.imageUrl)
-        const priceSummary = getProductPriceSummary(product)
-        const priceLabel = priceSummary.hasMultiplePrices
-          ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
-          : formatMoney(defaultVariant.priceMinor, currency)
-        const variantGroupLabel = formatVariantGroupLabel(product)
+    <div className="flex flex-col pb-2">
+      {catalogSummary}
+      <div
+        className={cn(
+          "px-4 pt-2",
+          isFeatured ? "flex flex-col gap-3" : "grid grid-cols-2 gap-2.5"
+        )}
+      >
+        {visibleProducts.map((product) => {
+          const defaultVariant = product.variants[0]!
+          const safeProductImage = toSafeMediaUrl(product.imageUrl)
+          const priceSummary = getProductPriceSummary(product)
+          const priceLabel = priceSummary.hasMultiplePrices
+            ? `From ${formatMoney(priceSummary.minPriceMinor, currency)}`
+            : formatMoney(defaultVariant.priceMinor, currency)
+          const variantGroupLabel = formatVariantGroupLabel(product)
+          const outOfStock = priceSummary.totalAvailable <= 0
 
-        if (isFeatured) {
+          if (isFeatured) {
+            return (
+              <article
+                key={product.id}
+                className="flex flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic("selection")
+                    onSelectProduct(product.id, defaultVariant.id)
+                  }}
+                  className="hangbong-tma-pressable flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div
+                    className={cn(
+                      "hangbong-tma-card-media flex aspect-video w-full items-center justify-center overflow-hidden border-b border-border-gray bg-bg-secondary",
+                      outOfStock && "opacity-60"
+                    )}
+                  >
+                    {safeProductImage ? (
+                      <NextImage
+                        src={safeProductImage}
+                        alt={product.name}
+                        width={480}
+                        height={270}
+                        unoptimized
+                        draggable={false}
+                        className="block size-full object-cover"
+                      />
+                    ) : (
+                      <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-8 text-text-tertiary" />
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-0.5 px-3.5 py-2.5">
+                    <span
+                      className={cn(
+                        "line-clamp-2 text-body-regular-medium text-text-primary",
+                        KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
+                      )}
+                    >
+                      {product.name}
+                    </span>
+                    {variantGroupLabel ? (
+                      <span className="line-clamp-1 text-body-mini-regular text-text-secondary">
+                        {variantGroupLabel}
+                      </span>
+                    ) : product.nameKm && product.nameKm !== product.name ? (
+                      <span className="line-clamp-1 text-body-mini-regular text-text-secondary leading-relaxed">
+                        {product.nameKm}
+                      </span>
+                    ) : null}
+                  </div>
+                </button>
+
+                <div className="flex items-center justify-between gap-3 border-t border-border-gray px-3.5 py-2.5">
+                  <span className="text-body-regular-medium text-text-primary tabular-nums">
+                    {priceLabel}
+                  </span>
+                  <ProductActionControls
+                    product={product}
+                    cart={cart}
+                    onSelectProduct={onSelectProduct}
+                    onUpdateCart={onUpdateCart}
+                  />
+                </div>
+              </article>
+            )
+          }
+
           return (
             <article
               key={product.id}
-              className="flex flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
+              className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
             >
               <button
                 type="button"
@@ -288,15 +404,20 @@ export function ProductCatalog({
                   triggerHaptic("selection")
                   onSelectProduct(product.id, defaultVariant.id)
                 }}
-                className="hangbong-tma-pressable flex flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="hangbong-tma-pressable flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="hangbong-tma-card-media flex aspect-video w-full items-center justify-center overflow-hidden bg-bg-secondary ring-1 ring-inset ring-border">
+                <div
+                  className={cn(
+                    "hangbong-tma-card-media flex aspect-square w-full items-center justify-center overflow-hidden border-b border-border-gray bg-bg-secondary",
+                    outOfStock && "opacity-60"
+                  )}
+                >
                   {safeProductImage ? (
                     <NextImage
                       src={safeProductImage}
                       alt={product.name}
-                      width={480}
-                      height={270}
+                      width={240}
+                      height={240}
                       unoptimized
                       draggable={false}
                       className="block size-full object-cover"
@@ -305,98 +426,35 @@ export function ProductCatalog({
                     <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-8 text-text-tertiary" />
                   )}
                 </div>
-                <div className="flex flex-col gap-0.5 px-3.5 py-2.5">
+
+                <div className="flex flex-1 flex-col justify-between gap-1 px-2.5 pt-2.5 pb-2">
                   <span
                     className={cn(
-                      "line-clamp-2 text-body-regular-medium text-text-primary",
+                      "line-clamp-2 text-body-small-medium leading-snug text-text-primary",
                       KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
                     )}
                   >
                     {product.name}
                   </span>
-                  {variantGroupLabel ? (
-                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary">
-                      {variantGroupLabel}
-                    </span>
-                  ) : product.nameKm && product.nameKm !== product.name ? (
-                    <span className="line-clamp-1 text-body-mini-regular text-text-secondary leading-relaxed">
-                      {product.nameKm}
-                    </span>
-                  ) : null}
+                  <span className="mt-auto text-body-small-medium text-text-primary tabular-nums">
+                    {priceLabel}
+                  </span>
                 </div>
               </button>
 
-              <div className="flex items-center justify-between gap-3 border-t border-border-gray px-3.5 py-2.5">
-                <span className="text-body-regular-medium text-text-primary tabular-nums">
-                  {priceLabel}
-                </span>
+              <div className="px-2.5 pb-2.5">
                 <ProductActionControls
                   product={product}
                   cart={cart}
+                  fullWidth
                   onSelectProduct={onSelectProduct}
                   onUpdateCart={onUpdateCart}
                 />
               </div>
             </article>
           )
-        }
-
-        return (
-          <article
-            key={product.id}
-            className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic("selection")
-                onSelectProduct(product.id, defaultVariant.id)
-              }}
-              className="hangbong-tma-pressable flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="hangbong-tma-card-media flex aspect-square w-full items-center justify-center overflow-hidden bg-bg-secondary ring-1 ring-inset ring-border">
-                {safeProductImage ? (
-                  <NextImage
-                    src={safeProductImage}
-                    alt={product.name}
-                    width={240}
-                    height={240}
-                    unoptimized
-                    draggable={false}
-                    className="block size-full object-cover"
-                  />
-                ) : (
-                  <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-8 text-text-tertiary" />
-                )}
-              </div>
-
-              <div className="flex flex-1 flex-col justify-between gap-1 px-2.5 pt-2.5 pb-2">
-                <span
-                  className={cn(
-                    "line-clamp-2 text-body-small-medium leading-snug text-text-primary",
-                    KHMER_SCRIPT_RE.test(product.name) && "leading-relaxed"
-                  )}
-                >
-                  {product.name}
-                </span>
-                <span className="text-body-small-medium text-text-primary tabular-nums">
-                  {priceLabel}
-                </span>
-              </div>
-            </button>
-
-            <div className="px-2.5 pb-2.5">
-              <ProductActionControls
-                product={product}
-                cart={cart}
-                fullWidth
-                onSelectProduct={onSelectProduct}
-                onUpdateCart={onUpdateCart}
-              />
-            </div>
-          </article>
-        )
-      })}
+        })}
+      </div>
     </div>
   )
 }

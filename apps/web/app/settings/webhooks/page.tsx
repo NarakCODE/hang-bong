@@ -574,6 +574,7 @@ export default function WebhooksAndAutomationSettingsPage() {
       </SettingsGroup>
 
       <ConfirmDialog
+        variant="destructive"
         open={Boolean(deleteId)}
         onOpenChange={(open) => {
           if (!open) setDeleteId(null)

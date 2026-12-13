@@ -1,20 +1,28 @@
 import type { Metadata } from "next"
 import { cookies } from "next/headers"
+import { getLocale } from "next-intl/server"
 
+import { LANDING_COPY } from "@/components/marketing/landing-copy"
 import { SaasLandingPage } from "@/components/marketing/saas-landing-page"
 import { landingPath } from "@/lib/models/access"
 import { readAccessClaims } from "@/lib/models/session"
-
-export const metadata: Metadata = {
-  title: "HangBong: Telegram Mini App commerce and KHQR checkout",
-  description:
-    "Sell inside Telegram with a bilingual Khmer and English Mini App storefront, instant Bakong KHQR settlement, omnichannel inbox, and multi-branch stock controls.",
-}
+import { resolveSupportedLocale } from "@/src/i18n/config"
 
 const SESSION_COOKIE = "hb_session"
 
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = resolveSupportedLocale(await getLocale())
+  const copy = LANDING_COPY[locale].metadata
+
+  return {
+    title: copy.title,
+    description: copy.description,
+  }
+}
+
 export default async function HomePage() {
-  const cookieStore = await cookies()
+  const [cookieStore, rawLocale] = await Promise.all([cookies(), getLocale()])
+  const locale = resolveSupportedLocale(rawLocale)
   const claims = readAccessClaims(cookieStore.get(SESSION_COOKIE)?.value)
   const signedIn = Boolean(claims)
   const dashboardHref = claims
@@ -22,6 +30,10 @@ export default async function HomePage() {
     : "/dashboard"
 
   return (
-    <SaasLandingPage signedIn={signedIn} dashboardHref={dashboardHref} />
+    <SaasLandingPage
+      signedIn={signedIn}
+      dashboardHref={dashboardHref}
+      initialLocale={locale}
+    />
   )
 }

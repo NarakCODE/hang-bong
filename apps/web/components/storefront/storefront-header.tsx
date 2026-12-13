@@ -62,7 +62,12 @@ export function StorefrontHeader({
 
         <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2.5">
           <div className="flex min-w-0 items-center gap-3">
-            <Avatar size={40} src={logoUrl} alt={storeTitle} />
+            <Avatar
+              size={40}
+              src={logoUrl}
+              alt={storeTitle}
+              className="shrink-0 ring-1 ring-inset ring-border"
+            />
             <div className="flex min-w-0 flex-col gap-0.5">
               <h1
                 className={cn(
@@ -114,7 +119,7 @@ export function StorefrontHeader({
               event.preventDefault()
               input.focus()
             }}
-            className="flex h-10 cursor-text items-center gap-2 rounded-lg border border-border-control bg-bg-primary px-3 has-[input:focus-visible]:border-ring/70 has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/20"
+            className="flex h-10 cursor-text items-center gap-2 rounded-xl border border-border-control bg-bg-primary px-3 has-[input:focus-visible]:border-ring/70 has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/20"
           >
             <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-tertiary" />
             <input
@@ -159,7 +164,7 @@ export function StorefrontHeader({
                 onCategoryChange("all")
               }}
               className={cn(
-                "hangbong-tma-pressable inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "hangbong-tma-pressable inline-flex h-8 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 activeCategory === "all"
                   ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                   : "border-border-gray bg-bg-primary text-text-secondary"
@@ -179,7 +184,7 @@ export function StorefrontHeader({
                     onCategoryChange(category.id)
                   }}
                   className={cn(
-                    "hangbong-tma-pressable inline-flex h-9 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "hangbong-tma-pressable inline-flex h-8 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected
                       ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                       : "border-border-gray bg-bg-primary text-text-secondary"

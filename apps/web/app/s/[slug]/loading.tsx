@@ -32,17 +32,21 @@ export default function StorefrontLoading() {
 
         <div className="hangbong-tma-sticky-bar flex flex-col gap-2 py-2.5">
           <div className="px-4">
-            <Skeleton visible className="h-10 w-full rounded-lg" />
+            <Skeleton visible className="h-10 w-full rounded-xl" />
           </div>
           <div className="hangbong-tma-chips hangbong-tma-scroll-rail">
-            <Skeleton visible className="h-9 w-14 rounded-full" />
-            <Skeleton visible className="h-9 w-24 rounded-full" />
-            <Skeleton visible className="h-9 w-20 rounded-full" />
-            <Skeleton visible className="h-9 w-24 rounded-full" />
+            <Skeleton visible className="h-8 w-14 rounded-full" />
+            <Skeleton visible className="h-8 w-24 rounded-full" />
+            <Skeleton visible className="h-8 w-20 rounded-full" />
+            <Skeleton visible className="h-8 w-24 rounded-full" />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 px-4 pt-3">
+        <div className="flex items-center justify-between px-4 pt-3">
+          <Skeleton visible className="h-3.5 w-20 rounded-md" />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 px-4 pt-2 pb-2">
           {Array.from({ length: 4 }).map((_, index) => (
             <div
               key={index}
@@ -58,21 +62,35 @@ export default function StorefrontLoading() {
           ))}
         </div>
 
-        <Tabbar
-          role="navigation"
-          aria-label="Storefront navigation"
-          className="hangbong-tma-tabbar"
-        >
-          <Tabbar.Item text="Shop" selected disabled>
-            <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
-          </Tabbar.Item>
-          <Tabbar.Item text="Cart" disabled>
-            <HugeiconsIcon icon={ShoppingCart01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
-          </Tabbar.Item>
-          <Tabbar.Item text="Order" disabled>
-            <ReceiptTextIcon aria-hidden="true" className="size-7" />
-          </Tabbar.Item>
-        </Tabbar>
+        <div className="hangbong-tma-bottom-dock">
+          <div className="hangbong-tma-dock-inner">
+            <Tabbar
+              role="navigation"
+              aria-label="Storefront navigation"
+              className="hangbong-tma-tabbar"
+            >
+              <Tabbar.Item text="Shop" selected disabled>
+                <HugeiconsIcon
+                  icon={ShoppingBag01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-6"
+                />
+              </Tabbar.Item>
+              <Tabbar.Item text="Cart" disabled>
+                <HugeiconsIcon
+                  icon={ShoppingCart01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-6"
+                />
+              </Tabbar.Item>
+              <Tabbar.Item text="Order" disabled>
+                <ReceiptTextIcon aria-hidden="true" className="size-6" />
+              </Tabbar.Item>
+            </Tabbar>
+          </div>
+        </div>
       </div>
     </AppRoot>
   )

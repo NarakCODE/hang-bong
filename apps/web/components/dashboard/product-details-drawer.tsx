@@ -766,8 +766,8 @@ function ProductDetailsDrawerInner({
                               }
                             />
                           )}
-                          <div className="flex items-end gap-1.5">
-                            <div className="flex-1">
+                          <div className="flex min-w-0 items-end gap-2">
+                            <div className="min-w-0 flex-1">
                               <Input
                                 label="Barcode"
                                 placeholder="8850123456789"
@@ -787,6 +787,7 @@ function ProductDetailsDrawerInner({
                               type="button"
                               mode="secondary"
                               aria-label="Scan barcode"
+                              className="shrink-0"
                               onClick={() => setScanVariantId(draft.id)}
                               iconStart={
                                 <ScanBarcodeIcon className="size-4" aria-hidden="true" />
@@ -957,6 +958,7 @@ function ProductDetailsDrawerInner({
 
       <BarcodeScannerDialog
         open={Boolean(scanVariantId)}
+        overlayZIndex="drawer"
         onOpenChange={(open) => {
           if (!open) setScanVariantId(null)
         }}

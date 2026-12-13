@@ -128,7 +128,7 @@ export function resolveDashboardRouteTitle(
     if (sub === "store") return locale === "km" ? `ហាង · ${labels.settings}` : `General · ${labels.settings}`
     if (sub === "team") return locale === "km" ? `ក្រុមការងារ · ${labels.settings}` : `Team & roles · ${labels.settings}`
     if (sub === "billing") return locale === "km" ? `គម្រោង និងវិក្កយបត្រ · ${labels.settings}` : `Plans & billing · ${labels.settings}`
-    if (sub === "channels") return locale === "km" ? `បណ្តាញ និង AI · ${labels.settings}` : `Channels & AI · ${labels.settings}`
+    if (sub === "channels") return locale === "km" ? `ភ្ជាប់កម្មវិធី · ${labels.settings}` : `Connect Apps · ${labels.settings}`
     if (sub === "payments") return locale === "km" ? `ការទូទាត់ · ${labels.settings}` : `Payments · ${labels.settings}`
     if (sub === "delivery") return locale === "km" ? `ការដឹកជញ្ជូន · ${labels.settings}` : `Delivery · ${labels.settings}`
     if (sub === "appearance") return locale === "km" ? `រូបរាង · ${labels.settings}` : `Appearance · ${labels.settings}`

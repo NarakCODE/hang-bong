@@ -1,6 +1,7 @@
 import {
   PLATFORM_ROLES,
   STORE_ROLES,
+  adminAssignedUserPlanSchema,
   aiAutoReplyConfigSchema,
   botUiConfigSchema,
   businessTypeSchema,
@@ -13,6 +14,7 @@ import {
   productListMetaSchema,
   productStatusCountsSchema,
   productStatusFilterSchema,
+  storeSubscriptionSchema,
   structuredLocationSnapshotSchema,
   uiConfigSchema,
   userApprovalStatusSchema,
@@ -89,9 +91,24 @@ export const adminStoreRecordSchema = storeRecordSchema.extend({
   staffCount: z.number().int().optional(),
   orders24h: z.number().int().optional(),
   gmv24hMinorUsd: z.number().int().optional(),
+  subscription: storeSubscriptionSchema.nullable().optional(),
 })
 
 export type AdminStoreApiRecord = z.infer<typeof adminStoreRecordSchema>
+
+export const adminUserOwnedStoreSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  slug: z.string(),
+  status: z.enum(["draft", "active", "suspended"]),
+  plan: z.enum(["free", "starter", "growth", "pro"]),
+  maxProducts: z.number().int(),
+  khqrTier: z.enum(["tier1", "tier2"]),
+  subscription: storeSubscriptionSchema.nullable().optional(),
+})
+export type AdminUserOwnedStoreRecord = z.infer<
+  typeof adminUserOwnedStoreSchema
+>
 
 export const adminUserRecordSchema = z.object({
   id: z.uuid(),
@@ -106,6 +123,8 @@ export const adminUserRecordSchema = z.object({
   reviewNote: z.string().nullable(),
   mfaEnabled: z.boolean(),
   storeCount: z.number().int(),
+  assignedPlan: adminAssignedUserPlanSchema.nullable().optional(),
+  ownedStores: z.array(adminUserOwnedStoreSchema).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })

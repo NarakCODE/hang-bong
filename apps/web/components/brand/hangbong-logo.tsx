@@ -1,9 +1,13 @@
 import * as React from "react"
 
 import {
+  HANG_BONG_LEGACY_BORDER_RX,
   HANG_BONG_LEGACY_ISOTYPE_PATH,
   HANG_BONG_LEGACY_MARK_VARIANTS,
+  HANG_BONG_LEGACY_TILE_RX,
+  HANG_BONG_MARK_BORDER_RX,
   HANG_BONG_MARK_PATH,
+  HANG_BONG_MARK_TILE_RX,
   HANG_BONG_MARK_TRANSFORM,
   HANG_BONG_MARK_VARIANTS,
   type HangBongMarkGeneration,
@@ -28,8 +32,13 @@ export function HangBongMark({
   ...props
 }: HangBongMarkProps) {
   const clipId = `hangbong-mark-${React.useId().replace(/:/g, "")}`
+  const isLegacy = generation === "legacy"
+  const tileRx = isLegacy ? HANG_BONG_LEGACY_TILE_RX : HANG_BONG_MARK_TILE_RX
+  const borderRx = isLegacy
+    ? HANG_BONG_LEGACY_BORDER_RX
+    : HANG_BONG_MARK_BORDER_RX
   const spec =
-    generation === "legacy"
+    isLegacy
       ? HANG_BONG_LEGACY_MARK_VARIANTS[variant]
       : HANG_BONG_MARK_VARIANTS[variant]
   const renderBadge = showLocalBadge ?? variant === "local"
@@ -45,36 +54,30 @@ export function HangBongMark({
       className={cn("shrink-0", className)}
       {...props}
     >
-      {generation === "legacy" ? (
-        <defs>
-          <clipPath id={clipId}>
-            <rect width="256" height="256" rx="56" />
-          </clipPath>
-        </defs>
-      ) : null}
-      <g clipPath={generation === "legacy" ? `url(#${clipId})` : undefined}>
-        <rect width="256" height="256" className={spec.tileClass} />
+      <defs>
+        <clipPath id={clipId}>
+          <rect width="256" height="256" rx={tileRx} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clipId})`}>
+        <rect width="256" height="256" rx={tileRx} className={spec.tileClass} />
         {spec.borderClass ? (
           <rect
             x="4"
             y="4"
             width="248"
             height="248"
-            rx={generation === "legacy" ? 52 : undefined}
+            rx={borderRx}
             fill="none"
             strokeWidth={spec.borderWidth ?? 8}
             className={spec.borderClass}
           />
         ) : null}
-        {generation === "legacy" ? (
+        {isLegacy ? (
           <path className={spec.markClass} d={HANG_BONG_LEGACY_ISOTYPE_PATH} />
         ) : (
           <g transform={HANG_BONG_MARK_TRANSFORM}>
-            <path
-              className={spec.markClass}
-              fillRule="evenodd"
-              d={HANG_BONG_MARK_PATH}
-            />
+            <path className={spec.markClass} d={HANG_BONG_MARK_PATH} />
           </g>
         )}
         {renderBadge ? (

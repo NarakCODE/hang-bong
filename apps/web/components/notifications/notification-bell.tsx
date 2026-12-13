@@ -187,7 +187,7 @@ export function NotificationBell() {
           {unreadCount > 0 ? (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute -top-0.5 -end-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-red px-1 text-body-micro-medium leading-none text-text-inverse ring-2 ring-bg-primary tabular-nums select-none"
+              className="pointer-events-none absolute -top-0.5 -end-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-red px-1 text-body-micro-medium leading-none text-text-white ring-2 ring-bg-primary tabular-nums select-none"
             >
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>

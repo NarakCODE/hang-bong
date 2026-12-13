@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { MailIcon } from "lucide-react"
 import type { UserApprovalStatus } from "@hangbong/contracts"
 import { Button } from "@workspace/ui/components/ui/button"
+import { NucleoIcon } from "@workspace/ui/components/ui/empty-state"
 import { toast } from "@workspace/ui/components/ui/toast"
 
 import { runServerAction } from "@/hooks/use-server-call"
@@ -150,16 +151,9 @@ export function PendingApprovalScreen({
           className="mx-auto flex w-full max-w-md flex-col items-start gap-7 text-start"
         >
         <div className="flex flex-col items-start gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={
-              isRejected
-                ? "/nucleo/triangle-warning.svg"
-                : "/nucleo/clipboard.svg"
-            }
-            alt=""
-            aria-hidden="true"
-            className="block size-9 shrink-0"
+          <NucleoIcon
+            name={isRejected ? "triangle-warning" : "clipboard"}
+            className="block size-9"
           />
 
           <div className="flex flex-col items-start gap-2">

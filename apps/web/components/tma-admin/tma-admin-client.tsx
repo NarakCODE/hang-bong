@@ -414,6 +414,7 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
       )}
 
       <ConfirmDialog
+        variant="destructive"
         open={Boolean(rejectTarget)}
         onOpenChange={(open) => {
           if (!open) setRejectTarget(null)

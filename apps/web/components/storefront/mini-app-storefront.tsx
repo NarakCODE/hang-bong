@@ -29,7 +29,6 @@ import { ActiveOrderSection } from "@/components/storefront/active-order-section
 import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
   CheckoutModal,
-  type AbaPaywaySubOption,
   type StorefrontDeliveryRateOption,
   type StorefrontDeliveryZoneOption,
 } from "@/components/storefront/checkout-modal"
@@ -85,8 +84,8 @@ function resolveInitialPaymentMethod(
   payway: StorefrontPaywayConfig
 ): StorefrontPaymentMethod {
   const methods = new Set(payway.enabledMethods)
-  if (methods.has("khqr") || methods.has("abapay") || methods.has("cards")) {
-    return "aba_payway"
+  if (methods.has("khqr")) {
+    return "khqr_direct"
   }
   if (walletEnabled && methods.has("wallet")) {
     return "wallet"
@@ -95,15 +94,6 @@ function resolveInitialPaymentMethod(
     return "cod"
   }
   return "khqr_direct"
-}
-
-function resolveInitialAbaSubOption(
-  payway: StorefrontPaywayConfig
-): AbaPaywaySubOption {
-  const methods = new Set(payway.enabledMethods)
-  if (methods.has("khqr")) return "abapay_khqr"
-  if (methods.has("abapay")) return "abapay_deeplink"
-  return "cards"
 }
 
 export function MiniAppStorefront({ data: initialData }: { data: PublicStorefrontData }) {
@@ -120,10 +110,10 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     }
     return {
       enabledMethods: store.walletEnabled
-        ? ["khqr", "abapay", "cards", "cod", "wallet"]
-        : ["khqr", "abapay", "cards", "cod"],
+        ? ["khqr", "cod", "wallet"]
+        : ["khqr", "cod"],
       usdToKhrRate: DEFAULT_USD_TO_KHR_RATE,
-      allowDeposits: true,
+      allowDeposits: false,
       defaultDepositPercent: 30,
     }
   }, [data.payway, store.walletEnabled])
@@ -220,9 +210,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       )?.id ??
       storeQrAccounts[0]?.id ??
       ""
-  )
-  const [abaSubOption, setAbaSubOption] = React.useState<AbaPaywaySubOption>(
-    () => resolveInitialAbaSubOption(effectivePayway)
   )
   const [useDeposit, setUseDeposit] = React.useState(false)
   const walletQuery = useStorefrontWallet(store.slug, tg.initData, {
@@ -510,9 +497,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
 
     const noteParts: string[] = []
     if (note.trim()) noteParts.push(note.trim())
-    if (paymentMethod === "aba_payway") {
-      noteParts.push(`ABA option: ${abaSubOption}`)
-    }
     if (effectivePayway.allowDeposits && useDeposit) {
       noteParts.push(
         `Deposit: ${depositPercent}% (${formatMoney(depositDueMinor, store.currency)})`
@@ -676,6 +660,11 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     ? products.find((item) => item.id === detailProductId) ?? null
     : null
 
+  const activeCategoryLabel =
+    activeCategory === "all"
+      ? undefined
+      : categories.find((category) => category.id === activeCategory)?.name
+
   const showFloatingCartBar =
     cartSummary.items.length > 0 &&
     (activeTab === "shop" || activeTab === "cart")
@@ -719,6 +708,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
                 currency={store.currency}
                 productLayout={ui.productLayout}
                 cart={cart}
+                activeCategoryLabel={activeCategoryLabel}
                 hasActiveFilters={
                   activeCategory !== "all" || search.trim().length > 0
                 }
@@ -738,7 +728,24 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         ) : null}
 
         {activeTab !== "shop" ? (
-          <List>
+          <>
+            <header className="flex items-baseline justify-between gap-3 px-4 pt-3 pb-1">
+              <h1 className="text-title-mini-medium text-text-primary">
+                {activeTab === "cart" ? "Your cart" : "Order status"}
+              </h1>
+              {activeTab === "cart" && cartSummary.count > 0 ? (
+                <span className="text-body-mini-medium text-text-secondary tabular-nums">
+                  {cartSummary.count}{" "}
+                  {cartSummary.count === 1 ? "item" : "items"}
+                </span>
+              ) : activeTab === "order" && activeOrder ? (
+                <span className="font-mono text-body-mini-medium text-text-secondary tabular-nums">
+                  {activeOrder.orderNumber}
+                </span>
+              ) : null}
+            </header>
+
+            <List>
             {activeTab === "cart" ? (
               <main className="flex flex-col gap-3">
                 {cartSummary.items.length === 0 ? (
@@ -882,103 +889,117 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
               </main>
             ) : null}
           </List>
+          </>
         ) : null}
 
         <div className="hangbong-tma-bottom-dock">
-          {showFloatingCartBar ? (
-            <div className="hangbong-tma-actionbar">
-              {activeTab === "shop" ? (
-                <Button
-                  type="button"
-                  mode="filled"
-                  size="l"
-                  stretched
-                  className="tabular-nums"
-                  onClick={() => {
-                    triggerHaptic("light")
-                    setActiveTab("cart")
-                  }}
-                >
-                  View cart ({cartSummary.count}) ·{" "}
-                  {formatMoney(cartSummary.subtotalMinor, store.currency)}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  mode="filled"
-                  size="l"
-                  stretched
-                  className="tabular-nums"
-                  onClick={() => {
-                    triggerHaptic("light")
-                    setCheckoutOpen(true)
-                  }}
-                >
-                  Checkout · {formatMoney(cartSummary.totalMinor, store.currency)}
-                </Button>
-              )}
-            </div>
-          ) : null}
-
-          <Tabbar
-            role="navigation"
-            aria-label="Storefront navigation"
-            className="hangbong-tma-tabbar"
-          >
-            <Tabbar.Item
-              text="Shop"
-              selected={activeTab === "shop"}
-              aria-current={activeTab === "shop" ? "page" : undefined}
-              onClick={() => {
-                triggerHaptic("selection")
-                setActiveTab("shop")
-              }}
-            >
-              <HugeiconsIcon icon={ShoppingBag01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
-            </Tabbar.Item>
-            <Tabbar.Item
-              text="Cart"
-              selected={activeTab === "cart"}
-              aria-current={activeTab === "cart" ? "page" : undefined}
-              onClick={() => {
-                triggerHaptic("selection")
-                setActiveTab("cart")
-              }}
-            >
-              <div className="relative inline-flex items-center justify-center">
-                <HugeiconsIcon icon={ShoppingCart01Icon} strokeWidth={2} aria-hidden="true" className="size-7" />
-                {cartSummary.count > 0 ? (
-                  <Badge
-                    type="number"
-                    mode="primary"
-                    className="absolute start-4 -top-1.5 m-0 min-w-6 justify-center tabular-nums"
+          <div className="hangbong-tma-dock-inner">
+            {showFloatingCartBar ? (
+              <div className="hangbong-tma-actionbar">
+                {activeTab === "shop" ? (
+                  <Button
+                    type="button"
+                    mode="filled"
+                    size="l"
+                    stretched
+                    className="tabular-nums"
+                    onClick={() => {
+                      triggerHaptic("light")
+                      setActiveTab("cart")
+                    }}
                   >
-                    {cartSummary.count}
-                  </Badge>
-                ) : null}
+                    View cart ({cartSummary.count}) ·{" "}
+                    {formatMoney(cartSummary.subtotalMinor, store.currency)}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    mode="filled"
+                    size="l"
+                    stretched
+                    className="tabular-nums"
+                    onClick={() => {
+                      triggerHaptic("light")
+                      setCheckoutOpen(true)
+                    }}
+                  >
+                    Checkout ·{" "}
+                    {formatMoney(cartSummary.totalMinor, store.currency)}
+                  </Button>
+                )}
               </div>
-            </Tabbar.Item>
-            <Tabbar.Item
-              text="Order"
-              selected={activeTab === "order"}
-              aria-current={activeTab === "order" ? "page" : undefined}
-              onClick={() => {
-                triggerHaptic("selection")
-                setActiveTab("order")
-              }}
+            ) : null}
+
+            <Tabbar
+              role="navigation"
+              aria-label="Storefront navigation"
+              className="hangbong-tma-tabbar"
             >
-              <div className="relative inline-flex items-center justify-center">
-                <ReceiptTextIcon aria-hidden="true" className="size-7" />
-                {activeOrder ? (
-                  <Badge
-                    type="dot"
-                    mode="primary"
-                    className="absolute -end-2 -top-0.5 m-0"
+              <Tabbar.Item
+                text="Shop"
+                selected={activeTab === "shop"}
+                aria-current={activeTab === "shop" ? "page" : undefined}
+                onClick={() => {
+                  triggerHaptic("selection")
+                  setActiveTab("shop")
+                }}
+              >
+                <HugeiconsIcon
+                  icon={ShoppingBag01Icon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                  className="size-6"
+                />
+              </Tabbar.Item>
+              <Tabbar.Item
+                text="Cart"
+                selected={activeTab === "cart"}
+                aria-current={activeTab === "cart" ? "page" : undefined}
+                onClick={() => {
+                  triggerHaptic("selection")
+                  setActiveTab("cart")
+                }}
+              >
+                <div className="relative inline-flex items-center justify-center">
+                  <HugeiconsIcon
+                    icon={ShoppingCart01Icon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className="size-6"
                   />
-                ) : null}
-              </div>
-            </Tabbar.Item>
-          </Tabbar>
+                  {cartSummary.count > 0 ? (
+                    <Badge
+                      type="number"
+                      mode="primary"
+                      className="absolute start-3.5 -top-1.5 m-0 min-w-5 justify-center tabular-nums"
+                    >
+                      {cartSummary.count}
+                    </Badge>
+                  ) : null}
+                </div>
+              </Tabbar.Item>
+              <Tabbar.Item
+                text="Order"
+                selected={activeTab === "order"}
+                aria-current={activeTab === "order" ? "page" : undefined}
+                onClick={() => {
+                  triggerHaptic("selection")
+                  setActiveTab("order")
+                }}
+              >
+                <div className="relative inline-flex items-center justify-center">
+                  <ReceiptTextIcon aria-hidden="true" className="size-6" />
+                  {activeOrder ? (
+                    <Badge
+                      type="dot"
+                      mode="primary"
+                      className="absolute -end-1.5 -top-0.5 m-0"
+                    />
+                  ) : null}
+                </div>
+              </Tabbar.Item>
+            </Tabbar>
+          </div>
         </div>
       </div>
 
@@ -1052,8 +1073,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         qrAccounts={storeQrAccounts}
         selectedQrAccountId={selectedQrAccountId}
         onSelectQrAccountId={setSelectedQrAccountId}
-        abaSubOption={abaSubOption}
-        onAbaSubOptionChange={setAbaSubOption}
         useDeposit={useDeposit}
         onUseDepositChange={setUseDeposit}
         depositPercent={depositPercent}

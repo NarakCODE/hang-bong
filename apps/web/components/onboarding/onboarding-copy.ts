@@ -1,3 +1,4 @@
+import { resolveStorefrontUrlPrefix } from "@/lib/app-url"
 import type { Locale, OnboardingStepId } from "@/lib/hangbong-types"
 
 export interface OnboardingCopy {
@@ -152,7 +153,7 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     basics: {
       storeNameLabel: "Store name",
       storeNamePlaceholder: "Roast & Co. Coffee",
-      slugPrefix: "shop.hangbong.app/",
+      slugPrefix: resolveStorefrontUrlPrefix(),
       slugLabel: "Storefront link",
       slugHint: "Lowercase letters, numbers, and hyphens only.",
       slugAvailable: "Valid link",
@@ -273,7 +274,7 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
     basics: {
       storeNameLabel: "ឈ្មោះហាង",
       storeNamePlaceholder: "Roast & Co. Coffee",
-      slugPrefix: "shop.hangbong.app/",
+      slugPrefix: resolveStorefrontUrlPrefix(),
       slugLabel: "តំណភ្ជាប់ហាង",
       slugHint: "ប្រើតែអក្សរឡាតាំងតូច លេខ និងសញ្ញាដក (-)។",
       slugAvailable: "ត្រឹមត្រូវ",

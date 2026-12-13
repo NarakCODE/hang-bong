@@ -17,6 +17,7 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 
 import { ModeToggle } from "@/components/mode-toggle"
+import { resolveClientAppOrigin } from "@/lib/app-url"
 import { cn } from "@/lib/utils"
 
 type ApprovalFilter = UserApprovalStatus | "all"
@@ -215,7 +216,7 @@ export default function ApprovalsPrototypeClient() {
       const origin =
         typeof window !== "undefined"
           ? window.location.origin
-          : "http://localhost:3000"
+          : resolveClientAppOrigin()
       const reviewUrl = `${origin}/admin/approvals?q=${encodeURIComponent(merchant.email)}`
       setLastEmailPreview({
         recipient: SUPER_ADMIN_EMAIL,

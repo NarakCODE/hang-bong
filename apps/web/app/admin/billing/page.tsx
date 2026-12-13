@@ -462,8 +462,8 @@ function VerificationQueueTab({
                     className={cn(
                       "flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-start transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       isSelected
-                        ? "bg-control-selected"
-                        : "hover:bg-control-hover/50"
+                        ? "bg-brand-tint-hover"
+                        : "hover:bg-brand-tint-subtle"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -651,12 +651,11 @@ function VerificationQueueTab({
                   <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
                     <Button
                       type="button"
-                      mode="secondary"
+                      mode="destructive"
                       size="small"
                       iconStart={<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />}
                       loading={{ isLoading: submitting === "rejected" }}
                       disabled={Boolean(submitting)}
-                      className="text-red-emphasis"
                       onClick={() => void handleReview("rejected")}
                     >
                       Reject submission
@@ -1557,7 +1556,7 @@ function RevenueAndPlansTab({
                   {plans.map((plan) => (
                     <tr
                       key={plan.code}
-                      className="transition-none hover:bg-control-hover/40"
+                      className="transition-none hover:bg-brand-tint-subtle"
                     >
                       <td className="px-4 py-3">
                         <div className="flex min-w-0 flex-col">

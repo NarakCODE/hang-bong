@@ -22,7 +22,7 @@ const bubbleVariants = cva(
     variants: {
       variant: {
         default:
-          "*:data-[slot=bubble-content]:border-transparent *:data-[slot=bubble-content]:bg-fill-primary *:data-[slot=bubble-content]:text-text-white",
+          "*:data-[slot=bubble-content]:border-transparent *:data-[slot=bubble-content]:bg-fill-primary *:data-[slot=bubble-content]:text-primary-foreground",
         secondary:
           "*:data-[slot=bubble-content]:border-border-gray *:data-[slot=bubble-content]:bg-bg-secondary *:data-[slot=bubble-content]:text-text-primary",
         muted:

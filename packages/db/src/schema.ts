@@ -392,6 +392,15 @@ export const users = pgTable(
     reviewedByUserId: uuid("reviewed_by_user_id"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     reviewNote: text("review_note"),
+    assignedPlanCode: planEnum("assigned_plan_code"),
+    assignedPlanCycle: subscriptionBillingCycleEnum("assigned_plan_cycle"),
+    assignedPlanDurationDays: integer("assigned_plan_duration_days"),
+    assignedPlanNoExpiry: boolean("assigned_plan_no_expiry")
+      .notNull()
+      .default(false),
+    assignedPlanAppliedAt: timestamp("assigned_plan_applied_at", {
+      withTimezone: true,
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -406,6 +415,10 @@ export const users = pgTable(
       columns: [table.reviewedByUserId],
       foreignColumns: [table.id],
     }).onDelete("set null"),
+    check(
+      "users_assigned_plan_duration_check",
+      sql`${table.assignedPlanDurationDays} IS NULL OR ${table.assignedPlanDurationDays} BETWEEN 1 AND 3650`
+    ),
   ]
 )
 

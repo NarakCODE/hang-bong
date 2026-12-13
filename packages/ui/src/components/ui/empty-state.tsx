@@ -2,6 +2,7 @@
 
 import {
   isValidElement,
+  useSyncExternalStore,
   type AriaRole,
   type ComponentProps,
   type ReactNode,
@@ -141,6 +142,73 @@ function isEmptyStateIconDescriptor(
   );
 }
 
+function subscribeThemePreset(callback: () => void) {
+  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+    return () => {};
+  }
+  const observer = new MutationObserver(callback);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme-preset'],
+  });
+  return () => observer.disconnect();
+}
+
+function getClientThemePreset(): 'blue' | 'carbon' {
+  if (typeof document === 'undefined') return 'blue';
+  return document.documentElement.getAttribute('data-theme-preset') === 'carbon'
+    ? 'carbon'
+    : 'blue';
+}
+
+function getServerThemePreset(): 'blue' | 'carbon' {
+  return 'blue';
+}
+
+/** Resolves the static Nucleo SVG path for the active theme preset. */
+export function resolveNucleoIconSrc(
+  nucleoName: string,
+  preset: 'blue' | 'carbon' = 'blue',
+): string {
+  return preset === 'carbon'
+    ? `/nucleo/carbon/${nucleoName}.svg`
+    : `/nucleo/${nucleoName}.svg`;
+}
+
+export interface NucleoIconProps
+  extends Omit<ComponentProps<'img'>, 'src' | 'alt'> {
+  /** Nucleo SVG filename without `.svg` extension. */
+  name: string;
+  /** Decorative icons default to empty alt text. */
+  alt?: string;
+}
+
+/** Renders a Nucleo system icon SVG matched to the active theme preset. */
+export function NucleoIcon({
+  name,
+  alt = '',
+  className,
+  decoding = 'async',
+  ...props
+}: NucleoIconProps) {
+  const preset = useSyncExternalStore(
+    subscribeThemePreset,
+    getClientThemePreset,
+    getServerThemePreset,
+  );
+
+  return (
+    <img
+      src={resolveNucleoIconSrc(name, preset)}
+      alt={alt}
+      aria-hidden={alt === '' ? true : undefined}
+      decoding={decoding}
+      className={cn('shrink-0 select-none', className)}
+      {...props}
+    />
+  );
+}
+
 /** Renders a Nucleo system icon SVG from `/nucleo/` scaled for the empty state size. */
 function renderNucleoIcon(
   nucleoName: string,
@@ -149,15 +217,12 @@ function renderNucleoIcon(
 ): ReactNode {
   const iconConfig = ICON_SIZE_CONFIG[size];
   return (
-    <img
-      src={`/nucleo/${nucleoName}.svg`}
-      alt=""
-      aria-hidden="true"
+    <NucleoIcon
+      name={nucleoName}
       width={iconConfig.px}
       height={iconConfig.px}
-      decoding="async"
       data-slot="empty-state-icon"
-      className={cn('shrink-0 select-none', iconConfig.className, className)}
+      className={cn(iconConfig.className, className)}
     />
   );
 }

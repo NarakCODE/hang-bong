@@ -264,8 +264,7 @@ export async function processNormalizedMessengerEvents(
               })
               .join(", ")
 
-            const storefrontBase =
-              env.MINI_APP_BASE_URL || "http://localhost:3000"
+            const storefrontBase = env.MINI_APP_BASE_URL
             const checkoutUrl = `${storefrontBase}/s/${encodeURIComponent(store.slug)}?live=${encodeURIComponent(
               parsed.items.map((i) => `${i.code}:${i.quantity}`).join(",")
             )}`

@@ -231,7 +231,7 @@ export function CustomerContextBody({
                   key={order.id}
                   href={`/dashboard/orders?order=${order.id}`}
                   onClick={onNavigateOrder}
-                  className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2.5 transition-none hover:bg-control-hover/60"
+                  className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2.5 transition-none hover:bg-brand-tint-subtle"
                 >
                   <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex items-center gap-2">

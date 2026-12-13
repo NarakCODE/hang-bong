@@ -202,7 +202,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       icon: <HugeiconsIcon icon={BankIcon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "finance:view",
       section: "insights",
-      keywords: "payway settlements payouts delivery zones",
+      keywords: "settlements payouts delivery zones",
     },
     {
       key: "team",

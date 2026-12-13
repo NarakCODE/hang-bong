@@ -304,20 +304,6 @@ export const SUBSCRIPTION_PLAN_MATRIX_CATEGORIES: readonly PlanFeatureCategorySp
           }),
         },
         {
-          id: "aba_payway",
-          label: "ABA PayWay checkout",
-          description:
-            "Accept ABA PayWay online checkout links in addition to KHQR and manual bank transfers.",
-          indented: true,
-          resolve: (plan) => ({
-            kind: "boolean",
-            included:
-              plan.khqrTier === "tier2" ||
-              plan.monthlyPriceUsdMinor > 0 ||
-              planMatchesFeature(plan, /payway/i),
-          }),
-        },
-        {
           id: "store_wallet",
           label: "Customer store wallet",
           description:

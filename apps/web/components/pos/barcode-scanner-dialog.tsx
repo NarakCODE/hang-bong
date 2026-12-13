@@ -1,17 +1,18 @@
 "use client"
 
 import * as React from "react"
-import { ScanBarcodeIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import {
   Dialog,
   DialogBody,
+  DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  type DialogOverlayZIndex,
 } from "@workspace/ui/components/ui/dialog"
 import { Input } from "@workspace/ui/components/ui/input"
 
@@ -19,157 +20,275 @@ type BarcodeDetectorLike = {
   detect(source: HTMLVideoElement): Promise<Array<{ rawValue?: string }>>
 }
 
+type BarcodeDetectorConstructor = {
+  new (opts?: { formats?: string[] }): BarcodeDetectorLike
+  getSupportedFormats?: () => Promise<string[]>
+}
+
 declare global {
   interface Window {
-    BarcodeDetector?: new (opts?: { formats?: string[] }) => BarcodeDetectorLike
+    BarcodeDetector?: BarcodeDetectorConstructor
   }
 }
+
+type CameraStatus = "idle" | "scanning" | "unsupported" | "error"
+
+const BARCODE_FORMATS = [
+  "ean_13",
+  "ean_8",
+  "upc_a",
+  "upc_e",
+  "code_128",
+  "code_39",
+  "qr_code",
+] as const
 
 export function BarcodeScannerDialog({
   open,
   onOpenChange,
   onDetected,
   title = "Scan barcode",
-  description = "Point your camera at a product barcode or enter the code manually.",
+  description = "Scan with your camera or a USB/Bluetooth scanner, or type a code below.",
+  overlayZIndex = "dialog",
+  disablePortal = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onDetected: (code: string) => void
   title?: string
   description?: string
+  overlayZIndex?: DialogOverlayZIndex
+  disablePortal?: boolean
 }) {
+  const formId = React.useId()
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
+  const streamRef = React.useRef<MediaStream | null>(null)
+  const manualInputRef = React.useRef<HTMLInputElement | null>(null)
+  const onDetectedRef = React.useRef(onDetected)
+  const onOpenChangeRef = React.useRef(onOpenChange)
+
   const [manualCode, setManualCode] = React.useState("")
-  const [cameraError, setCameraError] = React.useState<string | null>(null)
-  const [supportsDetector, setSupportsDetector] = React.useState(false)
+  const [manualError, setManualError] = React.useState<string | null>(null)
+  const [cameraStatus, setCameraStatus] = React.useState<CameraStatus>("idle")
+
+  React.useEffect(() => {
+    onDetectedRef.current = onDetected
+    onOpenChangeRef.current = onOpenChange
+  })
+
+  const stopCameraStream = React.useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+  }, [])
+
+  const attachVideoElement = React.useCallback(
+    (node: HTMLVideoElement | null) => {
+      videoRef.current = node
+      if (node && streamRef.current) {
+        node.srcObject = streamRef.current
+        void node.play().catch(() => {})
+      }
+    },
+    []
+  )
+
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) {
+        stopCameraStream()
+        setCameraStatus("idle")
+        setManualCode("")
+        setManualError(null)
+      }
+      onOpenChangeRef.current(nextOpen)
+    },
+    [stopCameraStream]
+  )
 
   React.useEffect(() => {
     if (!open) return
-    setCameraError(null)
-    const hasDetector =
-      typeof window !== "undefined" && typeof window.BarcodeDetector === "function"
-    setSupportsDetector(hasDetector)
 
-    let stream: MediaStream | null = null
     let cancelled = false
     let timerId: number | null = null
 
-    async function start() {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Camera access is not supported in this browser.")
+    async function startScanner() {
+      const detectorCtor =
+        typeof window !== "undefined" ? window.BarcodeDetector : undefined
+      const canCapture =
+        typeof navigator !== "undefined" &&
+        Boolean(navigator.mediaDevices?.getUserMedia)
+
+      if (!canCapture || typeof detectorCtor !== "function") {
+        await Promise.resolve()
+        if (!cancelled) {
+          setCameraStatus("unsupported")
+          manualInputRef.current?.focus()
+        }
         return
       }
+
+      let formats: string[] = [...BARCODE_FORMATS]
+      if (typeof detectorCtor.getSupportedFormats === "function") {
+        const available = await detectorCtor
+          .getSupportedFormats()
+          .catch((): string[] => [])
+        formats = BARCODE_FORMATS.filter((fmt) => available.includes(fmt))
+      }
+      if (cancelled) return
+
+      if (formats.length === 0) {
+        setCameraStatus("unsupported")
+        manualInputRef.current?.focus()
+        return
+      }
+
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        const detector = new detectorCtor({ formats })
+        const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "environment" },
           audio: false,
         })
         if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop())
+          stream.getTracks().forEach((track) => track.stop())
           return
         }
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-          await videoRef.current.play().catch(() => {})
-        }
-        if (hasDetector && window.BarcodeDetector) {
-          const detector = new window.BarcodeDetector({
-            formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "qr_code"],
-          })
-          const scanLoop = async () => {
-            if (cancelled || !videoRef.current) return
-            try {
-              if (videoRef.current.readyState >= 2) {
-                const hits = await detector.detect(videoRef.current)
-                const raw = hits[0]?.rawValue?.trim()
-                if (raw) {
-                  onDetected(raw)
-                  onOpenChange(false)
-                  return
-                }
+        streamRef.current = stream
+        setCameraStatus("scanning")
+
+        const scanLoop = async () => {
+          const videoEl = videoRef.current
+          if (cancelled || !videoEl) return
+          try {
+            if (videoEl.readyState >= 2) {
+              const hits = await detector.detect(videoEl)
+              const raw = hits[0]?.rawValue?.trim()
+              if (raw) {
+                stopCameraStream()
+                onDetectedRef.current(raw)
+                handleOpenChange(false)
+                return
               }
-            } catch {
-              // Ignore single-frame detection errors while camera focuses.
             }
-            if (!cancelled) {
-              timerId = window.setTimeout(scanLoop, 250)
-            }
+          } catch {
+            // Ignore single-frame detection errors while camera focuses.
           }
-          timerId = window.setTimeout(scanLoop, 300)
+          if (!cancelled) {
+            timerId = window.setTimeout(scanLoop, 250)
+          }
         }
+
+        timerId = window.setTimeout(scanLoop, 300)
       } catch {
-        setCameraError("Could not start camera. Enter the barcode manually below.")
+        if (!cancelled) {
+          setCameraStatus("error")
+          manualInputRef.current?.focus()
+        }
       }
     }
 
-    void start()
+    void startScanner()
+
     return () => {
       cancelled = true
       if (timerId !== null) window.clearTimeout(timerId)
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop())
-      }
+      stopCameraStream()
     }
-  }, [onDetected, onOpenChange, open])
+  }, [handleOpenChange, open, stopCameraStream])
 
-  const submitManual = (e: React.FormEvent) => {
-    e.preventDefault()
+  const submitManual = (event: React.FormEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
     const clean = manualCode.trim()
-    if (!clean) return
-    onDetected(clean)
-    setManualCode("")
-    onOpenChange(false)
+    if (!clean) {
+      setManualError("Enter or scan a barcode before applying.")
+      manualInputRef.current?.focus()
+      return
+    }
+    onDetectedRef.current(clean)
+    handleOpenChange(false)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ScanBarcodeIcon className="size-4 text-text-secondary" aria-hidden="true" />
-            {title}
-          </DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        variant="structured"
+        size="md"
+        contentPadding="regions"
+        overlayZIndex={overlayZIndex}
+        disablePortal={disablePortal}
+        hasAccessibleTitle
+        hasAccessibleDescription
+      >
+        <DialogHeader
+          divider
+          className="flex-row items-start justify-between gap-3"
+        >
+          <div className="flex min-w-0 flex-col gap-1">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </div>
+          <DialogCloseButton aria-label="Close barcode scanner" />
         </DialogHeader>
-        <DialogBody className="space-y-4">
-          {!cameraError ? (
-            <div className="overflow-hidden rounded-lg border border-border-gray bg-bg-secondary">
+
+        <DialogBody className="flex flex-col gap-4">
+          {cameraStatus === "scanning" ? (
+            <div className="overflow-hidden rounded-xl border border-border-gray bg-bg-secondary">
               <video
-                ref={videoRef}
+                ref={attachVideoElement}
                 playsInline
                 muted
+                aria-label="Live camera barcode viewfinder"
                 className="aspect-video w-full object-cover"
               />
             </div>
-          ) : (
-            <div className="rounded-lg border border-border-gray bg-bg-secondary p-4 text-body-s text-text-secondary">
-              {cameraError}
-            </div>
-          )}
-
-          {!supportsDetector && !cameraError ? (
-            <p className="text-body-xs text-text-secondary">
-              Automatic barcode detection is unavailable on this device. Type or paste the barcode below.
+          ) : cameraStatus === "unsupported" ? (
+            <p className="rounded-xl bg-bg-secondary px-3.5 py-2.5 text-body-small-regular text-text-secondary">
+              Camera barcode scanning is unavailable in this browser. Focus the
+              field below for a hardware scanner or type the code directly.
+            </p>
+          ) : cameraStatus === "error" ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-border bg-amber-muted-fill px-3.5 py-2.5 text-body-small-regular text-amber-emphasis"
+            >
+              Could not access the camera. Enter or scan the barcode manually
+              below.
             </p>
           ) : null}
 
-          <form onSubmit={submitManual} className="flex items-end gap-2">
-            <div className="flex-1">
-              <Input
-                label="Manual barcode"
-                placeholder="8850123456789"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-              />
-            </div>
-            <Button type="submit" mode="primary" disabled={!manualCode.trim()}>
-              Apply
-            </Button>
+          <form id={formId} onSubmit={submitManual}>
+            <Input
+              ref={manualInputRef}
+              label="Barcode"
+              placeholder="8850123456789"
+              value={manualCode}
+              inputClassName="font-mono"
+              reserveFeedbackSpace
+              error={Boolean(manualError)}
+              errorMessage={manualError ?? undefined}
+              onChange={(event) => {
+                if (manualError) setManualError(null)
+                setManualCode(event.target.value)
+              }}
+            />
           </form>
         </DialogBody>
-        <DialogFooter>
-          <Button type="button" mode="secondary" onClick={() => onOpenChange(false)}>
-            Close
+
+        <DialogFooter divider className="flex-wrap gap-2">
+          <Button
+            type="button"
+            mode="secondary"
+            onClick={() => handleOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} mode="primary">
+            Apply barcode
           </Button>
         </DialogFooter>
       </DialogContent>

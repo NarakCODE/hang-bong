@@ -9,6 +9,8 @@ import {
   InboxIcon,
   Message01Icon,
   Notification03Icon,
+  PaintBoardIcon,
+  Plug01Icon,
   SearchIcon,
   SettingsIcon,
   UserGroupIcon,
@@ -19,7 +21,6 @@ import {
   FileCheck2Icon,
   LandmarkIcon,
   MegaphoneIcon,
-  MessageSquareIcon,
   PackageIcon,
   PlusIcon,
   QrCodeIcon,
@@ -135,7 +136,13 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
     case "profile":
       return <UserRoundIcon aria-hidden="true" />
     case "appearance":
-      return <SlidersHorizontalIcon aria-hidden="true" />
+      return (
+        <HugeiconsIcon
+          icon={PaintBoardIcon}
+          strokeWidth={2}
+          aria-hidden="true"
+        />
+      )
     case "notifications":
       return (
         <HugeiconsIcon
@@ -145,7 +152,13 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
         />
       )
     case "channels":
-      return <MessageSquareIcon aria-hidden="true" />
+      return (
+        <HugeiconsIcon
+          icon={Plug01Icon}
+          strokeWidth={2}
+          aria-hidden="true"
+        />
+      )
     case "payments":
       return <QrCodeIcon aria-hidden="true" />
     case "delivery":

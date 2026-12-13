@@ -84,6 +84,10 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
     "Broadcasts"
   )
   assert.equal(
+    resolveDashboardRouteTitle("/settings/channels", NAV_LABELS.en),
+    "Connect Apps · Settings"
+  )
+  assert.equal(
     resolveDashboardRouteTitle(
       "/dashboard/products/prod-1",
       NAV_LABELS.en,
@@ -107,7 +111,8 @@ test("HangBongMark variants and static SVG favicons stay in sync", () => {
     const html = renderToStaticMarkup(createElement(HangBongMark, { variant }))
     assert.match(html, new RegExp(`data-variant="${variant}"`))
     assert.match(html, /data-generation="current"/)
-    assert.match(html, /translate\(45\.5, 62\) scale\(1\.32\)/)
+    assert.match(html, /rx="44"/)
+    assert.match(html, /translate\(62, 62\) scale\(1\.32\)/)
     if (variant === "local") {
       assert.match(html, /cx="204" cy="52"/)
     }

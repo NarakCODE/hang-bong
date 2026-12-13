@@ -37,6 +37,8 @@ import {
   createTelegramSecurityTransport,
   type SecurityAlertTransport,
 } from "./lib/security-alerts.js"
+import type { TurnstileVerifier } from "./lib/turnstile.js"
+import { parseAllowedOrigins } from "./lib/ws-hub-pure.js"
 import { wsHub } from "./lib/ws-hub.js"
 import { registerErrorHandler } from "./middleware/error-handler.js"
 import { registerIdempotencyPersistence } from "./middleware/idempotency.js"
@@ -70,6 +72,7 @@ export { isOperationalRequestAuthorized }
 export async function buildApp(options?: {
   emailTransport?: EmailTransport
   securityAlertTransport?: SecurityAlertTransport | null
+  turnstileVerifier?: TurnstileVerifier
 }) {
   const app = Fastify({
     disableRequestLogging: true,
@@ -101,7 +104,7 @@ export async function buildApp(options?: {
   app.setSerializerCompiler(serializerCompiler)
 
   await app.register(cors, {
-    origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()),
+    origin: parseAllowedOrigins(env.CORS_ORIGIN),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
@@ -386,7 +389,10 @@ export async function buildApp(options?: {
       .send(media.body)
   })
 
-  await registerAuthRoutes(app, { emailTransport: options?.emailTransport })
+  await registerAuthRoutes(app, {
+    emailTransport: options?.emailTransport,
+    turnstileVerifier: options?.turnstileVerifier,
+  })
   await registerStoreRoutes(app)
   await registerChannelRoutes(app)
   await registerDeliveryRoutes(app)

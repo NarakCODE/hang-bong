@@ -144,7 +144,6 @@ const PAYMENT_OPTIONS: Array<{
   labelKm: string
 }> = [
   { id: "khqr_direct", label: "KHQR", labelKm: "KHQR" },
-  { id: "aba_payway", label: "PayWay", labelKm: "PayWay" },
   { id: "cod", label: "COD", labelKm: "ទូទាត់ពេលដល់" },
   { id: "wallet", label: "Wallet", labelKm: "កាបូប" },
 ]
@@ -1197,7 +1196,7 @@ function InboxRightPaneContent({
                             "flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-body-mini-regular transition-none",
                             active
                               ? "bg-bg-primary text-text-primary ring-1 ring-inset ring-border"
-                              : "bg-transparent text-text-secondary hover:bg-control-hover/70"
+                              : "bg-transparent text-text-secondary hover:bg-brand-tint-subtle"
                           )}
                         >
                           <button
@@ -1237,7 +1236,7 @@ function InboxRightPaneContent({
                       type="button"
                       aria-expanded={pastOrdersExpanded}
                       onClick={() => setPastOrdersExpanded((v) => !v)}
-                      className="-mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-body-mini-medium text-text-secondary transition-none hover:bg-control-hover/50 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="-mx-2 flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-body-mini-medium text-text-secondary transition-none hover:bg-brand-tint-subtle hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span>
                         {isKm ? "ការបញ្ជាទិញមុនៗ" : "Past orders"} (
@@ -1262,7 +1261,7 @@ function InboxRightPaneContent({
                             <Link
                               key={ord.id}
                               href={`/dashboard/orders?order=${ord.id}`}
-                              className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-body-mini-regular transition-none hover:bg-control-hover/60"
+                              className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-body-mini-regular transition-none hover:bg-brand-tint-subtle"
                             >
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <span className="font-mono text-text-primary tabular-nums">

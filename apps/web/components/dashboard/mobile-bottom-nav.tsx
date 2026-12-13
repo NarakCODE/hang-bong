@@ -100,7 +100,7 @@ export function MobileBottomNav() {
             className={cn(
               "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-body-micro-medium transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               isActive
-                ? "bg-control-selected text-blue-emphasis"
+                ? "bg-brand-tint-hover text-blue-emphasis"
                 : "text-text-secondary"
             )}
           >
