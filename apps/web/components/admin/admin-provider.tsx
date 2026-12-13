@@ -3,7 +3,12 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 
-import type { UserApprovalStatus } from "@hangbong/contracts"
+import type {
+  ActivateStorePlanBody,
+  ActivateUserPlanBody,
+  AdminPlanAssignmentInput,
+  UserApprovalStatus,
+} from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
 import {
   runServerAction,
@@ -19,6 +24,8 @@ import {
   type QueryStatus,
 } from "@/hooks"
 import {
+  activateAdminStorePlan,
+  activateAdminUserPlan,
   createStoreImpersonation,
   emailSuperAdminForMerchant,
   overrideStoreEntitlement,
@@ -72,7 +79,12 @@ interface AdminContextValue {
   reviewUserApproval: (
     userId: string,
     decision: UserApprovalStatus,
-    note?: string
+    note?: string,
+    assignedPlan?: AdminPlanAssignmentInput | null
+  ) => Promise<boolean>
+  activateUserPlan: (
+    userId: string,
+    input: ActivateUserPlanBody
   ) => Promise<boolean>
   emailSuperAdmin: (userId: string) => Promise<boolean>
   suspendStore: (storeId: string, reason: string) => Promise<boolean>
@@ -85,6 +97,10 @@ interface AdminContextValue {
       khqrTier: KhqrTier
       walletEnabled: boolean
     }
+  ) => Promise<boolean>
+  activateStorePlan: (
+    storeId: string,
+    input: ActivateStorePlanBody
   ) => Promise<boolean>
   resyncWebhook: (storeId: string) => Promise<boolean>
   syncStoreLogo: (storeId: string) => Promise<boolean>
@@ -220,6 +236,9 @@ export function AdminProvider({
     void queryClient.invalidateQueries({
       queryKey: [...queryKeys.adminScope(adminScope), "stores"],
     })
+    void queryClient.invalidateQueries({
+      queryKey: [...queryKeys.adminScope(adminScope), "platform-revenue"],
+    })
   }, [adminScope, principalId, queryClient])
 
   const invalidateAdminUsers = React.useCallback(() => {
@@ -306,6 +325,39 @@ export function AdminProvider({
       return res.ok ? res.value : false
     },
     [invalidateAdminStores, refreshAuditIfActive, runAction]
+  )
+
+  const activateStorePlan = React.useCallback(
+    async (
+      storeId: string,
+      input: ActivateStorePlanBody
+    ): Promise<boolean> => {
+      const res = await runAction(`store:plan:${storeId}`, async () => {
+        const target = storesRef.current.find((s) => s.id === storeId)
+        const result = await runServerAction(() =>
+          activateAdminStorePlan(storeId, input)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateAdminStores()
+        invalidateAdminUsers()
+        refreshAuditIfActive()
+        toast.success({
+          heading: `Plan updated for ${target?.name ?? result.data.name}`,
+          description:
+            input.planCode === "free"
+              ? "Store moved to Free plan."
+              : input.durationMode === "no_expiry"
+                ? `${input.planCode.toUpperCase()} active with no expiration.`
+                : `${input.planCode.toUpperCase()} (${input.billingCycle}) activated.`,
+        })
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [invalidateAdminStores, invalidateAdminUsers, refreshAuditIfActive, runAction]
   )
 
   const resyncWebhook = React.useCallback(
@@ -404,11 +456,12 @@ export function AdminProvider({
     async (
       userId: string,
       decision: UserApprovalStatus,
-      note?: string
+      note?: string,
+      assignedPlan?: AdminPlanAssignmentInput | null
     ): Promise<boolean> => {
       const res = await runAction(`user:approval:${userId}`, async () => {
         const result = await runServerAction(() =>
-          reviewAdminUserApproval(userId, { decision, note })
+          reviewAdminUserApproval(userId, { decision, note, assignedPlan })
         )
         if (!result.ok) {
           toast.warning({ heading: result.message })
@@ -421,8 +474,9 @@ export function AdminProvider({
         if (decision === "approved") {
           toast.success({
             heading: `Authorized ${label}`,
-            description:
-              "Merchant can now create and launch stores in HangBong.",
+            description: assignedPlan && assignedPlan.planCode !== "free"
+              ? `Merchant approved with ${assignedPlan.planCode} launch plan.`
+              : "Merchant can now create and launch stores in HangBong.",
           })
         } else if (decision === "rejected") {
           toast.warning({
@@ -435,6 +489,40 @@ export function AdminProvider({
             description: note?.trim() || "Store creation paused until re-authorized.",
           })
         }
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [invalidateAdminStores, invalidateAdminUsers, refreshAuditIfActive, runAction]
+  )
+
+  const activateUserPlan = React.useCallback(
+    async (
+      userId: string,
+      input: ActivateUserPlanBody
+    ): Promise<boolean> => {
+      const res = await runAction(`user:plan:${userId}`, async () => {
+        const result = await runServerAction(() =>
+          activateAdminUserPlan(userId, input)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateAdminUsers()
+        invalidateAdminStores()
+        refreshAuditIfActive()
+        const label = result.data.email ?? result.data.displayName
+        toast.success({
+          heading:
+            (result.data.ownedStores?.length ?? 0) > 0
+              ? `Plan activated for ${label}`
+              : `Launch plan saved for ${label}`,
+          description:
+            (result.data.ownedStores?.length ?? 0) > 0
+              ? `${input.planCode.toUpperCase()} applied to merchant store.`
+              : `${input.planCode.toUpperCase()} will activate on their first store.`,
+        })
         return true
       })
       return res.ok ? res.value : false
@@ -526,10 +614,12 @@ export function AdminProvider({
       pendingKeys: pending.pendingKeys,
       isActionPending: pending.isPending,
       reviewUserApproval,
+      activateUserPlan,
       emailSuperAdmin,
       suspendStore,
       reactivateStore,
       overrideEntitlement,
+      activateStorePlan,
       resyncWebhook,
       syncStoreLogo,
       reviewKyc,
@@ -553,10 +643,12 @@ export function AdminProvider({
       pending.pendingKeys,
       pending.isPending,
       reviewUserApproval,
+      activateUserPlan,
       emailSuperAdmin,
       suspendStore,
       reactivateStore,
       overrideEntitlement,
+      activateStorePlan,
       resyncWebhook,
       syncStoreLogo,
       reviewKyc,

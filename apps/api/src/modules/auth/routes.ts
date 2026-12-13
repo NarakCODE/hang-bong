@@ -29,6 +29,10 @@ import {
 import { env } from "../../env.js"
 import type { EmailTransport } from "../../lib/email.js"
 import { resolveRequestGeoContext } from "../../lib/geo-policy.js"
+import {
+  assertTurnstileVerified,
+  type TurnstileVerifier,
+} from "../../lib/turnstile.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { emailSuperAdminMerchantReview } from "../admin/service.js"
 
@@ -70,7 +74,10 @@ const cookie = {
 
 export async function registerAuthRoutes(
   app: ZodApp,
-  options?: { emailTransport?: EmailTransport }
+  options?: {
+    emailTransport?: EmailTransport
+    turnstileVerifier?: TurnstileVerifier
+  }
 ): Promise<void> {
   app.post(
     "/api/v1/auth/register",
@@ -79,6 +86,10 @@ export async function registerAuthRoutes(
       schema: { body: registerBodySchema },
     },
     async (request, reply) => {
+      await assertTurnstileVerified(
+        { token: request.body.turnstileToken },
+        { verifier: options?.turnstileVerifier }
+      )
       const geoContext = await resolveRequestGeoContext(request)
       const session = await registerUser(request.body, {
         geoContext,
@@ -96,6 +107,10 @@ export async function registerAuthRoutes(
       schema: { body: registerStartBodySchema },
     },
     async (request, reply) => {
+      await assertTurnstileVerified(
+        { token: request.body.turnstileToken },
+        { verifier: options?.turnstileVerifier }
+      )
       const geoContext = await resolveRequestGeoContext(request)
       const data = await startEmailRegistration(request.body, {
         emailTransport: options?.emailTransport,
@@ -113,6 +128,10 @@ export async function registerAuthRoutes(
       schema: { body: registerResendBodySchema },
     },
     async (request, reply) => {
+      await assertTurnstileVerified(
+        { token: request.body.turnstileToken },
+        { verifier: options?.turnstileVerifier }
+      )
       const data = await resendEmailRegistrationOtp(request.body, {
         emailTransport: options?.emailTransport,
         logger: request.log,
@@ -223,6 +242,10 @@ export async function registerAuthRoutes(
       schema: { body: loginBodySchema },
     },
     async (request, reply) => {
+      await assertTurnstileVerified(
+        { token: request.body.turnstileToken },
+        { verifier: options?.turnstileVerifier }
+      )
       const result = await loginUser(request.body)
       if (!result.mfaRequired) {
         reply.setCookie("hb_session", result.accessToken, cookie)
@@ -273,6 +296,10 @@ export async function registerAuthRoutes(
       schema: { body: forgotPasswordBodySchema },
     },
     async (request) => {
+      await assertTurnstileVerified(
+        { token: request.body.turnstileToken },
+        { verifier: options?.turnstileVerifier }
+      )
       const data = await requestPasswordReset(request.body, {
         emailTransport: options?.emailTransport,
         logger: request.log,
@@ -288,6 +315,10 @@ export async function registerAuthRoutes(
       schema: { body: forgotPasswordResendBodySchema },
     },
     async (request, reply) => {
+      await assertTurnstileVerified(
+        { token: request.body.turnstileToken },
+        { verifier: options?.turnstileVerifier }
+      )
       const data = await resendPasswordResetOtp(request.body, {
         emailTransport: options?.emailTransport,
         logger: request.log,
@@ -315,6 +346,10 @@ export async function registerAuthRoutes(
       schema: { body: resetPasswordBodySchema },
     },
     async (request, reply) => {
+      await assertTurnstileVerified(
+        { token: request.body.turnstileToken },
+        { verifier: options?.turnstileVerifier }
+      )
       const data = await resetPassword(request.body, {
         emailTransport: options?.emailTransport,
         logger: request.log,

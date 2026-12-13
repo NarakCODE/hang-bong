@@ -8,46 +8,55 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
-import { PRICING_TIERS } from "@/components/marketing/demo-data"
+import { LANDING_COPY } from "@/components/marketing/landing-copy"
+import type { Locale } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 
-export function Pricing() {
+export function Pricing({ locale = "en" }: { locale?: Locale }) {
   const [period, setPeriod] = React.useState<"monthly" | "yearly">("yearly")
+  const isKm = locale === "km"
+  const copy = LANDING_COPY[locale].pricing
 
   return (
     <section
       id="pricing"
       aria-labelledby="pricing-heading"
-      className="scroll-mt-20 bg-bg-base text-text-primary"
+      className="scroll-mt-24 bg-bg-base py-16 text-text-primary sm:py-24"
     >
-      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-8 sm:py-24">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <h2
-              id="pricing-heading"
-              className="text-title-small-medium tracking-tight text-text-primary sm:text-3xl"
-            >
-              Clear plans for every stage
-            </h2>
-            <p className="mt-2 text-body-regular text-text-secondary">
-              Zero per-order commission on every tier.
-            </p>
-          </div>
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
+          <h2
+            id="pricing-heading"
+            className={cn(
+              "text-3xl font-medium tracking-tight text-balance sm:text-5xl",
+              isKm && "leading-relaxed"
+            )}
+          >
+            <span className="block text-text-primary">
+              {copy.headingLine1}
+            </span>
+            <span className="block text-text-secondary">
+              {copy.headingLine2}
+            </span>
+          </h2>
+          <p className="mt-4 text-body-regular text-text-secondary sm:text-title-mini-regular">
+            {copy.subtitle}
+          </p>
 
-          {/* Concentric frame: outer rounded-xl (14px) = p-1.5 (6px) + trigger rounded-md (8px) */}
-          <div className="rounded-xl border border-border-gray bg-bg-secondary p-1.5">
+          {/* Concentric frame: outer rounded-xl + p-1.5 + trigger rounded-md */}
+          <div className="mt-8 rounded-xl border border-border-gray bg-bg-secondary p-1.5">
             <SegmentedTabs.Root
               value={period}
               onValueChange={(next) => setPeriod(next as "monthly" | "yearly")}
             >
-              <SegmentedTabs.List aria-label="Billing period">
+              <SegmentedTabs.List aria-label={copy.headingLine1}>
                 <SegmentedTabs.Trigger value="monthly">
-                  Monthly
+                  {copy.monthly}
                 </SegmentedTabs.Trigger>
                 <SegmentedTabs.Trigger value="yearly" className="gap-1.5">
-                  <span>Yearly</span>
+                  <span>{copy.yearly}</span>
                   <span className="text-blue-emphasis tabular-nums">
-                    Save 20%
+                    {copy.saveLabel}
                   </span>
                 </SegmentedTabs.Trigger>
               </SegmentedTabs.List>
@@ -55,8 +64,8 @@ export function Pricing() {
           </div>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PRICING_TIERS.map((tier) => {
+        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {copy.tiers.map((tier) => {
             const monthlyDisplay =
               period === "yearly" ? tier.yearlyUsd : tier.monthlyUsd
 
@@ -72,11 +81,20 @@ export function Pricing() {
               >
                 <div className="flex flex-col gap-5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-body-regular-medium text-text-primary">
+                    <h3
+                      className={cn(
+                        "text-body-regular-medium text-text-primary",
+                        isKm && "leading-relaxed"
+                      )}
+                    >
                       {tier.name}
                     </h3>
                     {tier.recommended ? (
-                      <Badge title="Popular" type="blue" size="small" />
+                      <Badge
+                        title={copy.popularBadge}
+                        type="blue"
+                        size="small"
+                      />
                     ) : null}
                   </div>
 
@@ -85,11 +103,12 @@ export function Pricing() {
                       ${monthlyDisplay}
                     </span>
                     <span className="text-body-mini-regular text-text-secondary">
-                      / month
+                      {copy.perMonth}
                     </span>
                     {period === "yearly" && tier.yearlyTotalUsd > 0 ? (
-                      <span className="ml-auto text-body-micro-regular text-text-tertiary tabular-nums">
-                        ${tier.yearlyTotalUsd}/yr
+                      <span className="ms-auto text-body-micro-regular text-text-tertiary tabular-nums">
+                        ${tier.yearlyTotalUsd}
+                        {copy.perYearSuffix}
                       </span>
                     ) : null}
                   </div>
@@ -126,15 +145,14 @@ export function Pricing() {
           })}
         </div>
 
-        <p className="mt-8 text-body-small-regular text-text-secondary">
-          Operating 15+ branches or need custom onboarding?{" "}
+        <p className="mt-8 text-center text-body-small-regular text-text-secondary">
+          {copy.enterprisePrompt}{" "}
           <Link
             href="/signup?next=/onboarding&plan=pro"
             className="font-medium text-text-primary underline underline-offset-4 transition-colors duration-150 ease-out hover:text-blue-emphasis"
           >
-            Start multi-branch setup
+            {copy.enterpriseCta}
           </Link>
-          .
         </p>
       </div>
     </section>

@@ -27,6 +27,7 @@ import {
   useCambodiaLocationState,
   type CambodiaDivisionOption,
 } from "@/components/location/location-picker"
+import { resolveStorefrontUrlPrefix } from "@/lib/app-url"
 import type { Currency } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 
@@ -509,7 +510,7 @@ export default function SettingsStorePage() {
               {name || activeStore.name}
             </span>
             <span className="truncate font-mono text-body-mini-regular text-text-secondary">
-              {`shop.hangbong.app/${slug || "your-store"}`}
+              {`${resolveStorefrontUrlPrefix()}${slug || "your-store"}`}
             </span>
           </div>
         </div>

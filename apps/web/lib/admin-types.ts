@@ -1,3 +1,5 @@
+export type { StoreSubscriptionDto } from "@hangbong/contracts"
+
 export type PlatformRole =
   | "platform_support"
   | "platform_admin"
@@ -65,6 +67,7 @@ export interface AdminStoreRecord {
   kycStatus: KycStatus
   gmv24hMinorUsd: number
   orders24h: number
+  subscription?: import("@hangbong/contracts").StoreSubscriptionDto | null
   createdAt: string
   recentWebhooks: WebhookDeliveryLog[]
 }
@@ -97,6 +100,7 @@ export interface PlatformAuditLogRecord {
     | "store.suspend"
     | "store.reactivate"
     | "store.entitlement"
+    | "store.plan_activated"
     | "store.impersonate"
     | "store.webhook_resync"
     | "store.logo_sync"
@@ -111,6 +115,7 @@ export interface PlatformAuditLogRecord {
     | "user.approval_approved"
     | "user.approval_rejected"
     | "user.approval_pending"
+    | "user.plan_assigned"
   actorEmail: string
   actorRole: PlatformRole
   storeId: string

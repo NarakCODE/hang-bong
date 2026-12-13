@@ -93,6 +93,7 @@ app.log.info(
     telegramOAuthConfigured: Boolean(
       env.TELEGRAM_CLIENT_ID && env.TELEGRAM_CLIENT_SECRET
     ),
+    turnstileConfigured: Boolean(env.TURNSTILE_SECRET_KEY),
     securityAlertsConfigured: lifecycleDispatcher.enabled,
   },
   "api startup config"

@@ -6,18 +6,44 @@ import { resetPasswordBodySchema } from "@hangbong/contracts"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import {
   resetPasswordAction,
   type ResetPasswordFormState,
 } from "@/lib/auth/actions"
+import {
+  TURNSTILE_MISSING_MESSAGE,
+  resolveTurnstileSiteKey,
+} from "@/lib/auth/turnstile"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 
 const INITIAL_STATE: ResetPasswordFormState = {}
 
 export function ResetPasswordForm({ token }: { token: string | null }) {
+  const turnstileEnabled = Boolean(resolveTurnstileSiteKey())
+  const [turnstileToken, setTurnstileToken] = React.useState("")
+  const [turnstileResetSignal, setTurnstileResetSignal] = React.useState(0)
+  const [turnstileError, setTurnstileError] = React.useState<string | null>(
+    null
+  )
+
+  const handleTurnstileTokenChange = React.useCallback((nextToken: string) => {
+    setTurnstileToken(nextToken)
+    if (nextToken) {
+      setTurnstileError(null)
+    }
+  }, [])
+
   const [state, formAction, pending] = React.useActionState(
-    resetPasswordAction,
+    async (prevState: ResetPasswordFormState, formData: FormData) => {
+      const nextState = await resetPasswordAction(prevState, formData)
+      if (!nextState.succeeded) {
+        setTurnstileToken("")
+        setTurnstileResetSignal((prev) => prev + 1)
+      }
+      return nextState
+    },
     INITIAL_STATE
   )
   const [password, setPassword] = React.useState("")
@@ -151,6 +177,12 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       setClientErrors(nextErrors)
       return
     }
+    if (turnstileEnabled && !turnstileToken) {
+      event.preventDefault()
+      setTurnstileError(TURNSTILE_MISSING_MESSAGE)
+      return
+    }
+    setTurnstileError(null)
     setClientErrors({})
   }
 
@@ -224,6 +256,13 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           reserveFeedbackSpace
           error={Boolean(resolvedConfirmError)}
           errorMessage={resolvedConfirmError}
+        />
+
+        <TurnstileWidget
+          action="reset_password"
+          onTokenChange={handleTurnstileTokenChange}
+          resetSignal={turnstileResetSignal}
+          errorMessage={turnstileError}
         />
 
         <Button

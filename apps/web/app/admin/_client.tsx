@@ -34,6 +34,7 @@ const ACTION_BADGE_MAP: Record<
   "store.suspend": { label: "Suspended", type: "red" },
   "store.reactivate": { label: "Reactivated", type: "green" },
   "store.entitlement": { label: "Entitlement", type: "blue" },
+  "store.plan_activated": { label: "Plan activated", type: "green" },
   "store.impersonate": { label: "Impersonation", type: "amber" },
   "store.webhook_resync": { label: "Webhook sync", type: "cyan" },
   "store.logo_sync": { label: "Logo sync", type: "cyan" },
@@ -62,6 +63,10 @@ const ACTION_BADGE_MAP: Record<
   "user.approval_pending": {
     label: "Marked pending",
     type: "amber",
+  },
+  "user.plan_assigned": {
+    label: "Launch plan assigned",
+    type: "blue",
   },
 }
 
@@ -341,7 +346,7 @@ export default function AdminOverviewPage() {
                   <Link
                     key={store.id}
                     href={`/admin/stores?store=${store.id}`}
-                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-control-hover/60"
+                    className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-brand-tint-subtle"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <StoreLogo
@@ -452,7 +457,7 @@ export default function AdminOverviewPage() {
                     <Link
                       key={entry.id}
                       href={`/admin/audit-logs?q=${encodeURIComponent(entry.requestId)}`}
-                      className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-control-hover/60"
+                      className="-mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2 transition-none hover:bg-brand-tint-subtle"
                     >
                       <div className="flex min-w-0 flex-col gap-0.5">
                         <div className="flex min-w-0 items-center gap-2">

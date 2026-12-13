@@ -15,7 +15,12 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
 import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
+import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { signInAction, type LoginFormState } from "@/lib/auth/actions"
+import {
+  TURNSTILE_MISSING_MESSAGE,
+  resolveTurnstileSiteKey,
+} from "@/lib/auth/turnstile"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
@@ -40,8 +45,29 @@ export function LoginForm({
   const initialState: LoginFormState = initialChallengeToken
     ? { mfaRequired: true, challengeToken: initialChallengeToken }
     : {}
+  const turnstileEnabled = Boolean(resolveTurnstileSiteKey())
+  const [turnstileToken, setTurnstileToken] = React.useState("")
+  const [turnstileResetSignal, setTurnstileResetSignal] = React.useState(0)
+  const [turnstileError, setTurnstileError] = React.useState<string | null>(
+    null
+  )
+
+  const handleTurnstileTokenChange = React.useCallback((nextToken: string) => {
+    setTurnstileToken(nextToken)
+    if (nextToken) {
+      setTurnstileError(null)
+    }
+  }, [])
+
   const [state, formAction, pending] = React.useActionState(
-    signInAction,
+    async (prevState: LoginFormState, formData: FormData) => {
+      const nextState = await signInAction(prevState, formData)
+      if (nextState.error && !nextState.mfaRequired) {
+        setTurnstileToken("")
+        setTurnstileResetSignal((prev) => prev + 1)
+      }
+      return nextState
+    },
     initialState
   )
   const [email, setEmail] = React.useState("")
@@ -54,7 +80,14 @@ export function LoginForm({
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (pending) {
       event.preventDefault()
+      return
     }
+    if (!state.mfaRequired && turnstileEnabled && !turnstileToken) {
+      event.preventDefault()
+      setTurnstileError(TURNSTILE_MISSING_MESSAGE)
+      return
+    }
+    setTurnstileError(null)
   }
 
   return (
@@ -183,6 +216,15 @@ export function LoginForm({
             />
           </>
         )}
+
+        {!state.mfaRequired ? (
+          <TurnstileWidget
+            action="login"
+            onTokenChange={handleTurnstileTokenChange}
+            resetSignal={turnstileResetSignal}
+            errorMessage={turnstileError}
+          />
+        ) : null}
 
         <Button
           mode="primary"

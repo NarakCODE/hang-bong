@@ -48,8 +48,6 @@ import type { CartSummary, TelegramPlatform } from "@/lib/storefront-helpers"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AlertCircleIcon, Tick02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 
-export type AbaPaywaySubOption = "abapay_khqr" | "abapay_deeplink" | "cards"
-
 export interface StorefrontDeliveryRateOption {
   providerId: string
   providerCode: string
@@ -110,8 +108,6 @@ interface CheckoutModalProps {
   qrAccounts?: readonly PublicStoreQrAccountDto[]
   selectedQrAccountId?: string
   onSelectQrAccountId?: (qrAccountId: string) => void
-  abaSubOption: AbaPaywaySubOption
-  onAbaSubOptionChange: (option: AbaPaywaySubOption) => void
   useDeposit: boolean
   onUseDepositChange: (next: boolean) => void
   depositPercent: number
@@ -166,8 +162,6 @@ export function CheckoutModal({
   qrAccounts = [],
   selectedQrAccountId = "",
   onSelectQrAccountId,
-  abaSubOption,
-  onAbaSubOptionChange,
   useDeposit,
   onUseDepositChange,
   depositPercent,
@@ -199,28 +193,17 @@ export function CheckoutModal({
   )
 
   const enabledMethodSet = new Set(payway.enabledMethods)
-  const abaSubOptions: Array<{ id: AbaPaywaySubOption; label: string }> = []
-  if (enabledMethodSet.has("khqr")) {
-    abaSubOptions.push({ id: "abapay_khqr", label: "ABA KHQR" })
-  }
-  if (enabledMethodSet.has("abapay")) {
-    abaSubOptions.push({ id: "abapay_deeplink", label: "ABA PAY app" })
-  }
-  if (enabledMethodSet.has("cards")) {
-    abaSubOptions.push({ id: "cards", label: "Card" })
-  }
-
   const availableMethods: Array<{
     id: StorefrontPaymentMethod
     title: string
     subtitle: string
   }> = []
 
-  if (abaSubOptions.length > 0) {
+  if (enabledMethodSet.has("khqr")) {
     availableMethods.push({
-      id: "aba_payway",
-      title: "ABA PayWay",
-      subtitle: abaSubOptions.map((opt) => opt.label).join(" · "),
+      id: "khqr_direct",
+      title: "KHQR",
+      subtitle: "Direct Bakong KHQR scan with any local bank",
     })
   }
   if (enabledMethodSet.has("cod") && selectedRateSupportsCod) {
@@ -230,18 +213,18 @@ export function CheckoutModal({
       subtitle: "Pay cash to the courier upon delivery",
     })
   }
-  if (enabledMethodSet.has("khqr") || availableMethods.length === 0) {
-    availableMethods.push({
-      id: "khqr_direct",
-      title: "KHQR",
-      subtitle: "Direct Bakong KHQR scan with any local bank",
-    })
-  }
   if (store.walletEnabled && enabledMethodSet.has("wallet")) {
     availableMethods.push({
       id: "wallet",
       title: "Wallet",
       subtitle: "Pay instantly using your store wallet balance",
+    })
+  }
+  if (availableMethods.length === 0) {
+    availableMethods.push({
+      id: "khqr_direct",
+      title: "KHQR",
+      subtitle: "Direct Bakong KHQR scan with any local bank",
     })
   }
 
@@ -325,29 +308,6 @@ export function CheckoutModal({
             </Cell>
           )
         })}
-      </div>
-    )
-  }
-
-  if (paymentMethod === "aba_payway" && abaSubOptions.length > 0) {
-    paymentChildren.push(
-      <div key="aba-sub-options" className="flex flex-col gap-2 px-4 py-3">
-        <Caption level="1">ABA PayWay checkout option</Caption>
-        <SegmentedControl>
-          {abaSubOptions.map((option) => (
-            <SegmentedControl.Item
-              key={option.id}
-              type="button"
-              selected={abaSubOption === option.id}
-              onClick={() => {
-                triggerHaptic("selection")
-                onAbaSubOptionChange(option.id)
-              }}
-            >
-              {option.label}
-            </SegmentedControl.Item>
-          ))}
-        </SegmentedControl>
       </div>
     )
   }

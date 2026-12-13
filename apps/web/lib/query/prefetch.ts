@@ -243,12 +243,6 @@ export function prefetchDashboardRoute(options: {
 
   if (route === "/settings/payments" && can("settings:payment")) {
     void queryClient.prefetchQuery({
-      queryKey: queryKeys.paywayConfig(scope),
-      staleTime: QUERY_POLICIES.storeSettings.staleTime,
-      queryFn: () =>
-        runQueryCall(() => clientReads.getStorePaywayConfig(scope.storeId, call)),
-    })
-    void queryClient.prefetchQuery({
       queryKey: queryKeys.storeQrAccounts(scope, {
         activeOnly: undefined,
         currency: undefined,

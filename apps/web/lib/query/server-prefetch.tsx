@@ -381,12 +381,6 @@ export async function prefetchPaymentsSettingsPage({
   if (!hasStorePermission(activeStore.role, "settings:payment")) return
   await Promise.allSettled([
     queryClient.prefetchQuery({
-      queryKey: queryKeys.paywayConfig(scope),
-      staleTime: QUERY_POLICIES.storeSettings.staleTime,
-      queryFn: () =>
-        runQueryCall(() => serverReads.getStorePaywayConfig(activeStore.id)),
-    }),
-    queryClient.prefetchQuery({
       queryKey: queryKeys.storeQrAccounts(scope, {
         activeOnly: undefined,
         currency: undefined,

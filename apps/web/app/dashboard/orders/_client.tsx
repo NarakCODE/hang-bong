@@ -835,7 +835,7 @@ export default function OrdersPage() {
                     key={order.id}
                     type="button"
                     onClick={() => openOrderDrawer(order.id)}
-                    className="flex w-full flex-col gap-2 p-3.5 text-start transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="flex w-full flex-col gap-2 p-3.5 text-start transition-none hover:bg-brand-tint-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
@@ -932,7 +932,7 @@ export default function OrdersPage() {
                     return (
                       <tr
                         key={order.id}
-                        className="group relative transition-none hover:bg-control-hover/50"
+                        className="group relative transition-none hover:bg-brand-tint-subtle"
                       >
                         <td className="border-b border-border-gray py-3 ps-3.5 pe-3 whitespace-nowrap">
                           <div className="flex min-w-0 items-center gap-2">

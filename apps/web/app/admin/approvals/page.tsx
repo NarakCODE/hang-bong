@@ -2,12 +2,21 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import type { UserApprovalStatus } from "@hangbong/contracts"
+import Link from "next/link"
+import type {
+  ActivateUserPlanBody,
+  AdminPlanAssignmentInput,
+  AdminPlanDurationMode,
+  SubscriptionBillingCycle,
+  SubscriptionPlanDto,
+  UserApprovalStatus,
+} from "@hangbong/contracts"
 import { MailIcon } from "lucide-react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { RepeatIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { List, ListItem } from "@workspace/ui/components/ui/list"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
@@ -22,10 +31,16 @@ import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 
 import { useAdmin } from "@/components/admin/admin-provider"
-import { useAdminUsers } from "@/hooks"
+import {
+  formatAssignedPlanSummary,
+  formatSubscriptionSummary,
+  PlanScheduleFields,
+} from "@/components/admin/plan-schedule-fields"
+import { useAdminSubscriptionPlans, useAdminUsers } from "@/hooks"
 import {
   hasPlatformPermission,
   PLATFORM_ROLE_META,
+  type AdminPlanTier,
 } from "@/lib/admin-types"
 import type { AdminUserApiRecord } from "@/lib/api/schemas"
 import { cn } from "@/lib/utils"
@@ -91,6 +106,188 @@ function ApprovalsQueueSkeleton() {
   )
 }
 
+function UserPlanSection({
+  user,
+  plans,
+  savingPlan,
+  onActivatePlan,
+}: {
+  user: AdminUserApiRecord
+  plans: readonly SubscriptionPlanDto[]
+  savingPlan: boolean
+  onActivatePlan: (userId: string, input: ActivateUserPlanBody) => Promise<boolean>
+}) {
+  const ownedStores = user.ownedStores ?? []
+  const hasOwnedStores = ownedStores.length > 0
+  const [selectedStoreId, setSelectedStoreId] = React.useState(
+    ownedStores[0]?.id ?? ""
+  )
+  const targetStore =
+    ownedStores.find((s) => s.id === selectedStoreId) ?? ownedStores[0] ?? null
+
+  const initialPlan: AdminPlanTier = targetStore
+    ? targetStore.plan
+    : user.assignedPlan?.planCode ?? "free"
+  const initialCycle: SubscriptionBillingCycle = targetStore
+    ? (targetStore.subscription?.billingCycle ?? "monthly")
+    : (user.assignedPlan?.billingCycle ?? "monthly")
+  const initialMode: AdminPlanDurationMode = targetStore
+    ? targetStore.plan !== "free" &&
+      targetStore.subscription &&
+      !targetStore.subscription.currentPeriodEnd
+      ? "no_expiry"
+      : "cycle"
+    : (user.assignedPlan?.durationMode ?? "cycle")
+  const initialDays = user.assignedPlan?.durationDays
+    ? String(user.assignedPlan.durationDays)
+    : "30"
+
+  const [planCode, setPlanCode] = React.useState<AdminPlanTier>(initialPlan)
+  const [billingCycle, setBillingCycle] =
+    React.useState<SubscriptionBillingCycle>(initialCycle)
+  const [durationMode, setDurationMode] =
+    React.useState<AdminPlanDurationMode>(initialMode)
+  const [durationDays, setDurationDays] = React.useState(initialDays)
+  const [extendCurrentPeriod, setExtendCurrentPeriod] = React.useState(false)
+  const [note, setNote] = React.useState("")
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (savingPlan) return
+    const parsedDays = Math.max(
+      1,
+      Math.min(3650, Number.parseInt(durationDays, 10) || 30)
+    )
+    const ok = await onActivatePlan(user.id, {
+      storeId: targetStore?.id,
+      planCode,
+      billingCycle,
+      durationMode,
+      durationDays: durationMode === "custom_days" ? parsedDays : undefined,
+      extendCurrentPeriod:
+        Boolean(targetStore) && planCode !== "free" && durationMode !== "no_expiry"
+          ? extendCurrentPeriod
+          : false,
+      note: note.trim() || undefined,
+    })
+    if (ok) {
+      setNote("")
+    }
+  }
+
+  const canExtendTarget = Boolean(
+    targetStore?.subscription &&
+      targetStore.subscription.status === "active" &&
+      targetStore.subscription.planCode === planCode &&
+      targetStore.subscription.currentPeriodEnd
+  )
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-3.5 border-t border-border-gray pt-4"
+    >
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-body-regular-medium text-text-primary">
+          {hasOwnedStores ? "Activate or comp store plan" : "Launch plan for first store"}
+        </h3>
+        <p className="text-body-mini-regular text-text-secondary">
+          {hasOwnedStores
+            ? "Immediately updates store entitlements and subscription billing period."
+            : "Pre-assign a plan that activates automatically when this client creates their first store."}
+        </p>
+      </div>
+
+      {hasOwnedStores && ownedStores.length > 1 && targetStore ? (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-body-small-medium text-text-primary">
+            Target store
+          </span>
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              fullSizeAndButtonWithChevronToTheRight
+              aria-label={`${targetStore.name} — target store`}
+              className="w-full"
+            >
+              {targetStore.name} (/{targetStore.slug})
+            </Dropdown.Trigger>
+            <Dropdown.Content fullWidth align="start">
+              <Dropdown.RadioGroup
+                value={targetStore.id}
+                onValueChange={(nextId) => {
+                  setSelectedStoreId(nextId)
+                  const nextStore = ownedStores.find((s) => s.id === nextId)
+                  if (nextStore) {
+                    setPlanCode(nextStore.plan)
+                    setBillingCycle(
+                      nextStore.subscription?.billingCycle ?? "monthly"
+                    )
+                    setDurationMode(
+                      nextStore.plan !== "free" &&
+                        nextStore.subscription &&
+                        !nextStore.subscription.currentPeriodEnd
+                        ? "no_expiry"
+                        : "cycle"
+                    )
+                    setExtendCurrentPeriod(false)
+                  }
+                }}
+              >
+                {ownedStores.map((item) => (
+                  <Dropdown.RadioItem key={item.id} value={item.id}>
+                    {item.name} (/{item.slug})
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+        </div>
+      ) : null}
+
+      <PlanScheduleFields
+        planCode={planCode}
+        onPlanChange={(next) => {
+          setPlanCode(next)
+          if (next === "free") setExtendCurrentPeriod(false)
+        }}
+        billingCycle={billingCycle}
+        onBillingCycleChange={setBillingCycle}
+        durationMode={durationMode}
+        onDurationModeChange={setDurationMode}
+        durationDays={durationDays}
+        onDurationDaysChange={setDurationDays}
+        plans={plans}
+        allowFreeLabel={hasOwnedStores ? "Free" : "Free (default)"}
+        canExtendCurrentPeriod={canExtendTarget}
+        extendCurrentPeriod={extendCurrentPeriod}
+        onExtendCurrentPeriodChange={setExtendCurrentPeriod}
+        currentPeriodEnd={targetStore?.subscription?.currentPeriodEnd}
+        note={note}
+        onNoteChange={setNote}
+        ariaLabelPrefix="Merchant plan"
+      />
+
+      <div className="flex justify-end">
+        <Button
+          type="submit"
+          mode="secondary"
+          size="small"
+          iconStart={
+            <HugeiconsIcon
+              icon={Tick02Icon}
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          }
+          loading={{ isLoading: savingPlan }}
+        >
+          {hasOwnedStores ? "Activate plan" : "Save launch plan"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 function AdminApprovalsContent() {
   const searchParams = useSearchParams()
   const initialQuery = searchParams.get("q") ?? ""
@@ -99,10 +296,16 @@ function AdminApprovalsContent() {
     adminRole,
     impersonation,
     reviewUserApproval,
+    activateUserPlan,
     emailSuperAdmin,
     isActionPending,
   } = useAdmin()
   const canManageUsers = hasPlatformPermission(adminRole, "users:manage")
+  const plansQuery = useAdminSubscriptionPlans({
+    enabled: canManageUsers,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+  })
 
   const [filter, setFilter] = React.useState<ApprovalFilter>(() =>
     initialQuery ? "all" : "pending"
@@ -120,6 +323,19 @@ function AdminApprovalsContent() {
   const [pendingDecisionById, setPendingDecisionById] = React.useState<
     Record<string, UserApprovalStatus>
   >({})
+  const [approvalPlanState, setApprovalPlanState] = React.useState<{
+    userId: string | null
+    planCode: AdminPlanTier
+    billingCycle: SubscriptionBillingCycle
+    durationMode: AdminPlanDurationMode
+    durationDays: string
+  }>({
+    userId: null,
+    planCode: "free",
+    billingCycle: "monthly",
+    durationMode: "cycle",
+    durationDays: "30",
+  })
 
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -151,8 +367,26 @@ function AdminApprovalsContent() {
     setNoteState({ userId: activeUserId, note: value, error: null })
   }
 
+  const approvalPlanForActive =
+    approvalPlanState.userId === activeUserId
+      ? approvalPlanState
+      : {
+          userId: activeUserId,
+          planCode: (activeUser?.assignedPlan?.planCode ?? "free") as AdminPlanTier,
+          billingCycle: (activeUser?.assignedPlan?.billingCycle ??
+            "monthly") as SubscriptionBillingCycle,
+          durationMode: (activeUser?.assignedPlan?.durationMode ??
+            "cycle") as AdminPlanDurationMode,
+          durationDays: activeUser?.assignedPlan?.durationDays
+            ? String(activeUser.assignedPlan.durationDays)
+            : "30",
+        }
+
   const activePending = activeUser
     ? isActionPending(`user:approval:${activeUser.id}`)
+    : false
+  const activePlanPending = activeUser
+    ? isActionPending(`user:plan:${activeUser.id}`)
     : false
   const activeEmailPending = activeUser
     ? isActionPending(`user:email-super-admin:${activeUser.id}`)
@@ -185,10 +419,34 @@ function AdminApprovalsContent() {
 
     setPendingDecisionById((prev) => ({ ...prev, [target.id]: decision }))
     try {
+      const parsedDays = Math.max(
+        1,
+        Math.min(
+          3650,
+          Number.parseInt(approvalPlanForActive.durationDays, 10) || 30
+        )
+      )
+      const assignedPlan: AdminPlanAssignmentInput | null | undefined =
+        decision !== "approved"
+          ? undefined
+          : approvalPlanForActive.planCode === "free"
+            ? target.assignedPlan
+              ? null
+              : undefined
+            : {
+                planCode: approvalPlanForActive.planCode,
+                billingCycle: approvalPlanForActive.billingCycle,
+                durationMode: approvalPlanForActive.durationMode,
+                durationDays:
+                  approvalPlanForActive.durationMode === "custom_days"
+                    ? parsedDays
+                    : undefined,
+              }
       const ok = await reviewUserApproval(
         target.id,
         decision,
-        trimmed || undefined
+        trimmed || undefined,
+        assignedPlan
       )
       if (ok) {
         setNoteState({ userId: target.id, note: "", error: null })
@@ -312,10 +570,10 @@ function AdminApprovalsContent() {
                       return (
                         <ListItem.Root
                           key={user.id}
+                          data-selected={isSelected || undefined}
                           className={cn(
                             "rounded-lg transition-none",
-                            isSelected &&
-                              "bg-blue-muted-fill has-[:enabled:hover]:bg-blue-muted-fill"
+                            isSelected && "bg-blue-muted-fill"
                           )}
                         >
                           <ListItem.PrimaryAction
@@ -515,6 +773,60 @@ function AdminApprovalsContent() {
                 </div>
               ) : null}
 
+              {(activeUser.ownedStores?.length ?? 0) > 0 ? (
+                <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary px-3.5 py-3">
+                  <span className="text-body-mini-medium text-text-secondary">
+                    Owned stores
+                  </span>
+                  <div className="divide-y divide-border-gray">
+                    {(activeUser.ownedStores ?? []).map((store) => (
+                      <div
+                        key={store.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/admin/stores?store=${encodeURIComponent(store.id)}`}
+                              className="text-body-small-medium text-text-primary hover:underline"
+                            >
+                              {store.name}
+                            </Link>
+                            <Badge
+                              title={store.plan}
+                              type={store.plan === "pro" ? "purple" : "default"}
+                              size="micro"
+                            />
+                          </div>
+                          <span className="font-mono text-body-mini-regular text-text-tertiary">
+                            /{store.slug}
+                          </span>
+                        </div>
+                        <span className="text-body-mini-regular text-text-secondary tabular-nums">
+                          {formatSubscriptionSummary(store.subscription)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : activeUser.assignedPlan ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg-secondary px-3.5 py-2.5 text-body-mini-regular">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-text-secondary">
+                      Launch plan:
+                    </span>
+                    <span className="text-body-mini-medium text-text-primary tabular-nums">
+                      {formatAssignedPlanSummary(activeUser.assignedPlan)}
+                    </span>
+                  </div>
+                  <span className="text-text-tertiary tabular-nums">
+                    {activeUser.assignedPlan.appliedAt
+                      ? `Applied ${formatDate(activeUser.assignedPlan.appliedAt)}`
+                      : "Activates on first store creation"}
+                  </span>
+                </div>
+              ) : null}
+
               {isSelfAccount ? (
                 <div className="rounded-lg bg-bg-secondary px-3.5 py-2.5 text-body-mini-regular text-text-secondary">
                   You cannot change the approval status of your own account.
@@ -525,6 +837,59 @@ function AdminApprovalsContent() {
                     <div className="rounded-lg bg-bg-secondary px-3.5 py-2.5 text-body-mini-regular text-text-secondary">
                       Platform staff accounts can be authorized here, but cannot be
                       marked pending or rejected.
+                    </div>
+                  ) : null}
+
+                  {activeUser.approvalStatus !== "approved" &&
+                  !isStaffAccount &&
+                  (activeUser.ownedStores?.length ?? 0) === 0 ? (
+                    <div className="flex flex-col gap-3 border-t border-border-gray pt-4">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-body-regular-medium text-text-primary">
+                          Launch plan on approval
+                        </span>
+                        <span className="text-body-mini-regular text-text-secondary">
+                          Optionally assign a plan that activates automatically
+                          when this merchant creates their first store.
+                        </span>
+                      </div>
+                      <PlanScheduleFields
+                        planCode={approvalPlanForActive.planCode}
+                        onPlanChange={(next) =>
+                          setApprovalPlanState({
+                            ...approvalPlanForActive,
+                            userId: activeUser.id,
+                            planCode: next,
+                          })
+                        }
+                        billingCycle={approvalPlanForActive.billingCycle}
+                        onBillingCycleChange={(next) =>
+                          setApprovalPlanState({
+                            ...approvalPlanForActive,
+                            userId: activeUser.id,
+                            billingCycle: next,
+                          })
+                        }
+                        durationMode={approvalPlanForActive.durationMode}
+                        onDurationModeChange={(next) =>
+                          setApprovalPlanState({
+                            ...approvalPlanForActive,
+                            userId: activeUser.id,
+                            durationMode: next,
+                          })
+                        }
+                        durationDays={approvalPlanForActive.durationDays}
+                        onDurationDaysChange={(next) =>
+                          setApprovalPlanState({
+                            ...approvalPlanForActive,
+                            userId: activeUser.id,
+                            durationDays: next,
+                          })
+                        }
+                        plans={plansQuery.data ?? []}
+                        allowFreeLabel="Free (default)"
+                        ariaLabelPrefix="Launch plan"
+                      />
                     </div>
                   ) : null}
 
@@ -543,14 +908,13 @@ function AdminApprovalsContent() {
                     !isStaffAccount ? (
                       <Button
                         type="button"
-                        mode="ghost"
+                        mode="destructive"
                         size="regular"
                         disabled={activePending && activeDecision !== "rejected"}
                         loading={{
                           isLoading:
                             activePending && activeDecision === "rejected",
                         }}
-                        className="text-red-emphasis hover:bg-red-muted-fill"
                         onClick={() =>
                           void handleDecision(activeUser, "rejected")
                         }
@@ -603,6 +967,24 @@ function AdminApprovalsContent() {
                       </Button>
                     ) : null}
                   </div>
+
+                  {!isStaffAccount &&
+                  (activeUser.approvalStatus === "approved" ||
+                    (activeUser.ownedStores?.length ?? 0) > 0) ? (
+                    <UserPlanSection
+                      key={`${activeUser.id}:${activeUser.updatedAt}:${activeUser.assignedPlan?.planCode ?? ""}:${(
+                        activeUser.ownedStores ?? []
+                      )
+                        .map(
+                          (s) => `${s.id}:${s.plan}:${s.subscription?.updatedAt ?? ""}`
+                        )
+                        .join(",")}`}
+                      user={activeUser}
+                      plans={plansQuery.data ?? []}
+                      savingPlan={activePlanPending}
+                      onActivatePlan={activateUserPlan}
+                    />
+                  ) : null}
                 </div>
               )}
             </section>

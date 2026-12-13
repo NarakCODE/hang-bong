@@ -173,6 +173,100 @@ export type PatchSubscriptionPlanBody = z.infer<
   typeof patchSubscriptionPlanBodySchema
 >
 
+export const ADMIN_PLAN_DURATION_MODES = [
+  "cycle",
+  "custom_days",
+  "no_expiry",
+] as const
+export const adminPlanDurationModeSchema = z.enum(ADMIN_PLAN_DURATION_MODES)
+export type AdminPlanDurationMode = z.infer<typeof adminPlanDurationModeSchema>
+
+export const adminAssignedUserPlanSchema = z.object({
+  planCode: subscriptionPlanCodeSchema,
+  billingCycle: subscriptionBillingCycleSchema,
+  durationMode: adminPlanDurationModeSchema,
+  durationDays: z.number().int().min(1).max(3650).nullable(),
+  appliedAt: z.string().nullable(),
+})
+export type AdminAssignedUserPlanDto = z.infer<
+  typeof adminAssignedUserPlanSchema
+>
+
+export const adminPlanAssignmentSchema = z
+  .object({
+    planCode: subscriptionPlanCodeSchema,
+    billingCycle: subscriptionBillingCycleSchema.default("monthly"),
+    durationMode: adminPlanDurationModeSchema.default("cycle"),
+    durationDays: z.number().int().min(1).max(3650).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.planCode !== "free" &&
+      data.durationMode === "custom_days" &&
+      data.durationDays === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["durationDays"],
+        message: "Duration days are required for custom duration",
+      })
+    }
+  })
+export type AdminPlanAssignmentInput = z.input<typeof adminPlanAssignmentSchema>
+
+export const activateStorePlanBodySchema = z
+  .object({
+    planCode: subscriptionPlanCodeSchema,
+    billingCycle: subscriptionBillingCycleSchema.default("monthly"),
+    durationMode: adminPlanDurationModeSchema.default("cycle"),
+    durationDays: z.number().int().min(1).max(3650).optional(),
+    extendCurrentPeriod: z.boolean().default(false),
+    maxProducts: z.number().int().min(1).max(100_000).optional(),
+    khqrTier: z.enum(["tier1", "tier2"]).optional(),
+    walletEnabled: z.boolean().optional(),
+    overrides: z.record(z.string(), z.unknown()).optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.planCode !== "free" &&
+      data.durationMode === "custom_days" &&
+      data.durationDays === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["durationDays"],
+        message: "Duration days are required for custom duration",
+      })
+    }
+  })
+export type ActivateStorePlanBody = z.infer<typeof activateStorePlanBodySchema>
+
+export const activateUserPlanBodySchema = z
+  .object({
+    storeId: z.uuid().optional(),
+    planCode: subscriptionPlanCodeSchema,
+    billingCycle: subscriptionBillingCycleSchema.default("monthly"),
+    durationMode: adminPlanDurationModeSchema.default("cycle"),
+    durationDays: z.number().int().min(1).max(3650).optional(),
+    extendCurrentPeriod: z.boolean().default(false),
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.planCode !== "free" &&
+      data.durationMode === "custom_days" &&
+      data.durationDays === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["durationDays"],
+        message: "Duration days are required for custom duration",
+      })
+    }
+  })
+export type ActivateUserPlanBody = z.infer<typeof activateUserPlanBodySchema>
+
 export const storeSubscriptionSchema = z.object({
   storeId: z.uuid(),
   planCode: subscriptionPlanCodeSchema,
@@ -391,4 +485,36 @@ export function computeNextSubscriptionPeriod(
     periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1)
   }
   return { periodStart, periodEnd }
+}
+
+export function computeManualSubscriptionPeriod(input: {
+  planCode: SubscriptionPlanCode
+  billingCycle: SubscriptionBillingCycle
+  durationMode: AdminPlanDurationMode
+  durationDays?: number | null
+  currentPeriodEnd?: Date | null
+  extendCurrentPeriod?: boolean
+  now?: Date
+}): { periodStart: Date; periodEnd: Date | null } {
+  const now = input.now ?? new Date()
+  if (input.planCode === "free" || input.durationMode === "no_expiry") {
+    return { periodStart: now, periodEnd: null }
+  }
+  const canExtend =
+    Boolean(input.extendCurrentPeriod) &&
+    input.currentPeriodEnd instanceof Date &&
+    input.currentPeriodEnd.getTime() > now.getTime()
+  if (input.durationMode === "custom_days") {
+    const days = Math.max(1, Math.min(3650, Math.trunc(input.durationDays ?? 30)))
+    const base = canExtend && input.currentPeriodEnd ? input.currentPeriodEnd : now
+    return {
+      periodStart: new Date(base.getTime()),
+      periodEnd: new Date(base.getTime() + days * 86_400_000),
+    }
+  }
+  return computeNextSubscriptionPeriod(
+    canExtend ? input.currentPeriodEnd : null,
+    now,
+    input.billingCycle
+  )
 }

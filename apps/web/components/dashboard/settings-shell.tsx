@@ -10,9 +10,9 @@ import {
   DeliveryTruck01Icon,
   Message01Icon,
   Notification03Icon,
+  PaintBoardIcon,
+  Plug01Icon,
   QrCodeIcon,
-  SentIcon,
-  SlidersHorizontalIcon,
   Store01Icon,
   User02Icon,
   UserGroupIcon,
@@ -66,7 +66,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   ),
   appearance: (
     <HugeiconsIcon
-      icon={SlidersHorizontalIcon}
+      icon={PaintBoardIcon}
       strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"
@@ -106,7 +106,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
   ),
   channels: (
     <HugeiconsIcon
-      icon={SentIcon}
+      icon={Plug01Icon}
       strokeWidth={1.75}
       aria-hidden="true"
       className="size-4 shrink-0"

@@ -314,7 +314,7 @@ function ManageLabelsDialog({
                   {canEdit ? (
                     <Button
                       type="button"
-                      mode="ghost"
+                      mode="destructive"
                       size="icon-xs"
                       className="shrink-0"
                       aria-label={`Delete label ${label.name}`}
@@ -850,7 +850,7 @@ function CustomerDetailSheet({
                           <Link
                             key={order.id}
                             href={`/dashboard/orders?order=${order.id}`}
-                            className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2.5 transition-none hover:bg-control-hover/60"
+                            className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2.5 transition-none hover:bg-brand-tint-subtle"
                           >
                             <div className="flex min-w-0 flex-col gap-1">
                               <div className="flex items-center gap-2">
@@ -1380,7 +1380,7 @@ function CustomersWorkspaceInner() {
                     key={customer.id}
                     type="button"
                     onClick={() => setUrlCustomer(customer)}
-                    className="flex w-full items-center gap-3 p-3.5 text-left transition-none hover:bg-control-hover/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                    className="flex w-full items-center gap-3 p-3.5 text-left transition-none hover:bg-brand-tint-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
                   >
                     <Avatar
                       src={safeCustomerAvatar(customer.avatarUrl)}
@@ -1500,7 +1500,7 @@ function CustomersWorkspaceInner() {
                     return (
                       <tr
                         key={customer.id}
-                        className="relative transition-none hover:bg-control-hover/60"
+                        className="relative transition-none hover:bg-brand-tint-subtle"
                       >
                         <td className="px-4 py-3">
                           <div className="flex min-w-0 items-center gap-3">

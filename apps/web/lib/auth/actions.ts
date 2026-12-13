@@ -17,6 +17,10 @@ import {
   setupPasswordBodySchema,
 } from "@hangbong/contracts"
 
+import {
+  TURNSTILE_MISSING_MESSAGE,
+  resolveTurnstileSiteKey,
+} from "@/lib/auth/turnstile"
 import { resolvePostAuthDestination, safeNextPath } from "@/lib/models/access"
 import {
   apiBaseUrl,
@@ -50,6 +54,13 @@ export type LoginFormState = {
   error?: string
   mfaRequired?: boolean
   challengeToken?: string
+}
+
+function readTurnstileToken(formData: FormData): string | undefined {
+  const raw = formData.get("turnstileToken")
+  if (typeof raw !== "string") return undefined
+  const trimmed = raw.trim()
+  return trimmed.length > 0 ? trimmed : undefined
 }
 
 export async function signInAction(
@@ -97,16 +108,22 @@ export async function signInAction(
     )
   }
 
+  const turnstileToken = readTurnstileToken(formData)
   const parsed = loginBodySchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
+    ...(turnstileToken ? { turnstileToken } : {}),
   })
   if (!parsed.success) {
     return { error: "Enter the email and password for this store." }
   }
+  if (resolveTurnstileSiteKey() && !parsed.data.turnstileToken) {
+    return { error: TURNSTILE_MISSING_MESSAGE }
+  }
   const result = await loginWithPassword(
     parsed.data.email,
-    parsed.data.password
+    parsed.data.password,
+    parsed.data.turnstileToken
   )
   if (!result.ok) return { error: result.message }
   if (result.result.mfaRequired) {
@@ -320,10 +337,12 @@ export async function signUpAction(
 
   const rawDisplayName = formData.get("displayName")
   const rawEmail = formData.get("email")
+  const turnstileToken = readTurnstileToken(formData)
 
   const parsed = registerStartBodySchema.safeParse({
     displayName: typeof rawDisplayName === "string" ? rawDisplayName : "",
     email: typeof rawEmail === "string" ? rawEmail.trim() : "",
+    ...(turnstileToken ? { turnstileToken } : {}),
   })
 
   if (!parsed.success) {
@@ -337,6 +356,10 @@ export async function signUpAction(
       }
     }
     return { step: "details", fieldErrors }
+  }
+
+  if (resolveTurnstileSiteKey() && !parsed.data.turnstileToken) {
+    return { step: "details", error: TURNSTILE_MISSING_MESSAGE }
   }
 
   const result = await startEmailSignup(parsed.data)
@@ -357,7 +380,9 @@ export async function signUpAction(
   }
 }
 
-export async function resendSignupOtpAction(): Promise<ResendSignupOtpResult> {
+export async function resendSignupOtpAction(input?: {
+  turnstileToken?: string
+}): Promise<ResendSignupOtpResult> {
   const pending = await readSignupOtpCookie()
   if (!pending || pending.stage !== "verify") {
     return {
@@ -367,8 +392,13 @@ export async function resendSignupOtpAction(): Promise<ResendSignupOtpResult> {
     }
   }
 
+  const turnstileToken = input?.turnstileToken?.trim()
+  if (resolveTurnstileSiteKey() && !turnstileToken) {
+    return { ok: false, message: TURNSTILE_MISSING_MESSAGE }
+  }
   const result = await resendEmailSignupOtp({
     verificationToken: pending.token,
+    ...(turnstileToken ? { turnstileToken } : {}),
   })
   if (!result.ok) {
     const expired =
@@ -454,10 +484,12 @@ export async function forgotPasswordAction(
     const password = typeof rawPassword === "string" ? rawPassword : ""
     const rawConfirm = formData.get("confirmPassword")
     const confirmPassword = typeof rawConfirm === "string" ? rawConfirm : ""
+    const turnstileToken = readTurnstileToken(formData)
 
     const parsed = resetPasswordBodySchema.safeParse({
       token: pending.token,
       password,
+      ...(turnstileToken ? { turnstileToken } : {}),
     })
 
     if (!parsed.success) {
@@ -498,9 +530,20 @@ export async function forgotPasswordAction(
       }
     }
 
+    if (resolveTurnstileSiteKey() && !parsed.data.turnstileToken) {
+      return {
+        step: "password",
+        pendingEmail: pending.email,
+        error: TURNSTILE_MISSING_MESSAGE,
+      }
+    }
+
     const result = await confirmPasswordReset({
       token: parsed.data.token,
       password: parsed.data.password,
+      ...(parsed.data.turnstileToken
+        ? { turnstileToken: parsed.data.turnstileToken }
+        : {}),
     })
     if (!result.ok) {
       const shouldRestart =
@@ -603,7 +646,11 @@ export async function forgotPasswordAction(
 
   const rawEmail = formData.get("email")
   const email = typeof rawEmail === "string" ? rawEmail.trim() : ""
-  const parsed = forgotPasswordBodySchema.safeParse({ email })
+  const turnstileToken = readTurnstileToken(formData)
+  const parsed = forgotPasswordBodySchema.safeParse({
+    email,
+    ...(turnstileToken ? { turnstileToken } : {}),
+  })
   if (!parsed.success) {
     const message = "Enter a valid work email address."
     return {
@@ -612,7 +659,16 @@ export async function forgotPasswordAction(
       fieldErrors: { email: message },
     }
   }
-  const result = await requestPasswordReset(parsed.data.email)
+  if (resolveTurnstileSiteKey() && !parsed.data.turnstileToken) {
+    return {
+      step: "request",
+      error: TURNSTILE_MISSING_MESSAGE,
+    }
+  }
+  const result = await requestPasswordReset(
+    parsed.data.email,
+    parsed.data.turnstileToken
+  )
   if (!result.ok) {
     return {
       step: "request",
@@ -637,7 +693,9 @@ export async function forgotPasswordAction(
   }
 }
 
-export async function resendPasswordResetOtpAction(): Promise<ResendPasswordResetOtpResult> {
+export async function resendPasswordResetOtpAction(input?: {
+  turnstileToken?: string
+}): Promise<ResendPasswordResetOtpResult> {
   const pending = await readResetPasswordOtpCookie()
   if (!pending || pending.stage !== "verify") {
     return {
@@ -647,8 +705,13 @@ export async function resendPasswordResetOtpAction(): Promise<ResendPasswordRese
     }
   }
 
+  const turnstileToken = input?.turnstileToken?.trim()
+  if (resolveTurnstileSiteKey() && !turnstileToken) {
+    return { ok: false, message: TURNSTILE_MISSING_MESSAGE }
+  }
   const result = await resendPasswordResetOtp({
     verificationToken: pending.token,
+    ...(turnstileToken ? { turnstileToken } : {}),
   })
   if (!result.ok) {
     const expired =
@@ -701,8 +764,13 @@ export async function resetPasswordAction(
   const password = typeof rawPassword === "string" ? rawPassword : ""
   const rawConfirm = formData.get("confirmPassword")
   const confirmPassword = typeof rawConfirm === "string" ? rawConfirm : ""
+  const turnstileToken = readTurnstileToken(formData)
 
-  const parsed = resetPasswordBodySchema.safeParse({ token, password })
+  const parsed = resetPasswordBodySchema.safeParse({
+    token,
+    password,
+    ...(turnstileToken ? { turnstileToken } : {}),
+  })
   if (!parsed.success) {
     const tokenIssue = parsed.error.issues.some(
       (issue) => issue.path[0] === "token"
@@ -737,9 +805,16 @@ export async function resetPasswordAction(
     }
   }
 
+  if (resolveTurnstileSiteKey() && !parsed.data.turnstileToken) {
+    return { error: TURNSTILE_MISSING_MESSAGE }
+  }
+
   const result = await confirmPasswordReset({
     token: parsed.data.token,
     password: parsed.data.password,
+    ...(parsed.data.turnstileToken
+      ? { turnstileToken: parsed.data.turnstileToken }
+      : {}),
   })
   if (!result.ok) {
     return {

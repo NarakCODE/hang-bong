@@ -124,7 +124,7 @@ export async function runGrowthSchedulerTick(): Promise<{
   }
 
   const dueReminders = await findDueUnpaidOrderReminders(50)
-  const webBase = env.MINI_APP_BASE_URL || "http://localhost:3000"
+  const webBase = env.MINI_APP_BASE_URL
   for (const row of dueReminders) {
     const chatId = Number(row.telegramChatId)
     if (!Number.isSafeInteger(chatId)) continue

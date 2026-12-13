@@ -143,7 +143,7 @@ export function RolePermissionsMatrix({
                 {group.permissions.map((perm) => (
                   <tr
                     key={perm}
-                    className="transition-none hover:bg-control-hover/40"
+                    className="transition-none hover:bg-brand-tint-subtle"
                   >
                     <td className="px-4 py-3 text-body-small-regular text-text-primary">
                       <span className="block truncate">{labels[perm]}</span>

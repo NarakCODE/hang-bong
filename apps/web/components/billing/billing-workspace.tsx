@@ -391,7 +391,9 @@ export function BillingWorkspace({
             <span className="text-body-mini-regular text-text-secondary tabular-nums">
               {sub.currentPeriodEnd
                 ? `Renews / expires ${formatDateShort(sub.currentPeriodEnd)}${sub.daysRemaining !== null ? ` (${sub.daysRemaining}d left)` : ""}`
-                : "No expiration on Free plan"}
+                : sub.planCode === "free"
+                  ? "No expiration on Free plan"
+                  : "Active plan — no expiration"}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-body-micro-regular text-text-tertiary">
@@ -565,7 +567,7 @@ export function BillingWorkspace({
                     return (
                       <tr
                         key={inv.id}
-                        className="transition-none hover:bg-control-hover/40"
+                        className="transition-none hover:bg-brand-tint-subtle"
                       >
                         <td className="px-4 py-3">
                           <div className="flex min-w-0 flex-col gap-0.5">

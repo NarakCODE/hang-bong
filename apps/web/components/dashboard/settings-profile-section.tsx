@@ -286,7 +286,7 @@ export function SettingsProfileSection({
           {user.avatarUrl ? (
             <Button
               type="button"
-              mode="ghost"
+              mode="destructive"
               size="small"
               iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
               loading={{ isLoading: busyAction === "remove" }}

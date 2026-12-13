@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
@@ -215,6 +216,7 @@ export default function ProductsPage() {
     catalogScope,
     adjustStock,
     updateProduct,
+    deleteProduct,
     postProductToChannel,
     isActionPending,
   } = useHangBong()
@@ -270,6 +272,11 @@ export default function ProductsPage() {
 
   const [adjustTarget, setAdjustTarget] =
     React.useState<StockAdjustTarget | null>(null)
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<ProductRecord | null>(null)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
+  const [deleting, setDeleting] = React.useState(false)
+  const deletingRef = React.useRef(false)
 
   const canEditCatalog = hasStorePermission(role, "catalog:edit")
   const canAdjustStock = hasStorePermission(role, "inventory:adjust")
@@ -366,6 +373,26 @@ export default function ProductsPage() {
     },
     []
   )
+
+  const openDeleteDialog = React.useCallback((product: ProductRecord) => {
+    setDeleteTarget(product)
+    setDeleteConfirmOpen(true)
+  }, [])
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deletingRef.current) return
+    deletingRef.current = true
+    setDeleting(true)
+    try {
+      const ok = await deleteProduct(deleteTarget.id)
+      if (ok) {
+        setDeleteConfirmOpen(false)
+      }
+    } finally {
+      deletingRef.current = false
+      setDeleting(false)
+    }
+  }
 
   const pageSizeSelector = (
     <Dropdown.Root>
@@ -687,19 +714,24 @@ export default function ProductsPage() {
                                 type={product.active ? "green" : "gray"}
                                 size="small"
                               />
-                              <Badge
-                                title={
+                              <span
+                                className={cn(
+                                  "text-body-mini-medium tabular-nums",
                                   isOut
-                                    ? "Out of stock"
+                                    ? "text-red-emphasis"
                                     : isLow
-                                      ? `${available} left`
-                                      : `${available} available`
-                                }
-                                type={isOut ? "red" : isLow ? "amber" : "green"}
-                                size="small"
-                              />
+                                      ? "text-amber-emphasis"
+                                      : "text-text-secondary"
+                                )}
+                              >
+                                {isOut
+                                  ? "Out of stock"
+                                  : isLow
+                                    ? `${available} left`
+                                    : `${available} in stock`}
+                              </span>
                               <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                                {variant.onHand} on hand · {variant.reserved}{" "}
+                                · {variant.onHand} on hand · {variant.reserved}{" "}
                                 res
                               </span>
                             </div>
@@ -720,6 +752,7 @@ export default function ProductsPage() {
                               onAdjustStock={openAdjustDialog}
                               onTogglePublish={handleTogglePublish}
                               onPostToChannel={postProductToChannel}
+                              onDelete={openDeleteDialog}
                             />
                           </div>
                         </div>
@@ -746,21 +779,28 @@ export default function ProductsPage() {
                           className={cn(
                             "px-4 py-2.5 font-medium",
                             canAdjustStock || canEditCatalog
-                              ? "w-[32%]"
-                              : "w-[36%]"
+                              ? "w-[28%]"
+                              : "w-[31%]"
                           )}
                         >
                           Product & variant
                         </th>
-                        <th className="w-[12%] px-4 py-2.5 font-medium">
+                        <th
+                          className={cn(
+                            "px-4 py-2.5 font-medium",
+                            canAdjustStock || canEditCatalog
+                              ? "w-[11%]"
+                              : "w-[12%]"
+                          )}
+                        >
                           Status
                         </th>
                         <th
                           className={cn(
                             "hidden px-4 py-2.5 font-medium md:table-cell",
                             canAdjustStock || canEditCatalog
-                              ? "w-[14%]"
-                              : "w-[16%]"
+                              ? "w-[12%]"
+                              : "w-[14%]"
                           )}
                         >
                           SKU
@@ -769,8 +809,8 @@ export default function ProductsPage() {
                           className={cn(
                             "px-4 py-2.5 text-right font-medium",
                             canAdjustStock || canEditCatalog
-                              ? "w-[11%]"
-                              : "w-[13%]"
+                              ? "w-[10%]"
+                              : "w-[11%]"
                           )}
                         >
                           Price
@@ -779,14 +819,17 @@ export default function ProductsPage() {
                           className={cn(
                             "px-4 py-2.5 font-medium",
                             canAdjustStock || canEditCatalog
-                              ? "w-[21%]"
-                              : "w-[23%]"
+                              ? "w-[18%]"
+                              : "w-[20%]"
                           )}
                         >
                           Available stock
                         </th>
+                        <th className="w-[12%] px-4 py-2.5 text-right font-medium">
+                          Stock amount
+                        </th>
                         {canAdjustStock || canEditCatalog ? (
-                          <th className="w-[10%] px-4 py-2.5 text-right font-medium">
+                          <th className="w-[9%] px-4 py-2.5 text-right font-medium">
                             Actions
                           </th>
                         ) : null}
@@ -804,7 +847,7 @@ export default function ProductsPage() {
                         return (
                           <tr
                             key={variant.id}
-                            className="transition-none hover:bg-control-hover/40"
+                            className="transition-none hover:bg-brand-tint-subtle"
                           >
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-3">
@@ -854,25 +897,40 @@ export default function ProductsPage() {
                                 {formatMoney(variant.priceMinor, currency)}
                               </td>
                               <td className="px-4 py-3">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Badge
-                                    title={
+                                <div className="flex flex-col gap-0.5">
+                                  <span
+                                    className={cn(
+                                      "text-body-small-medium",
                                       isOut
-                                        ? "Out of stock"
+                                        ? "text-red-emphasis"
                                         : isLow
-                                          ? `${available} left`
-                                          : `${available} available`
-                                    }
-                                    type={
-                                      isOut ? "red" : isLow ? "amber" : "green"
-                                    }
-                                    size="small"
-                                  />
-                                  <span className="text-body-mini-regular whitespace-nowrap text-text-tertiary tabular-nums">
+                                          ? "text-amber-emphasis"
+                                          : "text-text-primary"
+                                    )}
+                                  >
+                                    {isOut
+                                      ? "Out of stock"
+                                      : isLow
+                                        ? "Low stock"
+                                        : "In stock"}
+                                  </span>
+                                  <span className="wrap-anywhere text-body-mini-regular text-text-tertiary tabular-nums">
                                     {variant.onHand} on hand ·{" "}
                                     {variant.reserved} reserved
                                   </span>
                                 </div>
+                              </td>
+                              <td
+                                className={cn(
+                                  "px-4 py-3 text-right text-body-small-medium whitespace-nowrap tabular-nums",
+                                  isOut
+                                    ? "text-red-emphasis"
+                                    : isLow
+                                      ? "text-amber-emphasis"
+                                      : "text-text-primary"
+                                )}
+                              >
+                                {available}
                               </td>
                               {canAdjustStock || canEditCatalog ? (
                                 <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -895,6 +953,7 @@ export default function ProductsPage() {
                                     onAdjustStock={openAdjustDialog}
                                     onTogglePublish={handleTogglePublish}
                                     onPostToChannel={postProductToChannel}
+                                    onDelete={openDeleteDialog}
                                   />
                                 </td>
                               ) : null}
@@ -938,6 +997,23 @@ export default function ProductsPage() {
         target={adjustTarget}
         onClose={() => setAdjustTarget(null)}
         onConfirm={adjustStock}
+      />
+
+      <ConfirmDialog
+        open={deleteConfirmOpen && deleteTarget !== null}
+        onOpenChange={(nextOpen) => {
+          if (!deletingRef.current) setDeleteConfirmOpen(nextOpen)
+        }}
+        title="Delete this product?"
+        description={
+          deleteTarget
+            ? `“${deleteTarget.name}” will be removed from your active catalog. Products with past orders will be archived and hidden from your storefront.`
+            : ""
+        }
+        confirmText="Delete product"
+        variant="destructive"
+        isLoading={deleting}
+        onConfirm={() => void handleConfirmDelete()}
       />
 
       <ImportCatalogCsvDialog

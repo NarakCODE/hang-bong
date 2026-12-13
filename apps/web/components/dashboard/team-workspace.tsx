@@ -117,7 +117,7 @@ const PERMISSION_LABELS: Record<StorePermission, string> = {
   "orders:view": "View assigned orders",
   "orders:view_all": "View all store orders",
   "orders:verify_payment": "Approve or reject payment slips",
-  "payment:verify": "Verify ABA PayWay & KHQR status",
+  "payment:verify": "Verify KHQR & transfer slip status",
   "orders:fulfill": "Pack, ship, and complete orders",
   "orders:cancel": "Cancel orders",
   "inbox:view": "View Telegram shared inbox",
@@ -132,7 +132,7 @@ const PERMISSION_LABELS: Record<StorePermission, string> = {
   "settings:bot": "Configure Telegram bot token & webhook",
   "settings:channels": "Manage messaging channel connections",
   "settings:delivery": "Configure delivery providers, rates & pickup",
-  "settings:payment": "Configure Bakong KHQR & PayWay",
+  "settings:payment": "Configure Bakong KHQR & bank QR",
   "settings:billing": "Manage subscription & invoices",
   "orders:override_delivery_fee": "Override delivery fees & free shipping",
   "finance:view": "View settlement & finance reports",
@@ -478,7 +478,7 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                       {staff.map((member) => (
                         <tr
                           key={member.id}
-                          className="transition-none hover:bg-control-hover/40"
+                          className="transition-none hover:bg-brand-tint-subtle"
                         >
                           <td className="px-4 py-3">
                             <MemberIdentity member={member} />

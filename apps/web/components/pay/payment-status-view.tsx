@@ -5,11 +5,8 @@ import {
   DEFAULT_USD_TO_KHR_RATE,
   formatMinor,
   publicPaymentStatusSseEventSchema,
-  type PaywayOption,
 } from "@hangbong/contracts"
 import {
-  QrCodeIcon,
-  SmartphoneIcon,
   StoreIcon,
   UploadIcon,
 } from "lucide-react"
@@ -17,13 +14,11 @@ import {
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
-import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import {
   useCheckPublicPayment,
-  useInitiatePublicPaywayCheckout,
   usePublicPaymentState,
   useSubmitPublicPaymentProof,
 } from "@/hooks"
@@ -36,13 +31,12 @@ import type { PublicPaymentStatusRecord } from "@/lib/api/pay-public"
 import {
   computeOrderPaymentProgress,
   formatDualCurrencySummary,
-  resolvePaywaySelectorOptions,
 } from "@/lib/finance-helpers"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { generateQrMatrix } from "@/lib/qr-svg"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Tick02Icon, CreditCardIcon, LinkSquare02Icon, RepeatIcon } from "@hugeicons/core-free-icons";
+import { Tick02Icon, LinkSquare02Icon, RepeatIcon } from "@hugeicons/core-free-icons";
 
 interface PaymentStatusViewProps {
   initialPayment: PublicPaymentStatusRecord
@@ -57,7 +51,7 @@ function resolveSupportContact(
   const raw = supportHandle?.trim()
   if (!raw) return null
   if (/^https?:\/\//i.test(raw)) {
-    const safe = toSafeActionUrl(raw, false)
+    const safe = toSafeActionUrl(raw)
     if (!safe) return null
     return {
       href: safe,
@@ -78,16 +72,10 @@ function resolveSupportContact(
   }
 }
 
-function toSafeActionUrl(
-  raw: string | null | undefined,
-  allowDeeplink: boolean
-): string | null {
+function toSafeActionUrl(raw: string | null | undefined): string | null {
   if (!raw) return null
   const trimmed = raw.trim()
   if (!trimmed) return null
-  if (allowDeeplink && /^abamobilebank:\/\//i.test(trimmed)) {
-    return trimmed
-  }
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol === "https:" || parsed.protocol === "http:") {
@@ -117,7 +105,6 @@ export function PaymentStatusView({
 }: PaymentStatusViewProps) {
   const { payment, patchPayment } = usePublicPaymentState(initialPayment)
   const checkPaymentMutation = useCheckPublicPayment()
-  const initiateCheckoutMutation = useInitiatePublicPaywayCheckout()
   const submitProofMutation = useSubmitPublicPaymentProof()
   const [locale, setLocale] = React.useState<"en" | "km">("en")
 
@@ -126,8 +113,6 @@ export function PaymentStatusView({
   }, [locale])
   const [nowMs, setNowMs] = React.useState<number | null>(null)
   const [checking, setChecking] = React.useState(false)
-  const [startingOption, setStartingOption] =
-    React.useState<PaywayOption | null>(null)
   const [proofOpen, setProofOpen] = React.useState(false)
   const [proofRef, setProofRef] = React.useState("")
   const [proofBank, setProofBank] = React.useState("")
@@ -142,25 +127,10 @@ export function PaymentStatusView({
   const [proofError, setProofError] = React.useState<string | null>(null)
   const proofFileRef = React.useRef<HTMLInputElement | null>(null)
   const checkingRef = React.useRef(false)
-  const startingRef = React.useRef(false)
   const checkMutateRef = React.useRef(checkPaymentMutation.mutate)
   React.useEffect(() => {
     checkMutateRef.current = checkPaymentMutation.mutate
   }, [checkPaymentMutation.mutate])
-
-  const selectorChoices = React.useMemo(
-    () => resolvePaywaySelectorOptions(payment.enabledMethods),
-    [payment.enabledMethods]
-  )
-  const [selectedOption, setSelectedOption] = React.useState<
-    "abapay_khqr" | "abapay_deeplink" | "cards"
-  >(selectorChoices[0]?.option ?? "abapay_khqr")
-
-  const activeOption = selectorChoices.some(
-    (choice) => choice.option === selectedOption
-  )
-    ? selectedOption
-    : (selectorChoices[0]?.option ?? "abapay_khqr")
 
   React.useEffect(() => {
     const initialTimer = window.setTimeout(() => setNowMs(Date.now()), 0)
@@ -403,8 +373,6 @@ export function PaymentStatusView({
   )
   const safeStoreLogo = toSafeMediaUrl(payment.store.logoUrl)
   const safeKhqrImageUrl = toSafeMediaUrl(payment.khqrImageUrl)
-  const safeDeeplink = toSafeActionUrl(payment.abapayDeeplink, true)
-  const safeCheckoutUrl = toSafeActionUrl(payment.checkoutUrl, false)
   const supportContact = resolveSupportContact(
     payment.store.supportHandle,
     payment.store.name,
@@ -454,54 +422,12 @@ export function PaymentStatusView({
     }
   }
 
-  const handleStartPaywayOption = async (
-    option: "abapay_khqr" | "abapay_deeplink" | "cards"
-  ) => {
-    if (startingRef.current) return
-    startingRef.current = true
-    setStartingOption(option)
-    try {
-      const res = await initiateCheckoutMutation.mutate({
-        publicToken: payment.publicToken,
-        option,
-      })
-      if (!res.ok) {
-        toast.warning({ heading: res.message })
-        return
-      }
-      patchPayment((prev) => ({
-        ...prev,
-        khqrString: res.data.khqrString ?? prev.khqrString,
-        abapayDeeplink: res.data.abapayDeeplink ?? prev.abapayDeeplink,
-        checkoutUrl: res.data.checkoutUrl ?? prev.checkoutUrl,
-      }))
-      if (option === "abapay_khqr") {
-        toast.success({
-          heading: locale === "km" ? "បានបង្កើតកូដ KHQR ថ្មី" : "QR code updated",
-        })
-      } else if (option === "abapay_deeplink" && res.data.abapayDeeplink) {
-        const nextDeeplink = toSafeActionUrl(res.data.abapayDeeplink, true)
-        if (nextDeeplink) {
-          window.location.href = nextDeeplink
-        }
-      } else if (option === "cards" && res.data.checkoutUrl) {
-        const nextUrl = toSafeActionUrl(res.data.checkoutUrl, false)
-        if (nextUrl) {
-          window.open(nextUrl, "_blank", "noopener,noreferrer")
-        }
-      }
-    } finally {
-      startingRef.current = false
-      setStartingOption(null)
-    }
-  }
-
   return (
     <main className="flex min-h-dvh w-full flex-col items-center justify-start bg-bg-base px-4 pt-6 pb-10">
       <div className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-border-gray bg-bg-primary shadow-none">
         <div className="flex items-center justify-between bg-red-emphasis px-4 py-2.5 text-text-white dark:text-text-black">
           <span className="text-body-small-medium tracking-wide">
-            ABA PayWay
+            KHQR
           </span>
           <div className="flex items-center gap-2">
             <span
@@ -671,7 +597,7 @@ export function PaymentStatusView({
                     title={
                       locale === "km"
                         ? isProviderVerified
-                          ? "ផ្ទៀងផ្ទាត់ដោយ ABA PayWay"
+                          ? "ផ្ទៀងផ្ទាត់ស្វ័យប្រវត្តិ"
                           : "បញ្ជាក់ដោយបុគ្គលិក"
                         : verificationLabel
                     }
@@ -781,186 +707,57 @@ export function PaymentStatusView({
                 </div>
               ) : null}
 
-              {selectorChoices.length > 1 ? (
-                <SegmentedToggleGroup.Root
-                  size="small"
-                  value={activeOption}
-                  onValueChange={(next) => {
-                    if (
-                      next === "abapay_khqr" ||
-                      next === "abapay_deeplink" ||
-                      next === "cards"
-                    ) {
-                      setSelectedOption(next)
-                    }
-                  }}
-                  aria-label="Payment methods"
-                  className="grid w-full gap-1 rounded-lg bg-bg-secondary p-1"
-                  style={{
-                    gridTemplateColumns: `repeat(${selectorChoices.length}, minmax(0, 1fr))`,
-                  }}
-                >
-                  {selectorChoices.map((choice) => (
-                    <SegmentedToggleGroup.Item
-                      key={choice.option}
-                      value={choice.option}
-                      className="w-full"
-                    >
-                      {locale === "km" ? choice.labelKm : choice.label}
-                    </SegmentedToggleGroup.Item>
-                  ))}
-                </SegmentedToggleGroup.Root>
-              ) : null}
-
-              {activeOption === "abapay_khqr" ? (
-                <>
-                  {/* Dark-on-light QR container in both light and .dark themes */}
-                  <div className="flex items-center justify-center rounded-xl bg-text-white p-4 text-text-black ring-1 ring-inset ring-border">
-                    {qrMatrix ? (
-                      <svg
-                        viewBox={`-2 -2 ${qrMatrix.size + 4} ${qrMatrix.size + 4}`}
-                        role="img"
-                        aria-label={`KHQR code for ${payment.title} ${dualCurrency.primary}`}
-                        className="size-48"
-                      >
-                        {qrMatrix.modules.map((filled, idx) => {
-                          if (!filled) return null
-                          const x = idx % qrMatrix.size
-                          const y = Math.floor(idx / qrMatrix.size)
-                          return (
-                            <rect
-                              key={idx}
-                              x={x}
-                              y={y}
-                              width={1}
-                              height={1}
-                              fill="currentColor"
-                            />
-                          )
-                        })}
-                      </svg>
-                    ) : safeKhqrImageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={safeKhqrImageUrl}
-                        alt={`KHQR code for ${payment.title}`}
-                        className="block size-48 object-contain"
-                      />
-                    ) : (
-                      <div className="flex size-48 items-center justify-center text-center text-body-mini-regular text-text-black">
-                        {locale === "km"
-                          ? "មិនមានកូដ QR"
-                          : "QR code unavailable"}
-                      </div>
-                    )}
-                  </div>
-
-                  <span
-                    className={cn(
-                      "text-center text-body-mini-regular text-text-secondary",
-                      locale === "km" && "leading-relaxed"
-                    )}
+              {/* Dark-on-light QR container in both light and .dark themes */}
+              <div className="flex items-center justify-center rounded-xl bg-text-white p-4 text-text-black ring-1 ring-inset ring-border">
+                {qrMatrix ? (
+                  <svg
+                    viewBox={`-2 -2 ${qrMatrix.size + 4} ${qrMatrix.size + 4}`}
+                    role="img"
+                    aria-label={`KHQR code for ${payment.title} ${dualCurrency.primary}`}
+                    className="size-48"
                   >
+                    {qrMatrix.modules.map((filled, idx) => {
+                      if (!filled) return null
+                      const x = idx % qrMatrix.size
+                      const y = Math.floor(idx / qrMatrix.size)
+                      return (
+                        <rect
+                          key={idx}
+                          x={x}
+                          y={y}
+                          width={1}
+                          height={1}
+                          fill="currentColor"
+                        />
+                      )
+                    })}
+                  </svg>
+                ) : safeKhqrImageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={safeKhqrImageUrl}
+                    alt={`KHQR code for ${payment.title}`}
+                    className="block size-48 object-contain"
+                  />
+                ) : (
+                  <div className="flex size-48 items-center justify-center text-center text-body-mini-regular text-text-black">
                     {locale === "km"
-                      ? "ស្កេនជាមួយ Bakong, ABA, ACLEDA ឬកម្មវិធីធនាគារ KHQR ណាមួយ។"
-                      : "Scan with Bakong, ABA, ACLEDA, or any KHQR banking app."}
-                  </span>
+                      ? "មិនមានកូដ QR"
+                      : "QR code unavailable"}
+                  </div>
+                )}
+              </div>
 
-                  {payment.enabledMethods?.includes("khqr") ||
-                  (!qrMatrix && !safeKhqrImageUrl) ? (
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      size="small"
-                      className="w-full"
-                      iconStart={<QrCodeIcon aria-hidden="true" />}
-                      loading={{ isLoading: startingOption === "abapay_khqr" }}
-                      disabled={startingOption !== null}
-                      onClick={() => void handleStartPaywayOption("abapay_khqr")}
-                    >
-                      {locale === "km"
-                        ? "បង្កើត / ផ្ទុក QR ឡើងវិញ"
-                        : "Generate / refresh QR"}
-                    </Button>
-                  ) : null}
-                </>
-              ) : activeOption === "abapay_deeplink" ? (
-                <div className="flex w-full flex-col gap-3 rounded-xl bg-bg-secondary p-4 text-center">
-                  <p className="text-body-small-regular text-text-secondary">
-                    {locale === "km"
-                      ? "បើកកម្មវិធី ABA Mobile ដោយផ្ទាល់ដើម្បីបញ្ជាក់ការទូទាត់។"
-                      : "Open the ABA Mobile app directly to authorize this payment."}
-                  </p>
-                  {safeDeeplink ? (
-                    <Button mode="primary" className="w-full" asChild>
-                      <a
-                        href={safeDeeplink}
-                        className="flex items-center justify-center gap-2"
-                      >
-                        <SmartphoneIcon aria-hidden="true" className="size-4" />
-                        <span>
-                          {locale === "km"
-                            ? "បើកកម្មវិធី ABA PAY"
-                            : "Open ABA PAY app"}
-                        </span>
-                      </a>
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      mode="primary"
-                      className="w-full"
-                      iconStart={<SmartphoneIcon aria-hidden="true" />}
-                      loading={{
-                        isLoading: startingOption === "abapay_deeplink",
-                      }}
-                      disabled={startingOption !== null}
-                      onClick={() =>
-                        void handleStartPaywayOption("abapay_deeplink")
-                      }
-                    >
-                      {locale === "km"
-                        ? "បើកកម្មវិធី ABA PAY"
-                        : "Open ABA PAY app"}
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div className="flex w-full flex-col gap-3 rounded-xl bg-bg-secondary p-4 text-center">
-                  <p className="text-body-small-regular text-text-secondary">
-                    {locale === "km"
-                      ? "ទូទាត់ដោយសុវត្ថិភាពតាមរយៈទំព័រ ABA PayWay។"
-                      : "Pay securely via the hosted ABA PayWay card checkout."}
-                  </p>
-                  {safeCheckoutUrl ? (
-                    <Button mode="primary" className="w-full" asChild>
-                      <a
-                        href={safeCheckoutUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-center gap-2"
-                      >
-                        <HugeiconsIcon icon={CreditCardIcon} strokeWidth={2} aria-hidden="true" className="size-4" />
-                        <span>
-                          {locale === "km" ? "ទូទាត់តាមកាត" : "Pay with card"}
-                        </span>
-                      </a>
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      mode="primary"
-                      className="w-full"
-                      iconStart={<HugeiconsIcon icon={CreditCardIcon} strokeWidth={2} aria-hidden="true" />}
-                      loading={{ isLoading: startingOption === "cards" }}
-                      disabled={startingOption !== null}
-                      onClick={() => void handleStartPaywayOption("cards")}
-                    >
-                      {locale === "km" ? "ទូទាត់តាមកាត" : "Pay with card"}
-                    </Button>
-                  )}
-                </div>
-              )}
+              <span
+                className={cn(
+                  "text-center text-body-mini-regular text-text-secondary",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {locale === "km"
+                  ? "ស្កេនជាមួយ Bakong, ABA, ACLEDA ឬកម្មវិធីធនាគារ KHQR ណាមួយ។"
+                  : "Scan with Bakong, ABA, ACLEDA, or any KHQR banking app."}
+              </span>
 
               <Button
                 type="button"

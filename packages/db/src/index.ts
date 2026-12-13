@@ -309,6 +309,7 @@ export {
   updateStoreQrAccount,
 } from "./manual-qr.js"
 export {
+  activateStoreSubscriptionPlan,
   archivePlatformQrAccount,
   createPlatformQrAccount,
   createSubscriptionInvoice,
@@ -322,6 +323,7 @@ export {
   listPlatformQrAccounts,
   listSubscriptionPlans,
   processSubscriptionExpirationsAndReminders,
+  resolveUserAssignedPlanColumns,
   reviewSubscriptionPaymentSubmission,
   submitSubscriptionPaymentProof,
   toPlatformQrAccountDto,
@@ -329,6 +331,7 @@ export {
   toSubscriptionInvoiceDto,
   toSubscriptionPlanDto,
   toSubscriptionSubmissionDto,
+  toUserAssignedPlanDto,
   updatePlatformQrAccount,
   updateSubscriptionPlan,
 } from "./billing.js"

@@ -29,6 +29,7 @@ const ACTION_BADGE_MAP: Record<
   "store.suspend": { label: "store.suspend", type: "red" },
   "store.reactivate": { label: "store.reactivate", type: "green" },
   "store.entitlement": { label: "store.entitlement", type: "blue" },
+  "store.plan_activated": { label: "store.plan_activated", type: "green" },
   "store.impersonate": { label: "store.impersonate", type: "amber" },
   "store.webhook_resync": { label: "store.webhook_resync", type: "cyan" },
   "store.logo_sync": { label: "store.logo_sync", type: "cyan" },
@@ -60,6 +61,10 @@ const ACTION_BADGE_MAP: Record<
   "user.approval_pending": {
     label: "user.approval_pending",
     type: "amber",
+  },
+  "user.plan_assigned": {
+    label: "user.plan_assigned",
+    type: "blue",
   },
 }
 
@@ -96,11 +101,21 @@ function AdminAuditLogsContent() {
           return false
         }
       } else if (actionFilter === "entitlement") {
-        if (entry.action !== "store.entitlement") return false
+        if (
+          entry.action !== "store.entitlement" &&
+          entry.action !== "store.plan_activated"
+        ) {
+          return false
+        }
       } else if (actionFilter === "impersonate") {
         if (entry.action !== "store.impersonate") return false
       } else if (actionFilter === "approval") {
-        if (!entry.action.startsWith("user.approval_")) return false
+        if (
+          !entry.action.startsWith("user.approval_") &&
+          entry.action !== "user.plan_assigned"
+        ) {
+          return false
+        }
       } else if (actionFilter === "kyc") {
         if (!entry.action.startsWith("kyc.")) return false
       }
@@ -231,7 +246,7 @@ function AdminAuditLogsContent() {
                             : entry.id,
                       }))
                     }
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-none hover:bg-control-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-none hover:bg-brand-tint-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <div className="flex min-w-0 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">

@@ -194,7 +194,7 @@ const MODE_CLASSES: Record<ResolvedMode, string> = {
   dashed:
     "border-dashed border-fill-tertiary bg-transparent text-text-secondary hover:border-fill-secondary hover:bg-control-hover hover:text-text-primary active:bg-control-selected",
   "pos-action":
-    "bg-pos-action text-primary-foreground shadow-button-pos-action hover:brightness-105 focus-visible:ring-2 focus-visible:ring-orange-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:brightness-95",
+    "bg-pos-action text-text-white shadow-button-pos-action hover:brightness-105 focus-visible:ring-2 focus-visible:ring-orange-emphasis focus-visible:ring-offset-2 focus-visible:ring-offset-bg-base active:brightness-95",
   link: "h-auto border-0 px-0 text-primary underline-offset-4 hover:underline",
 }
 

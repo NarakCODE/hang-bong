@@ -650,7 +650,7 @@ export function ProductFormPage({
         {/* Two-column form layout */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           {/* Primary column */}
-          <div className="flex flex-col gap-6 lg:col-span-8">
+          <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
             {/* Details */}
             <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
               <div className="flex flex-col gap-0.5">
@@ -904,9 +904,9 @@ export function ProductFormPage({
               ) : null}
             </section>
             {/* Pricing, variants & inventory */}
-            <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-col gap-0.5">
+            <section className="@container flex flex-col gap-5 rounded-xl border border-border-gray bg-bg-primary p-5">
+              <div className="flex flex-col gap-3 @sm:flex-row @sm:items-center @sm:justify-between">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <h2 className="text-body-regular-medium text-text-primary">
                     Pricing and variants
                   </h2>
@@ -918,32 +918,35 @@ export function ProductFormPage({
                 </div>
 
                 {isCreate ? (
-                  <Dropdown.Root>
-                    <Dropdown.Trigger
-                      buttonWithChevron
-                      aria-label="Pricing mode"
-                      className="min-w-36 justify-between"
-                    >
-                      {hasMultiVariants ? "Multiple options" : "Single price"}
-                    </Dropdown.Trigger>
-                    <Dropdown.Content align="end" size={184}>
-                      <Dropdown.RadioGroup
-                        value={hasMultiVariants ? "multi" : "single"}
-                        onValueChange={handleVariantModeChange}
+                  <div className="shrink-0 self-start @sm:self-auto">
+                    <Dropdown.Root>
+                      <Dropdown.Trigger
+                        buttonWithChevron
+                        aria-label="Pricing mode"
+                        className="min-w-36 justify-between"
                       >
-                        <Dropdown.RadioItem value="single">
-                          Single price
-                        </Dropdown.RadioItem>
-                        <Dropdown.RadioItem value="multi">
-                          Multiple options
-                        </Dropdown.RadioItem>
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Content>
-                  </Dropdown.Root>
+                        {hasMultiVariants ? "Multiple options" : "Single price"}
+                      </Dropdown.Trigger>
+                      <Dropdown.Content align="end" size={184}>
+                        <Dropdown.RadioGroup
+                          value={hasMultiVariants ? "multi" : "single"}
+                          onValueChange={handleVariantModeChange}
+                        >
+                          <Dropdown.RadioItem value="single">
+                            Single price
+                          </Dropdown.RadioItem>
+                          <Dropdown.RadioItem value="multi">
+                            Multiple options
+                          </Dropdown.RadioItem>
+                        </Dropdown.RadioGroup>
+                      </Dropdown.Content>
+                    </Dropdown.Root>
+                  </div>
                 ) : canEditCatalog ? (
                   <Button
                     type="button"
                     mode="secondary"
+                    className="shrink-0 self-start @sm:self-auto"
                     iconStart={
                       <HugeiconsIcon
                         icon={Add01Icon}
@@ -976,7 +979,7 @@ export function ProductFormPage({
               </div>
 
               {isCreate && !hasMultiVariants ? (
-                <div className="grid items-start gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 @sm:grid-cols-2">
                   <Input
                     label={
                       activeStore.currency === "KHR"
@@ -1033,10 +1036,10 @@ export function ProductFormPage({
                     return (
                       <div
                         key={draft.id}
-                        className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0"
+                        className="flex flex-col gap-4 py-5 first:pt-0 last:pb-0"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                             <span className="text-body-small-medium text-text-primary">
                               {draft.isNew
                                 ? `Option ${idx + 1}`
@@ -1060,7 +1063,7 @@ export function ProductFormPage({
                             ) : null}
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
                             {!isCreate &&
                             canAdjustStock &&
                             product &&
@@ -1107,7 +1110,7 @@ export function ProductFormPage({
                           </div>
                         </div>
 
-                        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="grid grid-cols-1 items-start gap-4 @sm:grid-cols-2 @lg:grid-cols-3">
                           <Input
                             label="Option title"
                             value={draft.title}
@@ -1206,8 +1209,8 @@ export function ProductFormPage({
                               }
                             />
                           )}
-                          <div className="flex items-end gap-1.5">
-                            <div className="flex-1">
+                          <div className="flex min-w-0 items-end gap-2">
+                            <div className="min-w-0 flex-1">
                               <Input
                                 label="Barcode"
                                 placeholder="8850123456789"
@@ -1229,6 +1232,7 @@ export function ProductFormPage({
                                 type="button"
                                 mode="secondary"
                                 aria-label="Scan barcode"
+                                className="shrink-0"
                                 onClick={() => setScanVariantId(draft.id)}
                                 iconStart={
                                   <ScanBarcodeIcon className="size-4" aria-hidden="true" />
@@ -1260,7 +1264,7 @@ export function ProductFormPage({
                   })}
 
                   {isCreate && canEditCatalog ? (
-                    <div className="pt-3">
+                    <div className="pt-4">
                       <Button
                         type="button"
                         mode="ghost"
@@ -1302,7 +1306,7 @@ export function ProductFormPage({
           </div>
 
           {/* Sidebar column */}
-          <div className="flex flex-col gap-6 lg:sticky lg:top-20 lg:col-span-4">
+          <div className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-20 lg:col-span-4">
             {/* Telegram */}
             <section className="flex flex-col gap-4 rounded-xl border border-border-gray bg-bg-primary p-5">
               <div className="flex flex-col gap-0.5">
@@ -1468,7 +1472,7 @@ export function ProductFormPage({
                     </span>
                     <Button
                       type="button"
-                      mode="ghost"
+                      mode="destructive"
                       className="self-start"
                       disabled={saving || deleting}
                       iconStart={

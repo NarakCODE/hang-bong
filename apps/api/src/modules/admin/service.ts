@@ -1,15 +1,20 @@
-import { randomBytes } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { Api, GrammyError } from "grammy"
 import { and, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm"
 
 import {
   ERROR_CODES,
   MARKET_CAPABILITIES,
+  type AdminPlanAssignmentInput,
+  type AdminPlanDurationMode,
   type CountryAccessMode,
   type PaymentConfig,
+  type SubscriptionBillingCycle,
+  type SubscriptionPlanCode,
   type UserApprovalStatus,
 } from "@hangbong/contracts"
 import {
+  activateStoreSubscriptionPlan,
   adminImpersonationSessions,
   decryptSecret,
   disconnectTelegramBotChannelConnection,
@@ -24,10 +29,14 @@ import {
   platformAuditLogs,
   products,
   requeueDeadLetterOutboxEvents,
+  resolveUserAssignedPlanColumns,
   storeEntitlements,
   storeMembers,
+  storeSubscriptions,
   stores,
   syncTelegramBotChannelConnection,
+  toStoreSubscriptionDto,
+  toUserAssignedPlanDto,
   users,
   type Store,
   type StoreEntitlement,
@@ -54,6 +63,7 @@ import {
 } from "../../lib/user-approval-pure.js"
 import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
+import { publishStoreBillingUpdatedEvent } from "../../lib/order-events.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import {
   invalidateStoreCache,
@@ -72,56 +82,66 @@ async function enrichAdminStores(
   const storeIds = items.map((item) => item.store.id)
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000)
 
-  const [productCounts, staffCounts, ownerRows, order24hRows, telegramSummary] =
-    await Promise.all([
-      db
-        .select({
-          storeId: products.storeId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(products)
-        .where(inArray(products.storeId, storeIds))
-        .groupBy(products.storeId),
-      db
-        .select({
-          storeId: storeMembers.storeId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(storeMembers)
-        .where(inArray(storeMembers.storeId, storeIds))
-        .groupBy(storeMembers.storeId),
-      db
-        .select({
-          storeId: storeMembers.storeId,
-          displayName: users.displayName,
-          email: users.email,
-        })
-        .from(storeMembers)
-        .innerJoin(users, eq(users.id, storeMembers.userId))
-        .where(
-          and(
-            inArray(storeMembers.storeId, storeIds),
-            eq(storeMembers.role, "owner")
-          )
-        ),
-      db
-        .select({
-          storeId: orders.storeId,
-          currency: orders.currency,
-          orderCount: sql<number>`count(*)::int`,
-          totalMinorSum: sql<string>`coalesce(sum(${orders.totalMinor}), 0)::bigint`,
-        })
-        .from(orders)
-        .where(
-          and(
-            inArray(orders.storeId, storeIds),
-            inArray(orders.paymentStatus, [...PAID_ORDER_PAYMENT_STATUSES]),
-            gte(orders.createdAt, since24h)
-          )
+  const [
+    productCounts,
+    staffCounts,
+    ownerRows,
+    order24hRows,
+    telegramSummary,
+    subscriptionRows,
+  ] = await Promise.all([
+    db
+      .select({
+        storeId: products.storeId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(products)
+      .where(inArray(products.storeId, storeIds))
+      .groupBy(products.storeId),
+    db
+      .select({
+        storeId: storeMembers.storeId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(storeMembers)
+      .where(inArray(storeMembers.storeId, storeIds))
+      .groupBy(storeMembers.storeId),
+    db
+      .select({
+        storeId: storeMembers.storeId,
+        displayName: users.displayName,
+        email: users.email,
+      })
+      .from(storeMembers)
+      .innerJoin(users, eq(users.id, storeMembers.userId))
+      .where(
+        and(
+          inArray(storeMembers.storeId, storeIds),
+          eq(storeMembers.role, "owner")
         )
-        .groupBy(orders.storeId, orders.currency),
-      getTelegramSummaryByStoreIds(storeIds),
-    ])
+      ),
+    db
+      .select({
+        storeId: orders.storeId,
+        currency: orders.currency,
+        orderCount: sql<number>`count(*)::int`,
+        totalMinorSum: sql<string>`coalesce(sum(${orders.totalMinor}), 0)::bigint`,
+      })
+      .from(orders)
+      .where(
+        and(
+          inArray(orders.storeId, storeIds),
+          inArray(orders.paymentStatus, [...PAID_ORDER_PAYMENT_STATUSES]),
+          gte(orders.createdAt, since24h)
+        )
+      )
+      .groupBy(orders.storeId, orders.currency),
+    getTelegramSummaryByStoreIds(storeIds),
+    db
+      .select()
+      .from(storeSubscriptions)
+      .where(inArray(storeSubscriptions.storeId, storeIds)),
+  ])
 
   const productCountMap = new Map(
     productCounts.map((row) => [row.storeId, row.count])
@@ -130,6 +150,9 @@ async function enrichAdminStores(
     staffCounts.map((row) => [row.storeId, row.count])
   )
   const ownerMap = new Map(ownerRows.map((row) => [row.storeId, row]))
+  const subscriptionMap = new Map(
+    subscriptionRows.map((row) => [row.storeId, toStoreSubscriptionDto(row)])
+  )
   const orders24hMap = new Map<string, { count: number; gmvMinorUsd: number }>()
   for (const row of order24hRows) {
     const current = orders24hMap.get(row.storeId) ?? {
@@ -163,6 +186,7 @@ async function enrichAdminStores(
         staffCount: staffCountMap.get(store.id) ?? 0,
         orders24h: stats.count,
         gmv24hMinorUsd: stats.gmvMinorUsd,
+        subscription: subscriptionMap.get(store.id) ?? null,
       }
     })
   )
@@ -712,6 +736,11 @@ export async function overrideEntitlement(input: {
   khqrTier: "tier1" | "tier2"
   walletEnabled: boolean
   overrides?: Record<string, unknown>
+  billingCycle?: SubscriptionBillingCycle
+  durationMode?: AdminPlanDurationMode
+  durationDays?: number
+  extendCurrentPeriod?: boolean
+  note?: string
 }) {
   const { store, entitlement } = await loadStore(input.storeId)
   const paymentConfig = nextPaymentConfig(
@@ -719,28 +748,36 @@ export async function overrideEntitlement(input: {
     input.khqrTier
   )
   const now = new Date()
-  const [updatedEntitlement] = await db
-    .update(storeEntitlements)
-    .set({
-      plan: input.plan,
+  const { entitlement: updatedEntitlement, subscription } =
+    await activateStoreSubscriptionPlan({
+      storeId: input.storeId,
+      actorUserId: input.actorUserId,
+      planCode: input.plan,
+      billingCycle: input.billingCycle,
+      durationMode: input.durationMode ?? "no_expiry",
+      durationDays: input.durationDays,
+      extendCurrentPeriod: input.extendCurrentPeriod,
+      preserveExistingPaidPeriod: input.durationMode === undefined,
       maxProducts: input.maxProducts,
       khqrTier: input.khqrTier,
       walletEnabled: input.walletEnabled,
-      overridesJson: input.overrides ?? entitlement.overridesJson,
-      updatedByUserId: input.actorUserId,
-      updatedAt: now,
+      overrides: input.overrides ?? entitlement.overridesJson ?? undefined,
+      now,
     })
-    .where(eq(storeEntitlements.storeId, input.storeId))
-    .returning()
   const [updatedStore] = await db
     .update(stores)
     .set({ paymentConfigJson: paymentConfig, updatedAt: now })
     .where(eq(stores.id, input.storeId))
     .returning()
-  if (!updatedEntitlement || !updatedStore) {
+  if (!updatedStore) {
     throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
   }
   invalidateStoreCache(input.storeId, store.slug)
+  await invalidateStoreAccess(input.storeId).catch(() => {})
+  publishStoreBillingUpdatedEvent(input.storeId, {
+    planCode: subscription.planCode,
+    status: subscription.status,
+  })
   await writeAudit({
     actorUserId: input.actorUserId,
     action: "store.entitlement",
@@ -753,9 +790,112 @@ export async function overrideEntitlement(input: {
       maxProducts: input.maxProducts,
       khqrTier: input.khqrTier,
       walletEnabled: input.walletEnabled,
+      billingCycle: subscription.billingCycle,
+      periodEnd: subscription.currentPeriodEnd?.toISOString() ?? null,
+      note: input.note?.trim() || null,
     },
   })
   return toStoreDto(updatedStore, updatedEntitlement)
+}
+
+export async function activateAdminStorePlan(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+  planCode: SubscriptionPlanCode
+  billingCycle: SubscriptionBillingCycle
+  durationMode: AdminPlanDurationMode
+  durationDays?: number
+  extendCurrentPeriod?: boolean
+  maxProducts?: number
+  khqrTier?: "tier1" | "tier2"
+  walletEnabled?: boolean
+  overrides?: Record<string, unknown>
+  note?: string
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  const now = new Date()
+  const { entitlement: updatedEntitlement, subscription } =
+    await activateStoreSubscriptionPlan({
+      storeId: input.storeId,
+      actorUserId: input.actorUserId,
+      planCode: input.planCode,
+      billingCycle: input.billingCycle,
+      durationMode: input.durationMode,
+      durationDays: input.durationDays,
+      extendCurrentPeriod: input.extendCurrentPeriod,
+      maxProducts: input.maxProducts,
+      khqrTier: input.khqrTier,
+      walletEnabled: input.walletEnabled,
+      overrides: input.overrides ?? entitlement.overridesJson ?? undefined,
+      now,
+    })
+
+  const paymentConfig = nextPaymentConfig(
+    store.paymentConfigJson,
+    updatedEntitlement.khqrTier
+  )
+  await db
+    .update(stores)
+    .set({ paymentConfigJson: paymentConfig, updatedAt: now })
+    .where(eq(stores.id, input.storeId))
+
+  invalidateStoreCache(input.storeId, store.slug)
+  await invalidateStoreAccess(input.storeId).catch(() => {})
+  publishStoreBillingUpdatedEvent(input.storeId, {
+    planCode: subscription.planCode,
+    status: subscription.status,
+  })
+
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.plan_activated",
+    targetType: "store_subscription",
+    targetId: input.storeId,
+    storeId: input.storeId,
+    requestId: input.requestId,
+    metadata: {
+      planCode: subscription.planCode,
+      billingCycle: subscription.billingCycle,
+      durationMode: input.durationMode,
+      durationDays: input.durationDays ?? null,
+      extendCurrentPeriod: Boolean(input.extendCurrentPeriod),
+      periodEnd: subscription.currentPeriodEnd?.toISOString() ?? null,
+      maxProducts: updatedEntitlement.maxProducts,
+      khqrTier: updatedEntitlement.khqrTier,
+      walletEnabled: updatedEntitlement.walletEnabled,
+      note: input.note?.trim() || null,
+    },
+  })
+
+  const periodSummary = subscription.currentPeriodEnd
+    ? `Active until ${subscription.currentPeriodEnd.toISOString().slice(0, 10)}.`
+    : subscription.planCode === "free"
+      ? "Store switched to the Free plan."
+      : "Active with no expiration."
+  await emitStoreNotifications({
+    storeId: input.storeId,
+    permission: "settings:billing",
+    excludeUserId: input.actorUserId,
+    type: "subscription.approved",
+    severity: subscription.planCode === "free" ? "info" : "success",
+    title: `Plan activated · ${subscription.planCode.toUpperCase()}`,
+    body: input.note?.trim()
+      ? `${periodSummary} Note: ${input.note.trim()}`
+      : periodSummary,
+    href: "/dashboard/billing",
+    entityType: "store_subscription",
+    entityId: input.storeId,
+    metadata: {
+      planCode: subscription.planCode,
+      billingCycle: subscription.billingCycle,
+      periodEnd: subscription.currentPeriodEnd?.toISOString() ?? null,
+      manual: true,
+    },
+    dedupeKey: `sub:manual:${input.storeId}:${randomUUID()}`,
+  })
+
+  return adminStore(input.storeId)
 }
 
 export async function createImpersonation(input: {
@@ -1027,7 +1167,7 @@ async function enrichAdminUsers(rows: User[]) {
     ),
   ]
 
-  const [storeCountRows, reviewerRows] = await Promise.all([
+  const [storeCountRows, reviewerRows, ownedStoreRows] = await Promise.all([
     db
       .select({
         userId: storeMembers.userId,
@@ -1043,6 +1183,30 @@ async function enrichAdminUsers(rows: User[]) {
           .from(users)
           .where(inArray(users.id, reviewerIds))
       : Promise.resolve([]),
+    db
+      .select({
+        userId: storeMembers.userId,
+        id: stores.id,
+        name: stores.name,
+        slug: stores.slug,
+        status: stores.status,
+        plan: storeEntitlements.plan,
+        maxProducts: storeEntitlements.maxProducts,
+        khqrTier: storeEntitlements.khqrTier,
+        subscription: storeSubscriptions,
+      })
+      .from(storeMembers)
+      .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+      .innerJoin(storeEntitlements, eq(storeEntitlements.storeId, stores.id))
+      .leftJoin(storeSubscriptions, eq(storeSubscriptions.storeId, stores.id))
+      .where(
+        and(
+          inArray(storeMembers.userId, userIds),
+          eq(storeMembers.role, "owner"),
+          isNull(stores.deletedAt)
+        )
+      )
+      .orderBy(desc(stores.createdAt)),
   ])
 
   const storeCountMap = new Map(
@@ -1051,6 +1215,35 @@ async function enrichAdminUsers(rows: User[]) {
   const reviewerEmailMap = new Map(
     reviewerRows.map((row) => [row.id, row.email])
   )
+  const ownedStoresMap = new Map<
+    string,
+    Array<{
+      id: string
+      name: string
+      slug: string
+      status: Store["status"]
+      plan: StoreEntitlement["plan"]
+      maxProducts: number
+      khqrTier: StoreEntitlement["khqrTier"]
+      subscription: ReturnType<typeof toStoreSubscriptionDto> | null
+    }>
+  >()
+  for (const row of ownedStoreRows) {
+    const list = ownedStoresMap.get(row.userId) ?? []
+    list.push({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      status: row.status,
+      plan: row.plan,
+      maxProducts: row.maxProducts,
+      khqrTier: row.khqrTier,
+      subscription: row.subscription
+        ? toStoreSubscriptionDto(row.subscription)
+        : null,
+    })
+    ownedStoresMap.set(row.userId, list)
+  }
 
   return rows.map((row) => ({
     id: row.id,
@@ -1067,6 +1260,8 @@ async function enrichAdminUsers(rows: User[]) {
     reviewNote: row.reviewNote,
     mfaEnabled: row.mfaEnabled,
     storeCount: storeCountMap.get(row.id) ?? 0,
+    assignedPlan: toUserAssignedPlanDto(row),
+    ownedStores: ownedStoresMap.get(row.id) ?? [],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }))
@@ -1123,6 +1318,7 @@ export async function reviewUserApproval(
     actorUserId: string
     decision: UserApprovalStatus
     note?: string
+    assignedPlan?: AdminPlanAssignmentInput | null
     requestId: string
   },
   deps?: {
@@ -1154,6 +1350,13 @@ export async function reviewUserApproval(
 
   const normalizedNote = input.note?.trim() || null
   const now = new Date()
+  const assignedCols =
+    input.decision === "approved" && input.assignedPlan !== undefined
+      ? {
+          ...resolveUserAssignedPlanColumns(input.assignedPlan),
+          assignedPlanAppliedAt: null,
+        }
+      : {}
   const [updated] = await db
     .update(users)
     .set({
@@ -1161,6 +1364,7 @@ export async function reviewUserApproval(
       reviewedByUserId: input.actorUserId,
       reviewedAt: now,
       reviewNote: normalizedNote,
+      ...assignedCols,
       updatedAt: now,
     })
     .where(eq(users.id, target.id))
@@ -1180,8 +1384,51 @@ export async function reviewUserApproval(
       previousStatus: target.approvalStatus,
       nextStatus: input.decision,
       note: normalizedNote,
+      ...(input.decision === "approved" && input.assignedPlan
+        ? { assignedPlan: input.assignedPlan }
+        : {}),
     },
   })
+
+  if (input.decision === "approved" && input.assignedPlan) {
+    const owned = await db
+      .select({ storeId: stores.id })
+      .from(storeMembers)
+      .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+      .where(
+        and(
+          eq(storeMembers.userId, target.id),
+          eq(storeMembers.role, "owner"),
+          isNull(stores.deletedAt)
+        )
+      )
+    if (owned.length > 0) {
+      for (const item of owned) {
+        await activateAdminStorePlan({
+          storeId: item.storeId,
+          actorUserId: input.actorUserId,
+          requestId: input.requestId,
+          planCode: input.assignedPlan.planCode,
+          billingCycle: input.assignedPlan.billingCycle ?? "monthly",
+          durationMode: input.assignedPlan.durationMode ?? "cycle",
+          durationDays: input.assignedPlan.durationDays,
+          note: normalizedNote ?? undefined,
+        })
+      }
+      await db
+        .update(users)
+        .set({ assignedPlanAppliedAt: now, updatedAt: now })
+        .where(eq(users.id, target.id))
+      const [refreshed] = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, target.id))
+        .limit(1)
+      if (refreshed) {
+        Object.assign(updated, refreshed)
+      }
+    }
+  }
 
   const emailTransport = deps?.emailTransport ?? defaultEmailTransport
   if (
@@ -1210,6 +1457,126 @@ export async function reviewUserApproval(
     }
   }
 
+  const [dto] = await enrichAdminUsers([updated])
+  return dto!
+}
+
+export async function activateUserPlanAdmin(input: {
+  userId: string
+  actorUserId: string
+  requestId: string
+  storeId?: string
+  planCode: SubscriptionPlanCode
+  billingCycle: SubscriptionBillingCycle
+  durationMode: AdminPlanDurationMode
+  durationDays?: number
+  extendCurrentPeriod?: boolean
+  note?: string
+}) {
+  const [target] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, input.userId))
+    .limit(1)
+  if (!target) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "User not found")
+  }
+
+  const owned = await db
+    .select({ storeId: stores.id })
+    .from(storeMembers)
+    .innerJoin(stores, eq(stores.id, storeMembers.storeId))
+    .where(
+      and(
+        eq(storeMembers.userId, target.id),
+        eq(storeMembers.role, "owner"),
+        isNull(stores.deletedAt)
+      )
+    )
+    .orderBy(desc(stores.createdAt))
+
+  const ownedIds = new Set(owned.map((row) => row.storeId))
+  if (input.storeId) {
+    if (!ownedIds.has(input.storeId)) {
+      throw new AppError(
+        ERROR_CODES.NOT_FOUND,
+        404,
+        "Owned store not found for this merchant"
+      )
+    }
+    await activateAdminStorePlan({
+      storeId: input.storeId,
+      actorUserId: input.actorUserId,
+      requestId: input.requestId,
+      planCode: input.planCode,
+      billingCycle: input.billingCycle,
+      durationMode: input.durationMode,
+      durationDays: input.durationDays,
+      extendCurrentPeriod: input.extendCurrentPeriod,
+      note: input.note,
+    })
+    const [dto] = await enrichAdminUsers([target])
+    return dto!
+  }
+
+  if (owned.length === 1) {
+    await activateAdminStorePlan({
+      storeId: owned[0]!.storeId,
+      actorUserId: input.actorUserId,
+      requestId: input.requestId,
+      planCode: input.planCode,
+      billingCycle: input.billingCycle,
+      durationMode: input.durationMode,
+      durationDays: input.durationDays,
+      extendCurrentPeriod: input.extendCurrentPeriod,
+      note: input.note,
+    })
+    const [dto] = await enrichAdminUsers([target])
+    return dto!
+  }
+
+  if (owned.length > 1) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Merchant owns multiple stores; specify which store to activate"
+    )
+  }
+
+  const now = new Date()
+  const assignedCols = resolveUserAssignedPlanColumns({
+    planCode: input.planCode,
+    billingCycle: input.billingCycle,
+    durationMode: input.durationMode,
+    durationDays: input.durationDays,
+  })
+  const [updated] = await db
+    .update(users)
+    .set({
+      ...assignedCols,
+      assignedPlanAppliedAt: null,
+      updatedAt: now,
+    })
+    .where(eq(users.id, target.id))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "User not found")
+  }
+  invalidateUserAuthCache(target.id)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "user.plan_assigned",
+    targetType: "user",
+    targetId: target.id,
+    requestId: input.requestId,
+    metadata: {
+      planCode: input.planCode,
+      billingCycle: assignedCols.assignedPlanCycle,
+      durationMode: input.durationMode,
+      durationDays: assignedCols.assignedPlanDurationDays,
+      note: input.note?.trim() || null,
+    },
+  })
   const [dto] = await enrichAdminUsers([updated])
   return dto!
 }

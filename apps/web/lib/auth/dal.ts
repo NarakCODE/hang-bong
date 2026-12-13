@@ -57,22 +57,28 @@ export type PendingPasswordResetOtp = z.infer<typeof otpCookiePayloadSchema>
 export function apiBaseUrl(): string {
   if (process.env.NODE_ENV !== "test") {
     ensureSystemCaCertificates()
-    if (process.env.API_PUBLIC_URL === undefined) {
+    if (
+      process.env.API_PUBLIC_URL === undefined &&
+      process.env.API_URL === undefined
+    ) {
       loadRootEnv()
     }
   }
-  const configured = process.env.API_PUBLIC_URL?.trim()
+  const primary = process.env.API_PUBLIC_URL?.trim()
+  const secondary = primary ? undefined : process.env.API_URL?.trim()
+  const configured = primary || secondary
   if (!configured) {
     return "http://127.0.0.1:4000"
   }
+  const envKey = primary ? "API_PUBLIC_URL" : "API_URL"
   let parsed: URL
   try {
     parsed = new URL(configured)
   } catch {
-    throw new Error("API_PUBLIC_URL must be a valid http:// or https:// URL")
+    throw new Error(`${envKey} must be a valid http:// or https:// URL`)
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("API_PUBLIC_URL must be a valid http:// or https:// URL")
+    throw new Error(`${envKey} must be a valid http:// or https:// URL`)
   }
   return configured.replace(/\/+$/, "")
 }
@@ -327,12 +333,20 @@ export async function registerWithPassword(input: {
   email: string
   password: string
   displayName: string
+  turnstileToken?: string
 }) {
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/register", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        email: input.email,
+        password: input.password,
+        displayName: input.displayName,
+        ...(input.turnstileToken
+          ? { turnstileToken: input.turnstileToken }
+          : {}),
+      }),
     })
   } catch {
     return {
@@ -364,12 +378,19 @@ export async function registerWithPassword(input: {
 export async function startEmailSignup(input: {
   email: string
   displayName: string
+  turnstileToken?: string
 }) {
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/register/start", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        email: input.email,
+        displayName: input.displayName,
+        ...(input.turnstileToken
+          ? { turnstileToken: input.turnstileToken }
+          : {}),
+      }),
     })
   } catch {
     return {
@@ -477,12 +498,18 @@ export async function completeEmailSignup(input: {
 
 export async function resendEmailSignupOtp(input: {
   verificationToken: string
+  turnstileToken?: string
 }) {
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/register/resend", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        verificationToken: input.verificationToken,
+        ...(input.turnstileToken
+          ? { turnstileToken: input.turnstileToken }
+          : {}),
+      }),
     })
   } catch {
     return {
@@ -512,12 +539,20 @@ export async function resendEmailSignupOtp(input: {
   return { ok: true as const, result: parsed.data }
 }
 
-export async function loginWithPassword(email: string, password: string) {
+export async function loginWithPassword(
+  email: string,
+  password: string,
+  turnstileToken?: string
+) {
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        ...(turnstileToken ? { turnstileToken } : {}),
+      }),
     })
   } catch {
     return {
@@ -763,12 +798,18 @@ const resetPasswordResponseSchema = z.object({
   ok: z.literal(true),
 })
 
-export async function requestPasswordReset(email: string) {
+export async function requestPasswordReset(
+  email: string,
+  turnstileToken?: string
+) {
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/forgot-password", {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({
+        email,
+        ...(turnstileToken ? { turnstileToken } : {}),
+      }),
     })
   } catch {
     return {
@@ -842,12 +883,18 @@ export async function verifyPasswordResetOtp(input: {
 
 export async function resendPasswordResetOtp(input: {
   verificationToken: string
+  turnstileToken?: string
 }) {
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/forgot-password/resend", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        verificationToken: input.verificationToken,
+        ...(input.turnstileToken
+          ? { turnstileToken: input.turnstileToken }
+          : {}),
+      }),
     })
   } catch {
     return {
@@ -884,6 +931,7 @@ export async function resendPasswordResetOtp(input: {
 export async function confirmPasswordReset(input: {
   token: string
   password: string
+  turnstileToken?: string
 }): Promise<{ ok: true } | { ok: false; message: string; status?: number }> {
   let response: Response
   try {
@@ -892,6 +940,9 @@ export async function confirmPasswordReset(input: {
       body: JSON.stringify({
         token: input.token,
         password: input.password,
+        ...(input.turnstileToken
+          ? { turnstileToken: input.turnstileToken }
+          : {}),
       }),
     })
   } catch {

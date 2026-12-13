@@ -16,22 +16,22 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
 - **No weights outside 400 and 500:** Never use `font-thin`, `font-light`, `font-semibold`, `font-bold`, `font-extrabold`, or `font-black` — and never use NarakUI `-semibold` or `text-title-regular` (600) utilities.
 - **No AI icon & status clichés:** Never wrap icons in decorative rounded boxes/circles, never use green check-in-a-circle status icons (`CheckCircle2Icon` / `CircleCheck`), never use numbered list prefixes (`01`/`02`/`03`, `Step 1:`/`Step 2:`), never use emojis in UI copy, never use colored selection sidebars, never fan avatars on hover, and never use fake letter-in-a-rounded-square logos (use `rounded-full` for person avatars).
 - **No slow, bouncy, or staggered motion:** Never use animations `>= 300ms`, `animate-bounce`, staggered entrance delays, or transitions on keyboard-driven focus/selection highlights.
-- **No dark-mode contrast failures:** Never place `text-brand-cobalt` (`#1647ff`) on dark backgrounds or `bg-blue-muted-fill`, never place `text-text-white` on `bg-amber-base`, and never invert a KHQR code to white-on-black in `.dark` mode.
+- **No dark-mode contrast failures:** Never place `text-brand-cobalt` (`#2563ff`) on dark backgrounds or `bg-blue-muted-fill`, never place `text-text-white` on `bg-amber-base`, and never invert a KHQR code to white-on-black in `.dark` mode.
 - **No copy or icon clutter:** Never write vague marketing copy (`"Seamlessly"`, `"Unlock"`, `"Supercharge"`), never keep subtitles that restate the heading, and never put a decorative icon next to static labels, badges, or repeated table action cells (functional `iconStart` slots on action buttons and account dropdown items are excepted).
 
 ## Always
 
 - **Use exact NarakUI tokens from `packages/ui/src/styles/globals.css`** (canonical `bg-bg-*`, `text-text-*`, `border-border-gray`, `bg-control-*`, and adaptive `*-muted-fill`/`*-border`/`*-emphasis` tokens; legacy `--tone-*`, `--workflow-*`, `--ai-from`/`--ai-to`, and weight-600 `-semibold` utilities have been pruned and must not be reintroduced):
-  - **Neutral surfaces:** `bg-bg-base`, `bg-bg-primary`, `bg-bg-secondary`, `bg-bg-tertiary`, `bg-bg-sidebar`, `border-border-gray`.
-  - **Interactive controls:** `bg-control-bg`, `hover:bg-control-hover`, `bg-control-selected`, `focus-visible:ring-ring`.
+  - **Neutral surfaces:** `bg-bg-canvas` (`#FFFFFF` / `#090D16`), `bg-bg-surface` (`#F8FAFC` / `#111827`), `bg-bg-base`, `bg-bg-primary`, `bg-bg-secondary`, `bg-bg-tertiary`, `bg-bg-sidebar`, `border-border-gray`, `border-border-subtle`.
+  - **Interactive controls & solved-alpha row states:** `bg-control-bg`, `hover:bg-control-hover`, `bg-control-selected`, `hover:bg-brand-tint-subtle` (row hover), `bg-brand-tint-hover` (selected chat / row), `border-brand-tint-border`, `ring-brand-focus-ring`, `focus-visible:ring-ring`.
   - **Text hierarchy (max 3 colors per view):** `text-text-primary`, `text-text-secondary`, `text-text-tertiary` (plus one semantic or accent color when active/status-bearing).
   - **Adaptive semantic status & active tints (WCAG ≥ 4.5:1 in light & `.dark`):**
-    - Active / blue: `bg-blue-muted-fill`, `border-blue-border`, `text-blue-emphasis` (or `text-blue-base` for icons).
+    - Active / blue (solved-alpha on `#FFFFFF` & `#090D16` via `#0047FF` / `brand-blue-*`): `bg-brand-solid` (`#2563FF`), `hover:bg-brand-solid-hover`, `text-brand-text`, `bg-blue-muted-fill` (`--brand-tint-hover`), `border-blue-border` (`--brand-tint-border`), `text-blue-emphasis` (or `text-blue-base` for icons).
     - Paid / healthy / green: `bg-green-muted-fill`, `border-green-border`, `text-green-emphasis`.
     - Pending / low stock / amber: `bg-amber-muted-fill`, `border-amber-border`, `text-amber-emphasis`.
     - Rejected / out of stock / red: `bg-red-muted-fill`, `border-red-border`, `text-red-emphasis`.
     - Fulfillment / cyan & roles / purple: `bg-cyan-muted-fill` / `text-cyan-emphasis`, `bg-purple-muted-fill` / `text-purple-emphasis`.
-  - **Brand identity:** Reserve `text-brand-cobalt` (`--hangbong-primary: #1647ff`) for `HangBongWordmark` and `HangBongLogo` on light/neutral surfaces. The live `HangBongMark` is the new-brand square glyph (`#2563FF` tile, white mark, `fill-brand-mark`) from `new-brand/`; pass `generation="legacy"` for the previous cobalt `#1647FF` rounded-square `h`. Use `text-blue-emphasis` / `text-blue-base` for adaptive interactive blue text and icons in dark mode.
+  - **Brand identity:** Reserve `text-brand-cobalt` (`--hangbong-primary: #2563ff`) for `HangBongWordmark` and `HangBongLogo` on light/neutral surfaces. The live `HangBongMark` is the new-brand square glyph (`#2563FF` tile, white mark, `fill-brand-mark`) from `new-brand/`; pass `generation="legacy"` for the previous cobalt `#1647FF` rounded-square `h`. Use `text-blue-emphasis` / `text-brand-text` / `text-blue-base` for adaptive interactive blue text and icons in dark mode.
 - **Use one type scale (NarakUI utilities, weights 400 and 500 only):**
   - Page title / KPI value: `text-title-small-medium` (`24px / 32px`, 500) or `text-title-mini-medium` (`18px / 24px`, 500).
   - Section / card title: `text-body-regular-medium` (`14px / 20px`, 500).
@@ -258,7 +258,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   <!-- 2026-12-02: "Replace some places using /emil-design-eng skills where it is option or choice to Dropdown options instead of tabs component. Here is the resouces: https://ui.narakcode.dev/docs/components/dropdown-menu" -->
   <!-- 2026-12-08: "use standard radio group <RadioGroup ...><RadioGroupItem value=\"...\">...</RadioGroupItem></RadioGroup>" -->
 
-- **Theme controls (`ThemeToggle`, `ModeToggle`, `SettingsAppearanceSection`, `apps/web/lib/appearance.ts`, `ThemeProvider`) support only `"light"` and `"dark"` (defaulting to `"light"`, never `"system"` or `prefers-color-scheme`) — `ThemeToggle` and `ModeToggle` render as direct button toggles, while `SettingsAppearanceSection` (`Color theme`, `Language`, `Display currency`) uses compact `<Dropdown>` radio menus with strict `"light"`/`"dark"` theme options.** *(Verified by `apps/web/test/appearance.test.ts`)*
+- **Theme controls (`ThemeToggle`, `ModeToggle`, `SettingsAppearanceSection`, `apps/web/lib/appearance.ts`, `ThemeProvider`) support only `"light"` and `"dark"` (defaulting to `"light"`, never `"system"` or `prefers-color-scheme`) — `ThemeToggle` and `ModeToggle` render as direct button toggles, while `SettingsAppearanceSection` (`Color theme`, `Theme preset` between `"blue"` Brand blue and `"carbon"` Carbon monochrome via `data-theme-preset`, `Language`, `Display currency`) uses compact `<Dropdown>` radio menus with strict `"light"`/`"dark"` theme options.** *(Verified by `apps/web/test/appearance.test.ts`)*
   Why: direct buttons switch theme in one click with a deterministic light-mode default and no OS-sync drift or extra dropdown menu.
   <!-- 2026-12-07: "Build a button theme toggle and support only Dark and Light without System prefference." -->
 

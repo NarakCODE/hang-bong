@@ -18,10 +18,14 @@ import {
 
 import {
   DEFAULT_USD_TO_KHR_RATE,
+  computeManualSubscriptionPeriod,
   computeNextSubscriptionPeriod,
   convertMinorWithRate,
   normalizeTransactionRef,
+  type AdminAssignedUserPlanDto,
   type AdminBillingSubmissionsQuery,
+  type AdminPlanAssignmentInput,
+  type AdminPlanDurationMode,
   type CreatePlatformQrAccountBody,
   type CreateSubscriptionInvoiceBody,
   type Currency,
@@ -32,6 +36,7 @@ import {
   type PlatformRevenueResponse,
   type StoreBillingOverviewDto,
   type StoreSubscriptionDto,
+  type SubscriptionBillingCycle,
   type SubscriptionInvoiceDto,
   type SubscriptionPaymentSubmissionDto,
   type SubscriptionPlanCode,
@@ -52,10 +57,12 @@ import {
   subscriptionPlans,
   users,
   type PlatformQrAccount,
+  type StoreEntitlement,
   type StoreSubscription,
   type SubscriptionInvoice,
   type SubscriptionPaymentSubmission,
   type SubscriptionPlan,
+  type User,
 } from "./schema.js"
 
 const INVOICE_DUE_DAYS = 7
@@ -1585,4 +1592,221 @@ export async function processSubscriptionExpirationsAndReminders(
   }
 
   return { remindedStoreIds, pastDueStoreIds, expiredStoreIds }
+}
+
+const DEFAULT_PLAN_ENTITLEMENTS: Record<
+  SubscriptionPlanCode,
+  { maxProducts: number; khqrTier: "tier1" | "tier2"; walletEnabled: boolean }
+> = {
+  free: { maxProducts: 20, khqrTier: "tier1", walletEnabled: true },
+  starter: { maxProducts: 100, khqrTier: "tier1", walletEnabled: true },
+  growth: { maxProducts: 500, khqrTier: "tier2", walletEnabled: true },
+  pro: { maxProducts: 5000, khqrTier: "tier2", walletEnabled: true },
+}
+
+export function resolveUserAssignedPlanColumns(
+  assignedPlan: AdminPlanAssignmentInput | null | undefined
+): {
+  assignedPlanCode: SubscriptionPlanCode | null
+  assignedPlanCycle: SubscriptionBillingCycle | null
+  assignedPlanDurationDays: number | null
+  assignedPlanNoExpiry: boolean
+} {
+  if (!assignedPlan) {
+    return {
+      assignedPlanCode: null,
+      assignedPlanCycle: null,
+      assignedPlanDurationDays: null,
+      assignedPlanNoExpiry: false,
+    }
+  }
+  const durationMode = assignedPlan.durationMode ?? "cycle"
+  const billingCycle =
+    assignedPlan.planCode === "free"
+      ? "monthly"
+      : (assignedPlan.billingCycle ?? "monthly")
+  const noExpiry =
+    assignedPlan.planCode === "free" || durationMode === "no_expiry"
+  const durationDays =
+    assignedPlan.planCode !== "free" && durationMode === "custom_days"
+      ? (assignedPlan.durationDays ?? 30)
+      : null
+  return {
+    assignedPlanCode: assignedPlan.planCode,
+    assignedPlanCycle: billingCycle,
+    assignedPlanDurationDays: durationDays,
+    assignedPlanNoExpiry: noExpiry,
+  }
+}
+
+export function toUserAssignedPlanDto(
+  row: Pick<
+    User,
+    | "assignedPlanCode"
+    | "assignedPlanCycle"
+    | "assignedPlanDurationDays"
+    | "assignedPlanNoExpiry"
+    | "assignedPlanAppliedAt"
+  >
+): AdminAssignedUserPlanDto | null {
+  if (!row.assignedPlanCode) return null
+  const durationMode: AdminPlanDurationMode =
+    row.assignedPlanNoExpiry || row.assignedPlanCode === "free"
+      ? "no_expiry"
+      : row.assignedPlanDurationDays != null
+        ? "custom_days"
+        : "cycle"
+  return {
+    planCode: row.assignedPlanCode,
+    billingCycle: row.assignedPlanCycle ?? "monthly",
+    durationMode,
+    durationDays: row.assignedPlanDurationDays ?? null,
+    appliedAt: row.assignedPlanAppliedAt
+      ? row.assignedPlanAppliedAt.toISOString()
+      : null,
+  }
+}
+
+async function applyStorePlanActivationInTx(
+  tx: Transaction,
+  input: {
+    storeId: string
+    actorUserId: string | null
+    planCode: SubscriptionPlanCode
+    billingCycle?: SubscriptionBillingCycle
+    durationMode?: AdminPlanDurationMode
+    durationDays?: number | null
+    extendCurrentPeriod?: boolean
+    preserveExistingPaidPeriod?: boolean
+    maxProducts?: number
+    khqrTier?: "tier1" | "tier2"
+    walletEnabled?: boolean
+    overrides?: Record<string, unknown>
+    now?: Date
+  }
+): Promise<{
+  entitlement: StoreEntitlement
+  subscription: StoreSubscription
+}> {
+  const now = input.now ?? new Date()
+  const [planRow] = await tx
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.code, input.planCode))
+    .limit(1)
+  const fallback = DEFAULT_PLAN_ENTITLEMENTS[input.planCode]
+  const resolvedMaxProducts =
+    input.maxProducts ?? planRow?.maxProducts ?? fallback.maxProducts
+  const resolvedKhqrTier =
+    input.khqrTier ?? planRow?.khqrTier ?? fallback.khqrTier
+  const resolvedWalletEnabled =
+    input.walletEnabled ?? planRow?.walletEnabled ?? fallback.walletEnabled
+
+  const existingSub = await ensureStoreSubscription(tx, input.storeId)
+  const [lockedSub] = await tx
+    .select()
+    .from(storeSubscriptions)
+    .where(eq(storeSubscriptions.storeId, input.storeId))
+    .for("update")
+  const currentSub = lockedSub ?? existingSub
+
+  const [existingEntitlement] = await tx
+    .select()
+    .from(storeEntitlements)
+    .where(eq(storeEntitlements.storeId, input.storeId))
+    .for("update")
+  if (!existingEntitlement) {
+    throw new CommerceError("NOT_FOUND", "Store entitlement not found")
+  }
+
+  const preservePaidPeriod =
+    Boolean(input.preserveExistingPaidPeriod) &&
+    input.planCode !== "free" &&
+    currentSub.planCode === input.planCode &&
+    currentSub.status === "active"
+
+  const billingCycle: SubscriptionBillingCycle =
+    input.planCode === "free"
+      ? "monthly"
+      : preservePaidPeriod
+        ? currentSub.billingCycle
+        : (input.billingCycle ?? "monthly")
+  const durationMode: AdminPlanDurationMode =
+    input.durationMode ?? "cycle"
+
+  const { periodStart, periodEnd } = preservePaidPeriod
+    ? {
+        periodStart: currentSub.currentPeriodStart,
+        periodEnd: currentSub.currentPeriodEnd,
+      }
+    : computeManualSubscriptionPeriod({
+        planCode: input.planCode,
+        billingCycle,
+        durationMode,
+        durationDays: input.durationDays,
+        currentPeriodEnd: currentSub.currentPeriodEnd,
+        extendCurrentPeriod: input.extendCurrentPeriod,
+        now,
+      })
+
+  const [updatedSub] = await tx
+    .update(storeSubscriptions)
+    .set({
+      planCode: input.planCode,
+      billingCycle,
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+      graceEndsAt: null,
+      lastRemindedAt: null,
+      updatedAt: now,
+    })
+    .where(eq(storeSubscriptions.storeId, input.storeId))
+    .returning()
+
+  const [updatedEntitlement] = await tx
+    .update(storeEntitlements)
+    .set({
+      plan: input.planCode,
+      maxProducts: resolvedMaxProducts,
+      khqrTier: resolvedKhqrTier,
+      walletEnabled: resolvedWalletEnabled,
+      ...(input.overrides !== undefined ? { overridesJson: input.overrides } : {}),
+      updatedByUserId: input.actorUserId,
+      updatedAt: now,
+    })
+    .where(eq(storeEntitlements.storeId, input.storeId))
+    .returning()
+
+  if (!updatedSub || !updatedEntitlement) {
+    throw new CommerceError("INTERNAL", "Failed to update store plan")
+  }
+  return { entitlement: updatedEntitlement, subscription: updatedSub }
+}
+
+export async function activateStoreSubscriptionPlan(
+  input: {
+    storeId: string
+    actorUserId: string | null
+    planCode: SubscriptionPlanCode
+    billingCycle?: SubscriptionBillingCycle
+    durationMode?: AdminPlanDurationMode
+    durationDays?: number | null
+    extendCurrentPeriod?: boolean
+    preserveExistingPaidPeriod?: boolean
+    maxProducts?: number
+    khqrTier?: "tier1" | "tier2"
+    walletEnabled?: boolean
+    overrides?: Record<string, unknown>
+    now?: Date
+  },
+  options?: { tx?: Transaction }
+): Promise<{
+  entitlement: StoreEntitlement
+  subscription: StoreSubscription
+}> {
+  if (options?.tx) {
+    return applyStorePlanActivationInTx(options.tx, input)
+  }
+  return getDb().transaction((tx) => applyStorePlanActivationInTx(tx, input))
 }
