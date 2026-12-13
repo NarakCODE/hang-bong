@@ -10,6 +10,7 @@ import { AppToaster } from "@/components/app-toaster"
 import { BrowserTabController } from "@/components/browser-tab-controller"
 import { QueryProvider } from "@/components/providers/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
+import { resolveServerAppOrigin } from "@/lib/app-url"
 import { APPEARANCE_INIT_SCRIPT } from "@/lib/appearance"
 import { isLocalRuntime, resolveBrowserTabIcons } from "@/lib/browser-tab"
 import { cn } from "@workspace/ui/lib/utils"
@@ -22,29 +23,14 @@ export const viewport: Viewport = {
   themeColor: "#2563FF",
 }
 
-const DEFAULT_SITE_URL = "https://hangbong.com"
 const OG_TITLE = "HangBong — Chat. Live. Orders."
 const OG_DESCRIPTION =
   "One platform for Telegram, Messenger, and Instagram chats, live comment capture, and order tracking."
 
-function resolveSiteUrl(): string {
-  const candidate =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() || DEFAULT_SITE_URL
-  try {
-    const parsed = new URL(candidate)
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.origin
-    }
-  } catch {
-    // Fall back to canonical production origin when env value is malformed.
-  }
-  return DEFAULT_SITE_URL
-}
-
 export async function generateMetadata(): Promise<Metadata> {
   const isLocal = isLocalRuntime({ nodeEnv: process.env.NODE_ENV })
   const icons = resolveBrowserTabIcons({ isLocal })
-  const siteUrl = resolveSiteUrl()
+  const siteUrl = resolveServerAppOrigin()
 
   return {
     metadataBase: new URL(siteUrl),

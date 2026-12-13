@@ -16,12 +16,17 @@ import { AuthShell } from "@/components/auth/auth-shell"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
 import { getPasswordStrength } from "@/components/auth/password-strength"
 import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
+import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import {
   cancelSignupOtpAction,
   resendSignupOtpAction,
   signUpAction,
   type SignupFormState,
 } from "@/lib/auth/actions"
+import {
+  TURNSTILE_MISSING_MESSAGE,
+  resolveTurnstileSiteKey,
+} from "@/lib/auth/turnstile"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
@@ -66,6 +71,25 @@ export function SignupForm({
   const [cancelling, setCancelling] = React.useState(false)
   const [resendNotice, setResendNotice] = React.useState<string | null>(null)
   const [resendError, setResendError] = React.useState<string | null>(null)
+  const turnstileEnabled = Boolean(resolveTurnstileSiteKey())
+  const [turnstileToken, setTurnstileToken] = React.useState("")
+  const [turnstileResetSignal, setTurnstileResetSignal] = React.useState(0)
+  const [turnstileError, setTurnstileError] = React.useState<string | null>(
+    null
+  )
+
+  const handleTurnstileTokenChange = React.useCallback((nextToken: string) => {
+    setTurnstileToken(nextToken)
+    if (nextToken) {
+      setTurnstileError(null)
+    }
+  }, [])
+
+  const resetTurnstile = React.useCallback(() => {
+    setTurnstileToken("")
+    setTurnstileError(null)
+    setTurnstileResetSignal((prev) => prev + 1)
+  }, [])
 
   const [state, formAction, pending] = React.useActionState(
     async (prevState: SignupFormState, formData: FormData) => {
@@ -74,6 +98,7 @@ export function SignupForm({
         setCode("")
         setResendNotice(nextState.notice ?? null)
         setResendError(null)
+        resetTurnstile()
       }
       if (
         nextState.step === "verify" &&
@@ -89,9 +114,13 @@ export function SignupForm({
         setCooldownSeconds(0)
         setResendNotice(null)
         setResendError(null)
+        resetTurnstile()
       }
       if (nextState.step === "details") {
         setCooldownSeconds(0)
+        if (nextState.error || nextState.fieldErrors || prevState.step !== "details") {
+          resetTurnstile()
+        }
       }
       return nextState
     },
@@ -121,17 +150,30 @@ export function SignupForm({
       event.preventDefault()
       return
     }
+    if (activeStep === "details" && turnstileEnabled && !turnstileToken) {
+      event.preventDefault()
+      setTurnstileError(TURNSTILE_MISSING_MESSAGE)
+      return
+    }
+    setTurnstileError(null)
     setResendNotice(null)
     setResendError(null)
   }
 
   async function handleResend() {
     if (resending || cancelling || pending || cooldownSeconds > 0) return
+    if (turnstileEnabled && !turnstileToken) {
+      setTurnstileError(TURNSTILE_MISSING_MESSAGE)
+      return
+    }
     setResending(true)
+    setTurnstileError(null)
     setResendNotice(null)
     setResendError(null)
     try {
-      const result = await resendSignupOtpAction()
+      const result = await resendSignupOtpAction({
+        ...(turnstileToken ? { turnstileToken } : {}),
+      })
       if (result.ok) {
         setCooldownSeconds(result.resendCooldownSeconds)
         setResendNotice(result.message)
@@ -147,6 +189,7 @@ export function SignupForm({
       setResendError("Could not resend verification code. Try again.")
     } finally {
       setResending(false)
+      resetTurnstile()
     }
   }
 
@@ -306,6 +349,14 @@ export function SignupForm({
           </form>
 
           <div className="mt-3 flex flex-col gap-2.5">
+            <TurnstileWidget
+              key="signup-verify"
+              action="signup_resend"
+              onTokenChange={handleTurnstileTokenChange}
+              resetSignal={turnstileResetSignal}
+              errorMessage={turnstileError}
+            />
+
             <Button
               mode="secondary"
               size="large"
@@ -486,6 +537,14 @@ export function SignupForm({
               state.fieldErrors?.email ??
               (!state.fieldErrors?.displayName ? activeError : undefined)
             }
+          />
+
+          <TurnstileWidget
+            key="signup-details"
+            action="signup"
+            onTokenChange={handleTurnstileTokenChange}
+            resetSignal={turnstileResetSignal}
+            errorMessage={turnstileError}
           />
 
           <Button

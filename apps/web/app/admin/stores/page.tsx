@@ -51,6 +51,7 @@ import {
   type AdminStoreStatus,
   type KhqrTier,
 } from "@/lib/admin-types"
+import { resolveStorefrontUrlPrefix } from "@/lib/app-url"
 import { formatMoney } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -387,7 +388,8 @@ function StoreLifecycleDrawer({
                       />
                     </div>
                     <SheetDescription className="wrap-anywhere font-mono text-body-mini-regular text-text-secondary">
-                      shop.hangbong.app/{store.slug} · {store.ownerEmail}
+                      {resolveStorefrontUrlPrefix()}
+                      {store.slug} · {store.ownerEmail}
                     </SheetDescription>
                   </div>
                 </div>

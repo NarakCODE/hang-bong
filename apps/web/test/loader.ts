@@ -56,6 +56,7 @@ const uiRoot = path.resolve(webRoot, "../../packages/ui/src")
 
 const STUB_MAP = new Map<string, string>([
   ["next/headers", path.resolve(testDir, "stubs/next-headers.ts")],
+  ["next/image", path.resolve(testDir, "stubs/next-image.tsx")],
   ["next/navigation", path.resolve(testDir, "stubs/next-navigation.ts")],
   ["next/link", path.resolve(testDir, "stubs/next-link.tsx")],
 ])

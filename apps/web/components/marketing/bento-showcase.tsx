@@ -30,7 +30,6 @@ import {
   BubbleGroup,
 } from "@workspace/ui/components/ui/bubble"
 import { Button } from "@workspace/ui/components/ui/button"
-import { Card } from "@workspace/ui/components/ui/card"
 import {
   ChartContainer,
   ChartTooltip,
@@ -52,43 +51,13 @@ import {
   MarkerContent,
   MarkerIcon,
 } from "@workspace/ui/components/ui/marker"
-import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/ui/radio-group"
 import { SegmentedTabs } from "@workspace/ui/components/ui/segmented-tabs"
 import { ChannelProviderIcon } from "@/components/inbox/channel-badge"
-import {
-  BENTO_REVENUE_SERIES,
-  HERO_CUSTOMER_ROWS,
-} from "@/components/marketing/demo-data"
+import { BENTO_REVENUE_SERIES } from "@/components/marketing/demo-data"
+import { LANDING_COPY } from "@/components/marketing/landing-copy"
+import { getUserAvatarUrl, type Locale } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
-
-const REVENUE_CHART_CONFIG = {
-  usd: {
-    label: "KHQR sales",
-    color: "var(--chart-4)",
-  },
-} satisfies ChartConfig
-
-const BRANCH_OPTIONS = [
-  {
-    id: "bkk1",
-    name: "Phnom Penh · BKK1",
-    meta: "14 orders open",
-    currency: "USD · KHR",
-  },
-  {
-    id: "siem-reap",
-    name: "Siem Reap · Pub St",
-    meta: "6 orders open",
-    currency: "USD · KHR",
-  },
-  {
-    id: "kampot",
-    name: "Kampot · Riverfront",
-    meta: "4 orders open",
-    currency: "15m hold",
-  },
-] as const
 
 function BentoCardFrame({
   icon,
@@ -104,31 +73,55 @@ function BentoCardFrame({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn("flex flex-col", spanClassName)}>
+    <div className={cn("flex min-w-0 flex-col", spanClassName)}>
       <div className="mb-2 flex h-6 items-center justify-between gap-2 px-0.5 text-body-mini-medium">
-        <span className="inline-flex items-center gap-1.5 text-text-primary">
-          <span className="text-text-tertiary" aria-hidden="true">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-text-primary">
+          <span className="shrink-0 text-text-tertiary" aria-hidden="true">
             {icon}
           </span>
-          <span>{title}</span>
+          <span className="truncate">{title}</span>
         </span>
-        <span className="text-text-tertiary tabular-nums">{countLabel}</span>
+        <span className="shrink-0 text-text-tertiary tabular-nums">
+          {countLabel}
+        </span>
       </div>
-      <Card className="flex flex-1 flex-col justify-between rounded-xl border border-border-gray bg-bg-primary p-5 shadow-none">
+      <article className="flex flex-1 flex-col justify-between rounded-2xl border border-border-gray bg-bg-primary p-5">
         {children}
-      </Card>
+      </article>
     </div>
   )
 }
 
-export function BentoShowcase() {
+export function BentoShowcase({ locale = "en" }: { locale?: Locale }) {
   const [selectedBranch, setSelectedBranch] = React.useState("bkk1")
-  const [recoverySent, setRecoverySent] = React.useState(false)
   const [currencyView, setCurrencyView] = React.useState<"usd" | "khr">("usd")
   const [phoneInput, setPhoneInput] = React.useState("012 884 210")
   const [zoneInput, setZoneInput] = React.useState("Street 302, BKK1")
 
+  const isKm = locale === "km"
+  const copy = LANDING_COPY[locale].bento
+  const cards = copy.cards
   const weeklyDisplay = currencyView === "usd" ? "$4,160" : "17,056,000 ៛"
+
+  const revenueChartConfig = React.useMemo(
+    () =>
+      ({
+        usd: {
+          label: cards.sales.chartLabel,
+          color: "var(--chart-4)",
+        },
+      }) satisfies ChartConfig,
+    [cards.sales.chartLabel]
+  )
+
+  const chartSeries = React.useMemo(
+    () =>
+      BENTO_REVENUE_SERIES.map((point, idx) => ({
+        day: cards.sales.dayLabels[idx] ?? point.day,
+        usd: point.usd,
+      })),
+    [cards.sales.dayLabels]
+  )
 
   return (
     <section
@@ -137,49 +130,61 @@ export function BentoShowcase() {
     >
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
         <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
-          <Tag className="gap-2 border border-border-gray bg-bg-primary px-3 py-1 text-body-mini-regular text-text-secondary">
+          <span
+            className={cn(
+              "inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-border-gray bg-bg-primary px-3 py-1 text-body-mini-regular text-text-secondary",
+              isKm && "leading-relaxed"
+            )}
+          >
             <span className="font-medium text-text-primary">
-              Zero per-order commission
+              {copy.pillLead}
             </span>
-            <span>Keep 100% of every KHQR sale</span>
-          </Tag>
+            <span>{copy.pillTrail}</span>
+          </span>
 
           <h2
             id="bento-heading"
-            className="mt-6 text-3xl font-medium tracking-tight text-balance sm:text-5xl"
+            className={cn(
+              "mt-6 text-3xl font-medium tracking-tight text-balance sm:text-5xl",
+              isKm && "leading-relaxed"
+            )}
           >
-            <span className="block text-text-primary">Every commerce tool,</span>
+            <span className="block text-text-primary">
+              {copy.headingLine1}
+            </span>
             <span className="block text-text-secondary">
-              built for Telegram chat.
+              {copy.headingLine2}
             </span>
           </h2>
 
           <p className="mt-4 max-w-xl text-body-regular leading-relaxed text-pretty text-text-secondary sm:text-title-mini-regular sm:leading-relaxed">
-            Bilingual Mini App checkouts, omnichannel conversations, customer
-            CRM, and multi-branch dispatch working from one shared ledger.
+            {copy.subtitle}
           </p>
         </div>
 
         <div className="mt-12 grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-6">
           {/* Row 1: 3 cards x 2 cols */}
           <BentoCardFrame
-            icon={<MessageSquare className="size-4" />}
-            title="Omnichannel inbox"
-            countLabel="4 channels"
+            icon={
+              <MessageSquare
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.inbox.title}
+            countLabel={cards.inbox.count}
             spanClassName="lg:col-span-2"
           >
             <BubbleGroup className="gap-2.5">
               <Bubble variant="secondary" align="start" position="single">
-                <BubbleContent>
-                  Paid via ABA KHQR, please deliver to BKK1 before 2pm.
-                </BubbleContent>
-                <BubbleFooter>Sophea Chan · Telegram</BubbleFooter>
+                <BubbleContent>{cards.inbox.customerMsg}</BubbleContent>
+                <BubbleFooter>{cards.inbox.customerMeta}</BubbleFooter>
               </Bubble>
               <Bubble variant="default" align="end" position="single">
-                <BubbleContent>
-                  Confirmed #1048. Sending via GrabExpress now.
-                </BubbleContent>
-                <BubbleFooter>Staff · 1m ago</BubbleFooter>
+                <BubbleContent>{cards.inbox.staffMsg}</BubbleContent>
+                <BubbleFooter>{cards.inbox.staffMeta}</BubbleFooter>
               </Bubble>
             </BubbleGroup>
 
@@ -190,24 +195,35 @@ export function BentoShowcase() {
                 <ChannelProviderIcon provider="instagram" className="size-4" />
                 <ChannelProviderIcon provider="whatsapp" className="size-4" />
               </div>
-              <Badge title="Auto-linked #1048" type="blue" size="small" />
+              <Badge title={cards.inbox.linkedBadge} type="blue" size="small" />
             </div>
           </BentoCardFrame>
 
           <BentoCardFrame
-            icon={<Users className="size-4" />}
-            title="Customer CRM"
-            countLabel="Auto-captured"
+            icon={
+              <Users
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.crm.title}
+            countLabel={cards.crm.count}
             spanClassName="lg:col-span-2"
           >
             <ul className="divide-y divide-border-gray">
-              {HERO_CUSTOMER_ROWS.map((customer) => (
+              {cards.crm.rows.map((customer) => (
                 <li
                   key={customer.id}
                   className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <UserAvatar alt={customer.name} size={28} />
+                    <UserAvatar
+                      alt={customer.name}
+                      src={getUserAvatarUrl(customer.handle)}
+                      size={28}
+                    />
                     <div className="min-w-0">
                       <p className="truncate text-body-small-medium text-text-primary">
                         {customer.name}
@@ -228,60 +244,72 @@ export function BentoShowcase() {
             </ul>
 
             <div className="mt-4 flex items-center justify-between gap-2 border-t border-border-gray pt-3 text-body-mini-regular text-text-tertiary">
-              <span>Captured automatically on /start</span>
-              <span className="tabular-nums">148 buyers</span>
+              <span className="min-w-0 truncate">{cards.crm.footerNote}</span>
+              <span className="shrink-0 tabular-nums">
+                {cards.crm.buyerCount}
+              </span>
             </div>
           </BentoCardFrame>
 
           <BentoCardFrame
-            icon={<ShoppingBag className="size-4" />}
-            title="Cart recovery"
-            countLabel="15 min hold"
+            icon={
+              <ShoppingBag
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.recovery.title}
+            countLabel={cards.recovery.count}
             spanClassName="lg:col-span-2"
           >
-            <Empty className="p-2">
+            <Empty>
               <EmptyMedia variant="icon">
-                <RotateCcw className="size-5" aria-hidden="true" />
+                <RotateCcw
+                  className="size-5"
+                  strokeWidth={1.5}
+                  absoluteStrokeWidth
+                  aria-hidden="true"
+                />
               </EmptyMedia>
               <EmptyHeader>
-                <EmptyTitle>
-                  {recoverySent
-                    ? "Reminder sent to @darasok_kh"
-                    : "Unpaid cart held"}
-                </EmptyTitle>
+                <EmptyTitle>{cards.recovery.emptyTitle}</EmptyTitle>
                 <EmptyDescription>
-                  {recoverySent
-                    ? "15-minute stock lock active with one-tap KHQR retry link."
-                    : "Automated follow-up triggers when a buyer drops before scanning KHQR."}
+                  {cards.recovery.emptyDescription}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent className="flex-row justify-center gap-2">
-                <Button
-                  type="button"
-                  mode="secondary"
-                  size="small"
-                  onClick={() => setRecoverySent((prev) => !prev)}
-                >
-                  {recoverySent ? "Reset preview" : "Send reminder"}
-                </Button>
+                <div aria-hidden="true" className="pointer-events-none select-none">
+                  <Button asChild mode="secondary" size="small">
+                    <span>{cards.recovery.buttonLabel}</span>
+                  </Button>
+                </div>
               </EmptyContent>
             </Empty>
           </BentoCardFrame>
 
           {/* Row 2: 3 cards x 2 cols */}
           <BentoCardFrame
-            icon={<GitBranch className="size-4" />}
-            title="Branch routing"
-            countLabel="Multi-branch"
+            icon={
+              <GitBranch
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.branch.title}
+            countLabel={cards.branch.count}
             spanClassName="lg:col-span-2"
           >
             <RadioGroup
               value={selectedBranch}
               onValueChange={setSelectedBranch}
-              aria-label="Select active branch preview"
+              aria-label={cards.branch.ariaLabel}
               className="gap-2"
             >
-              {BRANCH_OPTIONS.map((branch) => {
+              {cards.branch.options.map((branch) => {
                 const isSelected = selectedBranch === branch.id
                 return (
                   <label
@@ -314,14 +342,23 @@ export function BentoShowcase() {
           </BentoCardFrame>
 
           <BentoCardFrame
-            icon={<Layers className="size-4" />}
-            title="Checkout fields"
-            countLabel="EN · KM"
+            icon={
+              <Layers
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.fields.title}
+            countLabel={cards.fields.count}
             spanClassName="lg:col-span-2"
           >
             <FieldGroup className="gap-3">
               <Field>
-                <FieldLabel htmlFor="bento-phone">Customer phone</FieldLabel>
+                <FieldLabel htmlFor="bento-phone">
+                  {cards.fields.phoneLabel}
+                </FieldLabel>
                 <Input
                   id="bento-phone"
                   value={phoneInput}
@@ -330,7 +367,9 @@ export function BentoShowcase() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="bento-zone">Delivery address</FieldLabel>
+                <FieldLabel htmlFor="bento-zone">
+                  {cards.fields.zoneLabel}
+                </FieldLabel>
                 <Input
                   id="bento-zone"
                   value={zoneInput}
@@ -342,44 +381,72 @@ export function BentoShowcase() {
           </BentoCardFrame>
 
           <BentoCardFrame
-            icon={<Paperclip className="size-4" />}
-            title="Dispatch & receipts"
-            countLabel="Live states"
+            icon={
+              <Paperclip
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.attachments.title}
+            countLabel={cards.attachments.count}
             spanClassName="lg:col-span-2"
           >
             <div className="flex flex-col gap-2">
               <Attachment state="done" size="sm" className="w-full">
                 <AttachmentMedia variant="icon">
-                  <Activity className="size-4" />
+                  <Activity
+                    className="size-4"
+                    strokeWidth={1.5}
+                    absoluteStrokeWidth
+                    aria-hidden="true"
+                  />
                 </AttachmentMedia>
                 <AttachmentContent>
-                  <AttachmentTitle>ABA KHQR settled · #1048</AttachmentTitle>
+                  <AttachmentTitle>
+                    {cards.attachments.doneTitle}
+                  </AttachmentTitle>
                   <AttachmentDescription>
-                    $24.50 verified automatically
+                    {cards.attachments.doneDesc}
                   </AttachmentDescription>
                 </AttachmentContent>
               </Attachment>
 
               <Attachment state="processing" size="sm" className="w-full">
                 <AttachmentMedia variant="icon">
-                  <Layers className="size-4" />
+                  <Layers
+                    className="size-4"
+                    strokeWidth={1.5}
+                    absoluteStrokeWidth
+                    aria-hidden="true"
+                  />
                 </AttachmentMedia>
                 <AttachmentContent>
-                  <AttachmentTitle>J&T Express waybill</AttachmentTitle>
+                  <AttachmentTitle>
+                    {cards.attachments.processingTitle}
+                  </AttachmentTitle>
                   <AttachmentDescription>
-                    Syncing tracking link to chat
+                    {cards.attachments.processingDesc}
                   </AttachmentDescription>
                 </AttachmentContent>
               </Attachment>
 
               <Attachment state="error" size="sm" className="w-full">
                 <AttachmentMedia variant="icon">
-                  <RotateCcw className="size-4" />
+                  <RotateCcw
+                    className="size-4"
+                    strokeWidth={1.5}
+                    absoluteStrokeWidth
+                    aria-hidden="true"
+                  />
                 </AttachmentMedia>
                 <AttachmentContent>
-                  <AttachmentTitle>15m hold expired · #1041</AttachmentTitle>
+                  <AttachmentTitle>
+                    {cards.attachments.errorTitle}
+                  </AttachmentTitle>
                   <AttachmentDescription>
-                    Reserved SKU stock released
+                    {cards.attachments.errorDesc}
                   </AttachmentDescription>
                 </AttachmentContent>
               </Attachment>
@@ -388,16 +455,23 @@ export function BentoShowcase() {
 
           {/* Row 3: 4-col Actions + Revenue Chart & 2-col Order Timeline */}
           <BentoCardFrame
-            icon={<BarChart3 className="size-4" />}
-            title="Actions & daily sales"
-            countLabel="USD · KHR"
+            icon={
+              <BarChart3
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.sales.title}
+            countLabel={cards.sales.count}
             spanClassName="sm:col-span-2 lg:col-span-4"
           >
             <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
-              <div className="flex flex-col gap-4 md:col-span-5">
+              <div className="flex min-w-0 flex-col gap-4 md:col-span-5">
                 <div>
                   <p className="text-body-mini-regular text-text-tertiary">
-                    7-day KHQR volume
+                    {cards.sales.periodLabel}
                   </p>
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-title-small-medium text-text-primary tabular-nums">
@@ -410,7 +484,7 @@ export function BentoShowcase() {
                         setCurrencyView(next as "usd" | "khr")
                       }
                     >
-                      <SegmentedTabs.List aria-label="Sales currency display">
+                      <SegmentedTabs.List aria-label={cards.sales.periodLabel}>
                         <SegmentedTabs.Trigger value="usd">
                           USD ($)
                         </SegmentedTabs.Trigger>
@@ -422,41 +496,47 @@ export function BentoShowcase() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none flex flex-wrap items-center gap-2 select-none"
+                >
                   <Button
+                    type="button"
                     mode="secondary"
                     size="small"
-                    href="/signup?next=/onboarding"
+                    tabIndex={-1}
                     iconStart="plus"
                   >
-                    Create product
+                    {cards.sales.createProduct}
                   </Button>
                   <Button
+                    type="button"
                     mode="ghost"
                     size="small"
-                    href="#channels"
+                    tabIndex={-1}
                     iconStart="download"
                   >
-                    Export CSV
+                    {cards.sales.exportCsv}
                   </Button>
                   <Button
+                    type="button"
                     mode="dashed"
                     size="small"
-                    href="#pricing"
+                    tabIndex={-1}
                     iconEnd="arrow-right"
                   >
-                    Compare plans
+                    {cards.sales.comparePlans}
                   </Button>
                 </div>
               </div>
 
-              <div className="md:col-span-7">
+              <div className="min-w-0 md:col-span-7">
                 <ChartContainer
-                  config={REVENUE_CHART_CONFIG}
+                  config={revenueChartConfig}
                   className="aspect-auto h-48 w-full"
                 >
                   <BarChart
-                    data={[...BENTO_REVENUE_SERIES]}
+                    data={chartSeries}
                     margin={{ top: 8, right: 8, left: 8, bottom: 0 }}
                   >
                     <CartesianGrid vertical={false} />
@@ -483,46 +563,81 @@ export function BentoShowcase() {
           </BentoCardFrame>
 
           <BentoCardFrame
-            icon={<Activity className="size-4" />}
-            title="Order timeline"
-            countLabel="Real-time SSE"
+            icon={
+              <Activity
+                className="size-4"
+                strokeWidth={1.75}
+                absoluteStrokeWidth
+                aria-hidden="true"
+              />
+            }
+            title={cards.timeline.title}
+            countLabel={cards.timeline.count}
             spanClassName="lg:col-span-2"
           >
             <div className="flex flex-col gap-3">
               <Marker>
-                <MarkerIcon className="text-blue-emphasis">
-                  <Users className="size-3.5" />
+                <MarkerIcon>
+                  <span className="text-blue-emphasis">
+                    <Users
+                      className="size-3.5"
+                      strokeWidth={1.5}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                    />
+                  </span>
                 </MarkerIcon>
-                <MarkerContent className="text-text-primary">
-                  Started @roastbkk1_bot
+                <MarkerContent>
+                  <span className="text-text-primary">
+                    {cards.timeline.step1}
+                  </span>
                 </MarkerContent>
               </Marker>
 
               <Marker>
                 <MarkerIcon>
-                  <ShoppingBag className="size-3.5" />
+                  <ShoppingBag
+                    className="size-3.5"
+                    strokeWidth={1.5}
+                    absoluteStrokeWidth
+                    aria-hidden="true"
+                  />
                 </MarkerIcon>
-                <MarkerContent>Locked 2 items · 15m hold</MarkerContent>
+                <MarkerContent>{cards.timeline.step2}</MarkerContent>
               </Marker>
 
               <Marker variant="separator">
-                <MarkerContent>Order #1048</MarkerContent>
+                <MarkerContent>{cards.timeline.separator}</MarkerContent>
               </Marker>
 
               <Marker>
-                <MarkerIcon className="text-green-emphasis">
-                  <Activity className="size-3.5" />
+                <MarkerIcon>
+                  <span className="text-green-emphasis">
+                    <Activity
+                      className="size-3.5"
+                      strokeWidth={1.5}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                    />
+                  </span>
                 </MarkerIcon>
-                <MarkerContent className="text-text-primary">
-                  ABA KHQR paid · $24.50
+                <MarkerContent>
+                  <span className="text-text-primary">
+                    {cards.timeline.step3}
+                  </span>
                 </MarkerContent>
               </Marker>
 
               <Marker>
                 <MarkerIcon>
-                  <GitBranch className="size-3.5" />
+                  <GitBranch
+                    className="size-3.5"
+                    strokeWidth={1.5}
+                    absoluteStrokeWidth
+                    aria-hidden="true"
+                  />
                 </MarkerIcon>
-                <MarkerContent>Dispatched via GrabExpress</MarkerContent>
+                <MarkerContent>{cards.timeline.step4}</MarkerContent>
               </Marker>
             </div>
           </BentoCardFrame>

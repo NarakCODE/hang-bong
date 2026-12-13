@@ -36,17 +36,21 @@ const optionalGeoVerificationToken = z
   .max(2048)
   .optional()
 
+const optionalTurnstileToken = z.string().trim().min(1).max(4096).optional()
+
 export const registerBodySchema = z.object({
   email: z.email().max(254),
   password: z.string().min(10).max(200),
   displayName: z.string().trim().min(1).max(80),
   geoVerificationToken: optionalGeoVerificationToken,
+  turnstileToken: optionalTurnstileToken,
 })
 
 export const registerStartBodySchema = z.object({
   email: z.email().max(254),
   displayName: z.string().trim().min(1).max(80),
   geoVerificationToken: optionalGeoVerificationToken,
+  turnstileToken: optionalTurnstileToken,
 })
 
 export const registerVerifyBodySchema = z.object({
@@ -56,6 +60,7 @@ export const registerVerifyBodySchema = z.object({
 
 export const registerResendBodySchema = z.object({
   verificationToken: z.string().trim().min(16).max(512),
+  turnstileToken: optionalTurnstileToken,
 })
 
 export const registerCompleteBodySchema = z.object({
@@ -67,10 +72,12 @@ export const registerCompleteBodySchema = z.object({
 export const loginBodySchema = z.object({
   email: z.email().max(254),
   password: z.string().min(1).max(200),
+  turnstileToken: optionalTurnstileToken,
 })
 
 export const forgotPasswordBodySchema = z.object({
   email: z.email().max(254),
+  turnstileToken: optionalTurnstileToken,
 })
 
 export const forgotPasswordVerifyBodySchema = z.object({
@@ -80,11 +87,13 @@ export const forgotPasswordVerifyBodySchema = z.object({
 
 export const forgotPasswordResendBodySchema = z.object({
   verificationToken: z.string().trim().min(16).max(512),
+  turnstileToken: optionalTurnstileToken,
 })
 
 export const resetPasswordBodySchema = z.object({
   token: z.string().trim().min(20).max(512),
   password: z.string().min(10).max(200),
+  turnstileToken: optionalTurnstileToken,
 })
 
 export const mfaVerifyBodySchema = z.object({

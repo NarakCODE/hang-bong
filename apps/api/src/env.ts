@@ -23,6 +23,13 @@ function positiveInt(name: string, fallback: number): number {
 }
 
 const nodeEnv = process.env.NODE_ENV ?? "development"
+const resolvedAppUrl =
+  optional("MINI_APP_BASE_URL") ??
+  optional("APP_URL") ??
+  optional("NEXT_PUBLIC_APP_URL") ??
+  "http://localhost:3000"
+const resolvedApiPublicUrl =
+  optional("API_PUBLIC_URL") ?? optional("API_URL") ?? "http://localhost:4000"
 
 export const env = {
   NODE_ENV: nodeEnv,
@@ -31,15 +38,10 @@ export const env = {
   PORT: Number(process.env.PORT ?? 4000),
   REDIS_URL: required("REDIS_URL"),
   JWT_SECRET: required("JWT_SECRET"),
-  API_PUBLIC_URL: assertHttpUrl(
-    "API_PUBLIC_URL",
-    process.env.API_PUBLIC_URL ?? "http://localhost:4000"
-  ),
-  MINI_APP_BASE_URL: assertHttpUrl(
-    "MINI_APP_BASE_URL",
-    process.env.MINI_APP_BASE_URL ?? "http://localhost:3000"
-  ),
-  CORS_ORIGIN: process.env.CORS_ORIGIN ?? "http://localhost:3000",
+  API_PUBLIC_URL: assertHttpUrl("API_PUBLIC_URL", resolvedApiPublicUrl),
+  MINI_APP_BASE_URL: assertHttpUrl("MINI_APP_BASE_URL", resolvedAppUrl),
+  CORS_ORIGIN:
+    optional("CORS_ORIGIN") ?? assertHttpUrl("MINI_APP_BASE_URL", resolvedAppUrl),
   S3_ENDPOINT: optional("S3_ENDPOINT")?.replace(/\/$/, ""),
   S3_REGION: process.env.S3_REGION?.trim() || "auto",
   S3_BUCKET: optional("S3_BUCKET"),
@@ -53,6 +55,7 @@ export const env = {
   GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),
   GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET"),
   GOOGLE_REDIRECT_URI: optional("GOOGLE_REDIRECT_URI"),
+  TURNSTILE_SECRET_KEY: optional("TURNSTILE_SECRET_KEY"),
   TELEGRAM_CLIENT_ID: optional("TELEGRAM_CLIENT_ID"),
   TELEGRAM_CLIENT_SECRET: optional("TELEGRAM_CLIENT_SECRET"),
   TELEGRAM_REDIRECT_URI: optional("TELEGRAM_REDIRECT_URI"),

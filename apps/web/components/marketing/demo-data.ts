@@ -25,10 +25,10 @@ export const HERO_INBOX_THREADS: readonly HeroInboxThread[] = [
     id: "thread-1",
     customer: "Sophea Chan",
     channel: "telegram",
-    message: "Paid via ABA KHQR, please deliver to BKK1 before 2pm.",
+    message: "Confirmed for BKK1 pickup before 2pm, thank you.",
     orderRef: "#1048",
     amount: "$24.50",
-    status: "Paid",
+    status: "Confirmed",
     time: "1m",
   },
   {
@@ -93,7 +93,7 @@ export const HERO_CUSTOMER_ROWS: readonly HeroCustomerRow[] = [
   },
 ] as const
 
-export type HeroWorkflowStepId = "checkout" | "khqr" | "dispatch"
+export type HeroWorkflowStepId = "catalog" | "order" | "dispatch"
 
 export interface HeroWorkflowStep {
   id: HeroWorkflowStepId
@@ -109,9 +109,9 @@ export interface HeroWorkflowStep {
 
 export const HERO_WORKFLOW_STEPS: readonly HeroWorkflowStep[] = [
   {
-    id: "checkout",
-    label: "Mini App checkout",
-    mobileLabel: "Checkout",
+    id: "catalog",
+    label: "Mini App order",
+    mobileLabel: "Order",
     orderStatus: "Held · 15m",
     badgeType: "amber",
     stepIndex: 0,
@@ -120,25 +120,25 @@ export const HERO_WORKFLOW_STEPS: readonly HeroWorkflowStep[] = [
     courierLine: "Pickup or BKK1 courier selected",
   },
   {
-    id: "khqr",
-    label: "KHQR settled",
-    mobileLabel: "KHQR",
-    orderStatus: "Paid · 1.4s",
+    id: "order",
+    label: "Stock & ticket",
+    mobileLabel: "Ticket",
+    orderStatus: "Confirmed",
     badgeType: "green",
     stepIndex: 1,
-    botEvent: "Bakong KHQR verified via ABA",
-    botDetail: "Matched $24.50 (100,450 ៛) automatically without screenshots",
-    courierLine: "Receipt pushed to @roastbkk1_bot",
+    botEvent: "Confirmed ticket #1048 at BKK1",
+    botDetail: "Deducted branch SKU quantities and updated customer CRM",
+    courierLine: "Order summary pushed to @roastbkk1_bot",
   },
   {
     id: "dispatch",
-    label: "Order & dispatch",
+    label: "Courier dispatch",
     mobileLabel: "Dispatch",
     orderStatus: "In transit",
     badgeType: "blue",
     stepIndex: 2,
-    botEvent: "Queued ticket #1048 & courier tracking",
-    botDetail: "BKK1 stock deducted and GrabExpress link shared in chat",
+    botEvent: "Assigned GrabExpress & live link",
+    botDetail: "BKK1 parcel dispatched and tracking URL shared in chat",
     courierLine: "Public tracking link active in Telegram",
   },
 ] as const
@@ -161,14 +161,15 @@ export interface CapabilityEntry {
 export const CAPABILITY_DIRECTORY: readonly CapabilityEntry[] = [
   { name: "Abandoned cart recovery", detail: "Automated" },
   { name: "Audit log trail", detail: "Immutable" },
-  { name: "Bakong KHQR dynamic QR", detail: "USD & KHR" },
   { name: "Branch inventory ledger", detail: "Multi-store" },
+  { name: "Branch stock transfers", detail: "Synced" },
   { name: "Broadcast scheduler", detail: "Targeted" },
   { name: "Cart stock holds", detail: "15 min TTL" },
   { name: "Category storefront tabs", detail: "Bilingual" },
   { name: "Courier rate presets", detail: "6 carriers" },
   { name: "Customer CRM segments", detail: "Auto-capture" },
-  { name: "Daily finance summaries", detail: "Real-time" },
+  { name: "Daily sales summaries", detail: "Real-time" },
+  { name: "Dual currency totals", detail: "USD & KHR" },
   { name: "Instagram DM sync", detail: "Omnichannel" },
   { name: "Khmer & English switcher", detail: "EN / KM" },
   { name: "Loyalty points & coupons", detail: "Per order" },
@@ -181,28 +182,35 @@ export const CAPABILITY_DIRECTORY: readonly CapabilityEntry[] = [
   { name: "Role-scoped permissions", detail: "Staff RBAC" },
   { name: "SSE live inbox updates", detail: "Sub-second" },
   { name: "Telegram /start capture", detail: "Zero forms" },
-  { name: "Unified payment links", detail: "ABA · Wing" },
   { name: "WhatsApp thread routing", detail: "Omnichannel" },
 ] as const
 
 export type ChannelConnectId = "telegram" | "messenger" | "instagram" | "whatsapp"
 
-export interface ChannelConnectFile {
-  id: "trigger" | "order" | "settlement"
-  filename: string
+export interface ChannelWorkflowStage {
+  id: "entry" | "order" | "dispatch"
+  title: string
   subtitle: string
-  format: string
-  snippet: string
-  checkLabel: string
-  checkCommand: string
+  statusLabel: string
+  statusType: "blue" | "green" | "amber"
+  customerName: string
+  customerHandle: string
+  customerMessage: string
+  botReply: string
+  branchLabel: string
+  itemSummary: string
+  totalLabel: string
+  secondaryTotalLabel: string
+  courierLabel: string
+  outcomeSummary: string
 }
 
 export interface ChannelConnectSpec {
   id: ChannelConnectId
   name: string
   shortSummary: string
-  endpointLabel: string
-  files: readonly ChannelConnectFile[]
+  storeLabel: string
+  stages: readonly ChannelWorkflowStage[]
 }
 
 export const CHANNEL_CONNECT_SPECS: readonly ChannelConnectSpec[] = [
@@ -210,55 +218,67 @@ export const CHANNEL_CONNECT_SPECS: readonly ChannelConnectSpec[] = [
     id: "telegram",
     name: "Telegram",
     shortSummary:
-      "Launch a bilingual Khmer and English Mini App directly from your bot menu and settle orders with Bakong KHQR.",
-    endpointLabel: "t.me/roastbkk1_bot/shop",
-    files: [
+      "Launch a bilingual Khmer and English Mini App directly from your bot menu and sync orders to branch counters.",
+    storeLabel: "@roastbkk1_bot",
+    stages: [
       {
-        id: "trigger",
-        filename: "bot-menu.json",
-        subtitle: "Mini App entry",
-        format: "JSON",
-        snippet: `{
-  "bot": "@roastbkk1_bot",
-  "miniApp": "https://hangbong.com/s/roast-bkk1",
-  "locales": ["km", "en"],
-  "captureOnStart": true
-}`,
-        checkLabel: "Customer entry",
-        checkCommand: "/start -> Opens Mini App catalog with auto-captured Telegram ID",
+        id: "entry",
+        title: "Customer opens shop",
+        subtitle: "Mini App launch",
+        statusLabel: "Bilingual EN · KM",
+        statusType: "blue",
+        customerName: "Sophea Chan",
+        customerHandle: "@sopheac · Telegram",
+        customerMessage:
+          "Opened the Mini App menu and selected 2x Mondulkiri roast and 1x Iced latte box.",
+        botReply:
+          "Welcome back, Sophea. Your cart items are held for 15 minutes at our BKK1 branch.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Mondulkiri roast × 2, Iced latte box × 1",
+        totalLabel: "$24.50",
+        secondaryTotalLabel: "100,450 ៛",
+        courierLabel: "BKK1 pickup or local courier",
+        outcomeSummary:
+          "Customer profile and Telegram handle save automatically the moment they tap Start.",
       },
       {
         id: "order",
-        filename: "order-draft.json",
+        title: "Order & stock check",
         subtitle: "15m stock hold",
-        format: "JSON",
-        snippet: `{
-  "orderRef": "#1048",
-  "branch": "phnom-penh-bkk1",
-  "items": [
-    { "sku": "ROAST-250", "qty": 2, "amountUsd": 18.00 },
-    { "sku": "LATTE-BOX", "qty": 1, "amountUsd": 6.50 }
-  ],
-  "holdExpiresIn": "15m"
-}`,
-        checkLabel: "Stock guard",
-        checkCommand: "Reserve SKU stock at checkout before payment completes",
+        statusLabel: "Order #1048",
+        statusType: "amber",
+        customerName: "Sophea Chan",
+        customerHandle: "@sopheac · Telegram",
+        customerMessage:
+          "Confirmed BKK1 branch pickup before 2pm with Khmer receipt.",
+        botReply:
+          "Order #1048 is confirmed. BKK1 counter stock has been updated automatically.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Mondulkiri roast × 2, Iced latte box × 1",
+        totalLabel: "$24.50",
+        secondaryTotalLabel: "100,450 ៛",
+        courierLabel: "15 min inventory lock active",
+        outcomeSummary:
+          "Branch inventory updates live across counters so popular items never oversell.",
       },
       {
-        id: "settlement",
-        filename: "khqr-verify.json",
-        subtitle: "Bakong poller",
-        format: "JSON",
-        snippet: `{
-  "provider": "bakong-khqr",
-  "currencies": ["USD", "KHR"],
-  "amountUsd": 24.50,
-  "amountKhr": 100450,
-  "status": "PAID",
-  "courier": "grab-express"
-}`,
-        checkLabel: "Verification",
-        checkCommand: "Auto-confirmed across ABA, ACLEDA, and Wing in seconds",
+        id: "dispatch",
+        title: "Courier dispatch",
+        subtitle: "Tracking shared",
+        statusLabel: "In transit",
+        statusType: "green",
+        customerName: "Sophea Chan",
+        customerHandle: "@sopheac · Telegram",
+        customerMessage: "Can you share the rider update when it leaves?",
+        botReply:
+          "Your GrabExpress parcel #1048 is on the way. Track live delivery progress anytime.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Mondulkiri roast × 2, Iced latte box × 1",
+        totalLabel: "$24.50",
+        secondaryTotalLabel: "100,450 ៛",
+        courierLabel: "GrabExpress · Tracking link sent",
+        outcomeSummary:
+          "Bilingual receipt and public delivery tracking link post straight back into Telegram.",
       },
     ],
   },
@@ -266,51 +286,66 @@ export const CHANNEL_CONNECT_SPECS: readonly ChannelConnectSpec[] = [
     id: "messenger",
     name: "Messenger",
     shortSummary:
-      "Reply to Facebook Page messages alongside Telegram threads and send one-tap KHQR payment links inside chat.",
-    endpointLabel: "Page inbox -> Order #1047",
-    files: [
+      "Reply to Facebook Page messages alongside Telegram threads and build live order drafts inside chat.",
+    storeLabel: "Roast & Co. BKK1 Page",
+    stages: [
       {
-        id: "trigger",
-        filename: "page-webhook.json",
-        subtitle: "Page routing",
-        format: "JSON",
-        snippet: `{
-  "channel": "messenger",
-  "page": "Roast & Co. BKK1",
-  "quickReplyPrefix": "/",
-  "autoLinkCustomer": true
-}`,
-        checkLabel: "Inbox route",
-        checkCommand: "Incoming Page DMs arrive in the unified SSE inbox queue",
+        id: "entry",
+        title: "Facebook Page message",
+        subtitle: "Unified inbox",
+        statusLabel: "Live thread",
+        statusType: "blue",
+        customerName: "Dara Sok",
+        customerHandle: "Dara Sok · Messenger",
+        customerMessage:
+          "Hi! Can I switch my order to the 500g whole bean roast instead?",
+        botReply:
+          "Of course, Dara. We updated your draft order #1047 to 500g whole bean.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Whole bean roast · 500g",
+        totalLabel: "$18.00",
+        secondaryTotalLabel: "73,800 ៛",
+        courierLabel: "Quick reply inserted via /",
+        outcomeSummary:
+          "Page messages appear beside Telegram chats with full customer purchase history.",
       },
       {
         id: "order",
-        filename: "chat-cart.json",
-        subtitle: "Inline draft",
-        format: "JSON",
-        snippet: `{
-  "customer": "Dara Sok",
-  "channel": "messenger",
-  "orderRef": "#1047",
-  "draftTotalUsd": 18.00,
-  "paymentLink": "https://hangbong.com/pay/tok_1047"
-}`,
-        checkLabel: "Order draft",
-        checkCommand: "Build itemized cart from sidebar and send KHQR link in chat",
+        title: "Order & stock check",
+        subtitle: "Chat order draft",
+        statusLabel: "Order #1047",
+        statusType: "amber",
+        customerName: "Dara Sok",
+        customerHandle: "Dara Sok · Messenger",
+        customerMessage: "Looks right—please send it to Toul Kork today.",
+        botReply:
+          "Order #1047 is locked for Toul Kork delivery. Packing starts now.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Whole bean roast · 500g",
+        totalLabel: "$18.00",
+        secondaryTotalLabel: "73,800 ៛",
+        courierLabel: "J&T Express preset applied",
+        outcomeSummary:
+          "Staff build itemized orders directly inside the inbox without switching tabs.",
       },
       {
-        id: "settlement",
-        filename: "dispatch-link.json",
-        subtitle: "Courier tracking",
-        format: "JSON",
-        snippet: `{
-  "orderRef": "#1047",
-  "khqrStatus": "PAID",
-  "courierPreset": "jnt-express",
-  "trackingUrl": "https://hangbong.com/track/tok_1047"
-}`,
-        checkLabel: "Fulfillment",
-        checkCommand: "Public tracking URL posted automatically after dispatch",
+        id: "dispatch",
+        title: "Courier dispatch",
+        subtitle: "Tracking shared",
+        statusLabel: "Packed",
+        statusType: "green",
+        customerName: "Dara Sok",
+        customerHandle: "Dara Sok · Messenger",
+        customerMessage: "Got it, thank you!",
+        botReply:
+          "Parcel #1047 is packed for J&T Express pickup. Tracking link attached below.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Whole bean roast · 500g",
+        totalLabel: "$18.00",
+        secondaryTotalLabel: "73,800 ៛",
+        courierLabel: "J&T Express · Public link ready",
+        outcomeSummary:
+          "Every courier update stays synced between Messenger chat and your order board.",
       },
     ],
   },
@@ -318,51 +353,66 @@ export const CHANNEL_CONNECT_SPECS: readonly ChannelConnectSpec[] = [
     id: "instagram",
     name: "Instagram",
     shortSummary:
-      "Turn Instagram story replies and product DMs into tracked branch orders with instant payment confirmation.",
-    endpointLabel: "IG Business -> Order #1045",
-    files: [
+      "Turn Instagram story replies and product DMs into tracked branch orders with instant stock updates.",
+    storeLabel: "@roastbkk1 · IG",
+    stages: [
       {
-        id: "trigger",
-        filename: "ig-dm-sync.json",
-        subtitle: "Story & DM",
-        format: "JSON",
-        snippet: `{
-  "channel": "instagram",
-  "account": "@roastbkk1",
-  "syncStoryMentions": true,
-  "assignBranch": "siem-reap"
-}`,
-        checkLabel: "Thread sync",
-        checkCommand: "Story replies link straight to catalog SKUs in sidebar",
+        id: "entry",
+        title: "Story reply & DM",
+        subtitle: "Catalog linked",
+        statusLabel: "Story DM",
+        statusType: "blue",
+        customerName: "Sreymom Keo",
+        customerHandle: "@sreymom.k · Instagram",
+        customerMessage:
+          "Replied to your gift box story: Do you ship two sets to Siem Reap?",
+        botReply:
+          "Yes! We have 8 gift sets in stock at our Siem Reap branch for same-day dispatch.",
+        branchLabel: "Siem Reap · Pub St",
+        itemSummary: "Artisan gift set × 2",
+        totalLabel: "$42.00",
+        secondaryTotalLabel: "172,200 ៛",
+        courierLabel: "Linked straight from catalog",
+        outcomeSummary:
+          "Story mentions and product DMs connect directly to live branch catalog items.",
       },
       {
         id: "order",
-        filename: "variant-pick.json",
-        subtitle: "Catalog picker",
-        format: "JSON",
-        snippet: `{
-  "customer": "Sreymom Keo",
-  "branch": "siem-reap",
-  "currency": "USD",
-  "totalUsd": 42.00,
-  "courierFeeUsd": 1.50
-}`,
-        checkLabel: "Branch stock",
-        checkCommand: "Deducted from Siem Reap inventory without overselling",
+        title: "Order & stock check",
+        subtitle: "Branch stock sync",
+        statusLabel: "Order #1045",
+        statusType: "amber",
+        customerName: "Sreymom Keo",
+        customerHandle: "@sreymom.k · Instagram",
+        customerMessage: "Great, please reserve two sets for Pub Street delivery.",
+        botReply:
+          "Reserved 2 gift sets for order #1045 from Siem Reap inventory.",
+        branchLabel: "Siem Reap · Pub St",
+        itemSummary: "Artisan gift set × 2",
+        totalLabel: "$42.00",
+        secondaryTotalLabel: "172,200 ៛",
+        courierLabel: "Vireak Buntham provincial rate",
+        outcomeSummary:
+          "Orders deduct from the exact local branch fulfilling the delivery.",
       },
       {
-        id: "settlement",
-        filename: "waybill-ready.json",
+        id: "dispatch",
+        title: "Courier dispatch",
         subtitle: "Provincial courier",
-        format: "JSON",
-        snippet: `{
-  "orderRef": "#1045",
-  "courier": "vireak-buntham",
-  "status": "PACKED",
-  "receiptLocale": "km"
-}`,
-        checkLabel: "Dispatch",
-        checkCommand: "Bilingual dispatch ticket ready for provincial courier handoff",
+        statusLabel: "Dispatched",
+        statusType: "green",
+        customerName: "Sreymom Keo",
+        customerHandle: "@sreymom.k · Instagram",
+        customerMessage: "Received the link, see you soon!",
+        botReply:
+          "Sent with Vireak Buntham. Here is your live order #1045 tracking page.",
+        branchLabel: "Siem Reap · Pub St",
+        itemSummary: "Artisan gift set × 2",
+        totalLabel: "$42.00",
+        secondaryTotalLabel: "172,200 ៛",
+        courierLabel: "Vireak Buntham · Waybill printed",
+        outcomeSummary:
+          "Bilingual Khmer and English dispatch slips print cleanly for any provincial carrier.",
       },
     ],
   },
@@ -370,50 +420,66 @@ export const CHANNEL_CONNECT_SPECS: readonly ChannelConnectSpec[] = [
     id: "whatsapp",
     name: "WhatsApp",
     shortSummary:
-      "Keep wholesale and VIP buyer conversations connected to the same stock, CRM segments, and KHQR settlement ledger.",
-    endpointLabel: "WhatsApp -> VIP CRM",
-    files: [
+      "Keep wholesale and VIP buyer conversations connected to the same stock, CRM segments, and branch ledger.",
+    storeLabel: "VIP & Wholesale Line",
+    stages: [
       {
-        id: "trigger",
-        filename: "wa-routing.json",
-        subtitle: "VIP thread",
-        format: "JSON",
-        snippet: `{
-  "channel": "whatsapp",
-  "segment": "VIP",
-  "sharedCustomerProfile": true,
-  "slashReplies": ["/khqr", "/hours", "/track"]
-}`,
-        checkLabel: "Slash reply",
-        checkCommand: "Type / in composer to insert saved Khmer or English replies",
+        id: "entry",
+        title: "VIP buyer inquiry",
+        subtitle: "CRM recognized",
+        statusLabel: "VIP segment",
+        statusType: "blue",
+        customerName: "Vanna Lim",
+        customerHandle: "@vannalim · WhatsApp",
+        customerMessage:
+          "Need 12 boxes of cold brew concentrate for our office pantry this Friday.",
+        botReply:
+          "Hi Vanna, VIP10 pricing is ready. BKK1 warehouse has 24 boxes available.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Cold brew concentrate × 12 boxes",
+        totalLabel: "$129.60",
+        secondaryTotalLabel: "531,360 ៛",
+        courierLabel: "VIP10 loyalty discount applied",
+        outcomeSummary:
+          "Repeat shoppers are matched automatically to their CRM tier, points, and past orders.",
       },
       {
         id: "order",
-        filename: "wholesale-draft.json",
+        title: "Order & stock check",
         subtitle: "Dual currency",
-        format: "JSON",
-        snippet: `{
-  "orderRef": "#1049",
-  "currencyDisplay": "USD_AND_KHR",
-  "loyaltyPointsEarned": 120,
-  "couponApplied": "VIP10"
-}`,
-        checkLabel: "Loyalty",
-        checkCommand: "CRM points and coupon balances update on paid settlement",
+        statusLabel: "Order #1049",
+        statusType: "amber",
+        customerName: "Vanna Lim",
+        customerHandle: "@vannalim · WhatsApp",
+        customerMessage: "Confirmed, please send the invoice in USD and KHR.",
+        botReply:
+          "Order #1049 confirmed with dual USD and KHR totals and +120 loyalty points.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Cold brew concentrate × 12 boxes",
+        totalLabel: "$129.60",
+        secondaryTotalLabel: "531,360 ៛",
+        courierLabel: "Role-scoped cashier approval",
+        outcomeSummary:
+          "Dual-currency totals and loyalty points calculate automatically on every order.",
       },
       {
-        id: "settlement",
-        filename: "audit-ledger.json",
-        subtitle: "Finance sync",
-        format: "JSON",
-        snippet: `{
-  "orderRef": "#1049",
-  "commissionFeeUsd": 0,
-  "settledVia": "Bakong KHQR",
-  "auditRole": "cashier"
-}`,
-        checkLabel: "Ledger",
-        checkCommand: "Zero per-order commission recorded in immutable audit trail",
+        id: "dispatch",
+        title: "Courier dispatch",
+        subtitle: "Ledger synced",
+        statusLabel: "Delivered",
+        statusType: "green",
+        customerName: "Vanna Lim",
+        customerHandle: "@vannalim · WhatsApp",
+        customerMessage: "Boxes arrived on time, thank you!",
+        botReply:
+          "Delivered via CE Express. Your VIP loyalty balance now shows 960 points.",
+        branchLabel: "Phnom Penh · BKK1",
+        itemSummary: "Cold brew concentrate × 12 boxes",
+        totalLabel: "$129.60",
+        secondaryTotalLabel: "531,360 ៛",
+        courierLabel: "CE Express · Zero commission fee",
+        outcomeSummary:
+          "Completed orders update revenue, branch stock, and audit logs in real time.",
       },
     ],
   },
@@ -431,13 +497,13 @@ export const LANDING_FAQS: readonly LandingFaqItem[] = [
     id: "commission",
     question: "Does HangBong charge a fee per order?",
     answer:
-      "No. Every tier charges zero per-order commission on Bakong KHQR or cash-on-delivery sales. You pay only your flat monthly or yearly plan.",
+      "No. Every tier charges zero per-order commission on your store sales. You pay only your flat monthly or yearly plan.",
   },
   {
-    id: "banks",
-    question: "Which Cambodian banks work with Bakong KHQR?",
+    id: "currencies",
+    question: "Can my storefront display both USD and KHR pricing?",
     answer:
-      "Customers can scan dynamic USD or KHR QR codes from ABA, ACLEDA, Wing, and any Bakong-participating bank app. Settlement status updates automatically without checking bank screenshots.",
+      "Yes. Set prices in USD or KHR and show dual-currency totals across your Mini App catalog, chat order drafts, and printed counter receipts.",
   },
   {
     id: "bilingual",
@@ -449,20 +515,20 @@ export const LANDING_FAQS: readonly LandingFaqItem[] = [
     id: "channels",
     question: "How do Telegram, Messenger, Instagram, and WhatsApp connect?",
     answer:
-      "All four messaging channels route into one unified inbox. Staff can inspect customer order history, apply saved slash replies, and attach KHQR payment links without leaving the thread.",
-    codeHint: "/khqr",
+      "All four messaging channels route into one unified inbox. Staff can inspect customer order history, apply saved slash replies, and share order tracking links without leaving the thread.",
+    codeHint: "/track",
   },
   {
     id: "holds",
     question: "How does cart inventory hold prevent overselling?",
     answer:
-      "When a buyer starts checkout, HangBong places a timed 15-minute reservation on branch SKU quantities. If payment expires, held stock releases automatically.",
+      "When a buyer starts checkout, HangBong places a timed 15-minute reservation on branch SKU quantities. If an order is cancelled or expires, held stock releases automatically.",
   },
   {
     id: "rbac",
     question: "Can different store branches have separate staff permissions?",
     answer:
-      "Yes. Assign role-scoped permissions across owners, branch managers, and cashiers so each team member sees only their assigned branch inventory, orders, and payouts.",
+      "Yes. Assign role-scoped permissions across owners, branch managers, and cashiers so each team member sees only their assigned branch inventory, orders, and reports.",
   },
   {
     id: "couriers",
@@ -494,7 +560,7 @@ export const PRICING_TIERS: readonly PricingTier[] = [
   {
     id: "free",
     name: "Free",
-    summary: "Launch your first Telegram storefront and collect static KHQR.",
+    summary: "Launch your first Telegram storefront with bilingual catalog and tracking.",
     monthlyUsd: 0,
     yearlyUsd: 0,
     yearlyTotalUsd: 0,
@@ -509,7 +575,7 @@ export const PRICING_TIERS: readonly PricingTier[] = [
   {
     id: "starter",
     name: "Starter",
-    summary: "Daily single-branch operations with dynamic KHQR checks.",
+    summary: "Daily single-branch operations with automated order workflows.",
     monthlyUsd: 15,
     yearlyUsd: 12,
     yearlyTotalUsd: 144,
@@ -518,7 +584,7 @@ export const PRICING_TIERS: readonly PricingTier[] = [
       "1 store branch",
       "Up to 100 active products",
       "5 staff seats & 5 broadcasts/mo",
-      "Automated Bakong KHQR verification",
+      "Automated order & stock alerts",
     ],
   },
   {
@@ -571,9 +637,9 @@ export const CAMBODIA_HUBS: readonly CambodiaHubSpec[] = [
     coordinates: "11.56°N · 104.93°E",
     specialty: "Specialty coffee and daily retail",
     summary:
-      "Multi-branch counters route paid Telegram tickets straight to kitchen queues without checking bank screenshots.",
+      "Multi-branch counters route Telegram tickets straight to kitchen queues with live branch stock sync.",
     merchants: "Roast & Co. BKK1 · Mekong Bakehouse",
-    settlement: "ABA, ACLEDA & Wing KHQR",
+    settlement: "Live branch order sync",
   },
   {
     id: "siem-reap",
@@ -581,7 +647,7 @@ export const CAMBODIA_HUBS: readonly CambodiaHubSpec[] = [
     coordinates: "13.36°N · 103.86°E",
     specialty: "Boutique craft and hospitality",
     summary:
-      "Bilingual Khmer and English Mini App menus let visitors browse catalogs and pay directly inside Telegram.",
+      "Bilingual Khmer and English Mini App menus let visitors browse catalogs and order directly inside Telegram.",
     merchants: "Pub Street Roastery · Krama Atelier",
     settlement: "USD & KHR dual pricing",
   },
@@ -591,7 +657,7 @@ export const CAMBODIA_HUBS: readonly CambodiaHubSpec[] = [
     coordinates: "13.10°N · 103.20°E",
     specialty: "Provincial branches and stock sync",
     summary:
-      "Local cashiers confirm counter slips while headquarters keeps SKU pricing and payouts centralized.",
+      "Local cashiers confirm counter slips while headquarters keeps SKU pricing and reporting centralized.",
     merchants: "Toul Kork Goods regional branch",
     settlement: "Role-scoped branch RBAC",
   },
@@ -611,9 +677,9 @@ export const CAMBODIA_HUBS: readonly CambodiaHubSpec[] = [
     coordinates: "10.63°N · 103.52°E",
     specialty: "Coastal pickup and courier handoff",
     summary:
-      "Order-locked KHQR verification settles pickup and ferry-port delivery orders in seconds.",
+      "Real-time order confirmation routes pickup and ferry-port delivery tickets in seconds.",
     merchants: "Coastal Telegram storefronts",
-    settlement: "Instant Bakong confirmation",
+    settlement: "Instant order confirmation",
   },
 ] as const
 

@@ -137,20 +137,25 @@ export function wsTicketKey(ticket: string): string {
   return `ws:ticket:${digest}`
 }
 
+export function parseAllowedOrigins(corsOriginEnv: string): string[] {
+  return corsOriginEnv
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter((origin) => origin.length > 0)
+}
+
 export function isAllowedWsOrigin(
   originHeader: string | undefined,
   corsOriginEnv: string,
   nodeEnv: string
 ): boolean {
-  const allowedOrigins = corsOriginEnv
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter((origin) => origin.length > 0)
+  const allowedOrigins = parseAllowedOrigins(corsOriginEnv)
 
   if (!originHeader) {
     return nodeEnv !== "production"
   }
-  return allowedOrigins.includes(originHeader)
+  const normalizedOrigin = originHeader.trim().replace(/\/+$/, "")
+  return allowedOrigins.includes(normalizedOrigin)
 }
 
 export async function issueWsTicketWithRedis(

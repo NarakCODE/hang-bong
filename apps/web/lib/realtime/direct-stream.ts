@@ -22,7 +22,9 @@ export function resolveServerDirectSseOrigin(): string | null {
     return null
   }
 
-  const fallback = normalizeDirectSseOrigin(process.env.API_PUBLIC_URL)
+  const fallback = normalizeDirectSseOrigin(
+    process.env.API_PUBLIC_URL?.trim() || process.env.API_URL
+  )
   if (!fallback) return null
   const host = new URL(fallback).hostname.toLowerCase()
   if (

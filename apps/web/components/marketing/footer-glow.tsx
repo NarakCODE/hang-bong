@@ -3,47 +3,20 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Input } from "@workspace/ui/components/ui/input"
-import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { HangBongLogo } from "@/components/brand/hangbong-logo"
+import { LANDING_COPY } from "@/components/marketing/landing-copy"
+import type { Locale } from "@/lib/hangbong-types"
+import { cn } from "@/lib/utils"
 
-const FOOTER_COLUMNS = [
-  {
-    title: "Platform",
-    links: [
-      { label: "Live workflow", href: "#demo" },
-      { label: "Modules", href: "#features" },
-      { label: "Channels", href: "#channels" },
-      { label: "Coverage", href: "#coverage" },
-      { label: "Pricing", href: "#pricing" },
-    ],
-  },
-  {
-    title: "Merchant",
-    links: [
-      { label: "Store setup", href: "/onboarding" },
-      { label: "Dashboard", href: "/dashboard" },
-      { label: "Sign in", href: "/login" },
-      { label: "Create account", href: "/signup" },
-    ],
-  },
-  {
-    title: "Legal",
-    links: [
-      { label: "Privacy policy", href: "/privacy" },
-      { label: "Terms of service", href: "/terms" },
-      { label: "Reset password", href: "/forgot-password" },
-    ],
-  },
-] as const
-
-export function FooterGlow() {
+export function FooterGlow({ locale = "en" }: { locale?: Locale }) {
   const router = useRouter()
   const [email, setEmail] = React.useState("")
+
+  const isKm = locale === "km"
+  const copy = LANDING_COPY[locale].footer
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -59,29 +32,38 @@ export function FooterGlow() {
       <section
         id="start"
         aria-labelledby="start-heading"
-        className="scroll-mt-20 bg-bg-base py-16 text-text-primary sm:py-24"
+        className="scroll-mt-24 bg-bg-base py-16 text-text-primary sm:py-24"
       >
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center px-4 text-center sm:px-6">
-          <Tag className="gap-2 border border-border-gray bg-bg-primary px-3 py-1 text-body-mini-regular text-text-secondary">
-            <span className="font-medium text-text-primary">Free to start</span>
-            <span>No per-order commission</span>
-          </Tag>
+          <span
+            className={cn(
+              "inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-border-gray bg-bg-primary px-3 py-1 text-body-mini-regular text-text-secondary",
+              isKm && "leading-relaxed"
+            )}
+          >
+            <span className="font-medium text-text-primary">
+              {copy.pillLead}
+            </span>
+            <span>{copy.pillTrail}</span>
+          </span>
 
           <h2
             id="start-heading"
-            className="mt-6 max-w-xl text-3xl font-medium tracking-tight text-balance sm:text-5xl"
+            className={cn(
+              "mt-6 max-w-xl text-3xl font-medium tracking-tight text-balance sm:text-5xl",
+              isKm && "leading-relaxed"
+            )}
           >
             <span className="block text-text-primary">
-              Start with HangBong.
+              {copy.headingLine1}
             </span>
             <span className="block text-text-secondary">
-              Launch in minutes.
+              {copy.headingLine2}
             </span>
           </h2>
 
           <p className="mt-4 max-w-md text-body-regular leading-relaxed text-text-secondary">
-            Connect your Telegram bot, upload Khmer and English products, and
-            accept Bakong KHQR across every branch.
+            {copy.subtitle}
           </p>
 
           <form
@@ -94,8 +76,8 @@ export function FooterGlow() {
                 name="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="Work email"
-                aria-label="Work email"
+                placeholder={copy.emailPlaceholder}
+                aria-label={copy.emailLabel}
                 reserveFeedbackSpace={false}
                 required
               />
@@ -104,16 +86,8 @@ export function FooterGlow() {
               type="submit"
               mode="secondary"
               className="w-full shrink-0 sm:w-auto"
-              iconEnd={
-                <HugeiconsIcon
-                  icon={ArrowRight01Icon}
-                  strokeWidth={2}
-                  className="size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-              }
             >
-              Get started
+              {copy.submitCta}
             </Button>
           </form>
         </div>
@@ -121,7 +95,7 @@ export function FooterGlow() {
 
       <footer
         id="footer"
-        className="scroll-mt-20 border-t border-border-gray bg-bg-base text-text-primary"
+        className="scroll-mt-24 border-t border-border-gray bg-bg-base text-text-primary"
       >
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
           <div className="grid grid-cols-2 gap-8 py-12 sm:grid-cols-3 md:grid-cols-12">
@@ -137,17 +111,21 @@ export function FooterGlow() {
                 />
               </Link>
               <p className="max-w-xs text-body-small-regular text-text-secondary">
-                Telegram Mini App storefronts, omnichannel chat, and Bakong
-                KHQR settlement for Cambodian merchants.
+                {copy.tagline}
               </p>
             </div>
 
-            {FOOTER_COLUMNS.map((column) => (
+            {copy.columns.map((column) => (
               <div
                 key={column.title}
                 className="flex flex-col gap-2.5 md:col-span-2"
               >
-                <h3 className="text-body-mini-medium text-text-tertiary">
+                <h3
+                  className={cn(
+                    "text-body-mini-medium text-text-tertiary",
+                    isKm && "leading-relaxed"
+                  )}
+                >
                   {column.title}
                 </h3>
                 <ul className="flex flex-col gap-2">
@@ -168,7 +146,7 @@ export function FooterGlow() {
 
           <div className="flex flex-col gap-4 border-t border-border-gray py-6 text-body-mini-regular text-text-tertiary sm:flex-row sm:items-center sm:justify-between">
             <small className="order-2 text-body-mini-regular sm:order-1">
-              Copyright 2026 HangBong. All rights reserved.
+              {copy.copyright}
             </small>
             <nav
               aria-label="Footer links"
@@ -178,19 +156,19 @@ export function FooterGlow() {
                 href="/privacy"
                 className="transition-colors duration-150 ease-out hover:text-text-primary"
               >
-                Privacy
+                {copy.privacy}
               </Link>
               <Link
                 href="/terms"
                 className="transition-colors duration-150 ease-out hover:text-text-primary"
               >
-                Terms
+                {copy.terms}
               </Link>
               <Link
                 href="/login"
                 className="transition-colors duration-150 ease-out hover:text-text-primary"
               >
-                Sign in
+                {copy.signIn}
               </Link>
             </nav>
           </div>

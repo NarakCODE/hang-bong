@@ -20,6 +20,13 @@ function positiveInt(name: string, fallback: number): number {
   return Number.isInteger(n) && n > 0 ? n : fallback
 }
 
+const resolvedAppUrl = (
+  optional("MINI_APP_BASE_URL") ??
+  optional("APP_URL") ??
+  optional("NEXT_PUBLIC_APP_URL") ??
+  "http://localhost:3000"
+).replace(/\/+$/, "")
+
 export const env = {
   APP_ENV:
     process.env.APP_ENV?.trim() || process.env.NODE_ENV?.trim() || "development",
@@ -53,7 +60,7 @@ export const env = {
     process.env.OMNICHANNEL_INSTAGRAM_ENABLED === "true",
   MESSENGER_COMMERCE_ENABLED:
     process.env.MESSENGER_COMMERCE_ENABLED === "true",
-  MINI_APP_BASE_URL: optional("MINI_APP_BASE_URL")?.replace(/\/$/, ""),
+  MINI_APP_BASE_URL: resolvedAppUrl,
   META_GRAPH_API_VERSION: optional("META_GRAPH_API_VERSION") ?? "v21.0",
   MESSENGER_RATE_LIMIT_PER_SEC: positiveInt("MESSENGER_RATE_LIMIT_PER_SEC", 20),
   OUTBOX_DISPATCH_CONCURRENCY: positiveInt("OUTBOX_DISPATCH_CONCURRENCY", 5),

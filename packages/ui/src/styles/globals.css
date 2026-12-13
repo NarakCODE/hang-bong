@@ -78,6 +78,7 @@
   --text-body-micro--line-height: 0.875rem;
   --text-body-micro--letter-spacing: 0.01em;
   --color-brand-cobalt: var(--brand-cobalt);
+  --color-brand-black: var(--brand-black);
   --color-brand-mark: var(--brand-mark);
   --color-brand-mark-ink: var(--brand-mark-ink);
   --color-hangbong-primary: var(--hangbong-primary);
@@ -984,6 +985,9 @@
   html:has([data-admin-header]) {
     scroll-padding-block-start: 7rem;
   }
+  html:has([data-floating-header]) {
+    scroll-padding-block-start: 6rem;
+  }
   button:not(:disabled),
   [role="checkbox"]:not(:disabled),
   [role="radio"]:not(:disabled),
@@ -1070,6 +1074,61 @@
   [data-slot="popover-trigger"].h-9:not(.px-6),
   a[data-slot="button"].h-9:not(.px-6) {
     @apply px-3;
+  }
+  .hero-black-fade {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--bg-base) 76%, transparent) 0%,
+      color-mix(in srgb, var(--bg-base) 86%, transparent) 45%,
+      color-mix(in srgb, var(--bg-base) 96%, transparent) 78%,
+      var(--bg-base) 100%
+    );
+  }
+  :is(.dark, [data-theme="dark"]) .hero-black-fade {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--brand-black) 52%, transparent) 0%,
+      color-mix(in srgb, var(--brand-black) 68%, transparent) 48%,
+      color-mix(in srgb, var(--brand-black) 92%, transparent) 78%,
+      var(--bg-base) 100%
+    );
+  }
+  .hero-demo-fade {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      black 84%,
+      rgb(0 0 0 / 0.7) 95%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      black 84%,
+      rgb(0 0 0 / 0.7) 95%,
+      transparent 100%
+    );
+  }
+  .floating-glass-nav {
+    background-color: color-mix(in srgb, var(--bg-canvas) 74%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 0 var(--surface-neutral-top),
+      0 8px 24px -8px var(--color-shadow-2);
+  }
+  :is(.dark, [data-theme="dark"]) .floating-glass-nav {
+    background-color: color-mix(in srgb, var(--brand-black) 60%, transparent);
+    box-shadow:
+      inset 0 1px 0 0 rgb(255 255 255 / 0.14),
+      0 10px 28px -8px rgb(0 0 0 / 0.55);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .floating-glass-nav {
+      background-color: var(--bg-base);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 }
 

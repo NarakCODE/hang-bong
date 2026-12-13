@@ -111,6 +111,7 @@ test("HangBongMark variants and static SVG favicons stay in sync", () => {
     const html = renderToStaticMarkup(createElement(HangBongMark, { variant }))
     assert.match(html, new RegExp(`data-variant="${variant}"`))
     assert.match(html, /data-generation="current"/)
+    assert.match(html, /rx="44"/)
     assert.match(html, /translate\(62, 62\) scale\(1\.32\)/)
     if (variant === "local") {
       assert.match(html, /cx="204" cy="52"/)

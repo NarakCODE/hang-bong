@@ -12,6 +12,11 @@ export const HANG_BONG_MARK_PATH =
 /** Places the 100×100 mark in the 256 canvas the same way as the new-brand icon files. */
 export const HANG_BONG_MARK_TRANSFORM = "translate(62, 62) scale(1.32)"
 
+export const HANG_BONG_MARK_TILE_RX = 44
+export const HANG_BONG_MARK_BORDER_RX = 40
+export const HANG_BONG_LEGACY_TILE_RX = 56
+export const HANG_BONG_LEGACY_BORDER_RX = 52
+
 export const HANG_BONG_MARK_BLUE = "#2563FF"
 export const HANG_BONG_MARK_INK = "#090D16"
 
@@ -165,17 +170,25 @@ function renderBadgeOverlay(spec: FaviconSvgSpec): string {
 
 export function renderBrandFaviconSvg(variant: BrandFaviconVariant): string {
   const spec = FAVICON_SVG_SPECS[variant]
+  const clipId = `hangbong-icon-clip-${variant}`
   const borderRect = spec.borderStroke
-    ? `\n  <rect x="4" y="4" width="248" height="248" fill="none" stroke="${spec.borderStroke}" stroke-width="${spec.borderWidth ?? 8}" />`
+    ? `\n    <rect x="4" y="4" width="248" height="248" rx="${HANG_BONG_MARK_BORDER_RX}" fill="none" stroke="${spec.borderStroke}" stroke-width="${spec.borderWidth ?? 8}" />`
     : ""
   const badgeOverlay = renderBadgeOverlay(spec)
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="${spec.title}">
   <title>${spec.title}</title>
-  <rect width="256" height="256" fill="${spec.tileFill}" />${borderRect}
-  <g transform="${HANG_BONG_MARK_TRANSFORM}">
-    <path fill="${spec.markFill}" d="${HANG_BONG_MARK_PATH}" />
-  </g>${badgeOverlay}
+  <defs>
+    <clipPath id="${clipId}">
+      <rect width="256" height="256" rx="${HANG_BONG_MARK_TILE_RX}" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#${clipId})">
+    <rect width="256" height="256" rx="${HANG_BONG_MARK_TILE_RX}" fill="${spec.tileFill}" />${borderRect}
+    <g transform="${HANG_BONG_MARK_TRANSFORM}">
+      <path fill="${spec.markFill}" d="${HANG_BONG_MARK_PATH}" />
+    </g>${badgeOverlay}
+  </g>
 </svg>
 `
 }
