@@ -229,17 +229,17 @@ export function TurnstileWidget({
   const displayError = errorMessage || widgetError
 
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className={cn("w-full", className)}>
       <input type="hidden" name={inputName} value={token} />
       <div
         ref={containerRef}
         data-turnstile-widget="true"
         data-turnstile-theme={widgetTheme}
         data-turnstile-action={action}
-        className="flex min-h-16 w-full items-center justify-center overflow-hidden rounded-md border border-border-gray bg-bg-secondary"
+        className="block min-h-16 w-full leading-none [&>div]:block [&>div]:w-full"
       />
       {displayError ? (
-        <p role="alert" className="text-body-mini-regular text-red-emphasis">
+        <p role="alert" className="mt-1.5 text-body-mini-regular text-red-emphasis">
           {displayError}
         </p>
       ) : null}
