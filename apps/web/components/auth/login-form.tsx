@@ -210,7 +210,6 @@ export function LoginForm({
               endIconLabel={showPassword ? "Hide password" : "Show password"}
               onEndIconClick={() => setShowPassword((prev) => !prev)}
               required
-              reserveFeedbackSpace
               error={Boolean(state.error)}
               errorMessage={state.error}
             />
