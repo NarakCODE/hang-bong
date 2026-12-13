@@ -77,6 +77,8 @@ test("TurnstileWidget and merchant auth forms stay hidden when NEXT_PUBLIC_TURNS
     assert.match(enabledWidget, /data-turnstile-theme="light"/)
     assert.match(enabledWidget, /data-turnstile-action="login"/)
     assert.match(enabledWidget, /name="turnstileToken"/)
+    assert.match(enabledWidget, /\[&amp;&gt;div\]:w-full/)
+    assert.doesNotMatch(enabledWidget, /border-border-gray/)
     assert.match(enabledWidget, new RegExp(TURNSTILE_MISSING_MESSAGE))
 
     const loginHtml = renderToStaticMarkup(

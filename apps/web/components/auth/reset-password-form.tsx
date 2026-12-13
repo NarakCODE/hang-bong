@@ -224,7 +224,6 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           onEndIconClick={() => setShowPassword((prev) => !prev)}
           autoFocus
           required
-          reserveFeedbackSpace
           error={Boolean(resolvedPasswordError)}
           errorMessage={resolvedPasswordError}
         />
@@ -253,7 +252,6 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           }
           onEndIconClick={() => setShowConfirmPassword((prev) => !prev)}
           required
-          reserveFeedbackSpace
           error={Boolean(resolvedConfirmError)}
           errorMessage={resolvedConfirmError}
         />

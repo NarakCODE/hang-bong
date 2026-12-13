@@ -348,7 +348,7 @@ export function SignupForm({
               </Button>
           </form>
 
-          <div className="mt-3 flex flex-col gap-2.5">
+          <div className="mt-4 flex flex-col gap-3">
             <TurnstileWidget
               key="signup-verify"
               action="signup_resend"
@@ -552,7 +552,7 @@ export function SignupForm({
             size="large"
             type="submit"
             loading={{ isLoading: pending }}
-            className="mt-1 w-full"
+            className="w-full"
           >
             Send verification code
           </Button>

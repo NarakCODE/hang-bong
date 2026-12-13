@@ -457,7 +457,7 @@ export function ForgotPasswordForm({
                 </Button>
               </form>
 
-              <div className="mt-3 flex flex-col gap-2">
+              <div className="mt-4 flex flex-col gap-3">
                 <TurnstileWidget
                   key="forgot-verify"
                   action="forgot_password_resend"
@@ -531,7 +531,6 @@ export function ForgotPasswordForm({
                     onEndIconClick={() => setShowPassword((prev) => !prev)}
                     autoFocus
                     required
-                    reserveFeedbackSpace
                     error={Boolean(resolvedPasswordError)}
                     errorMessage={resolvedPasswordError}
                   />
@@ -602,7 +601,6 @@ export function ForgotPasswordForm({
                     setShowConfirmPassword((prev) => !prev)
                   }
                   required
-                  reserveFeedbackSpace
                   error={Boolean(resolvedConfirmError)}
                   errorMessage={resolvedConfirmError}
                 />
@@ -664,7 +662,6 @@ export function ForgotPasswordForm({
                 }}
                 autoFocus
                 required
-                reserveFeedbackSpace
                 error={Boolean(resolvedEmailError)}
                 errorMessage={resolvedEmailError}
               />
