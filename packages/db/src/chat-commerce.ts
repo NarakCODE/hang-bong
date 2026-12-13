@@ -1495,8 +1495,8 @@ export async function claimPendingOutboxEvents(
 ): Promise<OutboxEventDto[]> {
   const safeLimit = Math.min(200, Math.max(1, limit))
   const safeLeaseMs = Math.max(5_000, Math.trunc(leaseMs))
-  const now = new Date()
-  const leaseUntil = new Date(now.getTime() + safeLeaseMs)
+  // Compare against Postgres now() so microsecond defaultNow() values aren't treated as future due to JS ms truncation.
+  const leaseUntil = sql`now() + (${safeLeaseMs}::bigint * interval '1 millisecond')`
   return getDb().transaction(async (tx) => {
     const pending = await tx
       .select({ id: outboxEvents.id })
@@ -1507,11 +1507,11 @@ export async function claimPendingOutboxEvents(
           or(
             and(
               eq(outboxEvents.status, "pending"),
-              sql`${outboxEvents.nextAttemptAt} <= ${now.toISOString()}::timestamptz`
+              sql`${outboxEvents.nextAttemptAt} <= now()`
             ),
             and(
               eq(outboxEvents.status, "processing"),
-              sql`${outboxEvents.leaseUntil} <= ${now.toISOString()}::timestamptz`
+              sql`${outboxEvents.leaseUntil} <= now()`
             )
           )
         )
