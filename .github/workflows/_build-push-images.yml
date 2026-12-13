@@ -117,13 +117,13 @@ jobs:
       # Code scanning needs GitHub Code Security on private repos; set repo var CODE_SCANNING_ENABLED=true once enabled.
       - name: Upload Trivy SARIF (Runtime)
         if: always() && vars.CODE_SCANNING_ENABLED == 'true' && hashFiles('trivy-runtime.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-runtime.sarif
           category: trivy-runtime-${{ inputs.env_tag }}
 
       - name: Attest build provenance (Runtime)
-        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.ref.outputs.image_name }}
           subject-digest: ${{ steps.push.outputs.digest }}
