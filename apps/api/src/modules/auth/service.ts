@@ -101,6 +101,36 @@ import {
   resolveUserProfileMedia,
 } from "../../lib/profile-pure.js"
 import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
+import type {
+  AuthActivityEventType,
+  AuthActivityMethod,
+} from "../../lib/security-alerts-pure.js"
+
+export interface AuthActivityRecord {
+  event: AuthActivityEventType
+  userId: string
+  displayName: string
+  email: string | null
+  username?: string | null
+  method: AuthActivityMethod
+  platformRole: string
+  approvalStatus: string
+  countryCode?: string | null
+}
+
+export type AuthActivityCallback = (event: AuthActivityRecord) => void
+
+function emitAuthActivity(
+  callback: AuthActivityCallback | undefined,
+  record: AuthActivityRecord
+): void {
+  if (!callback) return
+  try {
+    callback(record)
+  } catch {
+    // Monitoring alerts must never interrupt auth flows.
+  }
+}
 
 const db = getDb()
 
@@ -359,7 +389,11 @@ export async function registerUser(
     displayName: string
     geoVerificationToken?: string
   },
-  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+  deps?: {
+    geoContext?: GeoRequestContext
+    logger?: GeoPolicyLogger
+    onAuthActivity?: AuthActivityCallback
+  }
 ) {
   const email = input.email.toLowerCase()
   let signupCountryCode: string | null = null
@@ -390,6 +424,16 @@ export async function registerUser(
       .returning()
     if (!user) throw new Error("insert failed")
     await notifyPendingRegistration(user)
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "register",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      method: "email",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+      countryCode: signupCountryCode,
+    })
     return issueAccess(user, ["pwd"], false)
   } catch (error) {
     const code =
@@ -1026,7 +1070,11 @@ export async function completeEmailRegistration(
     password: string
     geoVerificationToken?: string
   },
-  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+  deps?: {
+    geoContext?: GeoRequestContext
+    logger?: GeoPolicyLogger
+    onAuthActivity?: AuthActivityCallback
+  }
 ) {
   const completeKey = buildSignupCompleteRedisKey(input.completionToken.trim())
   const record = parseVerifiedSignupRecord(await redis.get(completeKey))
@@ -1076,6 +1124,16 @@ export async function completeEmailRegistration(
       .returning()
     if (!user) throw new Error("insert failed")
     await notifyPendingRegistration(user)
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "register",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      method: "email_otp",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+      countryCode: signupCountryCode,
+    })
     return issueAccess(user, ["pwd"], false)
   } catch (error) {
     if (pgErrorCode(error) === "23505") {
@@ -1089,7 +1147,10 @@ export async function completeEmailRegistration(
   }
 }
 
-export async function loginUser(input: { email: string; password: string }) {
+export async function loginUser(
+  input: { email: string; password: string },
+  deps?: { onAuthActivity?: AuthActivityCallback }
+) {
   const email = input.email.toLowerCase()
   const [user] = await db
     .select()
@@ -1128,9 +1189,19 @@ export async function loginUser(input: { email: string; password: string }) {
     )
     return { mfaRequired: true as const, challengeToken }
   }
+  const session = await issueAccessForUser(user, ["pwd"])
+  emitAuthActivity(deps?.onAuthActivity, {
+    event: "login",
+    userId: user.id,
+    displayName: user.displayName,
+    email: user.email,
+    method: "password",
+    platformRole: user.platformRole,
+    approvalStatus: user.approvalStatus,
+  })
   return {
     mfaRequired: false as const,
-    ...(await issueAccessForUser(user, ["pwd"])),
+    ...session,
   }
 }
 
@@ -1291,7 +1362,11 @@ export async function completeGoogleOAuth(
     redirectUri?: string
     geoVerificationToken?: string
   },
-  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+  deps?: {
+    geoContext?: GeoRequestContext
+    logger?: GeoPolicyLogger
+    onAuthActivity?: AuthActivityCallback
+  }
 ) {
   if (!isGoogleOAuthConfigured()) {
     throw new AppError(
@@ -1449,7 +1524,30 @@ export async function completeGoogleOAuth(
     await notifyPendingRegistration(createdPendingGoogleUser)
   }
 
-  return finishOAuthSignIn(user, stored.nextPath)
+  const result = await finishOAuthSignIn(user, stored.nextPath)
+  if (createdPendingGoogleUser) {
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "register",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      method: "google",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+      countryCode: user.signupCountryCode,
+    })
+  } else if (!result.mfaRequired) {
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "login",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      method: "google",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+    })
+  }
+  return result
 }
 
 export async function startTelegramOAuth(input: {
@@ -1488,7 +1586,11 @@ export async function completeTelegramOAuth(
     redirectUri?: string
     geoVerificationToken?: string
   },
-  deps?: { geoContext?: GeoRequestContext; logger?: GeoPolicyLogger }
+  deps?: {
+    geoContext?: GeoRequestContext
+    logger?: GeoPolicyLogger
+    onAuthActivity?: AuthActivityCallback
+  }
 ) {
   if (!isTelegramOAuthConfigured()) {
     throw new AppError(
@@ -1610,13 +1712,41 @@ export async function completeTelegramOAuth(
     await notifyPendingRegistration(createdPendingTelegramUser)
   }
 
-  return finishOAuthSignIn(user, stored.nextPath)
+  const result = await finishOAuthSignIn(user, stored.nextPath)
+  if (createdPendingTelegramUser) {
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "register",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      username: profile.username,
+      method: "telegram",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+      countryCode: user.signupCountryCode,
+    })
+  } else if (!result.mfaRequired) {
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "login",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      username: profile.username,
+      method: "telegram",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+    })
+  }
+  return result
 }
 
-export async function verifyMfa(input: {
-  challengeToken: string
-  code: string
-}) {
+export async function verifyMfa(
+  input: {
+    challengeToken: string
+    code: string
+  },
+  deps?: { onAuthActivity?: AuthActivityCallback }
+) {
   let claims
   try {
     claims = verifyJwt(input.challengeToken)
@@ -1664,7 +1794,17 @@ export async function verifyMfa(input: {
   const initialMethod: AuthMethod = claims.amr.includes("oauth")
     ? "oauth"
     : "pwd"
-  return issueAccessForUser(user, [initialMethod, "otp"])
+  const session = await issueAccessForUser(user, [initialMethod, "otp"])
+  emitAuthActivity(deps?.onAuthActivity, {
+    event: "login",
+    userId: user.id,
+    displayName: user.displayName,
+    email: user.email,
+    method: initialMethod === "oauth" ? "oauth+mfa" : "password+mfa",
+    platformRole: user.platformRole,
+    approvalStatus: user.approvalStatus,
+  })
+  return session
 }
 
 export async function beginMfaSetup(userId: string, password?: string) {

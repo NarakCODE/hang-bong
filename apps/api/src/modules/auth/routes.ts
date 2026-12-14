@@ -1,3 +1,5 @@
+import type { FastifyRequest } from "fastify"
+
 import type { ZodApp } from "../../types.js"
 
 import {
@@ -29,6 +31,8 @@ import {
 import { env } from "../../env.js"
 import type { EmailTransport } from "../../lib/email.js"
 import { resolveRequestGeoContext } from "../../lib/geo-policy.js"
+import { normalizeCountryCode } from "../../lib/geo-policy-pure.js"
+import type { AuthActivityAlertInput } from "../../lib/security-alerts-pure.js"
 import {
   assertTurnstileVerified,
   type TurnstileVerifier,
@@ -37,6 +41,7 @@ import { requireUser } from "../../middleware/auth-merchant.js"
 import { emailSuperAdminMerchantReview } from "../admin/service.js"
 
 import {
+  type AuthActivityCallback,
   beginMfaSetup,
   completeEmailRegistration,
   completeGoogleOAuth,
@@ -72,11 +77,41 @@ const cookie = {
   maxAge: 12 * 60 * 60,
 }
 
+function resolveHeaderCountryCode(
+  headers: FastifyRequest["headers"]
+): string | null {
+  if (!env.TRUSTED_GEO_HEADER) return null
+  const raw = headers[env.TRUSTED_GEO_HEADER]
+  return normalizeCountryCode(Array.isArray(raw) ? raw[0] : raw)
+}
+
+function buildAuthActivityHandler(
+  request: FastifyRequest,
+  onAuthActivity: ((event: AuthActivityAlertInput) => void) | undefined,
+  geoCountryCode?: string | null
+): AuthActivityCallback | undefined {
+  if (!onAuthActivity) return undefined
+  const rawUa = request.headers["user-agent"]
+  const userAgent = Array.isArray(rawUa) ? rawUa[0] : rawUa
+  const fallbackCountry =
+    geoCountryCode ?? resolveHeaderCountryCode(request.headers)
+  return (record) => {
+    onAuthActivity({
+      ...record,
+      countryCode: record.countryCode ?? fallbackCountry,
+      ip: request.ip,
+      userAgent: userAgent ?? null,
+      requestId: request.id,
+    })
+  }
+}
+
 export async function registerAuthRoutes(
   app: ZodApp,
   options?: {
     emailTransport?: EmailTransport
     turnstileVerifier?: TurnstileVerifier
+    onAuthActivity?: (event: AuthActivityAlertInput) => void
   }
 ): Promise<void> {
   app.post(
@@ -94,6 +129,11 @@ export async function registerAuthRoutes(
       const session = await registerUser(request.body, {
         geoContext,
         logger: request.log,
+        onAuthActivity: buildAuthActivityHandler(
+          request,
+          options?.onAuthActivity,
+          geoContext.countryCode
+        ),
       })
       reply.setCookie("hb_session", session.accessToken, cookie)
       return reply.code(201).send({ data: session })
@@ -163,6 +203,11 @@ export async function registerAuthRoutes(
       const session = await completeEmailRegistration(request.body, {
         geoContext,
         logger: request.log,
+        onAuthActivity: buildAuthActivityHandler(
+          request,
+          options?.onAuthActivity,
+          geoContext.countryCode
+        ),
       })
       reply.setCookie("hb_session", session.accessToken, cookie)
       return reply.code(201).send({ data: session })
@@ -196,6 +241,11 @@ export async function registerAuthRoutes(
       const result = await completeGoogleOAuth(request.body, {
         geoContext,
         logger: request.log,
+        onAuthActivity: buildAuthActivityHandler(
+          request,
+          options?.onAuthActivity,
+          geoContext.countryCode
+        ),
       })
       if (!result.mfaRequired) {
         reply.setCookie("hb_session", result.accessToken, cookie)
@@ -227,6 +277,11 @@ export async function registerAuthRoutes(
       const result = await completeTelegramOAuth(request.body, {
         geoContext,
         logger: request.log,
+        onAuthActivity: buildAuthActivityHandler(
+          request,
+          options?.onAuthActivity,
+          geoContext.countryCode
+        ),
       })
       if (!result.mfaRequired) {
         reply.setCookie("hb_session", result.accessToken, cookie)
@@ -246,7 +301,12 @@ export async function registerAuthRoutes(
         { token: request.body.turnstileToken },
         { verifier: options?.turnstileVerifier }
       )
-      const result = await loginUser(request.body)
+      const result = await loginUser(request.body, {
+        onAuthActivity: buildAuthActivityHandler(
+          request,
+          options?.onAuthActivity
+        ),
+      })
       if (!result.mfaRequired) {
         reply.setCookie("hb_session", result.accessToken, cookie)
       }
@@ -261,7 +321,12 @@ export async function registerAuthRoutes(
       schema: { body: mfaVerifyBodySchema },
     },
     async (request, reply) => {
-      const session = await verifyMfa(request.body)
+      const session = await verifyMfa(request.body, {
+        onAuthActivity: buildAuthActivityHandler(
+          request,
+          options?.onAuthActivity
+        ),
+      })
       reply.setCookie("hb_session", session.accessToken, cookie)
       return { data: session }
     }

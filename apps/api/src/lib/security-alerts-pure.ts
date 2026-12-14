@@ -11,6 +11,35 @@ export type SecurityAlertKind =
   | "server_error_spike"
   | "runtime_health_alert"
   | "api_lifecycle"
+  | "user_login"
+  | "user_register"
+
+export type AuthActivityEventType = "login" | "register"
+
+export type AuthActivityMethod =
+  | "email"
+  | "email_otp"
+  | "password"
+  | "password+mfa"
+  | "oauth+mfa"
+  | "google"
+  | "telegram"
+
+export interface AuthActivityAlertInput {
+  event: AuthActivityEventType
+  userId: string
+  displayName: string
+  email: string | null
+  username?: string | null
+  method: AuthActivityMethod
+  platformRole: string
+  approvalStatus: string
+  ip?: string | null
+  countryCode?: string | null
+  userAgent?: string | null
+  requestId?: string
+  nowMs?: number
+}
 
 export interface SecurityAlertEvent {
   kind: SecurityAlertKind
@@ -264,6 +293,7 @@ export class SecurityMonitor {
     details: string[]
     dedupeKey: string
     nowMs: number
+    silent?: boolean
   }): SecurityAlertEvent {
     return {
       kind: input.kind,
@@ -275,7 +305,7 @@ export class SecurityMonitor {
       details: input.details,
       dedupeKey: input.dedupeKey,
       occurredAt: new Date(input.nowMs).toISOString(),
-      silent: input.severity === "info",
+      silent: input.silent ?? input.severity === "info",
     }
   }
 
@@ -574,6 +604,48 @@ export class SecurityMonitor {
       details: input.details ?? [],
       dedupeKey: `lifecycle:${input.event}`,
       nowMs,
+    })
+  }
+
+  createAuthActivityAlert(input: AuthActivityAlertInput): SecurityAlertEvent {
+    const nowMs = input.nowMs ?? Date.now()
+    const isRegister = input.event === "register"
+    const name = truncateText(input.displayName.trim() || "Unknown", 80)
+    const email = input.email?.trim() ? truncateText(input.email.trim(), 120) : null
+    const cleanUsername = input.username?.trim().replace(/^@/, "") || null
+    const telegramHandle = cleanUsername ? `@${truncateText(cleanUsername, 64)}` : null
+    const identifier = email ?? telegramHandle
+    const who = identifier ? `${name} (${identifier})` : name
+    const details = [
+      `user_id=${truncateText(input.userId, 64)}`,
+      `name=${name}`,
+      ...(email ? [`email=${email}`] : []),
+      ...(telegramHandle ? [`telegram=${telegramHandle}`] : []),
+      `method=${input.method}`,
+      `role=${truncateText(input.platformRole, 32)}`,
+      `status=${truncateText(input.approvalStatus, 32)}`,
+      ...(input.ip?.trim() ? [`ip=${truncateText(input.ip.trim(), 64)}`] : []),
+      ...(input.countryCode?.trim()
+        ? [`country=${truncateText(input.countryCode.trim(), 16)}`]
+        : []),
+      ...(input.userAgent?.trim()
+        ? [`ua=${truncateText(input.userAgent.trim(), 120)}`]
+        : []),
+      ...(input.requestId?.trim()
+        ? [`req=${truncateText(input.requestId.trim(), 64)}`]
+        : []),
+    ]
+    return this.buildAlert({
+      kind: isRegister ? "user_register" : "user_login",
+      severity: "info",
+      title: isRegister ? "New User Registered" : "User Signed In",
+      message: isRegister
+        ? `${who} registered via ${input.method}`
+        : `${who} signed in via ${input.method}`,
+      details,
+      dedupeKey: `auth:${input.event}:${input.userId}:${nowMs}`,
+      nowMs,
+      silent: false,
     })
   }
 }
