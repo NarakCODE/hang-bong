@@ -138,8 +138,8 @@ importers:
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
       '@keyline-icons/react':
-        specifier: ^2.9.0
-        version: 2.9.0(react@19.3.1)
+        specifier: ^3.5.0
+        version: 3.5.0(react@19.3.1)
       '@ramka/react':
         specifier: ^0.1.1
         version: 0.1.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1822,8 +1822,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@keyline-icons/react@2.9.0':
-    resolution: {integrity: sha512-8XB4+Uf7BHt9OjHsfjLof1cdsEzCS0BEC+vW9MCtzXTrTtzSH8cTfPDEipNU4jKRU9MUMZ1y8RErQQrkN0M9XQ==}
+  '@keyline-icons/react@3.5.0':
+    resolution: {integrity: sha512-0DruIsVKVpWpbnwEUFfTFvBqK5HbcXaxsX4/vaeXD1LM7dCapFKIL2MYDBaG30vKPlxZCN8b9EIB6I4Jovx5vQ==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
       react: '>=18'
@@ -6794,7 +6794,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@keyline-icons/react@2.9.0(react@19.3.1)':
+  '@keyline-icons/react@3.5.0(react@19.3.1)':
     dependencies:
       react: 19.3.1
 
