@@ -100,6 +100,10 @@ import {
   normalizeProfileAvatarPatch,
   resolveUserProfileMedia,
 } from "../../lib/profile-pure.js"
+import {
+  buildWelcomeDashboardUrl,
+  buildWelcomeEmail,
+} from "../../lib/welcome-email-pure.js"
 import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
 import type {
   AuthActivityEventType,
@@ -382,6 +386,41 @@ type StoredOAuthState = {
   nextPath: string | null
 }
 
+type WelcomeEmailLogger = {
+  info?: (obj: Record<string, unknown>, msg: string) => void
+  warn?: (obj: Record<string, unknown>, msg: string) => void
+  error?: (obj: Record<string, unknown>, msg: string) => void
+}
+
+function dispatchWelcomeEmail(
+  user: { id: string; email: string | null; displayName: string },
+  deps?: { emailTransport?: EmailTransport; logger?: WelcomeEmailLogger }
+): void {
+  if (!user.email) return
+  if (env.NODE_ENV === "test" && !deps?.emailTransport) return
+  const emailTransport = deps?.emailTransport ?? defaultEmailTransport
+  if (!emailTransport.isEmailConfigured()) return
+
+  const payload = buildWelcomeEmail({
+    displayName: user.displayName,
+    dashboardUrl: buildWelcomeDashboardUrl(env.MINI_APP_BASE_URL),
+  })
+  void emailTransport
+    .sendEmail({
+      to: user.email,
+      subject: payload.subject,
+      html: payload.html,
+      text: payload.text,
+    })
+    .catch((error) => {
+      const detail = error instanceof Error ? error.message : "Unknown error"
+      deps?.logger?.warn?.(
+        { userId: user.id, error: detail },
+        "Failed to send welcome email"
+      )
+    })
+}
+
 export async function registerUser(
   input: {
     email: string
@@ -392,6 +431,7 @@ export async function registerUser(
   deps?: {
     geoContext?: GeoRequestContext
     logger?: GeoPolicyLogger
+    emailTransport?: EmailTransport
     onAuthActivity?: AuthActivityCallback
   }
 ) {
@@ -424,6 +464,7 @@ export async function registerUser(
       .returning()
     if (!user) throw new Error("insert failed")
     await notifyPendingRegistration(user)
+    dispatchWelcomeEmail(user, deps)
     emitAuthActivity(deps?.onAuthActivity, {
       event: "register",
       userId: user.id,
@@ -1073,6 +1114,7 @@ export async function completeEmailRegistration(
   deps?: {
     geoContext?: GeoRequestContext
     logger?: GeoPolicyLogger
+    emailTransport?: EmailTransport
     onAuthActivity?: AuthActivityCallback
   }
 ) {
@@ -1124,6 +1166,7 @@ export async function completeEmailRegistration(
       .returning()
     if (!user) throw new Error("insert failed")
     await notifyPendingRegistration(user)
+    dispatchWelcomeEmail(user, deps)
     emitAuthActivity(deps?.onAuthActivity, {
       event: "register",
       userId: user.id,
@@ -1365,6 +1408,7 @@ export async function completeGoogleOAuth(
   deps?: {
     geoContext?: GeoRequestContext
     logger?: GeoPolicyLogger
+    emailTransport?: EmailTransport
     onAuthActivity?: AuthActivityCallback
   }
 ) {
@@ -1522,6 +1566,7 @@ export async function completeGoogleOAuth(
 
   if (createdPendingGoogleUser) {
     await notifyPendingRegistration(createdPendingGoogleUser)
+    dispatchWelcomeEmail(user, deps)
   }
 
   const result = await finishOAuthSignIn(user, stored.nextPath)

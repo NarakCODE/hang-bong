@@ -129,6 +129,7 @@ export async function registerAuthRoutes(
       const session = await registerUser(request.body, {
         geoContext,
         logger: request.log,
+        emailTransport: options?.emailTransport,
         onAuthActivity: buildAuthActivityHandler(
           request,
           options?.onAuthActivity,
@@ -203,6 +204,7 @@ export async function registerAuthRoutes(
       const session = await completeEmailRegistration(request.body, {
         geoContext,
         logger: request.log,
+        emailTransport: options?.emailTransport,
         onAuthActivity: buildAuthActivityHandler(
           request,
           options?.onAuthActivity,
@@ -241,6 +243,7 @@ export async function registerAuthRoutes(
       const result = await completeGoogleOAuth(request.body, {
         geoContext,
         logger: request.log,
+        emailTransport: options?.emailTransport,
         onAuthActivity: buildAuthActivityHandler(
           request,
           options?.onAuthActivity,
