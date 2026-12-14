@@ -85,7 +85,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=runtime-${{ inputs.env_tag }}
-          cache-to: type=gha,mode=max,scope=runtime-${{ inputs.env_tag }}
+          cache-to: type=gha,mode=max,scope=runtime-${{ inputs.env_tag }},ignore-error=true
 
       - name: Record immutable digest reference
         id: digest

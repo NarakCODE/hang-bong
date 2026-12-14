@@ -289,7 +289,7 @@ jobs:
           load: true
           tags: hangbong-${{ matrix.service }}:ci-verify
           cache-from: type=gha,scope=ci-${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=ci-${{ matrix.service }}
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope=ci-{0},ignore-error=true', matrix.service) || '' }}
 
       - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
