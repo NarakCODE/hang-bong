@@ -392,6 +392,9 @@ export async function buildApp(options?: {
   await registerAuthRoutes(app, {
     emailTransport: options?.emailTransport,
     turnstileVerifier: options?.turnstileVerifier,
+    onAuthActivity: (event) => {
+      securityDispatcher.enqueue(securityMonitor.createAuthActivityAlert(event))
+    },
   })
   await registerStoreRoutes(app)
   await registerChannelRoutes(app)

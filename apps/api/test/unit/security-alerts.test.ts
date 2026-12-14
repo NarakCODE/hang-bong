@@ -245,4 +245,53 @@ describe("security-alerts", () => {
     assert.equal(dispatcher.dropped, 1)
     dispatcher.close()
   })
+
+  it("formats non-silent login and register monitor alerts with escaped user metadata", () => {
+    const monitor = new SecurityMonitor({ serviceEnv: "production" })
+    const t0 = 1_700_000_200_000
+
+    const loginAlert = monitor.createAuthActivityAlert({
+      event: "login",
+      userId: "user-123",
+      displayName: "Alice <Owner>",
+      email: "alice@example.com",
+      method: "password",
+      platformRole: "user",
+      approvalStatus: "approved",
+      ip: "203.0.113.42",
+      countryCode: "KH",
+      userAgent: "Mozilla/5.0",
+      requestId: "req-1",
+      nowMs: t0,
+    })
+    assert.equal(loginAlert.kind, "user_login")
+    assert.equal(loginAlert.silent, false)
+    assert.equal(loginAlert.title, "User Signed In")
+    const loginHtml = formatSecurityAlertHtml(loginAlert)
+    assert.ok(loginHtml.includes("User Signed In"))
+    assert.ok(loginHtml.includes("Alice &lt;Owner&gt; (alice@example.com) signed in via password"))
+    assert.ok(loginHtml.includes("ip=203.0.113.42"))
+    assert.ok(loginHtml.includes("country=KH"))
+
+    const registerAlert = monitor.createAuthActivityAlert({
+      event: "register",
+      userId: "user-456",
+      displayName: "Bob",
+      email: null,
+      username: "@bob_shop",
+      method: "telegram",
+      platformRole: "user",
+      approvalStatus: "pending",
+      ip: "198.51.100.7",
+      nowMs: t0 + 1,
+    })
+    assert.equal(registerAlert.kind, "user_register")
+    assert.equal(registerAlert.silent, false)
+    assert.equal(registerAlert.title, "New User Registered")
+    const registerHtml = formatSecurityAlertHtml(registerAlert)
+    assert.ok(registerHtml.includes("New User Registered"))
+    assert.ok(registerHtml.includes("Bob (@bob_shop) registered via telegram"))
+    assert.ok(registerHtml.includes("telegram=@bob_shop"))
+    assert.ok(registerHtml.includes("status=pending"))
+  })
 })
