@@ -80,8 +80,13 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
   }, [filter, meta.slug, tg.initData])
 
   React.useEffect(() => {
-    if (tg.initData) {
-      void refreshAll()
+    if (!tg.initData) return
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) void refreshAll()
+    })
+    return () => {
+      cancelled = true
     }
   }, [refreshAll, tg.initData])
 

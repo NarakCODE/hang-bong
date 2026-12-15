@@ -42,6 +42,7 @@ export const config = [
       // TypeScript and JSX usage are checked by tsc; core JS rules false-positive on types and JSX tags.
       "no-unused-vars": "off",
       "no-undef": "off",
+      "no-redeclare": "off",
     },
   },
   {

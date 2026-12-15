@@ -430,7 +430,7 @@ function Composer({
 
       <div
         data-slot="composer-top-slot"
-        className="relative z-[9] w-full empty:hidden"
+        className="relative z-9 w-full empty:hidden"
       >
         {topSlot}
       </div>
@@ -439,13 +439,13 @@ function Composer({
         <div
           key={promptSlotKey}
           data-slot="composer-prompt-slot"
-          className="relative z-[9] mb-3 w-full empty:hidden"
+          className="relative z-9 mb-3 w-full empty:hidden"
         >
           {promptSlot}
         </div>
       ) : null}
 
-      <div className="relative z-[9] w-full">
+      <div className="relative z-9 w-full">
         <div
           data-slot="composer-top-element"
           className="relative z-0 w-full empty:hidden has-[>[data-composer-wash]]:static"
@@ -596,7 +596,7 @@ function Composer({
       {disclaimer ? (
         <p
           data-slot="composer-disclaimer"
-          className="relative z-[5] select-none px-3 py-2 text-center text-body-mini-regular text-text-tertiary"
+          className="relative z-5 select-none px-3 py-2 text-center text-body-mini-regular text-text-tertiary"
         >
           {disclaimer}
         </p>

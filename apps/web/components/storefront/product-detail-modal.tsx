@@ -129,13 +129,17 @@ export function ProductDetailModal({
     })
   }, [onSelectImage])
 
+  const productId = product?.id
   React.useEffect(() => {
     const el = carouselRef.current
-    if (!el || !product) return
+    if (!el || !productId) return
     if (el.clientWidth > 0) {
-      el.scrollTo({ left: safeImageIdx * el.clientWidth, behavior: "auto" })
+      el.scrollTo({
+        left: safeImageIdxRef.current * el.clientWidth,
+        behavior: "auto",
+      })
     }
-  }, [product?.id])
+  }, [productId])
 
   const handleCarouselScroll = () => {
     const el = carouselRef.current

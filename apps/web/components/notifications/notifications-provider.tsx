@@ -954,8 +954,10 @@ export function NotificationsProvider({
     computeSubscriptionDescriptor,
     markRead,
     notifyInboxListeners,
-    notifyStoreListeners,
     notifyReconnectListeners,
+    notifyStoreDeliveryListeners,
+    notifyStoreListeners,
+    queryClient,
     router,
     runBackfill,
     scheduleReconnect,
@@ -1025,7 +1027,11 @@ export function NotificationsProvider({
     unmountedRef.current = false
     stoppedRef.current = false
     const initialOnline = typeof navigator === "undefined" ? true : navigator.onLine
-    setIsOnline(initialOnline)
+    queueMicrotask(() => {
+      if (!unmountedRef.current && !stoppedRef.current) {
+        setIsOnline(initialOnline)
+      }
+    })
     onlineManager.setOnline(initialOnline)
     connectSseRef.current()
 

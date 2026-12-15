@@ -69,10 +69,7 @@ export async function showOrders(
     customer.languageCode
   )
   const copy = getBotCopy(locale)
-  const [page, keyGroups] = await Promise.all([
-    listCustomerOrders(store.id, customer.id, { limit: 6 }),
-    deliveredKeysForChat(store.id, customer.id),
-  ])
+  const page = await listCustomerOrders(store.id, customer.id, { limit: 6 })
   const body =
     page.data.length === 0
       ? `<i>${copy.noOrders}</i>`
@@ -111,9 +108,6 @@ export async function showOrders(
       },
     ])
   }
-  if (keyGroups.length > 0) {
-    rows.push([{ text: copy.keysButton, data: "m:keys", icon: "keys" }])
-  }
   rows.push([
     { text: copy.shopButton, data: "m:catalog", icon: "catalog" },
     { text: copy.menuButton, data: "m:home", icon: "home" },
@@ -132,20 +126,14 @@ export async function showProfile(
   screen?: BotScreen,
   inPlace = false
 ): Promise<void> {
-  const { store, entitlement } = botCtx
+  const { store } = botCtx
   if (ctx.chat?.id) {
     await sendActionHint(ctx, "typing")
   }
-  const wallet = entitlement.walletEnabled
-    ? await walletSummary(store.id, customer.id, store.currency).catch(() => null)
-    : null
   const username = ctx.from?.username?.trim()
   const firstName = ctx.from?.first_name?.trim()
   const userDisplay = username ? `@${username}` : firstName || "Guest"
   const telegramId = String(ctx.from?.id ?? ctx.chat?.id ?? "")
-  const balanceLabel = wallet
-    ? wallet.balanceLabel
-    : formatMinor(0, store.currency)
 
   const cfg = store.botUiConfigJson
   const locale = resolveBotLocale(cfg, screen, customer.languageCode)
@@ -158,7 +146,6 @@ export async function showProfile(
   const iconProfile = renderBotIcon(cfg, "profile", "💼")
   const iconUser = renderBotIcon(cfg, "user", "💼")
   const iconId = renderBotIcon(cfg, "id", "✅")
-  const iconBalance = renderBotIcon(cfg, "balance", "💵")
 
   await renderText(
     ctx,
@@ -167,7 +154,6 @@ export async function showProfile(
       "",
       `${iconUser} User: ${escapeHtml(userDisplay)}`,
       `${iconId} ID: <code>${escapeHtml(telegramId)}</code>`,
-      `${iconBalance} Balance: <b>${escapeHtml(balanceLabel)}</b>`,
       `🛍 ${copy.productView}: <b>${viewLabel}</b>`,
       "────────────────────",
       `<i>${copy.profileThanks}</i>`,
@@ -176,10 +162,10 @@ export async function showProfile(
       [
         [
           {
-            text: copy.addFunds,
-            data: "m:wallet",
-            icon: "wallet",
-            iconCustomEmojiId: resolveButtonIcon(cfg, "wallet"),
+            text: copy.shopButton,
+            data: "m:catalog",
+            icon: "catalog",
+            iconCustomEmojiId: resolveButtonIcon(cfg, "catalog"),
           },
           {
             text: copy.orderHistory,

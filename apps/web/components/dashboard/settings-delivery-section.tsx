@@ -213,13 +213,13 @@ export function SettingsDeliverySection({
     return out
   }, [providers])
 
+  const defaultRateId = settings?.defaultRateId
   const currentDefaultMatch = React.useMemo(() => {
-    if (!settings?.defaultRateId) return null
+    if (!defaultRateId) return null
     return (
-      allActiveRates.find((entry) => entry.rate.id === settings.defaultRateId) ??
-      null
+      allActiveRates.find((entry) => entry.rate.id === defaultRateId) ?? null
     )
-  }, [allActiveRates, settings?.defaultRateId])
+  }, [allActiveRates, defaultRateId])
 
   const currentDefaultLabel = currentDefaultMatch
     ? `${currentDefaultMatch.provider.name} — ${currentDefaultMatch.rate.name} (${formatMinor(

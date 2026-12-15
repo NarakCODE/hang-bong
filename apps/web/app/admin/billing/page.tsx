@@ -1533,7 +1533,7 @@ function RevenueAndPlansTab({
               aria-label="Subscription plans table"
               className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
             >
-              <table className="w-full min-w-[640px] table-fixed border-collapse text-start">
+              <table className="w-full min-w-160 table-fixed border-collapse text-start">
                 <colgroup>
                   <col className="w-36" />
                   <col className="w-28" />

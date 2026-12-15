@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, type MutableRefObject, type ReactNode, type Ref } from "react"
+import { useCallback, useRef, type ReactNode, type Ref } from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import {
@@ -8,7 +8,7 @@ import {
   type ButtonIconValue,
   type ButtonMode,
 } from "@workspace/ui/components/ui/button"
-import { cn } from "@workspace/ui/lib/utils"
+import { assignRef, cn } from "@workspace/ui/lib/utils"
 
 export type ConfirmDialogVariant = "default" | "destructive"
 export type ConfirmDialogSize = "md" | "lg" | "xl"
@@ -107,12 +107,7 @@ function ConfirmDialog({
   const setCancelRef = useCallback(
     (node: HTMLButtonElement | null) => {
       internalCancelRef.current = node
-      if (typeof cancelButtonRef === "function") {
-        cancelButtonRef(node)
-      } else if (cancelButtonRef && "current" in cancelButtonRef) {
-        ;(cancelButtonRef as MutableRefObject<HTMLButtonElement | null>).current =
-          node
-      }
+      assignRef(cancelButtonRef, node)
     },
     [cancelButtonRef]
   )

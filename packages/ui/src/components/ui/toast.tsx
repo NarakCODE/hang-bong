@@ -314,7 +314,7 @@ function ToastBody({
               className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-fill-quaternary"
             >
               <div
-                className="h-full w-full origin-left rounded-full bg-fill-blue transition-transform duration-150 ease-out motion-reduce:transition-none"
+                className="size-full origin-left rounded-full bg-fill-blue transition-transform duration-150 ease-out motion-reduce:transition-none"
                 style={{ transform: `scaleX(${pct / 100})` }}
               />
             </div>

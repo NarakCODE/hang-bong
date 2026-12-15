@@ -9,6 +9,7 @@ import { Separator } from "@workspace/ui/components/ui/separator"
 import { SidebarTrigger, useSidebar } from "@workspace/ui/components/ui/sidebar"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
+import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PageSearchTrigger } from "@/components/search/page-search"
@@ -115,6 +116,12 @@ function resolveBreadcrumbItems(
       { label: labels.settings },
     ]
   }
+  if (pathname.startsWith("/dashboard/stores")) {
+    return [
+      { label: storeLabel, href: "/dashboard/stores" },
+      { label: routeTitle },
+    ]
+  }
   if (
     pathname.startsWith("/dashboard/team") ||
     pathname.startsWith("/dashboard/billing")
@@ -171,6 +178,7 @@ export function DashboardHeader() {
         !event.altKey
       ) {
         event.preventDefault()
+        notifyNavigationStart(href)
         router.push(href)
       }
     }

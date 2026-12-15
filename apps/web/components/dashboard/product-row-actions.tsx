@@ -18,6 +18,9 @@ import type { ProductRecord, ProductVariant } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Package01Icon, SentIcon } from "@hugeicons/core-free-icons"
 
+const MENU_ICON_CLASS =
+  "size-4 shrink-0 text-text-secondary group-data-[highlighted]/item:text-text-primary"
+
 export interface ProductRowActionsProps {
   product: ProductRecord
   variant: ProductVariant
@@ -119,7 +122,7 @@ export function ProductRowActions({
                     icon={Package01Icon}
                     strokeWidth={2}
                     aria-hidden="true"
-                    className="size-4"
+                    className={MENU_ICON_CLASS}
                   />
                 }
                 onSelect={() => onAdjustStock(product, variant)}
@@ -143,7 +146,14 @@ export function ProductRowActions({
             ) : null}
             {canPostChannel ? (
               <DropdownMenuItem
-                start={<HugeiconsIcon icon={SentIcon} strokeWidth={2} aria-hidden="true" className="size-4" />}
+                start={
+                  <HugeiconsIcon
+                    icon={SentIcon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className={MENU_ICON_CLASS}
+                  />
+                }
                 disabled={postingChannel}
                 onSelect={handlePostChannel}
               >

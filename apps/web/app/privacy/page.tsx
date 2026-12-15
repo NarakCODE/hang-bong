@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-bg-primary text-text-primary">
+    <div className="min-h-dvh bg-bg-primary text-text-primary">
       <header className="border-b border-border-gray bg-bg-primary">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-5 sm:px-8">
           <Link href="/" aria-label="HangBong home" className="flex items-center">

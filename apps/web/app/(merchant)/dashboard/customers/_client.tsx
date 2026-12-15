@@ -385,14 +385,15 @@ function CustomerDetailSheet({
     ? `${detail.id}:${detail.updatedAt}:${detail.firstName ?? ""}:${detail.lastName ?? ""}:${detail.phone ?? ""}:${detail.notes ?? ""}:${detailLabelKey}`
     : ""
 
-  React.useEffect(() => {
-    if (!detail) return
+  const [prevSyncKey, setPrevSyncKey] = React.useState("")
+  if (detail && syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey)
     setFirstName(detail.firstName ?? "")
     setLastName(detail.lastName ?? "")
     setPhone(detail.phone ?? "")
     setNotes(detail.notes ?? "")
     setSelectedLabelIds((detail.labels ?? []).map((label) => label.id))
-  }, [syncKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const normalizedSelectedLabels = React.useMemo(
     () => [...selectedLabelIds].sort().join(","),
@@ -936,7 +937,8 @@ function CustomersWorkspaceInner() {
   const selectedCustomerId = searchParams.get("customer")
 
   React.useEffect(() => {
-    setNowMs(Date.now())
+    const id = window.setTimeout(() => setNowMs(Date.now()), 0)
+    return () => window.clearTimeout(id)
   }, [])
 
   React.useEffect(() => {

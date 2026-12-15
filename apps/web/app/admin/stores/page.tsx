@@ -974,7 +974,7 @@ function AdminStoresContent() {
             aria-label="Stores table"
             className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:block"
           >
-            <table className="w-full min-w-[680px] table-fixed border-collapse text-start">
+            <table className="w-full min-w-170 table-fixed border-collapse text-start">
               <thead>
                 <tr className="border-b border-border-gray text-body-mini-medium text-text-secondary">
                   <th className="w-56 px-4 py-3 font-medium">Store</th>

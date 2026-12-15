@@ -31,9 +31,11 @@ import {
   applyGlassEffectsToDocument,
   applyThemePresetToDocument,
   applyThemeToDocument,
+  isBlueOnlyThemePresetRoute,
   parseStoredGlassEffects,
   parseStoredTheme,
   parseStoredThemePreset,
+  resolveDocumentThemePreset,
   resolveThemePresetValue,
   resolveThemeValue,
 } from "@/lib/appearance"
@@ -112,6 +114,50 @@ test("appearance helpers parse storage for light and dark only and toggle docume
   assert.match(APPEARANCE_INIT_SCRIPT, new RegExp(GLASS_STORAGE_KEY))
   assert.match(APPEARANCE_INIT_SCRIPT, new RegExp(THEME_PRESET_STORAGE_KEY))
   assert.doesNotMatch(APPEARANCE_INIT_SCRIPT, /prefers-color-scheme/)
+
+  for (const lockedPath of [
+    "/",
+    "/login",
+    "/login/",
+    "/signup",
+    "/forgot-password",
+    "/reset-password",
+  ]) {
+    assert.equal(isBlueOnlyThemePresetRoute(lockedPath), true)
+    assert.equal(resolveDocumentThemePreset("carbon", lockedPath), "blue")
+  }
+  for (const unlockedPath of [
+    "/dashboard",
+    "/settings/appearance",
+    "/admin",
+    null,
+  ]) {
+    assert.equal(isBlueOnlyThemePresetRoute(unlockedPath), false)
+    assert.equal(resolveDocumentThemePreset("carbon", unlockedPath), "carbon")
+  }
+
+  const runInitScript = (pathname: string) => {
+    const initRoot = createMockRoot()
+    const storage = new Map<string, string>([
+      [THEME_PRESET_STORAGE_KEY, "carbon"],
+    ])
+    const fn = new Function(
+      "localStorage",
+      "document",
+      "location",
+      APPEARANCE_INIT_SCRIPT
+    )
+    fn(
+      { getItem: (key: string) => storage.get(key) ?? null },
+      { documentElement: initRoot },
+      { pathname }
+    )
+    return initRoot.attrs.get(THEME_PRESET_ATTRIBUTE)
+  }
+
+  assert.equal(runInitScript("/"), "blue")
+  assert.equal(runInitScript("/login"), "blue")
+  assert.equal(runInitScript("/dashboard"), "carbon")
 })
 
 test("SettingsAppearanceSection uses dropdown menus for theme, language, and currency without system option, while ModeToggle stays a direct button", () => {
@@ -418,7 +464,7 @@ test("SettingsGroup and SettingsShell guard whitespace titles, wrap long tokens,
   assert.match(shellSource, /shrink-0 whitespace-nowrap/)
 
   for (const relPath of [
-    "apps/web/app/settings/quick-replies/page.tsx",
+    "apps/web/app/(merchant)/settings/quick-replies/page.tsx",
     "apps/web/components/inbox/quick-replies-dialog.tsx",
   ]) {
     const content = fs.readFileSync(path.join(repoRoot, relPath), "utf8")

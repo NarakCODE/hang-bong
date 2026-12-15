@@ -61,9 +61,13 @@ export function ActiveOrderSection({
   const [fileError, setFileError] = React.useState<string | null>(null)
   const fileRef = React.useRef<HTMLInputElement | null>(null)
 
-  React.useEffect(() => {
+  const orderResetKey = `${activeOrder.id}:${activeOrder.status}`
+  const [prevOrderResetKey, setPrevOrderResetKey] =
+    React.useState(orderResetKey)
+  if (orderResetKey !== prevOrderResetKey) {
+    setPrevOrderResetKey(orderResetKey)
     setConfirmingCancel(false)
-  }, [activeOrder.id, activeOrder.status])
+  }
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]

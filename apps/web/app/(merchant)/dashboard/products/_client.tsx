@@ -5,6 +5,7 @@ import { LightboxImage } from "@/components/ui/image-lightbox"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
+import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
@@ -52,6 +53,7 @@ import {
   Clock01Icon,
   DownloadIcon,
   EditIcon,
+  Image01Icon,
   Upload01Icon,
 } from "@hugeicons/core-free-icons"
 
@@ -70,6 +72,46 @@ function resolveTotalPages(meta: PageMeta | undefined, page: number): number {
   if (!meta) return 1
   if (meta.totalPages !== undefined) return Math.max(1, meta.totalPages)
   return meta.hasMore ? page + 1 : page
+}
+
+function ProductThumbnail({
+  imageUrl,
+  name,
+}: {
+  imageUrl?: string | null
+  name: string
+}) {
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
+  const safeSrc = toSafeMediaUrl(imageUrl)
+
+  if (safeSrc && failedSrc !== safeSrc) {
+    return (
+      <LightboxImage
+        src={safeSrc}
+        alt={name}
+        width={36}
+        height={36}
+        onError={() => setFailedSrc(safeSrc)}
+        buttonClassName="size-9 shrink-0 rounded-md bg-bg-secondary ring-1 ring-inset ring-border"
+        className="size-full object-cover"
+      />
+    )
+  }
+
+  return (
+    <Avatar
+      size={36}
+      fallbackText={name.trim() || "Product"}
+      fallback={
+        <HugeiconsIcon
+          icon={Image01Icon}
+          strokeWidth={2}
+          aria-hidden="true"
+          className="size-4 text-text-secondary"
+        />
+      }
+    />
+  )
 }
 
 function StockHistoryDrawerBody() {
@@ -674,16 +716,10 @@ export default function ProductsPage() {
                       >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-2.5">
-                              {toSafeMediaUrl(product.imageUrl) ? (
-                                <LightboxImage
-                                  src={toSafeMediaUrl(product.imageUrl) ?? ""}
-                                  alt={product.name}
-                                  width={36}
-                                  height={36}
-                                  buttonClassName="size-9 shrink-0 rounded-md bg-bg-secondary ring-1 ring-inset ring-border"
-                                  className="size-full object-cover"
-                                />
-                              ) : null}
+                              <ProductThumbnail
+                                imageUrl={product.imageUrl}
+                                name={product.name}
+                              />
                               <Link
                                 href={`/dashboard/products/${product.id}`}
                                 className="flex min-w-0 flex-col gap-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -851,18 +887,10 @@ export default function ProductsPage() {
                           >
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-3">
-                                  {toSafeMediaUrl(product.imageUrl) ? (
-                                    <LightboxImage
-                                      src={
-                                        toSafeMediaUrl(product.imageUrl) ?? ""
-                                      }
-                                      alt={product.name}
-                                      width={36}
-                                      height={36}
-                                      buttonClassName="size-9 shrink-0 rounded-md bg-bg-secondary ring-1 ring-inset ring-border"
-                                      className="size-full object-cover"
-                                    />
-                                  ) : null}
+                                  <ProductThumbnail
+                                    imageUrl={product.imageUrl}
+                                    name={product.name}
+                                  />
                                   <Link
                                     href={`/dashboard/products/${product.id}`}
                                     className="flex flex-col gap-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

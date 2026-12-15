@@ -192,10 +192,7 @@ function useIsTruncated(disabled: boolean) {
   const [isTruncated, setIsTruncated] = useState(false);
 
   useEffect(() => {
-    if (disabled || !labelEl) {
-      setIsTruncated(false);
-      return;
-    }
+    if (disabled || !labelEl) return;
 
     const update = () => {
       setIsTruncated(labelEl.scrollWidth > labelEl.clientWidth);
@@ -209,7 +206,7 @@ function useIsTruncated(disabled: boolean) {
     return () => observer.disconnect();
   }, [labelEl, disabled]);
 
-  return { labelRef: setLabelEl, isTruncated };
+  return { labelRef: setLabelEl, isTruncated: !disabled && Boolean(labelEl) && isTruncated };
 }
 
 export interface DropdownRootProps
@@ -378,7 +375,7 @@ function DropdownPortal(props: DropdownPortalProps) {
 }
 
 const MENU_SURFACE_CLASSES =
-  'z-[60] max-h-(--radix-dropdown-menu-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg border border-transparent bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
+  'z-60 max-h-(--radix-dropdown-menu-content-available-height) max-w-[calc(100vw-1.5rem)] origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg border border-transparent bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100';
 
 export interface DropdownContentProps
   extends ComponentProps<typeof DropdownMenuPrimitive.Content> {

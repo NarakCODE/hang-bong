@@ -14,7 +14,6 @@ import {
 
 import { escapeHtml } from "../lib/html.js"
 import { publicCatalog } from "../modules/catalog/service.js"
-import { walletSummary } from "../modules/wallet/service.js"
 
 import {
   buildProductKeyboard,
@@ -93,15 +92,12 @@ export async function showCart(
   inPlace = false,
   screen?: BotScreen
 ): Promise<void> {
-  const { store, entitlement } = botCtx
+  const { store } = botCtx
   const chatId = ctx.chat?.id
   if (!chatId) return
-  const [{ lines, subtotalMinor, pruned }, wallet, paywayCreds, deliveryEntities] =
+  const [{ lines, subtotalMinor, pruned }, paywayCreds, deliveryEntities] =
     await Promise.all([
       resolveLiveCart(store.id, chatId, screen),
-      entitlement.walletEnabled
-        ? walletSummary(store.id, customer.id, store.currency).catch(() => null)
-        : Promise.resolve(null),
       getStorePaywayCredentials(store.id).catch(() => null),
       loadDeliveryCalculationEntities(getDb(), {
         storeId: store.id,
@@ -262,11 +258,6 @@ export async function showCart(
     )
   }
   bodyLines.push(`${copy.total}: <b>${escapeHtml(totalLabel)}</b>`)
-  if (wallet) {
-    bodyLines.push(
-      `${copy.walletBalance}: <b>${escapeHtml(wallet.balanceLabel)}</b>`
-    )
-  }
   if (pruned) {
     bodyLines.push(`\n<i>${copy.cartAdjusted}</i>`)
   }
@@ -281,21 +272,13 @@ export async function showCart(
     ])
   })
 
-  const checkoutRow: Array<BotButtonSpec> = []
-  if (entitlement.walletEnabled) {
-    checkoutRow.push({
-      text: copy.payWithWallet,
-      data: "co:wallet",
-      icon: "wallet",
-      fallbackEmoji: "👛",
-    })
-  }
-  checkoutRow.push({
-    text: copy.payWithKhqr,
-    data: "co:khqr",
-    icon: "khqr",
-  })
-  rows.push(checkoutRow)
+  rows.push([
+    {
+      text: copy.payWithKhqr,
+      data: "co:khqr",
+      icon: "khqr",
+    },
+  ])
   rows.push([
     { text: copy.keepShopping, data: "m:catalog", icon: "catalog" },
     { text: copy.clearCart, data: "co:clear", icon: "trash" },
@@ -317,7 +300,7 @@ export async function handleProductAddToCart(
   qty: number,
   screen: BotScreen
 ): Promise<void> {
-  const { store, entitlement } = botCtx
+  const { store } = botCtx
   const chatId = ctx.chat?.id
   if (!chatId) return
   const catalog = await publicCatalog(store.id)
@@ -344,7 +327,6 @@ export async function handleProductAddToCart(
     variants: match.product.variants,
     selectedVariantId: match.variant.id,
     qty: updated.screen.qty,
-    walletEnabled: entitlement.walletEnabled,
     cartQty: totalCartQty(updated.cart),
     locale,
   })

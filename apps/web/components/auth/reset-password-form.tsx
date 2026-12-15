@@ -207,6 +207,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           label="New password"
           name="password"
           type={showPassword ? "text" : "password"}
+          size="large"
           iconStart="lock"
           autoComplete="new-password"
           placeholder="At least 10 characters"
@@ -232,6 +233,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
           label="Confirm new password"
           name="confirmPassword"
           type={showConfirmPassword ? "text" : "password"}
+          size="large"
           iconStart="lock"
           autoComplete="new-password"
           placeholder="Re-enter your new password"

@@ -8,13 +8,12 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type MutableRefObject,
   type Ref,
 } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Tabs as TabsPrimitive } from 'radix-ui';
 import { composePointerFocusProps } from '@workspace/ui/lib/pointer-focus';
-import { cn } from '@workspace/ui/lib/utils';
+import { assignRef, cn } from '@workspace/ui/lib/utils';
 
 const TabsOrientationContext = createContext<'horizontal' | 'vertical'>('horizontal');
 
@@ -29,11 +28,7 @@ export function useHorizontalScrollCue<T extends HTMLElement>(
   const setRef = useCallback(
     (node: T | null) => {
       localRef.current = node;
-      if (typeof forwardedRef === 'function') {
-        forwardedRef(node);
-      } else if (forwardedRef && 'current' in forwardedRef) {
-        (forwardedRef as MutableRefObject<T | null>).current = node;
-      }
+      assignRef(forwardedRef, node);
     },
     [forwardedRef],
   );

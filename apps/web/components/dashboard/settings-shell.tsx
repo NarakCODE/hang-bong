@@ -40,6 +40,9 @@ import {
 } from "@/lib/browser-tab"
 import { hasStorePermission, NAV_LABELS } from "@/lib/hangbong-types"
 import { firstMerchantHref } from "@/lib/models/access"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { prefetchDashboardRoute } from "@/lib/query/prefetch"
+import { createMerchantScope } from "@/lib/query/scope"
 import {
   getVisibleSettingsNavItems,
   resolveSettingsSectionByPathname,
@@ -163,7 +166,7 @@ export function SettingsShell({
 }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { role, products } = useHangBong()
+  const { role, products, catalogScope } = useHangBong()
   const {
     activeStore,
     storeStatus,
@@ -173,6 +176,21 @@ export function SettingsShell({
     storeUnavailable,
     saveStatus,
   } = useSettingsWorkspace()
+
+  const [pendingSection, setPendingSection] = React.useState<{
+    from: string
+    section: SettingsSectionId
+  } | null>(null)
+  const [prevPathname, setPrevPathname] = React.useState(pathname)
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname)
+    setPendingSection(null)
+  }
+  React.useEffect(() => {
+    if (!pendingSection) return
+    const timer = window.setTimeout(() => setPendingSection(null), 1500)
+    return () => window.clearTimeout(timer)
+  }, [pendingSection])
 
   const [navInputMode, setNavInputMode] = React.useState<"pointer" | "keyboard">(
     "pointer"
@@ -238,14 +256,19 @@ export function SettingsShell({
       .filter((entry) => entry.items.length > 0)
   }, [filteredItems])
 
-  const activeSection = resolveSettingsSectionByPathname(pathname)
+  const resolvedSection = resolveSettingsSectionByPathname(pathname)
+  const activeSection =
+    pendingSection && pendingSection.from === pathname
+      ? pendingSection.section
+      : resolvedSection
   const activeSectionTitle = activeSection
     ? resolveSettingsSectionLabel(activeSection, locale)
     : locale === "km"
       ? "ការកំណត់"
       : "Settings"
 
-  const isWideSection = activeSection !== null && WIDE_SECTIONS.has(activeSection)
+  const isWideSection =
+    resolvedSection !== null && WIDE_SECTIONS.has(resolvedSection)
   const backHref = hasStorePermission(role, "analytics:view")
     ? "/dashboard"
     : (firstMerchantHref(role) ?? "/dashboard")
@@ -335,9 +358,30 @@ export function SettingsShell({
     }
   }
 
-  const handlePrefetch = (href: string) => {
-    router.prefetch(href)
-  }
+  const handlePrefetch = React.useCallback(
+    (href: string) => {
+      router.prefetch(href)
+      if (!catalogScope.storeId || !catalogScope.principalId) return
+      prefetchDashboardRoute({
+        href,
+        queryClient: getBrowserQueryClient(),
+        scope: createMerchantScope({
+          principalId: catalogScope.principalId,
+          storeId: catalogScope.storeId,
+          impersonationSessionId: catalogScope.impersonationSessionId,
+        }),
+        role,
+        hasImpersonation: Boolean(catalogScope.impersonationSessionId),
+      })
+    },
+    [
+      catalogScope.impersonationSessionId,
+      catalogScope.principalId,
+      catalogScope.storeId,
+      role,
+      router,
+    ]
+  )
 
   const saveStatusText =
     saveStatus === "saving"
@@ -368,6 +412,18 @@ export function SettingsShell({
           if (!isActive) handlePrefetch(item.href)
         }}
         onPointerDown={() => setNavInputMode("pointer")}
+        onClick={(event) => {
+          if (
+            !isActive &&
+            event.button === 0 &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
+            setPendingSection({ from: pathname, section: item.id })
+          }
+        }}
         onKeyDown={(event) => handleDesktopNavKeyDown(event, index)}
         className={cn(
           "relative z-10 flex h-9 items-center gap-2 rounded-md px-2 text-body-small-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -402,7 +458,7 @@ export function SettingsShell({
     <div className="flex min-h-svh w-full bg-bg-base text-text-primary">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[70] focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-70 focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {locale === "km" ? "រំលងទៅខ្លឹមសារចម្បង" : "Skip to main content"}
       </a>
@@ -411,6 +467,8 @@ export function SettingsShell({
           <div className="flex items-center justify-between gap-1">
             <Link
               href={backHref}
+              onMouseEnter={() => handlePrefetch(backHref)}
+              onFocus={() => handlePrefetch(backHref)}
               className="inline-flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
               <HugeiconsIcon
@@ -593,6 +651,18 @@ export function SettingsShell({
                     }}
                     onFocus={() => {
                       if (!isActive) handlePrefetch(item.href)
+                    }}
+                    onClick={(event) => {
+                      if (
+                        !isActive &&
+                        event.button === 0 &&
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.shiftKey &&
+                        !event.altKey
+                      ) {
+                        setPendingSection({ from: pathname, section: item.id })
+                      }
                     }}
                     className={cn(
                       "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-body-small-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",

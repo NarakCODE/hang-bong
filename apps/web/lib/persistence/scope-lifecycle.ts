@@ -93,7 +93,7 @@ export function createScopeLifecycle(driver: PersistenceDriver = defaultPersiste
 
     const expectedGen = scopeGeneration
     const key = createScopeStorageKey(scope)
-    let raw: string | null = null
+    let raw: string | null
     try {
       raw = await driver.getItem(key)
     } catch {

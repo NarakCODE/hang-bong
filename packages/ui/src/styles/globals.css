@@ -560,10 +560,7 @@
   --info-solid: var(--brand-solid);
   --info-foreground: var(--brand-on-solid);
   --hairline: rgb(15 23 42 / 6%);
-  --surface-solid-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
-    inset 0 0 0 1px var(--surface-solid-edge),
-    0 1px 2px 0 var(--color-shadow-2);
+  --surface-solid-shadow: 0 1px 2px 0 var(--color-shadow-2);
   --surface-neutral-shadow:
     0 0 0 1px var(--color-shadow-ring-2), 0 1px 2px 0 var(--color-shadow-1),
     0 1px 3px 0 var(--color-shadow-2);
@@ -1283,7 +1280,7 @@
 }
 
 .page-skeleton-reveal {
-  animation: foundation-preview-fade 150ms var(--ease-out) 120ms both;
+  animation: foundation-preview-fade 120ms var(--ease-out) 0ms both;
 }
 
 .bg-bot-orb {
@@ -1484,9 +1481,6 @@
   --surface-bb: 12px;
   --surface-bsp: -7px;
   --surface-solid-shadow:
-    inset 0 0 0 var(--surface-rim-width) var(--surface-solid-rim),
-    inset var(--surface-edge-width) 0 0 0 var(--surface-solid-edge),
-    inset calc(var(--surface-edge-width) * -1) 0 0 0 var(--surface-solid-edge),
     0 calc(var(--surface-rim-width) * -1) 0 var(--surface-solid-above),
     inset 0 var(--surface-ty) 0 var(--surface-solid-top),
     inset 0 var(--surface-fy) var(--surface-fb) var(--surface-fsp)
@@ -1581,9 +1575,6 @@
     [data-slot="input-group"]:not([data-variant="chromeless"])
   ) {
   --surface-solid-shadow:
-    inset 0 0 0 var(--surface-rim-width) var(--surface-solid-rim),
-    inset var(--surface-edge-width) 0 0 0 var(--surface-solid-edge),
-    inset calc(var(--surface-edge-width) * -1) 0 0 0 var(--surface-solid-edge),
     0 calc(var(--surface-rim-width) * -1) 0 var(--surface-solid-above),
     inset 0 var(--surface-ty) 0 var(--surface-solid-top),
     inset 0 var(--surface-fy) var(--surface-fb) var(--surface-fsp)

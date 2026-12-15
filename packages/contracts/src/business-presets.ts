@@ -171,8 +171,8 @@ export const BUSINESS_TYPE_PRESETS: Record<BusinessType, BusinessPreset> = {
       outOfStockBehavior: "show_badge",
       checkoutFields: { phone: false, address: false, note: true },
     },
-    includeKeysMenu: true,
-    recommendedFeatures: ["Digital key vault", "Customer wallet", "Instant KHQR"],
+    includeKeysMenu: false,
+    recommendedFeatures: ["Digital key vault", "Instant KHQR"],
     variantHints: ["1 Month / 1 Year", "Global / Region"],
   },
   services_bookings: {

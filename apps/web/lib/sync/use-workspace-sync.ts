@@ -1240,10 +1240,15 @@ export function useWorkspaceSync({
 
   React.useEffect(() => {
     if (!isMerchantScopeReady(scope)) {
+      let active = true
       queueRef.current = []
       syncSeqRef.current = null
-      setQueue([])
-      return
+      queueMicrotask(() => {
+        if (active) setQueue([])
+      })
+      return () => {
+        active = false
+      }
     }
     let active = true
     void loadSyncCheckpoint(scope).then(async (restoredSeq) => {
@@ -1306,7 +1311,6 @@ export function useWorkspaceSync({
 
   React.useEffect(() => {
     if (!isMerchantScopeReady(scope)) {
-      setBgFetchingCount(0)
       return
     }
     const updateCount = () => {
@@ -1324,22 +1328,27 @@ export function useWorkspaceSync({
     })
   }, [queryClient, scope])
 
+  const effectiveBgFetchingCount = isMerchantScopeReady(scope) ? bgFetchingCount : 0
   const isSyncing =
     isFlushing ||
     isDeltaSyncing ||
-    bgFetchingCount > 0 ||
+    effectiveBgFetchingCount > 0 ||
     notifications.connectionState === "reconnecting"
 
+  const busyWhileOnline =
+    notifications.isOnline &&
+    (isSyncing || notifications.connectionState === "connecting")
+  if (!busyWhileOnline && isDelayed) {
+    setIsDelayed(false)
+  }
+  const effectiveIsDelayed = busyWhileOnline && isDelayed
+
   React.useEffect(() => {
-    const busyWhileOnline =
-      notifications.isOnline &&
-      (isSyncing || notifications.connectionState === "connecting")
     if (!busyWhileOnline) {
       if (delayTimerRef.current !== null) {
         window.clearTimeout(delayTimerRef.current)
         delayTimerRef.current = null
       }
-      setIsDelayed(false)
       return
     }
     if (delayTimerRef.current !== null || isDelayed) return
@@ -1348,10 +1357,8 @@ export function useWorkspaceSync({
       setIsDelayed(true)
     }, SYNC_DELAY_THRESHOLD_MS)
   }, [
+    busyWhileOnline,
     isDelayed,
-    isSyncing,
-    notifications.connectionState,
-    notifications.isOnline,
   ])
 
   React.useEffect(() => {
@@ -1561,7 +1568,7 @@ export function useWorkspaceSync({
 
   const visible =
     isOffline ||
-    isDelayed ||
+    effectiveIsDelayed ||
     pendingCount > 0 ||
     failedCount > 0 ||
     conflictCount > 0 ||
@@ -1574,7 +1581,7 @@ export function useWorkspaceSync({
       : combinedLastError !== null
         ? "attention"
         : pendingCount > 0 || isSyncing
-          ? isDelayed
+          ? effectiveIsDelayed
             ? "delayed"
             : "syncing"
           : "synced"
@@ -1595,7 +1602,7 @@ export function useWorkspaceSync({
       isOnline: notifications.isOnline,
       connectionState: notifications.connectionState,
       isSyncing,
-      isDelayed,
+      isDelayed: effectiveIsDelayed,
       lastSyncedAt,
       nextRetryAt,
       reconnectAttempt: notifications.reconnectAttempt,
@@ -1616,8 +1623,8 @@ export function useWorkspaceSync({
       combinedLastError,
       conflictCount,
       dismissItem,
+      effectiveIsDelayed,
       failedCount,
-      isDelayed,
       isSyncing,
       lastSyncedAt,
       nextRetryAt,

@@ -50,7 +50,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react"
-import { cn } from "@workspace/ui/lib/utils"
+import { cn, assignRef } from "@workspace/ui/lib/utils"
 
 export type InputSize = "mini" | "small" | "regular" | "micro" | "large"
 export type InputVariant = "control" | "chromeless"
@@ -291,15 +291,7 @@ function Input({
 
   const assignInputRef = (node: HTMLInputElement | null) => {
     internalInputRef.current = node
-    if (typeof externalInputRef === "function") {
-      externalInputRef(node)
-    } else if (
-      externalInputRef &&
-      typeof externalInputRef === "object" &&
-      "current" in externalInputRef
-    ) {
-      ;(externalInputRef as { current: HTMLInputElement | null }).current = node
-    }
+    assignRef(externalInputRef, node)
   }
 
   const surfaceClasses =

@@ -274,7 +274,7 @@ function AdminAuditLogsContent() {
                   </button>
 
                   {isExpanded ? (
-                    <div className="px-4 pb-4 starting:opacity-0 starting:blur-[2px] transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none">
+                    <div className="px-4 pb-4 starting:opacity-0 starting:blur-xs transition-[opacity,filter] duration-150 ease-out motion-reduce:transition-none">
                       <pre
                         tabIndex={0}
                         role="region"

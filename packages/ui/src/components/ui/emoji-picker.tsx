@@ -2381,7 +2381,7 @@ export function EmojiPickerSearch({
 /*                                  Skin tone                                 */
 /* -------------------------------------------------------------------------- */
 
-const HAND = "✋"
+const HAND = String.fromCodePoint(0x270b)
 const TONE_MODIFIERS = [
   "",
   "\u{1F3FB}",

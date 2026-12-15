@@ -275,6 +275,7 @@ export interface StoreWorkspace {
   onboardingMeta?: OnboardingMeta
   plan: "Free" | "Starter" | "Growth" | "Pro"
   maxProducts: number
+  walletEnabled?: boolean
   botUsername: string
   botConnected: boolean
   webhookHealthy: boolean
@@ -341,6 +342,7 @@ export const NAV_LABELS: Record<
     categories: string
     builder: string
     broadcasts: string
+    stores: string
     team: string
     billing: string
     settings: string
@@ -357,6 +359,7 @@ export const NAV_LABELS: Record<
     categories: "Categories",
     builder: "Chat bot",
     broadcasts: "Broadcasts",
+    stores: "Stores",
     team: "Team",
     billing: "Billing",
     settings: "Settings",
@@ -372,6 +375,7 @@ export const NAV_LABELS: Record<
     categories: "ប្រភេទទំនិញ",
     builder: "ឆាតបូត",
     broadcasts: "ផ្ញើសារជាក្រុម",
+    stores: "ហាងទាំងអស់",
     team: "ក្រុមការងារ",
     billing: "គម្រោងសេវា",
     settings: "ការកំណត់",

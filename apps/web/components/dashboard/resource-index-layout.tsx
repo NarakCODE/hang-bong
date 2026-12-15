@@ -27,7 +27,7 @@ export function ResourceIndexPage({
     <div
       data-slot="resource-index-page"
       className={cn(
-        "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6",
+        "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:gap-6 md:p-6",
         className
       )}
     >
@@ -53,7 +53,8 @@ export function ResourceIndexHeader({
     <header
       data-slot="resource-index-header"
       className={cn(
-        "flex flex-wrap items-start justify-between gap-3",
+        "flex flex-wrap justify-between gap-3",
+        description ? "items-start" : "items-center",
         className
       )}
     >
@@ -116,6 +117,12 @@ export type ResourceIndexKpiItemProps = {
   loading?: boolean
 }
 
+const KPI_GRID_COLS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-2 sm:grid-cols-3",
+}
+
 export function ResourceIndexKpiStrip({
   items,
   ariaLabel = "Key metrics",
@@ -126,28 +133,34 @@ export function ResourceIndexKpiStrip({
   className?: string
 }) {
   if (items.length === 0) return null
+  const gridColsClass = KPI_GRID_COLS[items.length] ?? "grid-cols-2 lg:grid-cols-4"
+
   return (
     <section
       data-slot="resource-index-kpi-strip"
       aria-label={ariaLabel}
       className={cn(
-        "flex flex-wrap items-start gap-x-8 gap-y-4 sm:gap-x-10",
+        "grid gap-px overflow-hidden rounded-xl border border-border-gray bg-border-gray",
+        gridColsClass,
         className
       )}
     >
-      {items.map((item) => (
+      {items.map((item, idx) => (
         <div
           key={item.label}
-          className="flex min-w-0 flex-col gap-1"
+          className={cn(
+            "flex min-w-0 flex-col justify-between gap-1.5 bg-bg-primary px-4 py-3.5 text-start",
+            items.length === 3 && idx === 2 && "col-span-2 sm:col-span-1"
+          )}
         >
-          <span className="text-body-mini-medium text-text-secondary">
+          <span className="truncate text-body-mini-medium text-text-secondary">
             {item.label}
           </span>
           {item.loading ? (
             <SkeletonText variant="text-title-small-medium" width="72px" />
           ) : (
-            <div className="flex items-end gap-3">
-              <div className="flex min-w-0 items-baseline gap-2">
+            <div className="flex min-w-0 items-end justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span
                   className={cn(
                     "text-title-small-medium tabular-nums",
@@ -157,7 +170,7 @@ export function ResourceIndexKpiStrip({
                   {item.value}
                 </span>
                 {item.detail ? (
-                  <span className="text-body-mini-regular text-text-tertiary">
+                  <span className="truncate text-body-mini-regular text-text-tertiary tabular-nums">
                     {item.detail}
                   </span>
                 ) : null}
@@ -192,11 +205,11 @@ export function ResourceIndexToolbar({
     <div
       data-slot="resource-index-toolbar"
       className={cn(
-        "flex flex-col gap-2 sm:flex-row sm:items-center",
+        "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between",
         className
       )}
     >
-      <div className="min-w-0 flex-1">{search}</div>
+      <div className="w-full min-w-0 sm:max-w-sm">{search}</div>
       {filters || trailing ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {filters}
