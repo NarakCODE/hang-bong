@@ -116,6 +116,12 @@ function resolveBreadcrumbItems(
       { label: labels.settings },
     ]
   }
+  if (pathname.startsWith("/dashboard/stores")) {
+    return [
+      { label: storeLabel, href: "/dashboard/stores" },
+      { label: routeTitle },
+    ]
+  }
   if (
     pathname.startsWith("/dashboard/team") ||
     pathname.startsWith("/dashboard/billing")

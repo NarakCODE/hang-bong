@@ -37,14 +37,12 @@ export const rawMembershipSchema = z.object({
   role: z.enum(STORE_ROLES),
 })
 
-export function parseMembershipList(payload: unknown): StoreMembership[] {
-  const parsed = z
-    .object({ data: z.array(rawMembershipSchema) })
-    .safeParse(payload)
-  if (!parsed.success) {
-    throw new Error("Store list did not match the membership schema")
-  }
-  return parsed.data.data.map((row) => ({
+export type RawMembership = z.infer<typeof rawMembershipSchema>
+
+export function rawMembershipToStoreMembership(
+  row: RawMembership
+): StoreMembership {
+  return {
     id: row.id,
     name: row.name,
     slug: row.slug,
@@ -66,5 +64,15 @@ export function parseMembershipList(payload: unknown): StoreMembership[] {
     plan: row.entitlement.plan,
     maxProducts: row.entitlement.maxProducts,
     role: row.role satisfies StoreRole,
-  }))
+  }
+}
+
+export function parseMembershipList(payload: unknown): StoreMembership[] {
+  const parsed = z
+    .object({ data: z.array(rawMembershipSchema) })
+    .safeParse(payload)
+  if (!parsed.success) {
+    throw new Error("Store list did not match the membership schema")
+  }
+  return parsed.data.data.map(rawMembershipToStoreMembership)
 }

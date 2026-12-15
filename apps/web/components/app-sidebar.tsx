@@ -40,7 +40,7 @@ import {
   type StorePermission,
 } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowUpRightIcon, BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { ArrowUpRightIcon, BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Store01Icon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 
 type SidebarSectionId = "desk" | "catalog" | "telegram" | "insights" | "store"
 
@@ -203,6 +203,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       permission: "finance:view",
       section: "insights",
       keywords: "settlements payouts delivery zones",
+    },
+    {
+      key: "stores",
+      href: "/dashboard/stores",
+      icon: <HugeiconsIcon icon={Store01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      section: "store",
+      keywords: "stores shops branches workspaces create switch manage",
     },
     {
       key: "team",

@@ -4,6 +4,7 @@ import { hasPlatformPermission, type PlatformRole } from "@/lib/admin-types"
 import { clientReads } from "@/lib/api/client-reads"
 import { getFinanceDatePresetRange } from "@/lib/finance-helpers"
 import { hasStorePermission, type StoreRole } from "@/lib/hangbong-types"
+import { rawMembershipToStoreMembership } from "@/lib/models/membership"
 import { runQueryCall } from "@/lib/query/api-result"
 import { queryKeys } from "@/lib/query/keys"
 import { QUERY_POLICIES } from "@/lib/query/policies"
@@ -225,6 +226,18 @@ export function prefetchDashboardRoute(options: {
       staleTime: QUERY_POLICIES.team.staleTime,
       queryFn: () =>
         runQueryCall(() => clientReads.listMembers(scope.storeId, call)),
+    })
+    return
+  }
+
+  if (route === "/dashboard/stores") {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.myStores(scope.principalId),
+      staleTime: QUERY_POLICIES.storeSettings.staleTime,
+      queryFn: async () => {
+        const raw = await runQueryCall(() => clientReads.listMyStores(call))
+        return raw.map(rawMembershipToStoreMembership)
+      },
     })
     return
   }

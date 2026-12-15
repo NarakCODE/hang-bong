@@ -9,6 +9,8 @@ import {
 export const queryKeys = {
   merchantRoot: () => ["merchant"] as const,
   merchantPrincipal: (principalId: string) => ["merchant", principalId] as const,
+  myStores: (principalId: string) =>
+    ["merchant", principalId, "my-stores"] as const,
   merchantStore: (scope: MerchantScope) =>
     [
       "merchant",
