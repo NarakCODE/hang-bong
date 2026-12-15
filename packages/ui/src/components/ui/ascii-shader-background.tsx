@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import {
   createShaderPipeline,
   disposeShaderPipeline,
@@ -76,51 +76,59 @@ function ASCIIShaderBackground({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const fallbackId = useId().replace(/:/g, "")
   const onFallbackRef = useRef(onWebGLFallback)
-  onFallbackRef.current = onWebGLFallback
   const imageSrcRef = useRef(imageSrc)
-  imageSrcRef.current = imageSrc
 
-  const [documentDark, setDocumentDark] = useState<boolean>(true)
-  const [systemReducedMotion, setSystemReducedMotion] = useState<boolean>(false)
   const [webglReady, setWebglReady] = useState<boolean>(false)
   const [webglFallback, setWebglFallback] = useState<boolean>(false)
 
-  useEffect(() => {
-    if (appearance !== "auto") return
-    setDocumentDark(detectDocumentDarkMode())
+  const subscribeDocumentDark = useCallback(
+    (onStoreChange: () => void) => {
+      if (appearance !== "auto" || typeof document === "undefined") {
+        return () => {}
+      }
+      const observer = new MutationObserver(onStoreChange)
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class"],
+      })
+      const mql =
+        typeof window.matchMedia === "function"
+          ? window.matchMedia("(prefers-color-scheme: dark)")
+          : null
+      mql?.addEventListener("change", onStoreChange)
+      return () => {
+        observer.disconnect()
+        mql?.removeEventListener("change", onStoreChange)
+      }
+    },
+    [appearance]
+  )
+  const documentDark = useSyncExternalStore(
+    subscribeDocumentDark,
+    detectDocumentDarkMode,
+    () => true
+  )
 
-    const observer = new MutationObserver(() => {
-      setDocumentDark(detectDocumentDarkMode())
-    })
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    })
-
-    const mql =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia("(prefers-color-scheme: dark)")
-        : null
-    const handleScheme = () => setDocumentDark(detectDocumentDarkMode())
-    mql?.addEventListener("change", handleScheme)
-
-    return () => {
-      observer.disconnect()
-      mql?.removeEventListener("change", handleScheme)
-    }
-  }, [appearance])
-
-  useEffect(() => {
-    if (reducedMotion !== "auto") return
-    setSystemReducedMotion(detectSystemReducedMotion())
-    if (typeof window.matchMedia !== "function") return
-    const mql = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const onChange = (event: MediaQueryListEvent) => {
-      setSystemReducedMotion(event.matches)
-    }
-    mql.addEventListener("change", onChange)
-    return () => mql.removeEventListener("change", onChange)
-  }, [reducedMotion])
+  const subscribeReducedMotion = useCallback(
+    (onStoreChange: () => void) => {
+      if (
+        reducedMotion !== "auto" ||
+        typeof window === "undefined" ||
+        typeof window.matchMedia !== "function"
+      ) {
+        return () => {}
+      }
+      const mql = window.matchMedia("(prefers-reduced-motion: reduce)")
+      mql.addEventListener("change", onStoreChange)
+      return () => mql.removeEventListener("change", onStoreChange)
+    },
+    [reducedMotion]
+  )
+  const systemReducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    detectSystemReducedMotion,
+    () => false
+  )
 
   const resolvedAppearance: "dark" | "light" =
     appearance === "auto" ? (documentDark ? "dark" : "light") : appearance
@@ -174,7 +182,12 @@ function ASCIIShaderBackground({
   )
 
   const configRef = useRef<ResolvedShaderConfig>(resolvedConfig)
-  configRef.current = resolvedConfig
+
+  useEffect(() => {
+    onFallbackRef.current = onWebGLFallback
+    imageSrcRef.current = imageSrc
+    configRef.current = resolvedConfig
+  }, [onWebGLFallback, imageSrc, resolvedConfig])
 
   const runtimeRef = useRef<{
     gl: WebGLRenderingContext | null
@@ -703,13 +716,13 @@ function ASCIIShaderBackground({
                 filter: blurRadiusPx > 0 ? `blur(${blurRadiusPx}px)` : undefined,
                 opacity: resolvedConfig.appearance === "dark" ? 0.55 : 0.35,
               }}
-              className="h-full w-full scale-105 object-cover"
+              className="size-full scale-105 object-cover"
             />
           ) : (
             <svg
               viewBox="0 0 1000 625"
               preserveAspectRatio="xMidYMid slice"
-              className="h-full w-full"
+              className="size-full"
             >
               <defs>
                 <radialGradient id={mistGradId} cx="24%" cy="52%" r="62%">
@@ -777,7 +790,7 @@ function ASCIIShaderBackground({
             <svg
               viewBox="0 0 1000 1000"
               preserveAspectRatio="none"
-              className="absolute inset-0 h-full w-full"
+              className="absolute inset-0 size-full"
               style={{ opacity: resolvedConfig.gridOpacity * 0.72 }}
             >
               <line
@@ -826,7 +839,7 @@ function ASCIIShaderBackground({
           aria-hidden="true"
           data-slot="ascii-shader-canvas"
           className={cn(
-            "pointer-events-none absolute inset-0 block h-full w-full select-none transition-opacity duration-200 ease-out motion-reduce:transition-none",
+            "pointer-events-none absolute inset-0 block size-full select-none transition-opacity duration-200 ease-out motion-reduce:transition-none",
             webglReady ? "opacity-100" : "opacity-0",
             canvasClassName
           )}

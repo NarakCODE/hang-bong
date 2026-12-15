@@ -21,7 +21,15 @@ test("BUSINESS_TYPES presets customize storefront and bot config cleanly", () =>
   const digitalBot = buildPresetBotUiConfig("Key Vault", "digital_goods")
   assert.equal(
     digitalBot.persistentMenu.some((item) => item.action === "keys"),
-    true
+    false
+  )
+  assert.equal(
+    digitalBot.persistentMenu.some((item) => item.action === "wallet"),
+    false
+  )
+  assert.equal(
+    digitalBot.persistentMenu.some((item) => item.action === "transactions"),
+    false
   )
 
   const digitalUi = buildPresetUiConfig("Key Vault", "digital_goods")

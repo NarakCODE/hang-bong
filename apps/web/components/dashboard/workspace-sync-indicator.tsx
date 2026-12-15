@@ -51,11 +51,16 @@ export function WorkspaceSyncIndicator({
 
   React.useEffect(() => {
     if (!open || sync.nextRetryAt === null) return
-    setNowMs(Date.now())
+    const initTimer = window.setTimeout(() => {
+      setNowMs(Date.now())
+    }, 0)
     const timer = window.setInterval(() => {
       setNowMs(Date.now())
     }, 1_000)
-    return () => window.clearInterval(timer)
+    return () => {
+      window.clearTimeout(initTimer)
+      window.clearInterval(timer)
+    }
   }, [open, sync.nextRetryAt])
 
   if (!sync.visible && !open) {

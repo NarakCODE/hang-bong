@@ -188,7 +188,7 @@ export default function ApprovalsPrototypeClient() {
     setNoteState({ userId: activeUserId, note: value, error: null })
   }
 
-  const handleEmailSuperAdmin = async (merchant: PrototypeMerchant) => {
+  const handleEmailSuperAdmin = React.useCallback(async (merchant: PrototypeMerchant) => {
     if (emailingById[merchant.id]) return
 
     const lastSentAt = cooldownRef.current[merchant.id] ?? 0
@@ -236,7 +236,7 @@ export default function ApprovalsPrototypeClient() {
         return next
       })
     }
-  }
+  }, [emailingById, simulateError])
 
   const handleDecision = (
     target: PrototypeMerchant,

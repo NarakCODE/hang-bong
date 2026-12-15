@@ -474,7 +474,7 @@ export function SettingsAiAutoReplySection({
               : "Runs in Asia/Phnom_Penh (ICT, UTC+7). Overnight windows such as 18:00 to 08:00 are supported."
           }
           action={
-            <div className={`grid ${SETTINGS_CONTROL_CLASS} grid-cols-2 items-start gap-2`}>
+            <div className={cn("grid grid-cols-2 items-start gap-2", SETTINGS_CONTROL_CLASS)}>
               <Input
                 id="settings-ai-start-time"
                 label={isKm ? "ចាប់ផ្តើម" : "Start"}

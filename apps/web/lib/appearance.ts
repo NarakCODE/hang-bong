@@ -8,6 +8,32 @@ export const THEME_PRESET_ATTRIBUTE = "data-theme-preset"
 export const GLASS_STORAGE_KEY = "hb-glass-effects"
 export const THEME_CHANGE_EVENT = "hb-theme-change"
 export const APPEARANCE_CHANGE_EVENT = "hb-appearance-change"
+export const BLUE_ONLY_THEME_PRESET_ROUTES = [
+  "/",
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+] as const
+
+export function isBlueOnlyThemePresetRoute(
+  pathname: string | null | undefined
+): boolean {
+  if (!pathname) return false
+  const trimmed = pathname.trim()
+  const normalized =
+    trimmed.length > 1 && trimmed.endsWith("/") ? trimmed.slice(0, -1) : trimmed
+  return (BLUE_ONLY_THEME_PRESET_ROUTES as readonly string[]).includes(
+    normalized
+  )
+}
+
+export function resolveDocumentThemePreset(
+  preset: ThemePreset,
+  pathname?: string | null
+): ThemePreset {
+  return isBlueOnlyThemePresetRoute(pathname) ? "blue" : preset
+}
 
 export function parseStoredTheme(value: string | null): AppearanceTheme {
   return value === "dark" ? "dark" : "light"
@@ -67,4 +93,4 @@ export function applyGlassEffectsToDocument(
   root.classList.remove("glass")
 }
 
-export const APPEARANCE_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");var r=t==="dark"?"dark":"light";var p=localStorage.getItem("${THEME_PRESET_STORAGE_KEY}")==="carbon"?"carbon":"blue";var g=localStorage.getItem("${GLASS_STORAGE_KEY}")==="true";var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;d.setAttribute("${THEME_PRESET_ATTRIBUTE}",p);if(g){d.setAttribute("data-glass","true");d.classList.add("glass");}else{d.removeAttribute("data-glass");d.classList.remove("glass");}}catch(e){}})()`
+export const APPEARANCE_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");var r=t==="dark"?"dark":"light";var pn=(typeof location!=="undefined"&&location.pathname?location.pathname:"").trim();if(pn.length>1&&pn.charAt(pn.length-1)==="/"){pn=pn.slice(0,-1);}var locked=${JSON.stringify(BLUE_ONLY_THEME_PRESET_ROUTES)}.indexOf(pn)!==-1;var p=locked?"blue":(localStorage.getItem("${THEME_PRESET_STORAGE_KEY}")==="carbon"?"carbon":"blue");var g=localStorage.getItem("${GLASS_STORAGE_KEY}")==="true";var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;d.setAttribute("${THEME_PRESET_ATTRIBUTE}",p);if(g){d.setAttribute("data-glass","true");d.classList.add("glass");}else{d.removeAttribute("data-glass");d.classList.remove("glass");}}catch(e){}})()`

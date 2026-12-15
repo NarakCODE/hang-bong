@@ -19,12 +19,12 @@ export function AuthShell({
   children,
 }: AuthShellProps) {
   return (
-    <div className="min-h-screen bg-bg-base text-text-primary lg:grid lg:grid-cols-12">
+    <div className="min-h-dvh bg-bg-base text-text-primary lg:grid lg:grid-cols-12">
       <AuthAside logoHref={logoHref} />
 
       <main
         aria-label={mainLabel}
-        className="flex min-h-screen flex-col justify-between border-border-gray bg-bg-base px-6 pt-8 pb-8 sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
+        className="flex min-h-dvh flex-col justify-between border-border-gray bg-bg-base px-6 pt-8 pb-8 sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
       >
         <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3 lg:hidden">
           <Link

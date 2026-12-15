@@ -29,7 +29,7 @@ export function AuthAside({ logoHref = "/" }: AuthAsideProps) {
   return (
     <aside
       aria-label="Workspace overview"
-      className="relative hidden min-h-screen flex-col overflow-hidden bg-bg-base text-text-primary lg:col-span-7 lg:flex xl:col-span-8"
+      className="relative hidden min-h-dvh flex-col overflow-hidden bg-bg-base text-text-primary lg:col-span-7 lg:flex xl:col-span-8"
     >
       <div
         aria-hidden="true"

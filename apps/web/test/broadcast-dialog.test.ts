@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import {
   CreateBroadcastDialog,
   validateCreateBroadcastForm,
-} from "@/app/dashboard/broadcasts/_client"
+} from "@/app/(merchant)/dashboard/broadcasts/_client"
 
 test("validateCreateBroadcastForm checks required fields, label audience, limits, and CTA URL pairs", () => {
   const missing = validateCreateBroadcastForm({

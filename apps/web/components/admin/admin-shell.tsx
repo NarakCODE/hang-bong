@@ -71,6 +71,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     },
     [adminRole, impersonation?.id, principalId, router]
   )
+  const [pendingNav, setPendingNav] = React.useState<{
+    from: string
+    to: string
+  } | null>(null)
+  const [prevPathname, setPrevPathname] = React.useState(pathname)
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname)
+    setPendingNav(null)
+  }
+  React.useEffect(() => {
+    if (!pendingNav) return
+    const timer = window.setTimeout(() => setPendingNav(null), 1500)
+    return () => window.clearTimeout(timer)
+  }, [pendingNav])
   const [loggingOut, setLoggingOut] = React.useState(false)
   const loggingOutRef = React.useRef(false)
   const { setRef: setNavRef, scrollMaskClass: navScrollMaskClass } =
@@ -158,7 +172,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh flex-col bg-bg-base text-text-primary">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-70 focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         Skip to main content
       </a>
@@ -278,16 +292,32 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         >
           {visibleNav.map((item) => {
             const Icon = item.icon
-            const isActive =
+            const matchedActive =
               item.href === "/admin"
                 ? pathname === "/admin"
                 : pathname.startsWith(item.href)
+            const isActive =
+              pendingNav && pendingNav.from === pathname
+                ? pendingNav.to === item.href
+                : matchedActive
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onMouseEnter={() => handlePrefetch(item.href)}
                 onFocus={() => handlePrefetch(item.href)}
+                onClick={(event) => {
+                  if (
+                    !isActive &&
+                    event.button === 0 &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey &&
+                    !event.altKey
+                  ) {
+                    setPendingNav({ from: pathname, to: item.href })
+                  }
+                }}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-start text-body-small-medium transition-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",

@@ -197,10 +197,7 @@ function useIsTruncated(disabled: boolean) {
   const [isTruncated, setIsTruncated] = useState(false);
 
   useEffect(() => {
-    if (disabled || !labelEl) {
-      setIsTruncated(false);
-      return;
-    }
+    if (disabled || !labelEl) return;
 
     const update = () => {
       setIsTruncated(labelEl.scrollWidth > labelEl.clientWidth);
@@ -214,7 +211,7 @@ function useIsTruncated(disabled: boolean) {
     return () => observer.disconnect();
   }, [labelEl, disabled]);
 
-  return { labelRef: setLabelEl, isTruncated };
+  return { labelRef: setLabelEl, isTruncated: !disabled && Boolean(labelEl) && isTruncated };
 }
 
 export interface ComboboxRootProps extends ComponentProps<typeof PopoverPrimitive.Root> {

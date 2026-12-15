@@ -4,8 +4,10 @@ import sharp from "sharp"
 
 import {
   formatMinor,
+  isValidBotButtonUrl,
   parseProductDeepLink,
   type BotMenuAction,
+  type BotMenuItem,
   type InboxConversation,
 } from "@hangbong/contracts"
 import {
@@ -48,13 +50,10 @@ import {
   handleKhqrTopup,
   handleSelectLanguage,
   handleTopupAmountText,
-  showKeys,
   showLanguage,
   showOrders,
   showProfile,
   showTopupAmountPrompt,
-  showTransactions,
-  showWallet,
 } from "./account.js"
 import { handleCartItemAdjust, handleProductAddToCart, showCart } from "./cart.js"
 import {
@@ -76,7 +75,14 @@ import {
   payVariant,
   staffDecision,
 } from "./checkout.js"
-import { getBotCopy, resolveBotLocale, resolvePersistentActionFromText, type BotCopy } from "./i18n.js"
+import {
+  getBotCopy,
+  resolveBotLocale,
+  resolvePersistentActionFromText,
+  resolvePersistentMenuItemFromText,
+  type BotCopy,
+  type BuiltinBotMenuAction,
+} from "./i18n.js"
 import {
   inlineRows,
   miniAppKeyboard,
@@ -527,11 +533,8 @@ export function registerBotHandlers(
   })
   for (const cmd of [
     "orders",
-    "wallet",
     "profile",
     "language",
-    "transactions",
-    "keys",
   ] as const) {
     bot.command(cmd, async (ctx) => {
       if (!isPrivate(ctx)) return
@@ -656,18 +659,18 @@ export function registerBotHandlers(
     if (!text || text.startsWith("/")) return
     if (!ctx.chat) return
     const inbound = inboundCaptureMap.get(ctx)
-    const action = resolvePersistentActionFromText(store.botUiConfigJson, text)
+    const matchedItem = resolvePersistentMenuItemFromText(store.botUiConfigJson, text)
     const automationAllowed = shouldRunBotAutomation(
       inbound?.conversation ?? null,
-      { isCommand: action !== null }
+      { isCommand: matchedItem !== null }
     )
     if (!automationAllowed) return
     const customer = inbound?.customer ?? (await ensureCustomer(ctx, store.id))
     if (!customer) return
-    if (action) {
+    if (matchedItem) {
       const startedScreen = await requireStarted(ctx, store.id)
       if (!startedScreen) return
-      await openAction(ctx, botCtx, action, customer, startedScreen)
+      await openMenuItem(ctx, botCtx, matchedItem, customer, startedScreen)
       return
     }
 
@@ -954,6 +957,88 @@ async function handleStart(
   await showHome(ctx, botCtx, customer, screen ?? undefined)
 }
 
+const BUILTIN_BOT_MENU_ACTIONS = new Set<string>([
+  "catalog",
+  "orders",
+  "wallet",
+  "profile",
+  "language",
+  "transactions",
+  "keys",
+  "support",
+  "miniapp",
+])
+
+function isBuiltinBotMenuAction(value: string): value is BuiltinBotMenuAction {
+  return BUILTIN_BOT_MENU_ACTIONS.has(value)
+}
+
+async function openMenuItem(
+  ctx: Context,
+  botCtx: BotStoreContext,
+  item: BotMenuItem,
+  customer: Customer,
+  screen: BotScreen
+): Promise<void> {
+  const { store } = botCtx
+  const chat = ctx.chat?.id
+  if (!isPrivate(ctx) || !chat) return
+
+  if (item.action === "reply") {
+    await clearAiSupportIfActive(store.id, chat, screen)
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen,
+      customer.languageCode
+    )
+    const copy = getBotCopy(locale)
+    const replyBody = item.replyText?.trim() || "Thanks for reaching out!"
+    await renderText(
+      ctx,
+      escapeHtml(replyBody),
+      inlineRows([[{ text: copy.menuButton, data: "m:home", icon: "home" }]], {
+        config: store.botUiConfigJson,
+      })
+    )
+    return
+  }
+
+  if (item.action === "url") {
+    const nextScreen = await clearAiSupportIfActive(store.id, chat, screen)
+    if (item.url && isValidBotButtonUrl(item.url)) {
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        nextScreen,
+        customer.languageCode
+      )
+      const copy = getBotCopy(locale)
+      await renderText(
+        ctx,
+        `<b>${escapeHtml(item.label)}</b>`,
+        inlineRows(
+          [
+            [
+              {
+                text: item.label,
+                url: item.url,
+                icon: "language",
+                fallbackEmoji: "🔗",
+              },
+            ],
+            [{ text: copy.menuButton, data: "m:home", icon: "home" }],
+          ],
+          { config: store.botUiConfigJson }
+        )
+      )
+      return
+    }
+    await showHome(ctx, botCtx, customer, nextScreen)
+    return
+  }
+
+  await openAction(ctx, botCtx, item.action, customer, screen)
+}
+
 async function openAction(
   ctx: Context,
   botCtx: BotStoreContext,
@@ -990,8 +1075,14 @@ async function openAction(
     await showOrders(ctx, store, customer, screen)
     return
   }
-  if (action === "wallet") {
-    await showWallet(ctx, botCtx, customer, screen)
+  if (
+    action === "wallet" ||
+    action === "transactions" ||
+    action === "keys" ||
+    action === "reply" ||
+    action === "url"
+  ) {
+    await showHome(ctx, botCtx, customer, screen)
     return
   }
   if (action === "profile") {
@@ -1002,16 +1093,8 @@ async function openAction(
     await showLanguage(ctx, botCtx, customer, screen)
     return
   }
-  if (action === "transactions") {
-    await showTransactions(ctx, store, customer, screen)
-    return
-  }
-  if (action === "keys") {
-    await showKeys(ctx, store, customer, screen)
-    return
-  }
   if (action === "miniapp") {
-    const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${store.slug}`
+    const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
     if (miniAppUrl.startsWith("https://")) {
       await renderText(
         ctx,
@@ -1349,15 +1432,26 @@ async function onCallback(
     } else if (data === "q:+") {
       await updateProductSelection(ctx, botCtx, { qtyDelta: 1 }, screen)
       return
+    } else if (data.startsWith("mb:")) {
+      if (!(await answerOnce())) return
+      const idx = Number.parseInt(data.slice(3), 10)
+      const item =
+        Number.isInteger(idx) && idx >= 0
+          ? store.botUiConfigJson.persistentMenu[idx]
+          : undefined
+      if (item) {
+        await openMenuItem(ctx, botCtx, item, customer, screen)
+      } else {
+        await showHome(ctx, botCtx, customer, screen)
+      }
     } else if (data.startsWith("m:")) {
       if (!(await answerOnce())) return
-      await openAction(
-        ctx,
-        botCtx,
-        data.slice(2) as BotMenuAction,
-        customer,
-        screen
-      )
+      const action = data.slice(2)
+      if (isBuiltinBotMenuAction(action)) {
+        await openAction(ctx, botCtx, action, customer, screen)
+      } else {
+        await showHome(ctx, botCtx, customer, screen)
+      }
     } else if (data.startsWith("g:")) {
       if (!(await answerOnce())) return
       const categoryId = data.slice(2) === "all" ? null : data.slice(2)
@@ -1479,7 +1573,6 @@ async function onCallback(
           { text: copy.payKhqrShort, data: fallbackKhqrData, icon: "khqr" },
         ])
       }
-      actionRows.push([{ text: copy.topUpWallet, data: "m:wallet", icon: "wallet" }])
       actionRows.push([
         { text: copy.shopButton, data: "m:catalog", icon: "catalog" },
         { text: copy.menuButton, data: "m:home", icon: "home" },

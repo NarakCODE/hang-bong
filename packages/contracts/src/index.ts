@@ -37,10 +37,21 @@ export {
 } from "./rbac.js"
 export { defaultUiConfig, uiConfigSchema, type UiConfig } from "./ui-config.js"
 export {
+  DEPRECATED_BOT_MENU_ACTIONS,
+  botMenuActionSchema,
+  botMenuItemSchema,
+  botMenuSpanSchema,
   botUiConfigSchema,
   catalogViewModeSchema,
   defaultBotUiConfig,
+  isDeprecatedBotMenuAction,
+  isValidBotButtonUrl,
+  layoutBotMenuRows,
+  sanitizeBotUiConfig,
+  stripDeprecatedBotMenuItems,
   type BotMenuAction,
+  type BotMenuItem,
+  type BotMenuSpan,
   type BotUiConfig,
   type CatalogViewMode,
 } from "./bot-ui.js"

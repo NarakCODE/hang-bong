@@ -173,7 +173,7 @@ export function LightboxImage({
                         }
                         className={cn(
                           "object-contain",
-                          dims ? "size-full" : "h-auto max-h-full w-auto max-w-full"
+                          dims ? "size-full" : "size-auto max-h-full max-w-full"
                         )}
                       />
                     </LightboxMedia>

@@ -224,32 +224,29 @@ export function OrderDetailsDrawer({
         </span>
       ),
       headerEnd: (
-        <div className="flex items-center gap-2">
-          <OrderDrawerStatusBadge orderId={order.id} />
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              buttonWithChevron
-              size="micro"
-              iconStart={<PrinterIcon aria-hidden="true" />}
-              aria-label="Print order"
-            >
-              Print
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={220}>
-              {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
-                <Dropdown.Item
-                  key={tpl.id}
-                  onSelect={() => {
-                    setPrintTemplate(tpl.id)
-                    setPrintOpen(true)
-                  }}
-                >
-                  {tpl.label}
-                </Dropdown.Item>
-              ))}
-            </Dropdown.Content>
-          </Dropdown.Root>
-        </div>
+        <Dropdown.Root>
+          <Dropdown.Trigger
+            buttonWithChevron
+            size="micro"
+            iconStart={<PrinterIcon aria-hidden="true" />}
+            aria-label="Print order"
+          >
+            Print
+          </Dropdown.Trigger>
+          <Dropdown.Content align="end" size={220}>
+            {PRINT_TEMPLATE_OPTIONS.map((tpl) => (
+              <Dropdown.Item
+                key={tpl.id}
+                onSelect={() => {
+                  setPrintTemplate(tpl.id)
+                  setPrintOpen(true)
+                }}
+              >
+                {tpl.label}
+              </Dropdown.Item>
+            ))}
+          </Dropdown.Content>
+        </Dropdown.Root>
       ),
       showNavigation: orderIds.length > 1 && currentIndex >= 0,
       currentIndex: currentIndex >= 0 ? currentIndex : undefined,
@@ -287,7 +284,7 @@ export function OrderDetailsDrawer({
       useDrawerStore.getState().openDrawer({
         id: ORDER_DETAILS_DRAWER_ID,
         placement: "right",
-        width: 800,
+        width: 600,
         header: drawerHeader,
         content: drawerContent,
         footer: drawerFooter,
@@ -300,7 +297,7 @@ export function OrderDetailsDrawer({
       })
     } else {
       useDrawerStore.getState().updateDrawer(ORDER_DETAILS_DRAWER_ID, {
-        width: 800,
+        width: 600,
         header: drawerHeader,
         content: drawerContent,
         footer: drawerFooter,
@@ -369,15 +366,13 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
   }, [products])
 
   const rawSlipUrl = order?.slipImageUrl ?? null
-  const safeSlipImageUrl = React.useMemo(() => {
-    if (!rawSlipUrl) return null
-    if (rawSlipUrl.startsWith("/api/stores/")) {
-      return impersonation?.id
+  const safeSlipImageUrl = !rawSlipUrl
+    ? null
+    : rawSlipUrl.startsWith("/api/stores/")
+      ? impersonation?.id
         ? `${rawSlipUrl}?impersonationSessionId=${encodeURIComponent(impersonation.id)}`
         : rawSlipUrl
-    }
-    return toSafeMediaUrl(rawSlipUrl)
-  }, [impersonation?.id, rawSlipUrl])
+      : toSafeMediaUrl(rawSlipUrl)
   const safeCustomerAvatarUrl = toSafeMediaUrl(order?.customerAvatarUrl)
   const [failedAvatarUrl, setFailedAvatarUrl] = React.useState<string | null>(
     null
@@ -415,19 +410,8 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
     <div className="flex flex-col gap-6">
       {/* Compact KPI summary surface (flat borderless tint per DESIGN.md) */}
       <section className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-body-mini-regular text-text-secondary">
-              {new Intl.PluralRules("en-US").select(totalUnits) === "one"
-                ? `${totalUnits} item`
-                : `${totalUnits} items`}{" "}
-              · {paymentMethodLabel(order.paymentMethod)}
-            </span>
-            <span className="text-title-small-medium text-text-primary tabular-nums">
-              {formatMoney(effectiveTotalMinor, currency)}
-            </span>
-          </div>
-
+        <div className="flex items-center justify-between gap-2">
+          <OrderDrawerStatusBadge orderId={order.id} />
           <button
             type="button"
             onClick={handleCopyOrderNumber}
@@ -435,7 +419,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           >
             <span
               key={copiedRef ? "copied" : "copy"}
-              className="inline-flex items-center starting:scale-95 starting:opacity-0 starting:blur-[2px] transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none"
+              className="inline-flex items-center starting:scale-95 starting:opacity-0 starting:blur-xs transition-[opacity,transform,filter] duration-150 ease-out motion-reduce:transition-none"
             >
               {copiedRef ? (
                 <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-3.5 text-green-emphasis" />
@@ -445,6 +429,18 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
             </span>
             <span>{order.orderNumber}</span>
           </button>
+        </div>
+
+        <div className="flex flex-col gap-0.5">
+          <span className="text-body-mini-regular text-text-secondary">
+            {new Intl.PluralRules("en-US").select(totalUnits) === "one"
+              ? `${totalUnits} item`
+              : `${totalUnits} items`}{" "}
+            · {paymentMethodLabel(order.paymentMethod)}
+          </span>
+          <span className="text-title-small-medium text-text-primary tabular-nums">
+            {formatMoney(effectiveTotalMinor, currency)}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-mini-regular text-text-tertiary">
@@ -650,7 +646,11 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                     rel="noreferrer"
                     className="inline-flex shrink-0 items-center gap-1 text-body-mini-medium text-blue-emphasis hover:underline"
                   >
-                    <span>{order.telegramHandle}</span>
+                    <span>
+                      {order.customerName === order.telegramHandle
+                        ? "Open Telegram"
+                        : order.telegramHandle}
+                    </span>
                     <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
                   </a>
                 ) : order.telegramUserId ? (
@@ -680,7 +680,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
           {order.phone ? (
             <a
               href={`tel:${order.phone.replace(/\s+/g, "")}`}
-              className="inline-flex w-fit items-center gap-1.5 text-body-small-regular text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary"
+              className="inline-flex w-fit items-center gap-1.5 text-body-small-regular text-text-secondary transition-colors duration-150 ease-out hover:text-text-primary motion-reduce:transition-none"
             >
               <PhoneIcon aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="tabular-nums">{order.phone}</span>
@@ -925,7 +925,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
         )}
 
         {txQuery.error ? (
-          <div className="mt-1 flex items-center justify-between gap-3 rounded-xl border border-border-gray bg-bg-secondary px-3 py-2.5">
+          <div className="mt-1 flex items-center justify-between gap-3 rounded-xl bg-bg-secondary px-3.5 py-2.5">
             <span className="text-body-mini-regular text-text-secondary">
               Could not load payment timeline.
             </span>
@@ -939,7 +939,7 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
             </Button>
           </div>
         ) : (txQuery.data?.length ?? 0) > 0 ? (
-          <div className="mt-1 flex flex-col gap-2 rounded-xl border border-border-gray bg-bg-primary p-3">
+          <div className="mt-1 flex flex-col gap-2 rounded-xl bg-bg-secondary p-3.5">
             <span className="text-body-mini-medium text-text-secondary">
               Payment timeline
             </span>
@@ -1020,9 +1020,12 @@ export function OrderDrawerFooter({
   const actionRef = React.useRef(false)
 
   const order = orders.find((o) => o.id === orderId)
-  React.useEffect(() => {
+  const trackingSyncKey = order ? `${order.id}:${order.trackingNumber ?? ""}` : ""
+  const [prevTrackingSyncKey, setPrevTrackingSyncKey] = React.useState("")
+  if (trackingSyncKey !== prevTrackingSyncKey) {
+    setPrevTrackingSyncKey(trackingSyncKey)
     setTrackingInput(order?.trackingNumber ?? "")
-  }, [order?.id, order?.trackingNumber])
+  }
   if (!order) return null
 
   const canVerifyPayment = hasStorePermission(role, "orders:verify_payment")

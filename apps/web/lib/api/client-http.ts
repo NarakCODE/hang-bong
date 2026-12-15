@@ -67,10 +67,10 @@ async function sendProxyGet(
     const payload = (await response.json().catch(() => null)) as unknown
     if (
       typeof window !== "undefined" &&
-      typeof window.location?.assign === "function" &&
+      typeof window.location?.replace === "function" &&
       !window.location.pathname.startsWith("/session/end")
     ) {
-      window.location.assign("/session/end")
+      window.location.replace("/session/end")
     }
     throw new ApiClientError(
       401,

@@ -106,7 +106,7 @@ function LinearProgress({
           <div
             data-slot="linear-progress-indicator"
             className={cn(
-              'h-full w-full origin-left rounded-full transition-transform duration-150 ease-out motion-reduce:transition-none',
+              'size-full origin-left rounded-full transition-transform duration-150 ease-out motion-reduce:transition-none',
               fill,
             )}
             style={{ transform: `scaleX(${(clampedValue ?? 0) / 100})` }}

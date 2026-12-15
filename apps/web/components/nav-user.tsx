@@ -22,6 +22,7 @@ import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import { logoutAction } from "@/lib/auth/actions"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
@@ -60,11 +61,32 @@ export function NavUser({
     hasStorePermission(role, "settings:delivery") ||
     hasStorePermission(role, "settings:channels") ||
     hasStorePermission(role, "settings:bot")
+  const defaultSettingsHref = hasStorePermission(role, "settings:payment")
+    ? "/settings/store"
+    : "/settings/profile"
   const canOpenTeam = hasStorePermission(role, "team:view")
   const canOpenAdmin = access
     ? hasPlatformPermission(access.user.platformRole, "stores:read") &&
       access.user.amr.includes("otp")
     : false
+  const navigateTo = React.useCallback(
+    (href: string) => {
+      notifyNavigationStart(href)
+      router.push(href)
+    },
+    [router]
+  )
+  const prefetchMenuRoutes = React.useCallback(
+    (open: boolean) => {
+      if (!open) return
+      router.prefetch("/settings/profile")
+      router.prefetch("/settings/notifications")
+      if (canOpenSettings) router.prefetch(defaultSettingsHref)
+      if (canOpenTeam) router.prefetch("/dashboard/team")
+      if (canOpenAdmin) router.prefetch("/admin")
+    },
+    [canOpenAdmin, canOpenSettings, canOpenTeam, defaultSettingsHref, router]
+  )
   const avatarSrc = resolveUserAvatarUrl(
     user.avatar,
     user.email.trim() || user.name
@@ -79,7 +101,7 @@ export function NavUser({
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={prefetchMenuRoutes}>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
@@ -143,7 +165,7 @@ export function NavUser({
                 start={
                   <HugeiconsIcon icon={UserIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                 }
-                onSelect={() => router.push("/settings/profile")}
+                onSelect={() => navigateTo("/settings/profile")}
               >
                 {isKm ? "ប្រវត្តិរូប" : "Profile"}
               </DropdownMenuItem>
@@ -175,7 +197,7 @@ export function NavUser({
                 start={
                   <HugeiconsIcon icon={Notification03Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                 }
-                onSelect={() => router.push("/settings/notifications")}
+                onSelect={() => navigateTo("/settings/notifications")}
               >
                 {isKm ? "ការជូនដំណឹង" : "Notifications"}
               </DropdownMenuItem>
@@ -190,7 +212,7 @@ export function NavUser({
                       start={
                         <HugeiconsIcon icon={UserGroupIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                       }
-                      onSelect={() => router.push("/dashboard/team")}
+                      onSelect={() => navigateTo("/dashboard/team")}
                     >
                       {isKm ? "ក្រុមការងារ និងតួនាទី" : "Team & roles"}
                     </DropdownMenuItem>
@@ -199,7 +221,7 @@ export function NavUser({
                     <DropdownMenuItem
                       className="transition-none"
                       start="settings"
-                      onSelect={() => router.push("/settings")}
+                      onSelect={() => navigateTo(defaultSettingsHref)}
                     >
                       {isKm ? "ការកំណត់" : "Settings"}
                     </DropdownMenuItem>
@@ -216,7 +238,7 @@ export function NavUser({
                     <HugeiconsIcon icon={ShieldIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
                   }
                   disabled={isLoggingOut}
-                  onSelect={() => router.push("/admin")}
+                  onSelect={() => navigateTo("/admin")}
                 >
                   {isKm ? "គ្រប់គ្រងប្រព័ន្ធ" : "Platform admin"}
                 </DropdownMenuItem>

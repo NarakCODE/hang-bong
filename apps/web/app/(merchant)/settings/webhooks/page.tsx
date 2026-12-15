@@ -16,6 +16,7 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { DashboardSettingsSkeleton } from "@/components/dashboard/dashboard-skeletons"
 import {
   SETTINGS_CONTROL_CLASS,
   SettingsGroup,
@@ -84,9 +85,12 @@ export default function WebhooksAndAutomationSettingsPage() {
     }
   }, [])
 
-  React.useEffect(() => {
+  const [prevGrowthData, setPrevGrowthData] = React.useState<
+    typeof growthQuery.data
+  >(undefined)
+  if (growthQuery.data && growthQuery.data !== prevGrowthData) {
     const cfg = growthQuery.data
-    if (!cfg) return
+    setPrevGrowthData(cfg)
     setAutoPrint80mm(cfg.autoPrint80mmOnPaid)
     setUnpaidEnabled(cfg.unpaidReminder.enabled)
     setUnpaidDelayMinutes(String(cfg.unpaidReminder.delayMinutes))
@@ -96,7 +100,7 @@ export default function WebhooksAndAutomationSettingsPage() {
     setSendPrivateDm(cfg.liveCommentCapture.sendPrivateDm)
     setLiveReplyTemplate(cfg.liveCommentCapture.replyTemplate)
     setNotifyLogin(cfg.securityAlerts.notifyOnLogin)
-  }, [growthQuery.data])
+  }
 
   const tmaAdminUrl =
     typeof window !== "undefined"
@@ -194,6 +198,13 @@ export default function WebhooksAndAutomationSettingsPage() {
 
   const hooks = webhooksQuery.data ?? []
   const pendingWebhook = hooks.find((hook) => hook.id === deleteId)
+
+  if (
+    (canEditGrowth && growthQuery.loading && !growthQuery.data) ||
+    (canManageWebhooks && webhooksQuery.loading && !webhooksQuery.data)
+  ) {
+    return <DashboardSettingsSkeleton label="Loading automation and webhooks" />
+  }
 
   return (
     <div id="settings-webhooks" className="flex flex-col gap-8">

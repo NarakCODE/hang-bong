@@ -275,6 +275,7 @@ export interface StoreWorkspace {
   onboardingMeta?: OnboardingMeta
   plan: "Free" | "Starter" | "Growth" | "Pro"
   maxProducts: number
+  walletEnabled?: boolean
   botUsername: string
   botConnected: boolean
   webhookHealthy: boolean

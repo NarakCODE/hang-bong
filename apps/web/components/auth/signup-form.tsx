@@ -373,7 +373,7 @@ export function SignupForm({
 
             <Button
               mode="ghost"
-              size="regular"
+              size="large"
               type="button"
               onClick={handleCancel}
               disabled={pending || resending}
@@ -401,6 +401,7 @@ export function SignupForm({
                 label="New password"
                 name="password"
                 type={showPassword ? "text" : "password"}
+                size="large"
                 iconStart="lock"
                 autoComplete="new-password"
                 placeholder="At least 10 characters"
@@ -424,7 +425,7 @@ export function SignupForm({
                         transform: `scaleX(${passwordStrength.scale})`,
                       }}
                       className={cn(
-                        "h-full w-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
+                        "size-full origin-left rounded-full transition-[transform,background-color] duration-150 ease-out motion-reduce:transition-none",
                         passwordStrength.level === "strong"
                           ? "bg-green-base"
                           : passwordStrength.level === "fair"
@@ -453,6 +454,7 @@ export function SignupForm({
               label="Confirm password"
               name="confirmPassword"
               type={showConfirmPassword ? "text" : "password"}
+              size="large"
               iconStart="lock"
               autoComplete="new-password"
               placeholder="Re-enter your password"
@@ -482,7 +484,7 @@ export function SignupForm({
           <div className="mt-3">
             <Button
               mode="ghost"
-              size="regular"
+              size="large"
               type="button"
               onClick={handleCancel}
               disabled={pending}
@@ -508,6 +510,7 @@ export function SignupForm({
             label="Full name"
             name="displayName"
             type="text"
+            size="large"
             iconStart="user"
             autoComplete="name"
             placeholder="Sok Dara"
@@ -523,6 +526,7 @@ export function SignupForm({
             label="Work email"
             name="email"
             type="email"
+            size="large"
             iconStart="mail"
             autoComplete="email"
             placeholder="name@company.com"

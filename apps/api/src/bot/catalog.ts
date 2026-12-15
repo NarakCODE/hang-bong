@@ -3,12 +3,12 @@ import type { Context, InlineKeyboard, InputFile } from "grammy"
 import { formatMinor } from "@hangbong/contracts"
 import type { Customer } from "@hangbong/db"
 
+import { env } from "../env.js"
 import { escapeHtml } from "../lib/html.js"
 import {
   publicCatalog,
   publicProductById,
 } from "../modules/catalog/service.js"
-import { walletSummary } from "../modules/wallet/service.js"
 
 import {
   buildCatalogImagePageKeyboard,
@@ -24,6 +24,7 @@ import {
 } from "./catalog-pure.js"
 import { getBotCopy, localizedName, resolveBotLocale, type BotCopy } from "./i18n.js"
 import {
+  homeInlineKeyboard,
   inlineRows,
   renderBotIcon,
   welcomeText,
@@ -137,21 +138,16 @@ export async function showHome(
   customer: Customer | null,
   screen?: BotScreen
 ): Promise<void> {
-  const { store, entitlement } = botCtx
+  const { store } = botCtx
   const chatId = ctx.chat?.id
-  const [nextScreen, wallet] = await Promise.all([
-    chatId
-      ? patchScreen(
-          store.id,
-          chatId,
-          { awaitingSearch: false, awaitingTopupAmount: false, searchQuery: null },
-          screen
-        )
-      : Promise.resolve(null),
-    customer && entitlement.walletEnabled
-      ? walletSummary(store.id, customer.id, store.currency).catch(() => null)
-      : Promise.resolve(null),
-  ])
+  const nextScreen = chatId
+    ? await patchScreen(
+        store.id,
+        chatId,
+        { awaitingSearch: false, awaitingTopupAmount: false, searchQuery: null },
+        screen
+      )
+    : null
   const count = nextScreen ? totalCartQty(nextScreen.cart) : 0
   const username = ctx.from?.username?.trim()
   const firstName = ctx.from?.first_name?.trim()
@@ -159,9 +155,6 @@ export async function showHome(
     ? `@${username}`
     : firstName || "Guest"
   const telegramId = String(ctx.from?.id ?? chatId ?? "")
-  const balanceLabel = wallet
-    ? wallet.balanceLabel
-    : formatMinor(0, store.currency)
 
   const cfg = store.botUiConfigJson
   const locale = resolveBotLocale(
@@ -173,13 +166,6 @@ export async function showHome(
   const iconBrand = renderBotIcon(cfg, "brand", "🛍")
   const iconId = renderBotIcon(cfg, "id", "✅")
   const iconUser = renderBotIcon(cfg, "user", "💼")
-  const iconBalance = renderBotIcon(cfg, "balance", "💵")
-  const iconCatalog = renderBotIcon(cfg, "catalog", "🛒")
-  const iconWallet = renderBotIcon(cfg, "wallet", "💼")
-  const iconProfile = renderBotIcon(cfg, "profile", "👤")
-  const iconOrders = renderBotIcon(cfg, "orders", "📦")
-  const iconLanguage = renderBotIcon(cfg, "language", "🌐")
-  const iconSupport = renderBotIcon(cfg, "support", "💬")
 
   const bodyLines = [
     `${iconBrand} <b>${copy.welcomeHeading} ${escapeHtml(store.name)}</b> — ${escapeHtml(userMention)}!`,
@@ -190,24 +176,16 @@ export async function showHome(
     `${iconBrand} <b>${copy.accountInfo}</b>`,
     `${iconId} ID: <code>${escapeHtml(telegramId)}</code>`,
     `${iconUser} User: ${escapeHtml(userMention)}`,
-    `${iconBalance} Balance: <b>${escapeHtml(balanceLabel)}</b>`,
-    "",
-    "────────────────────",
-    "",
-    `${iconBrand} <b>${copy.features}</b>`,
-    `${iconCatalog} ${copy.productsLabel}`,
-    `${iconWallet} ${copy.addFundsLabel} · ${iconProfile} ${copy.profileLabel}`,
-    `${iconOrders} ${copy.ordersLabel} · ${iconLanguage} ${copy.languageLabel}`,
-    `${iconSupport} ${copy.supportLabel}`,
   ]
 
-  const keyboard =
-    chatId && count > 0
-      ? inlineRows(
-          [[{ text: `${copy.viewCart} (${count})`, data: "m:cart", icon: "cart" }]],
-          { config: cfg }
-        )
-      : undefined
+  const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
+  const keyboard = homeInlineKeyboard(cfg, miniAppUrl, {
+    locale,
+    cartButton:
+      chatId && count > 0
+        ? { text: `${copy.viewCart} (${count})`, data: "m:cart" }
+        : undefined,
+  })
   await renderText(ctx, bodyLines.join("\n"), keyboard)
 }
 
@@ -385,7 +363,7 @@ export async function showProduct(
   productId: string,
   screen?: BotScreen
 ): Promise<void> {
-  const { store, entitlement } = botCtx
+  const { store } = botCtx
   const chatId = ctx.chat?.id
   if (chatId) {
     await sendActionHint(ctx, "upload_photo")
@@ -467,7 +445,6 @@ export async function showProduct(
     variants: product.variants,
     selectedVariantId: firstInStock?.id ?? null,
     qty: 1,
-    walletEnabled: entitlement.walletEnabled,
     cartQty: currentScreen ? totalCartQty(currentScreen.cart) : 0,
     locale,
   })
@@ -549,7 +526,7 @@ export async function updateProductSelection(
   change: { variantId?: string; qtyDelta?: number },
   screen: BotScreen
 ): Promise<void> {
-  const { store, entitlement } = botCtx
+  const { store } = botCtx
   const chatId = ctx.chat?.id
   if (!chatId) return
   if (!screen.productId) {
@@ -598,7 +575,6 @@ export async function updateProductSelection(
     variants: product.variants,
     selectedVariantId: nextVariant.id,
     qty: nextQty,
-    walletEnabled: entitlement.walletEnabled,
     cartQty: totalCartQty(screen.cart),
     locale,
   })
@@ -624,7 +600,6 @@ export function buildProductKeyboard(input: {
   }>
   selectedVariantId: string | null
   qty: number
-  walletEnabled: boolean
   cartQty?: number
   locale?: BotLanguage
 }): InlineKeyboard {
@@ -667,21 +642,13 @@ export function buildProductKeyboard(input: {
       cartRow.push({ text: copy.viewCart, data: "m:cart", icon: "cart" })
     }
     rows.push(cartRow)
-    const payRow: Array<BotButtonSpec> = []
-    if (input.walletEnabled) {
-      payRow.push({
-        text: copy.payWithWallet,
-        data: `w:${selected.id}:${safeQty}`,
-        icon: "wallet",
-        fallbackEmoji: "👛",
-      })
-    }
-    payRow.push({
-      text: copy.payWithKhqr,
-      data: `k:${selected.id}:${safeQty}`,
-      icon: "khqr",
-    })
-    rows.push(payRow)
+    rows.push([
+      {
+        text: copy.payWithKhqr,
+        data: `k:${selected.id}:${safeQty}`,
+        icon: "khqr",
+      },
+    ])
   }
 
   rows.push([

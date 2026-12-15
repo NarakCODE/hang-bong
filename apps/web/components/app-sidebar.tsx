@@ -234,6 +234,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       "settings:bot",
     ] as const
   ).some((perm) => hasStorePermission(role, perm))
+  const defaultSettingsHref = hasStorePermission(role, "settings:payment")
+    ? "/settings/store"
+    : "/settings/profile"
   const canInvite = hasStorePermission(role, "team:invite_below_manager")
 
   const matchedRouteHref = matchRouteHref(pathname, visibleItems)
@@ -354,7 +357,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 value={activeStore.id}
                 locale={locale}
                 onValueChange={setActiveStoreId}
-                settingsHref={canOpenSettings ? "/settings" : undefined}
+                settingsHref={canOpenSettings ? defaultSettingsHref : undefined}
                 inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
                 onSettingsClick={
                   canOpenSettings

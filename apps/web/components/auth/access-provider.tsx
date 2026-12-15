@@ -47,9 +47,11 @@ export function AccessProvider({
   const [isSwitchingStore, startTransition] = React.useTransition()
   const lastUserIdRef = React.useRef(user.id)
 
-  React.useEffect(() => {
+  const [prevUser, setPrevUser] = React.useState(user)
+  if (user !== prevUser) {
+    setPrevUser(user)
     setCurrentUser(user)
-  }, [user])
+  }
 
   const updateUser = React.useCallback(
     (updater: Partial<SessionUser> | ((prev: SessionUser) => SessionUser)) => {

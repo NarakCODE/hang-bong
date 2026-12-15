@@ -43,6 +43,7 @@ import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAdmin } from "@/components/admin/admin-provider"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import { hasStorePermission, type Locale } from "@/lib/hangbong-types"
 import { isPlatformAdminSession } from "@/lib/models/access"
 import {
@@ -465,6 +466,7 @@ export function MerchantPageSearchProvider({
         window.open(entry.href, "_blank", "noopener,noreferrer")
         return
       }
+      notifyNavigationStart(entry.href)
       router.push(entry.href)
     },
     [router]
@@ -546,6 +548,7 @@ export function AdminPageSearchProvider({
 
   const handleNavigate = React.useCallback(
     (entry: PageSearchEntry) => {
+      notifyNavigationStart(entry.href)
       router.push(entry.href)
     },
     [router]
