@@ -116,7 +116,7 @@ function DialogOverlay({
         'fixed inset-0 ease-out',
         animated &&
           'data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-100 motion-reduce:data-[state=closed]:duration-100 has-[+[data-slot=dialog-content]_[data-slot=command-bar]]:animate-none! has-[+[data-slot=dialog-content]_[data-slot=command-bar]]:duration-0!',
-        zIndex === 'drawer' ? 'z-[60]' : 'z-50',
+        zIndex === 'drawer' ? 'z-60' : 'z-50',
         darkerBackground ? 'bg-black/45' : 'bg-black/25',
         withBackdropBlur && 'backdrop-blur-[2px]',
         className,

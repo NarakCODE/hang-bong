@@ -575,15 +575,44 @@ function Button({
       )
     }
 
+    const {
+      onClick,
+      onMouseEnter,
+      onFocus,
+      onBlur,
+      id,
+      title,
+      "aria-label": ariaLabel,
+      "aria-current": ariaCurrent,
+      "aria-describedby": ariaDescribedBy,
+    } = props
+
     return (
       <Link
         href={href}
         prefetch={prefetch}
+        id={id}
+        title={title}
+        aria-label={ariaLabel}
+        aria-current={ariaCurrent}
+        aria-describedby={ariaDescribedBy}
         aria-invalid={error || undefined}
         data-slot="button"
         data-mode={resolvedMode}
         data-size={normalizedSize}
         className={classes}
+        onClick={
+          onClick as unknown as React.ComponentProps<typeof Link>["onClick"]
+        }
+        onMouseEnter={
+          onMouseEnter as unknown as React.ComponentProps<
+            typeof Link
+          >["onMouseEnter"]
+        }
+        onFocus={
+          onFocus as unknown as React.ComponentProps<typeof Link>["onFocus"]
+        }
+        onBlur={onBlur as unknown as React.ComponentProps<typeof Link>["onBlur"]}
       >
         {innerContent}
       </Link>

@@ -117,10 +117,19 @@ export function TurnstileWidget({
   const containerRef = React.useRef<HTMLDivElement | null>(null)
   const widgetIdRef = React.useRef<string | null>(null)
   const onTokenChangeRef = React.useRef(onTokenChange)
-  onTokenChangeRef.current = onTokenChange
+
+  React.useEffect(() => {
+    onTokenChangeRef.current = onTokenChange
+  }, [onTokenChange])
 
   const [token, setToken] = React.useState("")
   const [widgetError, setWidgetError] = React.useState<string | null>(null)
+  const [prevResetSignal, setPrevResetSignal] = React.useState(resetSignal)
+  if (resetSignal !== prevResetSignal) {
+    setPrevResetSignal(resetSignal)
+    setToken("")
+    setWidgetError(null)
+  }
 
   React.useEffect(() => {
     if (!siteKey) return
@@ -210,8 +219,6 @@ export function TurnstileWidget({
 
   React.useEffect(() => {
     if (resetSignal === 0) return
-    setToken("")
-    setWidgetError(null)
     onTokenChangeRef.current("")
     if (widgetIdRef.current && window.turnstile) {
       try {

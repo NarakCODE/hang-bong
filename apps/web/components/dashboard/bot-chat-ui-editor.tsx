@@ -3,7 +3,11 @@
 import * as React from "react"
 import {
   botUiConfigSchema,
+  layoutBotMenuRows,
+  sanitizeBotUiConfig,
   type BotMenuAction,
+  type BotMenuItem,
+  type BotMenuSpan,
   type BotUiConfig,
 } from "@hangbong/contracts"
 
@@ -15,46 +19,48 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { StoreLogo } from "@/components/brand/store-logo"
+import {
+  BotActionSelect,
+  BotButtonEditorDrawer,
+  BotButtonEditorPopover,
+} from "@/components/dashboard/bot-button-editor-popover"
+import {
+  BOT_MENU_ACTION_META,
+  containsKhmer,
+  getEffectiveSpan,
+  getMenuItemIssues,
+  hasMenuItemIssues,
+  isMenuItemValid,
+  sanitizeMenuItemForAction,
+} from "@/components/dashboard/bot-menu-editor-helpers"
 import {
   DashboardCardsSkeleton,
   DashboardInlineError,
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import { useSerializedAutoSave } from "@/hooks/use-auto-save"
 import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Add01Icon,
+  Alert02Icon,
   ArrowDownIcon,
   ArrowUpIcon,
   Copy01Icon,
   Delete02Icon,
+  Edit02Icon,
   Link01Icon,
   Menu09Icon,
+  PlayIcon,
   SentIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons"
 
-const MENU_ACTION_OPTIONS: { value: BotMenuAction; label: string }[] = [
-  { value: "catalog", label: "Products" },
-  { value: "wallet", label: "Add funds" },
-  { value: "profile", label: "Profile" },
-  { value: "orders", label: "Order history" },
-  { value: "language", label: "Language" },
-  { value: "transactions", label: "Transactions" },
-  { value: "keys", label: "My keys" },
-  { value: "support", label: "Support" },
-  { value: "miniapp", label: "Open Mini App" },
-]
-
-const MENU_ACTION_LABELS: Record<BotMenuAction, string> = Object.fromEntries(
-  MENU_ACTION_OPTIONS.map((opt) => [opt.value, opt.label])
-) as Record<BotMenuAction, string>
-
 type ChatPreviewScreen = "welcome" | "catalog" | "support" | "commands"
+type PreviewInteractionMode = "edit" | "test"
 type EditorTab = "messages" | "keyboard" | "commands" | "catalog"
 
 const PREVIEW_SCREEN_OPTIONS: { id: ChatPreviewScreen; label: string }[] = [
@@ -89,9 +95,13 @@ export function BotChatUiEditor({
   botLinkAction,
 }: BotChatUiEditorProps) {
   const { activeStore, botUiConfig, storeStatus } = useHangBong()
-  const serializedConfig = React.useMemo(
-    () => JSON.stringify(botUiConfig),
+  const cleanBotUiConfig = React.useMemo(
+    () => sanitizeBotUiConfig(botUiConfig),
     [botUiConfig]
+  )
+  const serializedConfig = React.useMemo(
+    () => JSON.stringify(cleanBotUiConfig),
+    [cleanBotUiConfig]
   )
   if (storeStatus.loading) {
     return <DashboardCardsSkeleton label="Loading Chat bot" />
@@ -109,6 +119,7 @@ export function BotChatUiEditor({
   return (
     <BotChatUiEditorInner
       key={activeStore.id}
+      botUiConfig={cleanBotUiConfig}
       serializedConfig={serializedConfig}
       title={title}
       isKm={isKm}
@@ -120,6 +131,7 @@ export function BotChatUiEditor({
 }
 
 function BotChatUiEditorInner({
+  botUiConfig,
   serializedConfig,
   title,
   isKm,
@@ -127,6 +139,7 @@ function BotChatUiEditorInner({
   onConnectBot,
   botLinkAction,
 }: {
+  botUiConfig: BotUiConfig
   serializedConfig: string
   title: string
   isKm: boolean
@@ -140,27 +153,26 @@ function BotChatUiEditorInner({
   const {
     activeStore,
     storeStatus,
-    botUiConfig,
     role,
     currency,
     products,
     updateStoreBotUiConfig,
   } = useHangBong()
 
+  const isMobile = useIsMobile()
   const canManageBot = hasStorePermission(role, "settings:bot")
   const [draft, setDraft] = React.useState<BotUiConfig>(botUiConfig)
   const [pageSizeInput, setPageSizeInput] = React.useState(
     String(botUiConfig.catalogPageSize)
   )
-  const [saveStatus, setSaveStatus] = React.useState<
-    "idle" | "saving" | "saved" | "invalid"
-  >("idle")
+  const [saveStatus, setSaveStatus] = React.useState<"idle" | "saving" | "saved">(
+    "idle"
+  )
   const latestDraftRef = React.useRef<BotUiConfig>(botUiConfig)
   const lastSyncedConfigRef = React.useRef(serializedConfig)
-  const lastAttemptedRef = React.useRef(serializedConfig)
+  const savingRef = React.useRef(false)
   const mountedRef = React.useRef(true)
   const saveResetTimerRef = React.useRef<number | null>(null)
-  const autoSave = useSerializedAutoSave(550)
   const [menuKeys, setMenuKeys] = React.useState<string[]>(() =>
     botUiConfig.persistentMenu.map((_, idx) => `menu-init-${idx}`)
   )
@@ -174,6 +186,33 @@ function BotChatUiEditorInner({
   const [editorTab, setEditorTab] = React.useState<EditorTab>("messages")
   const [previewScreen, setPreviewScreen] =
     React.useState<ChatPreviewScreen>("welcome")
+  const [previewMode, setPreviewMode] =
+    React.useState<PreviewInteractionMode>("edit")
+  const [editingIndex, setEditingIndex] = React.useState<number | null>(null)
+  const [editingAnchor, setEditingAnchor] = React.useState<"inline" | "reply">(
+    "inline"
+  )
+  const [editSnapshot, setEditSnapshot] = React.useState<{
+    index: number
+    item: BotMenuItem
+  } | null>(null)
+  const editSnapshotRef = React.useRef<{
+    index: number
+    item: BotMenuItem
+  } | null>(null)
+  const updateEditSnapshot = React.useCallback(
+    (next: { index: number; item: BotMenuItem } | null) => {
+      editSnapshotRef.current = next
+      setEditSnapshot(next)
+    },
+    []
+  )
+  const [simulatedMessage, setSimulatedMessage] = React.useState<{
+    label: string
+    title: string
+    body: string
+    meta?: string
+  } | null>(null)
 
   React.useEffect(() => {
     mountedRef.current = true
@@ -191,16 +230,17 @@ function BotChatUiEditorInner({
     if (serializedConfig === lastSyncedConfigRef.current) return
     const prevSynced = lastSyncedConfigRef.current
     lastSyncedConfigRef.current = serializedConfig
-    lastAttemptedRef.current = serializedConfig
     if (JSON.stringify(latestDraftRef.current) === prevSynced) {
       latestDraftRef.current = botUiConfig
       pageSizeValidRef.current = true
+      updateEditSnapshot(null)
+      setEditingIndex(null)
       setDraft(botUiConfig)
       setPageSizeInput(String(botUiConfig.catalogPageSize))
       setMenuKeys(botUiConfig.persistentMenu.map(() => createRowKey()))
       setCommandKeys(botUiConfig.commands.map(() => createRowKey()))
     }
-  }, [botUiConfig, serializedConfig])
+  }, [botUiConfig, serializedConfig, updateEditSnapshot])
 
   const parsedPageSize = Number(pageSizeInput.trim())
   const pageSizeValid =
@@ -233,96 +273,118 @@ function BotChatUiEditorInner({
         : "Enter a message box placeholder"
       : undefined
 
-  const commitDraft = React.useCallback(
-    async (targetDraft: BotUiConfig, hasPendingInvalidPageSize = false) => {
-      if (hasPendingInvalidPageSize) {
-        if (mountedRef.current) setSaveStatus("invalid")
-        return
-      }
-      const parsed = botUiConfigSchema.safeParse(targetDraft)
-      if (!parsed.success) {
-        if (mountedRef.current) setSaveStatus("invalid")
-        return
-      }
-      const nextSerialized = JSON.stringify(parsed.data)
-      if (nextSerialized === lastAttemptedRef.current) {
-        if (mountedRef.current) setSaveStatus("idle")
-        return
-      }
-      const prevAttempted = lastAttemptedRef.current
-      lastAttemptedRef.current = nextSerialized
+  const isDirty = !pageSizeValid || JSON.stringify(draft) !== serializedConfig
+  const parsedDraft = React.useMemo(
+    () => botUiConfigSchema.safeParse(draft),
+    [draft]
+  )
+  const isDraftValid = pageSizeValid && parsedDraft.success
+
+  const applyDraftUpdate = React.useCallback(
+    (updater: (prev: BotUiConfig) => BotUiConfig) => {
+      const next = updater(latestDraftRef.current)
+      if (next === latestDraftRef.current) return
+      latestDraftRef.current = next
+      setDraft(next)
       if (saveResetTimerRef.current !== null) {
         window.clearTimeout(saveResetTimerRef.current)
         saveResetTimerRef.current = null
       }
-      if (mountedRef.current) setSaveStatus("saving")
-      const ok = await updateStoreBotUiConfig(parsed.data, { quiet: true })
+      setSaveStatus((prev) => (prev === "saved" ? "idle" : prev))
+    },
+    []
+  )
+
+  const handleSave = React.useCallback(async () => {
+    if (!pageSizeValidRef.current || savingRef.current) return
+    const current = latestDraftRef.current
+    if (JSON.stringify(current) === serializedConfig) return
+    const parsed = botUiConfigSchema.safeParse(current)
+    if (!parsed.success) return
+
+    savingRef.current = true
+    if (saveResetTimerRef.current !== null) {
+      window.clearTimeout(saveResetTimerRef.current)
+      saveResetTimerRef.current = null
+    }
+    if (mountedRef.current) setSaveStatus("saving")
+    try {
+      const ok = await updateStoreBotUiConfig(parsed.data)
       if (ok) {
-        lastSyncedConfigRef.current = nextSerialized
+        const savedSerialized = JSON.stringify(parsed.data)
+        lastSyncedConfigRef.current = savedSerialized
+        latestDraftRef.current = parsed.data
         if (mountedRef.current) {
+          setDraft(parsed.data)
+          setPageSizeInput(String(parsed.data.catalogPageSize))
           setSaveStatus("saved")
           saveResetTimerRef.current = window.setTimeout(() => {
             saveResetTimerRef.current = null
             if (mountedRef.current) setSaveStatus("idle")
           }, 2200)
         }
-      } else {
-        lastAttemptedRef.current = prevAttempted
-        if (mountedRef.current) setSaveStatus("idle")
+      } else if (mountedRef.current) {
+        setSaveStatus("idle")
       }
-    },
-    [updateStoreBotUiConfig]
-  )
-
-  const applyDraftUpdate = React.useCallback(
-    (
-      updater: (prev: BotUiConfig) => BotUiConfig,
-      mode: "schedule" | "flush" = "schedule"
-    ) => {
-      const next = updater(latestDraftRef.current)
-      if (next === latestDraftRef.current) return
-      latestDraftRef.current = next
-      setDraft(next)
-      if (mode === "flush") {
-        autoSave.flush(() =>
-          commitDraft(latestDraftRef.current, !pageSizeValidRef.current)
-        )
-      } else {
-        autoSave.schedule(() =>
-          commitDraft(latestDraftRef.current, !pageSizeValidRef.current)
-        )
-      }
-    },
-    [autoSave, commitDraft]
-  )
-
-  const flushPendingSave = React.useCallback(() => {
-    autoSave.flush(() =>
-      commitDraft(latestDraftRef.current, !pageSizeValidRef.current)
-    )
-  }, [autoSave, commitDraft])
-
-  const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault()
-      flushPendingSave()
+    } finally {
+      savingRef.current = false
     }
-  }
+  }, [serializedConfig, updateStoreBotUiConfig])
+
+  const handleDiscard = React.useCallback(() => {
+    if (savingRef.current) return
+    if (saveResetTimerRef.current !== null) {
+      window.clearTimeout(saveResetTimerRef.current)
+      saveResetTimerRef.current = null
+    }
+    latestDraftRef.current = botUiConfig
+    pageSizeValidRef.current = true
+    updateEditSnapshot(null)
+    setEditingIndex(null)
+    setSimulatedMessage(null)
+    setDraft(botUiConfig)
+    setPageSizeInput(String(botUiConfig.catalogPageSize))
+    setMenuKeys(botUiConfig.persistentMenu.map(() => createRowKey()))
+    setCommandKeys(botUiConfig.commands.map(() => createRowKey()))
+    setSaveStatus("idle")
+  }, [botUiConfig, updateEditSnapshot])
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        event.preventDefault()
+        void handleSave()
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [handleSave])
 
   const updateMenuItem = (
     index: number,
-    patch: Partial<{ label: string; action: BotMenuAction }>,
-    mode: "schedule" | "flush" = "schedule"
+    patch: Partial<
+      Pick<BotMenuItem, "label" | "action" | "span" | "replyText" | "url">
+    >
   ) => {
-    applyDraftUpdate(
-      (prev) => ({
-        ...prev,
-        persistentMenu: prev.persistentMenu.map((item, idx) =>
-          idx === index ? { ...item, ...patch } : item
-        ),
-      }),
-      mode
-    )
+    applyDraftUpdate((prev) => ({
+      ...prev,
+      persistentMenu: prev.persistentMenu.map((item, idx) =>
+        idx === index ? { ...item, ...patch } : item
+      ),
+    }))
+  }
+
+  const changeMenuItemAction = (index: number, nextAction: BotMenuAction) => {
+    applyDraftUpdate((prev) => ({
+      ...prev,
+      persistentMenu: prev.persistentMenu.map((item, idx) =>
+        idx === index ? sanitizeMenuItemForAction(item, nextAction) : item
+      ),
+    }))
   }
 
   const moveMenuItem = (index: number, direction: -1 | 1) => {
@@ -339,48 +401,219 @@ function BotChatUiEditorInner({
       next[target] = current
       return next
     })
+    setEditingIndex((prev) =>
+      prev === index ? target : prev === target ? index : prev
+    )
+    if (editSnapshotRef.current) {
+      if (editSnapshotRef.current.index === index) {
+        updateEditSnapshot({ ...editSnapshotRef.current, index: target })
+      } else if (editSnapshotRef.current.index === target) {
+        updateEditSnapshot({ ...editSnapshotRef.current, index })
+      }
+    }
     applyDraftUpdate((prev) => {
       const next = [...prev.persistentMenu]
       const current = next[index]!
       next[index] = next[target]!
       next[target] = current
       return { ...prev, persistentMenu: next }
-    }, "flush")
+    })
   }
 
-  const addMenuItem = () => {
+  const addMenuItem = (openEditorAfterAdd = false) => {
     if (latestDraftRef.current.persistentMenu.length >= 8) return
+    const nextIndex = latestDraftRef.current.persistentMenu.length
+    const newItem: BotMenuItem = {
+      label: isKm ? "ប៊ូតុងថ្មី" : "New button",
+      action: "catalog",
+      span: "half",
+    }
     setMenuKeys((prev) => [...prev, createRowKey()])
-    applyDraftUpdate(
-      (prev) => ({
-        ...prev,
-        persistentMenu: [
-          ...prev.persistentMenu,
-          { label: "New button", action: "catalog" },
-        ],
-      }),
-      "flush"
-    )
+    applyDraftUpdate((prev) => ({
+      ...prev,
+      persistentMenu: [...prev.persistentMenu, newItem],
+    }))
+    if (openEditorAfterAdd) {
+      setPreviewScreen("welcome")
+      setPreviewMode("edit")
+      setSimulatedMessage(null)
+      window.requestAnimationFrame(() => {
+        updateEditSnapshot({ index: nextIndex, item: { ...newItem } })
+        setEditingAnchor("inline")
+        setEditingIndex(nextIndex)
+      })
+    }
   }
 
-  const removeMenuItem = (index: number) => {
+  const removeMenuItem = (index: number, fromContextualEditor = false) => {
     if (latestDraftRef.current.persistentMenu.length <= 1) return
     const nextFocusIndex = Math.min(
       index,
       latestDraftRef.current.persistentMenu.length - 2
     )
+    if (editingIndex === index) {
+      updateEditSnapshot(null)
+      setEditingIndex(null)
+    } else if (editingIndex !== null && index < editingIndex) {
+      setEditingIndex((prev) => (prev !== null ? prev - 1 : null))
+      if (editSnapshotRef.current && editSnapshotRef.current.index > index) {
+        updateEditSnapshot({
+          ...editSnapshotRef.current,
+          index: editSnapshotRef.current.index - 1,
+        })
+      }
+    }
     setMenuKeys((prev) => prev.filter((_, idx) => idx !== index))
-    applyDraftUpdate(
-      (prev) => ({
+    applyDraftUpdate((prev) => ({
+      ...prev,
+      persistentMenu: prev.persistentMenu.filter((_, idx) => idx !== index),
+    }))
+    if (!fromContextualEditor) {
+      window.requestAnimationFrame(() => {
+        ;(
+          menuInputRefs.current[nextFocusIndex] ?? addMenuButtonRef.current
+        )?.focus()
+      })
+    }
+  }
+
+  const openButtonEditor = (
+    index: number,
+    anchor: "inline" | "reply" = "inline"
+  ) => {
+    const target = latestDraftRef.current.persistentMenu[index]
+    if (!target) return
+    updateEditSnapshot({ index, item: { ...target } })
+    setPreviewMode("edit")
+    setSimulatedMessage(null)
+    if (anchor === "inline") {
+      setPreviewScreen("welcome")
+    }
+    setEditingAnchor(anchor)
+    setEditingIndex(index)
+  }
+
+  const canUndoEditing = (index: number): boolean => {
+    const current = draft.persistentMenu[index]
+    if (!editSnapshot || editSnapshot.index !== index || !current) return false
+    return JSON.stringify(editSnapshot.item) !== JSON.stringify(current)
+  }
+
+  const closeAndValidateEditor = (targetIndex: number | null) => {
+    if (targetIndex === null) {
+      updateEditSnapshot(null)
+      setEditingIndex(null)
+      return
+    }
+    const current = latestDraftRef.current.persistentMenu[targetIndex]
+    const snap = editSnapshotRef.current
+    if (
+      current &&
+      !isMenuItemValid(current) &&
+      snap &&
+      snap.index === targetIndex &&
+      isMenuItemValid(snap.item)
+    ) {
+      applyDraftUpdate((prev) => ({
         ...prev,
-        persistentMenu: prev.persistentMenu.filter((_, idx) => idx !== index),
-      }),
-      "flush"
-    )
-    window.requestAnimationFrame(() => {
-      ;(
-        menuInputRefs.current[nextFocusIndex] ?? addMenuButtonRef.current
-      )?.focus()
+        persistentMenu: prev.persistentMenu.map((it, idx) =>
+          idx === targetIndex ? snap.item : it
+        ),
+      }))
+    }
+    updateEditSnapshot(null)
+    setEditingIndex(null)
+  }
+
+  const handleEditorOpenChange = (
+    index: number,
+    anchor: "inline" | "reply",
+    nextOpen: boolean
+  ) => {
+    if (nextOpen) {
+      openButtonEditor(index, anchor)
+      return
+    }
+    closeAndValidateEditor(index)
+  }
+
+  const handleRevertEditing = () => {
+    const snap = editSnapshotRef.current
+    if (!snap) return
+    applyDraftUpdate((prev) => ({
+      ...prev,
+      persistentMenu: prev.persistentMenu.map((it, idx) =>
+        idx === snap.index ? snap.item : it
+      ),
+    }))
+  }
+
+  const handleDoneEditing = () => {
+    if (editingIndex === null) return
+    const current = latestDraftRef.current.persistentMenu[editingIndex]
+    if (current && !isMenuItemValid(current)) return
+    updateEditSnapshot(null)
+    setEditingIndex(null)
+  }
+
+  const handlePreviewModeChange = (next: PreviewInteractionMode) => {
+    if (next === previewMode) return
+    if (editingIndex !== null) {
+      closeAndValidateEditor(editingIndex)
+    }
+    setSimulatedMessage(null)
+    setPreviewMode(next)
+  }
+
+  const simulateButtonTap = (item: BotMenuItem) => {
+    const label = item.label.trim() || (isKm ? "ប៊ូតុង" : "Button")
+    if (item.action === "catalog") {
+      setPreviewScreen("catalog")
+      setSimulatedMessage(null)
+      return
+    }
+    if (item.action === "support") {
+      setPreviewScreen("support")
+      setSimulatedMessage(null)
+      return
+    }
+    setPreviewScreen("welcome")
+    if (item.action === "reply") {
+      setSimulatedMessage({
+        label,
+        title: isKm ? "សារឆ្លើយតបផ្ទាល់ខ្លួន" : "Custom auto-reply",
+        body:
+          item.replyText?.trim() ||
+          (isKm ? "មិនទាន់មានសារឆ្លើយតបនៅឡើយទេ" : "No reply message configured yet."),
+      })
+      return
+    }
+    if (item.action === "url") {
+      setSimulatedMessage({
+        label,
+        title: isKm ? "បើកតំណខាងក្រៅ" : "Open external link",
+        body:
+          item.url?.trim() ||
+          (isKm ? "មិនទាន់មានតំណ URL" : "No destination URL configured yet."),
+        meta: isKm ? "បើកក្នុងកម្មវិធីរុករក" : "Opens in browser",
+      })
+      return
+    }
+    if (item.action === "miniapp") {
+      setSimulatedMessage({
+        label,
+        title: activeStore.name,
+        body:
+          draft.menuButtonText.trim() || (isKm ? "បើកហាង" : "Open shop"),
+        meta: `/s/${activeStore.slug}`,
+      })
+      return
+    }
+    const meta = BOT_MENU_ACTION_META[item.action]
+    setSimulatedMessage({
+      label,
+      title: isKm ? meta.labelKm : meta.label,
+      body: isKm ? meta.descriptionKm : meta.description,
     })
   }
 
@@ -399,19 +632,16 @@ function BotChatUiEditorInner({
   const addCommand = () => {
     if (latestDraftRef.current.commands.length >= 20) return
     setCommandKeys((prev) => [...prev, createRowKey()])
-    applyDraftUpdate(
-      (prev) => ({
-        ...prev,
-        commands: [
-          ...prev.commands,
-          {
-            command: `cmd_${prev.commands.length + 1}`,
-            description: "View store details",
-          },
-        ],
-      }),
-      "flush"
-    )
+    applyDraftUpdate((prev) => ({
+      ...prev,
+      commands: [
+        ...prev.commands,
+        {
+          command: `cmd_${prev.commands.length + 1}`,
+          description: "View store details",
+        },
+      ],
+    }))
   }
 
   const removeCommand = (index: number) => {
@@ -421,13 +651,10 @@ function BotChatUiEditorInner({
       latestDraftRef.current.commands.length - 2
     )
     setCommandKeys((prev) => prev.filter((_, idx) => idx !== index))
-    applyDraftUpdate(
-      (prev) => ({
-        ...prev,
-        commands: prev.commands.filter((_, idx) => idx !== index),
-      }),
-      "flush"
-    )
+    applyDraftUpdate((prev) => ({
+      ...prev,
+      commands: prev.commands.filter((_, idx) => idx !== index),
+    }))
     window.requestAnimationFrame(() => {
       ;(
         commandInputRefs.current[nextFocusIndex] ?? addCommandButtonRef.current
@@ -507,31 +734,39 @@ function BotChatUiEditorInner({
             aria-live="polite"
             className={cn(
               "text-body-mini-medium transition-opacity duration-150 ease-out motion-reduce:transition-none",
-              saveStatus === "invalid"
-                ? "text-red-emphasis opacity-100"
-                : saveStatus === "idle"
-                  ? "text-text-secondary opacity-0"
-                  : "text-text-secondary opacity-100"
+              saveStatus === "saving"
+                ? "text-text-secondary opacity-100"
+                : saveStatus === "saved" && !isDirty
+                  ? "text-text-secondary opacity-100"
+                  : isDirty && !isDraftValid
+                    ? "text-red-emphasis opacity-100"
+                    : isDirty
+                      ? "text-amber-emphasis opacity-100"
+                      : "text-text-secondary opacity-0"
             )}
           >
             {saveStatus === "saving"
               ? isKm
-                ? "កំពុងរក្សាទុកការផ្លាស់ប្តូរ..."
-                : "Saving changes…"
-              : saveStatus === "saved"
+                ? "កំពុងរក្សាទុក..."
+                : "Saving…"
+              : saveStatus === "saved" && !isDirty
                 ? isKm
                   ? "បានរក្សាទុកការផ្លាស់ប្តូរ"
                   : "Changes saved"
-                : saveStatus === "invalid"
+                : isDirty && !isDraftValid
                   ? isKm
                     ? "សូមកែប្រអប់ដែលមានបញ្ហាដើម្បីរក្សាទុក"
                     : "Fix highlighted fields to save"
-                  : ""}
+                  : isDirty
+                    ? isKm
+                      ? "មានការផ្លាស់ប្តូរមិនទាន់រក្សាទុក"
+                      : "Unsaved changes"
+                    : ""}
           </span>
           {!activeStore.botConnected && onConnectBot ? (
             <Button
               type="button"
-              mode="primary"
+              mode="secondary"
               iconStart={
                 <HugeiconsIcon icon={Link01Icon} strokeWidth={2} aria-hidden="true" />
               }
@@ -541,7 +776,7 @@ function BotChatUiEditorInner({
             </Button>
           ) : !activeStore.botConnected && connectBotHref ? (
             <Button
-              mode="primary"
+              mode="secondary"
               href={connectBotHref}
               iconStart={
                 <HugeiconsIcon icon={Link01Icon} strokeWidth={2} aria-hidden="true" />
@@ -572,6 +807,31 @@ function BotChatUiEditorInner({
                   : "Copy bot link"}
             </Button>
           ) : null}
+          {isDirty && saveStatus !== "saving" ? (
+            <Button
+              type="button"
+              mode="ghost"
+              size="small"
+              onClick={handleDiscard}
+            >
+              {isKm ? "បោះបង់" : "Discard"}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            mode="primary"
+            size="small"
+            disabled={!isDirty || !isDraftValid || saveStatus === "saving"}
+            onClick={() => void handleSave()}
+          >
+            {saveStatus === "saving"
+              ? isKm
+                ? "កំពុងរក្សាទុក..."
+                : "Saving…"
+              : isKm
+                ? "រក្សាទុកការផ្លាស់ប្តូរ"
+                : "Save changes"}
+          </Button>
         </div>
       </div>
 
@@ -642,13 +902,10 @@ function BotChatUiEditorInner({
                         <Dropdown.RadioGroup
                           value={draft.language}
                           onValueChange={(next) =>
-                            applyDraftUpdate(
-                              (prev) => ({
-                                ...prev,
-                                language: next as BotUiConfig["language"],
-                              }),
-                              "flush"
-                            )
+                            applyDraftUpdate((prev) => ({
+                              ...prev,
+                              language: next as BotUiConfig["language"],
+                            }))
                           }
                         >
                           <Dropdown.RadioItem value="en">
@@ -698,7 +955,6 @@ function BotChatUiEditorInner({
                           errorMessage={welcomeEnError}
                           value={draft.welcomeText}
                           onFocus={() => setPreviewScreen("welcome")}
-                          onBlur={flushPendingSave}
                           onChange={(event) =>
                             applyDraftUpdate((prev) => ({
                               ...prev,
@@ -728,7 +984,6 @@ function BotChatUiEditorInner({
                           contentClassName="leading-relaxed"
                           value={draft.welcomeTextKm ?? ""}
                           onFocus={() => setPreviewScreen("welcome")}
-                          onBlur={flushPendingSave}
                           onChange={(event) =>
                             applyDraftUpdate((prev) => ({
                               ...prev,
@@ -760,7 +1015,6 @@ function BotChatUiEditorInner({
                       }
                       value={draft.supportText ?? ""}
                       onFocus={() => setPreviewScreen("support")}
-                      onBlur={flushPendingSave}
                       onChange={(event) =>
                         applyDraftUpdate((prev) => ({
                           ...prev,
@@ -780,13 +1034,13 @@ function BotChatUiEditorInner({
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-body-small-medium text-text-primary tabular-nums">
                       {isKm
-                        ? `ប៊ូតុងក្តារចុច (${draft.persistentMenu.length} / 8)`
-                        : `Chat keyboard buttons (${draft.persistentMenu.length} / 8)`}
+                        ? `ប៊ូតុងសារស្វាគមន៍ និងក្តារចុច (${draft.persistentMenu.length} / 8)`
+                        : `Action buttons (${draft.persistentMenu.length} / 8)`}
                     </span>
                     <span className="text-body-mini-regular text-text-secondary">
                       {isKm
-                        ? "ប៊ូតុងរហ័សបង្ហាញនៅខាងក្រោមប្រអប់ផ្ញើសារក្នុង Telegram"
-                        : "Shortcut buttons shown below the Telegram message box"}
+                        ? "បង្ហាញទាំងក្រោមសារស្វាគមន៍ និងនៅខាងក្រោមប្រអប់ផ្ញើសារ — ឬចុចប៊ូតុងក្នុងការមើលជាមុន"
+                        : "Shown under /start and below the message box — or click any button in the preview"}
                     </span>
                   </div>
                   {draft.persistentMenu.length < 8 ? (
@@ -795,121 +1049,235 @@ function BotChatUiEditorInner({
                       type="button"
                       mode="secondary"
                       size="small"
-                      iconStart={<HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />}
-                      onClick={addMenuItem}
+                      iconStart={
+                        <HugeiconsIcon
+                          icon={Add01Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      }
+                      onClick={() => addMenuItem(false)}
                     >
                       {isKm ? "បន្ថែមប៊ូតុង" : "Add button"}
                     </Button>
                   ) : null}
                 </div>
 
-                <div className="hidden @md:grid @md:grid-cols-[minmax(0,1fr)_10rem_6.5rem] @md:items-center @md:gap-2 px-0.5 text-body-mini-medium text-text-secondary">
+                <div className="hidden px-0.5 text-body-mini-medium text-text-secondary @md:grid @md:grid-cols-[minmax(0,1fr)_11.5rem_auto] @md:items-center @md:gap-2">
                   <span>{isKm ? "អក្សរប៊ូតុង" : "Button label"}</span>
                   <span>{isKm ? "សកម្មភាព" : "Action"}</span>
                   <span className="sr-only">Row actions</span>
                 </div>
 
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-3">
                   {draft.persistentMenu.map((item, index) => {
-                    const labelError =
-                      item.label.trim().length === 0
-                        ? isKm
-                          ? "សូមបញ្ចូលអក្សរប៊ូតុង"
-                          : "Enter a button label"
-                        : undefined
+                    const issues = getMenuItemIssues(
+                      item,
+                      index,
+                      draft.persistentMenu,
+                      {
+                        isKm,
+                      }
+                    )
+                    const effectiveSpan = getEffectiveSpan(item, index)
                     const itemName = item.label.trim() || `button ${index + 1}`
+                    const isActiveInPreview = editingIndex === index
                     return (
-                    <div
-                      key={menuKeys[index] ?? `menu-${index}`}
-                      className="grid grid-cols-1 gap-2 @md:grid-cols-[minmax(0,1fr)_10rem_6.5rem] @md:items-start"
-                    >
-                      <div className="min-w-0">
-                        <Input
-                          ref={(node) => {
-                            menuInputRefs.current[index] = node
-                          }}
-                          aria-label={`Button ${index + 1} label`}
-                          placeholder="Browse products"
-                          maxLength={32}
-                          error={Boolean(labelError)}
-                          errorMessage={labelError}
-                          value={item.label}
-                          onBlur={flushPendingSave}
-                          onKeyDown={handleInputKeyDown}
-                          onChange={(event) =>
-                            updateMenuItem(index, { label: event.target.value })
-                          }
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <Dropdown.Root>
-                          <Dropdown.Trigger
-                            fullSizeAndButtonWithChevronToTheRight
-                            mode="field"
-                            aria-label={`Button ${index + 1} action`}
-                            className="w-full"
-                          >
-                            {MENU_ACTION_LABELS[item.action]}
-                          </Dropdown.Trigger>
-                          <Dropdown.Content align="start" size={184}>
-                            <Dropdown.RadioGroup
+                      <div
+                        key={menuKeys[index] ?? `menu-${index}`}
+                        className={cn(
+                          "flex flex-col gap-2 rounded-lg border p-2.5 transition-colors duration-150 ease-out motion-reduce:transition-none",
+                          isActiveInPreview
+                            ? "border-brand-cobalt bg-blue-muted-fill/35"
+                            : "border-border-gray bg-bg-primary"
+                        )}
+                      >
+                        <div className="grid grid-cols-1 gap-2 @md:grid-cols-[minmax(0,1fr)_11.5rem_auto] @md:items-start">
+                          <div className="min-w-0">
+                            <Input
+                              ref={(node) => {
+                                menuInputRefs.current[index] = node
+                              }}
+                              aria-label={`Button ${index + 1} label`}
+                              placeholder={
+                                isKm ? "មើលទំនិញ" : "Browse products"
+                              }
+                              maxLength={32}
+                              error={Boolean(issues.labelError)}
+                              errorMessage={issues.labelError}
+                              value={item.label}
+                              onFocus={() => setPreviewScreen("welcome")}
+                              onChange={(event) =>
+                                updateMenuItem(index, {
+                                  label: event.target.value,
+                                })
+                              }
+                              className={cn(
+                                containsKhmer(item.label) && "leading-relaxed"
+                              )}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <BotActionSelect
                               value={item.action}
-                              onValueChange={(value) =>
-                                updateMenuItem(
-                                  index,
-                                  {
-                                    action: value as BotMenuAction,
-                                  },
-                                  "flush"
-                                )
+                              onValueChange={(nextAction) =>
+                                changeMenuItemAction(index, nextAction)
+                              }
+                              isKm={isKm}
+                              ariaLabel={`Button ${index + 1} action`}
+                            />
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1">
+                            <Button
+                              type="button"
+                              mode="secondary"
+                              size="small"
+                              aria-label={`Toggle ${itemName} width (${effectiveSpan})`}
+                              onClick={() =>
+                                updateMenuItem(index, {
+                                  span:
+                                    effectiveSpan === "full" ? "half" : "full",
+                                })
                               }
                             >
-                              {MENU_ACTION_OPTIONS.map((option) => (
-                                <Dropdown.RadioItem
-                                  key={option.value}
-                                  value={option.value}
-                                >
-                                  {option.label}
-                                </Dropdown.RadioItem>
-                              ))}
-                            </Dropdown.RadioGroup>
-                          </Dropdown.Content>
-                        </Dropdown.Root>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="icon"
-                          disabled={index === 0}
-                          aria-label={`Move ${itemName} up`}
-                          iconStart={<HugeiconsIcon icon={ArrowUpIcon} strokeWidth={2} aria-hidden="true" />}
-                          onClick={() => moveMenuItem(index, -1)}
-                        />
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          size="icon"
-                          disabled={index === draft.persistentMenu.length - 1}
-                          aria-label={`Move ${itemName} down`}
-                          iconStart={<HugeiconsIcon icon={ArrowDownIcon} strokeWidth={2} aria-hidden="true" />}
-                          onClick={() => moveMenuItem(index, 1)}
-                        />
-                        {draft.persistentMenu.length > 1 ? (
-                          <Button
-                            type="button"
-                            mode="ghost"
-                            size="icon"
-                            aria-label={`Remove ${itemName}`}
-                            iconStart={<HugeiconsIcon icon={Delete02Icon} strokeWidth={2} aria-hidden="true" />}
-                            onClick={() => removeMenuItem(index)}
+                              {effectiveSpan === "full"
+                                ? isKm
+                                  ? "ពេញ"
+                                  : "Full"
+                                : isKm
+                                  ? "ពាក់កណ្តាល"
+                                  : "Half"}
+                            </Button>
+                            <Button
+                              type="button"
+                              mode={isActiveInPreview ? "primary" : "ghost"}
+                              size="icon"
+                              aria-label={`Edit ${itemName} in preview`}
+                              iconStart={
+                                <HugeiconsIcon
+                                  icon={Edit02Icon}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                              }
+                              onClick={() => openButtonEditor(index, "inline")}
+                            />
+                            <Button
+                              type="button"
+                              mode="ghost"
+                              size="icon"
+                              disabled={index === 0}
+                              aria-label={`Move ${itemName} up`}
+                              iconStart={
+                                <HugeiconsIcon
+                                  icon={ArrowUpIcon}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                              }
+                              onClick={() => moveMenuItem(index, -1)}
+                            />
+                            <Button
+                              type="button"
+                              mode="ghost"
+                              size="icon"
+                              disabled={index === draft.persistentMenu.length - 1}
+                              aria-label={`Move ${itemName} down`}
+                              iconStart={
+                                <HugeiconsIcon
+                                  icon={ArrowDownIcon}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                              }
+                              onClick={() => moveMenuItem(index, 1)}
+                            />
+                            {draft.persistentMenu.length > 1 ? (
+                              <Button
+                                type="button"
+                                mode="ghost"
+                                size="icon"
+                                aria-label={`Remove ${itemName}`}
+                                iconStart={
+                                  <HugeiconsIcon
+                                    icon={Delete02Icon}
+                                    strokeWidth={2}
+                                    aria-hidden="true"
+                                  />
+                                }
+                                onClick={() => removeMenuItem(index, false)}
+                              />
+                            ) : (
+                              <span
+                                className="inline-block size-8 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        {item.action === "reply" ? (
+                          <Textarea
+                            aria-label={`Button ${index + 1} reply message`}
+                            rows={2}
+                            maxLength={500}
+                            placeholder={
+                              isKm
+                                ? "សរសេរសារឆ្លើយតបនៅទីនេះ..."
+                                : "Write the auto-reply customers receive when tapping this button..."
+                            }
+                            error={Boolean(issues.replyError)}
+                            errorMessage={issues.replyError}
+                            value={item.replyText ?? ""}
+                            onFocus={() => setPreviewScreen("welcome")}
+                            onChange={(event) =>
+                              updateMenuItem(index, {
+                                replyText: event.target.value,
+                              })
+                            }
+                            contentClassName={cn(
+                              containsKhmer(item.replyText ?? "") &&
+                                "leading-relaxed"
+                            )}
                           />
-                        ) : (
-                          <span className="inline-block size-8 shrink-0" aria-hidden="true" />
-                        )}
+                        ) : null}
+
+                        {item.action === "url" ? (
+                          <Input
+                            type="url"
+                            aria-label={`Button ${index + 1} destination URL`}
+                            maxLength={500}
+                            placeholder="https://maps.google.com/..."
+                            error={Boolean(issues.urlError)}
+                            errorMessage={issues.urlError}
+                            value={item.url ?? ""}
+                            onFocus={() => setPreviewScreen("welcome")}
+                            onChange={(event) =>
+                              updateMenuItem(index, { url: event.target.value })
+                            }
+                          />
+                        ) : null}
+
+                        {issues.warnings.length > 0 ? (
+                          <div className="flex items-start gap-2 rounded-md border border-amber-border bg-amber-muted-fill px-2.5 py-1.5 text-body-mini-regular text-amber-emphasis">
+                            <HugeiconsIcon
+                              icon={Alert02Icon}
+                              strokeWidth={2}
+                              aria-hidden="true"
+                              className="mt-0.5 size-3.5 shrink-0"
+                            />
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              {issues.warnings.map((warning) => (
+                                <span key={warning} className="wrap-break-word">
+                                  {warning}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
-                    </div>
-                  )})}
+                    )
+                  })}
                 </div>
               </Tabs.Content>
 
@@ -983,8 +1351,6 @@ function BotChatUiEditorInner({
                           error={Boolean(cmdSlugError)}
                           errorMessage={cmdSlugError}
                           value={cmd.command}
-                          onBlur={flushPendingSave}
-                          onKeyDown={handleInputKeyDown}
                           onChange={(event) =>
                             updateCommand(index, {
                               command: event.target.value
@@ -1002,8 +1368,6 @@ function BotChatUiEditorInner({
                           error={Boolean(cmdDescError)}
                           errorMessage={cmdDescError}
                           value={cmd.description}
-                          onBlur={flushPendingSave}
-                          onKeyDown={handleInputKeyDown}
                           onChange={(event) =>
                             updateCommand(index, {
                               description: event.target.value,
@@ -1045,8 +1409,6 @@ function BotChatUiEditorInner({
                       error={Boolean(menuButtonTextError)}
                       errorMessage={menuButtonTextError}
                       value={draft.menuButtonText}
-                      onBlur={flushPendingSave}
-                      onKeyDown={handleInputKeyDown}
                       onChange={(event) =>
                         applyDraftUpdate((prev) => ({
                           ...prev,
@@ -1065,8 +1427,6 @@ function BotChatUiEditorInner({
                       error={Boolean(inputPlaceholderError)}
                       errorMessage={inputPlaceholderError}
                       value={draft.inputPlaceholder}
-                      onBlur={flushPendingSave}
-                      onKeyDown={handleInputKeyDown}
                       onChange={(event) =>
                         applyDraftUpdate((prev) => ({
                           ...prev,
@@ -1109,13 +1469,10 @@ function BotChatUiEditorInner({
                           value={draft.catalogView ?? "list"}
                           onValueChange={(value) => {
                             if (value === "list" || value === "image") {
-                              applyDraftUpdate(
-                                (prev) => ({
-                                  ...prev,
-                                  catalogView: value,
-                                }),
-                                "flush"
-                              )
+                              applyDraftUpdate((prev) => ({
+                                ...prev,
+                                catalogView: value,
+                              }))
                               setPreviewScreen("catalog")
                             }
                           }}
@@ -1156,8 +1513,6 @@ function BotChatUiEditorInner({
                         errorMessage={pageSizeError}
                         value={pageSizeInput}
                         onFocus={() => setPreviewScreen("catalog")}
-                        onBlur={flushPendingSave}
-                        onKeyDown={handleInputKeyDown}
                         onChange={(event) => {
                           const raw = event.target.value
                           setPageSizeInput(raw)
@@ -1169,8 +1524,9 @@ function BotChatUiEditorInner({
                             parsed > 20
                           ) {
                             pageSizeValidRef.current = false
-                            autoSave.clearTimer()
-                            setSaveStatus("invalid")
+                            setSaveStatus((prev) =>
+                              prev === "saved" ? "idle" : prev
+                            )
                             return
                           }
                           pageSizeValidRef.current = true
@@ -1196,23 +1552,59 @@ function BotChatUiEditorInner({
           <h2 id="bot-live-preview-heading" className="sr-only">
             {isKm ? "ការមើលជាមុន" : "Live preview"}
           </h2>
-          <SegmentedToggleGroup.Root
-            size="small"
-            value={previewScreen}
-            onValueChange={(next) => setPreviewScreen(next as ChatPreviewScreen)}
-            aria-label="Preview screen"
-            className="w-full"
-          >
-            {PREVIEW_SCREEN_OPTIONS.map((screen) => (
-              <SegmentedToggleGroup.Item
-                key={screen.id}
-                value={screen.id}
-                className="flex-1"
+
+          <div className="flex flex-col gap-2">
+            <SegmentedToggleGroup.Root
+              size="small"
+              value={previewScreen}
+              onValueChange={(next) => setPreviewScreen(next as ChatPreviewScreen)}
+              aria-label="Preview screen"
+              className="w-full"
+            >
+              {PREVIEW_SCREEN_OPTIONS.map((screen) => (
+                <SegmentedToggleGroup.Item
+                  key={screen.id}
+                  value={screen.id}
+                  className="flex-1"
+                >
+                  {screen.label}
+                </SegmentedToggleGroup.Item>
+              ))}
+            </SegmentedToggleGroup.Root>
+
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="text-body-mini-regular text-text-secondary">
+                {previewMode === "edit"
+                  ? isKm
+                    ? "ចុចប៊ូតុងណាមួយដើម្បីកែសម្រួល"
+                    : "Click any button to edit"
+                  : isKm
+                    ? "សាកល្បងចុចប៊ូតុងដូចអតិថិជន"
+                    : "Tap buttons to test shopper flow"}
+              </span>
+              <SegmentedToggleGroup.Root
+                size="small"
+                value={previewMode}
+                onValueChange={(next) =>
+                  handlePreviewModeChange(next as PreviewInteractionMode)
+                }
+                aria-label={isKm ? "របៀបមើលជាមុន" : "Preview mode"}
               >
-                {screen.label}
-              </SegmentedToggleGroup.Item>
-            ))}
-          </SegmentedToggleGroup.Root>
+                <SegmentedToggleGroup.Item value="edit">
+                  <span className="inline-flex items-center gap-1">
+                    <HugeiconsIcon icon={Edit02Icon} strokeWidth={2} aria-hidden="true" className="size-3" />
+                    <span>{isKm ? "កែ" : "Edit"}</span>
+                  </span>
+                </SegmentedToggleGroup.Item>
+                <SegmentedToggleGroup.Item value="test">
+                  <span className="inline-flex items-center gap-1">
+                    <HugeiconsIcon icon={PlayIcon} strokeWidth={2} aria-hidden="true" className="size-3" />
+                    <span>{isKm ? "សាកល្បង" : "Test"}</span>
+                  </span>
+                </SegmentedToggleGroup.Item>
+              </SegmentedToggleGroup.Root>
+            </div>
+          </div>
 
           <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-border-gray bg-bg-base text-text-primary">
             {/* Telegram chat header */}
@@ -1246,8 +1638,183 @@ function BotChatUiEditorInner({
               </div>
 
               {previewScreen === "welcome" ? (
-                <div className="max-w-prose self-start whitespace-pre-line rounded-xl bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
-                  {previewWelcome}
+                <div className="flex w-full max-w-full flex-col gap-1.5 self-start">
+                  <div className="max-w-prose self-start whitespace-pre-line rounded-xl bg-bg-primary px-3.5 py-2.5 text-body-small-regular leading-relaxed text-text-primary">
+                    {previewWelcome}
+                  </div>
+
+                  {/* Click-to-edit Telegram inline welcome buttons */}
+                  <div
+                    role="group"
+                    aria-label={
+                      isKm ? "ប៊ូតុងសារស្វាគមន៍" : "Welcome message buttons"
+                    }
+                    className="flex flex-col gap-1.5"
+                  >
+                    {layoutBotMenuRows(draft.persistentMenu).map(
+                      (row, rowIndex) => (
+                        <div
+                          key={`inline-row-${rowIndex}`}
+                          className={cn(
+                            "grid gap-1.5",
+                            row.length === 2 ? "grid-cols-2" : "grid-cols-1"
+                          )}
+                        >
+                          {row.map(({ item, index }) => {
+                            const isSelected =
+                              editingIndex === index &&
+                              editingAnchor === "inline"
+                            const anyEditing = editingIndex !== null
+                            const issues = getMenuItemIssues(
+                              item,
+                              index,
+                              draft.persistentMenu,
+                              {
+                                isKm,
+                              }
+                            )
+                            const hasIssue = hasMenuItemIssues(issues)
+                            const itemKhmer = containsKhmer(item.label)
+
+                            const buttonNode = (
+                              <button
+                                key={
+                                  previewMode === "edit" && !isMobile
+                                    ? undefined
+                                    : (menuKeys[index] ??
+                                      `inline-btn-${index}`)
+                                }
+                                type="button"
+                                aria-label={
+                                  previewMode === "edit"
+                                    ? `Edit button: ${item.label || `Button ${index + 1}`}`
+                                    : item.label || `Button ${index + 1}`
+                                }
+                                aria-pressed={
+                                  previewMode === "edit"
+                                    ? isSelected
+                                    : undefined
+                                }
+                                onClick={
+                                  previewMode === "edit"
+                                    ? isMobile
+                                      ? () => openButtonEditor(index, "inline")
+                                      : undefined
+                                    : () => simulateButtonTap(item)
+                                }
+                                className={cn(
+                                  "relative flex min-h-9 min-w-0 items-center justify-center rounded-lg border px-2.5 py-1.5 text-body-mini-medium transition-[background-color,border-color,opacity,box-shadow] duration-150 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cobalt",
+                                  itemKhmer && "leading-relaxed",
+                                  isSelected
+                                    ? "border-brand-cobalt bg-blue-muted-fill text-blue-emphasis ring-2 ring-brand-cobalt/30"
+                                    : hasIssue
+                                      ? previewMode === "edit"
+                                        ? "border-amber-border bg-bg-primary/90 text-text-primary hover:border-dashed hover:border-blue-border hover:bg-bg-primary"
+                                        : "border-amber-border bg-bg-primary/90 text-text-primary hover:bg-bg-primary"
+                                      : previewMode === "edit"
+                                        ? "border-border-gray bg-bg-primary/90 text-text-primary hover:border-dashed hover:border-blue-border hover:bg-bg-primary"
+                                        : "border-border-gray bg-bg-primary/90 text-text-primary hover:bg-bg-primary",
+                                  anyEditing && !isSelected && "opacity-60"
+                                )}
+                              >
+                                <span className="min-w-0 truncate">
+                                  {item.label || (isKm ? "ប៊ូតុង" : "Button")}
+                                </span>
+                              </button>
+                            )
+
+                            if (previewMode === "edit" && !isMobile) {
+                              return (
+                                <BotButtonEditorPopover
+                                  key={
+                                    menuKeys[index] ?? `inline-pop-${index}`
+                                  }
+                                  open={
+                                    editingIndex === index &&
+                                    editingAnchor === "inline"
+                                  }
+                                  onOpenChange={(nextOpen) =>
+                                    handleEditorOpenChange(
+                                      index,
+                                      "inline",
+                                      nextOpen
+                                    )
+                                  }
+                                  item={item}
+                                  index={index}
+                                  totalCount={draft.persistentMenu.length}
+                                  allItems={draft.persistentMenu}
+                                  isKm={isKm}
+                                  canUndo={canUndoEditing(index)}
+                                  onUpdate={(patch) =>
+                                    updateMenuItem(index, patch)
+                                  }
+                                  onChangeAction={(nextAction) =>
+                                    changeMenuItemAction(index, nextAction)
+                                  }
+                                  onMove={(dir) => moveMenuItem(index, dir)}
+                                  onDelete={() => removeMenuItem(index, true)}
+                                  onRevert={handleRevertEditing}
+                                  onDone={handleDoneEditing}
+                                >
+                                  {buttonNode}
+                                </BotButtonEditorPopover>
+                              )
+                            }
+
+                            return buttonNode
+                          })}
+                        </div>
+                      )
+                    )}
+
+                    {previewMode === "edit" &&
+                    draft.persistentMenu.length < 8 ? (
+                      <button
+                        type="button"
+                        onClick={() => addMenuItem(true)}
+                        className="flex min-h-8 items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-gray bg-transparent px-2.5 py-1 text-body-mini-medium text-text-secondary transition-colors duration-150 ease-out motion-reduce:transition-none hover:border-blue-border hover:bg-bg-primary/60 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cobalt"
+                      >
+                        <HugeiconsIcon
+                          icon={Add01Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                          className="size-3.5"
+                        />
+                        <span>{isKm ? "បន្ថែមប៊ូតុង" : "Add button"}</span>
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {previewMode === "test" && simulatedMessage ? (
+                    <div className="mt-2 flex flex-col gap-2">
+                      <div className="self-end rounded-xl bg-blue-muted-fill px-3 py-1.5 text-body-mini-medium text-blue-emphasis">
+                        {simulatedMessage.label}
+                      </div>
+                      <div className="flex flex-col gap-1 self-start rounded-xl border border-border-gray bg-bg-primary px-3.5 py-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-body-mini-medium text-text-primary">
+                            {simulatedMessage.title}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSimulatedMessage(null)}
+                            className="text-body-mini-regular text-text-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:underline"
+                          >
+                            {isKm ? "លុប" : "Clear"}
+                          </button>
+                        </div>
+                        <p className="wrap-break-word whitespace-pre-line text-body-mini-regular text-text-secondary">
+                          {simulatedMessage.body}
+                        </p>
+                        {simulatedMessage.meta ? (
+                          <span className="font-mono text-body-mini-regular text-text-tertiary">
+                            {simulatedMessage.meta}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -1384,27 +1951,124 @@ function BotChatUiEditorInner({
             </div>
 
             {/* Persistent reply keyboard */}
-            <div className="grid grid-cols-2 gap-1.5 border-t border-border-gray bg-bg-secondary p-2">
-              {draft.persistentMenu.map((item, index) => (
-                <Button
-                  key={menuKeys[index] ?? `preview-menu-${index}`}
-                  type="button"
-                  mode="secondary"
-                  onClick={() => {
-                    if (item.action === "catalog") setPreviewScreen("catalog")
-                    else if (item.action === "support")
-                      setPreviewScreen("support")
-                    else setPreviewScreen("welcome")
-                  }}
-                  className="h-auto min-h-9 w-full whitespace-normal wrap-break-word py-2"
+            <div className="flex flex-col gap-1.5 border-t border-border-gray bg-bg-secondary p-2">
+              {layoutBotMenuRows(draft.persistentMenu).map((row, rowIndex) => (
+                <div
+                  key={`reply-row-${rowIndex}`}
+                  className={cn(
+                    "grid gap-1.5",
+                    row.length === 2 ? "grid-cols-2" : "grid-cols-1"
+                  )}
                 >
-                  {item.label || "Button"}
-                </Button>
+                  {row.map(({ item, index }) => {
+                    const isSelected = editingIndex === index
+                    const buttonNode = (
+                      <Button
+                        key={
+                          previewMode === "edit" && !isMobile
+                            ? undefined
+                            : (menuKeys[index] ?? `preview-menu-${index}`)
+                        }
+                        type="button"
+                        mode="secondary"
+                        aria-label={
+                          previewMode === "edit"
+                            ? `Edit reply button: ${item.label || `Button ${index + 1}`}`
+                            : item.label || `Button ${index + 1}`
+                        }
+                        onClick={
+                          previewMode === "edit"
+                            ? isMobile
+                              ? () => openButtonEditor(index, "reply")
+                              : undefined
+                            : () => simulateButtonTap(item)
+                        }
+                        className={cn(
+                          "h-auto min-h-9 w-full min-w-0 justify-center whitespace-normal wrap-break-word py-2",
+                          isSelected &&
+                            "border-brand-cobalt bg-blue-muted-fill text-blue-emphasis ring-2 ring-brand-cobalt/30"
+                        )}
+                      >
+                        <span className="truncate">
+                          {item.label || (isKm ? "ប៊ូតុង" : "Button")}
+                        </span>
+                      </Button>
+                    )
+
+                    if (previewMode === "edit" && !isMobile) {
+                      return (
+                        <BotButtonEditorPopover
+                          key={menuKeys[index] ?? `reply-pop-${index}`}
+                          open={
+                            editingIndex === index &&
+                            editingAnchor === "reply"
+                          }
+                          onOpenChange={(nextOpen) =>
+                            handleEditorOpenChange(index, "reply", nextOpen)
+                          }
+                          item={item}
+                          index={index}
+                          totalCount={draft.persistentMenu.length}
+                          allItems={draft.persistentMenu}
+                          isKm={isKm}
+                          canUndo={canUndoEditing(index)}
+                          onUpdate={(patch) => updateMenuItem(index, patch)}
+                          onChangeAction={(nextAction) =>
+                            changeMenuItemAction(index, nextAction)
+                          }
+                          onMove={(dir) => moveMenuItem(index, dir)}
+                          onDelete={() => removeMenuItem(index, true)}
+                          onRevert={handleRevertEditing}
+                          onDone={handleDoneEditing}
+                        >
+                          {buttonNode}
+                        </BotButtonEditorPopover>
+                      )
+                    }
+
+                    return buttonNode
+                  })}
+                </div>
               ))}
+              {draft.language === "both" &&
+              !draft.persistentMenu.some(
+                (item) => item.action === "language"
+              ) ? (
+                <p className="px-1 text-center text-body-mini-regular text-text-tertiary">
+                  {isKm
+                    ? "Telegram បន្ថែមប៊ូតុងភាសាដោយស្វ័យប្រវត្តិក្នុងរបៀបពីរភាសា"
+                    : "Bilingual mode appends a Language button automatically"}
+                </p>
+              ) : null}
             </div>
           </div>
         </section>
       </div>
+
+      {isMobile &&
+      editingIndex !== null &&
+      draft.persistentMenu[editingIndex] ? (
+        <BotButtonEditorDrawer
+          open
+          onOpenChange={(nextOpen) =>
+            handleEditorOpenChange(editingIndex, editingAnchor, nextOpen)
+          }
+          item={draft.persistentMenu[editingIndex]!}
+          index={editingIndex}
+          totalCount={draft.persistentMenu.length}
+          allItems={draft.persistentMenu}
+          isKm={isKm}
+          canUndo={canUndoEditing(editingIndex)}
+          onUpdate={(patch) => updateMenuItem(editingIndex, patch)}
+          onChangeAction={(nextAction) =>
+            changeMenuItemAction(editingIndex, nextAction)
+          }
+          onMove={(dir) => moveMenuItem(editingIndex, dir)}
+          onDelete={() => removeMenuItem(editingIndex, true)}
+          onRevert={handleRevertEditing}
+          onDone={handleDoneEditing}
+        />
+      ) : null}
     </div>
   )
 }

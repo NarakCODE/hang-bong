@@ -1,8 +1,15 @@
-import type { BotMenuAction, BotUiConfig } from "@hangbong/contracts"
+import {
+  isDeprecatedBotMenuAction,
+  type BotMenuAction,
+  type BotMenuItem,
+  type BotUiConfig,
+} from "@hangbong/contracts"
 
 import type { BotLanguage } from "./state-pure.js"
 
-const ACTION_KM_LABELS: Record<BotMenuAction, string> = {
+export type BuiltinBotMenuAction = Exclude<BotMenuAction, "reply" | "url">
+
+const ACTION_KM_LABELS: Record<BuiltinBotMenuAction, string> = {
   catalog: "🛒 ទំនិញ",
   wallet: "💼 បញ្ចូលទឹកប្រាក់",
   profile: "👤 គណនី",
@@ -14,7 +21,7 @@ const ACTION_KM_LABELS: Record<BotMenuAction, string> = {
   miniapp: "🛍 បើកហាង",
 }
 
-const ACTION_EN_LABELS: Record<BotMenuAction, string> = {
+const ACTION_EN_LABELS: Record<BuiltinBotMenuAction, string> = {
   catalog: "🛒 Products",
   wallet: "💼 Add Funds",
   profile: "👤 Profile",
@@ -25,6 +32,8 @@ const ACTION_EN_LABELS: Record<BotMenuAction, string> = {
   support: "💬 Support",
   miniapp: "🛍 Open Shop",
 }
+
+const KHMER_CHAR_RE = /[\u1780-\u17FF]/
 
 export function resolveBotLocale(
   config: BotUiConfig,
@@ -56,11 +65,16 @@ export function localizedName(
 }
 
 export function localizedPersistentLabel(
-  item: { label: string; action: BotMenuAction },
+  item: Pick<BotMenuItem, "label" | "action">,
   locale: BotLanguage
 ): string {
+  if (item.action === "reply" || item.action === "url") {
+    return item.label
+  }
   if (locale === "km") {
-    return ACTION_KM_LABELS[item.action]
+    return KHMER_CHAR_RE.test(item.label)
+      ? item.label
+      : ACTION_KM_LABELS[item.action]
   }
   return item.label
 }
@@ -72,41 +86,68 @@ function stripLeadingEmoji(label: string): string {
   )
 }
 
-export function resolvePersistentActionFromText(
+export function resolvePersistentMenuItemFromText(
   config: BotUiConfig,
   rawText: string
-): BotMenuAction | null {
+): BotMenuItem | null {
   const normalized = rawText.trim()
   if (!normalized) return null
+  const normalizedLower = normalized.toLowerCase()
   const stripped = stripLeadingEmoji(normalized)
+  const strippedLower = stripped.toLowerCase()
+
+  for (const item of config.persistentMenu) {
+    if (isDeprecatedBotMenuAction(item.action)) continue
+    const itemLabel = item.label.trim()
+    const itemStripped = stripLeadingEmoji(itemLabel)
+    if (
+      itemLabel.toLowerCase() === normalizedLower ||
+      itemStripped.toLowerCase() === strippedLower
+    ) {
+      return item
+    }
+  }
 
   for (const item of config.persistentMenu) {
     if (
-      item.label === normalized ||
-      stripLeadingEmoji(item.label) === stripped ||
+      isDeprecatedBotMenuAction(item.action) ||
+      item.action === "reply" ||
+      item.action === "url"
+    ) {
+      continue
+    }
+    if (
       ACTION_KM_LABELS[item.action] === normalized ||
       stripLeadingEmoji(ACTION_KM_LABELS[item.action]) === stripped ||
-      ACTION_EN_LABELS[item.action] === normalized ||
-      stripLeadingEmoji(ACTION_EN_LABELS[item.action]) === stripped
+      ACTION_EN_LABELS[item.action].toLowerCase() === normalizedLower ||
+      stripLeadingEmoji(ACTION_EN_LABELS[item.action]).toLowerCase() === strippedLower
     ) {
-      return item.action
+      return item
     }
   }
 
   for (const [action, kmLabel] of Object.entries(ACTION_KM_LABELS) as Array<
-    [BotMenuAction, string]
+    [BuiltinBotMenuAction, string]
   >) {
+    if (isDeprecatedBotMenuAction(action)) continue
     if (
       kmLabel === normalized ||
       stripLeadingEmoji(kmLabel) === stripped ||
-      ACTION_EN_LABELS[action] === normalized ||
-      stripLeadingEmoji(ACTION_EN_LABELS[action]) === stripped
+      ACTION_EN_LABELS[action].toLowerCase() === normalizedLower ||
+      stripLeadingEmoji(ACTION_EN_LABELS[action]).toLowerCase() === strippedLower
     ) {
-      return action
+      return { label: normalized, action }
     }
   }
 
   return null
+}
+
+export function resolvePersistentActionFromText(
+  config: BotUiConfig,
+  rawText: string
+): BotMenuAction | null {
+  return resolvePersistentMenuItemFromText(config, rawText)?.action ?? null
 }
 
 export type BotCopy = {

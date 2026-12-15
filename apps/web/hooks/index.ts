@@ -86,6 +86,8 @@ export {
   useConnectStoreBot,
   useCreateOwnerTelegramLink,
   useCreateStore,
+  useDeleteStore,
+  useMyStores,
   useStore,
   useUpdatePaymentConfig,
   useUpdateStoreBasics,

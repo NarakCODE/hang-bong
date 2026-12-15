@@ -137,7 +137,7 @@ function Textarea({
           contentClassName,
         )
       : cn(
-          'h-full w-full resize-none border-[1.5px] border-transparent outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-out placeholder:select-none placeholder:font-normal motion-reduce:transition-none',
+          'size-full resize-none border-[1.5px] border-transparent outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-out placeholder:select-none placeholder:font-normal motion-reduce:transition-none',
           TEXTAREA_SIZE_CLASSES[size],
           disabled
             ? 'cursor-not-allowed bg-bg-tertiary text-text-quaternary placeholder:text-text-quaternary dark:bg-bg-secondary'
@@ -178,7 +178,7 @@ function Textarea({
         </div>
       ) : null}
 
-      <div className="relative h-full w-full">
+      <div className="relative size-full">
         <textarea
           data-slot="textarea"
           data-size={size}

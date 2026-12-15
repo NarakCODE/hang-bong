@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react"
 import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { StoreIcon } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/ui/button"
@@ -153,6 +154,7 @@ export function StoreSwitcher({
   onLogout,
   className,
 }: StoreSwitcherProps) {
+  const router = useRouter()
   const triggerId = useId()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
@@ -188,7 +190,11 @@ export function StoreSwitcher({
   const handleOpenChange = (nextOpen: boolean) => {
     if (logoutPending && nextOpen) return
     setOpen(nextOpen)
-    if (!nextOpen) {
+    if (nextOpen) {
+      if (settingsHref) router.prefetch(settingsHref)
+      if (inviteHref) router.prefetch(inviteHref)
+      if (createStoreHref) router.prefetch(createStoreHref)
+    } else {
       setSearch("")
     }
   }
@@ -263,6 +269,12 @@ export function StoreSwitcher({
                     size="small"
                     href={settingsHref}
                     className="w-full"
+                    onMouseEnter={() => {
+                      if (settingsHref) router.prefetch(settingsHref)
+                    }}
+                    onFocus={() => {
+                      if (settingsHref) router.prefetch(settingsHref)
+                    }}
                     onClick={() => {
                       setOpen(false)
                       onSettingsClick?.(selectedStore)
@@ -276,6 +288,12 @@ export function StoreSwitcher({
                     size="small"
                     href={inviteHref}
                     className="w-full"
+                    onMouseEnter={() => {
+                      if (inviteHref) router.prefetch(inviteHref)
+                    }}
+                    onFocus={() => {
+                      if (inviteHref) router.prefetch(inviteHref)
+                    }}
                     onClick={() => {
                       setOpen(false)
                       onInviteClick?.(selectedStore)

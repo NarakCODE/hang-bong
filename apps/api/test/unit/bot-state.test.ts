@@ -3,9 +3,11 @@ import { describe, it } from "node:test"
 
 import {
   BOT_ICON_REGISTRY,
+  botUiConfigSchema,
   cleanBotButtonLabel,
   defaultBotUiConfig,
   isTelegramCustomEmojiError,
+  layoutBotMenuRows,
   stripInlineKeyboardCustomEmojis,
 } from "@hangbong/contracts"
 
@@ -22,6 +24,7 @@ import {
   localizedName,
   resolveBotLocale,
   resolvePersistentActionFromText,
+  resolvePersistentMenuItemFromText,
 } from "../../src/bot/i18n.js"
 import {
   homeInlineKeyboard,
@@ -381,5 +384,124 @@ describe("bot screen & cart state helpers", () => {
       }),
       true
     )
+  })
+
+  it("supports reply, url, and span menu items across layout, inline home keyboard, reply keyboard, and text matching", () => {
+    const base = defaultBotUiConfig("Khm Coffee")
+
+    assert.equal(
+      botUiConfigSchema.safeParse({
+        ...base,
+        persistentMenu: [{ label: "Hours", action: "reply", replyText: "" }],
+      }).success,
+      false
+    )
+    assert.equal(
+      botUiConfigSchema.safeParse({
+        ...base,
+        persistentMenu: [{ label: "Map", action: "url", url: "javascript:alert(1)" }],
+      }).success,
+      false
+    )
+
+    const customCfg = botUiConfigSchema.parse({
+      ...base,
+      language: "en",
+      persistentMenu: [
+        { label: "Open App", action: "miniapp", span: "full" },
+        { label: "Hours", action: "reply", span: "half", replyText: "Open 8–8 daily" },
+        { label: "Delivery", action: "reply", span: "half", replyText: "Free over $15" },
+        { label: "Map", action: "url", span: "full", url: "https://maps.google.com/?q=pp" },
+      ],
+    })
+
+    const rows = layoutBotMenuRows(customCfg.persistentMenu)
+    assert.deepEqual(
+      rows.map((r) => r.map((entry) => entry.index)),
+      [[0], [1, 2], [3]]
+    )
+
+    const inlineRowsOut = homeInlineKeyboard(customCfg, "https://shop.hangbong.test/s/khm", {
+      cartButton: { text: "View cart (2)", data: "m:cart" },
+    }).inline_keyboard as unknown as Array<Array<Record<string, unknown>>>
+
+    assert.equal(inlineRowsOut.length, 4)
+    assert.deepEqual(inlineRowsOut[0]?.[0]?.web_app, {
+      url: "https://shop.hangbong.test/s/khm",
+    })
+    assert.equal(inlineRowsOut[1]?.[0]?.callback_data, "mb:1")
+    assert.equal(inlineRowsOut[1]?.[1]?.callback_data, "mb:2")
+    assert.equal(inlineRowsOut[2]?.[0]?.url, "https://maps.google.com/?q=pp")
+    assert.equal(inlineRowsOut[3]?.[0]?.callback_data, "m:cart")
+
+    // Single-language stores do not auto-append an extra Language button
+    const replyMarkup = persistentKeyboard(customCfg, "en", {
+      allowCustomEmoji: false,
+    }).build() as Array<Array<{ text: string }>>
+    assert.equal(
+      replyMarkup.flat().some((btn) => btn.text.includes("Language")),
+      false
+    )
+
+    // Custom reply buttons disambiguate by label
+    const matchedDelivery = resolvePersistentMenuItemFromText(customCfg, "Delivery")
+    assert.equal(matchedDelivery?.action, "reply")
+    assert.equal(matchedDelivery?.replyText, "Free over $15")
+
+    // Custom Khmer labels are preserved
+    const kmCfg = botUiConfigSchema.parse({
+      ...base,
+      language: "km",
+      persistentMenu: [
+        { label: "មើលទំនិញពិសេស", action: "catalog" },
+        { label: "ម៉ោងបើកហាង", action: "reply", replyText: "7AM - 9PM" },
+      ],
+    })
+    const kmReply = persistentKeyboard(kmCfg, "km", {
+      allowCustomEmoji: false,
+    }).build() as Array<Array<{ text: string }>>
+    assert.ok(kmReply.flat()[0]?.text.includes("មើលទំនិញពិសេស"))
+    assert.ok(kmReply.flat()[1]?.text.includes("ម៉ោងបើកហាង"))
+  })
+
+  it("omits deprecated wallet, transactions, and keys actions from defaults and renders", () => {
+    const defaults = defaultBotUiConfig("Roast & Co")
+    for (const action of ["wallet", "transactions", "keys"] as const) {
+      assert.equal(
+        defaults.persistentMenu.some((item) => item.action === action),
+        false
+      )
+    }
+
+    const legacyCfg = botUiConfigSchema.parse({
+      ...defaults,
+      persistentMenu: [
+        { label: "🛒 Products", action: "catalog" },
+        { label: "💼 Add Funds", action: "wallet" },
+        { label: "📜 History", action: "transactions" },
+        { label: "🔑 My Keys", action: "keys" },
+        { label: "💬 Support", action: "support" },
+      ],
+    })
+
+    const inlineButtons = homeInlineKeyboard(legacyCfg).inline_keyboard
+      .flat()
+      .map((btn) => ("callback_data" in btn ? btn.callback_data : ""))
+    assert.deepEqual(inlineButtons, ["m:catalog", "m:support"])
+
+    const replyButtons = (
+      persistentKeyboard(legacyCfg, "en", { allowCustomEmoji: false }).build() as Array<
+        Array<{ text: string }>
+      >
+    )
+      .flat()
+      .map((btn) => btn.text)
+    assert.equal(
+      replyButtons.some((t) => /Add Funds|My Keys|History/i.test(t)),
+      false
+    )
+    assert.equal(resolvePersistentMenuItemFromText(legacyCfg, "💼 Add Funds"), null)
+    assert.equal(resolvePersistentMenuItemFromText(legacyCfg, "🔑 My Keys"), null)
+    assert.equal(resolvePersistentMenuItemFromText(legacyCfg, "📜 History"), null)
   })
 })

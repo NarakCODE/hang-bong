@@ -253,9 +253,11 @@ function InboxWorkspace() {
   const [selectedConvId, setSelectedConvId] = React.useState<string | null>(
     () => urlConvId
   )
-  React.useEffect(() => {
+  const [prevUrlConvId, setPrevUrlConvId] = React.useState(urlConvId)
+  if (urlConvId !== prevUrlConvId) {
+    setPrevUrlConvId(urlConvId)
     if (urlConvId) setSelectedConvId(urlConvId)
-  }, [urlConvId])
+  }
   const effectiveSelectedConvId = React.useMemo(() => {
     if (selectedConvId && conversations.some((c) => c.id === selectedConvId)) {
       return selectedConvId
@@ -521,6 +523,7 @@ function InboxWorkspace() {
       conversation: detail.conversation,
     })
 
+    let cancelled = false
     if (detail.conversation.unreadCount > 0) {
       const readKey = `${effectiveSelectedConvId}:${detail.conversation.lastMessageSeq}`
       if (!autoMarkedReadRef.current.has(readKey)) {
@@ -531,17 +534,23 @@ function InboxWorkspace() {
         )
         const dividerSeq = detail.conversation.lastReadSeq ?? fallbackReadSeq
         if (dividerSeq > 0) {
-          setUnreadDividerByConv((prev) =>
-            prev[effectiveSelectedConvId] !== undefined
-              ? prev
-              : { ...prev, [effectiveSelectedConvId]: dividerSeq }
-          )
+          queueMicrotask(() => {
+            if (cancelled) return
+            setUnreadDividerByConv((prev) =>
+              prev[effectiveSelectedConvId] !== undefined
+                ? prev
+                : { ...prev, [effectiveSelectedConvId]: dividerSeq }
+            )
+          })
         }
         void markReadAndSync(
           effectiveSelectedConvId,
           detail.conversation.lastMessageSeq
         )
       }
+    }
+    return () => {
+      cancelled = true
     }
   }, [
     detailQuery.data,

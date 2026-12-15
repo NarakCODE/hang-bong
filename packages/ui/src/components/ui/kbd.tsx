@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@workspace/ui/lib/utils';
 
 export type KbdVariant = 'light' | 'dark';
@@ -47,6 +47,8 @@ function formatKeyToken(token: string, isMac: boolean): string {
   }
 }
 
+const subscribeNoop = () => () => {};
+
 /** Keycap that displays a keyboard shortcut with platform-aware modifier symbols. */
 function Kbd({
   keys,
@@ -57,11 +59,7 @@ function Kbd({
   ...props
 }: KbdProps) {
   // Always render Ctrl / Alt during SSR and switch to Mac symbols after hydration.
-  const [isMac, setIsMac] = useState(false);
-
-  useEffect(() => {
-    setIsMac(isMacPlatform());
-  }, []);
+  const isMac = useSyncExternalStore(subscribeNoop, isMacPlatform, () => false);
 
   const surfaceClasses = disabled
     ? 'cursor-not-allowed bg-bg-secondary text-text-quaternary shadow-none'

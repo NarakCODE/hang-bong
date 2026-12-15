@@ -1,6 +1,15 @@
+import type { Ref } from 'react';
 import { createCn } from 'cn/config';
 
 export type { ClassValue } from 'cn';
+
+export function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
+  if (typeof ref === 'function') {
+    ref(value);
+  } else if (ref && typeof ref === 'object') {
+    (ref as { current: T | null }).current = value;
+  }
+}
 
 /**
  * Merges conditional class names and resolves Tailwind utility conflicts,

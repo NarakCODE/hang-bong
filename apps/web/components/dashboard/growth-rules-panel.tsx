@@ -74,11 +74,16 @@ export function GrowthRulesPanel({ isKm = false }: { isKm?: boolean }) {
   const keywordsInputRef = React.useRef<HTMLInputElement | null>(null)
   const replyInputRef = React.useRef<HTMLTextAreaElement | null>(null)
 
-  React.useEffect(() => {
-    if (settingsQuery.data?.keywordRules) {
-      setRules(settingsQuery.data.keywordRules)
-    }
-  }, [settingsQuery.data])
+  const [prevServerRules, setPrevServerRules] = React.useState(
+    settingsQuery.data?.keywordRules
+  )
+  if (
+    settingsQuery.data?.keywordRules &&
+    settingsQuery.data.keywordRules !== prevServerRules
+  ) {
+    setPrevServerRules(settingsQuery.data.keywordRules)
+    setRules(settingsQuery.data.keywordRules)
+  }
 
   const saveRules = async (nextRules: KeywordRule[], notice: string) => {
     const res = await updateGrowth.mutate({ keywordRules: nextRules })

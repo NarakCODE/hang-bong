@@ -4,10 +4,13 @@ import {
   connectStoreBot,
   createOwnerTelegramLink,
   createStore,
+  deleteStore,
   updatePaymentConfig,
   updateStoreBasics,
 } from "@/lib/api/stores"
 import { clientReads } from "@/lib/api/client-reads"
+import { rawMembershipToStoreMembership } from "@/lib/models/membership"
+import type { StoreMembership } from "@/lib/models/workspace"
 import {
   impersonationCall,
   missingId,
@@ -24,6 +27,20 @@ import { queryKeys } from "@/lib/query/keys"
 import { QUERY_POLICIES } from "@/lib/query/policies"
 
 type WithCall<T> = T & CallFields
+
+export function useMyStores(principalId?: string, enabled = true) {
+  return useApiQuery<StoreMembership[]>({
+    queryKey: queryKeys.myStores(principalId || "anonymous"),
+    enabled: Boolean(principalId) && enabled,
+    staleTime: QUERY_POLICIES.storeSettings.staleTime,
+    gcTime: QUERY_POLICIES.storeSettings.gcTime,
+    query: async () => {
+      const res = await clientReads.listMyStores()
+      if (!res.ok) return res
+      return { ok: true, data: res.data.map(rawMembershipToStoreMembership) }
+    },
+  })
+}
 
 export function useStore(storeId?: string, scope?: ReadScope) {
   const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
@@ -100,4 +117,11 @@ export function useUpdateStoreBasics() {
       return updateStoreBasics(body.storeId, body.patch, call)
     }
   )
+}
+
+export function useDeleteStore() {
+  return useApiMutation((input: { storeId: string } & CallFields) => {
+    const { body, call } = splitCall(input)
+    return deleteStore(body.storeId, call)
+  })
 }

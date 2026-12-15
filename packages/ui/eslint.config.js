@@ -36,4 +36,15 @@ export default defineConfig(
       },
     },
   },
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: {
+      // Upstream @narakui primitives define arbitrary scale values, numeric pixel size props, and internal slot/important overrides (e.g. ScrollArea [&>div]:block!).
+      "design-system/closed-variants": "off",
+      "design-system/layout-only-classname": "off",
+      "design-system/no-important": "off",
+      "design-system/no-raw-values": "off",
+      "design-system/no-reach-in-selectors": "off",
+    },
+  },
 )

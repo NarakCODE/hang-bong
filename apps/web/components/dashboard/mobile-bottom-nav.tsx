@@ -1,7 +1,8 @@
 "use client"
 
+import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   InboxIcon,
   LayoutDashboardIcon,
@@ -17,9 +18,27 @@ import { cn } from "@/lib/utils"
 
 export function MobileBottomNav() {
   const pathname = usePathname()
+  const router = useRouter()
   const { role, locale, awaitingVerificationCount, inboxUnreadCount } =
     useHangBong()
   const labels = NAV_LABELS[locale]
+  const [pendingHref, setPendingHref] = React.useState<{
+    from: string
+    to: string
+  } | null>(null)
+  const [prevPathname, setPrevPathname] = React.useState(pathname)
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname)
+    setPendingHref(null)
+  }
+  React.useEffect(() => {
+    if (!pendingHref) return
+    const timer = window.setTimeout(() => setPendingHref(null), 1500)
+    return () => window.clearTimeout(timer)
+  }, [pendingHref])
+  const defaultSettingsHref = hasStorePermission(role, "settings:payment")
+    ? "/settings/store"
+    : "/settings/profile"
 
   const items = [
     {
@@ -65,7 +84,7 @@ export function MobileBottomNav() {
       tone: "amber" as const,
     },
     {
-      href: "/settings",
+      href: defaultSettingsHref,
       label: labels.settings,
       icon: SettingsIcon,
       visible:
@@ -88,15 +107,36 @@ export function MobileBottomNav() {
       {items.map((item) => {
         const Icon = item.icon
         const itemPath = item.href.split("?")[0] ?? item.href
-        const isActive =
+        const matchedActive =
           itemPath === "/dashboard"
             ? pathname === "/dashboard"
-            : pathname.startsWith(itemPath)
+            : itemPath.startsWith("/settings")
+              ? pathname.startsWith("/settings")
+              : pathname.startsWith(itemPath)
+        const isActive =
+          pendingHref && pendingHref.from === pathname
+            ? pendingHref.to === item.href
+            : matchedActive
         return (
           <Link
             key={item.href}
             href={item.href}
             aria-current={isActive ? "page" : undefined}
+            onMouseEnter={() => router.prefetch(item.href)}
+            onTouchStart={() => router.prefetch(item.href)}
+            onFocus={() => router.prefetch(item.href)}
+            onClick={(event) => {
+              if (
+                !isActive &&
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                setPendingHref({ from: pathname, to: item.href })
+              }
+            }}
             className={cn(
               "relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-body-micro-medium transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               isActive

@@ -12,6 +12,7 @@ import {
   defaultPaymentConfig,
   getBusinessPreset,
   hasStorePermission,
+  sanitizeBotUiConfig,
   tierForMode,
   type AiAutoReplyConfig,
   type BotUiConfig,
@@ -959,9 +960,10 @@ export async function bindStaffLink(input: {
 
 export async function updateBotUi(storeId: string, config: BotUiConfig) {
   const { store, entitlement } = await loadStore(storeId)
+  const sanitizedConfig = sanitizeBotUiConfig(config)
   const [updated] = await db
     .update(stores)
-    .set({ botUiConfigJson: config, updatedAt: new Date() })
+    .set({ botUiConfigJson: sanitizedConfig, updatedAt: new Date() })
     .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
     .returning()
   if (!updated) {
@@ -1465,7 +1467,7 @@ export async function toStoreDto(
     botUsername: resolvedTelegram.botUsername,
     botConnected: resolvedTelegram.botConnected,
     webhookConfigured: resolvedTelegram.botConnected,
-    botUiConfig: store.botUiConfigJson,
+    botUiConfig: sanitizeBotUiConfig(store.botUiConfigJson),
     uiConfig: store.uiConfigJson,
     aiAutoReplyConfig:
       store.aiAutoReplyConfigJson ?? defaultAiAutoReplyConfig(),

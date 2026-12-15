@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 
 import {
   APPEARANCE_CHANGE_EVENT,
@@ -15,6 +16,7 @@ import {
   parseStoredGlassEffects,
   parseStoredTheme,
   parseStoredThemePreset,
+  resolveDocumentThemePreset,
   resolveThemePresetValue,
   resolveThemeValue,
   type ResolvedTheme,
@@ -167,6 +169,7 @@ export function useTheme(): ThemeContextValue {
 export const useAppearance = useTheme
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
   const theme = React.useSyncExternalStore(
     subscribeStoredTheme,
     readStoredTheme,
@@ -184,15 +187,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   )
 
   const resolvedTheme = resolveThemeValue(theme)
-  const resolvedPreset = resolveThemePresetValue(themePreset)
+  const storedPreset = resolveThemePresetValue(themePreset)
+  const effectivePreset = resolveDocumentThemePreset(storedPreset, pathname)
 
   React.useEffect(() => {
     syncThemeToDocument(resolvedTheme)
   }, [resolvedTheme])
 
   React.useEffect(() => {
-    syncThemePresetToDocument(resolvedPreset)
-  }, [resolvedPreset])
+    syncThemePresetToDocument(effectivePreset)
+  }, [effectivePreset])
 
   React.useEffect(() => {
     applyGlassEffectsToDocument(glassEffects)
@@ -212,8 +216,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       ) {
         applyThemeToDocument(resolvedTheme, root)
       }
-      if (root.getAttribute(THEME_PRESET_ATTRIBUTE) !== resolvedPreset) {
-        applyThemePresetToDocument(resolvedPreset, root)
+      if (root.getAttribute(THEME_PRESET_ATTRIBUTE) !== effectivePreset) {
+        applyThemePresetToDocument(effectivePreset, root)
       }
       const hasGlassClass = root.classList.contains("glass")
       const hasGlassAttr = root.getAttribute("data-glass") === "true"
@@ -227,7 +231,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       attributeFilter: ["class", "style", "data-glass", THEME_PRESET_ATTRIBUTE],
     })
     return () => observer.disconnect()
-  }, [resolvedTheme, resolvedPreset, glassEffects])
+  }, [resolvedTheme, effectivePreset, glassEffects])
 
   const setTheme = React.useCallback((nextTheme: string) => {
     const normalized = parseStoredTheme(nextTheme)
@@ -239,16 +243,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     window.dispatchEvent(new Event(THEME_CHANGE_EVENT))
   }, [])
 
-  const setThemePreset = React.useCallback((nextPreset: string) => {
-    const normalized = parseStoredThemePreset(nextPreset)
-    try {
-      window.localStorage.setItem(THEME_PRESET_STORAGE_KEY, normalized)
-    } catch {
-      // ignore storage errors
-    }
-    syncThemePresetToDocument(normalized)
-    window.dispatchEvent(new Event(APPEARANCE_CHANGE_EVENT))
-  }, [])
+  const setThemePreset = React.useCallback(
+    (nextPreset: string) => {
+      const normalized = parseStoredThemePreset(nextPreset)
+      try {
+        window.localStorage.setItem(THEME_PRESET_STORAGE_KEY, normalized)
+      } catch {
+        // ignore storage errors
+      }
+      syncThemePresetToDocument(resolveDocumentThemePreset(normalized, pathname))
+      window.dispatchEvent(new Event(APPEARANCE_CHANGE_EVENT))
+    },
+    [pathname]
+  )
 
   const setGlassEffects = React.useCallback((enabled: boolean) => {
     try {
@@ -269,7 +276,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setTheme,
       resolvedTheme,
       themes: THEMES,
-      themePreset: resolvedPreset,
+      themePreset: effectivePreset,
       setThemePreset,
       presets: PRESETS,
       glassEffects,
@@ -279,7 +286,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       theme,
       setTheme,
       resolvedTheme,
-      resolvedPreset,
+      effectivePreset,
       setThemePreset,
       glassEffects,
       setGlassEffects,

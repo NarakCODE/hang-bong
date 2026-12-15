@@ -1,12 +1,8 @@
 import { redirect } from "next/navigation"
 import { HydrationBoundary, dehydrate } from "@tanstack/react-query"
 
-import { ImpersonationBanner } from "@/components/admin/impersonation-banner"
 import { AccessProvider } from "@/components/auth/access-provider"
-import { MerchantRouteGuard } from "@/components/auth/route-guard"
 import { MerchantHangBongProvider } from "@/components/dashboard/hangbong-provider"
-import { SettingsShell } from "@/components/dashboard/settings-shell"
-import { SettingsWorkspaceProvider } from "@/components/dashboard/settings-workspace-provider"
 import { NotificationsProvider } from "@/components/notifications/notifications-provider"
 import { MerchantPageSearchProvider } from "@/components/search/page-search"
 import { isPlatformAdminSession } from "@/lib/models/access"
@@ -18,7 +14,7 @@ import {
 } from "@/lib/query/server-prefetch"
 import { DrawerProvider } from "@workspace/ui/components/ui/drawer"
 
-export default async function SettingsLayout({
+export default async function MerchantLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
@@ -43,14 +39,16 @@ export default async function SettingsLayout({
     memberships.find((store) => store.id === requested) ??
     memberships.find((store) => store.status === "active") ??
     memberships[0]!
+  const initialStoreId = initialStore.id
   const queryClient = makeServerQueryClient()
+
   await prefetchMerchantLayoutQueries({
     queryClient,
     user: session.user,
     activeStore: initialStore,
     scope: createMerchantScope({
       principalId: session.user.id,
-      storeId: initialStore.id,
+      storeId: initialStoreId,
     }),
   })
 
@@ -59,17 +57,13 @@ export default async function SettingsLayout({
       <AccessProvider
         user={session.user}
         memberships={memberships}
-        initialStoreId={initialStore.id}
+        initialStoreId={initialStoreId}
       >
         <NotificationsProvider principalId={session.user.id}>
           <MerchantHangBongProvider>
             <MerchantPageSearchProvider>
-              <SettingsWorkspaceProvider>
-                <SettingsShell banner={<ImpersonationBanner />}>
-                  <MerchantRouteGuard>{children}</MerchantRouteGuard>
-                </SettingsShell>
-                <DrawerProvider />
-              </SettingsWorkspaceProvider>
+              {children}
+              <DrawerProvider />
             </MerchantPageSearchProvider>
           </MerchantHangBongProvider>
         </NotificationsProvider>

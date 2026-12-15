@@ -142,6 +142,7 @@ export function mapStoreRecordToWorkspace(
     onboardingMeta: store.onboardingMeta,
     plan: PLAN_LABEL[store.entitlement.plan],
     maxProducts: store.entitlement.maxProducts,
+    walletEnabled: store.entitlement.walletEnabled,
     botUsername: normalizeHandle(store.botUsername),
     botConnected: store.botConnected,
     webhookHealthy: store.webhookConfigured,

@@ -138,7 +138,7 @@ function DivisionCombobox<
           fullWidth
           align="start"
           sideOffset={6}
-          className="z-[70] border border-border-gray"
+          className="z-70 border border-border-gray"
         >
           <Combobox.Command shouldFilter={false}>
             <Combobox.Input
@@ -269,25 +269,34 @@ export function useCambodiaLocationState(
     [locale, provinceCode]
   )
 
-  const [rawCommunes, setRawCommunes] = React.useState<
-    readonly CommuneDivision[]
-  >([])
-  const [communesLoading, setCommunesLoading] = React.useState(false)
+  const [communeState, setCommuneState] = React.useState<{
+    districtCode: string
+    items: readonly CommuneDivision[]
+  } | null>(null)
+  const rawCommunes = React.useMemo(
+    () =>
+      shouldLoadCommunes &&
+      districtCode &&
+      communeState?.districtCode === districtCode
+        ? communeState.items
+        : [],
+    [communeState, districtCode, shouldLoadCommunes]
+  )
+  const communesLoading = Boolean(
+    shouldLoadCommunes &&
+      districtCode &&
+      communeState?.districtCode !== districtCode
+  )
 
   React.useEffect(() => {
-    if (!shouldLoadCommunes || !districtCode) {
-      setRawCommunes([])
-      setCommunesLoading(false)
-      return
-    }
+    if (!shouldLoadCommunes || !districtCode) return
     let cancelled = false
-    setCommunesLoading(true)
     void loadCommunesByDistrict(districtCode)
       .then((loaded) => {
-        if (!cancelled) setRawCommunes(loaded)
+        if (!cancelled) setCommuneState({ districtCode, items: loaded })
       })
-      .finally(() => {
-        if (!cancelled) setCommunesLoading(false)
+      .catch(() => {
+        if (!cancelled) setCommuneState({ districtCode, items: [] })
       })
     return () => {
       cancelled = true
@@ -689,8 +698,17 @@ export function ZoneCoverageSelector({
     provinceCodes[0] ?? "12"
   )
   const [pickerDistrict, setPickerDistrict] = React.useState("")
-  const [communes, setCommunes] = React.useState<readonly CommuneDivision[]>([])
-  const [communesLoading, setCommunesLoading] = React.useState(false)
+  const [pickerCommuneState, setPickerCommuneState] = React.useState<{
+    districtCode: string
+    items: readonly CommuneDivision[]
+  } | null>(null)
+  const communes =
+    pickerDistrict && pickerCommuneState?.districtCode === pickerDistrict
+      ? pickerCommuneState.items
+      : []
+  const communesLoading = Boolean(
+    pickerDistrict && pickerCommuneState?.districtCode !== pickerDistrict
+  )
   const [communeNamesByCode, setCommuneNamesByCode] = React.useState<
     Record<string, { nameEn: string; nameKm: string }>
   >({})
@@ -701,18 +719,18 @@ export function ZoneCoverageSelector({
   )
 
   React.useEffect(() => {
-    if (!pickerDistrict) {
-      setCommunes([])
-      return
-    }
+    if (!pickerDistrict) return
     let cancelled = false
-    setCommunesLoading(true)
     void loadCommunesByDistrict(pickerDistrict)
       .then((items) => {
-        if (!cancelled) setCommunes(items)
+        if (!cancelled) {
+          setPickerCommuneState({ districtCode: pickerDistrict, items })
+        }
       })
-      .finally(() => {
-        if (!cancelled) setCommunesLoading(false)
+      .catch(() => {
+        if (!cancelled) {
+          setPickerCommuneState({ districtCode: pickerDistrict, items: [] })
+        }
       })
     return () => {
       cancelled = true

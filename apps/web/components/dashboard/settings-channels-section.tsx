@@ -415,6 +415,8 @@ function formatAiSummaryMode(
   }
 }
 
+const pendingMessengerOAuthStores = new Set<string>()
+
 export function SettingsChannelsSection({
   storeId,
   activeStore,
@@ -472,7 +474,6 @@ export function SettingsChannelsSection({
   const [aiDialogOpen, setAiDialogOpen] = React.useState(false)
 
   const [connectingMessenger, setConnectingMessenger] = React.useState(false)
-  const connectingRef = React.useRef(false)
 
   const [disconnectTarget, setDisconnectTarget] =
     React.useState<ChannelConnectionDto | null>(null)
@@ -507,9 +508,9 @@ export function SettingsChannelsSection({
     router.replace("/settings/channels", { scroll: false })
   }, [router])
 
-  const handleStartMessengerOAuth = async () => {
-    if (readOnly || connectingRef.current || !storeId) return
-    connectingRef.current = true
+  const handleStartMessengerOAuth = React.useCallback(async () => {
+    if (readOnly || !storeId || pendingMessengerOAuthStores.has(storeId)) return
+    pendingMessengerOAuthStores.add(storeId)
     setConnectingMessenger(true)
     try {
       const res = await runServerAction(() =>
@@ -526,10 +527,10 @@ export function SettingsChannelsSection({
       }
       window.location.assign(res.data.authorizationUrl)
     } finally {
-      connectingRef.current = false
+      pendingMessengerOAuthStores.delete(storeId)
       setConnectingMessenger(false)
     }
-  }
+  }, [impersonationSessionId, isKm, readOnly, storeId])
 
   const handleSelectPage = async (page: MessengerPageOption) => {
     if (!selectionTokenParam || selectingRef.current || readOnly) return

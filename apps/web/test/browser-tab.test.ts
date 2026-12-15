@@ -84,6 +84,10 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
     "Broadcasts"
   )
   assert.equal(
+    resolveDashboardRouteTitle("/dashboard/stores", NAV_LABELS.en),
+    "Stores"
+  )
+  assert.equal(
     resolveDashboardRouteTitle("/settings/channels", NAV_LABELS.en),
     "Connect Apps · Settings"
   )

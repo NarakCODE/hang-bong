@@ -1251,7 +1251,7 @@ export function MerchantHangBongProvider({
       })
       return res.ok ? res.value : false
     },
-    [callScope, invalidateProducts, runAction, storeId]
+    [activeStore.businessType, callScope, invalidateProducts, runAction, storeId]
   )
 
   const postProductToChannel = React.useCallback(

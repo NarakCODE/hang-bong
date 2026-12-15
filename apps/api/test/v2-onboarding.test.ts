@@ -272,7 +272,7 @@ describe("v2.0 onboarding: OAuth password setup and business type presets", () =
     assert.equal(digitalStore.uiConfig.checkoutFields.phone, false)
     assert.equal(
       digitalStore.botUiConfig.persistentMenu.some((i) => i.action === "keys"),
-      true
+      false
     )
     const customCats = await db
       .select({ name: categories.name })

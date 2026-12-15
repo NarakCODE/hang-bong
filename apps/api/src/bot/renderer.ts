@@ -5,8 +5,13 @@ import {
   BOT_ICON_REGISTRY,
   applyBotButtonIcon,
   cleanBotButtonLabel,
+  isValidBotButtonUrl,
+  layoutBotMenuRows,
   resolveBotIconId,
+  stripDeprecatedBotMenuItems,
   type BotIconKey,
+  type BotMenuAction,
+  type BotMenuItem,
   type BotUiConfig,
 } from "@hangbong/contracts"
 
@@ -66,7 +71,7 @@ function startsWithEmoji(label: string): boolean {
   return /^[\p{Extended_Pictographic}\uFE0F\u200D]/u.test(label.trim())
 }
 
-const ACTION_FALLBACK_ICON: Record<BotUiConfig["persistentMenu"][number]["action"], string> = {
+const ACTION_FALLBACK_ICON: Record<BotMenuAction, string> = {
   catalog: "🛒",
   wallet: "💼",
   profile: "👤",
@@ -76,11 +81,19 @@ const ACTION_FALLBACK_ICON: Record<BotUiConfig["persistentMenu"][number]["action
   keys: "🔑",
   support: "💬",
   miniapp: "🛍",
+  reply: "💬",
+  url: "🔗",
+}
+
+function resolveActionIconKey(action: BotMenuAction): BotIconKey {
+  if (action === "reply") return "support"
+  if (action === "url") return "language"
+  return action
 }
 
 function buildTextKeyboardButton(
   text: string,
-  action: BotUiConfig["persistentMenu"][number]["action"],
+  action: BotMenuAction,
   iconCustomEmojiId?: string,
   style?: "primary" | "success" | "danger"
 ): KeyboardButton {
@@ -92,7 +105,7 @@ function buildTextKeyboardButton(
     }
   }
   const button: Record<string, unknown> = {
-    text: cleanBotButtonLabel(text, action),
+    text: cleanBotButtonLabel(text, resolveActionIconKey(action)),
     icon_custom_emoji_id: iconCustomEmojiId,
   }
   if (style) {
@@ -136,24 +149,30 @@ export function persistentKeyboard(
 ): Keyboard {
   const keyboard = new Keyboard()
   const allowCustom = options?.allowCustomEmoji ?? true
-  const hasLanguageButton = config.persistentMenu.some(
+  const activeMenu = stripDeprecatedBotMenuItems(config.persistentMenu)
+  const hasLanguageButton = activeMenu.some(
     (item) => item.action === "language"
   )
-  const items = hasLanguageButton
-    ? config.persistentMenu
-    : [
-        ...config.persistentMenu,
-        { label: "🌐 Language", action: "language" as const },
-      ]
-  items.forEach((item, index) => {
-    if (index === 1 || (index > 1 && (index - 1) % 2 === 0)) keyboard.row()
-    const iconId = allowCustom
-      ? resolveReplyButtonIcon(config, item.action, item.customEmojiId)
-      : undefined
-    const label = localizedPersistentLabel(item, locale)
-    const style =
-      iconId && item.action === "catalog" ? ("primary" as const) : undefined
-    keyboard.add(buildTextKeyboardButton(label, item.action, iconId, style))
+  const items: BotMenuItem[] =
+    config.language === "both" && !hasLanguageButton
+      ? [
+          ...activeMenu,
+          { label: "🌐 Language", action: "language" as const },
+        ]
+      : activeMenu
+  const rows = layoutBotMenuRows(items)
+  rows.forEach((row, rowIndex) => {
+    if (rowIndex > 0) keyboard.row()
+    for (const { item } of row) {
+      const iconKey = resolveActionIconKey(item.action)
+      const iconId = allowCustom
+        ? resolveReplyButtonIcon(config, iconKey, item.customEmojiId)
+        : undefined
+      const label = localizedPersistentLabel(item, locale)
+      const style =
+        iconId && item.action === "catalog" ? ("primary" as const) : undefined
+      keyboard.add(buildTextKeyboardButton(label, item.action, iconId, style))
+    }
   })
   const placeholder =
     locale === "km" ? "សរសេរសារទៅកាន់ហាង" : config.inputPlaceholder
@@ -163,73 +182,130 @@ export function persistentKeyboard(
 export function homeInlineKeyboard(
   config: BotUiConfig,
   miniAppUrl?: string,
-  options?: Pick<InlineRowsOptions, "allowCustomEmoji">
+  options?: Pick<InlineRowsOptions, "allowCustomEmoji"> & {
+    locale?: BotLanguage
+    cartButton?: { text: string; data: string }
+  }
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard()
   const isHttpsMiniApp = Boolean(miniAppUrl?.startsWith("https://"))
-  const primary = config.persistentMenu.find((item) => item.action === "catalog")
-  const iconOptions: InlineRowsOptions = { config, allowCustomEmoji: options?.allowCustomEmoji }
+  const locale = options?.locale ?? "en"
+  const iconOptions: InlineRowsOptions = {
+    config,
+    allowCustomEmoji: options?.allowCustomEmoji,
+  }
+  const rows = layoutBotMenuRows(
+    stripDeprecatedBotMenuItems(config.persistentMenu)
+  )
 
-  if (primary) {
-    const iconId = resolveButtonIcon(config, primary.action, primary.customEmojiId)
+  rows.forEach((row, rowIndex) => {
+    if (rowIndex > 0) keyboard.row()
+    for (const { item, index } of row) {
+      const text = localizedPersistentLabel(item, locale)
+      const iconKey = resolveActionIconKey(item.action)
+      const iconId = resolveButtonIcon(config, iconKey, item.customEmojiId)
+
+      if (item.action === "miniapp" && isHttpsMiniApp && miniAppUrl) {
+        keyboard.add(
+          buildInlineButton(
+            {
+              text,
+              webAppUrl: miniAppUrl,
+              icon: "miniapp",
+              iconCustomEmojiId: iconId,
+            },
+            iconOptions
+          )
+        )
+      } else if (item.action === "miniapp") {
+        keyboard.add(
+          buildInlineButton(
+            {
+              text,
+              data: "m:catalog",
+              icon: "catalog",
+              iconCustomEmojiId: iconId,
+            },
+            iconOptions
+          )
+        )
+      } else if (
+        item.action === "url" &&
+        item.url &&
+        isValidBotButtonUrl(item.url)
+      ) {
+        keyboard.add(
+          buildInlineButton(
+            {
+              text,
+              url: item.url,
+              icon: "language",
+              fallbackEmoji: "🔗",
+              iconCustomEmojiId: iconId,
+            },
+            iconOptions
+          )
+        )
+      } else if (item.action === "url") {
+        keyboard.add(
+          buildInlineButton(
+            {
+              text,
+              data: `mb:${index}`,
+              icon: "language",
+              fallbackEmoji: "🔗",
+              iconCustomEmojiId: iconId,
+            },
+            iconOptions
+          )
+        )
+      } else if (item.action === "reply") {
+        keyboard.add(
+          buildInlineButton(
+            {
+              text,
+              data: `mb:${index}`,
+              icon: "support",
+              fallbackEmoji: "💬",
+              iconCustomEmojiId: iconId,
+            },
+            iconOptions
+          )
+        )
+      } else {
+        keyboard.add(
+          buildInlineButton(
+            {
+              text,
+              data: `m:${item.action}`,
+              icon: iconKey,
+              iconCustomEmojiId: iconId,
+              style:
+                iconId && item.action === "catalog"
+                  ? ("primary" as const)
+                  : undefined,
+            },
+            iconOptions
+          )
+        )
+      }
+    }
+  })
+
+  if (options?.cartButton) {
+    if (rows.length > 0) keyboard.row()
     keyboard.add(
       buildInlineButton(
         {
-          text: primary.label,
-          data: "m:catalog",
-          icon: primary.action,
-          iconCustomEmojiId: iconId,
-          style: iconId ? "primary" : undefined,
+          text: options.cartButton.text,
+          data: options.cartButton.data,
+          icon: "cart",
         },
         iconOptions
       )
     )
-    keyboard.row()
   }
-  const secondary = config.persistentMenu.filter(
-    (item) => item !== primary
-  )
-  secondary.slice(0, 4).forEach((item, index) => {
-    if (index > 0 && index % 2 === 0) keyboard.row()
-    const iconId = resolveButtonIcon(config, item.action, item.customEmojiId)
-    if (item.action === "miniapp" && isHttpsMiniApp && miniAppUrl) {
-      keyboard.add(
-        buildInlineButton(
-          {
-            text: item.label,
-            webAppUrl: miniAppUrl,
-            icon: "miniapp",
-            iconCustomEmojiId: iconId,
-          },
-          iconOptions
-        )
-      )
-    } else if (item.action === "miniapp") {
-      keyboard.add(
-        buildInlineButton(
-          {
-            text: item.label,
-            data: "m:catalog",
-            icon: "catalog",
-            iconCustomEmojiId: iconId,
-          },
-          iconOptions
-        )
-      )
-    } else {
-      keyboard.add(
-        buildInlineButton(
-          {
-            text: item.label,
-            data: `m:${item.action}`,
-            icon: item.action,
-            iconCustomEmojiId: iconId,
-          },
-          iconOptions
-        )
-      )
-    }
-  })
+
   return keyboard
 }
 

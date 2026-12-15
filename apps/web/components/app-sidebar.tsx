@@ -40,7 +40,7 @@ import {
   type StorePermission,
 } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowUpRightIcon, BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { ArrowUpRightIcon, BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Store01Icon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 
 type SidebarSectionId = "desk" | "catalog" | "telegram" | "insights" | "store"
 
@@ -205,6 +205,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       keywords: "settlements payouts delivery zones",
     },
     {
+      key: "stores",
+      href: "/dashboard/stores",
+      icon: <HugeiconsIcon icon={Store01Icon} strokeWidth={1.75} aria-hidden="true" />,
+      section: "store",
+      keywords: "stores shops branches workspaces create switch manage",
+    },
+    {
       key: "team",
       href: "/dashboard/team",
       icon: <HugeiconsIcon icon={UserGroupIcon} strokeWidth={1.75} aria-hidden="true" />,
@@ -234,6 +241,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       "settings:bot",
     ] as const
   ).some((perm) => hasStorePermission(role, perm))
+  const defaultSettingsHref = hasStorePermission(role, "settings:payment")
+    ? "/settings/store"
+    : "/settings/profile"
   const canInvite = hasStorePermission(role, "team:invite_below_manager")
 
   const matchedRouteHref = matchRouteHref(pathname, visibleItems)
@@ -354,7 +364,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 value={activeStore.id}
                 locale={locale}
                 onValueChange={setActiveStoreId}
-                settingsHref={canOpenSettings ? "/settings" : undefined}
+                settingsHref={canOpenSettings ? defaultSettingsHref : undefined}
                 inviteHref={canInvite ? "/dashboard/team?invite=1" : undefined}
                 onSettingsClick={
                   canOpenSettings

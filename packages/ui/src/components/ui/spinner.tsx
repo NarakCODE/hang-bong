@@ -223,7 +223,7 @@ function CenteredSpinner({
   return (
     <div
       data-slot="centered-spinner"
-      className={cn('flex h-full min-h-40 w-full items-center justify-center', className)}
+      className={cn('flex size-full min-h-40 items-center justify-center', className)}
       {...wrapperA11yProps}
       {...props}
     >

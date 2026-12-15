@@ -196,6 +196,21 @@ export function buildMerchantPageSearchGroups(input: {
     icon: "finance",
     keywords: ["finance", "settlements", "payouts", "export"],
   })
+  addPage(true, {
+    id: "page-stores",
+    titleEn: labelsEn.stores,
+    titleKm: labelsKm.stores,
+    href: "/dashboard/stores",
+    icon: "stores",
+    keywords: [
+      "stores",
+      "shops",
+      "branches",
+      "create store",
+      "switch store",
+      "workspaces",
+    ],
+  })
   addPage(hasStorePermission(role, "team:view"), {
     id: "page-team",
     titleEn: labelsEn.team,

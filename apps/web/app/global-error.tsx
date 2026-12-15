@@ -28,7 +28,9 @@ export default function GlobalError({
               type="button"
               mode="secondary"
               size="regular"
-              onClick={() => window.location.assign("/")}
+              onClick={() => {
+                window.location.replace("/")
+              }}
             >
               Reload home
             </Button>

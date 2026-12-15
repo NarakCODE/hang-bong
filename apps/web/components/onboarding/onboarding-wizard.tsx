@@ -89,6 +89,10 @@ const BUSINESS_TYPE_ICONS: Record<
   general_retail: StoreIcon,
 }
 
+function setActiveStoreCookie(storeId: string): void {
+  document.cookie = `hb_active_store=${encodeURIComponent(storeId)}; Path=/; Max-Age=31536000; SameSite=Lax`
+}
+
 function slugifyStoreName(value: string): string {
   const cleaned = value
     .toLowerCase()
@@ -511,7 +515,6 @@ export function OnboardingWizard({
     }
     clearError("password")
     clearError("confirmPassword")
-    let saved = false
     submittingRef.current = true
     setSubmitting(true)
     try {
@@ -521,7 +524,6 @@ export function OnboardingWizard({
         toast.warning({ heading: res.message })
         return
       }
-      saved = true
       setPasswordReady(true)
       setCompletedSteps((prev) => new Set(prev).add("password"))
       toast.success({ heading: "Password saved" })
@@ -529,9 +531,7 @@ export function OnboardingWizard({
       submittingRef.current = false
       setSubmitting(false)
     }
-    if (saved) {
-      goToIndex(stepIndex + 1)
-    }
+    goToIndex(stepIndex + 1)
   }
 
   const handleVerifyBotToken = async () => {
@@ -635,7 +635,7 @@ export function OnboardingWizard({
   const finishToDashboard = (skipNote = false) => {
     const targetStoreId = createdStoreId ?? existingStore?.id
     if (targetStoreId) {
-      document.cookie = `hb_active_store=${encodeURIComponent(targetStoreId)}; Path=/; Max-Age=31536000; SameSite=Lax`
+      setActiveStoreCookie(targetStoreId)
     }
     toast.success({
       heading: `${storeName.trim() || "Store"} is ready`,
@@ -946,7 +946,7 @@ export function OnboardingWizard({
                           transitionTimingFunction: "var(--ease-out)",
                         }}
                         className={cn(
-                          "block h-full w-full origin-top bg-green-border motion-reduce:transition-none",
+                          "block size-full origin-top bg-green-border motion-reduce:transition-none",
                           stepInputMode === "keyboard"
                             ? "transition-none"
                             : "transition-transform duration-200"

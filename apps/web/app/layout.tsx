@@ -8,6 +8,7 @@ import "@workspace/ui/globals.css"
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip"
 import { AppToaster } from "@/components/app-toaster"
 import { BrowserTabController } from "@/components/browser-tab-controller"
+import { NavigationProgressBar } from "@/components/navigation-progress-bar"
 import { QueryProvider } from "@/components/providers/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { resolveServerAppOrigin } from "@/lib/app-url"
@@ -147,6 +148,7 @@ export default async function RootLayout({
             <QueryProvider>
               <BrowserTabController />
               <TooltipProvider>
+                <NavigationProgressBar />
                 {children}
                 <AppToaster />
               </TooltipProvider>

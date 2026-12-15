@@ -475,7 +475,7 @@ export function buildPlanColumns({
     let ctaLabel: string
     let ctaAriaLabel: string
     let ctaMode: "primary" | "secondary" = "secondary"
-    let ctaDisabled = false
+    let ctaDisabled: boolean
     let badgeTitle: string | null = null
     let badgeType: PlanColumnModel["badgeType"] = null
     let helperNote: string | null = null

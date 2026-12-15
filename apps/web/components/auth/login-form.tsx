@@ -182,6 +182,7 @@ export function LoginForm({
               label="Work email"
               name="email"
               type="email"
+              size="large"
               iconStart="mail"
               autoComplete="email"
               placeholder="name@company.com"
@@ -201,6 +202,7 @@ export function LoginForm({
               }
               name="password"
               type={showPassword ? "text" : "password"}
+              size="large"
               iconStart="lock"
               autoComplete="current-password"
               placeholder="Enter your password"

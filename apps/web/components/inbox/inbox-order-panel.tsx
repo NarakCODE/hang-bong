@@ -379,6 +379,7 @@ function InboxRightPaneContent({
     | "fallback"
     | "manual"
 
+  const defaultRateId = deliverySettings?.defaultRateId
   const resolveDefaultDeliveryChoice = React.useCallback((): {
     choice: DeliveryChoiceValue
     fulfillmentMode: FulfillmentMode
@@ -445,11 +446,11 @@ function InboxRightPaneContent({
     }
 
     if (
-      deliverySettings?.defaultRateId &&
-      rateOptions.some((r) => r.rate.id === deliverySettings.defaultRateId)
+      defaultRateId &&
+      rateOptions.some((r) => r.rate.id === defaultRateId)
     ) {
       return {
-        choice: `rate:${deliverySettings.defaultRateId}`,
+        choice: `rate:${defaultRateId}`,
         fulfillmentMode: "delivery",
         freeShipping: false,
         feeInput: "",
@@ -477,7 +478,7 @@ function InboxRightPaneContent({
       freeShipping: false,
       feeInput: "",
     }
-  }, [deliverySettings?.defaultRateId, effectiveZones, loadedDraft, rateOptions])
+  }, [defaultRateId, effectiveZones, loadedDraft, rateOptions])
 
   const initialDelivery = resolveDefaultDeliveryChoice()
   const [catalogProducts, setCatalogProducts] = React.useState<
@@ -508,26 +509,23 @@ function InboxRightPaneContent({
     React.useState<DraftPaymentMethod>("khqr_direct")
   const [sendKhqrNow, setSendKhqrNow] = React.useState(true)
 
-  React.useEffect(() => {
-    if (!loadedDraft && deliveryChoice === "fallback") {
-      if (
-        deliverySettings?.defaultRateId &&
-        rateOptions.some((r) => r.rate.id === deliverySettings.defaultRateId)
-      ) {
-        setDeliveryChoice(`rate:${deliverySettings.defaultRateId}`)
-      } else if (rateOptions[0]) {
-        setDeliveryChoice(`rate:${rateOptions[0].rate.id}`)
-      } else if (effectiveZones[0]) {
-        setDeliveryChoice(`zone:${effectiveZones[0].id}`)
-      }
-    }
-  }, [
-    deliveryChoice,
-    deliverySettings?.defaultRateId,
-    effectiveZones,
-    loadedDraft,
-    rateOptions,
-  ])
+  const autoDeliveryChoice =
+    !loadedDraft && deliveryChoice === "fallback"
+      ? defaultRateId && rateOptions.some((r) => r.rate.id === defaultRateId)
+        ? `rate:${defaultRateId}`
+        : rateOptions[0]
+          ? `rate:${rateOptions[0].rate.id}`
+          : effectiveZones[0]
+            ? `zone:${effectiveZones[0].id}`
+            : null
+      : null
+  const [prevAutoDeliveryChoice, setPrevAutoDeliveryChoice] = React.useState<
+    string | null
+  >(null)
+  if (autoDeliveryChoice && autoDeliveryChoice !== prevAutoDeliveryChoice) {
+    setPrevAutoDeliveryChoice(autoDeliveryChoice)
+    setDeliveryChoice(autoDeliveryChoice)
+  }
 
   const deliveryLabelId = React.useId()
   const deliveryTriggerId = React.useId()

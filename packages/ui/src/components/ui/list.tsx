@@ -26,10 +26,7 @@ function TruncatedText({
   const [isTruncated, setIsTruncated] = useState(false);
 
   useEffect(() => {
-    if (!element) {
-      setIsTruncated(false);
-      return;
-    }
+    if (!element) return;
 
     const update = () => {
       setIsTruncated(element.scrollWidth > element.clientWidth);
@@ -43,6 +40,8 @@ function TruncatedText({
     return () => observer.disconnect();
   }, [element, children]);
 
+  const effectiveTruncated = Boolean(element) && isTruncated;
+
   const textNode = (
     <div
       ref={setElement}
@@ -55,7 +54,7 @@ function TruncatedText({
     </div>
   );
 
-  if (!isTruncated) {
+  if (!effectiveTruncated) {
     return textNode;
   }
 

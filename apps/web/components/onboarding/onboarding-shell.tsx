@@ -127,8 +127,8 @@ export function OnboardingShell({
             <div
               className={
                 instantMotion
-                  ? "h-full w-full origin-left bg-blue-base transition-none"
-                  : "h-full w-full origin-left bg-blue-base transition-transform duration-200 motion-reduce:transition-none"
+                  ? "size-full origin-left bg-blue-base transition-none"
+                  : "size-full origin-left bg-blue-base transition-transform duration-200 motion-reduce:transition-none"
               }
               style={{
                 transform: `scaleX(${clampedProgress})`,
