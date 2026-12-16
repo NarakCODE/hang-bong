@@ -92,6 +92,20 @@
       "when": 1796700000000,
       "tag": "0012_admin_plan_activation_and_user_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796710000000,
+      "tag": "0013_subscription_expiry_alerts_and_trialing",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796720000000,
+      "tag": "0014_order_printing_and_labels",
+      "breakpoints": true
     }
   ]
 }

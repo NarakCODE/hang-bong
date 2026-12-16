@@ -372,6 +372,8 @@ test("globals.css defines all glass surface primitives and shadow tokens", () =>
       })
     )
   )
+  assert.match(toggleGroupHtml, /h-8/)
+  assert.match(toggleGroupHtml, /rounded-md/)
   assert.match(toggleGroupHtml, /overflow-x-auto/)
   assert.match(toggleGroupHtml, /overflow-y-hidden/)
 

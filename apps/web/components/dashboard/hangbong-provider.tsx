@@ -51,6 +51,7 @@ import {
   connectStoreBot as connectStoreBotAction,
   createOwnerTelegramLink as createOwnerTelegramLinkAction,
   updateStoreBasics as updateStoreBasicsAction,
+  updateStorefront as updateStorefrontAction,
 } from "@/lib/api/stores"
 import { createInvitation as createInvitationAction } from "@/lib/api/team"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -169,6 +170,10 @@ interface HangBongContextValue {
   aiAutoReplyConfig: AiAutoReplyConfig
   updateStoreAiAutoReplyConfig: (
     config: AiAutoReplyConfig,
+    options?: { quiet?: boolean }
+  ) => Promise<boolean>
+  updateStorefrontUi: (
+    patch: Partial<StoreWorkspace["uiConfig"]>,
     options?: { quiet?: boolean }
   ) => Promise<boolean>
   updateStoreSettings: (
@@ -1728,6 +1733,39 @@ export function MerchantHangBongProvider({
     [callScope, runAction, storeId, sync]
   )
 
+  const updateStorefrontUi = React.useCallback(
+    async (
+      patch: Partial<StoreWorkspace["uiConfig"]>,
+      options?: { quiet?: boolean }
+    ): Promise<boolean> => {
+      const res = await runAction("store:ui-config", async () => {
+        const current = activeStoreRef.current
+        const nextUi = {
+          ...current.uiConfig,
+          displayName: current.uiConfig.displayName || current.name,
+          ...patch,
+        }
+        const result = await runServerAction(() =>
+          updateStorefrontAction(storeId, nextUi, callScope)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        queryClient.setQueryData(queryKeys.store(merchantScope), result.data)
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.store(merchantScope),
+        })
+        if (!options?.quiet) {
+          toast.success({ heading: "Storefront appearance updated" })
+        }
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [callScope, merchantScope, queryClient, runAction, storeId]
+  )
+
   const connectStoreBotToken = React.useCallback(
     async (
       botToken: string
@@ -1928,6 +1966,7 @@ export function MerchantHangBongProvider({
       updateStoreBotUiConfig,
       aiAutoReplyConfig,
       updateStoreAiAutoReplyConfig,
+      updateStorefrontUi,
       updateStoreSettings,
       connectStoreBotToken,
       dismissOnboarding,
@@ -1984,6 +2023,7 @@ export function MerchantHangBongProvider({
       updateStoreBotUiConfig,
       aiAutoReplyConfig,
       updateStoreAiAutoReplyConfig,
+      updateStorefrontUi,
       updateStoreSettings,
       connectStoreBotToken,
       dismissOnboarding,

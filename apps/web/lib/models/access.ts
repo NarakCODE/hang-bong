@@ -41,6 +41,10 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     anyOf: ["settings:channels", "settings:bot"],
   },
   { prefix: "/settings/delivery", anyOf: ["settings:delivery"] },
+  {
+    prefix: "/settings/printing",
+    anyOf: ["settings:delivery", "settings:payment"],
+  },
   { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
   { prefix: "/settings/webhooks", anyOf: ["webhooks:manage", "builder:edit"] },
   {
@@ -62,6 +66,10 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     anyOf: ["settings:channels", "settings:bot"],
   },
   { prefix: "/dashboard/settings/delivery", anyOf: ["settings:delivery"] },
+  {
+    prefix: "/dashboard/settings/printing",
+    anyOf: ["settings:delivery", "settings:payment"],
+  },
   {
     prefix: "/dashboard/settings",
     anyOf: [
@@ -98,7 +106,9 @@ type AdminRule = {
 export const ADMIN_ROUTE_RULES: readonly AdminRule[] = [
   { prefix: "/admin/approvals", permission: "users:manage" },
   { prefix: "/admin/audit-logs", permission: "audit:read" },
+  { prefix: "/admin/country-access", permission: "audit:read" },
   { prefix: "/admin/billing", permission: "billing:read" },
+  { prefix: "/admin/system", permission: "stores:read" },
   { prefix: "/admin/stores", permission: "stores:read" },
   { prefix: "/admin/kyc", permission: "stores:read" },
   { prefix: "/admin", exact: true, permission: "stores:read" },

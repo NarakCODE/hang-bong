@@ -14,7 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
-import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@workspace/ui/components/ui/field"
 import { Input } from "@workspace/ui/components/ui/input"
 import {
   InputOTP,
@@ -23,6 +28,10 @@ import {
 } from "@workspace/ui/components/ui/input-otp"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useConfirmMfa, useSetupMfa } from "@/hooks/use-mfa"
+
+function formatSecretForDisplay(secret: string): string {
+  return secret.replace(/(.{4})(?=.)/g, "$1 ")
+}
 
 export function SettingsMfaDialog({
   open,
@@ -39,23 +48,33 @@ export function SettingsMfaDialog({
   const confirmMfa = useConfirmMfa()
   const requestRef = React.useRef(0)
   const [password, setPassword] = React.useState("")
+  const [showPassword, setShowPassword] = React.useState(false)
   const [code, setCode] = React.useState("")
   const [secret, setSecret] = React.useState<string | null>(null)
+  const [copiedSecret, setCopiedSecret] = React.useState(false)
+  const [statusAnnouncement, setStatusAnnouncement] = React.useState("")
   const [passwordError, setPasswordError] = React.useState<string | null>(null)
   const [codeError, setCodeError] = React.useState<string | null>(null)
   const [setupError, setSetupError] = React.useState<string | null>(null)
+  const passwordInputRef = React.useRef<HTMLInputElement | null>(null)
+  const continueButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const copyButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const codeInputRef = React.useRef<HTMLInputElement | null>(null)
   const pending = setupMfa.pending || confirmMfa.pending
 
   React.useEffect(() => {
     if (!open || !secret) return
-    document.getElementById("profile-mfa-code")?.focus()
+    copyButtonRef.current?.focus()
   }, [open, secret])
 
   const reset = React.useCallback(() => {
     requestRef.current += 1
     setPassword("")
+    setShowPassword(false)
     setCode("")
     setSecret(null)
+    setCopiedSecret(false)
+    setStatusAnnouncement("")
     setPasswordError(null)
     setCodeError(null)
     setSetupError(null)
@@ -73,29 +92,36 @@ export function SettingsMfaDialog({
     const nextPassword = password.trim()
     if (hasPassword && !nextPassword) {
       setPasswordError("Enter your password.")
-      document.getElementById("profile-mfa-password")?.focus()
+      passwordInputRef.current?.focus()
       return
     }
     setPasswordError(null)
     setSetupError(null)
+    setStatusAnnouncement("Creating authenticator key…")
     const requestId = ++requestRef.current
     const result = await setupMfa.mutate(
       hasPassword ? { password: nextPassword } : {}
     )
     if (requestId !== requestRef.current) return
     if (!result.ok) {
+      setStatusAnnouncement("")
       if (result.message === "Request was replaced.") return
       if (hasPassword) {
         setPasswordError(result.message)
-        document.getElementById("profile-mfa-password")?.focus()
+        passwordInputRef.current?.focus()
       } else {
         setSetupError(result.message)
+        continueButtonRef.current?.focus()
       }
       return
     }
     setSecret(result.data.secret)
+    setCopiedSecret(false)
     setCode("")
     setCodeError(null)
+    setStatusAnnouncement(
+      "Authenticator key created. Copy the key to your authenticator app, then enter the 6-digit code."
+    )
   }
 
   const confirmSetup = async (event: React.FormEvent) => {
@@ -104,17 +130,19 @@ export function SettingsMfaDialog({
     const nextCode = code.trim()
     if (!/^\d{6}$/.test(nextCode)) {
       setCodeError("Enter the 6-digit code from your authenticator app.")
-      document.getElementById("profile-mfa-code")?.focus()
+      codeInputRef.current?.focus()
       return
     }
     setCodeError(null)
+    setStatusAnnouncement("Verifying code…")
     const requestId = ++requestRef.current
     const result = await confirmMfa.mutate({ code: nextCode })
     if (requestId !== requestRef.current) return
     if (!result.ok) {
+      setStatusAnnouncement("")
       if (result.message === "Request was replaced.") return
       setCodeError(result.message)
-      document.getElementById("profile-mfa-code")?.focus()
+      codeInputRef.current?.focus()
       return
     }
     onEnabled()
@@ -127,9 +155,12 @@ export function SettingsMfaDialog({
     if (!secret) return
     void navigator.clipboard.writeText(secret).then(
       () => {
+        setCopiedSecret(true)
+        setStatusAnnouncement("Authenticator key copied.")
         toast.success({ heading: "Authenticator key copied" })
       },
       () => {
+        setStatusAnnouncement("Could not copy the authenticator key.")
         toast.error({ heading: "Could not copy the authenticator key" })
       }
     )
@@ -154,10 +185,11 @@ export function SettingsMfaDialog({
         hasAccessibleDescription
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          const targetId = hasPassword
-            ? "profile-mfa-password"
-            : "profile-mfa-continue"
-          document.getElementById(targetId)?.focus()
+          if (hasPassword) {
+            passwordInputRef.current?.focus()
+          } else {
+            continueButtonRef.current?.focus()
+          }
         }}
         onEscapeKeyDown={(event) => {
           if (pending) event.preventDefault()
@@ -169,7 +201,7 @@ export function SettingsMfaDialog({
         <DialogHeader divider>
           <div className="flex items-start justify-between gap-3">
             <DialogTitle>Turn on two-factor authentication</DialogTitle>
-            <DialogCloseButton disabled={pending} />
+            <DialogCloseButton aria-disabled={pending || undefined} />
           </div>
           <DialogDescription>
             {secret
@@ -180,6 +212,9 @@ export function SettingsMfaDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">
+          <div role="status" className="sr-only">
+            {statusAnnouncement}
+          </div>
           {secret ? (
             <form
               id="profile-mfa-confirm"
@@ -187,7 +222,11 @@ export function SettingsMfaDialog({
               noValidate
               onSubmit={(event) => void confirmSetup(event)}
             >
-              <div className="flex flex-col gap-2">
+              <div
+                role="group"
+                aria-labelledby="profile-mfa-secret-label"
+                className="flex flex-col gap-2"
+              >
                 <p
                   id="profile-mfa-secret-label"
                   className="text-body-small-medium text-text-primary"
@@ -195,15 +234,20 @@ export function SettingsMfaDialog({
                   Authenticator key
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <p className="min-w-0 flex-1 font-mono text-body-small-regular break-all text-text-primary">
-                    {secret}
-                  </p>
+                  <code
+                    id="profile-mfa-secret-value"
+                    aria-labelledby="profile-mfa-secret-label"
+                    className="min-w-0 flex-1 select-all font-mono text-body-small-regular break-all text-text-primary"
+                  >
+                    {formatSecretForDisplay(secret)}
+                  </code>
                   <Button
+                    ref={copyButtonRef}
                     type="button"
                     mode="secondary"
                     onClick={copySecret}
                   >
-                    Copy key
+                    {copiedSecret ? "Key copied" : "Copy key"}
                   </Button>
                 </div>
               </div>
@@ -211,7 +255,11 @@ export function SettingsMfaDialog({
                 <FieldLabel htmlFor="profile-mfa-code">
                   Verification code
                 </FieldLabel>
+                <FieldDescription id="profile-mfa-code-hint">
+                  Enter the 6-digit code from your authenticator app.
+                </FieldDescription>
                 <InputOTP
+                  ref={codeInputRef}
                   id="profile-mfa-code"
                   name="code"
                   maxLength={6}
@@ -224,11 +272,13 @@ export function SettingsMfaDialog({
                     setCode(next)
                     if (codeError) setCodeError(null)
                   }}
+                  aria-required="true"
                   aria-invalid={Boolean(codeError) || undefined}
                   aria-describedby={
-                    codeError ? "profile-mfa-code-error" : undefined
+                    codeError
+                      ? "profile-mfa-code-error profile-mfa-code-hint"
+                      : "profile-mfa-code-hint"
                   }
-                  autoFocus
                 >
                   <InputOTPGroup>
                     <InputOTPSlot index={0} />
@@ -251,11 +301,20 @@ export function SettingsMfaDialog({
             >
               {hasPassword ? (
                 <Input
+                  ref={passwordInputRef}
                   id="profile-mfa-password"
                   name="current-password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   label="Password"
                   autoComplete="current-password"
+                  spellCheck={false}
+                  required
+                  reserveFeedbackSpace
+                  iconEnd={showPassword ? "eye-slash" : "eye"}
+                  endIconLabel={
+                    showPassword ? "Hide password" : "Show password"
+                  }
+                  onEndIconClick={() => setShowPassword((prev) => !prev)}
                   value={password}
                   onChange={(event) => {
                     setPassword(event.target.value)
@@ -263,22 +322,33 @@ export function SettingsMfaDialog({
                   }}
                   error={Boolean(passwordError)}
                   errorMessage={passwordError ?? undefined}
-                  autoFocus
                 />
               ) : null}
-              {setupError ? (
-                <p role="alert" className="text-body-small-regular text-red-emphasis">
-                  {setupError}
-                </p>
-              ) : null}
+              <div
+                role="alert"
+                aria-atomic="true"
+                className={
+                  setupError
+                    ? "text-body-small-regular text-red-emphasis"
+                    : "sr-only"
+                }
+              >
+                {setupError ?? ""}
+              </div>
             </form>
           )}
         </DialogBody>
         <DialogFooter divider>
-          <Button type="button" mode="ghost" disabled={pending} onClick={close}>
+          <Button
+            type="button"
+            mode="ghost"
+            aria-disabled={pending || undefined}
+            onClick={close}
+          >
             Cancel
           </Button>
           <Button
+            ref={continueButtonRef}
             id="profile-mfa-continue"
             type="submit"
             mode="primary"

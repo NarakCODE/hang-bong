@@ -5,8 +5,10 @@ import {
   BOT_FLOW_TEMPLATES,
   ERROR_CODES,
   defaultGrowthConfig,
+  defaultPrintConfig,
   formatMinor,
   storeGrowthConfigSchema,
+  storePrintConfigSchema,
   type ApplyBotFlowTemplateBody,
   type CreateStoreWebhookBody,
   type CustomerAcquisitionDto,
@@ -66,7 +68,18 @@ export async function updateStoreGrowthSettings(
   storeId: string,
   patch: UpdateStoreGrowthConfigBody
 ): Promise<StoreGrowthConfig> {
-  const current = await getStoreGrowthSettings(storeId)
+  const [store] = await db
+    .select({
+      growthConfigJson: stores.growthConfigJson,
+      printConfigJson: stores.printConfigJson,
+    })
+    .from(stores)
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
+    .limit(1)
+  if (!store) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  const current = normalizeStoreGrowthConfig(store.growthConfigJson)
   const merged = storeGrowthConfigSchema.parse({
     autoPrint80mmOnPaid:
       patch.autoPrint80mmOnPaid ?? current.autoPrint80mmOnPaid,
@@ -85,13 +98,28 @@ export async function updateStoreGrowthSettings(
     keywordRules: patch.keywordRules ?? current.keywordRules,
   })
 
-  await db
-    .update(stores)
-    .set({
-      growthConfigJson: merged,
-      updatedAt: new Date(),
+  const updateSet: {
+    growthConfigJson: StoreGrowthConfig
+    printConfigJson?: ReturnType<typeof defaultPrintConfig>
+    updatedAt: Date
+  } = {
+    growthConfigJson: merged,
+    updatedAt: new Date(),
+  }
+  if (patch.autoPrint80mmOnPaid !== undefined) {
+    const parsedPrint = storePrintConfigSchema.safeParse(
+      store.printConfigJson ?? {}
+    )
+    const currentPrint = parsedPrint.success
+      ? parsedPrint.data
+      : defaultPrintConfig()
+    updateSet.printConfigJson = storePrintConfigSchema.parse({
+      ...currentPrint,
+      autoPrint80mmOnPaid: merged.autoPrint80mmOnPaid,
     })
-    .where(eq(stores.id, storeId))
+  }
+
+  await db.update(stores).set(updateSet).where(eq(stores.id, storeId))
 
   return merged
 }

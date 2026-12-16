@@ -26,10 +26,14 @@ import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   OrderPrintDialog,
   PRINT_TEMPLATE_OPTIONS,
-  type PrintableOrderData,
   type PrintTemplateId,
 } from "@/components/pos/order-print-dialog"
-import { useGrowthSettings, useOrderTransactions } from "@/hooks"
+import { useOrderTransactions, usePrintSettings } from "@/hooks"
+import {
+  buildPrintableOrderData,
+  claimAutoPrintOrder,
+  isDeviceAutoPrintEnabled,
+} from "@/lib/order-documents"
 import {
   computeOrderPaymentProgress,
   formatFinanceMethodLabel,
@@ -38,10 +42,8 @@ import {
   formatMoney,
   getUserAvatarUrl,
   hasStorePermission,
-  type Currency,
   type OrderRecord,
   type OrderStatus,
-  type StoreWorkspace,
 } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -100,47 +102,6 @@ function paymentMethodLabel(method: OrderRecord["paymentMethod"]): string {
   return "KHQR transfer slip"
 }
 
-function buildPrintableOrderData(
-  order: OrderRecord,
-  activeStore: StoreWorkspace,
-  currency: Currency
-): PrintableOrderData {
-  return {
-    orderNumber: order.orderNumber,
-    createdAt: order.createdAt,
-    storeName: activeStore.name || "HangBong Store",
-    storeLocation: activeStore.location,
-    storePhoneOrHandle: activeStore.supportHandle,
-    currency,
-    exchangeRateKhr: order.exchangeRateKhr ?? DEFAULT_USD_TO_KHR_RATE,
-    source: "telegram",
-    statusLabel: ORDER_STATUS_BADGE[order.status].label,
-    paymentMethodLabel: paymentMethodLabel(order.paymentMethod),
-    customerName: order.customerName,
-    customerPhone: order.phone,
-    customerAddress: order.address,
-    customerHandle: order.telegramHandle,
-    orderNote: order.note,
-    subtotalMinor: order.subtotalMinor,
-    discountMinor: 0,
-    deliveryFeeMinor: order.deliveryFeeMinor,
-    courierPayableFeeMinor: order.courierPayableFeeMinor ?? 0,
-    fulfillmentMode: order.fulfillmentMode,
-    deliveryProviderName: order.deliveryProviderName ?? null,
-    deliveryRateName: order.deliveryRateName ?? null,
-    trackingNumber: order.trackingNumber ?? null,
-    totalMinor: order.totalMinor,
-    paidMinor: order.paidMinor,
-    items: order.items.map((item) => ({
-      id: item.id,
-      name: item.name,
-      variantTitle: item.variantTitle,
-      quantity: item.quantity,
-      unitPriceMinor: item.unitPriceMinor,
-    })),
-  }
-}
-
 const ORDER_DETAILS_DRAWER_ID = "dashboard-order-details"
 
 export function OrderDetailsDrawer({
@@ -156,8 +117,9 @@ export function OrderDetailsDrawer({
   onClose: () => void
   onRequestReject: (id: string) => void
 }) {
-  const { activeStore, orders, currency } = useHangBong()
-  const growthQuery = useGrowthSettings(activeStore.id, undefined, {
+  const { activeStore, orders, currency, role } = useHangBong()
+  const impersonation = useImpersonationSession()
+  const printSettingsQuery = usePrintSettings(activeStore.id, undefined, {
     enabled: Boolean(activeStore.id && orderId),
   })
   const [printOpen, setPrintOpen] = React.useState(false)
@@ -179,12 +141,14 @@ export function OrderDetailsDrawer({
       prev.id === order.id &&
       prev.status !== "paid" &&
       nextStatus === "paid" &&
-      growthQuery.data?.autoPrint80mmOnPaid
+      printSettingsQuery.data?.autoPrint80mmOnPaid &&
+      isDeviceAutoPrintEnabled(activeStore.id) &&
+      claimAutoPrintOrder(activeStore.id, order.id)
     ) {
       setPrintTemplate("receipt_80mm")
       setPrintOpen(true)
     }
-  }, [growthQuery.data?.autoPrint80mmOnPaid, order])
+  }, [activeStore.id, printSettingsQuery.data?.autoPrint80mmOnPaid, order])
   const currentIndex = orderId ? orderIds.indexOf(orderId) : -1
   const hasPrev = currentIndex > 0
   const hasNext = currentIndex >= 0 && currentIndex < orderIds.length - 1
@@ -316,12 +280,21 @@ export function OrderDetailsDrawer({
     }
   }, [])
 
+  const canMarkPrinted =
+    hasStorePermission(role, "orders:fulfill") && !impersonation
+  const canSendToChat =
+    hasStorePermission(role, "inbox:reply") && !impersonation
+
   return (
     <OrderPrintDialog
       open={printOpen}
       onOpenChange={setPrintOpen}
       order={printableOrder}
+      storeId={activeStore.id}
+      printConfig={printSettingsQuery.data}
       defaultTemplate={printTemplate}
+      canMarkPrinted={canMarkPrinted}
+      canSendToChat={canSendToChat}
       overlayZIndex="drawer"
     />
   )
@@ -411,7 +384,18 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
       {/* Compact KPI summary surface (flat borderless tint per DESIGN.md) */}
       <section className="flex flex-col gap-3 rounded-xl bg-bg-secondary p-4">
         <div className="flex items-center justify-between gap-2">
-          <OrderDrawerStatusBadge orderId={order.id} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <OrderDrawerStatusBadge orderId={order.id} />
+            {(order.printCount ?? 0) > 0 ? (
+              <Badge
+                title={`Printed ×${order.printCount}`}
+                type="gray"
+                size="small"
+              />
+            ) : order.status === "paid" || order.status === "preparing" ? (
+              <Badge title="Unprinted" type="amber" size="small" />
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={handleCopyOrderNumber}

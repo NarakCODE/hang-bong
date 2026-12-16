@@ -46,6 +46,7 @@ describe("notification contracts", () => {
       "subscription.approved",
       "subscription.rejected",
       "subscription.expiring_soon",
+      "subscription.past_due",
       "subscription.expired",
       "store.suspended",
       "store.reactivated",

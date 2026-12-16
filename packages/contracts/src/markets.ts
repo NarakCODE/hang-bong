@@ -6,6 +6,14 @@ export const COUNTRY_ACCESS_MODES = ["off", "monitor", "enforce"] as const
 export const countryAccessModeSchema = z.enum(COUNTRY_ACCESS_MODES)
 export type CountryAccessMode = z.infer<typeof countryAccessModeSchema>
 
+export const COUNTRY_ACCESS_POLICY_SOURCES = ["env", "override"] as const
+export const countryAccessPolicySourceSchema = z.enum(
+  COUNTRY_ACCESS_POLICY_SOURCES
+)
+export type CountryAccessPolicySource = z.infer<
+  typeof countryAccessPolicySourceSchema
+>
+
 export const countryCodeSchema = z
   .string()
   .trim()
@@ -20,6 +28,15 @@ export interface MarketCapability {
   readonly supportedPaymentRails: readonly string[]
   readonly signupEnabled: boolean
 }
+
+export const marketCapabilitySchema = z.object({
+  countryCode: z.string(),
+  name: z.string(),
+  defaultCurrency: z.enum(CURRENCIES),
+  supportedCurrencies: z.array(z.enum(CURRENCIES)),
+  supportedPaymentRails: z.array(z.string()),
+  signupEnabled: z.boolean(),
+})
 
 /**
  * Market capabilities, currencies, and payment rails registry separated from

@@ -2,183 +2,268 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { ArrowDown01Icon, RepeatIcon } from "@hugeicons/core-free-icons"
+
+import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
-import { Tabs } from "@workspace/ui/components/ui/tabs"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { useAdmin } from "@/components/admin/admin-provider"
-import type { PlatformAuditLogRecord } from "@/lib/admin-types"
+import { useAuditLogs, useCursorQueryStatus } from "@/hooks"
+import {
+  AUDIT_ACTION_OPTIONS,
+  getAuditActionMeta,
+} from "@/lib/admin-audit-meta"
+import { mapApiAuditLogToAdmin } from "@/lib/api/mappers"
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 
-type ActionFilter =
-  | "all"
-  | "approval"
-  | "store"
-  | "entitlement"
-  | "impersonate"
-  | "kyc"
+type DateRangeFilter = "7d" | "30d" | "all"
 
-const ACTION_BADGE_MAP: Record<
-  PlatformAuditLogRecord["action"],
-  { label: string; type: BadgeType }
-> = {
-  "store.suspend": { label: "store.suspend", type: "red" },
-  "store.reactivate": { label: "store.reactivate", type: "green" },
-  "store.entitlement": { label: "store.entitlement", type: "blue" },
-  "store.plan_activated": { label: "store.plan_activated", type: "green" },
-  "store.impersonate": { label: "store.impersonate", type: "amber" },
-  "store.webhook_resync": { label: "store.webhook_resync", type: "cyan" },
-  "store.logo_sync": { label: "store.logo_sync", type: "cyan" },
-  "kyc.approved": { label: "kyc.approved", type: "green" },
-  "kyc.rejected": { label: "kyc.rejected", type: "red" },
-  "platform_qr.create": { label: "platform_qr.create", type: "blue" },
-  "platform_qr.update": { label: "platform_qr.update", type: "blue" },
-  "platform_qr.archive": { label: "platform_qr.archive", type: "amber" },
-  "subscription_plan.update": {
-    label: "subscription_plan.update",
-    type: "blue",
-  },
-  "subscription.payment_approved": {
-    label: "subscription.payment_approved",
-    type: "green",
-  },
-  "subscription.payment_rejected": {
-    label: "subscription.payment_rejected",
-    type: "red",
-  },
-  "user.approval_approved": {
-    label: "user.approval_approved",
-    type: "green",
-  },
-  "user.approval_rejected": {
-    label: "user.approval_rejected",
-    type: "red",
-  },
-  "user.approval_pending": {
-    label: "user.approval_pending",
-    type: "amber",
-  },
-  "user.plan_assigned": {
-    label: "user.plan_assigned",
-    type: "blue",
-  },
+const SEARCH_DEBOUNCE_MS = 250
+
+const DATE_RANGE_OPTIONS: { value: DateRangeFilter; label: string }[] = [
+  { value: "7d", label: "Last 7 days" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "all", label: "All time" },
+]
+
+function resolveFromIso(range: DateRangeFilter): string | undefined {
+  if (range === "all") return undefined
+  const days = range === "7d" ? 7 : 30
+  const date = new Date(Date.now() - days * 86_400_000)
+  date.setUTCHours(0, 0, 0, 0)
+  return date.toISOString()
 }
 
 function AdminAuditLogsContent() {
   const searchParams = useSearchParams()
   const initialQuery = searchParams.get("q") ?? ""
-  const { auditLogs, auditLogsStatus } = useAdmin()
-  const [queryState, setQueryState] = React.useState<{
-    base: string
-    value: string
-  } | null>(null)
-  const query =
-    queryState?.base === initialQuery ? queryState.value : initialQuery
-  const setQuery = React.useCallback(
-    (value: string) => setQueryState({ base: initialQuery, value }),
-    [initialQuery]
+  const { principalId, adminRole, impersonation, stores } = useAdmin()
+
+  const [queryInput, setQueryInput] = React.useState(initialQuery)
+  const [debouncedQuery, setDebouncedQuery] = React.useState(
+    initialQuery.trim()
   )
-  const [actionFilter, setActionFilter] = React.useState<ActionFilter>("all")
+  const [actionFilter, setActionFilter] = React.useState("")
+  const [storeFilter, setStoreFilter] = React.useState("")
+  const [dateRange, setDateRange] = React.useState<DateRangeFilter>("30d")
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(queryInput.trim())
+    }, SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [queryInput])
+
+  const fromIso = React.useMemo(() => resolveFromIso(dateRange), [dateRange])
+
+  const auditLogsQuery = useAuditLogs({
+    enabled: true,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+    q: debouncedQuery || undefined,
+    action: actionFilter || undefined,
+    storeId: storeFilter || undefined,
+    from: fromIso,
+    limit: 100,
+  })
+  const auditLogsStatus = useCursorQueryStatus(auditLogsQuery)
+
+  const storeNameMap = React.useMemo(() => {
+    const map = new Map<string, string>()
+    for (const store of stores) {
+      map.set(store.id, store.name)
+    }
+    return map
+  }, [stores])
+
+  const entries = React.useMemo(
+    () =>
+      auditLogsQuery.items.map((entry) =>
+        mapApiAuditLogToAdmin(entry, storeNameMap, adminRole)
+      ),
+    [adminRole, auditLogsQuery.items, storeNameMap]
+  )
+
   const [expandedState, setExpandedState] = React.useState<{
     userToggled: boolean
     id: string | null
-  }>(() => ({ userToggled: false, id: auditLogs[0]?.id ?? null }))
-
-  const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return auditLogs.filter((entry) => {
-      if (actionFilter === "store") {
-        if (
-          entry.action !== "store.suspend" &&
-          entry.action !== "store.reactivate" &&
-          entry.action !== "store.webhook_resync" &&
-          entry.action !== "store.logo_sync"
-        ) {
-          return false
-        }
-      } else if (actionFilter === "entitlement") {
-        if (
-          entry.action !== "store.entitlement" &&
-          entry.action !== "store.plan_activated"
-        ) {
-          return false
-        }
-      } else if (actionFilter === "impersonate") {
-        if (entry.action !== "store.impersonate") return false
-      } else if (actionFilter === "approval") {
-        if (
-          !entry.action.startsWith("user.approval_") &&
-          entry.action !== "user.plan_assigned"
-        ) {
-          return false
-        }
-      } else if (actionFilter === "kyc") {
-        if (!entry.action.startsWith("kyc.")) return false
-      }
-
-      if (!q) return true
-      return (
-        entry.storeName.toLowerCase().includes(q) ||
-        entry.actorEmail.toLowerCase().includes(q) ||
-        entry.action.toLowerCase().includes(q) ||
-        entry.requestId.toLowerCase().includes(q)
-      )
-    })
-  }, [actionFilter, auditLogs, query])
+  }>(() => ({ userToggled: false, id: null }))
 
   const autoMatchedId =
-    query.trim() && filtered.length === 1 && filtered[0] ? filtered[0].id : null
+    debouncedQuery && entries.length === 1 && entries[0] ? entries[0].id : null
   const expandedId = expandedState.userToggled
     ? expandedState.id
     : (autoMatchedId ?? expandedState.id)
 
+  const activeActionLabel = actionFilter
+    ? getAuditActionMeta(actionFilter).label
+    : "All actions"
+  const activeStoreLabel = storeFilter
+    ? (storeNameMap.get(storeFilter) ?? storeFilter.slice(0, 8))
+    : "All stores"
+  const activeDateLabel =
+    DATE_RANGE_OPTIONS.find((item) => item.value === dateRange)?.label ??
+    "All time"
+
+  const hasActiveFilters = Boolean(
+    debouncedQuery || actionFilter || storeFilter || dateRange !== "30d"
+  )
+
   return (
     <div className="flex flex-1 flex-col gap-5">
-      <h1 className="text-title-mini-medium text-text-primary">
-        Immutable audit log
-      </h1>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-title-mini-medium text-text-primary">
+          Immutable audit log
+        </h1>
+        <Button
+          type="button"
+          mode="ghost"
+          size="small"
+          iconStart={
+            <HugeiconsIcon
+              icon={RepeatIcon}
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          }
+          loading={{
+            isLoading:
+              auditLogsStatus.refreshing && !auditLogsQuery.isPlaceholderData,
+          }}
+          onClick={() => void auditLogsQuery.refresh()}
+        >
+          Refresh
+        </Button>
+      </div>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="w-full md:max-w-sm">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="w-full lg:max-w-sm">
           <SearchField
-            value={query}
-            onValueChange={setQuery}
-            placeholder="Search actor, store, action, or request ID"
+            value={queryInput}
+            onValueChange={setQueryInput}
+            placeholder="Search actor, action, target, or request ID"
             aria-label="Search audit logs"
           />
         </div>
-        <Tabs.Root
-          value={actionFilter}
-          onValueChange={(next) => setActionFilter(next as ActionFilter)}
-        >
-          <Tabs.List
-            aria-label="Filter audit logs by action type"
-            className="border-b border-fill-quaternary"
-          >
-            <Tabs.Trigger value="all" className="h-9">
-              All
-            </Tabs.Trigger>
-            <Tabs.Trigger value="approval" className="h-9">
-              Approvals
-            </Tabs.Trigger>
-            <Tabs.Trigger value="store" className="h-9">
-              Lifecycle
-            </Tabs.Trigger>
-            <Tabs.Trigger value="entitlement" className="h-9">
-              Entitlements
-            </Tabs.Trigger>
-            <Tabs.Trigger value="impersonate" className="h-9">
-              Impersonation
-            </Tabs.Trigger>
-            <Tabs.Trigger value="kyc" className="h-9">
-              KYC
-            </Tabs.Trigger>
-          </Tabs.List>
-        </Tabs.Root>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              mode="secondary"
+              buttonWithChevron
+              aria-label={`${activeActionLabel} — filter by action`}
+              className="max-w-52 min-w-36"
+            >
+              <span className="truncate">{activeActionLabel}</span>
+            </Dropdown.Trigger>
+            <Dropdown.Content
+              align="end"
+              className="max-h-72 w-64 overflow-y-auto"
+            >
+              <Dropdown.RadioGroup
+                value={actionFilter}
+                onValueChange={setActionFilter}
+              >
+                <Dropdown.RadioItem value="" className="transition-none">
+                  All actions
+                </Dropdown.RadioItem>
+                {AUDIT_ACTION_OPTIONS.map((action) => (
+                  <Dropdown.RadioItem
+                    key={action}
+                    value={action}
+                    className="transition-none"
+                  >
+                    <span className="truncate font-mono text-body-mini-regular">
+                      {action}
+                    </span>
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              mode="secondary"
+              buttonWithChevron
+              aria-label={`${activeStoreLabel} — filter by store`}
+              className="max-w-44 min-w-32"
+            >
+              <span className="truncate">{activeStoreLabel}</span>
+            </Dropdown.Trigger>
+            <Dropdown.Content
+              align="end"
+              className="max-h-64 w-56 overflow-y-auto"
+            >
+              <Dropdown.RadioGroup
+                value={storeFilter}
+                onValueChange={setStoreFilter}
+              >
+                <Dropdown.RadioItem value="" className="transition-none">
+                  All stores
+                </Dropdown.RadioItem>
+                {stores.map((store) => (
+                  <Dropdown.RadioItem
+                    key={store.id}
+                    value={store.id}
+                    className="transition-none"
+                  >
+                    <span className="truncate">{store.name}</span>
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+
+          <Dropdown.Root>
+            <Dropdown.Trigger
+              mode="secondary"
+              size="small"
+              buttonWithChevron
+              aria-label={`${activeDateLabel} — date range`}
+              className="min-w-28"
+            >
+              {activeDateLabel}
+            </Dropdown.Trigger>
+            <Dropdown.Content align="end" className="min-w-36">
+              <Dropdown.RadioGroup
+                value={dateRange}
+                onValueChange={(next) => setDateRange(next as DateRangeFilter)}
+              >
+                {DATE_RANGE_OPTIONS.map((option) => (
+                  <Dropdown.RadioItem
+                    key={option.value}
+                    value={option.value}
+                    className="transition-none"
+                  >
+                    {option.label}
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+
+          {hasActiveFilters ? (
+            <Button
+              type="button"
+              mode="ghost"
+              size="small"
+              onClick={() => {
+                setQueryInput("")
+                setDebouncedQuery("")
+                setActionFilter("")
+                setStoreFilter("")
+                setDateRange("30d")
+              }}
+            >
+              Reset
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {auditLogsStatus.loading ? (
@@ -199,7 +284,7 @@ function AdminAuditLogsContent() {
             </div>
           ))}
         </SkeletonGroup>
-      ) : auditLogsStatus.error && auditLogs.length === 0 ? (
+      ) : auditLogsStatus.error && entries.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-border bg-red-muted-fill px-4 py-3">
           <span className="text-body-small-regular text-red-emphasis">
             {auditLogsStatus.error}
@@ -216,22 +301,25 @@ function AdminAuditLogsContent() {
             Retry
           </Button>
         </div>
-      ) : filtered.length === 0 ? (
+      ) : entries.length === 0 ? (
         <EmptyState
           size="page"
           icon="timeline"
           title="No matching audit events"
-          description="Try another filter or search query."
+          description="Try another filter, date range, or search query."
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          <div
-            key={`${actionFilter}:${query.trim()}`}
-            className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary"
-          >
-            {filtered.map((entry) => {
+        <div
+          aria-busy={auditLogsQuery.isPlaceholderData}
+          className={cn(
+            "flex flex-col gap-4 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+            auditLogsQuery.isPlaceholderData && "opacity-60"
+          )}
+        >
+          <div className="divide-y divide-border-gray rounded-xl border border-border-gray bg-bg-primary">
+            {entries.map((entry) => {
               const isExpanded = expandedId === entry.id
-              const badge = ACTION_BADGE_MAP[entry.action]
+              const meta = getAuditActionMeta(entry.action)
               return (
                 <div key={entry.id} className="flex flex-col">
                   <button
@@ -246,13 +334,13 @@ function AdminAuditLogsContent() {
                             : entry.id,
                       }))
                     }
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-none hover:bg-brand-tint-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-start transition-none hover:bg-brand-tint-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <div className="flex min-w-0 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
-                          title={badge.label}
-                          type={badge.type}
+                          title={meta.label}
+                          type={meta.type}
                           size="small"
                         />
                         <span className="truncate text-body-small-medium text-text-primary">
@@ -267,10 +355,15 @@ function AdminAuditLogsContent() {
                       </span>
                     </div>
 
-                    <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} aria-hidden="true" className={cn(
-                                                  "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
-                                                  isExpanded && "rotate-180"
-                                                )} />
+                    <HugeiconsIcon
+                      icon={ArrowDown01Icon}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                      className={cn(
+                        "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
+                        isExpanded && "rotate-180"
+                      )}
+                    />
                   </button>
 
                   {isExpanded ? (
@@ -279,7 +372,7 @@ function AdminAuditLogsContent() {
                         tabIndex={0}
                         role="region"
                         aria-label="Audit log payload"
-                        className="overflow-x-auto rounded-lg bg-bg-secondary p-3 font-mono text-body-mini-regular text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="overflow-x-auto rounded-lg bg-bg-secondary p-3 font-mono text-body-mini-regular text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       >
                         {JSON.stringify(
                           {

@@ -4,7 +4,15 @@ import {
   analyticsQuerySchema,
   createOrderBodySchema,
   fulfillBodySchema,
+  markOrdersPrintedBodySchema,
+  markOrdersPrintedResultSchema,
+  orderDocumentsBatchContextBodySchema,
+  orderDocumentsBatchContextResultSchema,
   orderListQuerySchema,
+  sendOrderDocumentBodySchema,
+  sendOrderDocumentResultSchema,
+  storePrintConfigSchema,
+  updateStorePrintConfigBodySchema,
   verifyPaymentBodySchema,
 } from "@hangbong/contracts"
 import { z } from "zod"
@@ -156,6 +164,85 @@ export async function cancelOrder(
       impersonationSessionId: call?.impersonationSessionId,
     })
   )
+}
+
+export async function updateStorePrintSettingsAction(
+  storeId: string,
+  input: z.input<typeof updateStorePrintConfigBodySchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = updateStorePrintConfigBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/print-settings"), storePrintConfigSchema, {
+      method: "PATCH",
+      body: parsed.data,
+      impersonationSessionId: call?.impersonationSessionId,
+    })
+  })
+}
+
+export async function markOrdersPrintedAction(
+  storeId: string,
+  input: z.input<typeof markOrdersPrintedBodySchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = markOrdersPrintedBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      storePath(storeId, "/orders/mark-printed"),
+      markOrdersPrintedResultSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        idempotencyKey: call?.idempotencyKey,
+        impersonationSessionId: call?.impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function getOrdersBatchDocumentContextAction(
+  storeId: string,
+  input: z.input<typeof orderDocumentsBatchContextBodySchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = orderDocumentsBatchContextBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      storePath(storeId, "/orders/documents/batch-context"),
+      orderDocumentsBatchContextResultSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        impersonationSessionId: call?.impersonationSessionId,
+      }
+    )
+  })
+}
+
+export async function sendOrderDocumentAction(
+  storeId: string,
+  orderId: string,
+  input: z.input<typeof sendOrderDocumentBodySchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = sendOrderDocumentBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      orderPath(storeId, orderId, "/send-document"),
+      sendOrderDocumentResultSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        idempotencyKey: keyFor(call),
+        impersonationSessionId: call?.impersonationSessionId,
+      }
+    )
+  })
 }
 
 export async function resendOrderDelivery(

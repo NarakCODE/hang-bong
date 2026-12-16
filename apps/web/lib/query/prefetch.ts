@@ -355,6 +355,11 @@ export function prefetchAdminRoute(options: {
     if (route === "/admin") {
       if (can("stores:read")) {
         void queryClient.prefetchQuery({
+          queryKey: queryKeys.adminOverview(scope),
+          staleTime: QUERY_POLICIES.admin.staleTime,
+          queryFn: () => runQueryCall(() => clientReads.getAdminOverview(call)),
+        })
+        void queryClient.prefetchQuery({
           queryKey: queryKeys.adminKyc(scope),
           staleTime: QUERY_POLICIES.adminKyc.staleTime,
           queryFn: () => runQueryCall(() => clientReads.listAdminKyc(call)),
@@ -447,6 +452,28 @@ export function prefetchAdminRoute(options: {
       staleTime: QUERY_POLICIES.adminConfig.staleTime,
       queryFn: () =>
         runQueryCall(() => clientReads.listAdminSubscriptionPlans(call)),
+    })
+    return
+  }
+
+  if (route === "/admin/system" && can("stores:read")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.adminDeadLetterOutbox(scope, { limit: 50 }),
+      staleTime: QUERY_POLICIES.admin.staleTime,
+      queryFn: () =>
+        runQueryCall(() =>
+          clientReads.listAdminDeadLetterOutbox({ limit: 50 }, call)
+        ),
+    })
+    return
+  }
+
+  if (route === "/admin/country-access" && can("audit:read")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.adminCountryAccess(scope),
+      staleTime: QUERY_POLICIES.adminConfig.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.getAdminCountryAccess(call)),
     })
     return
   }

@@ -282,6 +282,36 @@
     {
       "key": "planCode",
       "value": "starter"
+    },
+    {
+      "key": "adminUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerLabelId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "broadcastId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "broadcastAttachmentObjectKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "webhookId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "trackingToken",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -1199,6 +1229,15 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Request Super Admin review email",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/me/email-super-admin",
+            "description": "200. Merchant self-request from the Pending Approval page to email Super Admin for account review. Requires non-approved status and enforces a 300-second cooldown."
           }
         },
         {
@@ -2374,6 +2413,440 @@
             "header": [],
             "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/orders/{{orderId}}/cancel",
             "description": "Releases an unpaid reservation. Use this after Create order (KHQR) if you do not want the latte held for 15 minutes."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customers & Labels",
+      "description": "Store customer CRM and customer labels (`customers:view`, `customers:edit`).",
+      "item": [
+        {
+          "name": "List customers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customers?limit=20&status=active",
+            "description": "200. Paginated store customers (`cursor`, `limit`, `page`, `q`, `status`: `active`|`archived`|`all`, `provider`: `telegram`|`messenger`|`instagram`, `labelId`)."
+          }
+        },
+        {
+          "name": "Get customer detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customers/{{customerId}}",
+            "description": "200. Returns customer profile, channels, labels, spend totals, and recent orders."
+          }
+        },
+        {
+          "name": "Update customer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customers/{{customerId}}",
+            "description": "200. Updates customer profile fields (`firstName`, `lastName`, `phone`, `notes`, `archived`, `labelIds`). At least one field must be provided.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Regular morning latte customer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List customer labels",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customer-labels",
+            "description": "200. Lists customer labels and counts for the store."
+          }
+        },
+        {
+          "name": "Create customer label",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customer-labels",
+            "description": "201. Creates a customer label (`color`: `gray`|`blue`|`green`|`amber`|`red`|`purple`). Saves `customerLabelId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"VIP\",\n  \"color\": \"purple\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) {",
+                  "  pm.collectionVariables.set(\"customerLabelId\", body.data && body.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update customer label",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customer-labels/{{customerLabelId}}",
+            "description": "200. Updates label `name` and/or `color`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"VIP Buyers\",\n  \"color\": \"amber\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete customer label",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customer-labels/{{customerLabelId}}",
+            "description": "200. Deletes `customerLabelId` and removes its assignments."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Broadcasts",
+      "description": "Segmented Telegram broadcasts (`broadcasts:view`, `broadcasts:send`).",
+      "item": [
+        {
+          "name": "Preview broadcast audience",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/broadcasts/preview",
+            "description": "200. Estimates recipient count (`audienceMode`: `all_telegram`|`labels`|`leads_no_orders`|`repeat_buyers`, `includeLabelIds`, `excludeLabelIds`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"audienceMode\": \"all_telegram\",\n  \"includeLabelIds\": [],\n  \"excludeLabelIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List broadcasts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/broadcasts?limit=20",
+            "description": "200. Lists store broadcasts (`cursor`, `limit`, `page`, `status`: `scheduled`|`queued`|`sending`|`completed`|`failed`)."
+          }
+        },
+        {
+          "name": "Get broadcast detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/broadcasts/{{broadcastId}}",
+            "description": "200. Returns broadcast metadata and per-recipient delivery status."
+          }
+        },
+        {
+          "name": "Upload broadcast media",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/broadcasts/media",
+            "description": "201. Uploads a base64 broadcast image (sample is a 1x1 PNG, max 5 MB). Saves `broadcastAttachmentObjectKey`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/png\",\n  \"imageBase64\": \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.objectKey) {",
+                  "  pm.collectionVariables.set(\"broadcastAttachmentObjectKey\", body.data && body.data.objectKey);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create broadcast",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/broadcasts",
+            "description": "201. Queues or schedules a Telegram broadcast. Optional fields: `photoUrl`, `attachmentObjectKey`, `scheduledAt` (ISO-8601 with offset), `ctaLabel` + `ctaUrl` (must both be provided together). Saves `broadcastId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Weekend Promo\",\n  \"messageText\": \"Freshly roasted beans are back in stock! Tap below to order.\",\n  \"audienceMode\": \"all_telegram\",\n  \"includeLabelIds\": [],\n  \"excludeLabelIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) {",
+                  "  pm.collectionVariables.set(\"broadcastId\", body.data && body.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Growth & Outbound Webhooks",
+      "description": "Growth automation settings, bot flow templates, customer acquisition stats, outbound store webhooks, and public order tracking.",
+      "item": [
+        {
+          "name": "Get growth settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/growth-settings",
+            "description": "200. Returns growth automation config (`autoPrint80mmOnPaid`, `unpaidReminder`, `liveCommentCapture`, `securityAlerts`, `keywordRules`)."
+          }
+        },
+        {
+          "name": "Update growth settings",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/growth-settings",
+            "description": "200. Partially updates store growth config (strict schema).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"autoPrint80mmOnPaid\": false,\n  \"unpaidReminder\": {\n    \"enabled\": true,\n    \"delayMinutes\": 30\n  },\n  \"liveCommentCapture\": {\n    \"enabled\": false,\n    \"autoHidePhoneComments\": true,\n    \"autoReplyOnComment\": true,\n    \"sendPrivateDm\": true\n  },\n  \"securityAlerts\": {\n    \"notifyOnLogin\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Apply bot flow template",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/growth-settings/apply-template",
+            "description": "200. Applies a preset bot flow template (`templateId`: `cafe_bakery`|`fashion_boutique`|`beauty_cosmetics`|`electronics_gadgets`|`digital_topup`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"templateId\": \"cafe_bakery\",\n  \"overwriteRules\": false,\n  \"updateWelcomeMessage\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Customer acquisition stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/customers/acquisition",
+            "description": "200. Returns customer acquisition metrics (`totalCustomers`, `newLast7Days`, `newLast30Days`, `repeatBuyers`, `byChannel`, `bySource`, `dailyGrowth`)."
+          }
+        },
+        {
+          "name": "List store webhooks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/webhooks",
+            "description": "200. Lists configured outbound webhooks for the store (`webhooks:manage`)."
+          }
+        },
+        {
+          "name": "Create store webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/webhooks",
+            "description": "201. Creates an outbound webhook and returns its one-time `signingSecret`. Events: `order.created`, `order.paid`, `order.fulfilled`, `order.cancelled`, `customer.created`, `customer.updated`. Saves `webhookId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Order Sync Webhook\",\n  \"url\": \"https://example.com/hooks/hangbong\",\n  \"events\": [\n    \"order.created\",\n    \"order.paid\"\n  ],\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.data && body.data.id) {",
+                  "  pm.collectionVariables.set(\"webhookId\", body.data && body.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update store webhook",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/webhooks/{{webhookId}}",
+            "description": "200. Updates webhook `name`, `url`, `events`, or `enabled`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    \"order.created\",\n    \"order.paid\",\n    \"order.fulfilled\"\n  ],\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete store webhook",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/webhooks/{{webhookId}}",
+            "description": "200. Deletes `webhookId`."
+          }
+        },
+        {
+          "name": "List store webhook deliveries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/webhooks/{{webhookId}}/deliveries",
+            "description": "200. Lists recent delivery attempts for `webhookId`."
+          }
+        },
+        {
+          "name": "Send test store webhook",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/webhooks/{{webhookId}}/test",
+            "description": "200. Sends a signed test event to `webhookId`."
+          }
+        },
+        {
+          "name": "Public order tracking",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/public/track/{{trackingToken}}",
+            "description": "200. No auth (rate-limited 60/min). Returns public order tracking status, items, delivery info, and timeline for `trackingToken` (16–128 chars).",
+            "auth": {
+              "type": "noauth"
+            }
           }
         }
       ]
@@ -3786,6 +4259,15 @@
               "type": "noauth"
             }
           }
+        },
+        {
+          "name": "Store sync delta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/sync/delta?afterSeq=0&limit=100",
+            "description": "200. Two-stage delta sync feed (`afterSeq`, `limit` 1–200, optional comma-separated `entities`: `order,product,category,customer,store,team,delivery,qr,billing,broadcast`). Sets `X-HangBong-Sync-Source` and `Server-Timing` headers."
+          }
         }
       ]
     },
@@ -4075,6 +4557,142 @@
       ]
     },
     {
+      "name": "TMA Admin",
+      "description": "Telegram Mini App merchant staff admin endpoints. Authenticated routes require `Authorization: tma {{tmaInitData}}` from a Telegram account linked to store staff.",
+      "item": [
+        {
+          "name": "Public TMA admin store meta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/public/tma-admin/{{storeSlug}}/meta",
+            "description": "200. No auth (rate-limited 60/min). Returns store `name`, `slug`, `logoUrl`, `currency`, and `botConnected`.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "TMA admin overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "tma {{tmaInitData}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tma-admin/{{storeSlug}}/overview",
+            "description": "200. Staff TMA overview (`orders:view`).",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "TMA admin list orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "tma {{tmaInitData}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tma-admin/{{storeSlug}}/orders?filter=awaiting_verification",
+            "description": "200. Lists orders for TMA staff (`filter`: `awaiting_verification` | `to_fulfill` | `all`).",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "TMA admin verify payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "tma {{tmaInitData}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tma-admin/{{storeSlug}}/orders/{{orderId}}/verify-payment",
+            "description": "200. Approves or rejects a payment slip from TMA (`payment:verify`). `decision`: `approve` | `reject`; optional `reason`, `transactionRef`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"approve\",\n  \"transactionRef\": \"ABA-TMA-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "TMA admin fulfill order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "tma {{tmaInitData}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tma-admin/{{storeSlug}}/orders/{{orderId}}/fulfill",
+            "description": "200. Marks an order fulfilled from TMA (`orders:fulfill`). Optional `trackingNumber` and `trackingUrl`.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trackingNumber\": \"TRK-10001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "TMA admin low stock",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "tma {{tmaInitData}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tma-admin/{{storeSlug}}/low-stock",
+            "description": "200. Lists low-stock variants for TMA staff (`catalog:view`).",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Admin",
       "description": "Platform admin. Folder auth is the MFA access token from Verify MFA.",
       "auth": {
@@ -4214,6 +4832,104 @@
           ]
         },
         {
+          "name": "Platform overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/overview",
+            "description": "200. Single-request platform overview aggregator returning exact queue counts (pendingUsers, pendingBillingSlips, pendingKyc, deadLetterOutbox), store status totals, 24h activity, active geo-access policy, and 30d subscription revenue (RBAC-scoped)."
+          }
+        },
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/users?limit=20",
+            "description": "List platform merchant users (`cursor`, `limit`, `q`, `status`: `pending` | `approved` | `rejected`). Saves the first returned user id to `adminUserId` if unset."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (Array.isArray(body.data) && body.data[0] && body.data[0].id && !pm.collectionVariables.get(\"adminUserId\")) {",
+                  "  pm.collectionVariables.set(\"adminUserId\", body.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review user approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/users/{{adminUserId}}/review",
+            "description": "Approves, rejects, or moves `adminUserId` to pending (`decision`: `pending` | `approved` | `rejected`). `note` is required when `decision` is `rejected` or `pending`. Optional `assignedPlan` pre-assigns a plan (`planCode`, `billingCycle`, `durationMode`: `cycle`|`custom_days`|`no_expiry`, `durationDays`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"approved\",\n  \"note\": \"Merchant account verified\",\n  \"assignedPlan\": {\n    \"planCode\": \"free\",\n    \"billingCycle\": \"monthly\",\n    \"durationMode\": \"cycle\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Activate user plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/users/{{adminUserId}}/plan/activate",
+            "description": "Activates or assigns a subscription plan for `adminUserId` (optionally scoped to `storeId`). `durationDays` is required when `durationMode` is `custom_days` and `planCode` is not `free`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planCode\": \"starter\",\n  \"billingCycle\": \"monthly\",\n  \"durationMode\": \"cycle\",\n  \"extendCurrentPeriod\": false,\n  \"note\": \"Admin plan activation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Email Super Admin user review",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/users/{{adminUserId}}/email-super-admin",
+            "description": "Sends a merchant review notification email for `adminUserId` to the Super Admin inbox."
+          }
+        },
+        {
+          "name": "Revoke user sessions",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/users/{{adminUserId}}/revoke-sessions",
+            "description": "200. Increments user sessionVersion, clears auth cache, publishes session revocation, and writes user.sessions_revoked audit log."
+          }
+        },
+        {
           "name": "List stores",
           "request": {
             "method": "GET",
@@ -4293,7 +5009,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/admin/stores/{{storeId}}/entitlement",
-            "description": "Body matches the Roast & Co. seed entitlement, so sending it leaves the demo store on the free plan. `khqrTier: tier2` also switches payment mode to `dynamic_qr_api`.",
+            "description": "Body matches the Roast & Co. seed entitlement, so sending it leaves the demo store on the free plan. `khqrTier: tier2` also switches payment mode to `dynamic_qr_api`. Optional fields: `overrides`, `billingCycle`, `durationMode` (`cycle`|`custom_days`|`no_expiry`), `durationDays`, `extendCurrentPeriod`, `note`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"plan\": \"free\",\n  \"maxProducts\": 50,\n  \"khqrTier\": \"tier1\",\n  \"walletEnabled\": true\n}",
@@ -4306,12 +5022,84 @@
           }
         },
         {
+          "name": "Activate store plan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/stores/{{storeId}}/plan/activate",
+            "description": "Activates a subscription plan directly on `storeId` (`planCode`: `free`|`starter`|`growth`|`pro`, `billingCycle`: `monthly`|`yearly`, `durationMode`: `cycle`|`custom_days`|`no_expiry`, optional `durationDays`, `subscriptionStatus`: `active`|`trialing`, `extendCurrentPeriod`, `maxProducts`, `khqrTier`, `walletEnabled`, `overrides`, `note`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planCode\": \"starter\",\n  \"billingCycle\": \"monthly\",\n  \"durationMode\": \"cycle\",\n  \"subscriptionStatus\": \"active\",\n  \"extendCurrentPeriod\": false,\n  \"note\": \"Admin store plan grant\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List store subscription alert history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/stores/{{storeId}}/subscription-alerts?limit=30",
+            "description": "200. Returns recent subscription/trial expiry alert delivery records (email, Telegram, in-app) for `storeId`."
+          }
+        },
+        {
+          "name": "Send manual store subscription reminder",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/stores/{{storeId}}/subscription-alerts/remind",
+            "description": "200. Manually dispatches a subscription/trial expiry reminder for `storeId` across requested channels (`email`, `telegram`, `in_app`), records delivery history, and writes a `subscription.reminder_sent` audit log.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"milestone\": \"manual\",\n  \"channels\": [\"email\", \"telegram\", \"in_app\"],\n  \"note\": \"Manual renewal reminder\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Start impersonation",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/admin/stores/{{storeId}}/impersonation",
-            "description": "15-minute read-only session. Saves `impersonationSession`. Send it as `X-Impersonation-Session` on merchant reads. Writes are rejected with `IMPERSONATION_READ_ONLY`."
+            "description": "200. Mints a 15-minute read-only X-Impersonation-Session token and records the optional reason in platform_audit_logs.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Investigating checkout support ticket\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -4339,6 +5127,15 @@
             ],
             "url": "{{baseUrl}}/api/v1/stores/{{storeId}}",
             "description": "Merchant read using the admin bearer token plus `X-Impersonation-Session`. The admin does not need a store membership. Mutations on merchant routes return 403 while this header is present."
+          }
+        },
+        {
+          "name": "Revoke impersonation",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/impersonation/{{impersonationSession}}",
+            "description": "200. Revokes an active impersonation session early and writes store.impersonate_revoked audit log."
           }
         },
         {

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { Copy01Icon, Delete02Icon, SentIcon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -259,7 +260,19 @@ export default function WebhooksAndAutomationSettingsPage() {
         >
           <SettingsRow
             title="Open the 80mm receipt when an order is paid"
-            description="Opens the thermal receipt after you approve a paid order."
+            description={
+              <>
+                Opens the receipt preview when an order becomes paid. Configure
+                paper sizes and labels in{" "}
+                <Link
+                  href="/settings/printing"
+                  className="text-blue-emphasis underline underline-offset-2"
+                >
+                  Printing &amp; labels
+                </Link>
+                .
+              </>
+            }
             action={
               <Switch
                 className="shrink-0"

@@ -73,8 +73,40 @@ export function LoginForm({
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [mfaCode, setMfaCode] = React.useState("")
+  const [localMfaError, setLocalMfaError] = React.useState<string | null>(null)
+  const [dismissedServerError, setDismissedServerError] = React.useState(false)
   const [showPassword, setShowPassword] = React.useState(false)
+  const formRef = React.useRef<HTMLFormElement | null>(null)
+  const mfaInputRef = React.useRef<HTMLInputElement | null>(null)
+  const prevMfaRequiredRef = React.useRef(Boolean(initialState.mfaRequired))
+  const prevStateRef = React.useRef(state)
 
+  React.useEffect(() => {
+    if (prevStateRef.current !== state) {
+      prevStateRef.current = state
+      setDismissedServerError(false)
+      if (state.mfaRequired && state.error) {
+        mfaInputRef.current?.focus()
+      }
+    }
+  }, [state])
+
+  React.useEffect(() => {
+    const enteringMfa = Boolean(state.mfaRequired) && !prevMfaRequiredRef.current
+    prevMfaRequiredRef.current = Boolean(state.mfaRequired)
+    if (state.mfaRequired) {
+      if (enteringMfa) {
+        setLocalMfaError(null)
+        setDismissedServerError(false)
+        mfaInputRef.current?.focus()
+      }
+      document.title = "Verification code | HangBong"
+    }
+  }, [state.mfaRequired])
+
+  const activeMfaError = state.mfaRequired
+    ? localMfaError ?? (dismissedServerError ? null : state.error ?? null)
+    : null
   const showSocial = (googleEnabled || telegramEnabled) && !state.mfaRequired
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -82,7 +114,19 @@ export function LoginForm({
       event.preventDefault()
       return
     }
-    if (!state.mfaRequired && turnstileEnabled && !turnstileToken) {
+    if (state.mfaRequired) {
+      const normalizedCode = mfaCode.trim()
+      if (!/^\d{6}$/.test(normalizedCode)) {
+        event.preventDefault()
+        setLocalMfaError("Enter the 6-digit verification code.")
+        mfaInputRef.current?.focus()
+        return
+      }
+      setLocalMfaError(null)
+      setDismissedServerError(false)
+      return
+    }
+    if (turnstileEnabled && !turnstileToken) {
       event.preventDefault()
       setTurnstileError(TURNSTILE_MISSING_MESSAGE)
       return
@@ -91,13 +135,18 @@ export function LoginForm({
   }
 
   return (
-    <AuthShell mainLabel="Sign in">
+    <AuthShell
+      mainLabel={state.mfaRequired ? "Two-factor verification" : "Sign in"}
+    >
       <h1 className="text-center text-title-small-medium text-text-primary">
         {state.mfaRequired
           ? "Verification code"
           : "Sign in to your workspace"}
       </h1>
-      <p className="mx-auto mt-2 max-w-prose text-center text-body-small-regular text-text-secondary">
+      <p
+        id={state.mfaRequired ? "login-mfa-hint" : undefined}
+        className="mx-auto mt-2 max-w-prose text-center text-body-small-regular text-text-secondary"
+      >
         {state.mfaRequired
           ? "Enter the 6-digit code from your authenticator app."
           : "Enter your work email and password to access your stores."}
@@ -130,9 +179,15 @@ export function LoginForm({
         </p>
       ) : null}
 
+      <div role="status" className="sr-only">
+        {pending && state.mfaRequired ? "Verifying code…" : ""}
+      </div>
+
       <form
+        ref={formRef}
         className="mt-6 flex flex-col gap-4"
         action={formAction}
+        noValidate={Boolean(state.mfaRequired)}
         onSubmit={handleSubmit}
       >
         {nextPath ? (
@@ -147,11 +202,12 @@ export function LoginForm({
               value={state.challengeToken ?? ""}
             />
             <Field
-              data-invalid={Boolean(state.error) || undefined}
+              data-invalid={Boolean(activeMfaError) || undefined}
               className="items-center"
             >
               <FieldLabel htmlFor="login-mfa-code">Verification code</FieldLabel>
               <InputOTP
+                ref={mfaInputRef}
                 id="login-mfa-code"
                 name="code"
                 maxLength={6}
@@ -159,10 +215,18 @@ export function LoginForm({
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={mfaCode}
-                onChange={setMfaCode}
-                autoFocus
-                required
-                aria-invalid={Boolean(state.error) || undefined}
+                onChange={(next) => {
+                  setMfaCode(next)
+                  if (localMfaError) setLocalMfaError(null)
+                  if (state.error) setDismissedServerError(true)
+                }}
+                aria-required="true"
+                aria-invalid={Boolean(activeMfaError) || undefined}
+                aria-describedby={
+                  activeMfaError
+                    ? "login-mfa-code-error login-mfa-hint"
+                    : "login-mfa-hint"
+                }
               >
                 <InputOTPGroup>
                   <InputOTPSlot index={0} />
@@ -173,7 +237,9 @@ export function LoginForm({
                   <InputOTPSlot index={5} />
                 </InputOTPGroup>
               </InputOTP>
-              <FieldError className="text-center">{state.error}</FieldError>
+              <FieldError id="login-mfa-code-error" className="text-center">
+                {activeMfaError}
+              </FieldError>
             </Field>
           </div>
         ) : (

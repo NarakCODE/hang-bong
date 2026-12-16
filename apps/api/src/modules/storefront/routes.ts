@@ -51,9 +51,10 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       "This store is not accepting orders"
     )
   }
-  const [logoUrl, delivery, paywayConfig, activeTelegram, qrRows] =
+  const [logoUrl, coverImageUrl, delivery, paywayConfig, activeTelegram, qrRows] =
     await Promise.all([
       resolveMediaUrl(store.logoUrl),
+      resolveMediaUrl(store.uiConfigJson.coverImageUrl ?? null),
       getPublicStoreDelivery(store.id),
       getStorePaywayConfigDto(store.id),
       getActiveTelegramConnection(store.id),
@@ -74,6 +75,9 @@ async function loadPublicStorefrontContext(storeSlug: string) {
     allowDeposits: paywayConfig.allowDeposits,
     defaultDepositPercent: paywayConfig.defaultDepositPercent,
   }
+  const uiConfig = coverImageUrl
+    ? { ...store.uiConfigJson, coverImageUrl }
+    : store.uiConfigJson
   return {
     storeId: store.id,
     store: {
@@ -86,7 +90,7 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       logoUrl,
       botUsername: activeTelegram?.connection.handle ?? null,
       supportHandle: store.supportHandle,
-      uiConfig: store.uiConfigJson,
+      uiConfig,
       walletEnabled: entitlement.walletEnabled,
       deliveryFeeMinor: delivery.settings.fallbackFlatFeeMinor,
       payway,

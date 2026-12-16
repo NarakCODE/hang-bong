@@ -13,7 +13,6 @@ import {
   expireDueReservations,
   expireDueSubscriptionInvoices,
   orderProductIdsForChannelSync,
-  processSubscriptionExpirationsAndReminders,
   pruneExpiredInboxMessages,
   pruneOperationalRecords,
 } from "@hangbong/db"
@@ -68,47 +67,17 @@ export function startReservationWorker(): Worker {
           rawRetention >= 1
             ? rawRetention
             : DEFAULT_RETENTION_DAYS
-        const [pruned, inboxPruned, expiredInvoices, subSweep] =
-          await Promise.all([
-            pruneOperationalRecords({ retentionDays }),
-            pruneInboxMessagesInBatches(
-              (opts) => pruneExpiredInboxMessages(opts),
-              {
-                batchSize: INBOX_PRUNE_BATCH_SIZE,
-                maxBatches: INBOX_PRUNE_MAX_BATCHES,
-              }
-            ),
-            expireDueSubscriptionInvoices(),
-            processSubscriptionExpirationsAndReminders(),
-          ])
-        for (const storeId of subSweep.remindedStoreIds) {
-          await createNotificationsForStore({
-            storeId,
-            permission: "settings:billing",
-            type: "subscription.expiring_soon",
-            severity: "warning",
-            title: "Subscription renewing soon",
-            body: "Your HangBong subscription expires within 7 days. Renew early to avoid interruption.",
-            href: "/dashboard/billing",
-            entityType: "store_subscription",
-            entityId: storeId,
-            dedupeKey: `sub:expiring:${storeId}:${new Date().toISOString().slice(0, 10)}`,
-          }).catch(() => undefined)
-        }
-        for (const storeId of subSweep.expiredStoreIds) {
-          await createNotificationsForStore({
-            storeId,
-            permission: "settings:billing",
-            type: "subscription.expired",
-            severity: "critical",
-            title: "Subscription expired",
-            body: "Your paid subscription ended and store limits reverted to the Free plan. Renew anytime in Billing.",
-            href: "/dashboard/billing",
-            entityType: "store_subscription",
-            entityId: storeId,
-            dedupeKey: `sub:expired:${storeId}:${new Date().toISOString().slice(0, 10)}`,
-          }).catch(() => undefined)
-        }
+        const [pruned, inboxPruned, expiredInvoices] = await Promise.all([
+          pruneOperationalRecords({ retentionDays }),
+          pruneInboxMessagesInBatches(
+            (opts) => pruneExpiredInboxMessages(opts),
+            {
+              batchSize: INBOX_PRUNE_BATCH_SIZE,
+              maxBatches: INBOX_PRUNE_MAX_BATCHES,
+            }
+          ),
+          expireDueSubscriptionInvoices(),
+        ])
         const total =
           pruned.stockReservations +
           pruned.passwordResetTokens +
@@ -135,9 +104,6 @@ export function startReservationWorker(): Worker {
           inboxAttachmentKeys: inboxPruned.deletedAttachmentKeys.length,
           inboxCapped: inboxPruned.capped,
           expiredInvoices,
-          subscriptionReminders: subSweep.remindedStoreIds.length,
-          subscriptionPastDue: subSweep.pastDueStoreIds.length,
-          subscriptionExpired: subSweep.expiredStoreIds.length,
         }
       }
       const data = reservationSweepJobSchema.parse(job.data ?? {})

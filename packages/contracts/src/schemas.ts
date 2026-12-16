@@ -11,6 +11,7 @@ import {
 } from "./delivery.js"
 import { structuredLocationInputSchema } from "./location.js"
 import {
+  adminPlanActivationStatusSchema,
   adminPlanDurationModeSchema,
   adminPlanAssignmentSchema,
   subscriptionBillingCycleSchema,
@@ -391,6 +392,7 @@ export const entitlementPatchSchema = z
     billingCycle: subscriptionBillingCycleSchema.optional(),
     durationMode: adminPlanDurationModeSchema.optional(),
     durationDays: z.number().int().min(1).max(3650).optional(),
+    subscriptionStatus: adminPlanActivationStatusSchema.optional(),
     extendCurrentPeriod: z.boolean().optional(),
     note: z.string().trim().max(500).optional(),
   })
@@ -404,6 +406,23 @@ export const entitlementPatchSchema = z
         code: "custom",
         path: ["durationDays"],
         message: "Duration days are required for custom duration",
+      })
+    }
+    if (data.subscriptionStatus === "trialing" && data.plan === "free") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Free plan cannot be activated as a trial",
+      })
+    }
+    if (
+      data.subscriptionStatus === "trialing" &&
+      data.durationMode === "no_expiry"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Trial subscriptions require an expiration date",
       })
     }
   })
