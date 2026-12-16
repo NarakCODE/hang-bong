@@ -137,7 +137,6 @@ export default function AdminKycPage() {
             KYC verification queue
           </h1>
           <SegmentedToggleGroup.Root
-            size="small"
             value={filter}
             onValueChange={(next) => setFilter(next as KycFilter)}
             aria-label="Filter KYC submissions"

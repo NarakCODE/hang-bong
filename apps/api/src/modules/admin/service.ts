@@ -1,14 +1,39 @@
 import { randomBytes, randomUUID } from "node:crypto"
+import sharp from "sharp"
 import { Api, GrammyError } from "grammy"
-import { and, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm"
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm"
 
 import {
   ERROR_CODES,
   MARKET_CAPABILITIES,
+  type AdminAuditLogQuery,
+  type AdminKycQuery,
+  type AdminOverviewDto,
+  type AdminPlanActivationStatus,
   type AdminPlanAssignmentInput,
   type AdminPlanDurationMode,
+  type AdminTriggerSubscriptionReminderResponse,
   type CountryAccessMode,
   type PaymentConfig,
+  type PlatformRole,
+  type RevokeImpersonationResultDto,
+  type RevokeUserSessionsResultDto,
+  type SubscriptionAlertChannel,
+  type SubscriptionAlertDeliveryDto,
+  type SubscriptionAlertMilestone,
   type SubscriptionBillingCycle,
   type SubscriptionPlanCode,
   type UserApprovalStatus,
@@ -16,6 +41,10 @@ import {
 import {
   activateStoreSubscriptionPlan,
   adminImpersonationSessions,
+  channelConnections,
+  claimSubscriptionAlertDelivery,
+  completeSubscriptionAlertDelivery,
+  createNotificationForUsers,
   decryptSecret,
   disconnectTelegramBotChannelConnection,
   getActiveTelegramConnection,
@@ -24,16 +53,22 @@ import {
   hashWebhookSecret,
   kycSubmissions,
   listDeadLetterOutboxEvents,
+  listStoreSubscriptionAlertDeliveries,
+  markSubscriptionLastReminded,
   oauthAccounts,
   orders,
+  outboxEvents,
   platformAuditLogs,
   products,
   requeueDeadLetterOutboxEvents,
+  resolveStoreSubscriptionAlertContext,
   resolveUserAssignedPlanColumns,
   storeEntitlements,
   storeMembers,
   storeSubscriptions,
   stores,
+  subscriptionInvoices,
+  subscriptionPaymentSubmissions,
   syncTelegramBotChannelConnection,
   toStoreSubscriptionDto,
   toUserAssignedPlanDto,
@@ -47,6 +82,7 @@ import { env } from "../../env.js"
 import { decodeCursor, encodeCursor, likeContains } from "../../lib/cursor.js"
 import { defaultEmailTransport, type EmailTransport } from "../../lib/email.js"
 import { AppError } from "../../lib/errors.js"
+import { uploadMedia } from "../../lib/media.js"
 import { redis } from "../../lib/redis.js"
 import {
   clearCountryPolicyRuntimeOverride,
@@ -64,6 +100,11 @@ import {
 import { invalidateUserAuthCache } from "../../middleware/auth-merchant.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { publishStoreBillingUpdatedEvent } from "../../lib/order-events.js"
+import {
+  publishSessionRevoked,
+  publishUserNotifications,
+} from "../../lib/ws-hub.js"
+import { enqueueTelegram } from "../../queues.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import {
   invalidateStoreCache,
@@ -71,9 +112,145 @@ import {
   syncBotLogoFromTelegram,
   toStoreDto,
 } from "../stores/service.js"
+import {
+  aggregateAdminActivity24h,
+  aggregateAdminRevenue30d,
+  canRevokeImpersonationSession,
+  canRevokeUserSessions,
+  convertOrderMinorToUsdMinor,
+  resolveAdminOverviewScope,
+} from "./admin-pure.js"
+import { executeManualSubscriptionReminder } from "./subscription-alerts-pure.js"
 
 const db = getDb()
 const PAID_ORDER_PAYMENT_STATUSES = ["paid", "partially_refunded"] as const
+
+export async function getAdminOverview(input: {
+  role: PlatformRole
+}): Promise<AdminOverviewDto> {
+  const scope = resolveAdminOverviewScope(input.role)
+  const now = new Date()
+  const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  const since30d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+
+  const [
+    pendingUsersRows,
+    pendingBillingSlipsRows,
+    pendingKycRows,
+    deadLetterOutboxRows,
+    storeStatsRows,
+    order24hRows,
+    geoPolicyConfig,
+    revenue30dRows,
+  ] = await Promise.all([
+    scope.canManageUsers
+      ? db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(users)
+          .where(eq(users.approvalStatus, "pending"))
+      : Promise.resolve(null),
+    scope.canReadBilling
+      ? db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(subscriptionPaymentSubmissions)
+          .where(eq(subscriptionPaymentSubmissions.status, "pending"))
+      : Promise.resolve(null),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(kycSubmissions)
+      .where(eq(kycSubmissions.status, "pending")),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(outboxEvents)
+      .where(eq(outboxEvents.status, "dead_letter")),
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        active: sql<number>`count(*) filter (where ${stores.status} = 'active')::int`,
+        draft: sql<number>`count(*) filter (where ${stores.status} = 'draft')::int`,
+        suspended: sql<number>`count(*) filter (where ${stores.status} = 'suspended')::int`,
+        unhealthyWebhooks: sql<number>`count(*) filter (where ${stores.status} <> 'suspended' and not coalesce((
+          select ${channelConnections.status} = 'active'
+          from ${channelConnections}
+          where ${channelConnections.storeId} = ${stores.id}
+            and ${channelConnections.provider} = 'telegram'
+            and ${channelConnections.status} <> 'disconnected'
+            and ${channelConnections.deletedAt} is null
+          order by ${channelConnections.createdAt} desc, ${channelConnections.id} desc
+          limit 1
+        ), false))::int`,
+      })
+      .from(stores)
+      .where(isNull(stores.deletedAt)),
+    db
+      .select({
+        storeId: orders.storeId,
+        currency: orders.currency,
+        orderCount: sql<number>`count(*)::int`,
+        totalMinorSum: sql<string>`coalesce(sum(${orders.totalMinor}), 0)::bigint`,
+      })
+      .from(orders)
+      .innerJoin(stores, eq(stores.id, orders.storeId))
+      .where(
+        and(
+          isNull(stores.deletedAt),
+          inArray(orders.paymentStatus, [...PAID_ORDER_PAYMENT_STATUSES]),
+          gte(orders.createdAt, since24h)
+        )
+      )
+      .groupBy(orders.storeId, orders.currency),
+    scope.canReadAudit
+      ? getEffectiveCountryPolicyConfig()
+      : Promise.resolve(null),
+    scope.canReadBilling
+      ? db
+          .select({
+            currency: subscriptionInvoices.currency,
+            collectedMinor: sql<string>`coalesce(sum(${subscriptionInvoices.amountMinor}), 0)::bigint`,
+            approvedCount: sql<number>`count(*)::int`,
+          })
+          .from(subscriptionInvoices)
+          .where(
+            and(
+              eq(subscriptionInvoices.status, "paid"),
+              isNotNull(subscriptionInvoices.paidAt),
+              gte(subscriptionInvoices.paidAt, since30d)
+            )
+          )
+          .groupBy(subscriptionInvoices.currency)
+      : Promise.resolve(null),
+  ])
+
+  const storeStats = storeStatsRows[0]
+
+  return {
+    queues: {
+      pendingUsers: pendingUsersRows ? (pendingUsersRows[0]?.count ?? 0) : null,
+      pendingBillingSlips: pendingBillingSlipsRows
+        ? (pendingBillingSlipsRows[0]?.count ?? 0)
+        : null,
+      pendingKyc: pendingKycRows[0]?.count ?? 0,
+      deadLetterOutbox: deadLetterOutboxRows[0]?.count ?? 0,
+    },
+    stores: {
+      total: storeStats?.total ?? 0,
+      active: storeStats?.active ?? 0,
+      draft: storeStats?.draft ?? 0,
+      suspended: storeStats?.suspended ?? 0,
+      unhealthyWebhooks: storeStats?.unhealthyWebhooks ?? 0,
+    },
+    activity24h: aggregateAdminActivity24h(order24hRows),
+    geoPolicy: geoPolicyConfig
+      ? {
+          mode: geoPolicyConfig.mode,
+          source: geoPolicyConfig.source,
+          allowedCountries: geoPolicyConfig.allowedCountries,
+        }
+      : null,
+    revenue30d: revenue30dRows ? aggregateAdminRevenue30d(revenue30dRows) : null,
+    generatedAt: now.toISOString(),
+  }
+}
 
 async function enrichAdminStores(
   items: Array<{ store: Store; entitlement: StoreEntitlement }>
@@ -160,8 +337,7 @@ async function enrichAdminStores(
       gmvMinorUsd: 0,
     }
     const sumMinor = Number(row.totalMinorSum ?? 0)
-    const usdMinor =
-      row.currency === "KHR" ? Math.round(sumMinor / 40) : sumMinor
+    const usdMinor = convertOrderMinorToUsdMinor(row.currency, sumMinor)
     orders24hMap.set(row.storeId, {
       count: current.count + row.orderCount,
       gmvMinorUsd: current.gmvMinorUsd + usdMinor,
@@ -534,7 +710,119 @@ export async function syncAdminStoreBotLogo(input: {
   })
 }
 
-export async function listKycSubmissions() {
+export async function updateAdminStoreCover(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+  imageBase64: string
+  contentType: string
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  const buffer = Buffer.from(input.imageBase64, "base64")
+  if (buffer.length < 32) {
+    throw new AppError(ERROR_CODES.VALIDATION_ERROR, 400, "Image file is empty")
+  }
+  if (buffer.length > 5_000_000) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Image must be 5 MB or smaller"
+    )
+  }
+  let keepPng = input.contentType === "image/png"
+  try {
+    const metadata = await sharp(buffer, {
+      limitInputPixels: 40_000_000,
+    }).metadata()
+    if (!metadata.width || !metadata.height) {
+      throw new Error("Missing dimensions")
+    }
+    if (metadata.hasAlpha) {
+      keepPng = true
+    }
+  } catch {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Unsupported or corrupted image file"
+    )
+  }
+  const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 })
+    .rotate()
+    .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+  const normalized = keepPng
+    ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
+    : await pipeline.jpeg({ quality: 86, mozjpeg: true }).toBuffer()
+  const ext = keepPng ? "png" : "jpg"
+  const outContentType = keepPng ? "image/png" : "image/jpeg"
+  const key = `stores/${store.id}/cover/${randomUUID()}.${ext}`
+  const stored = await uploadMedia(key, normalized, outContentType)
+  const nextUiConfig = {
+    ...store.uiConfigJson,
+    coverImageUrl: stored,
+  }
+  const [updated] = await db
+    .update(stores)
+    .set({
+      uiConfigJson: nextUiConfig,
+      updatedAt: new Date(),
+    })
+    .where(eq(stores.id, store.id))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  invalidateStoreCache(store.id, store.slug)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.cover_updated",
+    targetType: "store",
+    targetId: store.id,
+    storeId: store.id,
+    requestId: input.requestId,
+    metadata: { coverUpdated: true },
+  })
+  return toStoreDto(updated, entitlement)
+}
+
+export async function removeAdminStoreCover(input: {
+  storeId: string
+  actorUserId: string
+  requestId: string
+}) {
+  const { store, entitlement } = await loadStore(input.storeId)
+  const nextUiConfig = {
+    ...store.uiConfigJson,
+    coverImageUrl: null,
+  }
+  const [updated] = await db
+    .update(stores)
+    .set({
+      uiConfigJson: nextUiConfig,
+      updatedAt: new Date(),
+    })
+    .where(eq(stores.id, store.id))
+    .returning()
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  invalidateStoreCache(store.id, store.slug)
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.cover_removed",
+    targetType: "store",
+    targetId: store.id,
+    storeId: store.id,
+    requestId: input.requestId,
+    metadata: { coverRemoved: true },
+  })
+  return toStoreDto(updated, entitlement)
+}
+
+export async function listKycSubmissions(query?: Partial<AdminKycQuery>) {
+  const limit = query?.limit ?? 100
+  const trimmedQ = query?.q?.trim()
+  const pattern = trimmedQ ? likeContains(trimmedQ) : null
   const rows = await db
     .select({
       submission: kycSubmissions,
@@ -545,8 +833,22 @@ export async function listKycSubmissions() {
     .from(kycSubmissions)
     .innerJoin(stores, eq(stores.id, kycSubmissions.storeId))
     .leftJoin(users, eq(users.id, kycSubmissions.reviewedByUserId))
+    .where(
+      and(
+        query?.status ? eq(kycSubmissions.status, query.status) : undefined,
+        query?.storeId ? eq(kycSubmissions.storeId, query.storeId) : undefined,
+        pattern
+          ? or(
+              ilike(stores.name, pattern),
+              ilike(stores.slug, pattern),
+              ilike(kycSubmissions.registrationNo, pattern),
+              ilike(kycSubmissions.bakongAccountId, pattern)
+            )
+          : undefined
+      )
+    )
     .orderBy(desc(kycSubmissions.submittedAt))
-    .limit(100)
+    .limit(limit)
 
   if (rows.length === 0) return []
   const storeIds = [...new Set(rows.map((r) => r.submission.storeId))]
@@ -739,6 +1041,7 @@ export async function overrideEntitlement(input: {
   billingCycle?: SubscriptionBillingCycle
   durationMode?: AdminPlanDurationMode
   durationDays?: number
+  subscriptionStatus?: AdminPlanActivationStatus
   extendCurrentPeriod?: boolean
   note?: string
 }) {
@@ -756,6 +1059,7 @@ export async function overrideEntitlement(input: {
       billingCycle: input.billingCycle,
       durationMode: input.durationMode ?? "no_expiry",
       durationDays: input.durationDays,
+      subscriptionStatus: input.subscriptionStatus,
       extendCurrentPeriod: input.extendCurrentPeriod,
       preserveExistingPaidPeriod: input.durationMode === undefined,
       maxProducts: input.maxProducts,
@@ -791,6 +1095,7 @@ export async function overrideEntitlement(input: {
       khqrTier: input.khqrTier,
       walletEnabled: input.walletEnabled,
       billingCycle: subscription.billingCycle,
+      subscriptionStatus: subscription.status,
       periodEnd: subscription.currentPeriodEnd?.toISOString() ?? null,
       note: input.note?.trim() || null,
     },
@@ -806,6 +1111,7 @@ export async function activateAdminStorePlan(input: {
   billingCycle: SubscriptionBillingCycle
   durationMode: AdminPlanDurationMode
   durationDays?: number
+  subscriptionStatus?: AdminPlanActivationStatus
   extendCurrentPeriod?: boolean
   maxProducts?: number
   khqrTier?: "tier1" | "tier2"
@@ -823,6 +1129,7 @@ export async function activateAdminStorePlan(input: {
       billingCycle: input.billingCycle,
       durationMode: input.durationMode,
       durationDays: input.durationDays,
+      subscriptionStatus: input.subscriptionStatus,
       extendCurrentPeriod: input.extendCurrentPeriod,
       maxProducts: input.maxProducts,
       khqrTier: input.khqrTier,
@@ -857,6 +1164,7 @@ export async function activateAdminStorePlan(input: {
     metadata: {
       planCode: subscription.planCode,
       billingCycle: subscription.billingCycle,
+      subscriptionStatus: subscription.status,
       durationMode: input.durationMode,
       durationDays: input.durationDays ?? null,
       extendCurrentPeriod: Boolean(input.extendCurrentPeriod),
@@ -868,8 +1176,9 @@ export async function activateAdminStorePlan(input: {
     },
   })
 
+  const isTrial = subscription.status === "trialing"
   const periodSummary = subscription.currentPeriodEnd
-    ? `Active until ${subscription.currentPeriodEnd.toISOString().slice(0, 10)}.`
+    ? `${isTrial ? "Trial active" : "Active"} until ${subscription.currentPeriodEnd.toISOString().slice(0, 10)}.`
     : subscription.planCode === "free"
       ? "Store switched to the Free plan."
       : "Active with no expiration."
@@ -879,7 +1188,7 @@ export async function activateAdminStorePlan(input: {
     excludeUserId: input.actorUserId,
     type: "subscription.approved",
     severity: subscription.planCode === "free" ? "info" : "success",
-    title: `Plan activated · ${subscription.planCode.toUpperCase()}`,
+    title: `${isTrial ? "Trial activated" : "Plan activated"} · ${subscription.planCode.toUpperCase()}`,
     body: input.note?.trim()
       ? `${periodSummary} Note: ${input.note.trim()}`
       : periodSummary,
@@ -889,6 +1198,7 @@ export async function activateAdminStorePlan(input: {
     metadata: {
       planCode: subscription.planCode,
       billingCycle: subscription.billingCycle,
+      subscriptionStatus: subscription.status,
       periodEnd: subscription.currentPeriodEnd?.toISOString() ?? null,
       manual: true,
     },
@@ -898,10 +1208,56 @@ export async function activateAdminStorePlan(input: {
   return adminStore(input.storeId)
 }
 
+export async function listAdminStoreSubscriptionAlerts(
+  storeId: string,
+  limit = 30
+): Promise<{ items: SubscriptionAlertDeliveryDto[] }> {
+  const [existing] = await db
+    .select({ id: stores.id })
+    .from(stores)
+    .where(eq(stores.id, storeId))
+    .limit(1)
+  if (!existing) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Store not found")
+  }
+  const items = await listStoreSubscriptionAlertDeliveries(storeId, limit)
+  return { items }
+}
+
+export async function triggerAdminStoreSubscriptionReminder(
+  input: {
+    storeId: string
+    actorUserId: string
+    requestId: string
+    milestone: SubscriptionAlertMilestone
+    channels?: SubscriptionAlertChannel[]
+    note?: string
+  },
+  deps?: {
+    emailTransport?: EmailTransport
+    logger?: { error: (obj: Record<string, unknown>, msg: string) => void }
+  }
+): Promise<AdminTriggerSubscriptionReminderResponse> {
+  return executeManualSubscriptionReminder(input, {
+    appBaseUrl: env.MINI_APP_BASE_URL,
+    emailTransport: deps?.emailTransport ?? defaultEmailTransport,
+    logger: deps?.logger,
+    resolveContext: resolveStoreSubscriptionAlertContext,
+    claimDelivery: claimSubscriptionAlertDelivery,
+    completeDelivery: completeSubscriptionAlertDelivery,
+    createNotificationForUsers,
+    publishUserNotifications,
+    enqueueTelegram,
+    markLastReminded: markSubscriptionLastReminded,
+    writeAudit,
+  })
+}
+
 export async function createImpersonation(input: {
   storeId: string
   actorUserId: string
   requestId: string
+  reason?: string
 }) {
   await loadStore(input.storeId)
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
@@ -928,7 +1284,11 @@ export async function createImpersonation(input: {
     targetId: session.id,
     storeId: input.storeId,
     requestId: input.requestId,
-    metadata: { mode: "read_only", expiresAt: expiresAt.toISOString() },
+    metadata: {
+      mode: "read_only",
+      expiresAt: expiresAt.toISOString(),
+      reason: input.reason?.trim() || null,
+    },
   })
   return {
     id: session.id,
@@ -939,12 +1299,101 @@ export async function createImpersonation(input: {
   }
 }
 
-export async function listAuditLogs(query: {
-  cursor?: string
-  limit: number
-  storeId?: string
-}) {
+export async function revokeImpersonation(input: {
+  sessionId: string
+  actorUserId: string
+  actorPlatformRole: PlatformRole
+  requestId: string
+}): Promise<RevokeImpersonationResultDto> {
+  const [session] = await db
+    .select()
+    .from(adminImpersonationSessions)
+    .where(eq(adminImpersonationSessions.id, input.sessionId))
+    .limit(1)
+  if (!session) {
+    throw new AppError(
+      ERROR_CODES.NOT_FOUND,
+      404,
+      "Impersonation session not found"
+    )
+  }
+  if (
+    !canRevokeImpersonationSession({
+      sessionAdminUserId: session.adminUserId,
+      actorUserId: input.actorUserId,
+      actorPlatformRole: input.actorPlatformRole,
+    })
+  ) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Cannot revoke another admin's impersonation session"
+    )
+  }
+  if (session.revokedAt) {
+    return {
+      id: session.id,
+      storeId: session.storeId,
+      revokedAt: session.revokedAt.toISOString(),
+    }
+  }
+  const now = new Date()
+  const [updated] = await db
+    .update(adminImpersonationSessions)
+    .set({ revokedAt: now })
+    .where(
+      and(
+        eq(adminImpersonationSessions.id, session.id),
+        isNull(adminImpersonationSessions.revokedAt)
+      )
+    )
+    .returning()
+  if (!updated) {
+    const [current] = await db
+      .select()
+      .from(adminImpersonationSessions)
+      .where(eq(adminImpersonationSessions.id, session.id))
+      .limit(1)
+    if (!current?.revokedAt) {
+      throw new AppError(
+        ERROR_CODES.NOT_FOUND,
+        404,
+        "Impersonation session not found"
+      )
+    }
+    return {
+      id: current.id,
+      storeId: current.storeId,
+      revokedAt: current.revokedAt.toISOString(),
+    }
+  }
+  const revokedAt = (updated.revokedAt ?? now).toISOString()
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "store.impersonate_revoked",
+    targetType: "admin_impersonation_session",
+    targetId: updated.id,
+    storeId: updated.storeId,
+    requestId: input.requestId,
+    metadata: {
+      adminUserId: updated.adminUserId,
+      revokedByOtherAdmin: updated.adminUserId !== input.actorUserId,
+      revokedAt,
+    },
+  })
+  return {
+    id: updated.id,
+    storeId: updated.storeId,
+    revokedAt,
+  }
+}
+
+export async function listAuditLogs(query: AdminAuditLogQuery) {
   const cursor = query.cursor ? decodeCursor(query.cursor) : null
+  const trimmedQ = query.q?.trim()
+  const pattern = trimmedQ ? likeContains(trimmedQ) : null
+  const fromDate = query.from ? new Date(query.from) : null
+  const toDate = query.to ? new Date(query.to) : null
   const rows = await db
     .select()
     .from(platformAuditLogs)
@@ -952,6 +1401,22 @@ export async function listAuditLogs(query: {
       and(
         query.storeId
           ? eq(platformAuditLogs.storeId, query.storeId)
+          : undefined,
+        query.actorUserId
+          ? eq(platformAuditLogs.actorUserId, query.actorUserId)
+          : undefined,
+        query.action ? eq(platformAuditLogs.action, query.action) : undefined,
+        query.targetType
+          ? eq(platformAuditLogs.targetType, query.targetType)
+          : undefined,
+        fromDate ? gte(platformAuditLogs.createdAt, fromDate) : undefined,
+        toDate ? lte(platformAuditLogs.createdAt, toDate) : undefined,
+        pattern
+          ? or(
+              ilike(platformAuditLogs.action, pattern),
+              ilike(platformAuditLogs.requestId, pattern),
+              ilike(platformAuditLogs.targetId, pattern)
+            )
           : undefined,
         cursor
           ? or(
@@ -1412,6 +1877,7 @@ export async function reviewUserApproval(
           billingCycle: input.assignedPlan.billingCycle ?? "monthly",
           durationMode: input.assignedPlan.durationMode ?? "cycle",
           durationDays: input.assignedPlan.durationDays,
+          subscriptionStatus: input.assignedPlan.subscriptionStatus ?? "active",
           note: normalizedNote ?? undefined,
         })
       }
@@ -1470,6 +1936,7 @@ export async function activateUserPlanAdmin(input: {
   billingCycle: SubscriptionBillingCycle
   durationMode: AdminPlanDurationMode
   durationDays?: number
+  subscriptionStatus?: AdminPlanActivationStatus
   extendCurrentPeriod?: boolean
   note?: string
 }) {
@@ -1512,6 +1979,7 @@ export async function activateUserPlanAdmin(input: {
       billingCycle: input.billingCycle,
       durationMode: input.durationMode,
       durationDays: input.durationDays,
+      subscriptionStatus: input.subscriptionStatus,
       extendCurrentPeriod: input.extendCurrentPeriod,
       note: input.note,
     })
@@ -1528,6 +1996,7 @@ export async function activateUserPlanAdmin(input: {
       billingCycle: input.billingCycle,
       durationMode: input.durationMode,
       durationDays: input.durationDays,
+      subscriptionStatus: input.subscriptionStatus,
       extendCurrentPeriod: input.extendCurrentPeriod,
       note: input.note,
     })
@@ -1549,6 +2018,7 @@ export async function activateUserPlanAdmin(input: {
     billingCycle: input.billingCycle,
     durationMode: input.durationMode,
     durationDays: input.durationDays,
+    subscriptionStatus: input.subscriptionStatus,
   })
   const [updated] = await db
     .update(users)
@@ -1572,6 +2042,7 @@ export async function activateUserPlanAdmin(input: {
     metadata: {
       planCode: input.planCode,
       billingCycle: assignedCols.assignedPlanCycle,
+      subscriptionStatus: assignedCols.assignedPlanStatus,
       durationMode: input.durationMode,
       durationDays: assignedCols.assignedPlanDurationDays,
       note: input.note?.trim() || null,
@@ -1731,5 +2202,73 @@ export async function emailSuperAdminMerchantReview(
     recipient: SUPER_ADMIN_NOTIFY_EMAIL,
     merchantId: target.id,
     sentAt,
+  }
+}
+
+export async function revokeUserSessionsAdmin(input: {
+  userId: string
+  actorUserId: string
+  actorPlatformRole: PlatformRole
+  requestId: string
+}): Promise<RevokeUserSessionsResultDto> {
+  const [target] = await db
+    .select({
+      id: users.id,
+      platformRole: users.platformRole,
+      sessionVersion: users.sessionVersion,
+    })
+    .from(users)
+    .where(eq(users.id, input.userId))
+    .limit(1)
+  if (!target) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "User not found")
+  }
+  if (
+    !canRevokeUserSessions({
+      targetPlatformRole: target.platformRole,
+      actorPlatformRole: input.actorPlatformRole,
+    })
+  ) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Only a super admin can revoke sessions for a super admin"
+    )
+  }
+  const now = new Date()
+  const [updated] = await db
+    .update(users)
+    .set({
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+      updatedAt: now,
+    })
+    .where(eq(users.id, target.id))
+    .returning({
+      id: users.id,
+      sessionVersion: users.sessionVersion,
+    })
+  if (!updated) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "User not found")
+  }
+  invalidateUserAuthCache(target.id)
+  publishSessionRevoked(updated.id, updated.sessionVersion)
+  const revokedAt = now.toISOString()
+  await writeAudit({
+    actorUserId: input.actorUserId,
+    action: "user.sessions_revoked",
+    targetType: "user",
+    targetId: target.id,
+    requestId: input.requestId,
+    metadata: {
+      previousSessionVersion: target.sessionVersion,
+      sessionVersion: updated.sessionVersion,
+      targetPlatformRole: target.platformRole,
+      revokedAt,
+    },
+  })
+  return {
+    userId: updated.id,
+    sessionVersion: updated.sessionVersion,
+    revokedAt,
   }
 }

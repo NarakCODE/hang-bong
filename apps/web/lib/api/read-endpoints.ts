@@ -1,6 +1,12 @@
 import {
+  adminAuditLogQuerySchema,
   adminBillingSubmissionsQuerySchema,
+  adminCountryAccessPolicyDtoSchema,
+  adminDeadLetterOutboxItemSchema,
+  adminDeadLetterOutboxQuerySchema,
+  adminOverviewSchema,
   adminStoreQuerySchema,
+  adminSubscriptionAlertHistoryQuerySchema,
   adminUserQuerySchema,
   analyticsQuerySchema,
   broadcastDetailDtoSchema,
@@ -56,6 +62,7 @@ import {
   storeQrAccountSchema,
   storeSyncDeltaMetaSchema,
   storeSyncDeltaQuerySchema,
+  subscriptionAlertDeliverySchema,
   subscriptionPlanSchema,
   subscriptionPaymentSubmissionSchema,
   syncEntityTypeSchema,
@@ -142,12 +149,6 @@ const entryKitResponseSchema = inboxEntryKitSchema.extend({
   products: z.array(entryKitProductLinkSchema).optional(),
 })
 
-const auditQuerySchema = z.object({
-  cursor: z.string().min(1).max(256).optional(),
-  limit: z.number().int().min(1).max(100).optional(),
-  storeId: z.uuid().optional(),
-})
-
 type InboxEntryKitData = z.infer<typeof inboxEntryKitSchema> & {
   productLinks: z.infer<typeof entryKitProductLinkSchema>[]
 }
@@ -165,6 +166,10 @@ const storeSyncDeltaResponseSchema = z.object({
     categories: z.array(z.string()),
   }),
   invalidations: z.array(syncEntityTypeSchema),
+})
+
+const storeSubscriptionAlertHistorySchema = z.object({
+  items: z.array(subscriptionAlertDeliverySchema),
 })
 
 function storePath(storeId: string, suffix = ""): string {
@@ -685,6 +690,28 @@ export function createReadApi(transport: ReadTransport) {
       )
     },
 
+    listAdminStoreSubscriptionAlerts(
+      storeId: string,
+      query?: z.input<typeof adminSubscriptionAlertHistoryQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(async () => {
+        const parsed = adminSubscriptionAlertHistoryQuerySchema.safeParse(
+          query ?? {}
+        )
+        if (!parsed.success) invalidInput(parsed.error)
+        const result = await transport.data(
+          adminStorePath(storeId, "/subscription-alerts"),
+          storeSubscriptionAlertHistorySchema,
+          {
+            ...call,
+            query: { limit: parsed.data.limit },
+          }
+        )
+        return result.items
+      })
+    },
+
     listAdminUsers(
       query?: {
         cursor?: string
@@ -715,16 +742,64 @@ export function createReadApi(transport: ReadTransport) {
       )
     },
 
-    listAuditLogs(
-      query?: { cursor?: string; limit?: number; storeId?: string },
+    getAdminOverview(call?: ApiCall) {
+      return settle(() =>
+        transport.data("/api/v1/admin/overview", adminOverviewSchema, call)
+      )
+    },
+
+    listAdminDeadLetterOutbox(
+      query?: z.input<typeof adminDeadLetterOutboxQuerySchema>,
       call?: ApiCall
     ) {
       return settle(() => {
-        const parsed = auditQuerySchema.safeParse(query ?? {})
+        const parsed = adminDeadLetterOutboxQuerySchema.safeParse(query ?? {})
+        if (!parsed.success) invalidInput(parsed.error)
+        return transport.data(
+          "/api/v1/admin/outbox/dead-letter",
+          z.array(adminDeadLetterOutboxItemSchema),
+          {
+            ...call,
+            query: {
+              storeId: parsed.data.storeId,
+              limit: parsed.data.limit,
+              minAttempts: parsed.data.minAttempts,
+            },
+          }
+        )
+      })
+    },
+
+    getAdminCountryAccess(call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          "/api/v1/admin/country-access",
+          adminCountryAccessPolicyDtoSchema,
+          call
+        )
+      )
+    },
+
+    listAuditLogs(
+      query?: z.input<typeof adminAuditLogQuerySchema>,
+      call?: ApiCall
+    ) {
+      return settle(() => {
+        const parsed = adminAuditLogQuerySchema.safeParse(query ?? {})
         if (!parsed.success) invalidInput(parsed.error)
         return transport.page("/api/v1/admin/audit-logs", auditLogSchema, {
           ...call,
-          query: parsed.data,
+          query: {
+            cursor: parsed.data.cursor,
+            limit: parsed.data.limit,
+            q: parsed.data.q || undefined,
+            storeId: parsed.data.storeId,
+            actorUserId: parsed.data.actorUserId,
+            action: parsed.data.action,
+            targetType: parsed.data.targetType,
+            from: parsed.data.from,
+            to: parsed.data.to,
+          },
         })
       })
     },

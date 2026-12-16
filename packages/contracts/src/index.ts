@@ -1,4 +1,5 @@
 export { ERROR_CODES, type ErrorCode } from "./errors.js"
+export * from "./admin.js"
 export * from "./ai-auto-reply.js"
 export * from "./billing.js"
 export * from "./bot-icons.js"
@@ -79,10 +80,12 @@ export {
   khqrPollJobSchema,
   paywayReconcileJobSchema,
   reservationSweepJobSchema,
+  subscriptionLifecycleJobSchema,
   telegramOutboundJobSchema,
   webhookDeliveryJobSchema,
   type ChannelInboundJob,
   type ChannelOutboundJob,
+  type SubscriptionLifecycleJob,
   type TelegramOutboundJob,
   type WebhookDeliveryJob,
 } from "./jobs.js"

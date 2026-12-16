@@ -11,6 +11,7 @@ import {
 import { getProvinceByCode } from "@hangbong/location"
 import {
   CalendarCheckIcon,
+  ChevronDownIcon,
   CoffeeIcon,
   GemIcon,
   KeyRoundIcon,
@@ -294,6 +295,7 @@ export function OnboardingWizard({
     existingStore?.staticQrImageUrl ?? ""
   )
   const [uploadingQr, setUploadingQr] = React.useState(false)
+  const [showBotGuide, setShowBotGuide] = React.useState(false)
   const [submitting, setSubmitting] = React.useState(false)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
 
@@ -303,6 +305,9 @@ export function OnboardingWizard({
   const uploadingQrRef = React.useRef(false)
   const qrFileInputRef = React.useRef<HTMLInputElement | null>(null)
   const primaryFieldRef = React.useRef<HTMLInputElement | null>(null)
+  const mobileStepButtonRefs = React.useRef<Array<HTMLButtonElement | null>>([])
+  const hasMountedStepRef = React.useRef(false)
+  const stepInputModeRef = React.useRef<"pointer" | "keyboard">("pointer")
   const isBusy = submitting || botVerifying || uploadingQr
 
   const activeStep = steps[stepIndex] ?? steps[0]!
@@ -326,6 +331,38 @@ export function OnboardingWizard({
     })
     return () => window.cancelAnimationFrame(raf)
   }, [activeStep, emailBound, bindToken])
+
+  React.useEffect(() => {
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
+    const behavior: ScrollBehavior =
+      prefersReduced || stepInputModeRef.current === "keyboard"
+        ? "auto"
+        : "smooth"
+    mobileStepButtonRefs.current[stepIndex]?.scrollIntoView({
+      behavior,
+      block: "nearest",
+      inline: "center",
+    })
+    if (hasMountedStepRef.current) {
+      window.scrollTo({ top: 0, behavior })
+    } else {
+      hasMountedStepRef.current = true
+    }
+  }, [stepIndex])
+
+  const focusAndReveal = (el: HTMLElement | null) => {
+    if (!el) return
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
+    el.focus({ preventScroll: true })
+    el.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "center",
+    })
+  }
 
   React.useLayoutEffect(() => {
     const activeButton = stepButtonRefs.current[stepIndex]
@@ -357,7 +394,10 @@ export function OnboardingWizard({
   ) => {
     if (submittingRef.current || botVerifyingRef.current) return
     const clamped = Math.max(0, Math.min(steps.length - 1, nextIdx))
-    if (inputMode) setStepInputMode(inputMode)
+    if (inputMode) {
+      stepInputModeRef.current = inputMode
+      setStepInputMode(inputMode)
+    }
     setDirection(clamped >= stepIndex ? 1 : -1)
     setStepIndex(clamped)
     setErrors({})
@@ -421,6 +461,7 @@ export function OnboardingWizard({
         ...prev,
         email: copy.password.errors.emailInvalid,
       }))
+      focusAndReveal(primaryFieldRef.current)
       return
     }
     clearError("email")
@@ -468,6 +509,7 @@ export function OnboardingWizard({
         ...prev,
         bindCode: copy.password.errors.codeInvalid,
       }))
+      focusAndReveal(primaryFieldRef.current)
       return
     }
     clearError("bindCode")
@@ -511,6 +553,7 @@ export function OnboardingWizard({
     }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
+      if (nextErrors.password) focusAndReveal(primaryFieldRef.current)
       return
     }
     clearError("password")
@@ -750,6 +793,7 @@ export function OnboardingWizard({
       }
       if (Object.keys(nextErrors).length > 0) {
         setErrors(nextErrors)
+        if (nextErrors.storeName) focusAndReveal(primaryFieldRef.current)
         return
       }
 
@@ -1048,15 +1092,21 @@ export function OnboardingWizard({
           return (
             <button
               key={stepId}
+              ref={(el) => {
+                mobileStepButtonRefs.current[idx] = el
+              }}
               type="button"
               disabled={!canJump || isBusy}
               aria-current={isCurrent ? "step" : undefined}
-              onPointerDown={() => setStepInputMode("pointer")}
+              onPointerDown={() => {
+                stepInputModeRef.current = "pointer"
+                setStepInputMode("pointer")
+              }}
               onClick={() => {
                 if (canJump && !isBusy) goToIndex(idx, "pointer")
               }}
               className={cn(
-                "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-body-mini-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+                "inline-flex h-7 shrink-0 touch-manipulation items-center gap-1.5 rounded-full border px-2.5 text-body-mini-medium whitespace-nowrap transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
                 isCurrent
                   ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                   : isDone
@@ -1086,6 +1136,40 @@ export function OnboardingWizard({
     </div>
   )
 
+  const isBindEmailStep = activeStep === "password" && !emailBound
+  const showBackButton =
+    stepIndex > 0 && !(includePasswordStep && stepIndex === 1 && passwordReady)
+  const showResendBindButton = isBindEmailStep && Boolean(bindToken)
+  const showSkipButton = activeStep === "connect"
+  const hasStackedMobileSecondary = showSkipButton || showResendBindButton
+  const primaryLabel =
+    isBindEmailStep && !bindToken
+      ? copy.password.sendCodeAction
+      : isBindEmailStep
+        ? copy.password.verifyCodeAction
+        : activeStep === "password"
+          ? copy.password.saveAction
+          : activeStep === "basics" && !createdStoreId
+            ? copy.actions.createStore
+            : stepIndex < steps.length - 1
+              ? copy.actions.next
+              : existingStore
+                ? copy.actions.saveAndReturn
+                : copy.actions.launchStore
+  const primaryIconStart =
+    isBindEmailStep && bindToken ? (
+      <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />
+    ) : undefined
+  const primaryIconEnd =
+    isBindEmailStep && bindToken ? undefined : isBindEmailStep ||
+      stepIndex < steps.length - 1 ? (
+      "arrow-right"
+    ) : (
+      <span className="hidden sm:inline-flex">
+        <Kbd keys={["mod", "Enter"]} variant="dark" />
+      </span>
+    )
+
   return (
     <OnboardingShell
       mainLabel="Store setup"
@@ -1104,13 +1188,13 @@ export function OnboardingWizard({
           void handleNext()
         }}
         onKeyDown={handleFormKeyDown}
-        className="flex min-w-0 flex-col rounded-xl border border-border-gray bg-bg-primary"
+        className="flex min-w-0 flex-1 flex-col bg-bg-base md:flex-none md:rounded-xl md:border md:border-border-gray md:bg-bg-primary"
       >
         <div
           key={activeStep}
           style={{ transitionTimingFunction: "var(--ease-out)" }}
           className={cn(
-            "flex flex-col gap-6 p-4 sm:p-7",
+            "flex flex-1 flex-col gap-5 px-4 pt-5 pb-6 sm:px-6 sm:pt-6 md:flex-none md:gap-6 md:p-7",
             stepInputMode === "keyboard"
               ? "transition-none"
               : cn(
@@ -1124,7 +1208,7 @@ export function OnboardingWizard({
           <div className="flex flex-col gap-1.5">
             <h1
               className={cn(
-                "text-title-small-medium text-text-primary",
+                "wrap-anywhere text-title-small-medium text-text-primary",
                 locale === "km" && "leading-relaxed"
               )}
             >
@@ -1150,6 +1234,10 @@ export function OnboardingWizard({
                         ref={!bindToken ? primaryFieldRef : undefined}
                         label={copy.password.emailInputLabel}
                         type="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        enterKeyHint="send"
                         placeholder={copy.password.emailInputPlaceholder}
                         value={accountEmail}
                         disabled={Boolean(bindToken)}
@@ -1167,7 +1255,7 @@ export function OnboardingWizard({
                         type="button"
                         mode="ghost"
                         size="regular"
-                        className="self-start shrink-0 sm:mt-6"
+                        className="self-start shrink-0 touch-manipulation sm:mt-6"
                         onClick={() => {
                           setBindToken(null)
                           setBindCode("")
@@ -1180,81 +1268,47 @@ export function OnboardingWizard({
                     ) : null}
                   </div>
 
-                  {!bindToken ? (
-                    <div className="flex items-center justify-end">
-                      <Button
-                        type="button"
-                        mode="secondary"
-                        size="regular"
-                        iconEnd="arrow-right"
-                        loading={{ isLoading: submitting }}
-                        onClick={() => void handleSendBindEmailCode()}
+                  {bindToken ? (
+                    <div className="flex items-center justify-center">
+                      <Field
+                        data-invalid={Boolean(errors.bindCode) || undefined}
+                        className="items-center"
                       >
-                        {copy.password.sendCodeAction}
-                      </Button>
+                        <FieldLabel htmlFor="onboarding-bind-code">
+                          {copy.password.codeLabel}
+                        </FieldLabel>
+                        <InputOTP
+                          ref={primaryFieldRef}
+                          id="onboarding-bind-code"
+                          maxLength={6}
+                          pattern={REGEXP_ONLY_DIGITS}
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          value={bindCode}
+                          aria-invalid={Boolean(errors.bindCode) || undefined}
+                          onChange={(next) => {
+                            setBindCode(next)
+                            clearError("bindCode")
+                          }}
+                          onComplete={() => {
+                            void handleVerifyBindCode()
+                          }}
+                        >
+                          <InputOTPGroup>
+                            <InputOTPSlot index={0} />
+                            <InputOTPSlot index={1} />
+                            <InputOTPSlot index={2} />
+                            <InputOTPSlot index={3} />
+                            <InputOTPSlot index={4} />
+                            <InputOTPSlot index={5} />
+                          </InputOTPGroup>
+                        </InputOTP>
+                        <FieldError className="text-center">
+                          {errors.bindCode}
+                        </FieldError>
+                      </Field>
                     </div>
-                  ) : (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-center justify-center">
-                        <Field
-                          data-invalid={Boolean(errors.bindCode) || undefined}
-                          className="items-center"
-                        >
-                          <FieldLabel htmlFor="onboarding-bind-code">
-                            {copy.password.codeLabel}
-                          </FieldLabel>
-                          <InputOTP
-                            ref={primaryFieldRef}
-                            id="onboarding-bind-code"
-                            maxLength={6}
-                            pattern={REGEXP_ONLY_DIGITS}
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            value={bindCode}
-                            aria-invalid={Boolean(errors.bindCode) || undefined}
-                            onChange={(next) => {
-                              setBindCode(next)
-                              clearError("bindCode")
-                            }}
-                          >
-                            <InputOTPGroup>
-                              <InputOTPSlot index={0} />
-                              <InputOTPSlot index={1} />
-                              <InputOTPSlot index={2} />
-                              <InputOTPSlot index={3} />
-                              <InputOTPSlot index={4} />
-                              <InputOTPSlot index={5} />
-                            </InputOTPGroup>
-                          </InputOTP>
-                          <FieldError className="text-center">
-                            {errors.bindCode}
-                          </FieldError>
-                        </Field>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Button
-                          type="button"
-                          mode="ghost"
-                          disabled={bindCooldown > 0 || submitting}
-                          onClick={() => void handleResendBindCode()}
-                        >
-                          {bindCooldown > 0
-                            ? `${copy.password.resendCodeAction} (${bindCooldown}s)`
-                            : copy.password.resendCodeAction}
-                        </Button>
-                        <Button
-                          type="button"
-                          mode="primary"
-                          size="regular"
-                          iconStart={<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" />}
-                          loading={{ isLoading: submitting }}
-                          onClick={() => void handleVerifyBindCode()}
-                        >
-                          {copy.password.verifyCodeAction}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
               ) : (
                 <>
@@ -1284,6 +1338,7 @@ export function OnboardingWizard({
                       label={copy.password.passwordLabel}
                       type={showPassword ? "text" : "password"}
                       autoComplete="new-password"
+                      enterKeyHint="next"
                       placeholder="At least 10 characters"
                       hint={copy.password.passwordHint}
                       value={password}
@@ -1329,6 +1384,7 @@ export function OnboardingWizard({
                     label={copy.password.confirmPasswordLabel}
                     type={showConfirmPassword ? "text" : "password"}
                     autoComplete="new-password"
+                    enterKeyHint="done"
                     placeholder="Re-enter password"
                     value={confirmPassword}
                     reserveFeedbackSpace
@@ -1358,7 +1414,7 @@ export function OnboardingWizard({
               onValueChange={(next) =>
                 handleSelectBusinessType(next as BusinessType)
               }
-              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+              className="grid grid-cols-2 gap-2.5"
             >
               {BUSINESS_TYPE_LIST.map((preset) => {
                 const selected = businessType === preset.id
@@ -1371,32 +1427,34 @@ export function OnboardingWizard({
                     disablePadding
                     disableHover
                     radioClassName="sr-only"
-                    childrenWrapperClassName="w-full justify-between"
+                    childrenWrapperClassName="w-full flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5"
                     className={cn(
-                      "flex h-auto w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-3 text-left transition-colors duration-150 ease-out has-[[data-state]:focus-visible]:ring-2 has-[[data-state]:focus-visible]:ring-ring motion-reduce:transition-none sm:px-3.5",
+                      "flex h-auto w-full min-w-0 cursor-pointer touch-manipulation select-none items-start rounded-lg border p-3 text-left transition-colors duration-150 ease-out has-[[data-state]:focus-visible]:ring-2 has-[[data-state]:focus-visible]:ring-ring motion-reduce:transition-none sm:items-center sm:px-3.5 sm:py-3",
                       selected
                         ? "border-fill-secondary bg-control-selected text-text-primary"
                         : "border-border-gray bg-bg-primary text-text-primary hover:bg-control-hover"
                     )}
                   >
-                    <span className="flex min-w-0 items-center gap-2 text-body-small-medium sm:gap-2.5">
+                    <div className="flex w-full items-center justify-between sm:contents">
                       <Icon
                         aria-hidden={true}
                         className={cn(
-                          "size-4 shrink-0",
+                          "size-4 shrink-0 sm:order-1",
                           selected ? "text-text-primary" : "text-text-secondary"
                         )}
                       />
-                      <span className="leading-snug">{preset.label}</span>
+                      {selected ? (
+                        <HugeiconsIcon
+                          icon={Tick02Icon}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-text-primary sm:order-3"
+                        />
+                      ) : null}
+                    </div>
+                    <span className="text-body-small-medium leading-snug sm:order-2 sm:flex-1">
+                      {preset.label}
                     </span>
-                    {selected ? (
-                      <HugeiconsIcon
-                        icon={Tick02Icon}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 text-text-primary"
-                      />
-                    ) : null}
                   </RadioGroupItem>
                 )
               })}
@@ -1410,6 +1468,7 @@ export function OnboardingWizard({
                   ref={primaryFieldRef}
                   label={copy.basics.storeNameLabel}
                   placeholder={copy.basics.storeNamePlaceholder}
+                  enterKeyHint="next"
                   value={storeName}
                   reserveFeedbackSpace
                   error={Boolean(errors.storeName)}
@@ -1430,7 +1489,7 @@ export function OnboardingWizard({
                     <Button
                       type="button"
                       mode="ghost"
-                      className="shrink-0"
+                      className="shrink-0 touch-manipulation"
                       onClick={() => setShowSlugEditor((prev) => !prev)}
                     >
                       {showSlugEditor
@@ -1454,6 +1513,10 @@ export function OnboardingWizard({
                           {copy.basics.slugPrefix}
                         </span>
                       }
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="done"
                       placeholder="roastco"
                       hint={copy.basics.slugHint}
                       value={slug}
@@ -1488,19 +1551,30 @@ export function OnboardingWizard({
 
                 <RadioGroup
                   aria-label={copy.basics.currencyLabel}
+                  orientation="horizontal"
                   value={currency}
                   onValueChange={(next) => setCurrency(next as Currency)}
+                  className="flex flex-wrap items-center gap-4"
                 >
-                  <RadioGroupItem value="USD">USD ($)</RadioGroupItem>
-                  <RadioGroupItem value="KHR">KHR (៛)</RadioGroupItem>
+                  <RadioGroupItem value="USD" className="touch-manipulation">
+                    USD ($)
+                  </RadioGroupItem>
+                  <RadioGroupItem value="KHR" className="touch-manipulation">
+                    KHR (៛)
+                  </RadioGroupItem>
                 </RadioGroup>
               </div>
 
               {!createdStoreId ? (
                 <div className="flex flex-col gap-2">
-                  <span className="text-body-small-medium text-text-primary">
-                    {copy.basics.starterCategoriesLabel}
-                  </span>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-body-small-medium text-text-primary">
+                      {copy.basics.starterCategoriesLabel}
+                    </span>
+                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
+                      {selectedCategories.length} selected
+                    </span>
+                  </div>
                   <p className="text-body-mini-regular text-text-secondary">
                     {copy.basics.starterCategoriesHint}
                   </p>
@@ -1513,11 +1587,11 @@ export function OnboardingWizard({
                           type="button"
                           aria-pressed={active}
                           onClick={() => toggleStarterCategory(cat.name)}
-                          className="cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="cursor-pointer touch-manipulation select-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <Tag
                             className={cn(
-                              "px-3 py-1 text-body-mini-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
+                              "px-3 py-1.5 text-body-mini-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
                               active
                                 ? "border border-transparent bg-fill-primary text-text-inverse hover:bg-fill-primary-hover"
                                 : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
@@ -1537,10 +1611,30 @@ export function OnboardingWizard({
           {activeStep === "connect" ? (
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary px-4 py-3">
-                <span className="text-body-small-medium text-text-primary">
+                <button
+                  type="button"
+                  aria-expanded={showBotGuide}
+                  onClick={() => setShowBotGuide((prev) => !prev)}
+                  className="flex w-full cursor-pointer touch-manipulation items-center justify-between gap-2 text-left text-body-small-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+                >
+                  <span>{copy.bot.guideTitle}</span>
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4 shrink-0 text-text-tertiary transition-transform duration-150 ease-out motion-reduce:transition-none",
+                      showBotGuide && "rotate-180"
+                    )}
+                  />
+                </button>
+                <span className="hidden text-body-small-medium text-text-primary md:block">
                   {copy.bot.guideTitle}
                 </span>
-                <ul className="flex flex-col gap-1.5 text-body-mini-regular text-text-secondary">
+                <ul
+                  className={cn(
+                    "flex-col gap-1.5 text-body-mini-regular text-text-secondary",
+                    showBotGuide ? "flex" : "hidden md:flex"
+                  )}
+                >
                   {copy.bot.guideItems.map((item) => (
                     <li key={item} className="flex items-start gap-2">
                       <span
@@ -1559,6 +1653,10 @@ export function OnboardingWizard({
                   label={copy.bot.tokenLabel}
                   type={showToken ? "text" : "password"}
                   iconStart="key"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="done"
                   placeholder={copy.bot.tokenPlaceholder}
                   hint={copy.bot.tokenHint}
                   value={botToken}
@@ -1574,7 +1672,7 @@ export function OnboardingWizard({
                     if (botConnected) setBotConnected(false)
                   }}
                 />
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   {botConnected ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="truncate font-mono text-body-small-medium text-text-primary">
@@ -1591,7 +1689,7 @@ export function OnboardingWizard({
                       </Tag>
                     </div>
                   ) : (
-                    <span />
+                    <span className="hidden sm:inline" />
                   )}
                   <Button
                     type="button"
@@ -1601,6 +1699,7 @@ export function OnboardingWizard({
                     iconStart={<KeyRoundIcon aria-hidden="true" />}
                     loading={{ isLoading: botVerifying }}
                     onClick={() => void handleVerifyBotToken()}
+                    className="w-full touch-manipulation sm:w-auto"
                   >
                     {botConnected
                       ? copy.bot.reconnectAction
@@ -1643,7 +1742,7 @@ export function OnboardingWizard({
                       iconStart="arrow-up-right"
                       loading={{ isLoading: linkingTelegram }}
                       onClick={() => void handleLinkOwnerTelegram()}
-                      className="shrink-0"
+                      className="w-full shrink-0 touch-manipulation sm:w-auto"
                     >
                       {copy.khqr.linkTelegramAction}
                     </Button>
@@ -1739,6 +1838,7 @@ export function OnboardingWizard({
                       iconStart={<UploadIcon aria-hidden="true" />}
                       loading={{ isLoading: uploadingQr }}
                       onClick={() => qrFileInputRef.current?.click()}
+                      className="w-full touch-manipulation sm:w-auto"
                     >
                       {staticQrImageUrl
                         ? copy.khqr.replaceQrAction
@@ -1751,6 +1851,7 @@ export function OnboardingWizard({
                         disabled={isBusy}
                         iconStart="trash"
                         onClick={() => setStaticQrImageUrl("")}
+                        className="touch-manipulation"
                       >
                         {copy.khqr.removeQrAction}
                       </Button>
@@ -1761,6 +1862,10 @@ export function OnboardingWizard({
                 <Input
                   label={copy.khqr.bakongIdLabel}
                   iconStart="at-sign"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="done"
                   placeholder={derivedBakongPlaceholder}
                   hint={copy.khqr.bakongIdHint}
                   value={bakongAccountId}
@@ -1786,66 +1891,103 @@ export function OnboardingWizard({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-gray px-4 py-3.5 sm:gap-3 sm:px-7 sm:py-4">
-          <div>
-            {stepIndex > 0 &&
-            !(includePasswordStep && stepIndex === 1 && passwordReady) ? (
-              <Button
-                type="button"
-                mode="ghost"
-                size="regular"
-                disabled={isBusy}
-                iconStart="arrow-left"
-                onPointerDown={() => setStepInputMode("pointer")}
-                onClick={() => goToIndex(stepIndex - 1, stepInputMode)}
-              >
-                {copy.actions.back}
-              </Button>
-            ) : null}
-          </div>
+        <div
+          className={cn(
+            "sticky bottom-0 z-20 mt-auto flex gap-2 border-t border-border-gray bg-bg-primary px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 md:static md:mt-0 md:flex-row md:items-center md:justify-between md:gap-3 md:bg-transparent md:px-7 md:py-4",
+            hasStackedMobileSecondary ? "flex-col" : "flex-row items-center"
+          )}
+        >
+          {hasStackedMobileSecondary ? (
+            <>
+              <div className="order-2 flex items-center gap-2 md:order-1 md:contents">
+                {showBackButton ? (
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="regular"
+                    disabled={isBusy}
+                    iconStart="arrow-left"
+                    onPointerDown={() => setStepInputMode("pointer")}
+                    onClick={() => goToIndex(stepIndex - 1, stepInputMode)}
+                    className="shrink-0 touch-manipulation md:order-1"
+                  >
+                    {copy.actions.back}
+                  </Button>
+                ) : null}
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {activeStep === "connect" ? (
-              <Button
-                type="button"
-                mode="ghost"
-                size="regular"
-                disabled={isBusy}
-                onClick={() => void handleSkipToDashboard()}
-              >
-                {copy.actions.skipToDashboard}
-              </Button>
-            ) : null}
+                {showResendBindButton ? (
+                  <Button
+                    type="button"
+                    mode="ghost"
+                    size="regular"
+                    disabled={bindCooldown > 0 || isBusy}
+                    onClick={() => void handleResendBindCode()}
+                    className="w-full touch-manipulation tabular-nums md:order-1 md:w-auto"
+                  >
+                    {bindCooldown > 0
+                      ? `${copy.password.resendCodeAction} (${bindCooldown}s)`
+                      : copy.password.resendCodeAction}
+                  </Button>
+                ) : null}
 
-            {!(activeStep === "password" && !emailBound) ? (
+                {showSkipButton ? (
+                  <Button
+                    type="button"
+                    mode="ghost"
+                    size="regular"
+                    disabled={isBusy}
+                    onClick={() => void handleSkipToDashboard()}
+                    className="ml-auto shrink-0 touch-manipulation md:order-2 md:ml-auto"
+                  >
+                    {copy.actions.skipToDashboard}
+                  </Button>
+                ) : null}
+              </div>
+
               <Button
                 type="submit"
                 mode="primary"
                 size="regular"
                 loading={{ isLoading: isBusy }}
                 onPointerDown={() => setStepInputMode("pointer")}
-                iconEnd={
-                  stepIndex < steps.length - 1 ? (
-                    "arrow-right"
-                  ) : (
-                    <span className="hidden sm:inline-flex">
-                      <Kbd keys={["mod", "Enter"]} variant="dark" />
-                    </span>
-                  )
-                }
+                iconStart={primaryIconStart}
+                iconEnd={primaryIconEnd}
+                className="order-1 w-full touch-manipulation md:order-3 md:w-auto"
               >
-                {activeStep === "password"
-                  ? copy.password.saveAction
-                  : activeStep === "basics" && !createdStoreId
-                    ? copy.actions.createStore
-                    : stepIndex < steps.length - 1
-                      ? copy.actions.next
-                      : existingStore
-                        ? copy.actions.saveAndReturn
-                        : copy.actions.launchStore}
+                {primaryLabel}
               </Button>
-            ) : null}
-          </div>
+            </>
+          ) : (
+            <>
+              {showBackButton ? (
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="regular"
+                  disabled={isBusy}
+                  iconStart="arrow-left"
+                  onPointerDown={() => setStepInputMode("pointer")}
+                  onClick={() => goToIndex(stepIndex - 1, stepInputMode)}
+                  className="shrink-0 touch-manipulation"
+                >
+                  {copy.actions.back}
+                </Button>
+              ) : null}
+
+              <Button
+                type="submit"
+                mode="primary"
+                size="regular"
+                loading={{ isLoading: isBusy }}
+                onPointerDown={() => setStepInputMode("pointer")}
+                iconStart={primaryIconStart}
+                iconEnd={primaryIconEnd}
+                className="flex-1 touch-manipulation md:ml-auto md:flex-none"
+              >
+                {primaryLabel}
+              </Button>
+            </>
+          )}
         </div>
       </form>
     </OnboardingShell>

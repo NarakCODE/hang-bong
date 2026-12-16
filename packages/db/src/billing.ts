@@ -24,6 +24,7 @@ import {
   normalizeTransactionRef,
   type AdminAssignedUserPlanDto,
   type AdminBillingSubmissionsQuery,
+  type AdminPlanActivationStatus,
   type AdminPlanAssignmentInput,
   type AdminPlanDurationMode,
   type CreatePlatformQrAccountBody,
@@ -132,7 +133,7 @@ export function toStoreSubscriptionDto(
     : null
   const isExpiringSoon =
     row.planCode !== "free" &&
-    row.status === "active" &&
+    (row.status === "active" || row.status === "trialing") &&
     daysRemaining !== null &&
     daysRemaining <= EXPIRING_SOON_DAYS &&
     daysRemaining >= 0
@@ -1393,7 +1394,8 @@ export async function getPlatformSubscriptionRevenue(
       .where(
         and(
           isNull(stores.deletedAt),
-          eq(storeSubscriptions.status, "active"),
+          ne(stores.status, "suspended"),
+          inArray(storeSubscriptions.status, ["active", "trialing"]),
           ne(storeSubscriptions.planCode, "free"),
           isNotNull(storeSubscriptions.currentPeriodEnd),
           gte(storeSubscriptions.currentPeriodEnd, now),
@@ -1498,9 +1500,12 @@ export async function processSubscriptionExpirationsAndReminders(
   const expiringSoon = await db
     .select({ storeId: storeSubscriptions.storeId })
     .from(storeSubscriptions)
+    .innerJoin(stores, eq(stores.id, storeSubscriptions.storeId))
     .where(
       and(
-        eq(storeSubscriptions.status, "active"),
+        isNull(stores.deletedAt),
+        ne(stores.status, "suspended"),
+        inArray(storeSubscriptions.status, ["active", "trialing"]),
         ne(storeSubscriptions.planCode, "free"),
         isNotNull(storeSubscriptions.currentPeriodEnd),
         gte(storeSubscriptions.currentPeriodEnd, now),
@@ -1546,8 +1551,63 @@ export async function processSubscriptionExpirationsAndReminders(
     await db
       .update(storeSubscriptions)
       .set({ status: "past_due", graceEndsAt, updatedAt: now })
-      .where(inArray(storeSubscriptions.storeId, ids))
+      .where(
+        and(
+          inArray(storeSubscriptions.storeId, ids),
+          eq(storeSubscriptions.status, "active")
+        )
+      )
     pastDueStoreIds.push(...ids)
+  }
+
+  // Overdue trials downgrade immediately to free entitlements without a grace window
+  const expiredTrials = await db
+    .select({ storeId: storeSubscriptions.storeId })
+    .from(storeSubscriptions)
+    .where(
+      and(
+        eq(storeSubscriptions.status, "trialing"),
+        isNotNull(storeSubscriptions.currentPeriodEnd),
+        lt(storeSubscriptions.currentPeriodEnd, now)
+      )
+    )
+    .limit(100)
+
+  const expiredStoreIds: string[] = []
+  if (expiredTrials.length > 0) {
+    const ids = expiredTrials.map((r) => r.storeId)
+    await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(storeSubscriptions)
+        .set({
+          planCode: "free",
+          status: "expired",
+          currentPeriodEnd: null,
+          graceEndsAt: null,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            inArray(storeSubscriptions.storeId, ids),
+            eq(storeSubscriptions.status, "trialing")
+          )
+        )
+        .returning({ storeId: storeSubscriptions.storeId })
+      const updatedIds = updated.map((row) => row.storeId)
+      if (updatedIds.length > 0) {
+        await tx
+          .update(storeEntitlements)
+          .set({
+            plan: "free",
+            maxProducts: freePlan?.maxProducts ?? 20,
+            khqrTier: freePlan?.khqrTier ?? "tier1",
+            walletEnabled: freePlan?.walletEnabled ?? true,
+            updatedAt: now,
+          })
+          .where(inArray(storeEntitlements.storeId, updatedIds))
+        expiredStoreIds.push(...updatedIds)
+      }
+    })
   }
 
   // Past-due subscriptions whose grace period elapsed downgrade to free entitlements
@@ -1563,11 +1623,10 @@ export async function processSubscriptionExpirationsAndReminders(
     )
     .limit(100)
 
-  const expiredStoreIds: string[] = []
   if (newlyExpired.length > 0) {
     const ids = newlyExpired.map((r) => r.storeId)
     await db.transaction(async (tx) => {
-      await tx
+      const updated = await tx
         .update(storeSubscriptions)
         .set({
           planCode: "free",
@@ -1576,19 +1635,28 @@ export async function processSubscriptionExpirationsAndReminders(
           graceEndsAt: null,
           updatedAt: now,
         })
-        .where(inArray(storeSubscriptions.storeId, ids))
-      await tx
-        .update(storeEntitlements)
-        .set({
-          plan: "free",
-          maxProducts: freePlan?.maxProducts ?? 20,
-          khqrTier: freePlan?.khqrTier ?? "tier1",
-          walletEnabled: freePlan?.walletEnabled ?? true,
-          updatedAt: now,
-        })
-        .where(inArray(storeEntitlements.storeId, ids))
+        .where(
+          and(
+            inArray(storeSubscriptions.storeId, ids),
+            eq(storeSubscriptions.status, "past_due")
+          )
+        )
+        .returning({ storeId: storeSubscriptions.storeId })
+      const updatedIds = updated.map((row) => row.storeId)
+      if (updatedIds.length > 0) {
+        await tx
+          .update(storeEntitlements)
+          .set({
+            plan: "free",
+            maxProducts: freePlan?.maxProducts ?? 20,
+            khqrTier: freePlan?.khqrTier ?? "tier1",
+            walletEnabled: freePlan?.walletEnabled ?? true,
+            updatedAt: now,
+          })
+          .where(inArray(storeEntitlements.storeId, updatedIds))
+        expiredStoreIds.push(...updatedIds)
+      }
     })
-    expiredStoreIds.push(...ids)
   }
 
   return { remindedStoreIds, pastDueStoreIds, expiredStoreIds }
@@ -1611,6 +1679,7 @@ export function resolveUserAssignedPlanColumns(
   assignedPlanCycle: SubscriptionBillingCycle | null
   assignedPlanDurationDays: number | null
   assignedPlanNoExpiry: boolean
+  assignedPlanStatus: AdminPlanActivationStatus
 } {
   if (!assignedPlan) {
     return {
@@ -1618,6 +1687,7 @@ export function resolveUserAssignedPlanColumns(
       assignedPlanCycle: null,
       assignedPlanDurationDays: null,
       assignedPlanNoExpiry: false,
+      assignedPlanStatus: "active",
     }
   }
   const durationMode = assignedPlan.durationMode ?? "cycle"
@@ -1631,11 +1701,16 @@ export function resolveUserAssignedPlanColumns(
     assignedPlan.planCode !== "free" && durationMode === "custom_days"
       ? (assignedPlan.durationDays ?? 30)
       : null
+  const assignedPlanStatus: AdminPlanActivationStatus =
+    !noExpiry && assignedPlan.subscriptionStatus === "trialing"
+      ? "trialing"
+      : "active"
   return {
     assignedPlanCode: assignedPlan.planCode,
     assignedPlanCycle: billingCycle,
     assignedPlanDurationDays: durationDays,
     assignedPlanNoExpiry: noExpiry,
+    assignedPlanStatus,
   }
 }
 
@@ -1647,7 +1722,9 @@ export function toUserAssignedPlanDto(
     | "assignedPlanDurationDays"
     | "assignedPlanNoExpiry"
     | "assignedPlanAppliedAt"
-  >
+  > & {
+    assignedPlanStatus?: User["assignedPlanStatus"] | null
+  }
 ): AdminAssignedUserPlanDto | null {
   if (!row.assignedPlanCode) return null
   const durationMode: AdminPlanDurationMode =
@@ -1656,11 +1733,18 @@ export function toUserAssignedPlanDto(
       : row.assignedPlanDurationDays != null
         ? "custom_days"
         : "cycle"
+  const subscriptionStatus: AdminPlanActivationStatus =
+    durationMode !== "no_expiry" &&
+    row.assignedPlanCode !== "free" &&
+    row.assignedPlanStatus === "trialing"
+      ? "trialing"
+      : "active"
   return {
     planCode: row.assignedPlanCode,
     billingCycle: row.assignedPlanCycle ?? "monthly",
     durationMode,
     durationDays: row.assignedPlanDurationDays ?? null,
+    subscriptionStatus,
     appliedAt: row.assignedPlanAppliedAt
       ? row.assignedPlanAppliedAt.toISOString()
       : null,
@@ -1676,6 +1760,7 @@ async function applyStorePlanActivationInTx(
     billingCycle?: SubscriptionBillingCycle
     durationMode?: AdminPlanDurationMode
     durationDays?: number | null
+    subscriptionStatus?: AdminPlanActivationStatus
     extendCurrentPeriod?: boolean
     preserveExistingPaidPeriod?: boolean
     maxProducts?: number
@@ -1723,7 +1808,9 @@ async function applyStorePlanActivationInTx(
     Boolean(input.preserveExistingPaidPeriod) &&
     input.planCode !== "free" &&
     currentSub.planCode === input.planCode &&
-    currentSub.status === "active"
+    (currentSub.status === "active" || currentSub.status === "trialing") &&
+    (input.subscriptionStatus === undefined ||
+      input.subscriptionStatus === currentSub.status)
 
   const billingCycle: SubscriptionBillingCycle =
     input.planCode === "free"
@@ -1749,12 +1836,27 @@ async function applyStorePlanActivationInTx(
         now,
       })
 
+  const resolvedStatus: AdminPlanActivationStatus =
+    input.planCode === "free"
+      ? "active"
+      : (input.subscriptionStatus ??
+        (preservePaidPeriod && currentSub.status === "trialing"
+          ? "trialing"
+          : "active"))
+
+  if (resolvedStatus === "trialing" && periodEnd === null) {
+    throw new CommerceError(
+      "VALIDATION_ERROR",
+      "Trial subscriptions require an expiration date"
+    )
+  }
+
   const [updatedSub] = await tx
     .update(storeSubscriptions)
     .set({
       planCode: input.planCode,
       billingCycle,
-      status: "active",
+      status: resolvedStatus,
       currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
       graceEndsAt: null,
@@ -1792,6 +1894,7 @@ export async function activateStoreSubscriptionPlan(
     billingCycle?: SubscriptionBillingCycle
     durationMode?: AdminPlanDurationMode
     durationDays?: number | null
+    subscriptionStatus?: AdminPlanActivationStatus
     extendCurrentPeriod?: boolean
     preserveExistingPaidPeriod?: boolean
     maxProducts?: number

@@ -203,6 +203,7 @@ export interface StorefrontUiConfig {
   tagline: string
   announcement: string
   showAnnouncement: boolean
+  coverImageUrl?: string | null
   accentPreset: AccentPreset
   productLayout: ProductLayoutMode
   radius: RadiusStyle

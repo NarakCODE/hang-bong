@@ -47,6 +47,8 @@ export type PageSearchIconId =
   | "kyc"
   | "audit"
   | "stores"
+  | "system"
+  | "country-access"
 
 export interface PageSearchEntry {
   id: string
@@ -372,12 +374,14 @@ export function buildAdminPageSearchGroups(input: {
   pendingApprovalsCount?: number
   pendingKycCount?: number
   pendingBillingCount?: number
+  deadLetterCount?: number
 }): PageSearchGroup[] {
   const {
     adminRole,
     pendingApprovalsCount = 0,
     pendingKycCount = 0,
     pendingBillingCount = 0,
+    deadLetterCount = 0,
   } = input
 
   const adminPages: PageSearchEntry[] = []
@@ -434,6 +438,39 @@ export function buildAdminPageSearchGroups(input: {
     badge: pendingBillingCount,
     badgeTone: "amber",
     keywords: ["billing", "subscriptions", "plans", "invoices", "slips"],
+  })
+  addAdmin(hasPlatformPermission(adminRole, "stores:read"), {
+    id: "admin-system",
+    titleEn: "System & outbox",
+    href: "/admin/system",
+    icon: "system",
+    badge: deadLetterCount,
+    badgeTone: "amber",
+    keywords: [
+      "system",
+      "health",
+      "worker",
+      "outbox",
+      "dead letter",
+      "queue",
+      "redis",
+      "requeue",
+    ],
+  })
+  addAdmin(hasPlatformPermission(adminRole, "audit:read"), {
+    id: "admin-country-access",
+    titleEn: "Country access",
+    href: "/admin/country-access",
+    icon: "country-access",
+    keywords: [
+      "country",
+      "geo",
+      "region",
+      "policy",
+      "markets",
+      "bypass",
+      "token",
+    ],
   })
   addAdmin(hasPlatformPermission(adminRole, "audit:read"), {
     id: "admin-audit",

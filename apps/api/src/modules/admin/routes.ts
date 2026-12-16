@@ -1,17 +1,25 @@
 import { z } from "zod"
+import type { ZodTypeProvider } from "fastify-type-provider-zod"
 
 import {
   ERROR_CODES,
   activateStorePlanBodySchema,
   activateUserPlanBodySchema,
+  adminAuditLogQuerySchema,
+  adminDeadLetterOutboxQuerySchema,
+  adminKycQuerySchema,
+  adminRequeueOutboxBodySchema,
   adminStoreQuerySchema,
+  adminSubscriptionAlertHistoryQuerySchema,
+  adminTriggerSubscriptionReminderBodySchema,
   adminUserQuerySchema,
   countryAccessPolicyOverrideSchema,
-  cursorQuerySchema,
+  createImpersonationBodySchema,
   entitlementPatchSchema,
   issueGeoVerificationTokenBodySchema,
   reviewKycBodySchema,
   reviewUserApprovalBodySchema,
+  slipBodySchema,
   suspendStoreBodySchema,
 } from "@hangbong/contracts"
 
@@ -21,55 +29,66 @@ import type { ZodApp } from "../../types.js"
 import { requirePlatformPermission } from "../../middleware/auth-merchant.js"
 
 import {
+  isEmptyHeaderlessBody,
+  parseOptionalJsonBody,
+} from "./admin-pure.js"
+import {
   activateAdminStorePlan,
   activateUserPlanAdmin,
   adminStore,
   createImpersonation,
   emailSuperAdminMerchantReview,
+  getAdminOverview,
   getCountryAccessPolicyAdmin,
   issueCountryAccessVerificationTokenAdmin,
   listAdminDeadLetterOutbox,
+  listAdminStoreSubscriptionAlerts,
   listAdminStores,
   listAdminUsers,
   listAuditLogs,
   listKycSubmissions,
   overrideEntitlement,
   reactivateStore,
+  removeAdminStoreCover,
   requeueAdminDeadLetterOutbox,
   resetCountryAccessPolicyAdmin,
   resyncStoreWebhook,
   reviewKycSubmission,
   reviewUserApproval,
+  revokeImpersonation,
+  revokeUserSessionsAdmin,
   suspendStore,
   syncAdminStoreBotLogo,
+  triggerAdminStoreSubscriptionReminder,
+  updateAdminStoreCover,
   updateCountryAccessPolicyAdmin,
 } from "./service.js"
 
 const storeParams = z.object({ storeId: z.uuid() })
 const userParams = z.object({ userId: z.uuid() })
 const kycParams = z.object({ submissionId: z.uuid() })
-const auditQuery = cursorQuerySchema.extend({ storeId: z.uuid().optional() })
-const outboxDeadLetterQuery = z.object({
-  storeId: z.uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  minAttempts: z.coerce.number().int().min(1).max(10).optional(),
-})
-const requeueOutboxBody = z
-  .object({
-    ids: z.array(z.uuid()).min(1).max(100).optional(),
-    storeId: z.uuid().optional(),
-    limit: z.number().int().min(1).max(200).default(50),
-    includeAll: z.boolean().optional(),
-  })
-  .refine(
-    (data) => Boolean(data.ids?.length || data.storeId || data.includeAll),
-    "Specify ids, storeId, or includeAll=true"
-  )
+const impersonationParams = z.object({ sessionId: z.uuid() })
 
 export async function registerAdminRoutes(
   app: ZodApp,
   options?: { emailTransport?: EmailTransport }
 ): Promise<void> {
+  app.get(
+    "/api/v1/admin/overview",
+    {
+      preHandler: requirePlatformPermission("stores:read"),
+    },
+    async (request, reply) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      reply.header("cache-control", "no-store")
+      return {
+        data: await getAdminOverview({ role: actor.platformRole }),
+      }
+    }
+  )
   app.get(
     "/api/v1/admin/users",
     {
@@ -136,6 +155,7 @@ export async function registerAdminRoutes(
           billingCycle: request.body.billingCycle,
           durationMode: request.body.durationMode,
           durationDays: request.body.durationDays,
+          subscriptionStatus: request.body.subscriptionStatus,
           extendCurrentPeriod: request.body.extendCurrentPeriod,
           note: request.body.note,
         }),
@@ -166,6 +186,28 @@ export async function registerAdminRoutes(
             logger: request.log,
           }
         ),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/admin/users/:userId/revoke-sessions",
+    {
+      preHandler: requirePlatformPermission("users:manage"),
+      schema: { params: userParams },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await revokeUserSessionsAdmin({
+          userId: request.params.userId,
+          actorUserId: actor.userId,
+          actorPlatformRole: actor.platformRole,
+          requestId: request.id,
+        }),
       }
     }
   )
@@ -240,6 +282,7 @@ export async function registerAdminRoutes(
           billingCycle: request.body.billingCycle,
           durationMode: request.body.durationMode,
           durationDays: request.body.durationDays,
+          subscriptionStatus: request.body.subscriptionStatus,
           extendCurrentPeriod: request.body.extendCurrentPeriod,
           note: request.body.note,
         }),
@@ -267,6 +310,7 @@ export async function registerAdminRoutes(
           billingCycle: request.body.billingCycle,
           durationMode: request.body.durationMode,
           durationDays: request.body.durationDays,
+          subscriptionStatus: request.body.subscriptionStatus,
           extendCurrentPeriod: request.body.extendCurrentPeriod,
           maxProducts: request.body.maxProducts,
           khqrTier: request.body.khqrTier,
@@ -278,11 +322,31 @@ export async function registerAdminRoutes(
     }
   )
 
-  app.post(
-    "/api/v1/admin/stores/:storeId/impersonation",
+  app.get(
+    "/api/v1/admin/stores/:storeId/subscription-alerts",
     {
-      preHandler: requirePlatformPermission("impersonate:create"),
-      schema: { params: storeParams },
+      preHandler: requirePlatformPermission("stores:read"),
+      schema: {
+        params: storeParams,
+        querystring: adminSubscriptionAlertHistoryQuerySchema,
+      },
+    },
+    async (request) => ({
+      data: await listAdminStoreSubscriptionAlerts(
+        request.params.storeId,
+        request.query.limit
+      ),
+    })
+  )
+
+  app.post(
+    "/api/v1/admin/stores/:storeId/subscription-alerts/remind",
+    {
+      preHandler: requirePlatformPermission("entitlements:write"),
+      schema: {
+        params: storeParams,
+        body: adminTriggerSubscriptionReminderBodySchema,
+      },
     },
     async (request) => {
       const actor = request.auth
@@ -290,9 +354,85 @@ export async function registerAdminRoutes(
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
       }
       return {
-        data: await createImpersonation({
-          storeId: request.params.storeId,
+        data: await triggerAdminStoreSubscriptionReminder(
+          {
+            storeId: request.params.storeId,
+            actorUserId: actor.userId,
+            requestId: request.id,
+            milestone: request.body.milestone,
+            channels: request.body.channels,
+            note: request.body.note,
+          },
+          {
+            emailTransport: options?.emailTransport,
+            logger: request.log,
+          }
+        ),
+      }
+    }
+  )
+
+  // Scoped JSON parser lets empty application/json bodies pass for optional impersonation body without affecting other routes.
+  await app.register(async (scope) => {
+    const typedScope = scope.withTypeProvider<ZodTypeProvider>()
+    typedScope.addContentTypeParser(
+      "application/json",
+      { parseAs: "string" },
+      (_request, body, done) => {
+        try {
+          done(null, parseOptionalJsonBody(typeof body === "string" ? body : ""))
+        } catch (error) {
+          done(error as Error)
+        }
+      }
+    )
+
+    typedScope.post(
+      "/api/v1/admin/stores/:storeId/impersonation",
+      {
+        preValidation: async (request) => {
+          if (
+            isEmptyHeaderlessBody(request.body, request.headers["content-type"])
+          ) {
+            request.body = {}
+          }
+        },
+        preHandler: requirePlatformPermission("impersonate:create"),
+        schema: { params: storeParams, body: createImpersonationBodySchema },
+      },
+      async (request) => {
+        const actor = request.auth
+        if (!actor) {
+          throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+        }
+        return {
+          data: await createImpersonation({
+            storeId: request.params.storeId,
+            actorUserId: actor.userId,
+            requestId: request.id,
+            reason: request.body?.reason,
+          }),
+        }
+      }
+    )
+  })
+
+  app.delete(
+    "/api/v1/admin/impersonation/:sessionId",
+    {
+      preHandler: requirePlatformPermission("impersonate:create"),
+      schema: { params: impersonationParams },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await revokeImpersonation({
+          sessionId: request.params.sessionId,
           actorUserId: actor.userId,
+          actorPlatformRole: actor.platformRole,
           requestId: request.id,
         }),
       }
@@ -362,12 +502,58 @@ export async function registerAdminRoutes(
     }
   )
 
+  app.post(
+    "/api/v1/admin/stores/:storeId/cover",
+    {
+      preHandler: requirePlatformPermission("stores:suspend"),
+      schema: { params: storeParams, body: slipBodySchema },
+      bodyLimit: 8_000_000,
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await updateAdminStoreCover({
+          storeId: request.params.storeId,
+          actorUserId: actor.userId,
+          requestId: request.id,
+          imageBase64: request.body.imageBase64,
+          contentType: request.body.contentType,
+        }),
+      }
+    }
+  )
+
+  app.delete(
+    "/api/v1/admin/stores/:storeId/cover",
+    {
+      preHandler: requirePlatformPermission("stores:suspend"),
+      schema: { params: storeParams },
+    },
+    async (request) => {
+      const actor = request.auth
+      if (!actor) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 401, "Sign in required")
+      }
+      return {
+        data: await removeAdminStoreCover({
+          storeId: request.params.storeId,
+          actorUserId: actor.userId,
+          requestId: request.id,
+        }),
+      }
+    }
+  )
+
   app.get(
     "/api/v1/admin/kyc",
     {
       preHandler: requirePlatformPermission("stores:read"),
+      schema: { querystring: adminKycQuerySchema },
     },
-    async () => ({ data: await listKycSubmissions() })
+    async (request) => ({ data: await listKycSubmissions(request.query) })
   )
 
   app.post(
@@ -397,13 +583,19 @@ export async function registerAdminRoutes(
     "/api/v1/admin/audit-logs",
     {
       preHandler: requirePlatformPermission("audit:read"),
-      schema: { querystring: auditQuery },
+      schema: { querystring: adminAuditLogQuerySchema },
     },
     async (request) =>
       listAuditLogs({
         cursor: request.query.cursor,
         limit: request.query.limit,
+        q: request.query.q,
         storeId: request.query.storeId,
+        actorUserId: request.query.actorUserId,
+        action: request.query.action,
+        targetType: request.query.targetType,
+        from: request.query.from,
+        to: request.query.to,
       })
   )
 
@@ -411,7 +603,7 @@ export async function registerAdminRoutes(
     "/api/v1/admin/outbox/dead-letter",
     {
       preHandler: requirePlatformPermission("stores:read"),
-      schema: { querystring: outboxDeadLetterQuery },
+      schema: { querystring: adminDeadLetterOutboxQuerySchema },
     },
     async (request) => ({
       data: await listAdminDeadLetterOutbox({
@@ -426,7 +618,7 @@ export async function registerAdminRoutes(
     "/api/v1/admin/outbox/requeue",
     {
       preHandler: requirePlatformPermission("stores:suspend"),
-      schema: { body: requeueOutboxBody },
+      schema: { body: adminRequeueOutboxBodySchema },
     },
     async (request) => {
       const actor = request.auth

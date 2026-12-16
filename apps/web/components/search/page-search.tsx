@@ -19,6 +19,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ActivityIcon,
   FileCheck2Icon,
+  GlobeIcon,
   LandmarkIcon,
   MegaphoneIcon,
   PackageIcon,
@@ -26,6 +27,7 @@ import {
   QrCodeIcon,
   ReceiptTextIcon,
   ScrollTextIcon,
+  ServerIcon,
   SlidersHorizontalIcon,
   StoreIcon,
   TagsIcon,
@@ -190,6 +192,10 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return <FileCheck2Icon aria-hidden="true" />
     case "audit":
       return <ScrollTextIcon aria-hidden="true" />
+    case "system":
+      return <ServerIcon aria-hidden="true" />
+    case "country-access":
+      return <GlobeIcon aria-hidden="true" />
   }
 }
 
@@ -513,6 +519,7 @@ export function AdminPageSearchProvider({
     pendingApprovalsCount,
     pendingKycCount,
     pendingBillingCount,
+    deadLetterCount,
   } = useAdmin()
   const [open, setOpen] = React.useState(false)
 
@@ -525,8 +532,15 @@ export function AdminPageSearchProvider({
         pendingApprovalsCount,
         pendingKycCount,
         pendingBillingCount,
+        deadLetterCount,
       }),
-    [adminRole, pendingApprovalsCount, pendingBillingCount, pendingKycCount]
+    [
+      adminRole,
+      deadLetterCount,
+      pendingApprovalsCount,
+      pendingBillingCount,
+      pendingKycCount,
+    ]
   )
 
   const handleHighlight = React.useCallback(

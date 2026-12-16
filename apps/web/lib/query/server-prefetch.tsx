@@ -486,6 +486,11 @@ export async function prefetchAdminLayoutQueries(options: {
           : undefined
       },
     }),
+    queryClient.prefetchQuery({
+      queryKey: queryKeys.adminOverview(adminScope),
+      staleTime: QUERY_POLICIES.admin.staleTime,
+      queryFn: () => runQueryCall(() => serverReads.getAdminOverview()),
+    }),
     queryClient.prefetchInfiniteQuery({
       queryKey: queryKeys.adminStores(adminScope, { limit: 100 }),
       initialPageParam: undefined as string | undefined,

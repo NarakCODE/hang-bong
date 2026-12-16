@@ -439,6 +439,7 @@ export function mapStoreRecordToAdmin(
     name: store.name,
     slug: store.slug,
     logoUrl: toSafeMediaUrl(store.logoUrl),
+    coverImageUrl: toSafeMediaUrl(store.uiConfig?.coverImageUrl),
     location: store.location ?? "",
     ownerName: store.ownerName || store.paymentConfig.merchantName || store.name,
     ownerEmail:
@@ -495,14 +496,17 @@ export function mapApiKycToAdmin(
   }
 }
 
-const KNOWN_AUDIT_ACTIONS = new Set<PlatformAuditLogRecord["action"]>([
+const KNOWN_AUDIT_ACTIONS = new Set<string>([
   "store.suspend",
   "store.reactivate",
   "store.entitlement",
   "store.plan_activated",
   "store.impersonate",
+  "store.impersonate_revoked",
   "store.webhook_resync",
   "store.logo_sync",
+  "store.cover_updated",
+  "store.cover_removed",
   "kyc.approved",
   "kyc.rejected",
   "platform_qr.create",
@@ -511,10 +515,17 @@ const KNOWN_AUDIT_ACTIONS = new Set<PlatformAuditLogRecord["action"]>([
   "subscription_plan.update",
   "subscription.payment_approved",
   "subscription.payment_rejected",
+  "subscription.reminder_sent",
   "user.approval_approved",
   "user.approval_rejected",
   "user.approval_pending",
+  "user.approval_email_super_admin",
   "user.plan_assigned",
+  "user.sessions_revoked",
+  "outbox.dead_letter.requeue",
+  "country_access.policy_updated",
+  "country_access.policy_reset",
+  "country_access.verification_token_issued",
 ])
 
 export function mapApiAuditLogToAdmin(
@@ -522,19 +533,26 @@ export function mapApiAuditLogToAdmin(
   storeNames: Map<string, string>,
   fallbackRole: PlatformRole
 ): PlatformAuditLogRecord {
-  const action = KNOWN_AUDIT_ACTIONS.has(
-    log.action as PlatformAuditLogRecord["action"]
+  const normalizedAction = log.action.trim()
+  const action: PlatformAuditLogRecord["action"] = KNOWN_AUDIT_ACTIONS.has(
+    normalizedAction
   )
-    ? (log.action as PlatformAuditLogRecord["action"])
-    : "store.entitlement"
+    ? (normalizedAction as PlatformAuditLogRecord["action"])
+    : normalizedAction || "unknown"
   const storeId = log.storeId ?? log.targetId
+  const fallbackTargetLabel =
+    log.targetType === "country_access_policy"
+      ? "Country access policy"
+      : log.targetType === "outbox_event"
+        ? "Outbox queue"
+        : storeId
   return {
     id: log.id,
     action,
     actorEmail: log.actorUserId,
     actorRole: fallbackRole,
     storeId,
-    storeName: storeNames.get(storeId) ?? storeId,
+    storeName: storeNames.get(storeId) ?? fallbackTargetLabel,
     requestId: log.requestId ?? log.id.slice(0, 8),
     createdAt: formatShortTimestamp(log.createdAt),
     metadata: log.metadata,

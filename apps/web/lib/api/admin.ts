@@ -3,11 +3,27 @@
 import {
   activateStorePlanBodySchema,
   activateUserPlanBodySchema,
+  adminAuditLogQuerySchema,
+  adminCountryAccessPolicyDtoSchema,
+  adminDeadLetterOutboxItemSchema,
+  adminDeadLetterOutboxQuerySchema,
+  adminGeoVerificationTokenResultSchema,
+  adminOverviewSchema,
+  adminRequeueOutboxBodySchema,
+  adminRequeueOutboxResultSchema,
   adminStoreQuerySchema,
+  adminTriggerSubscriptionReminderBodySchema,
+  adminTriggerSubscriptionReminderResponseSchema,
   adminUserQuerySchema,
+  countryAccessPolicyOverrideSchema,
+  createImpersonationBodySchema,
   entitlementPatchSchema,
+  issueGeoVerificationTokenBodySchema,
   reviewKycBodySchema,
   reviewUserApprovalBodySchema,
+  revokeImpersonationResultSchema,
+  revokeUserSessionsResultSchema,
+  slipBodySchema,
   suspendStoreBodySchema,
   type UserApprovalStatus,
 } from "@hangbong/contracts"
@@ -29,14 +45,14 @@ import {
   storeRecordSchema,
 } from "@/lib/api/schemas"
 
-const auditQuerySchema = z.object({
-  cursor: z.string().min(1).max(256).optional(),
-  limit: z.number().int().min(1).max(100).optional(),
-  storeId: z.uuid().optional(),
-})
-
 function storePath(storeId: string, suffix = ""): string {
   return `/api/v1/admin/stores/${requireUuid(storeId, "Store id")}${suffix}`
+}
+
+export async function getAdminOverview(call?: ApiCall) {
+  return settle(() =>
+    apiData("/api/v1/admin/overview", adminOverviewSchema, call)
+  )
 }
 
 export async function listAdminStores(
@@ -117,15 +133,57 @@ export async function activateAdminStorePlan(
   })
 }
 
+export async function triggerAdminStoreSubscriptionReminder(
+  storeId: string,
+  input?: z.input<typeof adminTriggerSubscriptionReminderBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = adminTriggerSubscriptionReminderBodySchema.safeParse(
+      input ?? {}
+    )
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      storePath(storeId, "/subscription-alerts/remind"),
+      adminTriggerSubscriptionReminderResponseSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
+  })
+}
+
 export async function createStoreImpersonation(
   storeId: string,
+  input?: z.input<typeof createImpersonationBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = createImpersonationBodySchema.safeParse(input ?? {})
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/impersonation"), impersonationSchema, {
+      method: "POST",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function revokeStoreImpersonation(
+  sessionId: string,
   call?: ApiCall
 ) {
   return settle(() =>
-    apiData(storePath(storeId, "/impersonation"), impersonationSchema, {
-      method: "POST",
-      ...call,
-    })
+    apiData(
+      `/api/v1/admin/impersonation/${requireUuid(sessionId, "Impersonation session id")}`,
+      revokeImpersonationResultSchema,
+      {
+        method: "DELETE",
+        ...call,
+      }
+    )
   )
 }
 
@@ -151,6 +209,31 @@ export async function syncAdminStoreLogo(storeId: string, call?: ApiCall) {
   return settle(() =>
     apiData(storePath(storeId, "/logo/sync"), storeRecordSchema, {
       method: "POST",
+      ...call,
+    })
+  )
+}
+
+export async function uploadAdminStoreCover(
+  storeId: string,
+  input: z.input<typeof slipBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = slipBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(storePath(storeId, "/cover"), storeRecordSchema, {
+      method: "POST",
+      body: parsed.data,
+      ...call,
+    })
+  })
+}
+
+export async function removeAdminStoreCover(storeId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(storePath(storeId, "/cover"), storeRecordSchema, {
+      method: "DELETE",
       ...call,
     })
   )
@@ -183,16 +266,142 @@ export async function reviewAdminKyc(
 }
 
 export async function listAuditLogs(
-  query?: { cursor?: string; limit?: number; storeId?: string },
+  query?: z.input<typeof adminAuditLogQuerySchema>,
   call?: ApiCall
 ) {
   return settle(() => {
-    const parsed = auditQuerySchema.safeParse(query ?? {})
+    const parsed = adminAuditLogQuerySchema.safeParse(query ?? {})
     if (!parsed.success) invalidInput(parsed.error)
     return apiPage("/api/v1/admin/audit-logs", auditLogSchema, {
       ...call,
-      query: parsed.data,
+      query: {
+        cursor: parsed.data.cursor,
+        limit: parsed.data.limit,
+        q: parsed.data.q || undefined,
+        storeId: parsed.data.storeId,
+        actorUserId: parsed.data.actorUserId,
+        action: parsed.data.action,
+        targetType: parsed.data.targetType,
+        from: parsed.data.from,
+        to: parsed.data.to,
+      },
     })
+  })
+}
+
+export async function revokeAdminUserSessions(userId: string, call?: ApiCall) {
+  return settle(() =>
+    apiData(
+      `/api/v1/admin/users/${requireUuid(userId, "User id")}/revoke-sessions`,
+      revokeUserSessionsResultSchema,
+      {
+        method: "POST",
+        body: {},
+        ...call,
+      }
+    )
+  )
+}
+
+export async function listAdminDeadLetterOutbox(
+  query?: z.input<typeof adminDeadLetterOutboxQuerySchema>,
+  call?: ApiCall
+) {
+  return settle(() => {
+    const parsed = adminDeadLetterOutboxQuerySchema.safeParse(query ?? {})
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      "/api/v1/admin/outbox/dead-letter",
+      z.array(adminDeadLetterOutboxItemSchema),
+      {
+        ...call,
+        query: {
+          storeId: parsed.data.storeId,
+          limit: parsed.data.limit,
+          minAttempts: parsed.data.minAttempts,
+        },
+      }
+    )
+  })
+}
+
+export async function requeueAdminDeadLetterOutbox(
+  body: z.input<typeof adminRequeueOutboxBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = adminRequeueOutboxBodySchema.safeParse(body)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      "/api/v1/admin/outbox/requeue",
+      adminRequeueOutboxResultSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
+  })
+}
+
+export async function getAdminCountryAccess(call?: ApiCall) {
+  return settle(() =>
+    apiData(
+      "/api/v1/admin/country-access",
+      adminCountryAccessPolicyDtoSchema,
+      call
+    )
+  )
+}
+
+export async function updateAdminCountryAccess(
+  body: z.input<typeof countryAccessPolicyOverrideSchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = countryAccessPolicyOverrideSchema.safeParse(body)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      "/api/v1/admin/country-access",
+      adminCountryAccessPolicyDtoSchema,
+      {
+        method: "PUT",
+        body: parsed.data,
+        ...call,
+      }
+    )
+  })
+}
+
+export async function resetAdminCountryAccess(call?: ApiCall) {
+  return settle(() =>
+    apiData(
+      "/api/v1/admin/country-access",
+      adminCountryAccessPolicyDtoSchema,
+      {
+        method: "DELETE",
+        ...call,
+      }
+    )
+  )
+}
+
+export async function issueAdminGeoVerificationToken(
+  body: z.input<typeof issueGeoVerificationTokenBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = issueGeoVerificationTokenBodySchema.safeParse(body)
+    if (!parsed.success) invalidInput(parsed.error)
+    return apiData(
+      "/api/v1/admin/country-access/verification-token",
+      adminGeoVerificationTokenResultSchema,
+      {
+        method: "POST",
+        body: parsed.data,
+        ...call,
+      }
+    )
   })
 }
 

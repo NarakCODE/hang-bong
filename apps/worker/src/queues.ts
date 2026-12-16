@@ -4,6 +4,7 @@ import {
   QUEUE_NAMES,
   type ChannelInboundJob,
   type ChannelOutboundJob,
+  type SubscriptionLifecycleJob,
   type TelegramOutboundJob,
   type WebhookDeliveryJob,
 } from "@hangbong/contracts"
@@ -98,6 +99,17 @@ export const webhookDeliveryQueue = new Queue<WebhookDeliveryJob>(
       backoff: { type: "exponential", delay: 3000 },
       removeOnComplete: { count: 200, age: 3600 },
       removeOnFail: { count: 500, age: 86400 },
+    },
+  }
+)
+
+export const subscriptionLifecycleQueue = new Queue<SubscriptionLifecycleJob>(
+  QUEUE_NAMES.subscriptionLifecycle,
+  {
+    connection: queueConnection,
+    defaultJobOptions: {
+      removeOnComplete: { count: 24 },
+      removeOnFail: { count: 50 },
     },
   }
 )

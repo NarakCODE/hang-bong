@@ -667,6 +667,7 @@ export function NotificationsProvider({
               frame.notification.type === "subscription.approved" ||
               frame.notification.type === "subscription.rejected" ||
               frame.notification.type === "subscription.expiring_soon" ||
+              frame.notification.type === "subscription.past_due" ||
               frame.notification.type === "subscription.expired"
             ) {
               const targetStoreId = frame.notification.storeId

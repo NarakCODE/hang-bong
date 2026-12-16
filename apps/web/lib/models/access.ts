@@ -98,7 +98,9 @@ type AdminRule = {
 export const ADMIN_ROUTE_RULES: readonly AdminRule[] = [
   { prefix: "/admin/approvals", permission: "users:manage" },
   { prefix: "/admin/audit-logs", permission: "audit:read" },
+  { prefix: "/admin/country-access", permission: "audit:read" },
   { prefix: "/admin/billing", permission: "billing:read" },
+  { prefix: "/admin/system", permission: "stores:read" },
   { prefix: "/admin/stores", permission: "stores:read" },
   { prefix: "/admin/kyc", permission: "stores:read" },
   { prefix: "/admin", exact: true, permission: "stores:read" },

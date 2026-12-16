@@ -40,6 +40,7 @@ import {
   khqrQueue,
   paywayReconcileQueue,
   reservationQueue,
+  subscriptionLifecycleQueue,
   telegramOutboundQueue,
   webhookDeliveryQueue,
 } from "./queues.js"
@@ -49,6 +50,10 @@ import {
   scheduleReservationSweep,
   startReservationWorker,
 } from "./reservation-expiry.js"
+import {
+  scheduleSubscriptionLifecycle,
+  startSubscriptionLifecycleWorker,
+} from "./subscription-lifecycle.js"
 import {
   logJobFailure,
   startTelegramOutboundWorker,
@@ -76,6 +81,7 @@ const paywayReconcileWorker = startPaywayReconcileWorker()
 const dailyOpsWorker = startDailyOpsWorker()
 const growthSchedulerWorker = createGrowthSchedulerWorker()
 const webhookDeliveryWorker = createWebhookDeliveryWorker()
+const subscriptionLifecycleWorker = startSubscriptionLifecycleWorker()
 
 attachWorkerErrorLog(telegramWorker, "telegram-outbound")
 attachWorkerErrorLog(channelOutboundWorker, "channel-outbound")
@@ -86,6 +92,7 @@ attachWorkerErrorLog(paywayReconcileWorker, "payway-reconcile")
 attachWorkerErrorLog(dailyOpsWorker, "daily-ops-summary")
 attachWorkerErrorLog(growthSchedulerWorker, "growth-scheduler")
 attachWorkerErrorLog(webhookDeliveryWorker, "webhook-delivery")
+attachWorkerErrorLog(subscriptionLifecycleWorker, "subscription-lifecycle")
 khqrWorker.on("failed", (job, error) => {
   console.error(
     JSON.stringify({
@@ -136,6 +143,16 @@ dailyOpsWorker.on("failed", (job, error) => {
     })
   )
 })
+subscriptionLifecycleWorker.on("failed", (job, error) => {
+  console.error(
+    JSON.stringify({
+      scope: "subscription-lifecycle",
+      jobId: job?.id ?? null,
+      name: error.name,
+      message: error.message,
+    })
+  )
+})
 
 await scheduleReservationSweep()
 await scheduleOperationalPrune()
@@ -145,6 +162,7 @@ await scheduleDailyOpsSummary()
 await scheduleGrowthJobs()
 await scheduleChannelOutboxRecovery()
 await scheduleChannelInboundRecovery()
+await scheduleSubscriptionLifecycle()
 
 const outboxMonitorTimer = setInterval(() => {
   if (shuttingDown) return
@@ -283,6 +301,7 @@ async function shutdown(signal: string): Promise<void> {
     await dailyOpsWorker.close()
     await growthSchedulerWorker.close()
     await webhookDeliveryWorker.close()
+    await subscriptionLifecycleWorker.close()
     await telegramOutboundQueue.close()
     await channelOutboundQueue.close()
     await channelInboundQueue.close()
@@ -292,6 +311,7 @@ async function shutdown(signal: string): Promise<void> {
     await dailyOpsQueue.close()
     await growthSchedulerQueue.close()
     await webhookDeliveryQueue.close()
+    await subscriptionLifecycleQueue.close()
     await new Promise<void>((resolve, reject) => {
       health.close((error) => (error ? reject(error) : resolve()))
     })

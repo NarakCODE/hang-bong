@@ -312,6 +312,21 @@ export const subscriptionSubmissionStatusEnum = pgEnum(
   ["pending", "approved", "rejected"]
 )
 
+export const subscriptionAlertMilestoneEnum = pgEnum(
+  "subscription_alert_milestone",
+  ["7d", "3d", "1d", "past_due", "expired", "manual"]
+)
+
+export const subscriptionAlertChannelEnum = pgEnum(
+  "subscription_alert_channel",
+  ["email", "telegram", "in_app"]
+)
+
+export const subscriptionAlertDeliveryStatusEnum = pgEnum(
+  "subscription_alert_delivery_status",
+  ["pending", "sent", "failed", "skipped"]
+)
+
 export const paymentVerificationSourceEnum = pgEnum(
   "payment_verification_source",
   ["provider_verified", "staff_confirmed"]
@@ -398,6 +413,9 @@ export const users = pgTable(
     assignedPlanNoExpiry: boolean("assigned_plan_no_expiry")
       .notNull()
       .default(false),
+    assignedPlanStatus: storeSubscriptionStatusEnum("assigned_plan_status")
+      .notNull()
+      .default("active"),
     assignedPlanAppliedAt: timestamp("assigned_plan_applied_at", {
       withTimezone: true,
     }),
@@ -977,6 +995,48 @@ export const subscriptionPaymentSubmissions = pgTable(
     check(
       "sub_pay_submissions_amount_check",
       sql`${table.transferredAmountMinor} > 0`
+    ),
+  ]
+)
+
+export const subscriptionAlertDeliveries = pgTable(
+  "subscription_alert_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    periodKey: text("period_key").notNull(),
+    milestone: subscriptionAlertMilestoneEnum("milestone").notNull(),
+    channel: subscriptionAlertChannelEnum("channel").notNull(),
+    recipient: text("recipient").notNull(),
+    status: subscriptionAlertDeliveryStatusEnum("status")
+      .notNull()
+      .default("pending"),
+    providerMessageId: text("provider_message_id"),
+    errorMessage: text("error_message"),
+    metadataJson: jsonb("metadata_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    triggeredByUserId: uuid("triggered_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("subscription_alert_deliveries_dedupe_uidx").on(
+      table.storeId,
+      table.periodKey,
+      table.milestone,
+      table.channel,
+      table.recipient
+    ),
+    index("subscription_alert_deliveries_store_created_idx").on(
+      table.storeId,
+      table.createdAt.desc()
     ),
   ]
 )
@@ -3063,6 +3123,10 @@ export type StoreSubscription = typeof storeSubscriptions.$inferSelect
 export type SubscriptionInvoice = typeof subscriptionInvoices.$inferSelect
 export type SubscriptionPaymentSubmission =
   typeof subscriptionPaymentSubmissions.$inferSelect
+export type SubscriptionAlertDelivery =
+  typeof subscriptionAlertDeliveries.$inferSelect
+export type NewSubscriptionAlertDelivery =
+  typeof subscriptionAlertDeliveries.$inferInsert
 export type DeliveryZone = typeof deliveryZones.$inferSelect
 export type DeliveryProvider = typeof deliveryProviders.$inferSelect
 export type DeliveryRate = typeof deliveryRates.$inferSelect

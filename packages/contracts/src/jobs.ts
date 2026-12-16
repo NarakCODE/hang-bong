@@ -13,6 +13,7 @@ export const QUEUE_NAMES = {
   dailyOpsSummary: "daily-ops-summary",
   growthScheduler: "growth-scheduler",
   webhookDelivery: "webhook-delivery",
+  subscriptionLifecycle: "subscription-lifecycle",
 } as const
 
 const replyButtonSchema = z.object({
@@ -99,3 +100,10 @@ export const webhookDeliveryJobSchema = z.object({
   webhookId: z.string().uuid(),
 })
 export type WebhookDeliveryJob = z.infer<typeof webhookDeliveryJobSchema>
+
+export const subscriptionLifecycleJobSchema = z.object({
+  limit: z.number().int().min(1).max(200).default(100),
+})
+export type SubscriptionLifecycleJob = z.infer<
+  typeof subscriptionLifecycleJobSchema
+>

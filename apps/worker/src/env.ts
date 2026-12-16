@@ -1,4 +1,4 @@
-import { loadRootEnv } from "@hangbong/db"
+import { loadRootEnv, resolveEmailMode } from "@hangbong/db"
 
 loadRootEnv()
 
@@ -20,6 +20,20 @@ function positiveInt(name: string, fallback: number): number {
   return Number.isInteger(n) && n > 0 ? n : fallback
 }
 
+function boundedInt(
+  name: string,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  const raw = optional(name)
+  if (!raw) return fallback
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback
+}
+
+const nodeEnv = optional("NODE_ENV") ?? "development"
+
 const resolvedAppUrl = (
   optional("MINI_APP_BASE_URL") ??
   optional("APP_URL") ??
@@ -28,8 +42,8 @@ const resolvedAppUrl = (
 ).replace(/\/+$/, "")
 
 export const env = {
-  APP_ENV:
-    process.env.APP_ENV?.trim() || process.env.NODE_ENV?.trim() || "development",
+  NODE_ENV: nodeEnv,
+  APP_ENV: optional("APP_ENV") ?? nodeEnv,
   REDIS_URL: required("REDIS_URL"),
   WORKER_HEALTH_PORT: Number(
     process.env.WORKER_HEALTH_PORT ?? process.env.PORT ?? 4001
@@ -66,6 +80,27 @@ export const env = {
   OUTBOX_DISPATCH_CONCURRENCY: positiveInt("OUTBOX_DISPATCH_CONCURRENCY", 5),
   INBOUND_DISPATCH_CONCURRENCY: positiveInt("INBOUND_DISPATCH_CONCURRENCY", 5),
   CHANNEL_LEASE_MS: positiveInt("CHANNEL_LEASE_MS", 60_000),
+  EMAIL_MODE: resolveEmailMode(nodeEnv, optional("EMAIL_MODE")),
+  RESEND_API_KEY: optional("RESEND_API_KEY"),
+  EMAIL_FROM: optional("EMAIL_FROM") ?? "HangBong <onboarding@resend.dev>",
+  EMAIL_REPLY_TO: optional("EMAIL_REPLY_TO"),
+  EMAIL_REDIRECT_TO: optional("EMAIL_REDIRECT_TO"),
+  EMAIL_DEV_OVERRIDE:
+    nodeEnv === "production" ? undefined : optional("EMAIL_DEV_OVERRIDE"),
+  SUBSCRIPTION_ALERT_CRON: optional("SUBSCRIPTION_ALERT_CRON") ?? "0 * * * *",
+  SUBSCRIPTION_ALERT_TZ: optional("SUBSCRIPTION_ALERT_TZ") ?? "Asia/Phnom_Penh",
+  SUBSCRIPTION_ALERT_WINDOW_START_HOUR: boundedInt(
+    "SUBSCRIPTION_ALERT_WINDOW_START_HOUR",
+    9,
+    0,
+    23
+  ),
+  SUBSCRIPTION_ALERT_WINDOW_END_HOUR: boundedInt(
+    "SUBSCRIPTION_ALERT_WINDOW_END_HOUR",
+    20,
+    1,
+    24
+  ),
 }
 
 if (!Number.isInteger(env.WORKER_HEALTH_PORT) || env.WORKER_HEALTH_PORT <= 0) {

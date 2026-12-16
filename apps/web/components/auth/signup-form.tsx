@@ -69,6 +69,7 @@ export function SignupForm({
   const [cooldownSeconds, setCooldownSeconds] = React.useState(0)
   const [resending, setResending] = React.useState(false)
   const [cancelling, setCancelling] = React.useState(false)
+  const verifyFormRef = React.useRef<HTMLFormElement | null>(null)
   const [resendNotice, setResendNotice] = React.useState<string | null>(null)
   const [resendError, setResendError] = React.useState<string | null>(null)
   const turnstileEnabled = Boolean(resolveTurnstileSiteKey())
@@ -292,6 +293,7 @@ export function SignupForm({
       {activeStep === "verify" ? (
         <>
           <form
+            ref={verifyFormRef}
             className="mt-6 flex flex-col gap-4"
             action={formAction}
             onSubmit={handleSubmit}
@@ -318,6 +320,11 @@ export function SignupForm({
                   autoComplete="one-time-code"
                   value={code}
                   onChange={setCode}
+                  onComplete={() => {
+                    if (!pending && !cancelling && !resending) {
+                      verifyFormRef.current?.requestSubmit()
+                    }
+                  }}
                   autoFocus
                   required
                   aria-invalid={Boolean(state.fieldErrors?.code) || undefined}

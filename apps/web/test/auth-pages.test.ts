@@ -52,6 +52,13 @@ test("LoginPage renders forgot-password link and ?reset=1 banner, and hides both
       mfaHtml,
       /Your password was updated\. Sign in with your new password\./
     )
+    assert.match(mfaHtml, /aria-label="Two-factor verification"/)
+    assert.match(mfaHtml, /id="login-mfa-hint"/)
+    assert.match(mfaHtml, /aria-describedby="login-mfa-hint"/)
+    assert.match(mfaHtml, /aria-required="true"/)
+    assert.match(mfaHtml, /novalidate=""/i)
+    assert.match(mfaHtml, /data-slot="input-otp-group"[^>]*aria-hidden="true"/)
+    assert.match(mfaHtml, /role="status"/)
   } finally {
     __resetCookies()
     globalThis.fetch = originalFetch
@@ -215,8 +222,8 @@ test("SignupPage renders account registration inside AuthShell and LoginPage lin
     assert.match(loginHtml, /One stock count/)
     assert.doesNotMatch(loginHtml, /cambodia-dot-pulse/)
     assert.doesNotMatch(loginHtml, /class="dark min-h-screen/)
-    assert.match(loginHtml, /data-generation="current"/)
-    assert.match(loginHtml, /M4 0H16Q20 0 20 4V36Q20 40/)
+    assert.match(loginHtml, /fill-rule="evenodd"/)
+    assert.match(loginHtml, /M112 48H174A32 32/)
     assert.match(loginHtml, /font-brand[^>]*>HangBong</)
   } finally {
     __resetCookies()
@@ -437,7 +444,39 @@ test("OnboardingPage verifies session, locks incomplete users to onboarding, and
     )
     assert.match(lockedHtml, /aria-label="Onboarding steps"/)
     assert.match(lockedHtml, /Create your account password/)
+    assert.match(lockedHtml, /min-h-dvh/)
+    assert.match(lockedHtml, /sticky bottom-0/)
+    assert.match(lockedHtml, /safe-area-inset-bottom/)
     assert.doesNotMatch(lockedHtml, /Back to dashboard/)
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      if (String(input).endsWith("/api/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              userId,
+              email: null,
+              displayName: "Telegram Owner",
+              platformRole: "user",
+              mfaEnabled: false,
+              amr: ["oauth"],
+              onboardingComplete: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch
+
+    const bindEmailHtml = renderToStaticMarkup(
+      await OnboardingPage({ searchParams: Promise.resolve({}) })
+    )
+    assert.match(bindEmailHtml, /sticky bottom-0/)
+    assert.match(bindEmailHtml, /Send verification code/)
 
     globalThis.fetch = (async (input: string | URL | Request) => {
       if (String(input).endsWith("/api/v1/auth/me")) {
@@ -467,6 +506,7 @@ test("OnboardingPage verifies session, locks incomplete users to onboarding, and
       await OnboardingPage({ searchParams: Promise.resolve({}) })
     )
     assert.match(hasPasswordHtml, /What does your store sell\?/)
+    assert.match(hasPasswordHtml, /grid-cols-2/)
     assert.doesNotMatch(hasPasswordHtml, /Create your account password/)
 
     const storeMembership = {

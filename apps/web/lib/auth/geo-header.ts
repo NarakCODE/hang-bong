@@ -30,7 +30,9 @@ function hashIp(ip: string | null | undefined): string | null {
 }
 
 function resolveSigningSecret(): string | null {
-  loadRootEnv()
+  if (process.env.NODE_ENV !== "test") {
+    loadRootEnv()
+  }
   const secret =
     process.env.GEO_FORWARD_SECRET?.trim() || process.env.JWT_SECRET?.trim()
   return secret && secret.length > 0 ? secret : null

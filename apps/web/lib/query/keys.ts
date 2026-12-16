@@ -229,6 +229,21 @@ export const queryKeys = {
   adminRoot: () => ["admin"] as const,
   adminScope: (scope: AdminScope) =>
     ["admin", scope.principalId, scope.impersonationScope] as const,
+  adminOverview: (scope: AdminScope) =>
+    [...queryKeys.adminScope(scope), "overview"] as const,
+  adminSystemHealth: (scope: AdminScope) =>
+    [...queryKeys.adminScope(scope), "system-health"] as const,
+  adminDeadLetterOutbox: (
+    scope: AdminScope,
+    filters: { storeId?: string; limit?: number; minAttempts?: number } = {}
+  ) =>
+    [
+      ...queryKeys.adminScope(scope),
+      "dead-letter-outbox",
+      canonicalFilters(filters),
+    ] as const,
+  adminCountryAccess: (scope: AdminScope) =>
+    [...queryKeys.adminScope(scope), "country-access"] as const,
   adminStores: (
     scope: AdminScope,
     filters: { q?: string; status?: string; limit?: number } = {}
@@ -236,6 +251,18 @@ export const queryKeys = {
     [
       ...queryKeys.adminScope(scope),
       "stores",
+      canonicalFilters(filters),
+    ] as const,
+  adminStoreSubscriptionAlerts: (
+    scope: AdminScope,
+    storeId: string,
+    filters: { limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.adminScope(scope),
+      "stores",
+      storeId,
+      "subscription-alerts",
       canonicalFilters(filters),
     ] as const,
   adminUsers: (
@@ -273,7 +300,16 @@ export const queryKeys = {
     ] as const,
   adminAuditLogs: (
     scope: AdminScope,
-    filters: { storeId?: string; limit?: number } = {}
+    filters: {
+      storeId?: string
+      actorUserId?: string
+      action?: string
+      targetType?: string
+      from?: string
+      to?: string
+      q?: string
+      limit?: number
+    } = {}
   ) =>
     [
       ...queryKeys.adminScope(scope),

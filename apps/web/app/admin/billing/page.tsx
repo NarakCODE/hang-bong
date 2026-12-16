@@ -33,6 +33,8 @@ import {
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
+import { Kbd } from "@workspace/ui/components/ui/kbd"
+import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs"
 import {
   Skeleton,
@@ -70,6 +72,20 @@ import { Tick02Icon, DownloadIcon, EditIcon, Add01Icon, RepeatIcon, Cancel01Icon
 
 type BillingTab = "queue" | "qrs" | "revenue"
 type QueueStatusFilter = "pending" | "approved" | "rejected" | "all"
+
+const REJECTION_REASON_PRESETS = [
+  "Blurry slip",
+  "Amount mismatch",
+  "Duplicate reference",
+  "Wrong receiving account",
+] as const
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  const tag = target.tagName
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
+}
 
 const SUBMISSION_STATUS_META: Record<
   SubscriptionSubmissionStatus,
@@ -289,6 +305,51 @@ function VerificationQueueTab({
   const [submitting, setSubmitting] = React.useState<
     "approved" | "rejected" | null
   >(null)
+  const approveButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const reviewNoteRef = React.useRef<HTMLTextAreaElement | null>(null)
+
+  React.useEffect(() => {
+    if (submissions.length === 0) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.isComposing ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        isEditableElement(event.target)
+      ) {
+        return
+      }
+      const key = event.key.toLowerCase()
+      if (key === "j" || key === "k") {
+        event.preventDefault()
+        const currentIndex = submissions.findIndex(
+          (item) => item.id === selected?.id
+        )
+        const baseIndex = currentIndex >= 0 ? currentIndex : 0
+        const nextIndex =
+          key === "j"
+            ? Math.min(submissions.length - 1, baseIndex + 1)
+            : Math.max(0, baseIndex - 1)
+        const target = submissions[nextIndex]
+        if (target && target.id !== selected?.id) {
+          onSelect(target.id)
+        }
+        return
+      }
+      if (key === "a" && selected?.status === "pending" && canVerify) {
+        event.preventDefault()
+        approveButtonRef.current?.focus()
+        return
+      }
+      if (key === "r" && selected?.status === "pending" && canVerify) {
+        event.preventDefault()
+        reviewNoteRef.current?.focus()
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [canVerify, onSelect, selected?.id, selected?.status, submissions])
 
   const setBankStatementRef = (value: string) =>
     setFormState((prev) => ({
@@ -363,7 +424,6 @@ function VerificationQueueTab({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedToggleGroup.Root
-          size="small"
           value={filter}
           onValueChange={(next) => onFilterChange(next as QueueStatusFilter)}
           aria-label="Filter submissions by status"
@@ -382,16 +442,39 @@ function VerificationQueueTab({
           </SegmentedToggleGroup.Item>
         </SegmentedToggleGroup.Root>
 
-        <Button
-          type="button"
-          mode="ghost"
-          size="small"
-          iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
-          loading={{ isLoading: refreshing }}
-          onClick={onRefresh}
-        >
-          Refresh
-        </Button>
+        <div className="flex items-center gap-3">
+          {submissions.length > 0 ? (
+            <div className="hidden items-center gap-2 text-body-micro-regular text-text-tertiary lg:flex">
+              <span className="inline-flex items-center gap-1">
+                <Kbd>J</Kbd>
+                <Kbd>K</Kbd>
+                <span>Select</span>
+              </span>
+              {canVerify ? (
+                <>
+                  <span className="inline-flex items-center gap-1">
+                    <Kbd>A</Kbd>
+                    <span>Approve</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Kbd>R</Kbd>
+                    <span>Reject</span>
+                  </span>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          <Button
+            type="button"
+            mode="ghost"
+            size="small"
+            iconStart={<HugeiconsIcon icon={RepeatIcon} strokeWidth={2} aria-hidden="true" />}
+            loading={{ isLoading: refreshing }}
+            onClick={onRefresh}
+          >
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {loading ? (
@@ -637,12 +720,37 @@ function VerificationQueueTab({
                     reserveFeedbackSpace
                   />
                   <Textarea
+                    ref={reviewNoteRef}
                     label="Review note (required to reject)"
                     placeholder="Verified incoming ABA credit or explain rejection reason"
                     rows={2}
                     value={reviewNote}
                     onChange={(event) => setReviewNote(event.target.value)}
                   />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {REJECTION_REASON_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          setReviewNote(preset)
+                          reviewNoteRef.current?.focus()
+                        }}
+                        className="cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        <Tag
+                          className={cn(
+                            "text-body-micro-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
+                            reviewNote.trim() === preset
+                              ? "border border-transparent bg-fill-primary text-text-inverse"
+                              : "border border-border-gray bg-control-bg text-text-secondary hover:bg-control-hover hover:text-text-primary"
+                          )}
+                        >
+                          {preset}
+                        </Tag>
+                      </button>
+                    ))}
+                  </div>
                   {reviewError ? (
                     <p className="text-body-mini-regular text-red-emphasis">
                       {reviewError}
@@ -661,6 +769,7 @@ function VerificationQueueTab({
                       Reject submission
                     </Button>
                     <Button
+                      ref={approveButtonRef}
                       type="button"
                       mode="primary"
                       size="small"
