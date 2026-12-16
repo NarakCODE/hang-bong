@@ -44,6 +44,7 @@ import {
   orderItems,
   orders,
   paymentTransactions,
+  productVariants,
   recordOrderStatusEvent,
   releaseOrder,
   reserveLines,
@@ -1720,6 +1721,28 @@ async function hydrateOrderRows(storeId: string, page: readonly Order[]) {
       })
     }
   }
+  const variantIds = [
+    ...new Set(
+      itemRows
+        .map((item) => item.variantId)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ]
+  const variantSkuRows =
+    variantIds.length > 0
+      ? await db
+          .select({ id: productVariants.id, sku: productVariants.sku })
+          .from(productVariants)
+          .where(
+            and(
+              eq(productVariants.storeId, storeId),
+              inArray(productVariants.id, variantIds)
+            )
+          )
+      : []
+  const skuByVariantId = new Map<string, string | null>(
+    variantSkuRows.map((row) => [row.id, row.sku])
+  )
   return Promise.all(
     page.map((order) =>
       presentOrder(
@@ -1727,7 +1750,8 @@ async function hydrateOrderRows(storeId: string, page: readonly Order[]) {
         itemsByOrderId.get(order.id) ?? [],
         customerById.get(order.customerId) ?? null,
         primaryTxByOrderId.get(order.id) ?? null,
-        tgByCustomerId.get(order.customerId) ?? null
+        tgByCustomerId.get(order.customerId) ?? null,
+        skuByVariantId
       )
     )
   )
@@ -2225,8 +2249,34 @@ async function presentOrder(
   items: OrderItem[],
   preloadedCustomer?: Customer | null,
   preloadedTx?: PaymentTransaction | null,
-  preloadedTg?: { externalUserId: string; username: string | null } | null
+  preloadedTg?: { externalUserId: string; username: string | null } | null,
+  preloadedSkuByVariantId?: Map<string, string | null>
 ) {
+  let skuByVariantId = preloadedSkuByVariantId
+  if (skuByVariantId === undefined) {
+    const variantIds = [
+      ...new Set(
+        items
+          .map((item) => item.variantId)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ]
+    const skuRows =
+      variantIds.length > 0
+        ? await db
+            .select({ id: productVariants.id, sku: productVariants.sku })
+            .from(productVariants)
+            .where(
+              and(
+                eq(productVariants.storeId, order.storeId),
+                inArray(productVariants.id, variantIds)
+              )
+            )
+        : []
+    skuByVariantId = new Map<string, string | null>(
+      skuRows.map((row) => [row.id, row.sku])
+    )
+  }
   let customer = preloadedCustomer
   if (customer === undefined) {
     const [row] = await db
@@ -2329,6 +2379,12 @@ async function presentOrder(
     rejectionReason: order.rejectionReason,
     expiresAt: order.expiresAt.toISOString(),
     paidAt: order.paidAt?.toISOString() ?? null,
+    printCount: order.printCount,
+    printedAt: order.printedAt?.toISOString() ?? null,
+    parcelLabelPrintCount: order.parcelLabelPrintCount,
+    parcelLabelPrintedAt: order.parcelLabelPrintedAt?.toISOString() ?? null,
+    receiptPrintCount: order.receiptPrintCount,
+    receiptPrintedAt: order.receiptPrintedAt?.toISOString() ?? null,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     customer: customer
@@ -2347,6 +2403,7 @@ async function presentOrder(
       id: item.id,
       productId: item.productId,
       variantId: item.variantId,
+      sku: item.variantId ? (skuByVariantId.get(item.variantId) ?? null) : null,
       name: item.name,
       variantTitle: item.variantTitle,
       fulfillmentType: item.fulfillmentType,

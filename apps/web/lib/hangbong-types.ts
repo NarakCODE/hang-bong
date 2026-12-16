@@ -67,6 +67,7 @@ interface OrderItem {
   id: string
   productId: string | null
   variantId: string | null
+  sku?: string | null
   name: string
   variantTitle: string
   quantity: number
@@ -131,6 +132,14 @@ export interface OrderRecord {
   trackingToken?: string | null
   paymentMethod: "khqr_slip" | "khqr_dynamic" | "aba_payway" | "cod" | "wallet"
   paidAt?: string
+  printCount?: number
+  printedAt?: string | null
+  parcelLabelPrintCount?: number
+  parcelLabelPrintedAt?: string | null
+  receiptPrintCount?: number
+  receiptPrintedAt?: string | null
+  khqrString?: string | null
+  khqrImageUrl?: string | null
   slipImageUrl?: string | null
   qrAccountId?: string | null
   qrBankName?: string | null

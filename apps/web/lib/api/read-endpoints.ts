@@ -24,6 +24,7 @@ import {
   customerListQuerySchema,
   customerSummaryDtoSchema,
   storeGrowthConfigSchema,
+  storePrintConfigSchema,
   storeWebhookDeliveryDtoSchema,
   storeWebhookDtoSchema,
   deliveryProviderPresetSchema,
@@ -42,6 +43,7 @@ import {
   notificationListMetaSchema,
   notificationListQuerySchema,
   numberedPageMetaSchema,
+  orderDocumentContextSchema,
   orderDraftSchema,
   orderListQuerySchema,
   orderPaymentProofSchema,
@@ -963,6 +965,26 @@ export function createReadApi(transport: ReadTransport) {
         transport.data(
           storePath(storeId, "/growth-settings"),
           storeGrowthConfigSchema,
+          call
+        )
+      )
+    },
+
+    getPrintSettings(storeId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          storePath(storeId, "/print-settings"),
+          storePrintConfigSchema,
+          call
+        )
+      )
+    },
+
+    getOrderDocumentContext(storeId: string, orderId: string, call?: ApiCall) {
+      return settle(() =>
+        transport.data(
+          `${storePath(storeId)}/orders/${requireUuid(orderId, "Order id")}/document-context`,
+          orderDocumentContextSchema,
           call
         )
       )

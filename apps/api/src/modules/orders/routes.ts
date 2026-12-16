@@ -5,7 +5,11 @@ import {
   createOrderBodySchema,
   fulfillBodySchema,
   hasStorePermission,
+  markOrdersPrintedBodySchema,
+  orderDocumentsBatchContextBodySchema,
   orderListQuerySchema,
+  sendOrderDocumentBodySchema,
+  updateStorePrintConfigBodySchema,
   verifyPaymentBodySchema,
 } from "@hangbong/contracts"
 
@@ -16,6 +20,14 @@ import { requireStoreAccess } from "../../middleware/rbac.js"
 import { requireCustomer } from "../customers/service.js"
 import { loadStore } from "../stores/service.js"
 
+import {
+  getOrderDocumentContext,
+  getOrdersBatchDocumentContext,
+  getStorePrintSettings,
+  markOrdersPrinted,
+  sendOrderDocumentToChat,
+  updateStorePrintSettings,
+} from "./printing-service.js"
 import {
   cancelOrder,
   createCheckout,
@@ -194,5 +206,113 @@ export async function registerOrderRoutes(app: ZodApp): Promise<void> {
         request.params.orderId
       ),
     })
+  )
+
+  app.get(
+    "/api/v1/stores/:storeId/print-settings",
+    { preHandler: view, schema: { params: storeParams } },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await getStorePrintSettings(request.params.storeId),
+      }
+    }
+  )
+
+  app.patch(
+    "/api/v1/stores/:storeId/print-settings",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("settings:delivery", { isWrite: true }),
+      ],
+      schema: {
+        params: storeParams,
+        body: updateStorePrintConfigBodySchema,
+      },
+    },
+    async (request) => ({
+      data: await updateStorePrintSettings(
+        request.params.storeId,
+        request.body
+      ),
+    })
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/orders/mark-printed",
+    {
+      preHandler: [...fulfill, optionalIdempotency],
+      schema: {
+        params: storeParams,
+        body: markOrdersPrintedBodySchema,
+      },
+    },
+    async (request) => ({
+      data: await markOrdersPrinted(
+        request.params.storeId,
+        request.auth?.userId,
+        request.body
+      ),
+    })
+  )
+
+  app.get(
+    "/api/v1/stores/:storeId/orders/:orderId/document-context",
+    { preHandler: view, schema: { params: orderParams } },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await getOrderDocumentContext(
+          request.params.storeId,
+          request.params.orderId
+        ),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/orders/documents/batch-context",
+    {
+      preHandler: fulfill,
+      schema: {
+        params: storeParams,
+        body: orderDocumentsBatchContextBodySchema,
+      },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store")
+      return {
+        data: await getOrdersBatchDocumentContext(
+          request.params.storeId,
+          request.body
+        ),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/stores/:storeId/orders/:orderId/send-document",
+    {
+      bodyLimit: 8_500_000,
+      preHandler: [
+        requireUser,
+        requireStoreAccess("inbox:reply", { isWrite: true }),
+        requireIdempotency,
+      ],
+      schema: {
+        params: orderParams,
+        body: sendOrderDocumentBodySchema,
+      },
+    },
+    async (request, reply) => {
+      const result = await sendOrderDocumentToChat(
+        request.params.storeId,
+        request.params.orderId,
+        request.auth!.userId,
+        request.body
+      )
+      return reply.code(201).send({ data: result })
+    }
   )
 }

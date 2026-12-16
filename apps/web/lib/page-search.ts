@@ -38,6 +38,7 @@ export type PageSearchIconId =
   | "channels"
   | "payments"
   | "delivery"
+  | "printing"
   | "quick-replies"
   | "webhooks"
   | "plus"

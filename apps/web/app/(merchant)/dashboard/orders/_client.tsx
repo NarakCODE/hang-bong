@@ -2,9 +2,16 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { DownloadIcon, EllipsisIcon } from "lucide-react"
+import {
+  CheckIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  PrinterIcon,
+} from "lucide-react"
+import type { ParcelLabelSize } from "@hangbong/contracts"
 
 import { Button } from "@workspace/ui/components/ui/button"
+import { Checkbox } from "@workspace/ui/components/ui/checkbox"
 import {
   Dialog,
   DialogBody,
@@ -35,6 +42,23 @@ import {
   OrderDetailsDrawer,
 } from "@/components/dashboard/order-details-drawer"
 import {
+  OrderPrintDialog,
+  type PrintTemplateId,
+} from "@/components/pos/order-print-dialog"
+import {
+  useBatchOrderDocumentContext,
+  useMarkOrdersPrinted,
+  usePrintSettings,
+} from "@/hooks"
+import { useImpersonationSession } from "@/lib/impersonation-session"
+import {
+  buildBatchParcelLabelsHtml,
+  buildPrintableOrderData,
+  claimAutoPrintOrder,
+  isDeviceAutoPrintEnabled,
+  printHtmlInHiddenIframe,
+} from "@/lib/order-documents"
+import {
   ResourceIndexEmptyFrame,
   ResourceIndexHeader,
   ResourceIndexKpiStrip,
@@ -62,6 +86,7 @@ type StatusFilter =
 
 type PaymentMethodFilter = "all" | OrderRecord["paymentMethod"]
 type FulfillmentModeFilter = "all" | "delivery" | "pickup"
+type PrintStatusFilter = "all" | "unprinted" | "printed"
 
 const STATUS_BADGE_MAP = ORDER_STATUS_BADGE
 
@@ -246,6 +271,7 @@ function OrdersPageContent() {
   const orderParam = searchParams.get("order")
 
   const {
+    activeStore,
     role,
     locale,
     currency,
@@ -256,13 +282,33 @@ function OrdersPageContent() {
     advanceOrderStatus,
     isActionPending,
   } = useHangBong()
+  const impersonation = useImpersonationSession()
+  const printSettingsQuery = usePrintSettings(activeStore.id, {
+    impersonationSessionId: impersonation?.id,
+  })
+  const markOrdersPrinted = useMarkOrdersPrinted(activeStore.id, {
+    impersonationSessionId: impersonation?.id,
+  })
+  const batchContextMutation = useBatchOrderDocumentContext(activeStore.id, {
+    impersonationSessionId: impersonation?.id,
+  })
 
   const [filter, setFilter] = React.useState<StatusFilter>("all")
   const [paymentFilter, setPaymentFilter] =
     React.useState<PaymentMethodFilter>("all")
   const [fulfillmentFilter, setFulfillmentFilter] =
     React.useState<FulfillmentModeFilter>("all")
+  const [printFilter, setPrintFilter] =
+    React.useState<PrintStatusFilter>("all")
   const [search, setSearch] = React.useState("")
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(
+    () => new Set()
+  )
+  const [batchPrinting, setBatchPrinting] = React.useState(false)
+  const [quickPrintTarget, setQuickPrintTarget] = React.useState<{
+    order: OrderRecord
+    template: PrintTemplateId
+  } | null>(null)
   const [rejectTargetId, setRejectTargetId] = React.useState<string | null>(
     null
   )
@@ -308,7 +354,58 @@ function OrdersPageContent() {
   const canViewAllOrders = hasStorePermission(role, "orders:view_all")
   const canVerifyPayment = hasStorePermission(role, "orders:verify_payment")
   const canFulfillOrders = hasStorePermission(role, "orders:fulfill")
+  const canSendToChat =
+    hasStorePermission(role, "inbox:reply") && !impersonation
+  const canBulkPrint = canFulfillOrders && !impersonation
   const isFulfillmentOnly = role === "fulfillment"
+
+  const prevOrderPaymentMapRef = React.useRef<Map<string, string> | null>(null)
+  React.useEffect(() => {
+    const prev = prevOrderPaymentMapRef.current
+    const next = new Map<string, string>()
+    for (const order of orders) {
+      next.set(order.id, order.paymentStatus ?? order.status)
+    }
+    prevOrderPaymentMapRef.current = next
+    if (
+      !prev ||
+      !printSettingsQuery.data?.autoPrint80mmOnPaid ||
+      !isDeviceAutoPrintEnabled(activeStore.id)
+    ) {
+      return
+    }
+    for (const order of orders) {
+      const before = prev.get(order.id)
+      const after = next.get(order.id)
+      if (
+        before &&
+        before !== "paid" &&
+        after === "paid" &&
+        order.id !== selectedOrderId &&
+        claimAutoPrintOrder(activeStore.id, order.id)
+      ) {
+        const defaultDoc = printSettingsQuery.data.defaultDocumentType
+        const template: PrintTemplateId =
+          defaultDoc === "parcel_label"
+            ? "parcel_100x150"
+            : defaultDoc === "invoice"
+              ? "invoice_80mm"
+              : "receipt_80mm"
+        setQuickPrintTarget({ order, template })
+        toast.info({
+          heading: `Order #${order.orderNumber} paid`,
+          description: "Opened print preview automatically.",
+        })
+        break
+      }
+    }
+  }, [
+    activeStore.id,
+    orders,
+    printSettingsQuery.data?.autoPrint80mmOnPaid,
+    printSettingsQuery.data?.defaultDocumentType,
+    selectedOrderId,
+  ])
 
   const scopedOrders = React.useMemo(() => {
     if (canViewAllOrders) return orders
@@ -389,6 +486,11 @@ function OrdersPageContent() {
         const mode = order.fulfillmentMode ?? "delivery"
         if (mode !== fulfillmentFilter) return false
       }
+      if (printFilter !== "all") {
+        const isPrinted = (order.parcelLabelPrintCount ?? 0) > 0
+        if (printFilter === "unprinted" && isPrinted) return false
+        if (printFilter === "printed" && !isPrinted) return false
+      }
       if (!q) return true
       return (
         order.orderNumber.toLowerCase().includes(q) ||
@@ -397,13 +499,134 @@ function OrdersPageContent() {
         order.phone.toLowerCase().includes(q)
       )
     })
-  }, [scopedOrders, filter, paymentFilter, fulfillmentFilter, search])
+  }, [
+    scopedOrders,
+    filter,
+    paymentFilter,
+    fulfillmentFilter,
+    printFilter,
+    search,
+  ])
+
+  const selectedVisibleOrders = React.useMemo(
+    () => filteredOrders.filter((order) => selectedIds.has(order.id)),
+    [filteredOrders, selectedIds]
+  )
+  const allVisibleSelected =
+    filteredOrders.length > 0 &&
+    selectedVisibleOrders.length === filteredOrders.length
+  const someVisibleSelected =
+    selectedVisibleOrders.length > 0 &&
+    selectedVisibleOrders.length < filteredOrders.length
+
+  const toggleOrderSelection = React.useCallback((orderId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(orderId)) {
+        next.delete(orderId)
+      } else {
+        next.add(orderId)
+      }
+      return next
+    })
+  }, [])
+
+  const toggleSelectAllVisible = React.useCallback(() => {
+    setSelectedIds((prev) => {
+      if (allVisibleSelected) {
+        const next = new Set(prev)
+        for (const order of filteredOrders) next.delete(order.id)
+        return next
+      }
+      const next = new Set(prev)
+      for (const order of filteredOrders.slice(0, 50)) next.add(order.id)
+      return next
+    })
+  }, [allVisibleSelected, filteredOrders])
+
+  const clearSelection = React.useCallback(() => {
+    setSelectedIds(new Set())
+  }, [])
+
+  const handleBatchPrintParcelStickers = React.useCallback(
+    async (size: ParcelLabelSize) => {
+      if (selectedVisibleOrders.length === 0 || batchPrinting) return
+      if (selectedVisibleOrders.length > 50) {
+        toast.warning({
+          heading: "Select up to 50 orders per batch",
+        })
+        return
+      }
+      setBatchPrinting(true)
+      try {
+        const orderIds = selectedVisibleOrders.map((o) => o.id)
+        const qrMap = new Map<string, string | null>()
+        const ctxRes = await batchContextMutation.mutate({ orderIds })
+        if (ctxRes.ok) {
+          for (const item of ctxRes.data.items) {
+            qrMap.set(item.orderId, item.trackingQrSvg)
+          }
+        }
+        const printableList = selectedVisibleOrders.map((o) =>
+          buildPrintableOrderData(o, activeStore, currency)
+        )
+        const html = buildBatchParcelLabelsHtml(
+          printableList,
+          qrMap,
+          size,
+          printSettingsQuery.data
+        )
+        await printHtmlInHiddenIframe(html)
+        if (canBulkPrint) {
+          await markOrdersPrinted.mutate({
+            orderIds,
+            documentType: "parcel_label",
+          })
+        }
+        clearSelection()
+        toast.success({
+          heading: `Sent ${orderIds.length} parcel ${orderIds.length === 1 ? "sticker" : "stickers"} to print`,
+        })
+      } finally {
+        setBatchPrinting(false)
+      }
+    },
+    [
+      activeStore,
+      batchContextMutation,
+      batchPrinting,
+      canBulkPrint,
+      clearSelection,
+      currency,
+      markOrdersPrinted,
+      printSettingsQuery.data,
+      selectedVisibleOrders,
+    ]
+  )
+
+  const handleBulkMarkPrinted = React.useCallback(async () => {
+    if (selectedVisibleOrders.length === 0 || !canBulkPrint) return
+    const orderIds = selectedVisibleOrders.slice(0, 50).map((o) => o.id)
+    const res = await markOrdersPrinted.mutate({
+      orderIds,
+      documentType: "parcel_label",
+    })
+    if (!res.ok) {
+      toast.warning({ heading: res.message })
+      return
+    }
+    clearSelection()
+    toast.success({
+      heading: `Marked ${res.data.updatedCount} ${res.data.updatedCount === 1 ? "order" : "orders"} as printed`,
+    })
+  }, [canBulkPrint, clearSelection, markOrdersPrinted, selectedVisibleOrders])
 
   const hasActiveFilters =
     Boolean(search.trim()) ||
     filter !== "all" ||
     paymentFilter !== "all" ||
-    fulfillmentFilter !== "all"
+    fulfillmentFilter !== "all" ||
+    printFilter !== "all"
 
   const openRejectDialog = React.useCallback((orderId: string) => {
     setRejectReason(REJECT_REASONS[0])
@@ -423,6 +646,7 @@ function OrdersPageContent() {
     setFilter("all")
     setPaymentFilter("all")
     setFulfillmentFilter("all")
+    setPrintFilter("all")
   }, [])
 
   const handleExportCsv = React.useCallback(() => {
@@ -753,6 +977,47 @@ function OrdersPageContent() {
                       </Dropdown.Content>
                     </Dropdown.Root>
 
+                    <Dropdown.Root>
+                      <Dropdown.Trigger
+                        buttonWithChevron
+                        mode="secondary"
+                        iconStart={
+                          printFilter !== "all" ? (
+                            <span
+                              aria-hidden="true"
+                              className="size-1.5 shrink-0 rounded-full bg-blue-base"
+                            />
+                          ) : undefined
+                        }
+                        aria-label="Filter orders by print status"
+                      >
+                        {printFilter === "all"
+                          ? "Print status"
+                          : printFilter === "unprinted"
+                            ? "Unprinted"
+                            : "Printed"}
+                      </Dropdown.Trigger>
+                      <Dropdown.Content align="end" sideOffset={6} size={180}>
+                        <Dropdown.Label>Parcel label status</Dropdown.Label>
+                        <Dropdown.RadioGroup
+                          value={printFilter}
+                          onValueChange={(value) =>
+                            setPrintFilter(value as PrintStatusFilter)
+                          }
+                        >
+                          <Dropdown.RadioItem value="all">
+                            All orders
+                          </Dropdown.RadioItem>
+                          <Dropdown.RadioItem value="unprinted">
+                            Unprinted
+                          </Dropdown.RadioItem>
+                          <Dropdown.RadioItem value="printed">
+                            Printed
+                          </Dropdown.RadioItem>
+                        </Dropdown.RadioGroup>
+                      </Dropdown.Content>
+                    </Dropdown.Root>
+
                     {hasActiveFilters ? (
                       <Button
                         type="button"
@@ -841,6 +1106,73 @@ function OrdersPageContent() {
             </ResourceIndexEmptyFrame>
           ) : (
             <>
+              {selectedVisibleOrders.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-gray bg-bg-secondary px-3.5 py-2.5">
+                  <span className="text-body-small-medium text-text-primary tabular-nums">
+                    {selectedVisibleOrders.length}{" "}
+                    {selectedVisibleOrders.length === 1 ? "order" : "orders"}{" "}
+                    selected
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Dropdown.Root>
+                      <Dropdown.Trigger
+                        buttonWithChevron
+                        mode="primary"
+                        size="small"
+                        disabled={batchPrinting}
+                        iconStart={<PrinterIcon aria-hidden="true" />}
+                      >
+                        {batchPrinting ? "Preparing..." : "Print parcel stickers"}
+                      </Dropdown.Trigger>
+                      <Dropdown.Content align="end" size={220}>
+                        <Dropdown.Label>Label paper size</Dropdown.Label>
+                        <Dropdown.Item
+                          onSelect={() =>
+                            void handleBatchPrintParcelStickers("100x150")
+                          }
+                        >
+                          100×150mm sticker
+                        </Dropdown.Item>
+                        <Dropdown.Item
+                          onSelect={() =>
+                            void handleBatchPrintParcelStickers("80mm")
+                          }
+                        >
+                          80mm thermal roll
+                        </Dropdown.Item>
+                        <Dropdown.Item
+                          onSelect={() =>
+                            void handleBatchPrintParcelStickers("a4_4up")
+                          }
+                        >
+                          A4 sheet (4-up)
+                        </Dropdown.Item>
+                      </Dropdown.Content>
+                    </Dropdown.Root>
+                    {canBulkPrint ? (
+                      <Button
+                        type="button"
+                        mode="secondary"
+                        size="small"
+                        iconStart={<CheckIcon aria-hidden="true" />}
+                        loading={{ isLoading: markOrdersPrinted.pending }}
+                        onClick={() => void handleBulkMarkPrinted()}
+                      >
+                        Mark as printed
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      mode="ghost"
+                      size="small"
+                      onClick={clearSelection}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="divide-y divide-border-gray overflow-hidden rounded-xl border border-border-gray bg-bg-primary md:hidden">
                 {filteredOrders.map((order) => {
                   const statusMeta = STATUS_BADGE_MAP[order.status]
@@ -849,66 +1181,86 @@ function OrdersPageContent() {
                     0
                   )
                   const isSelected = selectedOrderId === order.id
+                  const isChecked = selectedIds.has(order.id)
                   const fulfillmentLabel =
                     order.fulfillmentMode === "pickup" ? "Pickup" : "Delivery"
 
                   return (
-                    <button
+                    <div
                       key={order.id}
-                      type="button"
-                      aria-current={isSelected ? "true" : undefined}
-                      onClick={() => selectOrder(order.id)}
                       className={cn(
-                        "flex w-full cursor-pointer flex-col gap-1.5 px-3.5 py-3 text-start transition-none hover:bg-brand-tint-subtle active:bg-control-selected focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        "flex items-start gap-2.5 px-3.5 py-3 transition-none hover:bg-brand-tint-subtle",
                         isSelected && "bg-brand-tint-hover"
                       )}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate font-mono text-body-small-medium text-text-primary tabular-nums">
-                          #{order.orderNumber}
-                        </span>
-                        <Tag
-                          className={cn(
-                            "shrink-0 gap-1.5 text-body-micro-medium whitespace-nowrap",
-                            STATUS_PILL_CLASSES[order.status]
-                          )}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "size-1.5 shrink-0 rounded-full",
-                              STATUS_DOT_CLASSES[order.status]
-                            )}
+                      {canFulfillOrders ? (
+                        <div className="pt-0.5">
+                          <Checkbox
+                            disablePadding
+                            checked={isChecked}
+                            onCheckedChange={() =>
+                              toggleOrderSelection(order.id)
+                            }
+                            aria-label={`Select order #${order.orderNumber}`}
                           />
-                          {statusMeta.label}
-                        </Tag>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 truncate text-body-small-medium text-text-primary">
-                          {order.customerName}
-                        </span>
-                        <span
-                          className={cn(
-                            "shrink-0 text-body-small-medium whitespace-nowrap tabular-nums",
-                            isFulfillmentOnly
-                              ? "text-text-tertiary"
-                              : "text-text-primary"
-                          )}
-                        >
-                          {formatMoney(order.totalMinor, currency)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-body-mini-regular text-text-tertiary">
-                        <span className="min-w-0 truncate">
-                          {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
-                          {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
-                          {fulfillmentLabel}
-                        </span>
-                        <span className="shrink-0 whitespace-nowrap tabular-nums">
-                          {order.createdAt}
-                        </span>
-                      </div>
-                    </button>
+                        </div>
+                      ) : null}
+                      <button
+                        type="button"
+                        aria-current={isSelected ? "true" : undefined}
+                        onClick={() => selectOrder(order.id)}
+                        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="min-w-0 truncate font-mono text-body-small-medium text-text-primary tabular-nums">
+                            #{order.orderNumber}
+                          </span>
+                          <Tag
+                            className={cn(
+                              "shrink-0 gap-1.5 text-body-micro-medium whitespace-nowrap",
+                              STATUS_PILL_CLASSES[order.status]
+                            )}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "size-1.5 shrink-0 rounded-full",
+                                STATUS_DOT_CLASSES[order.status]
+                              )}
+                            />
+                            {statusMeta.label}
+                          </Tag>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="min-w-0 truncate text-body-small-medium text-text-primary">
+                            {order.customerName}
+                          </span>
+                          <span
+                            className={cn(
+                              "shrink-0 text-body-small-medium whitespace-nowrap tabular-nums",
+                              isFulfillmentOnly
+                                ? "text-text-tertiary"
+                                : "text-text-primary"
+                            )}
+                          >
+                            {formatMoney(order.totalMinor, currency)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-body-mini-regular text-text-tertiary">
+                          <span className="min-w-0 truncate">
+                            {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
+                            {PAYMENT_METHOD_LABELS[order.paymentMethod]} ·{" "}
+                            {fulfillmentLabel}
+                            {(order.parcelLabelPrintCount ?? 0) > 0
+                              ? ` · Printed ×${order.parcelLabelPrintCount}`
+                              : ""}
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap tabular-nums">
+                            {order.createdAt}
+                          </span>
+                        </div>
+                      </button>
+                    </div>
                   )
                 })}
               </div>
@@ -920,7 +1272,23 @@ function OrdersPageContent() {
                 <table className="w-full min-w-192 lg:min-w-256 table-fixed border-collapse text-start">
                   <thead>
                     <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
-                      <th className="w-32 py-2.5 ps-4 pe-3 text-start font-medium">
+                      {canFulfillOrders ? (
+                        <th className="w-10 py-2.5 ps-4 pe-1 text-start font-medium">
+                          <Checkbox
+                            disablePadding
+                            checked={allVisibleSelected}
+                            indeterminate={someVisibleSelected}
+                            onCheckedChange={toggleSelectAllVisible}
+                            aria-label="Select all visible orders"
+                          />
+                        </th>
+                      ) : null}
+                      <th
+                        className={cn(
+                          "w-32 py-2.5 pe-3 text-start font-medium",
+                          canFulfillOrders ? "ps-2" : "ps-4"
+                        )}
+                      >
                         Order
                       </th>
                       <th className="w-auto px-3 py-2.5 text-start font-medium">
@@ -984,7 +1352,27 @@ function OrdersPageContent() {
                             isSelected && "bg-brand-tint-hover"
                           )}
                         >
-                          <td className="py-3 ps-4 pe-3 whitespace-nowrap">
+                          {canFulfillOrders ? (
+                            <td
+                              className="py-3 ps-4 pe-1 whitespace-nowrap"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <Checkbox
+                                disablePadding
+                                checked={selectedIds.has(order.id)}
+                                onCheckedChange={() =>
+                                  toggleOrderSelection(order.id)
+                                }
+                                aria-label={`Select order #${order.orderNumber}`}
+                              />
+                            </td>
+                          ) : null}
+                          <td
+                            className={cn(
+                              "py-3 pe-3 whitespace-nowrap",
+                              canFulfillOrders ? "ps-2" : "ps-4"
+                            )}
+                          >
                             <button
                               type="button"
                               aria-current={isSelected ? "true" : undefined}
@@ -996,6 +1384,16 @@ function OrdersPageContent() {
                             >
                               #{order.orderNumber}
                             </button>
+                            {(order.parcelLabelPrintCount ?? 0) > 0 ? (
+                              <span className="block text-body-micro-regular text-text-tertiary tabular-nums">
+                                Printed ×{order.parcelLabelPrintCount}
+                              </span>
+                            ) : order.status === "paid" ||
+                              order.status === "preparing" ? (
+                              <span className="block text-body-micro-regular text-amber-emphasis">
+                                Unprinted
+                              </span>
+                            ) : null}
                           </td>
                           <td className="px-3 py-3">
                             <div className="flex min-w-0 flex-col gap-0.5">
@@ -1122,6 +1520,39 @@ function OrdersPageContent() {
                                         {nextFulfillment.label}
                                       </Dropdown.Item>
                                     ) : null}
+                                  </Dropdown.Group>
+                                  <Dropdown.Separator />
+                                  <Dropdown.Group>
+                                    <Dropdown.Item
+                                      onSelect={() =>
+                                        setQuickPrintTarget({
+                                          order,
+                                          template: "receipt_80mm",
+                                        })
+                                      }
+                                    >
+                                      Print receipt
+                                    </Dropdown.Item>
+                                    <Dropdown.Item
+                                      onSelect={() =>
+                                        setQuickPrintTarget({
+                                          order,
+                                          template: "parcel_100x150",
+                                        })
+                                      }
+                                    >
+                                      Print parcel sticker
+                                    </Dropdown.Item>
+                                    <Dropdown.Item
+                                      onSelect={() =>
+                                        setQuickPrintTarget({
+                                          order,
+                                          template: "invoice_80mm",
+                                        })
+                                      }
+                                    >
+                                      Print invoice
+                                    </Dropdown.Item>
                                   </Dropdown.Group>
                                   <Dropdown.Separator />
                                   <Dropdown.Group>
@@ -1262,6 +1693,27 @@ function OrdersPageContent() {
         onSelectOrder={(id) => selectOrder(id)}
         onClose={() => selectOrder(null)}
         onRequestReject={openRejectDialog}
+      />
+
+      <OrderPrintDialog
+        open={Boolean(quickPrintTarget)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setQuickPrintTarget(null)
+        }}
+        order={
+          quickPrintTarget
+            ? buildPrintableOrderData(
+                quickPrintTarget.order,
+                activeStore,
+                currency
+              )
+            : null
+        }
+        storeId={activeStore.id}
+        printConfig={printSettingsQuery.data}
+        defaultTemplate={quickPrintTarget?.template ?? "receipt_80mm"}
+        canMarkPrinted={canBulkPrint}
+        canSendToChat={canSendToChat}
       />
     </>
   )

@@ -37,13 +37,14 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
       "channels",
       "payments",
       "delivery",
+      "printing",
       "quick-replies",
       "webhooks",
     ]
   )
   assert.deepEqual(
     getVisibleSettingsNavItems(deliveryOnly).map((item) => item.id),
-    ["profile", "appearance", "notifications", "delivery"]
+    ["profile", "appearance", "notifications", "delivery", "printing"]
   )
 
   assert.equal(resolveSettingsSectionByPathname("/settings/payments"), "payments")
@@ -81,6 +82,8 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
   assert.equal(resolveSettingsSectionLabel("channels", "km"), "ភ្ជាប់កម្មវិធី")
 
   assert.equal(merchantRouteAllowed("manager", "/settings/delivery"), true)
+  assert.equal(merchantRouteAllowed("manager", "/settings/printing"), true)
+  assert.equal(merchantRouteAllowed("cashier", "/settings/printing"), false)
   assert.equal(merchantRouteAllowed("manager", "/settings/store"), false)
   assert.equal(merchantRouteAllowed("cashier", "/settings/profile"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/appearance"), true)

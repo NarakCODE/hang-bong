@@ -30,6 +30,7 @@ import type {
   OrderFulfillmentMode,
   PaymentConfig,
   StoreGrowthConfig,
+  StorePrintConfig,
   StructuredLocationSnapshotDto,
   UiConfig,
 } from "@hangbong/contracts"
@@ -600,6 +601,22 @@ export const stores = pgTable(
           notifyOnLogin: false,
         },
         keywordRules: [],
+      }),
+    printConfigJson: jsonb("print_config_json")
+      .$type<StorePrintConfig>()
+      .notNull()
+      .default({
+        defaultPaperSize: "80mm",
+        defaultParcelLabelSize: "100x150",
+        defaultDocumentType: "receipt",
+        autoPrint80mmOnPaid: false,
+        hidePricesOnParcelLabel: false,
+        showStoreLogo: true,
+        showTrackingQr: true,
+        locale: "en",
+        headerText: "",
+        footerTextEn: "Thank you for your order.",
+        footerTextKm: "អរគុណសម្រាប់ការបញ្ជាទិញរបស់អ្នក។",
       }),
     suspendedReason: text("suspended_reason"),
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
@@ -1911,6 +1928,20 @@ export const orders = pgTable(
     deliveryLocationJson: jsonb("delivery_location_json").$type<StructuredLocationSnapshotDto | null>(),
     checkoutNote: text("checkout_note"),
     rejectionReason: text("rejection_reason"),
+    printCount: integer("print_count").notNull().default(0),
+    printedAt: timestamp("printed_at", { withTimezone: true }),
+    parcelLabelPrintCount: integer("parcel_label_print_count")
+      .notNull()
+      .default(0),
+    parcelLabelPrintedAt: timestamp("parcel_label_printed_at", {
+      withTimezone: true,
+    }),
+    receiptPrintCount: integer("receipt_print_count").notNull().default(0),
+    receiptPrintedAt: timestamp("receipt_printed_at", { withTimezone: true }),
+    lastPrintedByUserId: uuid("last_printed_by_user_id").references(
+      () => users.id,
+      { onDelete: "set null" }
+    ),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
@@ -1942,6 +1973,11 @@ export const orders = pgTable(
       table.storeId,
       table.updatedAt.asc(),
       table.id.asc()
+    ),
+    index("orders_store_parcel_printed_idx").on(
+      table.storeId,
+      table.parcelLabelPrintedAt,
+      table.createdAt.desc()
     ),
     index("orders_store_location_province_idx")
       .on(
@@ -1982,6 +2018,10 @@ export const orders = pgTable(
     check(
       "orders_paid_refunded_check",
       sql`${table.paidMinor} >= 0 AND ${table.refundedMinor} >= 0 AND ${table.refundedMinor} <= ${table.paidMinor}`
+    ),
+    check(
+      "orders_print_counts_check",
+      sql`${table.printCount} >= 0 AND ${table.parcelLabelPrintCount} >= 0 AND ${table.receiptPrintCount} >= 0`
     ),
   ]
 )

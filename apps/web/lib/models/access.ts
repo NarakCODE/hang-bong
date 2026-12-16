@@ -41,6 +41,10 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     anyOf: ["settings:channels", "settings:bot"],
   },
   { prefix: "/settings/delivery", anyOf: ["settings:delivery"] },
+  {
+    prefix: "/settings/printing",
+    anyOf: ["settings:delivery", "settings:payment"],
+  },
   { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
   { prefix: "/settings/webhooks", anyOf: ["webhooks:manage", "builder:edit"] },
   {
@@ -62,6 +66,10 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     anyOf: ["settings:channels", "settings:bot"],
   },
   { prefix: "/dashboard/settings/delivery", anyOf: ["settings:delivery"] },
+  {
+    prefix: "/dashboard/settings/printing",
+    anyOf: ["settings:delivery", "settings:payment"],
+  },
   {
     prefix: "/dashboard/settings",
     anyOf: [

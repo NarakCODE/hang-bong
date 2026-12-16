@@ -24,6 +24,7 @@ import {
   MegaphoneIcon,
   PackageIcon,
   PlusIcon,
+  PrinterIcon,
   QrCodeIcon,
   ReceiptTextIcon,
   ScrollTextIcon,
@@ -166,6 +167,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return <QrCodeIcon aria-hidden="true" />
     case "delivery":
       return <TruckIcon aria-hidden="true" />
+    case "printing":
+      return <PrinterIcon aria-hidden="true" />
     case "quick-replies":
       return (
         <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />

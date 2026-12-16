@@ -70,6 +70,9 @@ export function useUpdateGrowthSettings(
       onSuccess: (updated, _input, queryClient) => {
         if (!merchantScope.storeId || !merchantScope.principalId) return
         queryClient.setQueryData(queryKeys.growthSettings(merchantScope), updated)
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.printSettings(merchantScope),
+        })
       },
     }
   )

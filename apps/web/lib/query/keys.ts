@@ -91,6 +91,8 @@ export const queryKeys = {
     [...queryKeys.orders(scope), "detail", orderId] as const,
   orderTransactions: (scope: MerchantScope, orderId: string) =>
     [...queryKeys.orders(scope), "transactions", orderId] as const,
+  orderDocumentContext: (scope: MerchantScope, orderId: string) =>
+    [...queryKeys.orders(scope), "document-context", orderId] as const,
 
   customers: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "customers"] as const,
@@ -131,6 +133,8 @@ export const queryKeys = {
 
   growthSettings: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "growth-settings"] as const,
+  printSettings: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "print-settings"] as const,
   customerAcquisition: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "customer-acquisition"] as const,
   storeWebhooks: (scope: MerchantScope) =>
