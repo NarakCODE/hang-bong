@@ -29,6 +29,8 @@ import { listMyStores } from "../stores/service.js"
 import {
   escapeHtml,
   isAllowedMcpRedirectUri,
+  isGoogleManagedRedirectUri,
+  isValidExternalMcpClientId,
   verifyPkceS256,
 } from "./pure.js"
 
@@ -47,6 +49,7 @@ interface RegisteredMcpClient {
   tokenEndpointAuthMethod: "none" | "client_secret_post" | "client_secret_basic"
   secretHash: string | null
   createdAt: number
+  isGooglePkceClient?: boolean
 }
 
 interface StoredAuthorizationCode {
@@ -58,6 +61,7 @@ interface StoredAuthorizationCode {
   userId: string
   sessionVersion: number
   amr: AuthMethod[]
+  isGooglePkceClient?: boolean
 }
 
 interface StoredRefreshToken {
@@ -66,6 +70,7 @@ interface StoredRefreshToken {
   userId: string
   sessionVersion: number
   amr: AuthMethod[]
+  isGooglePkceClient?: boolean
 }
 
 export class McpOAuthError extends Error {
@@ -214,6 +219,33 @@ export function isRedirectUriValidForClient(
   return client.redirectUris.includes(redirectUri)
 }
 
+export async function resolveAuthorizeClient(
+  clientId: string,
+  redirectUri: string
+): Promise<RegisteredMcpClient | null> {
+  const registered = await loadOAuthClient(clientId)
+  if (registered) {
+    return isRedirectUriValidForClient(registered, redirectUri)
+      ? registered
+      : null
+  }
+  if (
+    isValidExternalMcpClientId(clientId) &&
+    isGoogleManagedRedirectUri(redirectUri)
+  ) {
+    return {
+      clientId,
+      clientName: "Gemini",
+      redirectUris: [redirectUri],
+      tokenEndpointAuthMethod: "none",
+      secretHash: null,
+      createdAt: 0,
+      isGooglePkceClient: true,
+    }
+  }
+  return null
+}
+
 function verifyClientSecret(
   client: RegisteredMcpClient,
   providedSecret: string | undefined
@@ -233,6 +265,7 @@ export async function createAuthorizationCode(input: {
   resource: string | null
   user: CachedUserAuth
   amr: AuthMethod[]
+  isGooglePkceClient?: boolean
 }): Promise<string> {
   if (input.user.approvalStatus !== "approved") {
     throw new McpOAuthError(
@@ -251,6 +284,7 @@ export async function createAuthorizationCode(input: {
     userId: input.user.id,
     sessionVersion: input.user.sessionVersion,
     amr: input.amr,
+    isGooglePkceClient: input.isGooglePkceClient,
   }
   await redis.set(
     authCodeKey(code),
@@ -266,6 +300,7 @@ async function issueOAuthTokensForUser(input: {
   scope: string
   user: CachedUserAuth
   amr: AuthMethod[]
+  isGooglePkceClient?: boolean
 }) {
   const accessToken = signJwt(
     {
@@ -286,6 +321,7 @@ async function issueOAuthTokensForUser(input: {
     userId: input.user.id,
     sessionVersion: input.user.sessionVersion,
     amr: input.amr,
+    isGooglePkceClient: input.isGooglePkceClient,
   }
   await redis.set(
     refreshTokenKey(refreshToken),
@@ -309,15 +345,6 @@ export async function exchangeAuthorizationCode(input: {
   redirectUri: string
   codeVerifier: string
 }) {
-  const client = await loadOAuthClient(input.clientId)
-  if (!client || !verifyClientSecret(client, input.clientSecret)) {
-    throw new McpOAuthError(
-      "invalid_client",
-      "Invalid client credentials",
-      401
-    )
-  }
-
   const rawCode = await redis.getdel(authCodeKey(input.code))
   if (!rawCode) {
     throw new McpOAuthError(
@@ -334,6 +361,16 @@ export async function exchangeAuthorizationCode(input: {
       "invalid_grant",
       "Authorization code client or redirect URI mismatch"
     )
+  }
+  if (!stored.isGooglePkceClient) {
+    const client = await loadOAuthClient(input.clientId)
+    if (!client || !verifyClientSecret(client, input.clientSecret)) {
+      throw new McpOAuthError(
+        "invalid_client",
+        "Invalid client credentials",
+        401
+      )
+    }
   }
   if (!verifyPkceS256(input.codeVerifier, stored.codeChallenge)) {
     throw new McpOAuthError("invalid_grant", "Invalid PKCE code verifier")
@@ -353,6 +390,7 @@ export async function exchangeAuthorizationCode(input: {
     scope: stored.scope,
     user,
     amr: stored.amr,
+    isGooglePkceClient: stored.isGooglePkceClient,
   })
 }
 
@@ -361,14 +399,6 @@ export async function exchangeRefreshToken(input: {
   clientSecret?: string
   refreshToken: string
 }) {
-  const client = await loadOAuthClient(input.clientId)
-  if (!client || !verifyClientSecret(client, input.clientSecret)) {
-    throw new McpOAuthError(
-      "invalid_client",
-      "Invalid client credentials",
-      401
-    )
-  }
   const rawRefresh = await redis.getdel(refreshTokenKey(input.refreshToken))
   if (!rawRefresh) {
     throw new McpOAuthError("invalid_grant", "Refresh token is invalid or expired")
@@ -376,6 +406,16 @@ export async function exchangeRefreshToken(input: {
   const stored = JSON.parse(rawRefresh) as StoredRefreshToken
   if (stored.clientId !== input.clientId) {
     throw new McpOAuthError("invalid_grant", "Refresh token client mismatch")
+  }
+  if (!stored.isGooglePkceClient) {
+    const client = await loadOAuthClient(input.clientId)
+    if (!client || !verifyClientSecret(client, input.clientSecret)) {
+      throw new McpOAuthError(
+        "invalid_client",
+        "Invalid client credentials",
+        401
+      )
+    }
   }
   const user = await loadUserAuth(stored.userId)
   if (
@@ -390,6 +430,7 @@ export async function exchangeRefreshToken(input: {
     scope: stored.scope,
     user,
     amr: stored.amr,
+    isGooglePkceClient: stored.isGooglePkceClient,
   })
 }
 

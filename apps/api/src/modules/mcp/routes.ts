@@ -17,10 +17,9 @@ import {
   exchangeAuthorizationCode,
   exchangeRefreshToken,
   executeMcpTool,
-  isRedirectUriValidForClient,
-  loadOAuthClient,
   registerOAuthClient,
   renderAuthorizeHtml,
+  resolveAuthorizeClient,
   resolveMcpPrincipal,
   resolveUserFromCookie,
 } from "./service.js"
@@ -221,8 +220,8 @@ export async function registerMcpRoutes(app: ZodApp): Promise<void> {
         const codeChallengeMethod = q.code_challenge_method?.trim() ?? ""
         const resource = q.resource
 
-        const client = await loadOAuthClient(clientId)
-        if (!client || !isRedirectUriValidForClient(client, redirectUri)) {
+        const client = await resolveAuthorizeClient(clientId, redirectUri)
+        if (!client) {
           return reply
             .code(400)
             .header("cache-control", "no-store")
@@ -288,8 +287,8 @@ export async function registerMcpRoutes(app: ZodApp): Promise<void> {
         const codeChallengeMethod = body.code_challenge_method?.trim() ?? ""
         const resource = body.resource ?? null
 
-        const client = await loadOAuthClient(clientId)
-        if (!client || !isRedirectUriValidForClient(client, redirectUri)) {
+        const client = await resolveAuthorizeClient(clientId, redirectUri)
+        if (!client) {
           return reply
             .code(400)
             .header("cache-control", "no-store")
@@ -397,6 +396,7 @@ export async function registerMcpRoutes(app: ZodApp): Promise<void> {
             resource,
             user: resolvedUser,
             amr: resolvedAmr,
+            isGooglePkceClient: Boolean(client.isGooglePkceClient),
           })
           clearCsrfCookie(reply)
           return reply.redirect(
