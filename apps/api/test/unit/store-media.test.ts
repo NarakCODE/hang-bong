@@ -166,7 +166,6 @@ describe("store-media library pure helpers and contracts", () => {
         galleryUrlsJson: ["https://cdn.hangbong.app/stores/s/products/old.jpg"],
       },
       {
-        imageLabel: "",
         imageUrl: "https://cdn.hangbong.app/stores/s/products/new.jpg",
         galleryUrls: ["https://cdn.hangbong.app/stores/s/products/new.jpg"],
       }

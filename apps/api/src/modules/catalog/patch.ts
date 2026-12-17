@@ -46,7 +46,7 @@ export function buildProductUpdateValues(
       patch.categoryId === undefined ? existing.categoryId : patch.categoryId,
     active: patch.active === undefined ? existing.active : patch.active,
     imageLabel:
-      patch.imageLabel === undefined || patch.imageLabel.trim() === ""
+      patch.imageLabel === undefined
         ? existing.imageLabel
         : patch.imageLabel.trim(),
     imageUrl: nextImageUrl,
