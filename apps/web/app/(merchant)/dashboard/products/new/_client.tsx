@@ -5,11 +5,11 @@ import { DashboardRouteSkeleton } from "@/components/dashboard/dashboard-skeleto
 import { ProductFormPage } from "@/components/dashboard/product-form-page"
 
 export default function NewProductPage() {
-  const { categoriesStatus } = useHangBong()
+  const { activeStore, categoriesStatus } = useHangBong()
 
   if (categoriesStatus.loading) {
     return <DashboardRouteSkeleton label="Loading product form" />
   }
 
-  return <ProductFormPage mode="create" />
+  return <ProductFormPage key={`${activeStore.id}:new`} mode="create" />
 }

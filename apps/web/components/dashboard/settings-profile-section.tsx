@@ -33,6 +33,8 @@ function avatarSourceLabel(user: SessionUser): string {
       return "Custom uploaded photo."
     case "telegram":
       return "Using your Telegram profile photo."
+    case "facebook":
+      return "Using your Facebook profile photo."
     default:
       return "No profile photo set. Showing initials."
   }

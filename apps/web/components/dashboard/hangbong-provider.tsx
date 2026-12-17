@@ -61,6 +61,10 @@ import { useWorkspaceSync,
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { MerchantPersistenceBridge } from "@/components/providers/merchant-persistence-bridge"
 import {
+  isSettingsPathname,
+  rememberSettingsReturnHref,
+} from "@/lib/settings-navigation"
+import {
   applyLocaleToDocument,
   resolveSupportedLocale,
   setLocaleCookie,
@@ -93,7 +97,7 @@ export type CatalogScope = {
   enabled: boolean
 }
 
-interface HangBongContextValue {
+export interface HangBongContextValue {
   ownerProfile: OwnerProfile
   stores: StoreWorkspace[]
   activeStore: StoreWorkspace
@@ -261,7 +265,9 @@ const EMPTY_STORE: StoreWorkspace = {
   aiAutoReplyConfig: defaultAiAutoReplyConfig(),
 }
 
-const HangBongContext = React.createContext<HangBongContextValue | null>(null)
+export const HangBongContext = React.createContext<HangBongContextValue | null>(
+  null
+)
 
 /** Live API-backed merchant provider mounted inside DashboardLayout (within AccessProvider). */
 export function MerchantHangBongProvider({
@@ -295,6 +301,15 @@ export function MerchantHangBongProvider({
   React.useEffect(() => {
     applyLocaleToDocument(locale)
   }, [locale])
+
+  React.useEffect(() => {
+    if (!pathname || isSettingsPathname(pathname)) return
+    const suffix =
+      typeof window !== "undefined"
+        ? `${window.location.search}${window.location.hash}`
+        : ""
+    rememberSettingsReturnHref(`${pathname}${suffix}`)
+  }, [pathname])
 
   const principalId = merchant?.user.id ?? ""
   const storeId = impersonation?.storeId ?? merchant?.active.id ?? ""

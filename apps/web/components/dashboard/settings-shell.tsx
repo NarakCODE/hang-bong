@@ -40,12 +40,17 @@ import {
   resolveDashboardRouteTitle,
 } from "@/lib/browser-tab"
 import { hasStorePermission, NAV_LABELS } from "@/lib/hangbong-types"
-import { firstMerchantHref } from "@/lib/models/access"
+import {
+  firstMerchantHref,
+  merchantRouteAllowed,
+} from "@/lib/models/access"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { prefetchDashboardRoute } from "@/lib/query/prefetch"
 import { createMerchantScope } from "@/lib/query/scope"
 import {
   getVisibleSettingsNavItems,
+  readSettingsReturnHref,
+  resolveSettingsBackHref,
   resolveSettingsSectionByPathname,
   resolveSettingsSectionLabel,
   type SettingsNavGroup,
@@ -158,6 +163,11 @@ const GROUP_LABELS: Record<SettingsNavGroup, { en: string; km: string }> = {
 }
 
 const WIDE_SECTIONS = new Set<SettingsSectionId>(["team", "billing"])
+const FULL_BLEED_SECTIONS = new Set<SettingsSectionId>(["printing"])
+
+function subscribeNoop(): () => void {
+  return () => undefined
+}
 
 export function SettingsShell({
   children,
@@ -184,7 +194,15 @@ export function SettingsShell({
     section: SettingsSectionId
   } | null>(null)
   const [prevPathname, setPrevPathname] = React.useState(pathname)
+  const [navigatedWithinSettings, setNavigatedWithinSettings] =
+    React.useState(false)
   if (pathname !== prevPathname) {
+    if (
+      resolveSettingsSectionByPathname(prevPathname) !== null &&
+      resolveSettingsSectionByPathname(pathname) !== null
+    ) {
+      setNavigatedWithinSettings(true)
+    }
     setPrevPathname(pathname)
     setPendingSection(null)
   }
@@ -271,10 +289,57 @@ export function SettingsShell({
 
   const isWideSection =
     resolvedSection !== null && WIDE_SECTIONS.has(resolvedSection)
-  const backHref = hasStorePermission(role, "analytics:view")
+  const isFullBleedSection =
+    resolvedSection !== null && FULL_BLEED_SECTIONS.has(resolvedSection)
+  const fallbackBackHref = hasStorePermission(role, "analytics:view")
     ? "/dashboard"
     : (firstMerchantHref(role) ?? "/dashboard")
+  const storedBackHref = React.useSyncExternalStore(
+    subscribeNoop,
+    () =>
+      resolveSettingsBackHref({
+        storedHref: readSettingsReturnHref(),
+        referrer: typeof document !== "undefined" ? document.referrer : null,
+        origin: typeof window !== "undefined" ? window.location.origin : null,
+        fallbackHref: fallbackBackHref,
+        isAllowed: (targetPath) =>
+          !targetPath.startsWith("/dashboard") ||
+          merchantRouteAllowed(role, targetPath),
+      }).href,
+    () => fallbackBackHref
+  )
+  const backHref = storedBackHref
   const backLabel = locale === "km" ? "ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង" : "Back to app"
+
+  const handleBackClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return
+    }
+    const resolved = resolveSettingsBackHref({
+      storedHref: readSettingsReturnHref(),
+      referrer: typeof document !== "undefined" ? document.referrer : null,
+      origin: typeof window !== "undefined" ? window.location.origin : null,
+      fallbackHref: fallbackBackHref,
+      isAllowed: (targetPath) =>
+        !targetPath.startsWith("/dashboard") ||
+        merchantRouteAllowed(role, targetPath),
+    })
+    if (
+      !navigatedWithinSettings &&
+      resolved.fromHistory &&
+      typeof window !== "undefined" &&
+      window.history.length > 1
+    ) {
+      event.preventDefault()
+      router.back()
+    }
+  }
 
   React.useEffect(() => {
     const labels = NAV_LABELS[locale]
@@ -457,7 +522,12 @@ export function SettingsShell({
   let runningIndex = 0
 
   return (
-    <div className="flex min-h-svh w-full bg-bg-base text-text-primary">
+    <div
+      className={cn(
+        "flex w-full bg-bg-base text-text-primary",
+        isFullBleedSection ? "h-dvh overflow-hidden" : "min-h-svh"
+      )}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-70 focus:rounded-md focus:border focus:border-border-gray focus:bg-bg-primary focus:px-3 focus:py-2 focus:text-body-small-medium focus:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -469,6 +539,7 @@ export function SettingsShell({
           <div className="flex items-center justify-between gap-1">
             <Link
               href={backHref}
+              onClick={handleBackClick}
               onMouseEnter={() => handlePrefetch(backHref)}
               onFocus={() => handlePrefetch(backHref)}
               className="inline-flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
@@ -593,13 +664,16 @@ export function SettingsShell({
         ) : null}
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {banner}
 
         <div className="sticky top-0 z-20 flex flex-col gap-2.5 border-b border-border-gray bg-bg-primary px-4 py-3 md:hidden">
           <div className="flex items-center justify-between gap-2">
             <Link
               href={backHref}
+              onClick={handleBackClick}
+              onMouseEnter={() => handlePrefetch(backHref)}
+              onFocus={() => handlePrefetch(backHref)}
               className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-body-small-medium text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary motion-reduce:transition-none"
             >
               <HugeiconsIcon
@@ -737,60 +811,97 @@ export function SettingsShell({
           </div>
         </div>
 
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className={cn(
-            "mx-auto flex w-full flex-1 scroll-pt-28 flex-col gap-5 px-4 py-6 outline-none sm:px-8 md:scroll-pt-8 md:pt-8 md:pb-10",
-            isWideSection ? "max-w-6xl" : "max-w-3xl"
-          )}
-        >
-          <header className="flex items-baseline justify-between gap-4">
-            <h1
-              className={cn(
-                "min-w-0 flex-1 wrap-anywhere text-title-small-medium text-text-primary",
-                locale === "km" && "leading-relaxed"
-              )}
-            >
-              {activeSectionTitle}
-            </h1>
-            <span
-              role="status"
-              aria-live="polite"
-              className={cn(
-                "hidden min-w-28 shrink-0 whitespace-nowrap text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
-                saveStatus === "idle" ? "opacity-0" : "opacity-100"
-              )}
-            >
-              {saveStatusText}
-            </span>
-          </header>
+        {isFullBleedSection ? (
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex min-h-0 w-full flex-1 flex-col outline-none"
+          >
+            {storeStatus.error && canManageSettings ? (
+              <div className="shrink-0 p-4">
+                {storeUnavailable ? (
+                  <DashboardQueryError
+                    title="Could not load store settings"
+                    message={storeStatus.error}
+                    onRetry={() => void storeStatus.retry()}
+                    retrying={storeStatus.refreshing}
+                  />
+                ) : (
+                  <DashboardInlineError
+                    message={storeStatus.error}
+                    onRetry={() => void storeStatus.retry()}
+                    retrying={storeStatus.refreshing}
+                  />
+                )}
+              </div>
+            ) : null}
 
-          {storeStatus.error && canManageSettings ? (
-            storeUnavailable ? (
-              <DashboardQueryError
-                title="Could not load store settings"
-                message={storeStatus.error}
-                onRetry={() => void storeStatus.retry()}
-                retrying={storeStatus.refreshing}
-              />
-            ) : (
-              <DashboardInlineError
-                message={storeStatus.error}
-                onRetry={() => void storeStatus.retry()}
-                retrying={storeStatus.refreshing}
-              />
-            )
-          ) : null}
-
-          <div className="min-w-0 flex-1">
-            {storeStatus.loading ? (
-              <DashboardSettingsSkeleton label="Loading settings" />
-            ) : (
-              children
+            <div className="min-h-0 min-w-0 flex-1">
+              {storeStatus.loading ? (
+                <div className="mx-auto w-full max-w-6xl p-4 sm:p-8">
+                  <DashboardSettingsSkeleton label="Loading settings" />
+                </div>
+              ) : (
+                children
+              )}
+            </div>
+          </main>
+        ) : (
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className={cn(
+              "mx-auto flex w-full flex-1 scroll-pt-28 flex-col gap-5 px-4 py-6 outline-none sm:px-8 md:scroll-pt-8 md:pt-8 md:pb-10",
+              isWideSection ? "max-w-6xl" : "max-w-3xl"
             )}
-          </div>
-        </main>
+          >
+            <header className="flex items-baseline justify-between gap-4">
+              <h1
+                className={cn(
+                  "min-w-0 flex-1 wrap-anywhere text-title-small-medium text-text-primary",
+                  locale === "km" && "leading-relaxed"
+                )}
+              >
+                {activeSectionTitle}
+              </h1>
+              <span
+                role="status"
+                aria-live="polite"
+                className={cn(
+                  "hidden min-w-28 shrink-0 whitespace-nowrap text-end text-body-mini-medium text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none md:inline",
+                  saveStatus === "idle" ? "opacity-0" : "opacity-100"
+                )}
+              >
+                {saveStatusText}
+              </span>
+            </header>
+
+            {storeStatus.error && canManageSettings ? (
+              storeUnavailable ? (
+                <DashboardQueryError
+                  title="Could not load store settings"
+                  message={storeStatus.error}
+                  onRetry={() => void storeStatus.retry()}
+                  retrying={storeStatus.refreshing}
+                />
+              ) : (
+                <DashboardInlineError
+                  message={storeStatus.error}
+                  onRetry={() => void storeStatus.retry()}
+                  retrying={storeStatus.refreshing}
+                />
+              )
+            ) : null}
+
+            <div className="min-w-0 flex-1">
+              {storeStatus.loading ? (
+                <DashboardSettingsSkeleton label="Loading settings" />
+              ) : (
+                children
+              )}
+            </div>
+          </main>
+        )}
       </div>
     </div>
   )

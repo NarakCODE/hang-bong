@@ -60,6 +60,15 @@ export const env = {
   TELEGRAM_CLIENT_SECRET: optional("TELEGRAM_CLIENT_SECRET"),
   TELEGRAM_REDIRECT_URI: optional("TELEGRAM_REDIRECT_URI"),
   TELEGRAM_OAUTH_SCOPES: optional("TELEGRAM_OAUTH_SCOPES") ?? "openid profile",
+  FACEBOOK_CLIENT_ID: optional("FACEBOOK_CLIENT_ID"),
+  FACEBOOK_CLIENT_SECRET: optional("FACEBOOK_CLIENT_SECRET"),
+  FACEBOOK_REDIRECT_URI: optional("FACEBOOK_REDIRECT_URI"),
+  FACEBOOK_OAUTH_SCOPES:
+    optional("FACEBOOK_OAUTH_SCOPES") ?? "public_profile,email",
+  FACEBOOK_GRAPH_API_VERSION:
+    optional("FACEBOOK_GRAPH_API_VERSION") ??
+    optional("META_GRAPH_API_VERSION") ??
+    "v21.0",
   EMAIL_MODE: resolveEmailMode(nodeEnv, optional("EMAIL_MODE")),
   EMAIL_DEV_OVERRIDE:
     nodeEnv === "production" ? undefined : optional("EMAIL_DEV_OVERRIDE"),

@@ -13,6 +13,7 @@ import {
 } from "@workspace/ui/components/ui/input-otp"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { FacebookOAuthButton } from "@/components/auth/facebook-oauth-button"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
 import { getPasswordStrength } from "@/components/auth/password-strength"
 import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
@@ -37,6 +38,7 @@ export function SignupForm({
   nextPath,
   googleEnabled = false,
   telegramEnabled = false,
+  facebookEnabled = false,
   oauthError = null,
   initialStep = "details",
   initialPendingEmail = null,
@@ -44,6 +46,7 @@ export function SignupForm({
   nextPath: string | null
   googleEnabled?: boolean
   telegramEnabled?: boolean
+  facebookEnabled?: boolean
   oauthError?: string | null
   initialStep?: SignupStep
   initialPendingEmail?: string | null
@@ -132,7 +135,8 @@ export function SignupForm({
     dismissedState !== state ? (state.step ?? "details") : "details"
   const pendingEmail = state.pendingEmail ?? initialPendingEmail ?? email
   const showSocial =
-    (googleEnabled || telegramEnabled) && activeStep === "details"
+    (googleEnabled || telegramEnabled || facebookEnabled) &&
+    activeStep === "details"
   const passwordStrength = getPasswordStrength(password)
   const loginHref = nextPath
     ? `/login?next=${encodeURIComponent(nextPath)}`
@@ -585,6 +589,9 @@ export function SignupForm({
             ) : null}
             {telegramEnabled ? (
               <TelegramOAuthButton nextPath={nextPath ?? "/onboarding"} />
+            ) : null}
+            {facebookEnabled ? (
+              <FacebookOAuthButton nextPath={nextPath ?? "/onboarding"} />
             ) : null}
           </div>
         </>

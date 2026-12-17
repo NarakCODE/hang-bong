@@ -590,7 +590,7 @@ function ImageCropperEditor({
           onPointerUp={finishStageDrag}
           onPointerCancel={finishStageDrag}
           className={cn(
-            "relative flex h-80 w-full touch-none items-center justify-center overflow-hidden bg-bg-tertiary select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            "relative flex h-80 max-h-[42dvh] min-h-36 w-full touch-none items-center justify-center overflow-hidden bg-bg-tertiary select-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             busy
               ? "cursor-wait"
               : isDragging
@@ -683,10 +683,10 @@ function ImageCropperEditor({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-border-gray bg-bg-primary px-5 py-3">
+        <div className="flex flex-col gap-2.5 border-t border-border-gray bg-bg-primary px-4 py-3 sm:px-5">
           {aspectPresets.length > 1 ? (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-body-mini-medium text-text-secondary">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="shrink-0 text-body-mini-medium text-text-secondary">
                 Ratio
               </span>
               <SegmentedToggleGroup.Root
@@ -694,6 +694,7 @@ function ImageCropperEditor({
                 value={aspectId}
                 onValueChange={handleAspectChange}
                 aria-label="Aspect ratio"
+                className="max-w-full"
               >
                 {aspectPresets.map((preset) => (
                   <SegmentedToggleGroup.Item
@@ -708,128 +709,140 @@ function ImageCropperEditor({
             </div>
           ) : null}
 
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              mode="ghost"
-              size="icon-xs"
-              aria-label="Zoom out"
-              disabled={busy || zoom <= CROP_MIN_ZOOM}
-              onClick={() => {
-                applyZoomWithAnchor(zoom - CROP_ZOOM_STEP * 3)
-                showGuidesBriefly()
-              }}
-            >
-              <MinusIcon aria-hidden="true" className="size-3.5" />
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-44 flex-1 items-center gap-1.5">
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-xs"
+                aria-label="Zoom out"
+                disabled={busy || zoom <= CROP_MIN_ZOOM}
+                onClick={() => {
+                  applyZoomWithAnchor(zoom - CROP_ZOOM_STEP * 3)
+                  showGuidesBriefly()
+                }}
+              >
+                <MinusIcon aria-hidden="true" className="size-3.5" />
+              </Button>
 
-            <div
-              ref={sliderRef}
-              role="slider"
-              tabIndex={0}
-              aria-label="Zoom"
-              aria-valuemin={CROP_MIN_ZOOM}
-              aria-valuemax={CROP_MAX_ZOOM}
-              aria-valuenow={Number(zoom.toFixed(2))}
-              onKeyDown={(event) => {
-                if (busy) return
-                if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-                  event.preventDefault()
-                  applyZoomWithAnchor(zoom + CROP_ZOOM_STEP)
-                  showGuidesBriefly()
-                } else if (
-                  event.key === "ArrowLeft" ||
-                  event.key === "ArrowDown"
-                ) {
-                  event.preventDefault()
-                  applyZoomWithAnchor(zoom - CROP_ZOOM_STEP)
-                  showGuidesBriefly()
-                }
-              }}
-              onPointerDown={(event) => {
-                if (busy || event.button !== 0) return
-                event.currentTarget.setPointerCapture(event.pointerId)
-                sliderPointerRef.current = event.pointerId
-                updateZoomFromSliderClientX(event.clientX)
-              }}
-              onPointerMove={(event) => {
-                if (sliderPointerRef.current !== event.pointerId) return
-                updateZoomFromSliderClientX(event.clientX)
-              }}
-              onPointerUp={(event) => {
-                if (sliderPointerRef.current === event.pointerId) {
-                  sliderPointerRef.current = null
-                }
-              }}
-              onPointerCancel={(event) => {
-                if (sliderPointerRef.current === event.pointerId) {
-                  sliderPointerRef.current = null
-                }
-              }}
-              className="group relative flex h-6 flex-1 cursor-pointer touch-none items-center rounded-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="relative h-1 w-full overflow-hidden rounded-full bg-border-gray">
-                <div
-                  style={{ width: `${zoomPercent}%` }}
-                  className="h-full rounded-full bg-text-primary"
+              <div
+                ref={sliderRef}
+                role="slider"
+                tabIndex={0}
+                aria-label="Zoom"
+                aria-valuemin={CROP_MIN_ZOOM}
+                aria-valuemax={CROP_MAX_ZOOM}
+                aria-valuenow={Number(zoom.toFixed(2))}
+                onKeyDown={(event) => {
+                  if (busy) return
+                  if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+                    event.preventDefault()
+                    applyZoomWithAnchor(zoom + CROP_ZOOM_STEP)
+                    showGuidesBriefly()
+                  } else if (
+                    event.key === "ArrowLeft" ||
+                    event.key === "ArrowDown"
+                  ) {
+                    event.preventDefault()
+                    applyZoomWithAnchor(zoom - CROP_ZOOM_STEP)
+                    showGuidesBriefly()
+                  }
+                }}
+                onPointerDown={(event) => {
+                  if (busy || event.button !== 0) return
+                  event.currentTarget.setPointerCapture(event.pointerId)
+                  sliderPointerRef.current = event.pointerId
+                  updateZoomFromSliderClientX(event.clientX)
+                }}
+                onPointerMove={(event) => {
+                  if (sliderPointerRef.current !== event.pointerId) return
+                  updateZoomFromSliderClientX(event.clientX)
+                }}
+                onPointerUp={(event) => {
+                  if (sliderPointerRef.current === event.pointerId) {
+                    sliderPointerRef.current = null
+                  }
+                }}
+                onPointerCancel={(event) => {
+                  if (sliderPointerRef.current === event.pointerId) {
+                    sliderPointerRef.current = null
+                  }
+                }}
+                className="group relative flex h-6 flex-1 cursor-pointer touch-none items-center rounded-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="relative h-1 w-full overflow-hidden rounded-full bg-border-gray">
+                  <div
+                    style={{ width: `${zoomPercent}%` }}
+                    className="h-full rounded-full bg-text-primary"
+                  />
+                </div>
+                <span
+                  aria-hidden="true"
+                  style={{ left: `${zoomPercent}%` }}
+                  className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-primary ring-2 ring-bg-primary transition-transform duration-150 ease-out group-hover:scale-110 motion-reduce:transition-none"
                 />
               </div>
-              <span
-                aria-hidden="true"
-                style={{ left: `${zoomPercent}%` }}
-                className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text-primary ring-2 ring-bg-primary transition-transform duration-150 ease-out group-hover:scale-110 motion-reduce:transition-none"
-              />
+
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-xs"
+                aria-label="Zoom in"
+                disabled={busy || zoom >= CROP_MAX_ZOOM}
+                onClick={() => {
+                  applyZoomWithAnchor(zoom + CROP_ZOOM_STEP * 3)
+                  showGuidesBriefly()
+                }}
+              >
+                <PlusIcon aria-hidden="true" className="size-3.5" />
+              </Button>
             </div>
 
-            <Button
-              type="button"
-              mode="ghost"
-              size="icon-xs"
-              aria-label="Zoom in"
-              disabled={busy || zoom >= CROP_MAX_ZOOM}
-              onClick={() => {
-                applyZoomWithAnchor(zoom + CROP_ZOOM_STEP * 3)
-                showGuidesBriefly()
-              }}
-            >
-              <PlusIcon aria-hidden="true" className="size-3.5" />
-            </Button>
+            <div className="flex shrink-0 items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="mx-0.5 hidden h-4 w-px bg-border-gray sm:inline-block"
+              />
 
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-gray" />
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon-xs"
+                aria-label="Rotate 90 degrees"
+                disabled={busy}
+                onClick={handleRotate}
+              >
+                <RotateCwIcon aria-hidden="true" className="size-3.5" />
+              </Button>
 
-            <Button
-              type="button"
-              mode="ghost"
-              size="icon-xs"
-              aria-label="Rotate 90 degrees"
-              disabled={busy}
-              onClick={handleRotate}
-            >
-              <RotateCwIcon aria-hidden="true" className="size-3.5" />
-            </Button>
-
-            <Button
-              type="button"
-              mode="ghost"
-              size="xs"
-              aria-label="Reset crop"
-              iconStart={<RotateCcwIcon aria-hidden="true" className="size-3.5" />}
-              disabled={busy || !isDirty}
-              onClick={handleReset}
-            >
-              Reset
-            </Button>
+              <Button
+                type="button"
+                mode="ghost"
+                size="xs"
+                aria-label="Reset crop"
+                iconStart={
+                  <RotateCcwIcon aria-hidden="true" className="size-3.5" />
+                }
+                disabled={busy || !isDirty}
+                onClick={handleReset}
+              >
+                Reset
+              </Button>
+            </div>
           </div>
         </div>
       </Dialog.Body>
 
-      <Dialog.Footer divider className="flex-row items-center justify-between">
-        <span className="font-mono text-body-mini-regular text-text-tertiary tabular-nums">
+      <Dialog.Footer
+        divider
+        className="flex-row flex-wrap items-center justify-between gap-2 px-4 sm:px-5"
+      >
+        <span className="shrink-0 whitespace-nowrap font-mono text-body-mini-regular text-text-tertiary tabular-nums">
           {naturalSize
             ? `${outputDims.width} × ${outputDims.height} px`
             : "Loading image..."}
         </span>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button
             type="button"
             mode="ghost"
@@ -965,7 +978,7 @@ export function ImageCropperDialog({
         ) : (
           <>
             <Dialog.Body focusRingInset={false} className="p-0">
-              <div className="h-80 w-full bg-bg-tertiary">
+              <div className="h-80 max-h-[42dvh] min-h-36 w-full bg-bg-tertiary">
                 <Skeleton className="size-full rounded-none" />
               </div>
             </Dialog.Body>

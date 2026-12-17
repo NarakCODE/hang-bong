@@ -26,9 +26,10 @@ import {
   postProductToChannel,
 } from "../../bot/channel.js"
 import { AppError, pgErrorCode } from "../../lib/errors.js"
-import { resolveMediaUrlSync } from "../../lib/media.js"
+import { extractMediaKey, resolveMediaUrlSync } from "../../lib/media.js"
 import { redis } from "../../lib/redis.js"
 import { emitStoreSyncAction } from "../../lib/sync-stream.js"
+import { validateStoreProductMediaUrls } from "../media/pure.js"
 import { emitStoreNotifications } from "../notifications/service.js"
 import { loadStore } from "../stores/service.js"
 import {
@@ -37,6 +38,12 @@ import {
   resolvePaginationMode,
   slicePageRows,
 } from "./pagination.js"
+import {
+  buildProductUpdateValues,
+  type ProductPatchFields,
+} from "./patch.js"
+
+export { buildProductUpdateValues }
 
 const db = getDb()
 const PUBLIC_CATALOG_TTL_SECONDS = 20
@@ -375,6 +382,19 @@ export async function createProduct(
     )
   }
   if (input.categoryId) await requireCategory(storeId, input.categoryId)
+  const mediaValidation = validateStoreProductMediaUrls({
+    storeId,
+    imageUrl: input.imageUrl,
+    galleryUrls: input.galleryUrls,
+    extractKey: extractMediaKey,
+  })
+  if (!mediaValidation.ok) {
+    throw new AppError(
+      ERROR_CODES.FORBIDDEN,
+      403,
+      "Attached media asset does not belong to this store"
+    )
+  }
   let createdProduct
   try {
     createdProduct = await db.transaction(async (tx) => {
@@ -456,46 +476,42 @@ export async function createProduct(
   return { ...createdProduct, channelPostError: null as string | null }
 }
 
-export async function updateProduct(
-  storeId: string,
-  productId: string,
-  patch: Partial<{
-    name: string
-    nameKm: string
-    description: string
-    categoryId: string | null
-    active: boolean
-    imageLabel: string
-    imageUrl: string | null
-    galleryUrls: string[]
+export type ProductPatchInput = ProductPatchFields &
+  Partial<{
     postToChannel: boolean
     variants: VariantInput[]
   }>
+
+export async function updateProduct(
+  storeId: string,
+  productId: string,
+  patch: ProductPatchInput
 ) {
   const { store } = await loadStore(storeId)
   const existing = await requireProduct(storeId, productId)
   if (patch.categoryId) await requireCategory(storeId, patch.categoryId)
+  if (patch.imageUrl !== undefined || patch.galleryUrls !== undefined) {
+    const mediaValidation = validateStoreProductMediaUrls({
+      storeId,
+      imageUrl: patch.imageUrl,
+      galleryUrls: patch.galleryUrls,
+      extractKey: extractMediaKey,
+    })
+    if (!mediaValidation.ok) {
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        403,
+        "Attached media asset does not belong to this store"
+      )
+    }
+  }
   let updated
   try {
     updated = await db.transaction(async (tx) => {
       const [product] = await tx
         .update(products)
         .set({
-          name: patch.name ?? existing.name,
-          nameKm: patch.nameKm ?? existing.nameKm,
-          description: patch.description ?? existing.description,
-          categoryId:
-            patch.categoryId === undefined
-              ? existing.categoryId
-              : patch.categoryId,
-          active: patch.active ?? existing.active,
-          imageLabel: patch.imageLabel ?? existing.imageLabel,
-          imageUrl:
-            patch.imageUrl === undefined ? existing.imageUrl : patch.imageUrl,
-          galleryUrlsJson:
-            patch.galleryUrls === undefined
-              ? existing.galleryUrlsJson
-              : patch.galleryUrls,
+          ...buildProductUpdateValues(existing, patch),
           updatedAt: new Date(),
         })
         .where(eq(products.id, existing.id))

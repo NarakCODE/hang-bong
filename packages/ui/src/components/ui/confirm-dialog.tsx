@@ -167,7 +167,7 @@ function ConfirmDialog({
                 />
               </DialogPrimitive.Close>
             </div>
-            <DialogPrimitive.Description className="mt-1.5 text-body-small-regular text-text-secondary">
+            <DialogPrimitive.Description className="mt-1.5 min-w-0 wrap-anywhere text-body-small-regular text-text-secondary">
               {description}
             </DialogPrimitive.Description>
           </div>

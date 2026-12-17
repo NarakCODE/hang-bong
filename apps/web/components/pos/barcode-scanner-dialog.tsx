@@ -235,15 +235,15 @@ export function BarcodeScannerDialog({
           <DialogCloseButton aria-label="Close barcode scanner" />
         </DialogHeader>
 
-        <DialogBody className="flex flex-col gap-4">
+        <DialogBody scrollShadow className="flex min-w-0 flex-col gap-4">
           {cameraStatus === "scanning" ? (
-            <div className="overflow-hidden rounded-xl border border-border-gray bg-bg-secondary">
+            <div className="min-w-0 max-w-full shrink-0 overflow-hidden rounded-xl border border-border-gray bg-bg-secondary">
               <video
                 ref={attachVideoElement}
                 playsInline
                 muted
                 aria-label="Live camera barcode viewfinder"
-                className="aspect-video w-full object-cover"
+                className="aspect-video max-h-[36dvh] w-full max-w-full object-cover"
               />
             </div>
           ) : cameraStatus === "unsupported" ? (
@@ -266,6 +266,7 @@ export function BarcodeScannerDialog({
               ref={manualInputRef}
               label="Barcode"
               placeholder="8850123456789"
+              maxLength={64}
               value={manualCode}
               inputClassName="font-mono"
               reserveFeedbackSpace

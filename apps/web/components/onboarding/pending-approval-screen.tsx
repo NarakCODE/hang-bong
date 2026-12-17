@@ -91,6 +91,7 @@ export function PendingApprovalScreen({
   const trimmedNote = reviewNote?.trim() ?? ""
   const hasTelegram = linkedProviders.includes("telegram")
   const hasGoogle = linkedProviders.includes("google")
+  const hasFacebook = linkedProviders.includes("facebook")
 
   const steps = [
     {
@@ -103,7 +104,9 @@ export function PendingApprovalScreen({
         ? "Telegram session active."
         : hasGoogle
           ? "Google session active."
-          : "Session active.",
+          : hasFacebook
+            ? "Facebook session active."
+            : "Session active.",
     },
     {
       key: "approval",

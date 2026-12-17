@@ -5,6 +5,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
+import { containsKhmer } from "@/components/inbox/inbox-utils"
 import type { CategoryRecord, Locale } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -123,8 +124,14 @@ export function CategoryCombobox({
   const performCreate = async (name: string, nameKm = "") => {
     if (!onCreateCategory || creatingRef.current) return
     const trimmed = name.trim()
+    const trimmedKm = nameKm.trim()
     if (!trimmed) {
       setDraftError("Enter a category name.")
+      createInputRef.current?.focus()
+      return
+    }
+    if (trimmed.length > 80 || trimmedKm.length > 80) {
+      setDraftError("Category names must be 80 characters or fewer.")
       createInputRef.current?.focus()
       return
     }
@@ -205,15 +212,15 @@ export function CategoryCombobox({
         id={id}
         fullSizeAndButtonWithChevronToTheRight
         mode="secondary"
-        size="large"
+        size="regular"
         disabled={disabled}
         loading={{ isLoading: creating }}
         aria-label="Category"
         className={cn("w-full font-normal", className)}
         childrenClassName={cn(
-          "text-body-small-regular",
+          "min-w-0 truncate text-body-small-regular",
           isPlaceholderLabel ? "text-text-tertiary" : "text-text-primary",
-          locale === "km" && "leading-relaxed"
+          (locale === "km" || containsKhmer(triggerLabel)) && "leading-relaxed"
         )}
       >
         {triggerLabel}
@@ -228,7 +235,7 @@ export function CategoryCombobox({
         {mode === "create" ? (
           <div
             onKeyDown={handleCreateKeyDown}
-            className="flex flex-col gap-3 p-3 starting:opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none"
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
           >
             <div className="flex items-center gap-1.5">
               <button
@@ -258,6 +265,7 @@ export function CategoryCombobox({
                     </span>
                   }
                   placeholder="e.g. Matcha & tea"
+                  maxLength={80}
                   value={draftName}
                   disabled={creating}
                   error={Boolean(draftError)}
@@ -274,6 +282,7 @@ export function CategoryCombobox({
                     </span>
                   }
                   placeholder="Optional"
+                  maxLength={80}
                   value={draftNameKm}
                   disabled={creating}
                   onChange={(event) => setDraftNameKm(event.target.value)}
@@ -281,7 +290,7 @@ export function CategoryCombobox({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-1.5 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
               <Button
                 type="button"
                 mode="ghost"
@@ -318,14 +327,6 @@ export function CategoryCombobox({
             />
 
             <Combobox.List height={240}>
-              {filteredCategories.length === 0 && !showQuickCreate ? (
-                <div className="px-3 py-5 text-center text-body-small-regular text-text-tertiary">
-                  {mergedCategories.length === 0
-                    ? "No categories yet."
-                    : "No matching categories."}
-                </div>
-              ) : null}
-
               {allowUncategorized && !normalizedSearch ? (
                 <Combobox.Group>
                   <Combobox.Item
@@ -342,6 +343,14 @@ export function CategoryCombobox({
                     <span className="text-text-secondary">Uncategorized</span>
                   </Combobox.Item>
                 </Combobox.Group>
+              ) : null}
+
+              {filteredCategories.length === 0 && !showQuickCreate ? (
+                <div className="px-3 py-4 text-center text-body-small-regular text-text-tertiary">
+                  {mergedCategories.length === 0
+                    ? "No custom categories yet."
+                    : "No matching categories."}
+                </div>
               ) : null}
 
               {filteredCategories.length > 0 ? (
@@ -379,13 +388,20 @@ export function CategoryCombobox({
                               isSelected
                                 ? "font-medium text-text-primary"
                                 : "text-text-primary",
-                              locale === "km" && "leading-relaxed"
+                              (locale === "km" || containsKhmer(primaryLabel)) &&
+                                "leading-relaxed"
                             )}
                           >
                             {primaryLabel}
                           </span>
                           {secondaryLabel ? (
-                            <span className="truncate text-body-mini-regular text-text-tertiary">
+                            <span
+                              className={cn(
+                                "truncate text-body-mini-regular text-text-tertiary",
+                                containsKhmer(secondaryLabel) &&
+                                  "leading-relaxed"
+                              )}
+                            >
                               {secondaryLabel}
                             </span>
                           ) : null}
@@ -431,11 +447,13 @@ export function CategoryCombobox({
                     start="plus"
                     disabled={creating}
                     onClick={enterCreateMode}
-                    className="text-text-secondary hover:text-text-primary"
+                    className="min-w-0 text-text-secondary hover:text-text-primary"
                   >
-                    {trimmedSearch
-                      ? `New category "${trimmedSearch}" with Khmer name`
-                      : "New category"}
+                    <span className="min-w-0 truncate">
+                      {trimmedSearch
+                        ? `New category "${trimmedSearch.slice(0, 40)}${trimmedSearch.length > 40 ? "…" : ""}" with Khmer name`
+                        : "New category"}
+                    </span>
                   </Combobox.StandaloneButton>
                 </div>
               </>

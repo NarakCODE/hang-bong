@@ -80,6 +80,13 @@ import {
   resolveTelegramRedirectUri,
   verifyTelegramIdToken,
 } from "../../lib/telegram-oauth.js"
+import {
+  buildFacebookAuthUrl,
+  exchangeFacebookCode,
+  fetchFacebookProfile,
+  isFacebookOAuthConfigured,
+  resolveFacebookRedirectUri,
+} from "../../lib/facebook-oauth.js"
 import { signJwt, verifyJwt, type AuthMethod } from "../../lib/jwt.js"
 import { redis } from "../../lib/redis.js"
 import {
@@ -378,6 +385,7 @@ export async function uploadUserAvatar(
 const OAUTH_STATE_TTL_SECONDS = 10 * 60
 const OAUTH_STATE_PREFIX = "hb:oauth:google:"
 const TELEGRAM_OAUTH_STATE_PREFIX = "hb:oauth:telegram:"
+const FACEBOOK_OAUTH_STATE_PREFIX = "hb:oauth:facebook:"
 
 type StoredOAuthState = {
   codeVerifier: string
@@ -1252,6 +1260,7 @@ export function getAuthProviders() {
   return {
     google: isGoogleOAuthConfigured(),
     telegram: isTelegramOAuthConfigured(),
+    facebook: isFacebookOAuthConfigured(),
   }
 }
 
@@ -1778,6 +1787,235 @@ export async function completeTelegramOAuth(
       email: user.email,
       username: profile.username,
       method: "telegram",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+    })
+  }
+  return result
+}
+
+export async function startFacebookOAuth(input: {
+  redirectUri?: string
+  nextPath?: string
+}) {
+  if (!isFacebookOAuthConfigured()) {
+    throw new AppError(
+      ERROR_CODES.OAUTH_NOT_CONFIGURED,
+      503,
+      "Facebook sign-in is not configured"
+    )
+  }
+
+  const redirectUri = resolveFacebookRedirectUri(input.redirectUri)
+  const { state } = await createOAuthSessionState(
+    FACEBOOK_OAUTH_STATE_PREFIX,
+    redirectUri,
+    input.nextPath
+  )
+
+  const authorizationUrl = buildFacebookAuthUrl({
+    state,
+    redirectUri,
+  })
+
+  return { authorizationUrl, state }
+}
+
+export async function completeFacebookOAuth(
+  input: {
+    code: string
+    state: string
+    redirectUri?: string
+    geoVerificationToken?: string
+  },
+  deps?: {
+    geoContext?: GeoRequestContext
+    logger?: GeoPolicyLogger
+    emailTransport?: EmailTransport
+    onAuthActivity?: AuthActivityCallback
+  }
+) {
+  if (!isFacebookOAuthConfigured()) {
+    throw new AppError(
+      ERROR_CODES.OAUTH_NOT_CONFIGURED,
+      503,
+      "Facebook sign-in is not configured"
+    )
+  }
+
+  const stored = await consumeOAuthSessionState({
+    prefix: FACEBOOK_OAUTH_STATE_PREFIX,
+    state: input.state,
+    providerLabel: "Facebook",
+    redirectUri: input.redirectUri,
+  })
+
+  const { accessToken } = await exchangeFacebookCode({
+    code: input.code,
+    redirectUri: stored.redirectUri,
+  })
+
+  const profile = await fetchFacebookProfile(accessToken)
+  let createdPendingFacebookUser: {
+    id: string
+    email: string | null
+    displayName: string
+    approvalStatus: UserApprovalStatus
+  } | null = null
+
+  const user = await db.transaction(async (tx) => {
+    const [existingAccount] = await tx
+      .select()
+      .from(oauthAccounts)
+      .where(
+        and(
+          eq(oauthAccounts.provider, "facebook"),
+          eq(oauthAccounts.providerAccountId, profile.id)
+        )
+      )
+      .limit(1)
+
+    if (existingAccount) {
+      const [linkedUser] = await tx
+        .select()
+        .from(users)
+        .where(eq(users.id, existingAccount.userId))
+        .limit(1)
+      if (!linkedUser) {
+        throw new AppError(
+          ERROR_CODES.OAUTH_FAILED,
+          401,
+          "Linked user account was not found"
+        )
+      }
+      if (
+        existingAccount.email !== profile.email ||
+        existingAccount.avatarUrl !== profile.picture ||
+        existingAccount.externalUserId !== profile.id
+      ) {
+        await tx
+          .update(oauthAccounts)
+          .set({
+            email: profile.email,
+            avatarUrl: profile.picture,
+            externalUserId: profile.id,
+            updatedAt: new Date(),
+          })
+          .where(eq(oauthAccounts.id, existingAccount.id))
+      }
+      return linkedUser
+    }
+
+    if (profile.email) {
+      const [existingByEmail] = await tx
+        .select()
+        .from(users)
+        .where(eq(users.email, profile.email))
+        .limit(1)
+
+      if (existingByEmail) {
+        const [existingProviderLink] = await tx
+          .select()
+          .from(oauthAccounts)
+          .where(
+            and(
+              eq(oauthAccounts.userId, existingByEmail.id),
+              eq(oauthAccounts.provider, "facebook")
+            )
+          )
+          .limit(1)
+        if (
+          existingProviderLink &&
+          existingProviderLink.providerAccountId !== profile.id
+        ) {
+          throw new AppError(
+            ERROR_CODES.CONFLICT,
+            409,
+            "This email is already linked to a different Facebook account"
+          )
+        }
+        if (!existingProviderLink) {
+          await tx.insert(oauthAccounts).values({
+            userId: existingByEmail.id,
+            provider: "facebook",
+            providerAccountId: profile.id,
+            email: profile.email,
+            externalUserId: profile.id,
+            avatarUrl: profile.picture,
+          })
+        }
+        return existingByEmail
+      }
+    }
+
+    let signupCountryCode: string | null = null
+    if (deps?.geoContext) {
+      const enforced = await enforceRegistrationGeoPolicy({
+        flow: "oauth_facebook",
+        geoContext: deps.geoContext,
+        email: profile.email,
+        subjectIdentifier: profile.id,
+        geoVerificationToken: input.geoVerificationToken,
+        logger: deps.logger,
+      })
+      signupCountryCode = enforced.signupCountryCode
+    }
+
+    const approvalStatus = await resolveInitialApprovalStatus(profile.email)
+    const [createdUser] = await tx
+      .insert(users)
+      .values({
+        email: profile.email,
+        passwordHash: null,
+        displayName: profile.name,
+        platformRole: "user",
+        approvalStatus,
+        mfaEnabled: false,
+        signupCountryCode,
+      })
+      .returning()
+
+    if (!createdUser) {
+      throw new Error("Facebook user insert failed")
+    }
+
+    await tx.insert(oauthAccounts).values({
+      userId: createdUser.id,
+      provider: "facebook",
+      providerAccountId: profile.id,
+      email: profile.email,
+      externalUserId: profile.id,
+      avatarUrl: profile.picture,
+    })
+
+    createdPendingFacebookUser = createdUser
+    return createdUser
+  })
+
+  if (createdPendingFacebookUser) {
+    await notifyPendingRegistration(createdPendingFacebookUser)
+    dispatchWelcomeEmail(user, deps)
+  }
+
+  const result = await finishOAuthSignIn(user, stored.nextPath)
+  if (createdPendingFacebookUser) {
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "register",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      method: "facebook",
+      platformRole: user.platformRole,
+      approvalStatus: user.approvalStatus,
+      countryCode: user.signupCountryCode,
+    })
+  } else if (!result.mfaRequired) {
+    emitAuthActivity(deps?.onAuthActivity, {
+      event: "login",
+      userId: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      method: "facebook",
       platformRole: user.platformRole,
       approvalStatus: user.approvalStatus,
     })

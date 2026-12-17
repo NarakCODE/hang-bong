@@ -24,6 +24,7 @@ import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { MediaPickerDialog } from "@/components/media/media-picker-dialog"
 import { useUploadProductImage } from "@/hooks"
 import {
   formatMoney,
@@ -32,6 +33,7 @@ import {
   type ProductVariant,
 } from "@/lib/hangbong-types"
 import { DEFAULT_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
+import { mergeSelectedMediaUrls } from "@/lib/media-library"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -105,7 +107,9 @@ function ProductDetailsDrawerInner({
   } = useHangBong()
 
   const canEditCatalog = hasStorePermission(role, "catalog:edit")
+  const canDeleteMedia = hasStorePermission(role, "media:delete")
   const canAdjustStock = hasStorePermission(role, "inventory:adjust")
+  const [mediaPickerOpen, setMediaPickerOpen] = React.useState(false)
 
   const [name, setName] = React.useState(product.name)
   const [nameKm, setNameKm] = React.useState(product.nameKm)
@@ -400,6 +404,14 @@ function ProductDetailsDrawerInner({
                     onClick={() => fileInputRef.current?.click()}
                   >
                     {images.length > 0 ? "Add more photos" : "Upload photos"}
+                  </Button>
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    disabled={uploadingImage}
+                    onClick={() => setMediaPickerOpen(true)}
+                  >
+                    {locale === "km" ? "ជ្រើសពីបណ្ណាល័យ" : "Add media"}
                   </Button>
                 </div>
               ) : null}
@@ -970,6 +982,21 @@ function ProductDetailsDrawerInner({
             )
           )
           setScanVariantId(null)
+        }}
+      />
+
+      <MediaPickerDialog
+        open={mediaPickerOpen}
+        onOpenChange={setMediaPickerOpen}
+        storeId={activeStore.id}
+        locale={locale}
+        existingUrls={images}
+        maxSelect={Math.max(0, 10 - images.length)}
+        canUpload={canEditCatalog}
+        canDelete={canDeleteMedia}
+        overlayZIndex="drawer"
+        onSelect={(selectedUrls) => {
+          setImages((prev) => mergeSelectedMediaUrls(prev, selectedUrls, 10))
         }}
       />
 

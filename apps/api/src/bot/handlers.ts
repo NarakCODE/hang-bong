@@ -31,6 +31,14 @@ import {
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
 import { redactTelegramSecrets, uploadPrivateMedia } from "../lib/media.js"
+import {
+  classifyPaymentSlipImage,
+  handleTelegramPaymentSlipRule,
+} from "../lib/payment-slip-guard.js"
+import {
+  isPaymentTransferClaimText,
+  resolvePaymentSlipLocale,
+} from "../lib/payment-slip-guard-pure.js"
 import { redis } from "../lib/redis.js"
 import { publishInboxEvent } from "../lib/ws-hub.js"
 import { enqueueChannelInbound } from "../queues.js"
@@ -716,6 +724,33 @@ export function registerBotHandlers(
     )
     const copy = getBotCopy(locale)
 
+    if (isPaymentTransferClaimText(text)) {
+      if (supportSessionActive) {
+        await patchScreen(
+          store.id,
+          chatId,
+          { aiSupportActiveUntil: null },
+          screen
+        )
+      }
+      const slipLocale = resolvePaymentSlipLocale({
+        text,
+        customerLanguageCode: customer.languageCode ?? ctx.from?.language_code,
+        fallbackLocale: locale,
+      })
+      await handleTelegramPaymentSlipRule({
+        ctx,
+        store,
+        customer,
+        conversation: inbound?.conversation ?? null,
+        connectionId: options?.connectionId ?? null,
+        locale: slipLocale,
+        customerMessage: text,
+        source: "text_claim",
+      })
+      return
+    }
+
     const matchedRule = matchKeywordAutoReply(
       store.growthConfigJson?.keywordRules ?? [],
       text
@@ -787,29 +822,115 @@ export function registerBotHandlers(
     const inbound = inboundCaptureMap.get(ctx)
     const customer = inbound?.customer ?? (await ensureCustomer(ctx, store.id))
     if (!customer) return
+    const caption = ctx.message.caption?.trim() ?? ""
+    const mediaGroupId = ctx.message.media_group_id ?? null
     const pendingOrder = await latestKhqrOrder(store.id, customer.id)
     const isAwaitingSlipPhoto = Boolean(
       pendingOrder &&
-        pendingOrder.paymentStatus === "unpaid" &&
+        (pendingOrder.paymentStatus === "unpaid" ||
+          pendingOrder.paymentStatus === "awaiting_verification" ||
+          pendingOrder.paymentStatus === "rejected") &&
         pendingOrder.fulfillmentStatus === "pending"
     )
+    const screen = await readScreen(store.id, ctx.chat.id)
+    const baseLocale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen,
+      customer.languageCode ?? ctx.from?.language_code
+    )
+
+    if (isAwaitingSlipPhoto) {
+      await ingestSlip(ctx, store, screen, {
+        customer,
+        order: pendingOrder,
+        image: inbound?.photoBuffer,
+        conversation: inbound?.conversation ?? null,
+        connectionId: options?.connectionId ?? null,
+        locale: baseLocale,
+        caption,
+        mediaGroupId,
+      })
+      return
+    }
+
     if (
       !shouldRunBotAutomation(inbound?.conversation ?? null, {
         isCommand: false,
-        isAwaitingSlipPhoto,
       })
     ) {
       return
     }
-    const screen = isAwaitingSlipPhoto
-      ? await readScreen(store.id, ctx.chat.id)
-      : await requireStarted(ctx, store.id)
-    if (!screen) return
-    await ingestSlip(ctx, store, screen, {
-      customer,
-      order: pendingOrder,
-      image: inbound?.photoBuffer,
+
+    const slipLocale = resolvePaymentSlipLocale({
+      text: caption,
+      customerLanguageCode: customer.languageCode ?? ctx.from?.language_code,
+      fallbackLocale: baseLocale,
     })
+
+    if (isPaymentTransferClaimText(caption)) {
+      await handleTelegramPaymentSlipRule({
+        ctx,
+        store,
+        customer,
+        conversation: inbound?.conversation ?? null,
+        connectionId: options?.connectionId ?? null,
+        locale: slipLocale,
+        customerMessage: caption,
+        source: "photo_caption_claim",
+        mediaGroupId,
+      })
+      return
+    }
+
+    let photoBytes = inbound?.photoBuffer
+    if (!photoBytes) {
+      const fileId = ctx.message.photo.at(-1)?.file_id
+      if (fileId) {
+        photoBytes = await downloadTelegramFile(ctx, fileId).catch(() => undefined)
+      }
+    }
+
+    const visionResult = photoBytes
+      ? await classifyPaymentSlipImage({
+          image: photoBytes,
+          caption: caption || null,
+        })
+      : null
+
+    if (visionResult === true) {
+      await handleTelegramPaymentSlipRule({
+        ctx,
+        store,
+        customer,
+        conversation: inbound?.conversation ?? null,
+        connectionId: options?.connectionId ?? null,
+        locale: slipLocale,
+        customerMessage: caption || "Customer sent a payment slip photo.",
+        source: "photo_vision_slip",
+        mediaGroupId,
+      })
+      return
+    }
+
+    // Fail closed on vision failure/timeout (null); for confirmed non-slip photos with captions,
+    // allow normal AI text handling if eligible.
+    if (visionResult === false && caption) {
+      const supportSessionActive = isAiSupportSessionActive(screen)
+      const copy = getBotCopy(baseLocale)
+      await handleTelegramAiAutoReply({
+        ctx,
+        store,
+        customer,
+        conversation: inbound?.conversation ?? null,
+        connectionId: options?.connectionId ?? null,
+        text: caption,
+        locale: baseLocale,
+        supportSessionActive,
+        extraButtonRows: supportSessionActive
+          ? buildSupportReplyFooter(copy)
+          : undefined,
+      })
+    }
   })
 
   bot.on("callback_query:data", async (ctx) => {

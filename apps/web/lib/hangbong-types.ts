@@ -327,17 +327,37 @@ export function resolveUserAvatarUrl(
 /** KHR conversion rate used for client preview formatting (4,000 KHR = $1.00). */
 const USD_TO_KHR_RATE = 4000
 
-/** Formats USD minor cents into USD ($4.50) or KHR (18,000៛) per Section 1.3. */
+/** Formats USD minor cents into USD ($4.50) or KHR (18,000 ៛) per Section 1.3. */
 export function formatMoney(
   amountMinorUsd: number,
   currency: Currency
 ): string {
+  const safe = Number.isFinite(amountMinorUsd) ? amountMinorUsd : 0
   if (currency === "KHR") {
-    const riels = Math.round((amountMinorUsd / 100) * USD_TO_KHR_RATE)
-    return `${riels.toLocaleString("en-US")}៛`
+    const riels = Math.round((safe / 100) * USD_TO_KHR_RATE)
+    return `${riels.toLocaleString("en-US")}\u2009៛`
   }
-  const dollars = amountMinorUsd / 100
-  return `$${dollars.toFixed(2)}`
+  const dollars = safe / 100
+  return `$${dollars.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
+
+/** Formats minor units already denominated in the store's currency (USD cents or KHR riels). */
+export function formatStoreMinor(
+  amountMinor: number,
+  currency: Currency
+): string {
+  const safe = Number.isFinite(amountMinor) ? Math.round(amountMinor) : 0
+  if (currency === "KHR") {
+    return `${safe.toLocaleString("en-US")}\u2009៛`
+  }
+  const dollars = safe / 100
+  return `$${dollars.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
 }
 
 export const NAV_LABELS: Record<

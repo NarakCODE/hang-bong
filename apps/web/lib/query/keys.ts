@@ -44,6 +44,18 @@ export const queryKeys = {
   categories: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "categories"] as const,
 
+  storeMedia: (scope: MerchantScope) =>
+    [...queryKeys.merchantStore(scope), "media"] as const,
+  storeMediaInfinite: (
+    scope: MerchantScope,
+    filters: { q?: string; filter?: string; limit?: number } = {}
+  ) =>
+    [
+      ...queryKeys.storeMedia(scope),
+      "infinite",
+      canonicalFilters(filters),
+    ] as const,
+
   products: (scope: MerchantScope) =>
     [...queryKeys.merchantStore(scope), "products"] as const,
   productInfinite: (

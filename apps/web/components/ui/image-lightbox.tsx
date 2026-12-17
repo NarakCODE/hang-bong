@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { ImageOffIcon } from "lucide-react"
 
 import {
   Lightbox,
@@ -77,6 +78,17 @@ export function LightboxImage({
   const [dimsBySrc, setDimsBySrc] = React.useState<
     Record<string, ImageDimensions>
   >({})
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
+  const imgNodeRef = React.useRef<HTMLImageElement | null>(null)
+  const isBroken = failedSrc === src
+
+  React.useEffect(() => {
+    const node = imgNodeRef.current
+    if (node && node.complete && node.naturalWidth === 0) {
+      setFailedSrc(src)
+      onError?.()
+    }
+  }, [onError, src])
 
   const recordNaturalDims = React.useCallback(
     (url: string, naturalWidth: number, naturalHeight: number) => {
@@ -97,6 +109,24 @@ export function LightboxImage({
     []
   )
 
+  if (isBroken) {
+    return (
+      <div
+        role="img"
+        aria-label={alt}
+        className={cn(
+          "flex size-full flex-col items-center justify-center gap-1 bg-bg-secondary p-2 text-center text-text-tertiary",
+          buttonClassName
+        )}
+      >
+        <ImageOffIcon aria-hidden="true" className="size-5 shrink-0" />
+        <span className="max-w-full truncate text-body-micro-regular">
+          Image unavailable
+        </span>
+      </div>
+    )
+  }
+
   return (
     <Lightbox>
       <LightboxTrigger
@@ -112,6 +142,7 @@ export function LightboxImage({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             ref={(node) => {
+              imgNodeRef.current = node
               imageRef(node)
               if (node && node.complete && node.naturalWidth > 0) {
                 recordNaturalDims(src, node.naturalWidth, node.naturalHeight)
@@ -128,7 +159,10 @@ export function LightboxImage({
                 event.currentTarget.naturalHeight
               )
             }
-            onError={onError}
+            onError={() => {
+              setFailedSrc(src)
+              onError?.()
+            }}
             className={cn(
               "block size-full transition-transform duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.02] motion-reduce:transition-none",
               className

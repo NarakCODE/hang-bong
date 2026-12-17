@@ -23,6 +23,7 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
+import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import { logoutAction } from "@/lib/auth/actions"
 import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
@@ -71,8 +72,10 @@ export function NavUser({
     : false
   const navigateTo = React.useCallback(
     (href: string) => {
-      notifyNavigationStart(href)
-      router.push(href)
+      requestGuardedNavigation(href, () => {
+        notifyNavigationStart(href)
+        router.push(href)
+      })
     },
     [router]
   )

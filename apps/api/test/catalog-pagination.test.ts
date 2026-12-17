@@ -612,4 +612,57 @@ describe("Catalog & stock adjustments server-side pagination API", () => {
     )
     assert.equal(badRes.statusCode, 400)
   })
+
+  it("preserves existing imageLabel on PATCH image updates when omitted", async () => {
+    const productId = "00000000-0000-4000-8000-000000000001"
+    await db
+      .update(products)
+      .set({ imageLabel: "Espresso Hero Label" })
+      .where(eq(products.id, productId))
+
+    const patchRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/stores/${storeId}/products/${productId}`,
+      remoteAddress: nextRemoteAddress(),
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        imageUrl: "https://cdn.example.com/espresso-1.jpg",
+        galleryUrls: [
+          "https://cdn.example.com/espresso-1.jpg",
+          "https://cdn.example.com/espresso-2.jpg",
+        ],
+      },
+    })
+    assert.equal(patchRes.statusCode, 200)
+    const patched = patchRes.json() as {
+      data: {
+        imageLabel: string
+        imageUrl: string | null
+        galleryUrls: string[]
+        nameKm: string
+        active: boolean
+      }
+    }
+    assert.equal(patched.data.imageLabel, "Espresso Hero Label")
+    assert.equal(patched.data.imageUrl, "https://cdn.example.com/espresso-1.jpg")
+    assert.deepEqual(patched.data.galleryUrls, [
+      "https://cdn.example.com/espresso-1.jpg",
+      "https://cdn.example.com/espresso-2.jpg",
+    ])
+    assert.equal(patched.data.nameKm, "អេសប្រេសូ")
+    assert.equal(patched.data.active, true)
+
+    const explicitRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/stores/${storeId}/products/${productId}`,
+      remoteAddress: nextRemoteAddress(),
+      headers: { authorization: `Bearer ${token}` },
+      payload: { imageLabel: "Updated Hero Label" },
+    })
+    assert.equal(explicitRes.statusCode, 200)
+    assert.equal(
+      (explicitRes.json() as { data: { imageLabel: string } }).data.imageLabel,
+      "Updated Hero Label"
+    )
+  })
 })

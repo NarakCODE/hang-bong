@@ -1,23 +1,17 @@
-import { randomUUID } from "node:crypto"
-import sharp from "sharp"
 import { z } from "zod"
 
 import {
-  ERROR_CODES,
   categoryBodySchema,
   categoryPatchSchema,
   digitalKeysBulkBodySchema,
   productBodySchema,
   productListQuerySchema,
   productPatchSchema,
-  slipBodySchema,
   stockAdjustmentBodySchema,
   stockAdjustmentListQuerySchema,
 } from "@hangbong/contracts"
 
 import type { ZodApp } from "../../types.js"
-import { AppError } from "../../lib/errors.js"
-import { resolveMediaUrl, uploadMedia } from "../../lib/media.js"
 import { optionalIdempotency, requireIdempotency } from "../../middleware/idempotency.js"
 import { requireUser } from "../../middleware/auth-merchant.js"
 import { requireStoreAccess } from "../../middleware/rbac.js"
@@ -247,64 +241,6 @@ export async function registerCatalogRoutes(app: ZodApp): Promise<void> {
         request.body
       )
       return reply.code(201).send({ data: row })
-    }
-  )
-
-  app.post(
-    "/api/v1/stores/:storeId/media",
-    {
-      preHandler: edit,
-      schema: {
-        params: idParams.pick({ storeId: true }),
-        body: slipBodySchema,
-      },
-      bodyLimit: 8_000_000,
-    },
-    async (request, reply) => {
-      const buffer = Buffer.from(request.body.imageBase64, "base64")
-      if (buffer.length < 32) {
-        throw new AppError(
-          ERROR_CODES.VALIDATION_ERROR,
-          400,
-          "Image file is empty"
-        )
-      }
-      if (buffer.length > 5_000_000) {
-        throw new AppError(
-          ERROR_CODES.VALIDATION_ERROR,
-          400,
-          "Image must be 5 MB or smaller"
-        )
-      }
-      let keepPng = request.body.contentType === "image/png"
-      try {
-        const metadata = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata()
-        if (!metadata.width || !metadata.height) {
-          throw new Error("Missing dimensions")
-        }
-        if (metadata.hasAlpha) {
-          keepPng = true
-        }
-      } catch {
-        throw new AppError(
-          ERROR_CODES.VALIDATION_ERROR,
-          400,
-          "Unsupported or corrupted image file"
-        )
-      }
-
-      const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 })
-        .rotate()
-        .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
-      const normalized = keepPng
-        ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
-        : await pipeline.jpeg({ quality: 86, mozjpeg: true }).toBuffer()
-      const ext = keepPng ? "png" : "jpg"
-      const outContentType = keepPng ? "image/png" : "image/jpeg"
-      const key = `stores/${request.params.storeId}/products/${randomUUID()}.${ext}`
-      const stored = await uploadMedia(key, normalized, outContentType)
-      const url = (await resolveMediaUrl(stored)) ?? stored
-      return reply.code(201).send({ data: { url } })
     }
   )
 
