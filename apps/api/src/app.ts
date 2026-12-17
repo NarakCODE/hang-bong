@@ -54,6 +54,8 @@ import { registerFinanceRoutes } from "./modules/finance/routes.js"
 import { registerGrowthRoutes } from "./modules/growth/routes.js"
 import { registerInboxRoutes, registerPublicPayRoutes } from "./modules/inbox/routes.js"
 import { registerManualQrRoutes } from "./modules/manual-qr/routes.js"
+import { isAllowedMcpCorsOrigin } from "./modules/mcp/pure.js"
+import { registerMcpRoutes } from "./modules/mcp/routes.js"
 import { registerNotificationRoutes } from "./modules/notifications/routes.js"
 import { registerOrderRoutes } from "./modules/orders/routes.js"
 import { registerRealtimeRoutes } from "./modules/realtime/routes.js"
@@ -103,20 +105,53 @@ export async function buildApp(options?: {
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
 
+  const appAllowedOrigins = parseAllowedOrigins(env.CORS_ORIGIN)
   await app.register(cors, {
-    origin: parseAllowedOrigins(env.CORS_ORIGIN),
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Authorization",
-      "Content-Type",
-      "Idempotency-Key",
-      "Last-Event-ID",
-      "X-Impersonation-Session",
-      "X-Request-Id",
-      "X-Telegram-Bot-Api-Secret-Token",
-    ],
-    maxAge: 86_400,
+    delegator: (req, callback) => {
+      const urlPath = req.url.split("?")[0] ?? req.url
+      if (
+        urlPath === "/mcp" ||
+        urlPath.startsWith("/mcp/") ||
+        urlPath.startsWith("/.well-known/")
+      ) {
+        return callback(null, {
+          origin: (origin, cb) =>
+            cb(
+              null,
+              isAllowedMcpCorsOrigin(origin, env.NODE_ENV, appAllowedOrigins)
+            ),
+          credentials: false,
+          strictPreflight: false,
+          methods: ["GET", "POST", "DELETE", "OPTIONS"],
+          allowedHeaders: [
+            "Accept",
+            "Authorization",
+            "Content-Type",
+            "Last-Event-ID",
+            "Mcp-Protocol-Version",
+            "Mcp-Session-Id",
+            "X-Request-Id",
+          ],
+          exposedHeaders: ["Mcp-Session-Id", "WWW-Authenticate"],
+          maxAge: 86_400,
+        })
+      }
+      return callback(null, {
+        origin: appAllowedOrigins,
+        credentials: true,
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: [
+          "Authorization",
+          "Content-Type",
+          "Idempotency-Key",
+          "Last-Event-ID",
+          "X-Impersonation-Session",
+          "X-Request-Id",
+          "X-Telegram-Bot-Api-Secret-Token",
+        ],
+        maxAge: 86_400,
+      })
+    },
   })
   await app.register(cookie)
   await app.register(rateLimit, {
@@ -416,5 +451,6 @@ export async function buildApp(options?: {
   await registerGrowthRoutes(app)
   await registerSyncRoutes(app)
   await registerTmaAdminRoutes(app)
+  await registerMcpRoutes(app)
   return app
 }
