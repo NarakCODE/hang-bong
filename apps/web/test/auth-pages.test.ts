@@ -529,7 +529,7 @@ test("OnboardingPage verifies session, locks incomplete users to onboarding, and
       await OnboardingPage({ searchParams: Promise.resolve({}) })
     )
     assert.match(lockedHtml, /aria-label="Onboarding steps"/)
-    assert.match(lockedHtml, /Create your account password/)
+    assert.match(lockedHtml, /Create your[\s\S]*account password/)
     assert.match(lockedHtml, /min-h-dvh/)
     assert.match(lockedHtml, /sticky bottom-0/)
     assert.match(lockedHtml, /safe-area-inset-bottom/)
@@ -591,9 +591,9 @@ test("OnboardingPage verifies session, locks incomplete users to onboarding, and
     const hasPasswordHtml = renderToStaticMarkup(
       await OnboardingPage({ searchParams: Promise.resolve({}) })
     )
-    assert.match(hasPasswordHtml, /What does your store sell\?/)
+    assert.match(hasPasswordHtml, /Choose how you want to sell/)
     assert.match(hasPasswordHtml, /grid-cols-2/)
-    assert.doesNotMatch(hasPasswordHtml, /Create your account password/)
+    assert.doesNotMatch(hasPasswordHtml, /Create your[\s\S]*account password/)
 
     const storeMembership = {
       id: storeId,

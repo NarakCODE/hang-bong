@@ -59,7 +59,7 @@ export function OnboardingShell({
         </div>
       </main>
 
-      <footer className="shrink-0 px-5 pt-3 pb-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8">
+      <footer className="sticky bottom-0 z-10 shrink-0 bg-bg-base px-5 pt-3 pb-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8">
         <div className="mx-auto grid w-full max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-3">
           <div className="flex min-w-0 items-center justify-start">
             {footerLeft ?? null}
@@ -67,7 +67,7 @@ export function OnboardingShell({
 
           <div
             role="progressbar"
-            aria-label="Onboarding progress"
+            aria-label="Onboarding steps"
             aria-valuemin={1}
             aria-valuemax={totalSteps}
             aria-valuenow={safeStep}
