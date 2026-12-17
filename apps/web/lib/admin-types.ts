@@ -1,4 +1,12 @@
-export type { StoreSubscriptionDto } from "@hangbong/contracts"
+export type {
+  AdminCountryAccessPolicyDto,
+  AdminDeadLetterOutboxItemDto,
+  AdminGeoVerificationTokenResultDto,
+  AdminOverviewDto,
+  CountryAccessMode,
+  MarketCapability,
+  StoreSubscriptionDto,
+} from "@hangbong/contracts"
 
 export type PlatformRole =
   | "platform_support"
@@ -48,6 +56,7 @@ export interface AdminStoreRecord {
   name: string
   slug: string
   logoUrl?: string | null
+  coverImageUrl?: string | null
   location: string
   ownerName: string
   ownerEmail: string
@@ -94,28 +103,42 @@ export interface KycSubmissionRecord {
   }[]
 }
 
+export type KnownPlatformAuditAction =
+  | "store.suspend"
+  | "store.reactivate"
+  | "store.entitlement"
+  | "store.plan_activated"
+  | "store.impersonate"
+  | "store.impersonate_revoked"
+  | "store.webhook_resync"
+  | "store.logo_sync"
+  | "store.cover_updated"
+  | "store.cover_removed"
+  | "kyc.approved"
+  | "kyc.rejected"
+  | "platform_qr.create"
+  | "platform_qr.update"
+  | "platform_qr.archive"
+  | "subscription_plan.update"
+  | "subscription.payment_approved"
+  | "subscription.payment_rejected"
+  | "subscription.reminder_sent"
+  | "user.approval_approved"
+  | "user.approval_rejected"
+  | "user.approval_pending"
+  | "user.approval_email_super_admin"
+  | "user.plan_assigned"
+  | "user.sessions_revoked"
+  | "outbox.dead_letter.requeue"
+  | "country_access.policy_updated"
+  | "country_access.policy_reset"
+  | "country_access.verification_token_issued"
+
+export type PlatformAuditAction = KnownPlatformAuditAction | (string & {})
+
 export interface PlatformAuditLogRecord {
   id: string
-  action:
-    | "store.suspend"
-    | "store.reactivate"
-    | "store.entitlement"
-    | "store.plan_activated"
-    | "store.impersonate"
-    | "store.webhook_resync"
-    | "store.logo_sync"
-    | "kyc.approved"
-    | "kyc.rejected"
-    | "platform_qr.create"
-    | "platform_qr.update"
-    | "platform_qr.archive"
-    | "subscription_plan.update"
-    | "subscription.payment_approved"
-    | "subscription.payment_rejected"
-    | "user.approval_approved"
-    | "user.approval_rejected"
-    | "user.approval_pending"
-    | "user.plan_assigned"
+  action: PlatformAuditAction
   actorEmail: string
   actorRole: PlatformRole
   storeId: string

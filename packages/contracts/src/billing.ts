@@ -67,6 +67,103 @@ export type SubscriptionSubmissionStatus = z.infer<
   typeof subscriptionSubmissionStatusSchema
 >
 
+export const SUBSCRIPTION_ALERT_MILESTONES = [
+  "7d",
+  "3d",
+  "1d",
+  "past_due",
+  "expired",
+  "manual",
+] as const
+export const subscriptionAlertMilestoneSchema = z.enum(
+  SUBSCRIPTION_ALERT_MILESTONES
+)
+export type SubscriptionAlertMilestone = z.infer<
+  typeof subscriptionAlertMilestoneSchema
+>
+
+export const SUBSCRIPTION_ALERT_CHANNELS = [
+  "email",
+  "telegram",
+  "in_app",
+] as const
+export const subscriptionAlertChannelSchema = z.enum(
+  SUBSCRIPTION_ALERT_CHANNELS
+)
+export type SubscriptionAlertChannel = z.infer<
+  typeof subscriptionAlertChannelSchema
+>
+
+export const SUBSCRIPTION_ALERT_DELIVERY_STATUSES = [
+  "pending",
+  "sent",
+  "failed",
+  "skipped",
+] as const
+export const subscriptionAlertDeliveryStatusSchema = z.enum(
+  SUBSCRIPTION_ALERT_DELIVERY_STATUSES
+)
+export type SubscriptionAlertDeliveryStatus = z.infer<
+  typeof subscriptionAlertDeliveryStatusSchema
+>
+
+export const ADMIN_PLAN_ACTIVATION_STATUSES = ["active", "trialing"] as const
+export const adminPlanActivationStatusSchema = z.enum(
+  ADMIN_PLAN_ACTIVATION_STATUSES
+)
+export type AdminPlanActivationStatus = z.infer<
+  typeof adminPlanActivationStatusSchema
+>
+
+export const subscriptionAlertDeliverySchema = z.object({
+  id: z.uuid(),
+  storeId: z.uuid(),
+  periodKey: z.string(),
+  milestone: subscriptionAlertMilestoneSchema,
+  channel: subscriptionAlertChannelSchema,
+  recipient: z.string(),
+  status: subscriptionAlertDeliveryStatusSchema,
+  providerMessageId: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  triggeredByUserId: z.uuid().nullable(),
+  sentAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+export type SubscriptionAlertDeliveryDto = z.infer<
+  typeof subscriptionAlertDeliverySchema
+>
+
+export const adminSubscriptionAlertHistoryQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+})
+export type AdminSubscriptionAlertHistoryQuery = z.infer<
+  typeof adminSubscriptionAlertHistoryQuerySchema
+>
+
+export const adminTriggerSubscriptionReminderBodySchema = z.object({
+  milestone: subscriptionAlertMilestoneSchema.default("manual"),
+  channels: z.array(subscriptionAlertChannelSchema).min(1).max(3).optional(),
+  note: z.string().trim().max(500).optional(),
+})
+export type AdminTriggerSubscriptionReminderBody = z.infer<
+  typeof adminTriggerSubscriptionReminderBodySchema
+>
+
+export const adminTriggerSubscriptionReminderResponseSchema = z.object({
+  storeId: z.uuid(),
+  milestone: subscriptionAlertMilestoneSchema,
+  periodKey: z.string(),
+  emailSentCount: z.number().int().nonnegative(),
+  telegramSentCount: z.number().int().nonnegative(),
+  inAppSentCount: z.number().int().nonnegative(),
+  deliveries: z.array(subscriptionAlertDeliverySchema),
+})
+export type AdminTriggerSubscriptionReminderResponse = z.infer<
+  typeof adminTriggerSubscriptionReminderResponseSchema
+>
+
 const platformQrUrlSchema = z
   .string()
   .trim()
@@ -186,6 +283,7 @@ export const adminAssignedUserPlanSchema = z.object({
   billingCycle: subscriptionBillingCycleSchema,
   durationMode: adminPlanDurationModeSchema,
   durationDays: z.number().int().min(1).max(3650).nullable(),
+  subscriptionStatus: adminPlanActivationStatusSchema.default("active"),
   appliedAt: z.string().nullable(),
 })
 export type AdminAssignedUserPlanDto = z.infer<
@@ -198,6 +296,7 @@ export const adminPlanAssignmentSchema = z
     billingCycle: subscriptionBillingCycleSchema.default("monthly"),
     durationMode: adminPlanDurationModeSchema.default("cycle"),
     durationDays: z.number().int().min(1).max(3650).optional(),
+    subscriptionStatus: adminPlanActivationStatusSchema.default("active"),
   })
   .superRefine((data, ctx) => {
     if (
@@ -211,6 +310,23 @@ export const adminPlanAssignmentSchema = z
         message: "Duration days are required for custom duration",
       })
     }
+    if (data.subscriptionStatus === "trialing" && data.planCode === "free") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Free plan cannot be activated as a trial",
+      })
+    }
+    if (
+      data.subscriptionStatus === "trialing" &&
+      data.durationMode === "no_expiry"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Trial subscriptions require an expiration date",
+      })
+    }
   })
 export type AdminPlanAssignmentInput = z.input<typeof adminPlanAssignmentSchema>
 
@@ -220,6 +336,7 @@ export const activateStorePlanBodySchema = z
     billingCycle: subscriptionBillingCycleSchema.default("monthly"),
     durationMode: adminPlanDurationModeSchema.default("cycle"),
     durationDays: z.number().int().min(1).max(3650).optional(),
+    subscriptionStatus: adminPlanActivationStatusSchema.default("active"),
     extendCurrentPeriod: z.boolean().default(false),
     maxProducts: z.number().int().min(1).max(100_000).optional(),
     khqrTier: z.enum(["tier1", "tier2"]).optional(),
@@ -239,6 +356,23 @@ export const activateStorePlanBodySchema = z
         message: "Duration days are required for custom duration",
       })
     }
+    if (data.subscriptionStatus === "trialing" && data.planCode === "free") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Free plan cannot be activated as a trial",
+      })
+    }
+    if (
+      data.subscriptionStatus === "trialing" &&
+      data.durationMode === "no_expiry"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Trial subscriptions require an expiration date",
+      })
+    }
   })
 export type ActivateStorePlanBody = z.infer<typeof activateStorePlanBodySchema>
 
@@ -249,6 +383,7 @@ export const activateUserPlanBodySchema = z
     billingCycle: subscriptionBillingCycleSchema.default("monthly"),
     durationMode: adminPlanDurationModeSchema.default("cycle"),
     durationDays: z.number().int().min(1).max(3650).optional(),
+    subscriptionStatus: adminPlanActivationStatusSchema.default("active"),
     extendCurrentPeriod: z.boolean().default(false),
     note: z.string().trim().max(500).optional(),
   })
@@ -262,6 +397,23 @@ export const activateUserPlanBodySchema = z
         code: "custom",
         path: ["durationDays"],
         message: "Duration days are required for custom duration",
+      })
+    }
+    if (data.subscriptionStatus === "trialing" && data.planCode === "free") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Free plan cannot be activated as a trial",
+      })
+    }
+    if (
+      data.subscriptionStatus === "trialing" &&
+      data.durationMode === "no_expiry"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["subscriptionStatus"],
+        message: "Trial subscriptions require an expiration date",
       })
     }
   })

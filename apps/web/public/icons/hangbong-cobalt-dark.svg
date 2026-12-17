@@ -2,13 +2,11 @@
   <title>HangBong</title>
   <defs>
     <clipPath id="hangbong-icon-clip-cobalt-dark">
-      <rect width="256" height="256" rx="44" />
+      <rect width="256" height="256" rx="56" />
     </clipPath>
   </defs>
   <g clip-path="url(#hangbong-icon-clip-cobalt-dark)">
-    <rect width="256" height="256" rx="44" fill="#090D16" />
-    <g transform="translate(62, 62) scale(1.32)">
-      <path fill="#2563FF" d="M4 0H16Q20 0 20 4V36Q20 40 24 40H40V4Q40 0 44 0H80A20 20 0 0 1 100 20V38A14 14 0 0 1 90 50A14 14 0 0 1 100 62V80A20 20 0 0 1 80 100H44Q40 100 40 96V64Q40 60 44 60H56Q60 60 60 64V76Q60 80 64 80H76Q80 80 80 76V64Q80 60 76 60H64Q60 60 60 56V40H76Q80 40 80 36V24Q80 20 76 20H64Q60 20 60 24V40H40V56Q40 60 36 60H24Q20 60 20 64V96Q20 100 16 100H4Q0 100 0 96V4Q0 0 4 0Z" />
-    </g>
+    <rect width="256" height="256" rx="56" fill="#090D16" />
+    <path fill="#2563FF" fill-rule="evenodd" d="M112 48H174A32 32 0 0 1 206 80V91A32 32 0 0 1 174 123H112A8 8 0 0 1 104 115V56A8 8 0 0 1 112 48ZM136 73H169A9 9 0 0 1 178 82V89A9 9 0 0 1 169 98H136A4 4 0 0 1 132 94V77A4 4 0 0 1 136 73ZM58 48H70A8 8 0 0 1 78 56V133H174A32 32 0 0 1 206 165V176A32 32 0 0 1 174 208H112A8 8 0 0 1 104 200V158H78V200A8 8 0 0 1 70 208H58A8 8 0 0 1 50 200V56A8 8 0 0 1 58 48ZM136 158H169A9 9 0 0 1 178 167V174A9 9 0 0 1 169 183H136A4 4 0 0 1 132 179V162A4 4 0 0 1 136 158Z" />
   </g>
 </svg>

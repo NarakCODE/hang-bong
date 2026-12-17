@@ -19,13 +19,16 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ActivityIcon,
   FileCheck2Icon,
+  GlobeIcon,
   LandmarkIcon,
   MegaphoneIcon,
   PackageIcon,
   PlusIcon,
+  PrinterIcon,
   QrCodeIcon,
   ReceiptTextIcon,
   ScrollTextIcon,
+  ServerIcon,
   SlidersHorizontalIcon,
   StoreIcon,
   TagsIcon,
@@ -164,6 +167,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return <QrCodeIcon aria-hidden="true" />
     case "delivery":
       return <TruckIcon aria-hidden="true" />
+    case "printing":
+      return <PrinterIcon aria-hidden="true" />
     case "quick-replies":
       return (
         <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />
@@ -190,6 +195,10 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return <FileCheck2Icon aria-hidden="true" />
     case "audit":
       return <ScrollTextIcon aria-hidden="true" />
+    case "system":
+      return <ServerIcon aria-hidden="true" />
+    case "country-access":
+      return <GlobeIcon aria-hidden="true" />
   }
 }
 
@@ -513,6 +522,7 @@ export function AdminPageSearchProvider({
     pendingApprovalsCount,
     pendingKycCount,
     pendingBillingCount,
+    deadLetterCount,
   } = useAdmin()
   const [open, setOpen] = React.useState(false)
 
@@ -525,8 +535,15 @@ export function AdminPageSearchProvider({
         pendingApprovalsCount,
         pendingKycCount,
         pendingBillingCount,
+        deadLetterCount,
       }),
-    [adminRole, pendingApprovalsCount, pendingBillingCount, pendingKycCount]
+    [
+      adminRole,
+      deadLetterCount,
+      pendingApprovalsCount,
+      pendingBillingCount,
+      pendingKycCount,
+    ]
   )
 
   const handleHighlight = React.useCallback(

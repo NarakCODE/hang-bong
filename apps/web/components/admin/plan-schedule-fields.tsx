@@ -5,6 +5,7 @@ import {
   computeManualSubscriptionPeriod,
   formatMinor,
   type AdminAssignedUserPlanDto,
+  type AdminPlanActivationStatus,
   type AdminPlanDurationMode,
   type StoreSubscriptionDto,
   type SubscriptionBillingCycle,
@@ -101,6 +102,23 @@ export function formatSubscriptionSummary(
       ? "Free · Downgraded after expiration"
       : "Free · No expiration"
   }
+  if (subscription.status === "trialing") {
+    if (!subscription.currentPeriodEnd) {
+      return "Trial · End date pending"
+    }
+    const dateLabel = formatShortPlanDate(subscription.currentPeriodEnd)
+    if (
+      subscription.daysRemaining !== null &&
+      subscription.daysRemaining <= 0
+    ) {
+      return `Trial · Ended ${dateLabel}`
+    }
+    const days =
+      subscription.daysRemaining !== null
+        ? ` (${subscription.daysRemaining}d left)`
+        : ""
+    return `Trial · Ends ${dateLabel}${days}`
+  }
   const cycleLabel =
     subscription.billingCycle === "yearly" ? "Yearly" : "Monthly"
   if (!subscription.currentPeriodEnd) {
@@ -134,6 +152,9 @@ export function formatAssignedPlanSummary(
         : assigned.billingCycle === "yearly"
           ? "1 year"
           : "1 month"
+  if (assigned.subscriptionStatus === "trialing") {
+    return `${label} (Trial) · ${duration}`
+  }
   return `${label} · ${cycle} · ${duration}`
 }
 
@@ -159,6 +180,8 @@ export function PlanScheduleFields({
   onDurationModeChange,
   durationDays,
   onDurationDaysChange,
+  subscriptionStatus = "active",
+  onSubscriptionStatusChange,
   plans,
   allowFreeLabel = "Free",
   canExtendCurrentPeriod = false,
@@ -178,6 +201,8 @@ export function PlanScheduleFields({
   onDurationModeChange: (next: AdminPlanDurationMode) => void
   durationDays: string
   onDurationDaysChange: (next: string) => void
+  subscriptionStatus?: AdminPlanActivationStatus
+  onSubscriptionStatusChange?: (next: AdminPlanActivationStatus) => void
   plans?: readonly SubscriptionPlanDto[]
   allowFreeLabel?: string
   canExtendCurrentPeriod?: boolean
@@ -192,43 +217,65 @@ export function PlanScheduleFields({
   const activeDefaults = resolvePlanDefaults(planCode, plans)
   const triggerLabel =
     planCode === "free" ? allowFreeLabel : activeDefaults.label
+  const isTrial = planCode !== "free" && subscriptionStatus === "trialing"
+  const effectiveDurationMode: AdminPlanDurationMode =
+    isTrial && durationMode === "no_expiry" ? "custom_days" : durationMode
+  const availableDurationOptions = isTrial
+    ? DURATION_OPTIONS.filter((option) => option.id !== "no_expiry")
+    : DURATION_OPTIONS
 
   const durationTriggerLabel =
-    DURATION_OPTIONS.find((item) => item.id === durationMode)?.labelFor(
-      billingCycle
-    ) ?? "1 billing cycle"
+    availableDurationOptions
+      .find((item) => item.id === effectiveDurationMode)
+      ?.labelFor(billingCycle) ?? "1 billing cycle"
 
   const parsedDays = Math.max(
     1,
-    Math.min(3650, Number.parseInt(durationDays, 10) || 30)
+    Math.min(3650, Number.parseInt(durationDays, 10) || (isTrial ? 14 : 30))
   )
+
+  const handleSubscriptionStatusChange = (next: string) => {
+    const status = next as AdminPlanActivationStatus
+    onSubscriptionStatusChange?.(status)
+    if (status === "trialing" && durationMode === "no_expiry") {
+      onDurationModeChange("custom_days")
+      const parsed = Number.parseInt(durationDays, 10)
+      if (!durationDays.trim() || !Number.isFinite(parsed) || parsed < 1 || parsed > 3650) {
+        onDurationDaysChange("14")
+      }
+    }
+  }
 
   const periodPreview = React.useMemo(() => {
     if (planCode === "free") {
       return "Standard Free plan with no expiration."
     }
-    if (durationMode === "no_expiry") {
+    if (effectiveDurationMode === "no_expiry") {
       return "Stays active indefinitely with no automatic expiration."
     }
     const existingEnd = currentPeriodEnd ? new Date(currentPeriodEnd) : null
     const { periodEnd } = computeManualSubscriptionPeriod({
       planCode,
       billingCycle,
-      durationMode,
+      durationMode: effectiveDurationMode,
       durationDays: parsedDays,
       currentPeriodEnd:
         existingEnd && !Number.isNaN(existingEnd.getTime()) ? existingEnd : null,
       extendCurrentPeriod: Boolean(canExtendCurrentPeriod && extendCurrentPeriod),
     })
-    return periodEnd
-      ? `Active until ${formatShortPlanDate(periodEnd.toISOString())}.`
-      : "Stays active indefinitely."
+    if (!periodEnd) {
+      return "Stays active indefinitely."
+    }
+    return isTrial
+      ? `Trial ends ${formatShortPlanDate(periodEnd.toISOString())}.`
+      : `Active until ${formatShortPlanDate(periodEnd.toISOString())}.`
   }, [
     billingCycle,
     canExtendCurrentPeriod,
     currentPeriodEnd,
-    durationMode,
+    effectiveDurationMode,
     extendCurrentPeriod,
+    isTrial,
     parsedDays,
     planCode,
   ])
@@ -277,13 +324,38 @@ export function PlanScheduleFields({
 
       {planCode !== "free" ? (
         <>
+          {onSubscriptionStatusChange ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-body-small-medium text-text-primary">
+                Plan mode
+              </span>
+              <SegmentedToggleGroup.Root
+                value={subscriptionStatus}
+                onValueChange={handleSubscriptionStatusChange}
+                aria-label={`${ariaLabelPrefix} mode`}
+              >
+                <SegmentedToggleGroup.Item value="active">
+                  Paid
+                </SegmentedToggleGroup.Item>
+                <SegmentedToggleGroup.Item value="trialing">
+                  Free trial
+                </SegmentedToggleGroup.Item>
+              </SegmentedToggleGroup.Root>
+              {isTrial ? (
+                <p className="text-body-mini-regular text-text-secondary">
+                  Trial plans require an end date and downgrade to Free
+                  automatically when the trial ends.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
             <div className="flex flex-col gap-1.5">
               <span className="text-body-small-medium text-text-primary">
                 Billing cycle
               </span>
               <SegmentedToggleGroup.Root
-                size="small"
                 value={billingCycle}
                 onValueChange={(next) =>
                   onBillingCycleChange(next as SubscriptionBillingCycle)
@@ -313,12 +385,12 @@ export function PlanScheduleFields({
                 </Dropdown.Trigger>
                 <Dropdown.Content fullWidth align="start">
                   <Dropdown.RadioGroup
-                    value={durationMode}
+                    value={effectiveDurationMode}
                     onValueChange={(next) =>
                       onDurationModeChange(next as AdminPlanDurationMode)
                     }
                   >
-                    {DURATION_OPTIONS.map((option) => (
+                    {availableDurationOptions.map((option) => (
                       <Dropdown.RadioItem key={option.id} value={option.id}>
                         {option.labelFor(billingCycle)}
                       </Dropdown.RadioItem>
@@ -329,7 +401,7 @@ export function PlanScheduleFields({
             </div>
           </div>
 
-          {durationMode === "custom_days" ? (
+          {effectiveDurationMode === "custom_days" ? (
             <Input
               label="Duration (days)"
               type="number"
@@ -341,7 +413,7 @@ export function PlanScheduleFields({
           ) : null}
 
           {canExtendCurrentPeriod &&
-          durationMode !== "no_expiry" &&
+          effectiveDurationMode !== "no_expiry" &&
           currentPeriodEnd &&
           onExtendCurrentPeriodChange ? (
             <div className="flex items-center justify-between gap-3">

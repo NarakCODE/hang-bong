@@ -126,6 +126,19 @@ async function prepareImageForUpload(
   return { imageBase64, contentType: uploadType }
 }
 
+export async function prepareValidatedImageUpload(
+  file: File
+): Promise<{ imageBase64: string; contentType: AllowedImageType } | null> {
+  const mimeType = inferImageMimeType(file)
+  if (!mimeType) {
+    toast.warning({
+      heading: `Skipped ${file.name} (use JPG, PNG, WebP, GIF, or AVIF)`,
+    })
+    return null
+  }
+  return prepareImageForUpload(file, mimeType)
+}
+
 export async function uploadValidatedImages(options: {
   files: File[]
   maxRemaining: number

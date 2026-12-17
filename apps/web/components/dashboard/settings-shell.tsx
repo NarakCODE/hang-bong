@@ -19,6 +19,7 @@ import {
   WebhookIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { PrinterIcon } from "lucide-react"
 
 import { ActiveBar } from "@workspace/ui/components/ui/active-bar"
 import { Kbd } from "@workspace/ui/components/ui/kbd"
@@ -131,6 +132,7 @@ const SECTION_ICONS: Record<SettingsSectionId, React.ReactNode> = {
       className="size-4 shrink-0"
     />
   ),
+  printing: <PrinterIcon aria-hidden="true" className="size-4 shrink-0" />,
   "quick-replies": (
     <HugeiconsIcon
       icon={Message01Icon}

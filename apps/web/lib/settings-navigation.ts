@@ -10,6 +10,7 @@ export type SettingsSectionId =
   | "channels"
   | "payments"
   | "delivery"
+  | "printing"
   | "quick-replies"
   | "webhooks"
 
@@ -108,6 +109,15 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
     keywords: "shipping carrier zones fees free shipping",
   },
   {
+    id: "printing",
+    href: "/settings/printing",
+    group: "store",
+    labelEn: "Printing & labels",
+    labelKm: "ការបោះពុម្ព និងស្លាក",
+    keywords:
+      "print invoice receipt parcel sticker thermal 80mm 58mm 100x150 a4 khmer auto print",
+  },
+  {
     id: "quick-replies",
     href: "/settings/quick-replies",
     group: "features",
@@ -145,6 +155,8 @@ export function canAccessSettingsSection(
       return access.channels
     case "delivery":
       return access.delivery
+    case "printing":
+      return access.delivery || access.store
     case "quick-replies":
       return Boolean(access.quickReplies)
     case "webhooks":
@@ -215,6 +227,12 @@ export function resolveSettingsSectionFromTab(
     candidate = "payments"
   } else if (normalized === "delivery") {
     candidate = "delivery"
+  } else if (
+    normalized === "printing" ||
+    normalized === "print" ||
+    normalized === "labels"
+  ) {
+    candidate = "printing"
   } else if (normalized === "quick-replies" || normalized === "quick_replies") {
     candidate = "quick-replies"
   }

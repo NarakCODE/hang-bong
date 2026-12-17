@@ -635,17 +635,41 @@ function Button({
     )
   }
 
+  const { onClick: propOnClick, onKeyDown: propOnKeyDown, ...buttonProps } =
+    props
+  const isNativeDisabled = Boolean(disabled)
+  const isAriaDisabled =
+    !isNativeDisabled && (isLoading || buttonProps["aria-disabled"] === true || buttonProps["aria-disabled"] === "true")
+
   return (
     <button
       type={type}
-      disabled={isDisabled}
+      disabled={isNativeDisabled}
+      aria-disabled={isAriaDisabled || undefined}
       aria-busy={isLoading || undefined}
       aria-invalid={error || undefined}
       data-slot="button"
       data-mode={resolvedMode}
       data-size={normalizedSize}
       className={classes}
-      {...props}
+      {...buttonProps}
+      onClick={(event) => {
+        if (isLoading || isAriaDisabled) {
+          event.preventDefault()
+          return
+        }
+        propOnClick?.(event)
+      }}
+      onKeyDown={(event) => {
+        if (
+          (isLoading || isAriaDisabled) &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault()
+          return
+        }
+        propOnKeyDown?.(event)
+      }}
     >
       {innerContent}
     </button>

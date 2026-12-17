@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+import Image from "next/image"
 import { Avatar, Button } from "@telegram-apps/telegram-ui"
 import {
   MegaphoneIcon
@@ -8,6 +10,7 @@ import {
 import { triggerHaptic } from "@/components/storefront/telegram-webapp"
 import type { CategoryRecord } from "@/lib/api/schemas"
 import type { PublicStorefrontData } from "@/lib/api/storefront"
+import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { LinkSquare02Icon, SearchIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -37,8 +40,13 @@ export function StorefrontHeader({
   search,
   onSearchChange,
 }: StorefrontHeaderProps) {
+  const [failedCoverSrc, setFailedCoverSrc] = React.useState<string | null>(
+    null
+  )
   const ui = store.uiConfig
   const storeTitle = ui.displayName || store.name
+  const coverUrl = toSafeMediaUrl(ui.coverImageUrl)
+  const hasCover = Boolean(coverUrl) && failedCoverSrc !== coverUrl
   const hasAnnouncement = Boolean(
     ui.showAnnouncement && ui.announcement.trim()
   )
@@ -46,7 +54,23 @@ export function StorefrontHeader({
   return (
     <>
       <div className="flex flex-col">
-        {hasAnnouncement ? (
+        {hasCover && coverUrl ? (
+          <div className="relative aspect-3/1 max-h-44 w-full overflow-hidden border-b border-border-gray bg-bg-secondary">
+            <Image
+              src={coverUrl}
+              alt={`${storeTitle} cover`}
+              fill
+              sizes="100vw"
+              priority
+              unoptimized
+              decoding="async"
+              onError={() => setFailedCoverSrc(coverUrl)}
+              className="object-cover"
+            />
+          </div>
+        ) : null}
+
+        {!hasCover && hasAnnouncement ? (
           <div className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-blue-border bg-blue-muted-fill px-3 py-2 text-body-mini-medium text-blue-emphasis">
             <MegaphoneIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span
@@ -60,14 +84,35 @@ export function StorefrontHeader({
           </div>
         ) : null}
 
-        <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2.5">
-          <div className="flex min-w-0 items-center gap-3">
-            <Avatar
-              size={40}
-              src={logoUrl}
-              alt={storeTitle}
-              className="shrink-0 ring-1 ring-inset ring-border"
-            />
+        <div
+          className={cn(
+            "flex items-center justify-between gap-3 px-4 pb-2.5",
+            hasCover ? "pt-2.5" : "pt-3"
+          )}
+        >
+          <div
+            className={cn(
+              "flex min-w-0 gap-3",
+              hasCover ? "items-end" : "items-center"
+            )}
+          >
+            {hasCover ? (
+              <div className="-mt-8 shrink-0 rounded-full bg-bg-base p-0.5 ring-2 ring-bg-base">
+                <Avatar
+                  size={48}
+                  src={logoUrl}
+                  alt={storeTitle}
+                  className="shrink-0 ring-1 ring-inset ring-border"
+                />
+              </div>
+            ) : (
+              <Avatar
+                size={40}
+                src={logoUrl}
+                alt={storeTitle}
+                className="shrink-0 ring-1 ring-inset ring-border"
+              />
+            )}
             <div className="flex min-w-0 flex-col gap-0.5">
               <h1
                 className={cn(
@@ -104,6 +149,20 @@ export function StorefrontHeader({
             </Button>
           ) : null}
         </div>
+
+        {hasCover && hasAnnouncement ? (
+          <div className="mx-4 mb-1.5 flex items-start gap-2 rounded-lg border border-blue-border bg-blue-muted-fill px-3 py-2 text-body-mini-medium text-blue-emphasis">
+            <MegaphoneIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span
+              className={cn(
+                "min-w-0 flex-1",
+                KHMER_SCRIPT_RE.test(ui.announcement) && "leading-relaxed"
+              )}
+            >
+              {ui.announcement}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <div className="hangbong-tma-sticky-bar flex flex-col gap-2 py-2.5">

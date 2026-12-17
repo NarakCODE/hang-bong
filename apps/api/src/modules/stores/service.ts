@@ -274,6 +274,7 @@ export async function createStore(
             assignedPlanCycle: users.assignedPlanCycle,
             assignedPlanDurationDays: users.assignedPlanDurationDays,
             assignedPlanNoExpiry: users.assignedPlanNoExpiry,
+            assignedPlanStatus: users.assignedPlanStatus,
             assignedPlanAppliedAt: users.assignedPlanAppliedAt,
           })
           .from(users)
@@ -348,6 +349,10 @@ export async function createStore(
               billingCycle: lockedOwner.assignedPlanCycle ?? "monthly",
               durationMode,
               durationDays: lockedOwner.assignedPlanDurationDays,
+              subscriptionStatus:
+                lockedOwner.assignedPlanStatus === "trialing"
+                  ? "trialing"
+                  : "active",
               now: appliedNow,
             },
             { tx }
@@ -1433,23 +1438,28 @@ export async function toStoreDto(
     botUsername: string | null
   }
 ) {
-  const [logoUrl, staticQrImageUrl, resolvedTelegram] = await Promise.all([
-    resolveMediaUrl(store.logoUrl),
-    resolveMediaUrl(store.paymentConfigJson.staticQrImageUrl ?? null),
-    telegramSummary
-      ? Promise.resolve(telegramSummary)
-      : getTelegramSummaryByStoreIds([store.id]).then(
-          (map) =>
-            map.get(store.id) ?? {
-              botConnected: false,
-              botId: null,
-              botUsername: null,
-            }
-        ),
-  ])
+  const [logoUrl, coverImageUrl, staticQrImageUrl, resolvedTelegram] =
+    await Promise.all([
+      resolveMediaUrl(store.logoUrl),
+      resolveMediaUrl(store.uiConfigJson.coverImageUrl ?? null),
+      resolveMediaUrl(store.paymentConfigJson.staticQrImageUrl ?? null),
+      telegramSummary
+        ? Promise.resolve(telegramSummary)
+        : getTelegramSummaryByStoreIds([store.id]).then(
+            (map) =>
+              map.get(store.id) ?? {
+                botConnected: false,
+                botId: null,
+                botUsername: null,
+              }
+          ),
+    ])
   const paymentConfig = staticQrImageUrl
     ? { ...store.paymentConfigJson, staticQrImageUrl }
     : store.paymentConfigJson
+  const uiConfig = coverImageUrl
+    ? { ...store.uiConfigJson, coverImageUrl }
+    : store.uiConfigJson
   return {
     id: store.id,
     name: store.name,
@@ -1468,7 +1478,7 @@ export async function toStoreDto(
     botConnected: resolvedTelegram.botConnected,
     webhookConfigured: resolvedTelegram.botConnected,
     botUiConfig: sanitizeBotUiConfig(store.botUiConfigJson),
-    uiConfig: store.uiConfigJson,
+    uiConfig,
     aiAutoReplyConfig:
       store.aiAutoReplyConfigJson ?? defaultAiAutoReplyConfig(),
     paymentConfig,

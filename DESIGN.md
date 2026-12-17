@@ -31,7 +31,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
     - Pending / low stock / amber: `bg-amber-muted-fill`, `border-amber-border`, `text-amber-emphasis`.
     - Rejected / out of stock / red: `bg-red-muted-fill`, `border-red-border`, `text-red-emphasis`.
     - Fulfillment / cyan & roles / purple: `bg-cyan-muted-fill` / `text-cyan-emphasis`, `bg-purple-muted-fill` / `text-purple-emphasis`.
-  - **Brand identity:** Reserve `text-brand-cobalt` (`--hangbong-primary: #2563ff`) for `HangBongWordmark` and `HangBongLogo` on light/neutral surfaces. The live `HangBongMark` is the new-brand square glyph (`#2563FF` tile, white mark, `fill-brand-mark`) from `new-brand/`; pass `generation="legacy"` for the previous cobalt `#1647FF` rounded-square `h`. Use `text-blue-emphasis` / `text-brand-text` / `text-blue-base` for adaptive interactive blue text and icons in dark mode.
+  - **Brand identity:** Reserve `text-brand-cobalt` (`--hangbong-primary: #2563ff`) for `HangBongWordmark` and `HangBongLogo` on light/neutral surfaces. The live `HangBongMark` is the bold Crown split geometric `HB` glyph (`#2563FF` `rx="56"` tile, white mark, `fill-brand-mark`). Use `text-blue-emphasis` / `text-brand-text` / `text-blue-base` for adaptive interactive blue text and icons in dark mode.
 - **Use one type scale (NarakUI utilities, weights 400 and 500 only):**
   - Page title / KPI value: `text-title-small-medium` (`24px / 32px`, 500) or `text-title-mini-medium` (`18px / 24px`, 500).
   - Section / card title: `text-body-regular-medium` (`14px / 20px`, 500).
@@ -59,10 +59,9 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
 
 ## Surfaces
 
-- **Use the new-brand square HangBong mark (`HangBongMark`, `#2563FF` tile with the white glyph) and `Plus Jakarta Sans` (`--font-brand`) `"HangBong"` wordmark lockup (`HangBongWordmark` / `HangBongLogo`) from `apps/web/components/brand/hangbong-logo.tsx`. Serve `apps/web/public/icon.svg` and `apps/web/public/icons/hangbong-cobalt.svg` as the favicon. Keep the previous rounded-square `#1647FF` `h` available as `generation="legacy"` and under `apps/web/public/icons/legacy/`.**
-  Why: the new-brand glyph replaces the live icon and favicon, while the previous mark stays callable so existing lockups can still be rendered.
-  <!-- 2026-11-25: HangBong-Refined-SVG-Kit "Single solid cobalt #1647FF" -->
-  <!-- 2026-12-11: "replace the branding icon and assets using new-brand override to the system and keep the old version too" -->
+- **Use the bold Crown split HangBong mark (`HangBongMark`, `#2563FF` `rx="56"` tile with the white split-bowl `HB` glyph) and `Plus Jakarta Sans` (`--font-brand`) `"HangBong"` wordmark lockup (`HangBongWordmark` / `HangBongLogo`) from `apps/web/components/brand/hangbong-logo.tsx`. Serve `apps/web/public/icon.svg` and `apps/web/public/icons/hangbong-cobalt.svg` as the favicon.**
+  Why: keeps one unified, high-legibility geometric `HB` mark across favicons, Telegram circular avatars, and product surfaces without legacy mark drift.
+  <!-- 2026-12-16: "apply Crown split as logo and delete the old" -->
 
 - **Never nest cards inside cards, never add glow effects, and never stack a border, shadow, and background change on the same container.**
   Why: stacked surface treatments create visual clutter; separate groups with whitespace, a single `border-border-gray`, or a neutral surface step (`bg-bg-secondary`).

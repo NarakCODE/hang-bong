@@ -11,7 +11,7 @@ import { Button } from "@workspace/ui/components/ui/button"
 import { Combobox } from "@workspace/ui/components/ui/combobox"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
-import { StoreLogo } from "@/components/brand/store-logo"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   SETTINGS_CONTROL_CLASS,
   SETTINGS_DROPDOWN_CLASS,
@@ -22,13 +22,16 @@ import {
   parseStoreSlug,
   useSettingsWorkspace,
 } from "@/components/dashboard/settings-workspace-provider"
+import { StorefrontCoverEditor } from "@/components/dashboard/storefront-cover-editor"
 import { containsKhmer } from "@/components/inbox/inbox-utils"
 import {
   useCambodiaLocationState,
   type CambodiaDivisionOption,
 } from "@/components/location/location-picker"
+import { useUploadProductImage } from "@/hooks"
 import { resolveStorefrontUrlPrefix } from "@/lib/app-url"
-import type { Currency } from "@/lib/hangbong-types"
+import { hasStorePermission, type Currency } from "@/lib/hangbong-types"
+import { uploadValidatedImages } from "@/lib/upload-image"
 import { cn } from "@/lib/utils"
 
 interface LocationDivisionRowProps {
@@ -494,26 +497,46 @@ export default function SettingsStorePage() {
     openDeleteStoreModal,
   } = useSettingsWorkspace()
 
+  const { role, updateStorefrontUi, isActionPending } = useHangBong()
+  const uploadCoverMutation = useUploadProductImage(activeStore.id)
+
   if (storeUnavailable || !canManageStore) return null
+
+  const canEditCover =
+    !impersonation &&
+    hasStorePermission(role, "builder:edit") &&
+    hasStorePermission(role, "catalog:edit")
+  const savingCover = isActionPending("store:ui-config")
+
+  const handleUploadCoverFile = async (file: File): Promise<boolean> => {
+    const uploaded = await uploadValidatedImages({
+      files: [file],
+      maxRemaining: 1,
+      maxReachedMessage: "Select one cover image",
+      upload: uploadCoverMutation.mutate,
+    })
+    const url = uploaded[0]
+    if (!url) return false
+    return updateStorefrontUi({ coverImageUrl: url })
+  }
+
+  const handleRemoveCover = async (): Promise<boolean> => {
+    return updateStorefrontUi({ coverImageUrl: null })
+  }
 
   return (
     <div id="settings-store" className="flex flex-col gap-8">
       <SettingsGroup title="Store profile">
-        <div className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
-          <StoreLogo
-            src={activeStore.logoUrl}
-            name={name || activeStore.name}
-            size="lg"
-          />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-body-small-medium text-text-primary">
-              {name || activeStore.name}
-            </span>
-            <span className="truncate font-mono text-body-mini-regular text-text-secondary">
-              {`${resolveStorefrontUrlPrefix()}${slug || "your-store"}`}
-            </span>
-          </div>
-        </div>
+        <StorefrontCoverEditor
+          coverImageUrl={activeStore.uiConfig.coverImageUrl}
+          logoUrl={activeStore.logoUrl}
+          storeName={name || activeStore.name}
+          subtitle={`${resolveStorefrontUrlPrefix()}${slug || "your-store"}`}
+          canEdit={canEditCover}
+          busy={savingCover}
+          onUploadCroppedFile={handleUploadCoverFile}
+          onRemoveCover={handleRemoveCover}
+        />
         <SettingsRow
           title="Store name"
           htmlFor="settings-store-name"

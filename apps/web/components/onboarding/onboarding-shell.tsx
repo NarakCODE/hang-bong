@@ -57,14 +57,14 @@ export function OnboardingShell({
     typeof progress === "number" ? Math.max(0, Math.min(1, progress)) : null
 
   return (
-    <div className="flex min-h-svh flex-col bg-bg-base text-text-primary">
-      <header className="sticky top-0 z-30 border-b border-border-gray bg-bg-primary">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-dvh flex-col bg-bg-base text-text-primary">
+      <header className="sticky top-0 z-30 border-b border-border-gray bg-bg-primary pt-[env(safe-area-inset-top,0px)]">
+        <div className="mx-auto flex h-12 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 md:h-14 lg:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href={backHref ?? "/"}
               aria-label="HangBong home"
-              className="inline-flex shrink-0 items-center gap-2 rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex shrink-0 touch-manipulation items-center gap-2 rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <HangBongMark className="size-5 shrink-0" />
               <HangBongWordmark
@@ -87,6 +87,7 @@ export function OnboardingShell({
                   size="small"
                   href={backHref}
                   iconStart="arrow-left"
+                  className="touch-manipulation"
                 >
                   <span className="hidden sm:inline">{backLabel}</span>
                   <span className="sm:hidden">Dashboard</span>
@@ -109,7 +110,7 @@ export function OnboardingShell({
               mode="ghost"
               size="small"
               aria-label={logoutLabel}
-              className="max-sm:size-7 max-sm:ps-0 max-sm:pe-0"
+              className="touch-manipulation max-sm:size-7 max-sm:ps-0 max-sm:pe-0"
               iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
               loading={{ isLoading: loggingOut }}
               onClick={() => void handleLogout()}
@@ -141,26 +142,32 @@ export function OnboardingShell({
 
       <main
         aria-label={mainLabel}
-        className="mx-auto flex w-full max-w-5xl flex-1 scroll-pt-16 flex-col justify-start px-4 pt-5 pb-12 sm:px-6 sm:pt-6 md:pt-10 lg:px-8"
+        className="flex w-full flex-1 scroll-pt-16 flex-col justify-start px-0 pt-0 pb-0 md:mx-auto md:max-w-5xl md:px-6 md:pt-10 md:pb-12 lg:px-8"
       >
         {sidebar || mobileNav ? (
-          <div className="foundation-row-enter flex flex-col gap-4 md:grid md:grid-cols-[13.5rem_minmax(0,1fr)] md:items-start md:gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
-            {mobileNav ? <div className="md:hidden">{mobileNav}</div> : null}
+          <div className="foundation-row-enter flex min-w-0 flex-1 flex-col md:grid md:flex-none md:grid-cols-[13.5rem_minmax(0,1fr)] md:items-start md:gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
+            {mobileNav ? (
+              <div className="border-b border-border-gray bg-bg-base px-4 py-2 sm:px-6 md:hidden">
+                {mobileNav}
+              </div>
+            ) : null}
             {sidebar ? (
               <aside className="hidden min-w-0 md:sticky md:top-24 md:flex md:flex-col md:gap-4">
                 {sidebar}
               </aside>
             ) : null}
-            <div className="min-w-0 w-full max-w-2xl">{children}</div>
+            <div className="flex min-w-0 w-full flex-1 flex-col md:max-w-2xl md:flex-none">
+              {children}
+            </div>
           </div>
         ) : (
-          <div className="foundation-row-enter mx-auto w-full max-w-2xl">
+          <div className="foundation-row-enter flex min-w-0 w-full flex-1 flex-col md:mx-auto md:max-w-2xl md:flex-none">
             {children}
           </div>
         )}
       </main>
 
-      <footer className="border-t border-border-gray bg-bg-base">
+      <footer className="hidden border-t border-border-gray bg-bg-base md:block">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-body-mini-regular text-text-tertiary sm:px-6 lg:px-8">
           <span>Copyright 2026 HangBong. All rights reserved.</span>
           {accountLabel ? (

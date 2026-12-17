@@ -6,7 +6,12 @@ import { usePathname } from "next/navigation"
 import type {
   ActivateStorePlanBody,
   ActivateUserPlanBody,
+  AdminOverviewDto,
   AdminPlanAssignmentInput,
+  AdminTriggerSubscriptionReminderResponse,
+  SubscriptionAlertChannel,
+  SubscriptionAlertDeliveryDto,
+  SubscriptionAlertMilestone,
   UserApprovalStatus,
 } from "@hangbong/contracts"
 import { toast } from "@workspace/ui/components/ui/toast"
@@ -14,6 +19,7 @@ import {
   runServerAction,
   useAdminBillingSubmissions,
   useAdminKyc,
+  useAdminOverview,
   useAdminStores,
   useAdminUsers,
   useAuditLogs,
@@ -30,12 +36,18 @@ import {
   emailSuperAdminForMerchant,
   overrideStoreEntitlement,
   reactivateAdminStore,
+  removeAdminStoreCover,
   resyncAdminWebhook,
   reviewAdminKyc,
   reviewAdminUserApproval,
+  revokeAdminUserSessions,
+  revokeStoreImpersonation,
   suspendAdminStore,
   syncAdminStoreLogo,
+  triggerAdminStoreSubscriptionReminder,
+  uploadAdminStoreCover,
 } from "@/lib/api/admin"
+import { clientReads } from "@/lib/api/client-reads"
 import {
   mapApiAuditLogToAdmin,
   mapApiKycToAdmin,
@@ -64,6 +76,8 @@ interface AdminContextValue {
   principalId: string
   adminRole: PlatformRole
   adminEmail: string
+  overview: AdminOverviewDto | null
+  overviewStatus: QueryStatus
   stores: AdminStoreRecord[]
   storesStatus: CursorQueryStatus
   kycSubmissions: KycSubmissionRecord[]
@@ -73,6 +87,7 @@ interface AdminContextValue {
   pendingApprovalsCount: number
   pendingKycCount: number
   pendingBillingCount: number
+  deadLetterCount: number
   impersonation: ImpersonationSession | null
   pendingKeys: ReadonlySet<string>
   isActionPending: (key: string) => boolean
@@ -86,6 +101,7 @@ interface AdminContextValue {
     userId: string,
     input: ActivateUserPlanBody
   ) => Promise<boolean>
+  revokeUserSessions: (userId: string) => Promise<boolean>
   emailSuperAdmin: (userId: string) => Promise<boolean>
   suspendStore: (storeId: string, reason: string) => Promise<boolean>
   reactivateStore: (storeId: string) => Promise<boolean>
@@ -102,15 +118,41 @@ interface AdminContextValue {
     storeId: string,
     input: ActivateStorePlanBody
   ) => Promise<boolean>
+  fetchStoreSubscriptionAlerts: (
+    storeId: string,
+    limit?: number
+  ) => Promise<SubscriptionAlertDeliveryDto[]>
+  sendStoreSubscriptionReminder: (
+    storeId: string,
+    input?: {
+      milestone?: SubscriptionAlertMilestone
+      channels?: SubscriptionAlertChannel[]
+      note?: string
+    }
+  ) => Promise<AdminTriggerSubscriptionReminderResponse>
   resyncWebhook: (storeId: string) => Promise<boolean>
   syncStoreLogo: (storeId: string) => Promise<boolean>
+  uploadStoreCover: (
+    storeId: string,
+    input: {
+      imageBase64: string
+      contentType:
+        | "image/jpeg"
+        | "image/png"
+        | "image/webp"
+        | "image/gif"
+        | "image/avif"
+    }
+  ) => Promise<boolean>
+  removeStoreCover: (storeId: string) => Promise<boolean>
   reviewKyc: (
     submissionId: string,
     decision: "approved" | "rejected",
     note?: string
   ) => Promise<boolean>
   startImpersonation: (storeId: string, reason: string) => Promise<boolean>
-  exitImpersonation: () => void
+  renewImpersonation: () => Promise<boolean>
+  exitImpersonation: () => Promise<void>
 }
 
 const AdminContext = React.createContext<AdminContextValue | null>(null)
@@ -140,9 +182,13 @@ export function AdminProvider({
   const pending = usePendingKeys()
   const runAction = pending.run
 
-  const needsAuditLogs =
-    pathname === "/admin" || pathname.startsWith("/admin/audit-logs")
+  const needsAuditLogs = pathname === "/admin"
 
+  const overviewQuery = useAdminOverview({
+    enabled: true,
+    principalId,
+    impersonationSessionId: impersonation?.id,
+  })
   const storesQuery = useAdminStores({
     enabled: true,
     principalId,
@@ -153,7 +199,7 @@ export function AdminProvider({
     enabled: needsAuditLogs,
     principalId,
     impersonationSessionId: impersonation?.id,
-    limit: 100,
+    limit: 20,
   })
   const kycQuery = useAdminKyc({
     enabled: true,
@@ -162,7 +208,7 @@ export function AdminProvider({
   })
   const canReadBilling = hasPlatformPermission(adminRole, "billing:read")
   const pendingBillingQuery = useAdminBillingSubmissions({
-    enabled: canReadBilling,
+    enabled: canReadBilling && !overviewQuery.data,
     principalId,
     impersonationSessionId: impersonation?.id,
     status: "pending",
@@ -170,13 +216,15 @@ export function AdminProvider({
   })
   const canManageUsers = hasPlatformPermission(adminRole, "users:manage")
   const pendingApprovalsQuery = useAdminUsers({
-    enabled: canManageUsers,
+    enabled: canManageUsers && !overviewQuery.data,
     principalId,
     impersonationSessionId: impersonation?.id,
     status: "pending",
     limit: 100,
   })
 
+  const overview = overviewQuery.data ?? null
+  const overviewStatus = useQueryStatus(overviewQuery)
   const storesStatus = useCursorQueryStatus(storesQuery)
   const auditLogsStatus = useCursorQueryStatus(auditLogsQuery)
   const kycStatus = useQueryStatus(kycQuery)
@@ -208,27 +256,38 @@ export function AdminProvider({
   )
 
   const pendingKycCount = React.useMemo(
-    () => kycSubmissions.filter((item) => item.status === "pending").length,
-    [kycSubmissions]
+    () =>
+      overview?.queues.pendingKyc ??
+      kycSubmissions.filter((item) => item.status === "pending").length,
+    [kycSubmissions, overview?.queues.pendingKyc]
   )
-  const pendingApprovalsCount = pendingApprovalsQuery.items.length
-  const pendingBillingCount = pendingBillingQuery.items.length
+  const pendingApprovalsCount =
+    overview?.queues.pendingUsers ?? pendingApprovalsQuery.items.length
+  const pendingBillingCount =
+    overview?.queues.pendingBillingSlips ?? pendingBillingQuery.items.length
+  const deadLetterCount = overview?.queues.deadLetterOutbox ?? 0
 
   const storesRef = React.useRef(stores)
   const kycRef = React.useRef(kycSubmissions)
-  const auditEnabledRef = React.useRef(needsAuditLogs)
+  const impersonationRef = React.useRef(impersonation)
   React.useEffect(() => {
     storesRef.current = stores
     kycRef.current = kycSubmissions
-    auditEnabledRef.current = needsAuditLogs
-  }, [kycSubmissions, needsAuditLogs, stores])
+    impersonationRef.current = impersonation
+  }, [impersonation, kycSubmissions, stores])
 
-  const refreshAuditIfActive = React.useCallback(() => {
-    if (auditEnabledRef.current && principalId) {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.adminAuditLogs(adminScope),
-      })
-    }
+  const invalidateAdminOverview = React.useCallback(() => {
+    if (!principalId) return
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.adminOverview(adminScope),
+    })
+  }, [adminScope, principalId, queryClient])
+
+  const invalidateAuditLogs = React.useCallback(() => {
+    if (!principalId) return
+    void queryClient.invalidateQueries({
+      queryKey: [...queryKeys.adminScope(adminScope), "audit-logs"],
+    })
   }, [adminScope, principalId, queryClient])
 
   const invalidateAdminStores = React.useCallback(() => {
@@ -239,14 +298,16 @@ export function AdminProvider({
     void queryClient.invalidateQueries({
       queryKey: [...queryKeys.adminScope(adminScope), "platform-revenue"],
     })
-  }, [adminScope, principalId, queryClient])
+    invalidateAdminOverview()
+  }, [adminScope, invalidateAdminOverview, principalId, queryClient])
 
   const invalidateAdminUsers = React.useCallback(() => {
     if (!principalId) return
     void queryClient.invalidateQueries({
       queryKey: [...queryKeys.adminScope(adminScope), "users"],
     })
-  }, [adminScope, principalId, queryClient])
+    invalidateAdminOverview()
+  }, [adminScope, invalidateAdminOverview, principalId, queryClient])
 
   const suspendStore = React.useCallback(
     async (storeId: string, reason: string): Promise<boolean> => {
@@ -260,7 +321,7 @@ export function AdminProvider({
           return false
         }
         invalidateAdminStores()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         toast.warning({
           heading: `Suspended ${target?.name ?? "store"}`,
           description: "Telegram webhook removed and store access revoked.",
@@ -269,7 +330,7 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAuditLogs, runAction]
   )
 
   const reactivateStore = React.useCallback(
@@ -284,13 +345,13 @@ export function AdminProvider({
           return false
         }
         invalidateAdminStores()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         toast.success({ heading: `Reactivated ${target?.name ?? "store"}` })
         return true
       })
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAuditLogs, runAction]
   )
 
   const overrideEntitlement = React.useCallback(
@@ -315,7 +376,7 @@ export function AdminProvider({
             return false
           }
           invalidateAdminStores()
-          refreshAuditIfActive()
+          invalidateAuditLogs()
           toast.success({
             heading: `Entitlements updated for ${target?.name ?? "store"}`,
           })
@@ -324,7 +385,7 @@ export function AdminProvider({
       )
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAuditLogs, runAction]
   )
 
   const activateStorePlan = React.useCallback(
@@ -343,21 +404,95 @@ export function AdminProvider({
         }
         invalidateAdminStores()
         invalidateAdminUsers()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         toast.success({
           heading: `Plan updated for ${target?.name ?? result.data.name}`,
           description:
             input.planCode === "free"
               ? "Store moved to Free plan."
-              : input.durationMode === "no_expiry"
-                ? `${input.planCode.toUpperCase()} active with no expiration.`
-                : `${input.planCode.toUpperCase()} (${input.billingCycle}) activated.`,
+              : input.subscriptionStatus === "trialing"
+                ? `${input.planCode} trial activated.`
+                : input.durationMode === "no_expiry"
+                  ? `${input.planCode} active with no expiration.`
+                  : `${input.planCode} (${input.billingCycle}) activated.`,
         })
         return true
       })
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, invalidateAdminUsers, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAdminUsers, invalidateAuditLogs, runAction]
+  )
+
+  const fetchStoreSubscriptionAlerts = React.useCallback(
+    async (
+      storeId: string,
+      limit = 30
+    ): Promise<SubscriptionAlertDeliveryDto[]> => {
+      const result = await clientReads.listAdminStoreSubscriptionAlerts(
+        storeId,
+        { limit },
+        impersonationRef.current?.id
+          ? { impersonationSessionId: impersonationRef.current.id }
+          : undefined
+      )
+      if (!result.ok) {
+        throw new Error(result.message)
+      }
+      return result.data
+    },
+    []
+  )
+
+  const sendStoreSubscriptionReminder = React.useCallback(
+    async (
+      storeId: string,
+      input?: {
+        milestone?: SubscriptionAlertMilestone
+        channels?: SubscriptionAlertChannel[]
+        note?: string
+      }
+    ): Promise<AdminTriggerSubscriptionReminderResponse> => {
+      let response: AdminTriggerSubscriptionReminderResponse | null = null
+      let failureMessage: string | null = null
+      const res = await runAction(`store:reminder:${storeId}`, async () => {
+        const result = await runServerAction(() =>
+          triggerAdminStoreSubscriptionReminder(storeId, input)
+        )
+        if (!result.ok) {
+          failureMessage = result.message
+          return false
+        }
+        response = result.data
+        if (principalId) {
+          void queryClient.invalidateQueries({
+            queryKey: [
+              ...queryKeys.adminScope(adminScope),
+              "stores",
+              storeId,
+              "subscription-alerts",
+            ],
+          })
+        }
+        invalidateAdminStores()
+        invalidateAuditLogs()
+        return true
+      })
+      if (!res.ok) {
+        throw new Error("A reminder request is already in progress.")
+      }
+      if (!response) {
+        throw new Error(failureMessage ?? "Could not send reminder.")
+      }
+      return response
+    },
+    [
+      adminScope,
+      invalidateAdminStores,
+      invalidateAuditLogs,
+      principalId,
+      queryClient,
+      runAction,
+    ]
   )
 
   const resyncWebhook = React.useCallback(
@@ -370,7 +505,7 @@ export function AdminProvider({
           return false
         }
         invalidateAdminStores()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         toast.success({
           heading: `Webhook resynced for ${target?.botUsername ?? "bot"}`,
           description: "Webhook secret rotated and bot store logo refreshed.",
@@ -379,7 +514,7 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAuditLogs, runAction]
   )
 
   const syncStoreLogo = React.useCallback(
@@ -392,7 +527,7 @@ export function AdminProvider({
           return false
         }
         invalidateAdminStores()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         toast.success({
           heading: `Bot logo synced for ${target?.name ?? "store"}`,
           description:
@@ -402,7 +537,62 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAuditLogs, runAction]
+  )
+
+  const uploadStoreCover = React.useCallback(
+    async (
+      storeId: string,
+      input: {
+        imageBase64: string
+        contentType:
+          | "image/jpeg"
+          | "image/png"
+          | "image/webp"
+          | "image/gif"
+          | "image/avif"
+      }
+    ): Promise<boolean> => {
+      const res = await runAction(`store:cover:${storeId}`, async () => {
+        const target = storesRef.current.find((s) => s.id === storeId)
+        const result = await runServerAction(() =>
+          uploadAdminStoreCover(storeId, input)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateAdminStores()
+        invalidateAuditLogs()
+        toast.success({
+          heading: `Storefront cover updated for ${target?.name ?? "store"}`,
+        })
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [invalidateAdminStores, invalidateAuditLogs, runAction]
+  )
+
+  const removeStoreCover = React.useCallback(
+    async (storeId: string): Promise<boolean> => {
+      const res = await runAction(`store:cover:${storeId}`, async () => {
+        const target = storesRef.current.find((s) => s.id === storeId)
+        const result = await runServerAction(() => removeAdminStoreCover(storeId))
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateAdminStores()
+        invalidateAuditLogs()
+        toast.success({
+          heading: `Storefront cover removed for ${target?.name ?? "store"}`,
+        })
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [invalidateAdminStores, invalidateAuditLogs, runAction]
   )
 
   const reviewKyc = React.useCallback(
@@ -426,7 +616,7 @@ export function AdminProvider({
           })
         }
         invalidateAdminStores()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         if (decision === "approved") {
           toast.success({
             heading: `KYC approved for ${target?.storeName ?? "store"}`,
@@ -445,9 +635,9 @@ export function AdminProvider({
     [
       adminScope,
       invalidateAdminStores,
+      invalidateAuditLogs,
       principalId,
       queryClient,
-      refreshAuditIfActive,
       runAction,
     ]
   )
@@ -469,14 +659,17 @@ export function AdminProvider({
         }
         invalidateAdminUsers()
         invalidateAdminStores()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         const label = result.data.email ?? result.data.displayName
         if (decision === "approved") {
           toast.success({
             heading: `Authorized ${label}`,
-            description: assignedPlan && assignedPlan.planCode !== "free"
-              ? `Merchant approved with ${assignedPlan.planCode} launch plan.`
-              : "Merchant can now create and launch stores in HangBong.",
+            description:
+              assignedPlan && assignedPlan.planCode !== "free"
+                ? assignedPlan.subscriptionStatus === "trialing"
+                  ? `Merchant approved with ${assignedPlan.planCode} trial launch plan.`
+                  : `Merchant approved with ${assignedPlan.planCode} launch plan.`
+                : "Merchant can now create and launch stores in HangBong.",
           })
         } else if (decision === "rejected") {
           toast.warning({
@@ -486,14 +679,15 @@ export function AdminProvider({
         } else {
           toast({
             heading: `Marked ${label} pending review`,
-            description: note?.trim() || "Store creation paused until re-authorized.",
+            description:
+              note?.trim() || "Store creation paused until re-authorized.",
           })
         }
         return true
       })
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, invalidateAdminUsers, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAdminUsers, invalidateAuditLogs, runAction]
   )
 
   const activateUserPlan = React.useCallback(
@@ -511,8 +705,12 @@ export function AdminProvider({
         }
         invalidateAdminUsers()
         invalidateAdminStores()
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         const label = result.data.email ?? result.data.displayName
+        const planModeSuffix =
+          input.planCode !== "free" && input.subscriptionStatus === "trialing"
+            ? " trial"
+            : ""
         toast.success({
           heading:
             (result.data.ownedStores?.length ?? 0) > 0
@@ -520,47 +718,76 @@ export function AdminProvider({
               : `Launch plan saved for ${label}`,
           description:
             (result.data.ownedStores?.length ?? 0) > 0
-              ? `${input.planCode.toUpperCase()} applied to merchant store.`
-              : `${input.planCode.toUpperCase()} will activate on their first store.`,
+              ? `${input.planCode}${planModeSuffix} applied to merchant store.`
+              : `${input.planCode}${planModeSuffix} will activate on their first store.`,
         })
         return true
       })
       return res.ok ? res.value : false
     },
-    [invalidateAdminStores, invalidateAdminUsers, refreshAuditIfActive, runAction]
+    [invalidateAdminStores, invalidateAdminUsers, invalidateAuditLogs, runAction]
+  )
+
+  const revokeUserSessions = React.useCallback(
+    async (userId: string): Promise<boolean> => {
+      const res = await runAction(`user:revoke-sessions:${userId}`, async () => {
+        const result = await runServerAction(() =>
+          revokeAdminUserSessions(userId)
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        invalidateAdminUsers()
+        invalidateAuditLogs()
+        toast.success({
+          heading: "Active sessions revoked",
+          description: "The user must sign in again on all devices.",
+        })
+        return true
+      })
+      return res.ok ? res.value : false
+    },
+    [invalidateAdminUsers, invalidateAuditLogs, runAction]
   )
 
   const emailSuperAdmin = React.useCallback(
     async (userId: string): Promise<boolean> => {
-      const res = await runAction(`user:email-super-admin:${userId}`, async () => {
-        const result = await runServerAction(() =>
-          emailSuperAdminForMerchant(userId)
-        )
-        if (!result.ok) {
-          toast.error({
-            heading: "Could not send email",
-            description: result.message,
+      const res = await runAction(
+        `user:email-super-admin:${userId}`,
+        async () => {
+          const result = await runServerAction(() =>
+            emailSuperAdminForMerchant(userId)
+          )
+          if (!result.ok) {
+            toast.error({
+              heading: "Could not send email",
+              description: result.message,
+            })
+            return false
+          }
+          invalidateAuditLogs()
+          toast.success({
+            heading: "Email sent to Super Admin",
+            description: `Review summary delivered to ${result.data.recipient}.`,
           })
-          return false
+          return true
         }
-        refreshAuditIfActive()
-        toast.success({
-          heading: "Email sent to Super Admin",
-          description: `Review summary delivered to ${result.data.recipient}.`,
-        })
-        return true
-      })
+      )
       return res.ok ? res.value : false
     },
-    [refreshAuditIfActive, runAction]
+    [invalidateAuditLogs, runAction]
   )
 
   const startImpersonation = React.useCallback(
     async (storeId: string, reason: string): Promise<boolean> => {
       const res = await runAction(`store:impersonate:${storeId}`, async () => {
         const target = storesRef.current.find((s) => s.id === storeId)
+        const trimmedReason = reason.trim()
         const result = await runServerAction(() =>
-          createStoreImpersonation(storeId)
+          createStoreImpersonation(storeId, {
+            reason: trimmedReason || undefined,
+          })
         )
         if (!result.ok) {
           toast.warning({ heading: result.message })
@@ -572,14 +799,14 @@ export function AdminProvider({
           storeId: result.data.storeId,
           storeName: target?.name ?? result.data.storeId,
           storeLogoUrl: target?.logoUrl ?? null,
-          reason,
+          reason: trimmedReason,
           startedBy: adminEmail,
           expiresAtMs: Number.isNaN(parsedExpiry)
             ? Date.now() + 15 * 60 * 1000
             : parsedExpiry,
         }
         setImpersonationSession(session)
-        refreshAuditIfActive()
+        invalidateAuditLogs()
         toast({
           heading: "Read-only support session started",
           description: `Viewing ${session.storeName} for 15 minutes.`,
@@ -588,19 +815,61 @@ export function AdminProvider({
       })
       return res.ok ? res.value : false
     },
-    [adminEmail, refreshAuditIfActive, runAction]
+    [adminEmail, invalidateAuditLogs, runAction]
   )
 
-  const exitImpersonation = React.useCallback(() => {
+  const renewImpersonation = React.useCallback(async (): Promise<boolean> => {
+    const current = impersonationRef.current
+    if (!current) return false
+    const res = await runAction(
+      `store:impersonate:renew:${current.storeId}`,
+      async () => {
+        const trimmedReason = current.reason.trim()
+        const result = await runServerAction(() =>
+          createStoreImpersonation(current.storeId, {
+            reason: trimmedReason || undefined,
+          })
+        )
+        if (!result.ok) {
+          toast.warning({ heading: result.message })
+          return false
+        }
+        const parsedExpiry = Date.parse(result.data.expiresAt)
+        setImpersonationSession({
+          ...current,
+          id: result.data.id,
+          expiresAtMs: Number.isNaN(parsedExpiry)
+            ? Date.now() + 15 * 60 * 1000
+            : parsedExpiry,
+        })
+        invalidateAuditLogs()
+        toast.success({
+          heading: "Support session renewed",
+          description: `Extended read-only access for ${current.storeName} by 15 minutes.`,
+        })
+        return true
+      }
+    )
+    return res.ok ? res.value : false
+  }, [invalidateAuditLogs, runAction])
+
+  const exitImpersonation = React.useCallback(async () => {
+    const current = impersonationRef.current
+    if (current?.id) {
+      await runServerAction(() => revokeStoreImpersonation(current.id))
+    }
     clearImpersonationSession()
+    invalidateAuditLogs()
     toast({ heading: "Exited read-only support mode" })
-  }, [])
+  }, [invalidateAuditLogs])
 
   const value = React.useMemo<AdminContextValue>(
     () => ({
       principalId,
       adminRole,
       adminEmail,
+      overview,
+      overviewStatus,
       stores,
       storesStatus,
       kycSubmissions,
@@ -610,26 +879,35 @@ export function AdminProvider({
       pendingApprovalsCount,
       pendingKycCount,
       pendingBillingCount,
+      deadLetterCount,
       impersonation,
       pendingKeys: pending.pendingKeys,
       isActionPending: pending.isPending,
       reviewUserApproval,
       activateUserPlan,
+      revokeUserSessions,
       emailSuperAdmin,
       suspendStore,
       reactivateStore,
       overrideEntitlement,
       activateStorePlan,
+      fetchStoreSubscriptionAlerts,
+      sendStoreSubscriptionReminder,
       resyncWebhook,
       syncStoreLogo,
+      uploadStoreCover,
+      removeStoreCover,
       reviewKyc,
       startImpersonation,
+      renewImpersonation,
       exitImpersonation,
     }),
     [
       principalId,
       adminRole,
       adminEmail,
+      overview,
+      overviewStatus,
       stores,
       storesStatus,
       kycSubmissions,
@@ -639,20 +917,27 @@ export function AdminProvider({
       pendingApprovalsCount,
       pendingKycCount,
       pendingBillingCount,
+      deadLetterCount,
       impersonation,
       pending.pendingKeys,
       pending.isPending,
       reviewUserApproval,
       activateUserPlan,
+      revokeUserSessions,
       emailSuperAdmin,
       suspendStore,
       reactivateStore,
       overrideEntitlement,
       activateStorePlan,
+      fetchStoreSubscriptionAlerts,
+      sendStoreSubscriptionReminder,
       resyncWebhook,
       syncStoreLogo,
+      uploadStoreCover,
+      removeStoreCover,
       reviewKyc,
       startImpersonation,
+      renewImpersonation,
       exitImpersonation,
     ]
   )

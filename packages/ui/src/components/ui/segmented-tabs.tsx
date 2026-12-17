@@ -158,7 +158,7 @@ export interface SegmentedToggleGroupRootProps extends ComponentProps<'div'> {
 function SegmentedToggleGroupRoot({
   value,
   onValueChange,
-  size = 'small',
+  size = 'regular',
   className,
   children,
   ref,
@@ -218,7 +218,7 @@ function SegmentedToggleGroupItem({
 }: SegmentedToggleGroupItemProps) {
   const context = useContext(SegmentedToggleGroupContext);
   const isSelected = context?.value === value;
-  const resolvedSize = size ?? context?.size ?? 'small';
+  const resolvedSize = size ?? context?.size ?? 'regular';
 
   const classes = cn(
     SEGMENTED_PILL_CLASSES,

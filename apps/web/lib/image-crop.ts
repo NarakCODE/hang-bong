@@ -3,7 +3,13 @@
 import { inferImageMimeType, type AllowedImageType } from "@/lib/upload-image"
 
 export type ImageCropShape = "circle" | "square" | "rect"
-export type ImageCropAspectId = "square" | "portrait" | "landscape" | "original"
+export type ImageCropAspectId =
+  | "square"
+  | "portrait"
+  | "landscape"
+  | "banner"
+  | "widescreen"
+  | "original"
 
 export interface ImageCropAspectPreset {
   id: ImageCropAspectId
@@ -16,6 +22,11 @@ export const DEFAULT_IMAGE_CROP_PRESETS: readonly ImageCropAspectPreset[] = [
   { id: "portrait", label: "4:5", ratio: 4 / 5 },
   { id: "landscape", label: "4:3", ratio: 4 / 3 },
   { id: "original", label: "Original", ratio: null },
+]
+
+export const COVER_IMAGE_CROP_PRESETS: readonly ImageCropAspectPreset[] = [
+  { id: "banner", label: "3:1", ratio: 3 },
+  { id: "widescreen", label: "16:9", ratio: 16 / 9 },
 ]
 
 export const CROP_MIN_ZOOM = 1
