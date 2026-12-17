@@ -260,9 +260,11 @@ export const PAYMENT_MODE_LABELS: Record<
 
 export type OnboardingStepId =
   | "password"
+  | "platform"
+  | "store"
   | "business_type"
-  | "basics"
-  | "connect"
+  | "bot"
+  | "plans"
 
 export interface OwnerProfile {
   name: string
