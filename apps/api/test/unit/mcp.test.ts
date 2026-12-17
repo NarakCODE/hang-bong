@@ -9,6 +9,8 @@ import {
   handleMcpJsonRpcRequest,
   isAllowedMcpCorsOrigin,
   isAllowedMcpRedirectUri,
+  isGoogleManagedRedirectUri,
+  isValidExternalMcpClientId,
   resolveMcpOrigin,
   verifyPkceS256,
 } from "../../src/modules/mcp/pure.js"
@@ -52,6 +54,30 @@ describe("mcp protocol and oauth pure helpers", () => {
       ),
       false
     )
+
+    assert.equal(
+      isGoogleManagedRedirectUri(
+        "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-108b6fe20c373d906d936a7f"
+      ),
+      true
+    )
+    assert.equal(
+      isGoogleManagedRedirectUri("http://127.0.0.1:6274/oauth/callback"),
+      false
+    )
+    assert.equal(
+      isGoogleManagedRedirectUri("https://evil.example/r/x"),
+      false
+    )
+    assert.equal(
+      isValidExternalMcpClientId(
+        "619069630775-rplrab3ntouth07qva1elr84ggqfjfn3.apps.googleusercontent.com"
+      ),
+      true
+    )
+    assert.equal(isValidExternalMcpClientId(""), false)
+    assert.equal(isValidExternalMcpClientId("bad client id"), false)
+    assert.equal(isValidExternalMcpClientId("bad\nclient"), false)
   })
 
   it("verifies PKCE S256 challenges strictly", () => {
