@@ -319,6 +319,36 @@ export function buildAuthorizationServerMetadata(origin: string) {
   }
 }
 
+export function isGoogleManagedRedirectUri(uri: string): boolean {
+  if (!uri || uri.length > 2048) return false
+  let parsed: URL
+  try {
+    parsed = new URL(uri)
+  } catch {
+    return false
+  }
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hash ||
+    parsed.username ||
+    parsed.password
+  ) {
+    return false
+  }
+  const host = parsed.hostname.toLowerCase()
+  const allowedPrefixes = GOOGLE_REDIRECT_PATHS_BY_HOST[host]
+  if (!allowedPrefixes) return false
+  return allowedPrefixes.some((prefix) =>
+    prefix.endsWith("/")
+      ? parsed.pathname.startsWith(prefix)
+      : parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`)
+  )
+}
+
+export function isValidExternalMcpClientId(clientId: string): boolean {
+  return /^[A-Za-z0-9._:@-]{4,256}$/.test(clientId)
+}
+
 export function isAllowedMcpRedirectUri(
   uri: string,
   extraAllowedCsv?: string
