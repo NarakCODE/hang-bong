@@ -168,9 +168,12 @@ function StockHistoryDrawerBody() {
           retrying={query.refreshing || query.loading}
         />
       ) : entries.length === 0 ? (
-        <p className="py-6 text-body-small-regular text-text-tertiary">
-          No stock adjustments recorded yet.
-        </p>
+        <EmptyState
+          size="section"
+          icon="archive"
+          title="No stock adjustments yet"
+          description="Restocks, recounts, and damaged-stock changes will appear here as your team updates inventory."
+        />
       ) : (
         <>
           <div

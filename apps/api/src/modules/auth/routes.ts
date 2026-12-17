@@ -6,6 +6,8 @@ import {
   bindEmailResendBodySchema,
   bindEmailStartBodySchema,
   bindEmailVerifyBodySchema,
+  facebookOAuthCallbackBodySchema,
+  facebookOAuthStartBodySchema,
   forgotPasswordBodySchema,
   forgotPasswordResendBodySchema,
   forgotPasswordVerifyBodySchema,
@@ -44,6 +46,7 @@ import {
   type AuthActivityCallback,
   beginMfaSetup,
   completeEmailRegistration,
+  completeFacebookOAuth,
   completeGoogleOAuth,
   completeTelegramOAuth,
   confirmMfa,
@@ -59,6 +62,7 @@ import {
   setupInitialPassword,
   startBindEmail,
   startEmailRegistration,
+  startFacebookOAuth,
   startGoogleOAuth,
   startTelegramOAuth,
   updateUserProfile,
@@ -280,6 +284,43 @@ export async function registerAuthRoutes(
       const result = await completeTelegramOAuth(request.body, {
         geoContext,
         logger: request.log,
+        onAuthActivity: buildAuthActivityHandler(
+          request,
+          options?.onAuthActivity,
+          geoContext.countryCode
+        ),
+      })
+      if (!result.mfaRequired) {
+        reply.setCookie("hb_session", result.accessToken, cookie)
+      }
+      return { data: result }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/facebook/start",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: { body: facebookOAuthStartBodySchema },
+    },
+    async (request) => {
+      const data = await startFacebookOAuth(request.body)
+      return { data }
+    }
+  )
+
+  app.post(
+    "/api/v1/auth/facebook/callback",
+    {
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      schema: { body: facebookOAuthCallbackBodySchema },
+    },
+    async (request, reply) => {
+      const geoContext = await resolveRequestGeoContext(request)
+      const result = await completeFacebookOAuth(request.body, {
+        geoContext,
+        logger: request.log,
+        emailTransport: options?.emailTransport,
         onAuthActivity: buildAuthActivityHandler(
           request,
           options?.onAuthActivity,

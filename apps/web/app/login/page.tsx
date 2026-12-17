@@ -48,6 +48,7 @@ export default async function LoginPage({
       resetSuccess={resetParam === "1"}
       googleEnabled={providers.google}
       telegramEnabled={providers.telegram}
+      facebookEnabled={providers.facebook}
       oauthError={formatOAuthError(oauthErrorParam, oauthProviderParam)}
       initialChallengeToken={initialChallengeToken ?? null}
     />

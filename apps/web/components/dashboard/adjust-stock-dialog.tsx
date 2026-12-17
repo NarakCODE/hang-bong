@@ -40,6 +40,7 @@ export function AdjustStockDialog({
   target,
   onClose,
   onConfirm,
+  disablePortal = false,
 }: {
   target: StockAdjustTarget | null
   onClose: () => void
@@ -50,6 +51,7 @@ export function AdjustStockDialog({
     reason: StockAdjustmentReason
     note?: string
   }) => Promise<boolean>
+  disablePortal?: boolean
 }) {
   const [submitting, setSubmitting] = React.useState(false)
 
@@ -64,6 +66,7 @@ export function AdjustStockDialog({
         variant="structured"
         size="md"
         contentPadding="regions"
+        disablePortal={disablePortal}
         hasAccessibleTitle
         hasAccessibleDescription
       >
@@ -105,7 +108,10 @@ function AdjustStockDialogBody({
   const [submitting, setSubmitting] = React.useState(false)
   const submittingRef = React.useRef(false)
 
-  const parsedQty = Math.max(0, Number.parseInt(amount, 10) || 0)
+  const parsedQty = Math.min(
+    1_000_000,
+    Math.max(0, Number.parseInt(amount, 10) || 0)
+  )
   const signedDelta = direction === "add" ? parsedQty : -parsedQty
   const currentOnHand = target.variant.onHand
   const currentReserved = target.variant.reserved
@@ -141,34 +147,37 @@ function AdjustStockDialogBody({
           <DialogTitle>Adjust stock</DialogTitle>
           <DialogCloseButton />
         </div>
-        <DialogDescription>
+        <DialogDescription
+          title={`${target.product.name} · ${target.variant.title} (${target.variant.sku})`}
+          className="line-clamp-2 min-w-0 wrap-anywhere"
+        >
           {target.product.name} · {target.variant.title} ({target.variant.sku})
         </DialogDescription>
       </DialogHeader>
-      <DialogBody className="flex flex-col gap-4">
+      <DialogBody scrollShadow className="flex min-w-0 flex-col gap-4">
         <div className="grid grid-cols-3 gap-2 rounded-lg bg-bg-secondary p-3 text-center">
-          <div className="flex flex-col gap-0.5">
+          <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-body-mini-regular text-text-tertiary">
               On hand
             </span>
-            <span className="text-body-regular-medium text-text-primary tabular-nums">
-              {currentOnHand}
+            <span className="truncate text-body-regular-medium text-text-primary tabular-nums">
+              {currentOnHand.toLocaleString("en-US")}
             </span>
           </div>
-          <div className="flex flex-col gap-0.5">
+          <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-body-mini-regular text-text-tertiary">
               Reserved
             </span>
-            <span className="text-body-regular-medium text-text-secondary tabular-nums">
-              −{currentReserved}
+            <span className="truncate text-body-regular-medium text-text-secondary tabular-nums">
+              −{currentReserved.toLocaleString("en-US")}
             </span>
           </div>
-          <div className="flex flex-col gap-0.5">
+          <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-body-mini-regular text-text-tertiary">
               Available
             </span>
-            <span className="text-body-regular-medium text-blue-emphasis tabular-nums">
-              {currentAvailable}
+            <span className="truncate text-body-regular-medium text-blue-emphasis tabular-nums">
+              {currentAvailable.toLocaleString("en-US")}
             </span>
           </div>
         </div>
@@ -208,6 +217,7 @@ function AdjustStockDialogBody({
           label="Quantity"
           type="number"
           min={1}
+          max={1_000_000}
           value={amount}
           onChange={(event) => setAmount(event.target.value)}
         />
@@ -241,7 +251,13 @@ function AdjustStockDialogBody({
 
         <Textarea
           label="Audit note"
-          endLabel="Optional"
+          maxLength={500}
+          contentClassName="max-h-36 overflow-y-auto"
+          endLabel={
+            <span className="tabular-nums">
+              {note.length > 0 ? `${note.length} / 500` : "Optional"}
+            </span>
+          }
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder="Optional audit note (e.g. morning supplier delivery)"
@@ -250,14 +266,17 @@ function AdjustStockDialogBody({
 
         <Separator />
 
-        <div className="flex items-center justify-between text-body-small-medium">
-          <span className="text-text-secondary">Resulting available stock</span>
-          <span className="text-text-primary tabular-nums">
-            {currentAvailable} → {resultingAvailable}
+        <div className="flex items-center justify-between gap-2 text-body-small-medium">
+          <span className="shrink-0 text-text-secondary">
+            Resulting available stock
+          </span>
+          <span className="min-w-0 truncate text-right text-text-primary tabular-nums">
+            {currentAvailable.toLocaleString("en-US")} →{" "}
+            {resultingAvailable.toLocaleString("en-US")}
           </span>
         </div>
       </DialogBody>
-      <DialogFooter divider>
+      <DialogFooter divider className="flex-wrap">
         <Button
           type="button"
           mode="secondary"

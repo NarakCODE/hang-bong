@@ -134,6 +134,18 @@ export const telegramOAuthCallbackBodySchema = z.object({
   geoVerificationToken: optionalGeoVerificationToken,
 })
 
+export const facebookOAuthStartBodySchema = z.object({
+  redirectUri: z.string().url().max(500).optional(),
+  nextPath: z.string().max(500).optional(),
+})
+
+export const facebookOAuthCallbackBodySchema = z.object({
+  code: z.string().min(1).max(2000),
+  state: z.string().min(16).max(512),
+  redirectUri: z.string().url().max(500).optional(),
+  geoVerificationToken: optionalGeoVerificationToken,
+})
+
 export const updateProfileBodySchema = z.object({
   displayName: z.string().trim().min(1).max(80).optional(),
   avatarUrl: z.string().trim().max(500).nullable().optional(),
@@ -250,7 +262,12 @@ export const categoryBodySchema = z.object({
   active: z.boolean().default(true),
 })
 
-export const categoryPatchSchema = categoryBodySchema.partial()
+export const categoryPatchSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  nameKm: z.string().trim().max(80).optional(),
+  sortOrder: z.number().int().min(0).max(10_000).optional(),
+  active: z.boolean().optional(),
+})
 
 export const variantInputSchema = z.object({
   id: z.uuid().optional(),
@@ -288,7 +305,17 @@ export const productBodySchema = z.object({
   variants: z.array(variantInputSchema).min(1).max(30),
 })
 
-export const productPatchSchema = productBodySchema.partial().extend({
+export const productPatchSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  nameKm: z.string().trim().max(120).optional(),
+  description: z.string().trim().max(4000).optional(),
+  categoryId: z.uuid().nullable().optional(),
+  fulfillmentType: fulfillmentTypeSchema.optional(),
+  active: z.boolean().optional(),
+  imageLabel: z.string().trim().max(80).optional(),
+  imageUrl: z.string().url().max(2000).nullable().optional(),
+  galleryUrls: z.array(z.string().url().max(2000)).max(10).optional(),
+  postToChannel: z.boolean().optional(),
   variants: z.array(variantInputSchema).min(1).max(30).optional(),
 })
 

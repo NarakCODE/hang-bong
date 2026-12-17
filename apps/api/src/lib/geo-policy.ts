@@ -196,6 +196,7 @@ export async function enforceRegistrationGeoPolicy(input: {
     | "register_complete"
     | "oauth_google"
     | "oauth_telegram"
+    | "oauth_facebook"
   geoContext: GeoRequestContext
   email?: string | null
   subjectIdentifier?: string | null

@@ -124,6 +124,7 @@ const PERMISSION_LABELS: Record<StorePermission, string> = {
   "inbox:reply": "Reply to customers in inbox",
   "catalog:view": "View products & inventory",
   "catalog:edit": "Create & edit products and categories",
+  "media:delete": "Delete unused photos from store media library",
   "inventory:adjust": "Adjust stock & record transfers",
   "builder:edit": "Edit Telegram storefront & chat shop",
   "team:view": "View team members & permissions",

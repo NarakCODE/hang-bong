@@ -1,6 +1,6 @@
 import { extractMediaKeyFromUrl, safeMediaKey } from "./media-pure.js"
 
-export type OAuthProviderName = "google" | "telegram"
+export type OAuthProviderName = "google" | "telegram" | "facebook"
 
 export type LinkedOAuthRow = {
   provider: OAuthProviderName
@@ -9,7 +9,7 @@ export type LinkedOAuthRow = {
   username?: string | null
 }
 
-export type AvatarSource = "custom" | "google" | "telegram" | "none"
+export type AvatarSource = "custom" | "google" | "telegram" | "facebook" | "none"
 
 export type ResolvedUserProfileMedia = {
   avatarUrl: string | null
@@ -60,8 +60,10 @@ export function resolveUserProfileMedia(
   const linkedProviders = Array.from(new Set(oauthRows.map((row) => row.provider)))
   const googleRow = oauthRows.find((row) => row.provider === "google")
   const telegramRow = oauthRows.find((row) => row.provider === "telegram")
+  const facebookRow = oauthRows.find((row) => row.provider === "facebook")
   const googleAvatarUrl = resolveSafeAvatarUrl(googleRow?.avatarUrl, resolveStoredMedia)
   const telegramAvatarUrl = resolveSafeAvatarUrl(telegramRow?.avatarUrl, resolveStoredMedia)
+  const facebookAvatarUrl = resolveSafeAvatarUrl(facebookRow?.avatarUrl, resolveStoredMedia)
 
   if (storedAvatarUrl === "") {
     return {
@@ -99,6 +101,15 @@ export function resolveUserProfileMedia(
       googleAvatarUrl,
       linkedProviders,
       avatarSource: "telegram",
+    }
+  }
+
+  if (facebookAvatarUrl) {
+    return {
+      avatarUrl: facebookAvatarUrl,
+      googleAvatarUrl,
+      linkedProviders,
+      avatarSource: "facebook",
     }
   }
 

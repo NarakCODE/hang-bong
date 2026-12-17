@@ -40,6 +40,7 @@ export default async function SignupPage({
       nextPath={safeNextPath(nextValue)}
       googleEnabled={providers.google}
       telegramEnabled={providers.telegram}
+      facebookEnabled={providers.facebook}
       oauthError={formatOAuthError(oauthErrorParam, oauthProviderParam)}
       initialStep={pendingSignup?.stage ?? "details"}
       initialPendingEmail={pendingSignup?.email ?? null}

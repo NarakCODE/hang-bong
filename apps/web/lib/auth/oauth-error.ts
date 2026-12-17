@@ -22,6 +22,18 @@ const TELEGRAM_OAUTH_ERRORS: Record<string, string> = {
   unavailable: "HangBong API is unavailable. Try again.",
 }
 
+const FACEBOOK_OAUTH_ERRORS: Record<string, string> = {
+  cancelled: "Facebook sign-in was cancelled.",
+  invalid_state: "Facebook sign-in expired. Try again.",
+  not_configured: "Facebook sign-in is not configured for this environment.",
+  conflict: "This email is already linked to a different Facebook account.",
+  region_not_supported:
+    "Registration is not currently available in your region. HangBong currently supports Cambodia (KH).",
+  region_verification_required:
+    "Additional region verification is required to register a new merchant account.",
+  unavailable: "HangBong API is unavailable. Try again.",
+}
+
 export function formatOAuthError(
   code: string | undefined,
   provider = "google"
@@ -31,6 +43,12 @@ export function formatOAuthError(
     return (
       TELEGRAM_OAUTH_ERRORS[code] ??
       "Telegram sign-in could not be completed. Try again."
+    )
+  }
+  if (provider === "facebook") {
+    return (
+      FACEBOOK_OAUTH_ERRORS[code] ??
+      "Facebook sign-in could not be completed. Try again."
     )
   }
   return (

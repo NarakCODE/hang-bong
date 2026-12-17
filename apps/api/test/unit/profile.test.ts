@@ -114,4 +114,18 @@ describe("user profile avatar helpers", () => {
       { ok: false }
     )
   })
+
+  it("falls back to Facebook avatar when linked", () => {
+    const facebookRow = {
+      provider: "facebook" as const,
+      avatarUrl: "https://platform-lookaside.fbsbx.com/avatar.jpg",
+      email: "merchant@example.com",
+    }
+    assert.deepEqual(resolveUserProfileMedia(null, [facebookRow]), {
+      avatarUrl: "https://platform-lookaside.fbsbx.com/avatar.jpg",
+      googleAvatarUrl: null,
+      linkedProviders: ["facebook"],
+      avatarSource: "facebook",
+    })
+  })
 })

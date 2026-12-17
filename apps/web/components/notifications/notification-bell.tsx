@@ -27,6 +27,7 @@ import { SegmentedToggleGroup } from "@workspace/ui/components/ui/segmented-tabs
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
+import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import {
   useNotifications,
   type NotificationsConnectionState,
@@ -157,8 +158,11 @@ export function NotificationBell() {
     }
     setOpen(false)
     if (isSafeInternalHref(item.href)) {
-      notifyNavigationStart(item.href)
-      router.push(item.href)
+      const targetHref = item.href
+      requestGuardedNavigation(targetHref, () => {
+        notifyNavigationStart(targetHref)
+        router.push(targetHref)
+      })
     }
   }
 

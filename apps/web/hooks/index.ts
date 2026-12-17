@@ -10,6 +10,11 @@ export {
   type ProductPageQuery,
 } from "@/hooks/use-catalog"
 export {
+  useDeleteStoreMedia,
+  useStoreMedia,
+  useUploadStoreMedia,
+} from "@/hooks/use-media"
+export {
   useMessengerSelectablePages,
   useStoreChannels,
 } from "@/hooks/use-channels"

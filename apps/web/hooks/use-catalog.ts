@@ -1,5 +1,6 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
 import { uploadProductImage } from "@/lib/api/catalog"
 import { clientReads } from "@/lib/api/client-reads"
 import type { ProductStatusFilter } from "@/lib/api/schemas"
@@ -117,10 +118,18 @@ export function useStockHistory(
 }
 
 export function useUploadProductImage(storeId: string) {
+  const queryClient = useQueryClient()
+  const { scope } = useMerchantQueryScope(storeId)
   return useApiMutation(
-    (input: WithCall<Parameters<typeof uploadProductImage>[1]>) => {
+    async (input: WithCall<Parameters<typeof uploadProductImage>[1]>) => {
       const { body, call } = splitCall(input)
-      return uploadProductImage(storeId, body, call)
+      const result = await uploadProductImage(storeId, body, call)
+      if (result.ok) {
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.storeMedia(scope),
+        })
+      }
+      return result
     }
   )
 }

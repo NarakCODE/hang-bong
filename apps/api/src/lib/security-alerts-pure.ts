@@ -24,6 +24,7 @@ export type AuthActivityMethod =
   | "oauth+mfa"
   | "google"
   | "telegram"
+  | "facebook"
 
 export interface AuthActivityAlertInput {
   event: AuthActivityEventType

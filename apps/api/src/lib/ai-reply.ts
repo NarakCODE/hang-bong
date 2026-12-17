@@ -27,7 +27,10 @@ import { inlineRows, type BotButtonSpec } from "../bot/renderer.js"
 import { env } from "../env.js"
 import { safeEnqueueChannelOutbound } from "../modules/channels/service.js"
 import { publicCatalog } from "../modules/catalog/service.js"
-import { deriveCustomerLabel } from "../modules/inbox/handover-pure.js"
+import {
+  deriveCustomerLabel,
+  shouldRunBotAutomation,
+} from "../modules/inbox/handover-pure.js"
 import { emitStoreNotifications } from "../modules/notifications/service.js"
 import { ownerManagerTelegramAlertRecipients } from "../modules/stores/service.js"
 import { enqueueTelegramBulk } from "../queues.js"
@@ -55,6 +58,13 @@ import {
   type PromptCatalogProduct,
 } from "./ai-reply-pure.js"
 import { redactTelegramSecrets } from "./media.js"
+import {
+  enforcePaymentSlipGuardOnOutput,
+  getPaymentSlipReply,
+  hasRecentPaymentSlipInbound,
+  isPaymentTransferClaimText,
+  resolvePaymentSlipLocale,
+} from "./payment-slip-guard-pure.js"
 import { redis } from "./redis.js"
 import { publishInboxEvent } from "./ws-hub.js"
 
@@ -72,9 +82,17 @@ export class AiReplyGenerationError extends Error {
   }
 }
 
+export type AiInteractionInputPart =
+  | { type: "text"; text: string }
+  | {
+      type: "image"
+      data: string
+      mime_type: "image/jpeg" | "image/png" | "image/webp"
+    }
+
 export type AiInteractionCreateParams = {
   model: string
-  input: string
+  input: string | AiInteractionInputPart[]
   system_instruction: string
   store: false
   stream?: false
@@ -150,6 +168,11 @@ export type TelegramAiAutoReplyDeps = AiAutoReplyDeps &
       chatId: number
     ) => Promise<InboxConversation | null>
     ensureConversation?: typeof findOrCreateConversation
+    pauseConversation?: (
+      storeId: string,
+      conversationId: string,
+      now: Date
+    ) => Promise<void>
     persistOutboundMessage?: typeof createOutboundMessage
     persistOutboundMessageWithOutbox?: typeof createOutboundMessageWithOutbox
     enqueueChannelOutbound?: typeof safeEnqueueChannelOutbound
@@ -327,6 +350,7 @@ export async function generateGroundedAiReply(
 ): Promise<{
   result: AiAutoReplyModelOutput
   catalogProducts: PromptCatalogProduct[]
+  paymentSlipEnforced: boolean
 }> {
   const aiClient = resolveAiClient(deps?.aiClient, deps?.apiKey)
   if (!aiClient) {
@@ -363,6 +387,26 @@ export async function generateGroundedAiReply(
         })
       : Promise.resolve([]),
   ])
+
+  const isPaymentClaim =
+    isPaymentTransferClaimText(input.latestCustomerText) ||
+    hasRecentPaymentSlipInbound(recentMessages)
+  if (isPaymentClaim) {
+    const slipLocale = resolvePaymentSlipLocale({
+      text: input.latestCustomerText,
+      recentMessages,
+      customerLanguageCode: input.customerLanguageCode,
+    })
+    return {
+      result: {
+        replyText: getPaymentSlipReply(slipLocale),
+        needsHuman: true,
+        matchedProductIds: [],
+      },
+      catalogProducts: [],
+      paymentSlipEnforced: true,
+    }
+  }
 
   const queryParts: string[] = []
   if (input.latestCustomerText?.trim()) {
@@ -437,9 +481,17 @@ export async function generateGroundedAiReply(
     throw new AiReplyGenerationError("Gemini returned invalid structured JSON")
   }
 
+  const guarded = enforcePaymentSlipGuardOnOutput({
+    output: parsed,
+    customerText: input.latestCustomerText,
+    recentMessages,
+    customerLanguageCode: input.customerLanguageCode,
+  })
+
   return {
-    result: parsed,
-    catalogProducts: selectedCatalog.products,
+    result: guarded.output,
+    catalogProducts: guarded.enforced ? [] : selectedCatalog.products,
+    paymentSlipEnforced: guarded.enforced,
   }
 }
 
@@ -474,6 +526,7 @@ export async function generateAiAutoReply(
 ): Promise<{
   reply: AiAutoReplyModelOutput
   catalogProducts: PromptCatalogProduct[]
+  paymentSlipEnforced: boolean
 } | null> {
   const now = input.now ?? new Date()
   if (
@@ -520,6 +573,7 @@ export async function generateAiAutoReply(
     return {
       reply: generated.result,
       catalogProducts: generated.catalogProducts,
+      paymentSlipEnforced: generated.paymentSlipEnforced,
     }
   } catch (error) {
     await quota.release()
@@ -779,13 +833,202 @@ export async function handleTelegramAiAutoReply(
   const chatId = input.ctx.chat?.id
   if (!chatId) return false
 
+  let conversation = input.conversation
+  const textIsPaymentClaim = isPaymentTransferClaimText(input.text)
+
+  if (textIsPaymentClaim) {
+    if (!shouldRunBotAutomation(conversation, { isCommand: false, now })) {
+      await input.onOutcome?.("ineligible")
+      return false
+    }
+    if (!conversation) {
+      const findConv =
+        deps?.findConversationByChat ?? findStoreConversationByChat
+      const ensureConv = deps?.ensureConversation ?? findOrCreateConversation
+      try {
+        conversation =
+          (await findConv(input.store.id, chatId)) ??
+          (await ensureConv({
+            storeId: input.store.id,
+            customerId: input.customer.id,
+            channel: "telegram",
+            externalChatId: chatId,
+            connectionId: input.connectionId ?? null,
+          }))
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            scope: "ai-auto-reply",
+            event: "ensure_conversation_failed",
+            storeId: input.store.id,
+            message: redactTelegramSecrets(
+              error instanceof Error
+                ? error.message
+                : "Failed to ensure conversation"
+            ),
+          })
+        )
+        await input.onOutcome?.("failed")
+        return false
+      }
+      if (!shouldRunBotAutomation(conversation, { isCommand: false, now })) {
+        await input.onOutcome?.("ineligible")
+        return false
+      }
+    }
+
+    const slipLocale = resolvePaymentSlipLocale({
+      text: input.text,
+      customerLanguageCode: input.customer.languageCode,
+      fallbackLocale: input.locale,
+    })
+    const slipReplyText = getPaymentSlipReply(slipLocale)
+    const useOutbox = deps?.useOutboxAdapter
+      ? deps.useOutboxAdapter()
+      : env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
+    const publishEvent = deps?.publishInboxEvent ?? publishInboxEvent
+    const pauseConv =
+      deps?.pauseConversation ??
+      (async (storeId: string, conversationId: string, ts: Date) => {
+        await getDb()
+          .update(conversations)
+          .set({
+            status: "pending",
+            automationPausedAt: ts,
+            automationPauseExpiresAt: null,
+            updatedAt: ts,
+          })
+          .where(
+            and(
+              eq(conversations.id, conversationId),
+              eq(conversations.storeId, storeId)
+            )
+          )
+      })
+    const slipMetadata: Record<string, unknown> = {
+      senderType: "system",
+      paymentSlipGuard: true,
+      paymentSlipSource: "text_claim",
+      needsHuman: true,
+    }
+
+    let savedSlipMessage: InboxMessage
+    let nextSlipConversation: InboxConversation
+    if (useOutbox) {
+      const persistWithOutbox =
+        deps?.persistOutboundMessageWithOutbox ?? createOutboundMessageWithOutbox
+      const enqueueOutbox =
+        deps?.enqueueChannelOutbound ?? safeEnqueueChannelOutbound
+      const created = await persistWithOutbox({
+        storeId: input.store.id,
+        conversationId: conversation.id,
+        senderUserId: null,
+        pauseAutomation: true,
+        type: "text",
+        body: slipReplyText,
+        metadata: slipMetadata,
+      })
+      await enqueueOutbox({
+        outboxId: created.outbox.id,
+        messageId: created.message.id,
+        storeId: input.store.id,
+        connectionId: created.outbox.connectionId,
+        conversationId: created.conversation.id,
+        provider: created.conversation.channel,
+      })
+      savedSlipMessage = created.message
+      nextSlipConversation = created.conversation
+    } else {
+      const persistMessage = deps?.persistOutboundMessage ?? createOutboundMessage
+      const updateStatus =
+        deps?.updateDeliveryStatus ?? updateMessageDeliveryStatus
+      const created = await persistMessage({
+        storeId: input.store.id,
+        conversationId: conversation.id,
+        senderUserId: null,
+        pauseAutomation: true,
+        deliveryStatus: "pending",
+        type: "text",
+        body: slipReplyText,
+        metadata: slipMetadata,
+      })
+      savedSlipMessage = created.message
+      nextSlipConversation = created.conversation
+      try {
+        const sent = await input.ctx.reply(slipReplyText)
+        const updatedMsg = await updateStatus({
+          storeId: input.store.id,
+          messageId: created.message.id,
+          deliveryStatus: "sent",
+          providerMessageId: String(sent.message_id),
+        }).catch(() => null)
+        savedSlipMessage = updatedMsg ?? {
+          ...created.message,
+          deliveryStatus: "sent",
+          providerMessageId: String(sent.message_id),
+        }
+      } catch (error) {
+        const errMsg = redactTelegramSecrets(
+          error instanceof Error
+            ? error.message
+            : "Failed to deliver payment slip reply"
+        ).slice(0, 500)
+        const failedMsg = await updateStatus({
+          storeId: input.store.id,
+          messageId: created.message.id,
+          deliveryStatus: "failed",
+          deliveryError: errMsg,
+        }).catch(() => null)
+        if (failedMsg) savedSlipMessage = failedMsg
+      }
+    }
+
+    await pauseConv(input.store.id, nextSlipConversation.id, now).catch(
+      () => undefined
+    )
+    const pausedSlipConversation: InboxConversation = {
+      ...nextSlipConversation,
+      status: "pending",
+      automationPausedAt: now.toISOString(),
+      automationPauseExpiresAt: null,
+      updatedAt: now.toISOString(),
+    }
+
+    publishEvent(input.store.id, {
+      type: "inbox.message.created",
+      storeId: input.store.id,
+      conversationId: pausedSlipConversation.id,
+      message: savedSlipMessage,
+    })
+
+    const customerLabel = deriveCustomerLabel({
+      firstName: input.customer.firstName,
+      lastName: input.customer.lastName,
+      telegramUsername: pausedSlipConversation.customer.telegramUsername,
+      telegramUserId: pausedSlipConversation.customer.telegramUserId,
+    })
+    await escalateAiNeedsHuman(
+      {
+        store: input.store,
+        conversation: pausedSlipConversation,
+        messageId: savedSlipMessage.id,
+        customerId: input.customer.id,
+        customerLabel,
+        customerMessage: input.text,
+        now,
+      },
+      deps
+    )
+    await input.onOutcome?.("needs_human")
+    return true
+  }
+
   const aiClient = resolveAiClient(deps?.aiClient, deps?.apiKey)
   if (!aiClient) {
     await input.onOutcome?.("ineligible")
     return false
   }
 
-  let conversation = input.conversation
   if (
     !isAiAutoReplyEligible(input.store.aiAutoReplyConfigJson, conversation, now, {
       supportSessionActive: input.supportSessionActive,
@@ -859,14 +1102,19 @@ export async function handleTelegramAiAutoReply(
     return false
   }
 
-  const { reply, catalogProducts } = generated
-  const productButtonRows = buildMatchedProductButtonSpecs(
-    reply.matchedProductIds,
-    catalogProducts,
-    input.locale
-  )
+  const { reply, catalogProducts, paymentSlipEnforced } = generated
+  const productButtonRows = paymentSlipEnforced
+    ? []
+    : buildMatchedProductButtonSpecs(
+        reply.matchedProductIds,
+        catalogProducts,
+        input.locale
+      )
   const combinedButtonRows =
-    !reply.needsHuman && input.extraButtonRows && input.extraButtonRows.length > 0
+    !paymentSlipEnforced &&
+    !reply.needsHuman &&
+    input.extraButtonRows &&
+    input.extraButtonRows.length > 0
       ? [...productButtonRows, ...input.extraButtonRows]
       : productButtonRows
   const useOutbox = deps?.useOutboxAdapter
@@ -879,6 +1127,7 @@ export async function handleTelegramAiAutoReply(
     model: AI_REPLY_MODEL,
     needsHuman: reply.needsHuman,
     matchedProductIds: reply.matchedProductIds,
+    ...(paymentSlipEnforced ? { paymentSlipGuard: true } : {}),
     ...(useOutbox && combinedButtonRows.length > 0
       ? { replyCallbackRows: combinedButtonRows }
       : {}),
@@ -896,7 +1145,7 @@ export async function handleTelegramAiAutoReply(
       storeId: input.store.id,
       conversationId: conversation.id,
       senderUserId: null,
-      pauseAutomation: false,
+      pauseAutomation: paymentSlipEnforced,
       type: "text",
       body: reply.replyText,
       metadata,
@@ -918,7 +1167,7 @@ export async function handleTelegramAiAutoReply(
       storeId: input.store.id,
       conversationId: conversation.id,
       senderUserId: null,
-      pauseAutomation: false,
+      pauseAutomation: paymentSlipEnforced,
       deliveryStatus: "pending",
       type: "text",
       body: reply.replyText,
@@ -968,6 +1217,37 @@ export async function handleTelegramAiAutoReply(
     conversationId: nextConversation.id,
     message: savedMessage,
   })
+
+  if (paymentSlipEnforced) {
+    const pauseConv =
+      deps?.pauseConversation ??
+      (async (storeId: string, conversationId: string, ts: Date) => {
+        await getDb()
+          .update(conversations)
+          .set({
+            status: "pending",
+            automationPausedAt: ts,
+            automationPauseExpiresAt: null,
+            updatedAt: ts,
+          })
+          .where(
+            and(
+              eq(conversations.id, conversationId),
+              eq(conversations.storeId, storeId)
+            )
+          )
+      })
+    await pauseConv(input.store.id, nextConversation.id, now).catch(
+      () => undefined
+    )
+    nextConversation = {
+      ...nextConversation,
+      status: "pending",
+      automationPausedAt: now.toISOString(),
+      automationPauseExpiresAt: null,
+      updatedAt: now.toISOString(),
+    }
+  }
 
   if (reply.needsHuman) {
     const customerLabel = deriveCustomerLabel({
