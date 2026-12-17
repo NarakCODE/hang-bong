@@ -13,6 +13,8 @@ import { parseMembershipList } from "@/lib/models/membership"
 import { ensureSystemCaCertificates } from "@/lib/system-ca"
 import {
   authProvidersSchema,
+  facebookOAuthCallbackSchema,
+  facebookOAuthStartSchema,
   forgotPasswordResendResultSchema,
   forgotPasswordStartResultSchema,
   forgotPasswordVerifyResultSchema,
@@ -36,6 +38,7 @@ export const SESSION_COOKIE = "hb_session"
 export const PROFILE_COOKIE = "hb_profile"
 export const OAUTH_STATE_COOKIE = "hb_oauth_state"
 export const TELEGRAM_OAUTH_STATE_COOKIE = "hb_telegram_oauth_state"
+export const FACEBOOK_OAUTH_STATE_COOKIE = "hb_facebook_oauth_state"
 export const MFA_CHALLENGE_COOKIE = "hb_mfa_challenge"
 export const SIGNUP_OTP_COOKIE = "hb_signup_otp"
 export const RESET_PASSWORD_OTP_COOKIE = "hb_reset_otp"
@@ -584,21 +587,23 @@ export async function loginWithPassword(
 export async function fetchAuthProviders(): Promise<AuthProviders> {
   try {
     const response = await apiFetch("/api/v1/auth/providers")
-    if (!response.ok) return { google: false, telegram: false }
+    if (!response.ok) return { google: false, telegram: false, facebook: false }
     const payload = (await response.json().catch(() => null)) as unknown
     const parsed = authProvidersSchema.safeParse(
       payload && typeof payload === "object" && "data" in payload
         ? (payload as { data: unknown }).data
         : null
     )
-    return parsed.success ? parsed.data : { google: false, telegram: false }
+    return parsed.success
+      ? parsed.data
+      : { google: false, telegram: false, facebook: false }
   } catch {
-    return { google: false, telegram: false }
+    return { google: false, telegram: false, facebook: false }
   }
 }
 
 async function startOAuthFlow(
-  providerName: "Google" | "Telegram",
+  providerName: "Google" | "Telegram" | "Facebook",
   path: string,
   schema: typeof googleOAuthStartSchema,
   input: {
@@ -644,7 +649,7 @@ async function startOAuthFlow(
 }
 
 async function completeOAuthFlow(
-  providerName: "Google" | "Telegram",
+  providerName: "Google" | "Telegram" | "Facebook",
   path: string,
   schema: typeof googleOAuthCallbackSchema,
   input: {
@@ -754,6 +759,31 @@ export async function completeTelegramOAuthFlow(input: {
     "Telegram",
     "/api/v1/auth/telegram/callback",
     telegramOAuthCallbackSchema,
+    input
+  )
+}
+
+export async function startFacebookOAuthFlow(input: {
+  redirectUri: string
+  nextPath?: string
+}) {
+  return startOAuthFlow(
+    "Facebook",
+    "/api/v1/auth/facebook/start",
+    facebookOAuthStartSchema,
+    input
+  )
+}
+
+export async function completeFacebookOAuthFlow(input: {
+  code: string
+  state: string
+  redirectUri: string
+}) {
+  return completeOAuthFlow(
+    "Facebook",
+    "/api/v1/auth/facebook/callback",
+    facebookOAuthCallbackSchema,
     input
   )
 }

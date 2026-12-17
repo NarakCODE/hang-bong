@@ -180,6 +180,7 @@ export const kycSubmissionStatusEnum = pgEnum("kyc_submission_status", [
 export const oauthProviderEnum = pgEnum("oauth_provider", [
   "google",
   "telegram",
+  "facebook",
 ])
 
 export const notificationSeverityEnum = pgEnum("notification_severity", [
@@ -841,6 +842,8 @@ export const subscriptionPlans = pgTable(
     maxBroadcastsPerMonth: integer("max_broadcasts_per_month")
       .notNull()
       .default(0),
+    maxMediaStorageMb: integer("max_media_storage_mb").notNull().default(50),
+    maxMediaAssets: integer("max_media_assets").notNull().default(150),
     khqrTier: khqrTierEnum("khqr_tier").notNull().default("tier1"),
     walletEnabled: boolean("wallet_enabled").notNull().default(true),
     featuresJson: jsonb("features_json")
@@ -860,6 +863,48 @@ export const subscriptionPlans = pgTable(
     check(
       "subscription_plans_limits_check",
       sql`${table.maxStores} >= 1 AND ${table.maxProducts} >= 1 AND ${table.maxStaff} >= 1 AND ${table.maxBroadcastsPerMonth} >= 0`
+    ),
+  ]
+)
+
+export const storeMediaAssets = pgTable(
+  "store_media_assets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    objectKey: text("object_key").notNull(),
+    filename: text("filename").notNull().default(""),
+    altText: text("alt_text").notNull().default(""),
+    source: text("source").notNull().default("product"),
+    mimeType: text("mime_type").notNull().default("image/jpeg"),
+    byteSize: integer("byte_size").notNull().default(0),
+    width: integer("width").notNull().default(1),
+    height: integer("height").notNull().default(1),
+    sha256: text("sha256"),
+    uploadedByUserId: uuid("uploaded_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("store_media_assets_store_key_uidx").on(
+      table.storeId,
+      table.objectKey
+    ),
+    index("store_media_assets_store_created_idx").on(
+      table.storeId,
+      table.createdAt,
+      table.id
+    ),
+    index("store_media_assets_store_sha256_idx").on(
+      table.storeId,
+      table.sha256
+    ),
+    check(
+      "store_media_assets_size_check",
+      sql`${table.byteSize} >= 0 AND ${table.width} >= 1 AND ${table.height} >= 1`
     ),
   ]
 )
@@ -3276,6 +3321,7 @@ export const storeSyncActions = pgTable(
   ]
 )
 
+export type StoreMediaAsset = typeof storeMediaAssets.$inferSelect
 export type StoreSyncAction = typeof storeSyncActions.$inferSelect
 export type StoreWebhook = typeof storeWebhooks.$inferSelect
 export type StoreWebhookDelivery = typeof storeWebhookDeliveries.$inferSelect

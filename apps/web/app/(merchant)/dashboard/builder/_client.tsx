@@ -4,9 +4,8 @@ import * as React from "react"
 import { Button } from "@workspace/ui/components/ui/button"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { toast } from "@workspace/ui/components/ui/toast"
-import { BotChatUiEditor } from "@/components/dashboard/bot-chat-ui-editor"
+import { BotCanvasStudio } from "@/components/dashboard/bot-canvas-studio"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
-import { GrowthRulesPanel } from "@/components/dashboard/growth-rules-panel"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
@@ -81,9 +80,8 @@ function TelegramChatShopBuilderInner() {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 p-4 md:p-6">
-        <BotChatUiEditor
-          title={locale === "km" ? "ឆាតបូត" : "Chat bot"}
+      <div className="flex h-[calc(100dvh-3.25rem-4rem)] min-h-0 flex-1 flex-col overflow-hidden md:h-[calc(100dvh-3.25rem)]">
+        <BotCanvasStudio
           isKm={locale === "km"}
           onConnectBot={canManageBot ? () => setConnectBotOpen(true) : undefined}
           botLinkAction={
@@ -95,7 +93,6 @@ function TelegramChatShopBuilderInner() {
               : undefined
           }
         />
-        <GrowthRulesPanel isKm={locale === "km"} />
       </div>
 
       <ConnectTelegramBotDialog

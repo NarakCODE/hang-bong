@@ -1,11 +1,19 @@
 import type { Context } from "grammy"
 
-import { ERROR_CODES, formatMinor, hasStorePermission, type Currency } from "@hangbong/contracts"
+import {
+  ERROR_CODES,
+  formatMinor,
+  hasStorePermission,
+  type Currency,
+  type InboxConversation,
+} from "@hangbong/contracts"
 import type { Customer, Store } from "@hangbong/db"
 
 import { env } from "../env.js"
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
+import { handleTelegramPaymentSlipRule } from "../lib/payment-slip-guard.js"
+import { resolvePaymentSlipLocale } from "../lib/payment-slip-guard-pure.js"
 import { publicCatalog } from "../modules/catalog/service.js"
 import {
   DIGITAL_KEY_TELEGRAM_KHQR_BLOCKED_MESSAGE,
@@ -323,10 +331,15 @@ export async function ingestSlip(
     customer?: Customer
     order?: Awaited<ReturnType<typeof latestKhqrOrder>>
     image?: Buffer
+    conversation?: InboxConversation | null
+    connectionId?: string | null
+    locale?: "en" | "km"
+    caption?: string | null
+    mediaGroupId?: string | null
   }
-): Promise<void> {
+): Promise<boolean> {
   const customer = preloaded?.customer ?? (await ensureCustomer(ctx, store.id))
-  if (!customer) return
+  if (!customer) return false
   const order =
     preloaded && "order" in preloaded
       ? preloaded.order
@@ -338,16 +351,11 @@ export async function ingestSlip(
       order.paymentStatus !== "rejected") ||
     order.fulfillmentStatus !== "pending"
   ) {
-    await renderText(
-      ctx,
-      "There is no order waiting for a transfer slip.",
-      inlineRows([BACK_TO_MENU])
-    )
-    return
+    return false
   }
   const sizes = ctx.message?.photo
   const fileId = sizes?.at(-1)?.file_id
-  if (!fileId) return
+  if (!fileId) return false
   let image: Buffer
   try {
     image = preloaded?.image ?? (await downloadTelegramFile(ctx, fileId))
@@ -357,7 +365,7 @@ export async function ingestSlip(
       "Could not read that photo. Please try again.",
       inlineRows([BACK_TO_MENU])
     )
-    return
+    return true
   }
   await attachSlip({
     storeId: store.id,
@@ -370,30 +378,25 @@ export async function ingestSlip(
   if (ctx.chat?.id) {
     await clearKhqrMessage(ctx, store.id, ctx.chat.id, screen)
   }
-  const supportTag = formatSupportTag(store.supportHandle)
-  const slipReceivedText = [
-    `<b>🧾 Transfer slip received</b>`,
-    `Order: <code>${escapeHtml(order.orderNumber)}</code>`,
-    "",
-    "The store has been notified and will confirm your payment shortly.",
-    ...(supportTag
-      ? ["", `💬 Need help? Contact ${escapeHtml(supportTag)}`]
-      : []),
-  ].join("\n")
-  await renderText(
+  const slipLocale = resolvePaymentSlipLocale({
+    text: preloaded?.caption,
+    customerLanguageCode: customer.languageCode ?? ctx.from?.language_code,
+    fallbackLocale: preloaded?.locale ?? "en",
+  })
+  await handleTelegramPaymentSlipRule({
     ctx,
-    slipReceivedText,
-    inlineRows(
-      [
-        [
-          { text: "📦 My orders", data: "m:orders", icon: "orders" },
-          { text: "🛍 Shop", data: "m:catalog", icon: "catalog" },
-        ],
-        BACK_TO_MENU,
-      ],
-      { config: store.botUiConfigJson }
-    )
-  )
+    store,
+    customer,
+    conversation: preloaded?.conversation ?? null,
+    connectionId: preloaded?.connectionId ?? null,
+    locale: slipLocale,
+    customerMessage:
+      preloaded?.caption?.trim() ||
+      `Payment slip attached for order ${order.orderNumber}`,
+    source: "photo_order_slip",
+    mediaGroupId: preloaded?.mediaGroupId ?? ctx.message?.media_group_id ?? null,
+  })
+  return true
 }
 
 export async function staffDecision(

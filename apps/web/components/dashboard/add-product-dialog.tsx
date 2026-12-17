@@ -22,6 +22,7 @@ import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { CategoryCombobox } from "@/components/dashboard/category-combobox"
+import { MediaPickerDialog } from "@/components/media/media-picker-dialog"
 import { useUploadProductImage } from "@/hooks"
 import type {
   CategoryRecord,
@@ -30,6 +31,7 @@ import type {
   ProductVariant,
 } from "@/lib/hangbong-types"
 import { DEFAULT_IMAGE_CROP_PRESETS } from "@/lib/image-crop"
+import { mergeSelectedMediaUrls } from "@/lib/media-library"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { inferImageMimeType, uploadValidatedImages } from "@/lib/upload-image"
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -48,6 +50,7 @@ export function AddProductDialog({
   telegramChannelId,
   categories,
   canEditCatalog,
+  canDeleteMedia = false,
   locale,
   onAddCategory,
   onCreateProduct,
@@ -59,6 +62,7 @@ export function AddProductDialog({
   telegramChannelId?: string
   categories: CategoryRecord[]
   canEditCatalog: boolean
+  canDeleteMedia?: boolean
   locale: Locale
   onAddCategory: (name: string, nameKm?: string) => Promise<CategoryRecord | null>
   onCreateProduct: (
@@ -74,6 +78,7 @@ export function AddProductDialog({
   const [newImages, setNewImages] = React.useState<string[]>([])
   const [uploadingImage, setUploadingImage] = React.useState(false)
   const [cropImageFile, setCropImageFile] = React.useState<File | null>(null)
+  const [mediaPickerOpen, setMediaPickerOpen] = React.useState(false)
   const [submittingAction, setSubmittingAction] = React.useState<
     "publish" | "draft" | null
   >(null)
@@ -331,6 +336,14 @@ export function AddProductDialog({
                   >
                     {newImages.length > 0 ? "Add more photos" : "Upload photos"}
                   </Button>
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    disabled={uploadingImage}
+                    onClick={() => setMediaPickerOpen(true)}
+                  >
+                    {locale === "km" ? "ជ្រើសពីបណ្ណាល័យ" : "Add media"}
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -535,6 +548,21 @@ export function AddProductDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <MediaPickerDialog
+        open={mediaPickerOpen}
+        onOpenChange={setMediaPickerOpen}
+        storeId={storeId}
+        locale={locale}
+        existingUrls={newImages}
+        maxSelect={Math.max(0, 10 - newImages.length)}
+        canUpload={canEditCatalog}
+        canDelete={canDeleteMedia}
+        overlayZIndex="drawer"
+        onSelect={(selectedUrls) => {
+          setNewImages((prev) => mergeSelectedMediaUrls(prev, selectedUrls, 10))
+        }}
+      />
 
       <ImageCropperDialog
         open={Boolean(cropImageFile)}

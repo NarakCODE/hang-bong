@@ -368,6 +368,92 @@ test("SignupPage renders OTP verification or create-password step and hides soci
   }
 })
 
+test("LoginPage and SignupPage render Facebook OAuth button, stack all providers when enabled, and hide during MFA/OTP/password steps", async () => {
+  const originalFetch = globalThis.fetch
+
+  try {
+    __resetCookies()
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: { google: true, telegram: true, facebook: true },
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }
+      )) as typeof fetch
+
+    const loginHtml = renderToStaticMarkup(
+      await LoginPage({
+        searchParams: Promise.resolve({}),
+      })
+    )
+    assert.match(loginHtml, /Continue with Google/)
+    assert.match(loginHtml, /Continue with Telegram/)
+    assert.match(loginHtml, /Continue with Facebook/)
+
+    const signupHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({}),
+      })
+    )
+    assert.match(signupHtml, /Continue with Google/)
+    assert.match(signupHtml, /Continue with Telegram/)
+    assert.match(signupHtml, /Continue with Facebook/)
+
+    __seedCookie(MFA_CHALLENGE_COOKIE, "mfa-challenge-token-1234567890")
+    const mfaHtml = renderToStaticMarkup(
+      await LoginPage({
+        searchParams: Promise.resolve({ mfa: "1" }),
+      })
+    )
+    assert.doesNotMatch(mfaHtml, /Continue with Facebook/)
+
+    __resetCookies()
+    __seedCookie(
+      SIGNUP_OTP_COOKIE,
+      Buffer.from(
+        JSON.stringify({
+          token: "signup_verify_token_1234567890abcdef",
+          email: "owner@hangbong.test",
+          stage: "verify",
+        }),
+        "utf8"
+      ).toString("base64url"),
+      { httpOnly: true, sameSite: "lax", path: "/signup", maxAge: 600 }
+    )
+    const otpHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({ next: "/onboarding" }),
+      })
+    )
+    assert.doesNotMatch(otpHtml, /Continue with Facebook/)
+
+    __seedCookie(
+      SIGNUP_OTP_COOKIE,
+      Buffer.from(
+        JSON.stringify({
+          token: "signup_complete_token_1234567890abcdef",
+          email: "owner@hangbong.test",
+          stage: "password",
+        }),
+        "utf8"
+      ).toString("base64url"),
+      { httpOnly: true, sameSite: "lax", path: "/signup", maxAge: 900 }
+    )
+    const passwordHtml = renderToStaticMarkup(
+      await SignupPage({
+        searchParams: Promise.resolve({ next: "/onboarding" }),
+      })
+    )
+    assert.doesNotMatch(passwordHtml, /Continue with Facebook/)
+  } finally {
+    __resetCookies()
+    globalThis.fetch = originalFetch
+  }
+})
+
 function makeAccessToken() {
   const now = Math.floor(Date.now() / 1000)
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString(

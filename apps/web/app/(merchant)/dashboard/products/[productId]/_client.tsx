@@ -15,7 +15,7 @@ import { ProductFormPage } from "@/components/dashboard/product-form-page"
 export default function EditProductPage() {
   const params = useParams<{ productId: string }>()
   const productId = params?.productId ?? ""
-  const { products, productsStatus, categoriesStatus } = useHangBong()
+  const { activeStore, products, productsStatus, categoriesStatus } = useHangBong()
 
   const product = React.useMemo(
     () => products.find((item) => item.id === productId),
@@ -59,5 +59,11 @@ export default function EditProductPage() {
     )
   }
 
-  return <ProductFormPage key={product.id} mode="edit" product={product} />
+  return (
+    <ProductFormPage
+      key={`${activeStore.id}:${product.id}`}
+      mode="edit"
+      product={product}
+    />
+  )
 }

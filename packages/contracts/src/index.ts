@@ -17,6 +17,7 @@ export * from "./live-order-parser.js"
 export * from "./location.js"
 export * from "./manual-qr.js"
 export * from "./markets.js"
+export * from "./media.js"
 export * from "./payway.js"
 export * from "./printing.js"
 export * from "./sync.js"
@@ -147,6 +148,8 @@ export {
   createStoreBodySchema,
   digitalKeysBulkBodySchema,
   entitlementPatchSchema,
+  facebookOAuthCallbackBodySchema,
+  facebookOAuthStartBodySchema,
   forgotPasswordBodySchema,
   forgotPasswordResendBodySchema,
   forgotPasswordVerifyBodySchema,

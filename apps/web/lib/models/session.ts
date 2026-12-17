@@ -9,10 +9,16 @@ import { z } from "zod"
 export const authMethodSchema = z.enum(["pwd", "oauth", "otp"])
 export type AuthMethod = z.infer<typeof authMethodSchema>
 
-export const oauthProviderNameSchema = z.enum(["google", "telegram"])
+export const oauthProviderNameSchema = z.enum(["google", "telegram", "facebook"])
 export type OAuthProviderName = z.infer<typeof oauthProviderNameSchema>
 
-export const avatarSourceSchema = z.enum(["custom", "google", "telegram", "none"])
+export const avatarSourceSchema = z.enum([
+  "custom",
+  "google",
+  "telegram",
+  "facebook",
+  "none",
+])
 export type AvatarSource = z.infer<typeof avatarSourceSchema>
 
 export const sessionClaimsSchema = z.object({
@@ -115,6 +121,7 @@ export type ForgotPasswordVerifyResult = z.infer<
 export const authProvidersSchema = z.object({
   google: z.boolean(),
   telegram: z.boolean().default(false),
+  facebook: z.boolean().default(false),
 })
 
 export type AuthProviders = z.infer<typeof authProvidersSchema>
@@ -140,6 +147,8 @@ export const googleOAuthCallbackSchema = z.discriminatedUnion("mfaRequired", [
 
 export const telegramOAuthStartSchema = googleOAuthStartSchema
 export const telegramOAuthCallbackSchema = googleOAuthCallbackSchema
+export const facebookOAuthStartSchema = googleOAuthStartSchema
+export const facebookOAuthCallbackSchema = googleOAuthCallbackSchema
 
 export const meSchema = z.object({
   userId: z.uuid(),

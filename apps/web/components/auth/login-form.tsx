@@ -13,6 +13,7 @@ import {
 } from "@workspace/ui/components/ui/input-otp"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { FacebookOAuthButton } from "@/components/auth/facebook-oauth-button"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
 import { TelegramOAuthButton } from "@/components/auth/telegram-oauth-button"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
@@ -31,6 +32,7 @@ export function LoginForm({
   resetSuccess = false,
   googleEnabled = false,
   telegramEnabled = false,
+  facebookEnabled = false,
   oauthError = null,
   initialChallengeToken = null,
 }: {
@@ -39,6 +41,7 @@ export function LoginForm({
   resetSuccess?: boolean
   googleEnabled?: boolean
   telegramEnabled?: boolean
+  facebookEnabled?: boolean
   oauthError?: string | null
   initialChallengeToken?: string | null
 }) {
@@ -107,7 +110,8 @@ export function LoginForm({
   const activeMfaError = state.mfaRequired
     ? localMfaError ?? (dismissedServerError ? null : state.error ?? null)
     : null
-  const showSocial = (googleEnabled || telegramEnabled) && !state.mfaRequired
+  const showSocial =
+    (googleEnabled || telegramEnabled || facebookEnabled) && !state.mfaRequired
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     if (pending) {
@@ -317,6 +321,9 @@ export function LoginForm({
             {googleEnabled ? <GoogleOAuthButton nextPath={nextPath} /> : null}
             {telegramEnabled ? (
               <TelegramOAuthButton nextPath={nextPath} />
+            ) : null}
+            {facebookEnabled ? (
+              <FacebookOAuthButton nextPath={nextPath} />
             ) : null}
           </div>
         </>

@@ -106,9 +106,16 @@ export function resolveMediaUrlWithConfig(
     : `${config.apiPublicUrl}/media/${key}`
 }
 
+export function isStoreOwnedMediaKey(key: string, storeId: string): boolean {
+  const safeKey = safeMediaKey(key)
+  if (!safeKey || isRejectedPublicMediaKey(safeKey)) return false
+  return safeKey.startsWith(`stores/${storeId}/`)
+}
+
 export function extractMediaKeyFromUrl(
   url: string | null,
-  apiPublicUrl: string
+  apiPublicUrl: string,
+  s3PublicBaseUrl?: string
 ): string | null {
   if (!url) return null
   const trimmed = url.trim()
@@ -118,12 +125,28 @@ export function extractMediaKeyFromUrl(
     return safeMediaKey(trimmed.slice(3))
   }
 
+  if (/^stores\/[0-9a-f-]+\//i.test(trimmed)) {
+    const bare = trimmed.split(/[?#]/, 1)[0] ?? trimmed
+    return safeMediaKey(bare)
+  }
+
+  const normalizedS3Base = s3PublicBaseUrl?.trim().replace(/\/+$/, "")
+  if (normalizedS3Base && trimmed.startsWith(`${normalizedS3Base}/`)) {
+    const rest = trimmed.slice(normalizedS3Base.length + 1).split(/[?#]/, 1)[0]
+    if (!rest) return null
+    try {
+      return safeMediaKey(decodeURIComponent(rest))
+    } catch {
+      return safeMediaKey(rest)
+    }
+  }
+
   const mediaMatch = trimmed.match(/\/media\/([^?#]+)$/)
   if (
     !mediaMatch?.[1] ||
     !(
       trimmed.startsWith("/media/") ||
-      trimmed.startsWith(`${apiPublicUrl}/media/`) ||
+      trimmed.startsWith(`${apiPublicUrl.replace(/\/+$/, "")}/media/`) ||
       trimmed.startsWith("http://localhost:") ||
       trimmed.startsWith("http://127.0.0.1:") ||
       /^https:\/\/[^/]+\.ngrok(?:-free)?\.app\/media\//i.test(trimmed)

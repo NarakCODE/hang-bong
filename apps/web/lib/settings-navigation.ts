@@ -263,3 +263,128 @@ export function buildSettingsRedirectHref(
   const query = nextParams.toString()
   return query ? `/settings/${section}?${query}` : `/settings/${section}`
 }
+
+export const SETTINGS_RETURN_PATH_KEY = "hangbong:settings:return-path"
+
+const DISALLOWED_RETURN_PREFIXES = [
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/api",
+] as const
+
+export function isSettingsPathname(pathname: string): boolean {
+  return (
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/") ||
+    pathname === "/dashboard/settings" ||
+    pathname.startsWith("/dashboard/settings/")
+  )
+}
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+export function sanitizeSettingsReturnHref(
+  raw: string | null | undefined
+): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    hasControlChar(trimmed)
+  ) {
+    return null
+  }
+  try {
+    const parsed = new URL(trimmed, "http://localhost")
+    if (parsed.origin !== "http://localhost") return null
+    const pathname = parsed.pathname
+    if (isSettingsPathname(pathname)) return null
+    if (
+      DISALLOWED_RETURN_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+      )
+    ) {
+      return null
+    }
+    return `${pathname}${parsed.search}${parsed.hash}`
+  } catch {
+    return null
+  }
+}
+
+export function rememberSettingsReturnHref(
+  href: string,
+  storage?: Pick<Storage, "setItem"> | null
+): void {
+  const safe = sanitizeSettingsReturnHref(href)
+  if (!safe) return
+  const target =
+    storage ?? (typeof window !== "undefined" ? window.sessionStorage : null)
+  if (!target) return
+  try {
+    target.setItem(SETTINGS_RETURN_PATH_KEY, safe)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readSettingsReturnHref(
+  storage?: Pick<Storage, "getItem"> | null
+): string | null {
+  const target =
+    storage ?? (typeof window !== "undefined" ? window.sessionStorage : null)
+  if (!target) return null
+  try {
+    return sanitizeSettingsReturnHref(target.getItem(SETTINGS_RETURN_PATH_KEY))
+  } catch {
+    return null
+  }
+}
+
+export function resolveSettingsBackHref(options: {
+  storedHref?: string | null
+  referrer?: string | null
+  origin?: string | null
+  fallbackHref: string
+  isAllowed?: (pathname: string) => boolean
+}): { href: string; fromHistory: boolean } {
+  const candidates: Array<string | null> = [
+    sanitizeSettingsReturnHref(options.storedHref),
+  ]
+
+  if (options.referrer && options.origin) {
+    try {
+      const refUrl = new URL(options.referrer)
+      if (refUrl.origin === options.origin) {
+        candidates.push(
+          sanitizeSettingsReturnHref(
+            `${refUrl.pathname}${refUrl.search}${refUrl.hash}`
+          )
+        )
+      }
+    } catch {
+      // ignore invalid referrer
+    }
+  }
+
+  for (const candidate of candidates) {
+    if (!candidate) continue
+    if (options.isAllowed) {
+      const pathname = candidate.split(/[?#]/, 1)[0] ?? candidate
+      if (!options.isAllowed(pathname)) continue
+    }
+    return { href: candidate, fromHistory: true }
+  }
+
+  return { href: options.fallbackHref, fromHistory: false }
+}

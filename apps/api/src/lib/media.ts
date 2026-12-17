@@ -1,9 +1,10 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises"
 import { dirname, resolve, sep } from "node:path"
 
 import { env } from "../env.js"
@@ -13,6 +14,7 @@ import {
   inferContentType,
   isPrivateMediaKey,
   isRejectedPublicMediaKey,
+  isStoreOwnedMediaKey,
   resolveMediaUrlWithConfig,
   safeMediaKey,
   type R2ConfigStatus,
@@ -26,6 +28,7 @@ export {
   inferContentType,
   isPrivateMediaKey,
   isRejectedPublicMediaKey,
+  isStoreOwnedMediaKey,
   isTelegramBotFileUrl,
   redactTelegramSecrets,
   safeMediaKey,
@@ -161,6 +164,57 @@ export async function resolveMediaUrl(
   return resolveMediaUrlSync(stored)
 }
 
+export function extractMediaKey(url: string | null): string | null {
+  return extractMediaKeyFromUrl(url, env.API_PUBLIC_URL, env.S3_PUBLIC_BASE_URL)
+}
+
+export function resolveMediaObjectKeyUrl(objectKey: string): string {
+  const safeKey = safeMediaKey(objectKey)
+  if (!safeKey) throw new Error("Invalid media key")
+  return (
+    resolveMediaUrlSync(`r2:${safeKey}`) ??
+    `${env.API_PUBLIC_URL.replace(/\/+$/, "")}/media/${safeKey}`
+  )
+}
+
+export async function deleteMedia(key: string): Promise<void> {
+  const safeKey = safeMediaKey(key)
+  if (!safeKey || isRejectedPublicMediaKey(safeKey)) {
+    throw new Error("Invalid or protected media key")
+  }
+  if (r2Enabled() && env.S3_BUCKET) {
+    try {
+      await s3().send(
+        new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: safeKey })
+      )
+    } catch (error) {
+      const info = s3ErrorInfo(error)
+      if (
+        info.name !== "NoSuchKey" &&
+        info.code !== "NoSuchKey" &&
+        info.statusCode !== 404
+      ) {
+        console.error(
+          JSON.stringify({
+            scope: "media",
+            event: "delete_failed",
+            bucket: env.S3_BUCKET,
+            key: safeKey,
+            ...info,
+          })
+        )
+        throw error
+      }
+    }
+  }
+  const full = safePath(safeKey)
+  if (full) {
+    await unlink(full).catch((error: NodeJS.ErrnoException) => {
+      if (error?.code !== "ENOENT") throw error
+    })
+  }
+}
+
 export async function readMedia(
   key: string
 ): Promise<{ body: Buffer; contentType: string } | null> {
@@ -211,7 +265,7 @@ export async function readMedia(
 export async function resolveLocalMediaBuffer(
   url: string | null
 ): Promise<{ buffer: Buffer; filename: string } | null> {
-  const key = extractMediaKeyFromUrl(url, env.API_PUBLIC_URL)
+  const key = extractMediaKey(url)
   if (!key) return null
   const media = await readMedia(key)
   if (!media) return null

@@ -8,6 +8,10 @@ import { merchantRouteAllowed } from "@/lib/models/access"
 import {
   buildSettingsRedirectHref,
   getVisibleSettingsNavItems,
+  isSettingsPathname,
+  readSettingsReturnHref,
+  rememberSettingsReturnHref,
+  resolveSettingsBackHref,
   resolveSettingsSectionByPathname,
   resolveSettingsSectionFromTab,
   resolveSettingsSectionLabel,
@@ -95,3 +99,80 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
   assert.match(activeBarHtml, /bg-fill-quinary/)
   assert.match(activeBarHtml, /translate-y-\(--top\)/)
 })
+
+test("settings back navigation resolves user history safely and respects RBAC fallback", () => {
+  assert.equal(isSettingsPathname("/settings/profile"), true)
+  assert.equal(isSettingsPathname("/dashboard/settings/store"), true)
+  assert.equal(isSettingsPathname("/dashboard/products/123"), false)
+
+  assert.equal(
+    sanitizeReturnCase("/dashboard/products/123?tab=inventory#top"),
+    "/dashboard/products/123?tab=inventory#top"
+  )
+  assert.equal(sanitizeReturnCase("//evil.example/phish"), null)
+  assert.equal(sanitizeReturnCase("https://evil.example/dashboard"), null)
+  assert.equal(sanitizeReturnCase("/settings/appearance"), null)
+  assert.equal(sanitizeReturnCase("/login"), null)
+
+  const backing = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      backing.set(key, value)
+    },
+  }
+
+  rememberSettingsReturnHref("/dashboard/orders?status=paid", storage)
+  rememberSettingsReturnHref("/settings/profile", storage)
+  assert.equal(readSettingsReturnHref(storage), "/dashboard/orders?status=paid")
+
+  assert.deepEqual(
+    resolveSettingsBackHref({
+      storedHref: readSettingsReturnHref(storage),
+      fallbackHref: "/dashboard",
+      isAllowed: (p) => merchantRouteAllowed("owner", p),
+    }),
+    { href: "/dashboard/orders?status=paid", fromHistory: true }
+  )
+
+  assert.deepEqual(
+    resolveSettingsBackHref({
+      storedHref: null,
+      referrer: "https://app.hangbong.test/dashboard/inbox?tab=open",
+      origin: "https://app.hangbong.test",
+      fallbackHref: "/dashboard",
+    }),
+    { href: "/dashboard/inbox?tab=open", fromHistory: true }
+  )
+
+  assert.deepEqual(
+    resolveSettingsBackHref({
+      storedHref: null,
+      referrer: "https://external.example/dashboard/inbox",
+      origin: "https://app.hangbong.test",
+      fallbackHref: "/dashboard",
+    }),
+    { href: "/dashboard", fromHistory: false }
+  )
+
+  assert.deepEqual(
+    resolveSettingsBackHref({
+      storedHref: "/dashboard/team",
+      fallbackHref: "/dashboard/orders",
+      isAllowed: (p) => merchantRouteAllowed("cashier", p),
+    }),
+    { href: "/dashboard/orders", fromHistory: false }
+  )
+})
+
+function sanitizeReturnCase(raw: string): string | null {
+  const backing = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      backing.set(key, value)
+    },
+  }
+  rememberSettingsReturnHref(raw, storage)
+  return readSettingsReturnHref(storage)
+}

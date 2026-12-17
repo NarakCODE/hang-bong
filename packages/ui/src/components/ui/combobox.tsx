@@ -465,10 +465,10 @@ function ComboboxContent({
       onOpenAutoFocus={handleOpenAutoFocus}
       style={fullWidth ? style : { minWidth: size, ...style }}
       className={cn(
-        'z-50 origin-(--radix-popover-content-transform-origin) overflow-hidden rounded-lg border border-transparent bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] motion-reduce:data-[state=open]:zoom-in-100',
+        'z-50 flex max-h-[min(calc(100dvh-1rem),var(--radix-popover-content-available-height,calc(100dvh-1rem)))] max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) flex-col overflow-hidden rounded-lg border border-transparent bg-bg-primary text-text-primary shadow-medium ease-out outline-none data-[state=open]:animate-in data-[state=open]:duration-180 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] motion-reduce:data-[state=open]:zoom-in-100',
         animateClose &&
           'data-[state=closed]:animate-out data-[state=closed]:duration-130 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=closed]:zoom-out-100',
-        fullWidth && 'min-w-(--radix-popover-trigger-width)',
+        fullWidth && 'w-(--radix-popover-trigger-width)',
         className,
       )}
       {...props}
@@ -500,7 +500,7 @@ function ComboboxCommand({
       shouldFilter={shouldFilter}
       loop={loop}
       className={cn(
-        'flex w-full flex-col overflow-hidden bg-bg-primary text-text-primary outline-none',
+        'flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg-primary text-text-primary outline-none',
         className,
       )}
       {...props}

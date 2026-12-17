@@ -114,6 +114,8 @@ export function toSubscriptionPlanDto(
     maxProducts: row.maxProducts,
     maxStaff: row.maxStaff,
     maxBroadcastsPerMonth: row.maxBroadcastsPerMonth,
+    maxMediaStorageMb: row.maxMediaStorageMb,
+    maxMediaAssets: row.maxMediaAssets,
     khqrTier: row.khqrTier,
     walletEnabled: row.walletEnabled,
     features: Array.isArray(row.featuresJson) ? row.featuresJson : [],
@@ -467,6 +469,12 @@ export async function updateSubscriptionPlan(
       ...(patch.maxStaff !== undefined ? { maxStaff: patch.maxStaff } : {}),
       ...(patch.maxBroadcastsPerMonth !== undefined
         ? { maxBroadcastsPerMonth: patch.maxBroadcastsPerMonth }
+        : {}),
+      ...(patch.maxMediaStorageMb !== undefined
+        ? { maxMediaStorageMb: patch.maxMediaStorageMb }
+        : {}),
+      ...(patch.maxMediaAssets !== undefined
+        ? { maxMediaAssets: patch.maxMediaAssets }
         : {}),
       ...(patch.khqrTier !== undefined ? { khqrTier: patch.khqrTier } : {}),
       ...(patch.walletEnabled !== undefined
