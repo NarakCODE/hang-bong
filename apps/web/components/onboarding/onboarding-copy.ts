@@ -1,30 +1,210 @@
+import type {
+  BotMenuAction,
+  BusinessType,
+  SubscriptionPlanDto,
+} from "@hangbong/contracts"
+
 import { resolveStorefrontUrlPrefix } from "@/lib/app-url"
-import type { Locale, OnboardingStepId } from "@/lib/hangbong-types"
+import type { Locale } from "@/lib/hangbong-types"
+
+export type PlatformChoiceId = "telegram_chat_shop" | "storefront_pos"
+
+export type BusinessChoiceId = BusinessType | "other"
+
+export interface BotFeatureOption {
+  id: string
+  action?: BotMenuAction
+  label: string
+  labelKm: string
+  menuLabel: string
+}
+
+export const BOT_FEATURE_OPTIONS: readonly BotFeatureOption[] = [
+  {
+    id: "catalog",
+    action: "catalog",
+    label: "Product catalog",
+    labelKm: "កាតាឡុកទំនិញ",
+    menuLabel: "Browse products",
+  },
+  {
+    id: "miniapp",
+    action: "miniapp",
+    label: "Mini App shop",
+    labelKm: "ហាង Mini App",
+    menuLabel: "Open shop",
+  },
+  {
+    id: "orders",
+    action: "orders",
+    label: "Order history",
+    labelKm: "ប្រវត្តិការបញ្ជាទិញ",
+    menuLabel: "Order history",
+  },
+  {
+    id: "support",
+    action: "support",
+    label: "Support chat",
+    labelKm: "ជំនួយអតិថិជន",
+    menuLabel: "Support",
+  },
+  {
+    id: "reply",
+    action: "reply",
+    label: "Store hours reply",
+    labelKm: "ឆ្លើយតបម៉ោងបើក",
+    menuLabel: "Store hours",
+  },
+  {
+    id: "url",
+    action: "url",
+    label: "Location link",
+    labelKm: "តំណទីតាំងហាង",
+    menuLabel: "Location map",
+  },
+  {
+    id: "profile",
+    action: "profile",
+    label: "Customer profile",
+    labelKm: "ព័ត៌មានអតិថិជន",
+    menuLabel: "Profile",
+  },
+  {
+    id: "language",
+    action: "language",
+    label: "Khmer / EN switch",
+    labelKm: "ប្តូរភាសាខ្មែរ/អង់គ្លេស",
+    menuLabel: "Language",
+  },
+  {
+    id: "khqr_checkout",
+    label: "KHQR checkout",
+    labelKm: "ទូទាត់តាម KHQR",
+    menuLabel: "KHQR checkout",
+  },
+  {
+    id: "order_alerts",
+    label: "Order alerts",
+    labelKm: "ការជូនដំណឹងការបញ្ជាទិញ",
+    menuLabel: "Order alerts",
+  },
+] as const
+
+export const FALLBACK_ONBOARDING_PLANS: readonly SubscriptionPlanDto[] = [
+  {
+    code: "free",
+    name: "Free",
+    tagline: "Get started with manual QR payments and up to 20 products.",
+    monthlyPriceUsdMinor: 0,
+    yearlyPriceUsdMinor: 0,
+    maxStores: 1,
+    maxProducts: 20,
+    maxStaff: 2,
+    maxBroadcastsPerMonth: 0,
+    maxMediaStorageMb: 100,
+    maxMediaAssets: 50,
+    khqrTier: "tier1",
+    walletEnabled: true,
+    features: [
+      "1 store & Telegram bot",
+      "Up to 20 products & 2 staff seats",
+      "Manual QR & static KHQR payments",
+      "Shared customer inbox",
+    ],
+    active: true,
+    sortOrder: 0,
+  },
+  {
+    code: "starter",
+    name: "Starter",
+    tagline: "Single store with reusable bank QRs, ABA PayWay, and shared inbox.",
+    monthlyPriceUsdMinor: 1500,
+    yearlyPriceUsdMinor: 14400,
+    maxStores: 1,
+    maxProducts: 100,
+    maxStaff: 5,
+    maxBroadcastsPerMonth: 5,
+    maxMediaStorageMb: 500,
+    maxMediaAssets: 300,
+    khqrTier: "tier1",
+    walletEnabled: true,
+    features: [
+      "1 store & Telegram/Messenger inbox",
+      "Up to 100 products & 5 staff seats",
+      "Reusable bank QR accounts & slip checks",
+      "Delivery providers & counter POS",
+    ],
+    active: true,
+    sortOrder: 1,
+  },
+  {
+    code: "growth",
+    name: "Growth",
+    tagline: "Growing merchant with higher catalog, staff limits, and broadcasts.",
+    monthlyPriceUsdMinor: 3900,
+    yearlyPriceUsdMinor: 37400,
+    maxStores: 3,
+    maxProducts: 500,
+    maxStaff: 15,
+    maxBroadcastsPerMonth: 25,
+    maxMediaStorageMb: 2048,
+    maxMediaAssets: 2000,
+    khqrTier: "tier2",
+    walletEnabled: true,
+    features: [
+      "Up to 3 stores & 15 staff per store",
+      "Up to 500 products per store",
+      "Tier 2 dynamic KHQR & ABA PayWay",
+      "25 monthly broadcasts & finance exports",
+    ],
+    active: true,
+    sortOrder: 2,
+  },
+  {
+    code: "pro",
+    name: "Pro",
+    tagline: "High-volume multi-branch retail with maximum limits and priority tools.",
+    monthlyPriceUsdMinor: 8900,
+    yearlyPriceUsdMinor: 85400,
+    maxStores: 15,
+    maxProducts: 5000,
+    maxStaff: 50,
+    maxBroadcastsPerMonth: 100,
+    maxMediaStorageMb: 10240,
+    maxMediaAssets: 10000,
+    khqrTier: "tier2",
+    walletEnabled: true,
+    features: [
+      "Up to 15 stores & 50 staff per store",
+      "Up to 5,000 products per store",
+      "Tier 2 dynamic KHQR, PayWay & manual QRs",
+      "100 monthly broadcasts & audit history",
+    ],
+    active: true,
+    sortOrder: 3,
+  },
+]
 
 export interface OnboardingCopy {
-  header: {
-    backToDashboard: string
+  common: {
+    continue: string
+    skip: string
+    back: string
+    optional: string
     logout: string
-    clearForm: string
+    backToDashboard: string
   }
-  stages: Record<
-    OnboardingStepId,
-    {
-      pill: string
-      title: string
-      description: string
-    }
-  >
   password: {
-    accountEmailLabel: string
-    emailInputLabel: string
-    emailInputPlaceholder: string
-    sendCodeAction: string
-    resendCodeAction: string
-    changeEmailAction: string
+    lead: string
+    headingLine1: string
+    headingLine2: string
+    emailLabel: string
+    emailPlaceholder: string
+    sendCode: string
+    resendCode: string
+    changeEmail: string
     codeLabel: string
-    verifyCodeAction: string
-    emailVerifiedBadge: string
+    verifyEmail: string
     passwordLabel: string
     passwordHint: string
     confirmPasswordLabel: string
@@ -36,109 +216,92 @@ export interface OnboardingCopy {
       passwordMismatch: string
     }
   }
-  basics: {
+  platform: {
+    heading: string
+    note: string
+    telegramTitle: string
+    telegramDescription: string
+    storefrontTitle: string
+    storefrontDescription: string
+  }
+  store: {
+    headingLine1: string
+    headingLine2: string
     storeNameLabel: string
     storeNamePlaceholder: string
-    slugPrefix: string
+    currencyLabel: string
+    languageLabel: string
     slugLabel: string
-    slugHint: string
-    slugAvailable: string
-    editLinkAction: string
-    hideLinkAction: string
+    slugPrefix: string
     locationLabel: string
     locationPlaceholder: string
-    currencyLabel: string
-    starterCategoriesLabel: string
-    starterCategoriesHint: string
+    seedCategoriesLabel: string
     errors: {
       storeNameRequired: string
       slugInvalid: string
     }
   }
+  businessType: {
+    lead: string
+    headingLine1: string
+    headingLine2: string
+    selectOne: string
+    otherLabel: string
+  }
   bot: {
-    guideTitle: string
-    guideItems: readonly string[]
+    lead: string
+    headingLine1: string
+    headingLine2: string
+    selectAll: string
     tokenLabel: string
     tokenPlaceholder: string
     tokenHint: string
     connectAction: string
-    reconnectAction: string
-    connectedStatus: string
-    webhookStatus: string
+    connectedBadge: string
     errors: {
       tokenInvalid: string
     }
   }
-  khqr: {
-    telegramCardTitle: string
-    telegramCardDescription: string
-    linkTelegramAction: string
-    linkedBadge: string
-    alertsToggleLabel: string
-    paymentModeLabel: string
-    bakongIdLabel: string
-    bakongIdPlaceholder: string
-    bakongIdHint: string
-    staticQrTitle: string
-    staticQrDescription: string
-    uploadQrAction: string
-    replaceQrAction: string
-    removeQrAction: string
-    qrUploadedSummary: string
-  }
-  actions: {
-    back: string
-    next: string
-    createStore: string
-    skipToDashboard: string
-    launchStore: string
-    saveAndReturn: string
+  plans: {
+    heading: string
+    subtitle: string
+    monthly: string
+    yearly: string
+    savePercent: (pct: number) => string
+    mostPopular: string
+    currentTag: string
+    selectPlan: string
+    perMonth: string
+    perYear: string
+    bannerLine1: string
+    bannerLine2: string
+    exploreAll: string
+    nextPlansLabel: string
+    prevPlansLabel: string
   }
 }
 
 export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
   en: {
-    header: {
-      backToDashboard: "Back to dashboard",
+    common: {
+      continue: "Continue",
+      skip: "Skip",
+      back: "Back",
+      optional: "Optional",
       logout: "Log out",
-      clearForm: "Clear form",
-    },
-    stages: {
-      password: {
-        pill: "Account password",
-        title: "Create your account password",
-        description:
-          "Set a password so you can sign in with email and password as well as your linked account.",
-      },
-      business_type: {
-        pill: "Business type",
-        title: "What does your store sell?",
-        description:
-          "We tailor starter categories, storefront layout, and bot menus to match how you sell.",
-      },
-      basics: {
-        pill: "Store basics",
-        title: "Setup store",
-        description:
-          "Confirm your store name, default currency, and the starter categories to create right away.",
-      },
-      connect: {
-        pill: "Go live (optional)",
-        title: "Connect Telegram and KHQR",
-        description:
-          "Connect your @BotFather bot or Bakong ID now, or skip straight to your dashboard.",
-      },
+      backToDashboard: "Back to dashboard",
     },
     password: {
-      accountEmailLabel: "Account email",
-      emailInputLabel: "Email address",
-      emailInputPlaceholder: "merchant@shop.com",
-      sendCodeAction: "Send verification code",
-      resendCodeAction: "Resend code",
-      changeEmailAction: "Change email",
+      lead: "Account security",
+      headingLine1: "Create your",
+      headingLine2: "account password",
+      emailLabel: "Email address",
+      emailPlaceholder: "merchant@shop.com",
+      sendCode: "Send verification code",
+      resendCode: "Resend code",
+      changeEmail: "Change email",
       codeLabel: "Verification code",
-      verifyCodeAction: "Verify email",
-      emailVerifiedBadge: "Verified",
+      verifyEmail: "Verify email",
       passwordLabel: "Password",
       passwordHint: "At least 10 characters.",
       confirmPasswordLabel: "Confirm password",
@@ -150,120 +313,99 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
         passwordMismatch: "Passwords do not match.",
       },
     },
-    basics: {
+    platform: {
+      heading: "Choose how you want to sell",
+      note: "Start with one selling channel. You can enable the other anytime in store settings.",
+      telegramTitle: "Telegram chat shop",
+      telegramDescription:
+        "Sell directly inside Telegram with a Mini App menu, catalog chat, and instant KHQR.",
+      storefrontTitle: "Storefront & POS",
+      storefrontDescription:
+        "Run a web storefront link, counter POS orders, and receipt printing from one workspace.",
+    },
+    store: {
+      headingLine1: "Setup store",
+      headingLine2: "Name and currency",
       storeNameLabel: "Store name",
       storeNamePlaceholder: "Roast & Co. Coffee",
-      slugPrefix: resolveStorefrontUrlPrefix(),
-      slugLabel: "Storefront link",
-      slugHint: "Lowercase letters, numbers, and hyphens only.",
-      slugAvailable: "Valid link",
-      editLinkAction: "Edit link",
-      hideLinkAction: "Done",
-      locationLabel: "City or neighborhood",
-      locationPlaceholder: "Phnom Penh",
       currencyLabel: "Primary currency",
-      starterCategoriesLabel: "Starter categories",
-      starterCategoriesHint:
-        "Click to toggle which categories are created with your store.",
+      languageLabel: "Workspace language",
+      slugLabel: "Storefront link",
+      slugPrefix: resolveStorefrontUrlPrefix(),
+      locationLabel: "City or province",
+      locationPlaceholder: "Phnom Penh",
+      seedCategoriesLabel:
+        "Create starter product categories automatically based on my business type",
       errors: {
         storeNameRequired: "Enter your store name.",
         slugInvalid: "Use at least 3 lowercase letters, numbers, or hyphens.",
       },
     },
+    businessType: {
+      lead: "Your catalog",
+      headingLine1: "What does your",
+      headingLine2: "store sell?",
+      selectOne: "Select one",
+      otherLabel: "Other / custom catalog",
+    },
     bot: {
-      guideTitle: "How to get a token from @BotFather",
-      guideItems: [
-        "Open @BotFather in Telegram and send /newbot.",
-        "Pick a display name and a username ending in _bot.",
-        "Paste the HTTP API token below to bind your Mini App menu.",
-      ],
-      tokenLabel: "Bot token",
+      lead: "Setup bot",
+      headingLine1: "Choose your Telegram",
+      headingLine2: "bot features",
+      selectAll: "Select all that apply",
+      tokenLabel: "@BotFather token",
       tokenPlaceholder: "123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxx",
-      tokenHint: "Encrypted at rest and never shown again after saving.",
+      tokenHint: "Paste a token to bind your bot now, or skip and connect later.",
       connectAction: "Connect bot",
-      reconnectAction: "Re-verify token",
-      connectedStatus: "Connected",
-      webhookStatus: "Webhook active",
+      connectedBadge: "Connected",
       errors: {
         tokenInvalid:
           "Paste a valid @BotFather token (for example 7124890123:AAH...).",
       },
     },
-    khqr: {
-      telegramCardTitle: "Owner order alerts",
-      telegramCardDescription:
-        "Receive customer transfer screenshots directly in Telegram to approve in one tap.",
-      linkTelegramAction: "Link my Telegram",
-      linkedBadge: "Linked",
-      alertsToggleLabel: "Send instant payment slip alerts",
-      paymentModeLabel: "KHQR payment mode",
-      bakongIdLabel: "Bakong account ID",
-      bakongIdPlaceholder: "yourshop@aclb",
-      bakongIdHint:
-        "Generates exact-amount KHQR cards for ABA, ACLEDA, Wing, and Bakong.",
-      staticQrTitle: "Your bank QR image",
-      staticQrDescription:
-        "Sent directly to customers on checkout without modifying the QR or pre-filling an amount.",
-      uploadQrAction: "Upload QR image",
-      replaceQrAction: "Replace QR image",
-      removeQrAction: "Remove",
-      qrUploadedSummary: "Static QR image ready",
-    },
-    actions: {
-      back: "Back",
-      next: "Continue",
-      createStore: "Create store",
-      skipToDashboard: "Skip to dashboard",
-      launchStore: "Launch store",
-      saveAndReturn: "Save setup",
+    plans: {
+      heading: "Choose a plan",
+      subtitle: "Start free and upgrade anytime as your orders grow.",
+      monthly: "Monthly",
+      yearly: "Yearly",
+      savePercent: (pct) => `Save ${pct}%`,
+      mostPopular: "Most popular",
+      currentTag: "Starter tier",
+      selectPlan: "Select plan",
+      perMonth: "/mo",
+      perYear: "/yr",
+      bannerLine1: "Need multi-branch rollout or custom KHQR verification limits?",
+      bannerLine2:
+        "Start on Free today and switch plans or billing cycles anytime from Settings → Billing.",
+      exploreAll: "Explore all plans",
+      nextPlansLabel: "Show higher plans",
+      prevPlansLabel: "Show starter plans",
     },
   },
   km: {
-    header: {
-      backToDashboard: "ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង",
+    common: {
+      continue: "បន្ត",
+      skip: "រំលង",
+      back: "ថយក្រោយ",
+      optional: "ស្រេចចិត្ត",
       logout: "ចាកចេញ",
-      clearForm: "សម្អាតទិន្នន័យ",
-    },
-    stages: {
-      password: {
-        pill: "ពាក្យសម្ងាត់គណនី",
-        title: "បង្កើតពាក្យសម្ងាត់គណនី",
-        description:
-          "កំណត់ពាក្យសម្ងាត់ដើម្បីអាចចូលប្រើទាំងតាមអ៊ីមែល និងគណនីភ្ជាប់របស់អ្នក។",
-      },
-      business_type: {
-        pill: "ប្រភេទអាជីវកម្ម",
-        title: "តើហាងរបស់អ្នកលក់អ្វី?",
-        description:
-          "យើងរៀបចំប្រភេទទំនិញ មុខហាង និងម៉ឺនុយ bot ឱ្យត្រូវនឹងប្រភេទអាជីវកម្មរបស់អ្នក។",
-      },
-      basics: {
-        pill: "ព័ត៌មានហាង",
-        title: "កំណត់ព័ត៌មានហាងរបស់អ្នក",
-        description:
-          "ពិនិត្យឈ្មោះហាង រូបិយប័ណ្ណគោល និងប្រភេទទំនិញដំបូងដែលត្រូវបង្កើត។",
-      },
-      connect: {
-        pill: "ភ្ជាប់ប្រព័ន្ធ (ស្រេចចិត្ត)",
-        title: "ភ្ជាប់ Telegram និង KHQR",
-        description:
-          "ភ្ជាប់ bot Telegram ឬ Bakong ID ឥឡូវនេះ ឬចូលទៅផ្ទាំងគ្រប់គ្រងជាមុនសិន។",
-      },
+      backToDashboard: "ត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង",
     },
     password: {
-      accountEmailLabel: "អ៊ីមែលគណនី",
-      emailInputLabel: "អាសយដ្ឋានអ៊ីមែល",
-      emailInputPlaceholder: "merchant@shop.com",
-      sendCodeAction: "ផ្ញើកូដផ្ទៀងផ្ទាត់",
-      resendCodeAction: "ផ្ញើកូដម្តងទៀត",
-      changeEmailAction: "ប្តូរអ៊ីមែល",
+      lead: "សុវត្ថិភាពគណនី",
+      headingLine1: "បង្កើតពាក្យសម្ងាត់",
+      headingLine2: "គណនីរបស់អ្នក",
+      emailLabel: "អាសយដ្ឋានអ៊ីមែល",
+      emailPlaceholder: "merchant@shop.com",
+      sendCode: "ផ្ញើកូដផ្ទៀងផ្ទាត់",
+      resendCode: "ផ្ញើកូដម្តងទៀត",
+      changeEmail: "ប្តូរអ៊ីមែល",
       codeLabel: "កូដផ្ទៀងផ្ទាត់",
-      verifyCodeAction: "ផ្ទៀងផ្ទាត់អ៊ីមែល",
-      emailVerifiedBadge: "បានផ្ទៀងផ្ទាត់",
+      verifyEmail: "ផ្ទៀងផ្ទាត់អ៊ីមែល",
       passwordLabel: "ពាក្យសម្ងាត់",
       passwordHint: "យ៉ាងតិច ១០ តួអក្សរ។",
       confirmPasswordLabel: "បញ្ជាក់ពាក្យសម្ងាត់",
-      saveAction: "រក្សាទុកពាក្យសម្ងាត់",
+      saveAction: "រក្សាទុក និងបន្ត",
       errors: {
         emailInvalid: "សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលត្រឹមត្រូវ។",
         codeInvalid: "សូមបញ្ចូលកូដ ៦ ខ្ទង់។",
@@ -271,70 +413,73 @@ export const ONBOARDING_COPY: Record<Locale, OnboardingCopy> = {
         passwordMismatch: "ពាក្យសម្ងាត់ទាំងពីរមិនដូចគ្នាទេ។",
       },
     },
-    basics: {
+    platform: {
+      heading: "ជ្រើសរើសរបៀបលក់របស់អ្នក",
+      note: "ចាប់ផ្តើមជាមួយបណ្តាញលក់មួយសិន។ អ្នកអាចបើកបណ្តាញផ្សេងទៀតគ្រប់ពេលក្នុងការកំណត់។",
+      telegramTitle: "ហាងឆាត Telegram",
+      telegramDescription:
+        "លក់ដោយផ្ទាល់ក្នុង Telegram ជាមួយ Mini App កាតាឡុកទំនិញ និង KHQR ភ្លាមៗ។",
+      storefrontTitle: "គេហទំព័រ និង POS",
+      storefrontDescription:
+        "គ្រប់គ្រងតំណហាងអនឡាញ ការបញ្ជាទិញនៅតុ POS និងការបោះពុម្ពវិក្កយបត្រក្នុងកន្លែងតែមួយ។",
+    },
+    store: {
+      headingLine1: "រៀបចំហាង",
+      headingLine2: "ឈ្មោះ និងរូបិយប័ណ្ណ",
       storeNameLabel: "ឈ្មោះហាង",
       storeNamePlaceholder: "Roast & Co. Coffee",
-      slugPrefix: resolveStorefrontUrlPrefix(),
-      slugLabel: "តំណភ្ជាប់ហាង",
-      slugHint: "ប្រើតែអក្សរឡាតាំងតូច លេខ និងសញ្ញាដក (-)។",
-      slugAvailable: "ត្រឹមត្រូវ",
-      editLinkAction: "កែតំណ",
-      hideLinkAction: "រួចរាល់",
-      locationLabel: "ទីក្រុង ឬសង្កាត់",
-      locationPlaceholder: "ភ្នំពេញ",
       currencyLabel: "រូបិយប័ណ្ណគោល",
-      starterCategoriesLabel: "ប្រភេទទំនិញដំបូង",
-      starterCategoriesHint: "ចុចដើម្បីជ្រើសរើសប្រភេទទំនិញដែលត្រូវបង្កើតជាមួយហាង។",
+      languageLabel: "ភាសាកម្មវិធី",
+      slugLabel: "តំណភ្ជាប់ហាង",
+      slugPrefix: resolveStorefrontUrlPrefix(),
+      locationLabel: "ទីក្រុង ឬខេត្ត",
+      locationPlaceholder: "ភ្នំពេញ",
+      seedCategoriesLabel:
+        "បង្កើតប្រភេទទំនិញដំបូងដោយស្វ័យប្រវត្តិតាមប្រភេទអាជីវកម្មរបស់ខ្ញុំ",
       errors: {
         storeNameRequired: "សូមបញ្ចូលឈ្មោះហាងរបស់អ្នក។",
         slugInvalid: "សូមប្រើអក្សរតូច លេខ ឬសញ្ញាដកយ៉ាងតិច ៣ តួអក្សរ។",
       },
     },
+    businessType: {
+      lead: "កាតាឡុករបស់អ្នក",
+      headingLine1: "តើហាងរបស់អ្នក",
+      headingLine2: "លក់អ្វីខ្លះ?",
+      selectOne: "ជ្រើសរើសមួយ",
+      otherLabel: "ផ្សេងៗ / កាតាឡុកផ្ទាល់ខ្លួន",
+    },
     bot: {
-      guideTitle: "របៀបយក token ពី @BotFather",
-      guideItems: [
-        "បើក @BotFather ក្នុង Telegram ហើយផ្ញើពាក្យ /newbot។",
-        "កំណត់ឈ្មោះហាង និង username ដែលបញ្ចប់ដោយ _bot។",
-        "បិទភ្ជាប់ HTTP API token ខាងក្រោមដើម្បីភ្ជាប់ Mini App។",
-      ],
-      tokenLabel: "Bot token",
+      lead: "រៀបចំ Bot",
+      headingLine1: "ជ្រើសរើសមុខងារ",
+      headingLine2: "Telegram Bot របស់អ្នក",
+      selectAll: "ជ្រើសរើសទាំងអស់ដែលត្រូវការ",
+      tokenLabel: "Bot token ពី @BotFather",
       tokenPlaceholder: "123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxx",
-      tokenHint: "ត្រូវបានអ៊ិនគ្រីបទុក និងមិនបង្ហាញម្តងទៀតទេបន្ទាប់ពីរក្សាទុក។",
+      tokenHint: "បិទភ្ជាប់ token ដើម្បីភ្ជាប់ bot ឥឡូវនេះ ឬរំលងដើម្បីភ្ជាប់ពេលក្រោយ។",
       connectAction: "ភ្ជាប់ bot",
-      reconnectAction: "ផ្ទៀងផ្ទាត់ឡើងវិញ",
-      connectedStatus: "បានភ្ជាប់",
-      webhookStatus: "Webhook ដំណើរការ",
+      connectedBadge: "បានភ្ជាប់",
       errors: {
-        tokenInvalid: "សូមបញ្ចូល @BotFather token ត្រឹមត្រូវ (ឧ. 7124890123:AAH...)។",
+        tokenInvalid:
+          "សូមបញ្ចូល @BotFather token ត្រឹមត្រូវ (ឧ. 7124890123:AAH...)។",
       },
     },
-    khqr: {
-      telegramCardTitle: "ការជូនដំណឹងម្ចាស់ហាង",
-      telegramCardDescription:
-        "ទទួលរូបភាពវិក្កយបត្រផ្ទេរប្រាក់ភ្លាមៗក្នុង Telegram ដើម្បីអនុម័តដោយចុចតែម្តង។",
-      linkTelegramAction: "ភ្ជាប់ Telegram ខ្ញុំ",
-      linkedBadge: "បានភ្ជាប់",
-      alertsToggleLabel: "ផ្ញើការជូនដំណឹងវិក្កយបត្រភ្លាមៗ",
-      paymentModeLabel: "របៀបទទួលប្រាក់ KHQR",
-      bakongIdLabel: "Bakong account ID",
-      bakongIdPlaceholder: "yourshop@aclb",
-      bakongIdHint:
-        "បង្កើតកាត KHQR តាមចំនួនទឹកប្រាក់ពិតប្រាកដសម្រាប់ ABA, ACLEDA, Wing និង Bakong។",
-      staticQrTitle: "រូបភាព QR ធនាគាររបស់អ្នក",
-      staticQrDescription:
-        "ផ្ញើជូនអតិថិជនដោយផ្ទាល់ពេលទូទាត់ ដោយមិនកែប្រែ QR ឬកំណត់ចំនួនទឹកប្រាក់ជាមុនទេ។",
-      uploadQrAction: "ផ្ទុករូបភាព QR",
-      replaceQrAction: "ប្តូររូបភាព QR",
-      removeQrAction: "លុបចេញ",
-      qrUploadedSummary: "បានរៀបចំរូបភាព QR",
-    },
-    actions: {
-      back: "ថយក្រោយ",
-      next: "បន្ត",
-      createStore: "បង្កើតហាង",
-      skipToDashboard: "ចូលផ្ទាំងគ្រប់គ្រង",
-      launchStore: "បើកដំណើរការហាង",
-      saveAndReturn: "រក្សាទុកការកំណត់",
+    plans: {
+      heading: "ជ្រើសរើសកញ្ចប់សេវាកម្ម",
+      subtitle: "ចាប់ផ្តើមដោយឥតគិតថ្លៃ ហើយដំឡើងកញ្ចប់គ្រប់ពេលដែលហាងរីកចម្រើន។",
+      monthly: "ប្រចាំខែ",
+      yearly: "ប្រចាំឆ្នាំ",
+      savePercent: (pct) => `សន្សំ ${pct}%`,
+      mostPopular: "ពេញនិយមបំផុត",
+      currentTag: "កញ្ចប់ចាប់ផ្តើម",
+      selectPlan: "ជ្រើសរើសកញ្ចប់",
+      perMonth: "/ខែ",
+      perYear: "/ឆ្នាំ",
+      bannerLine1: "ត្រូវការហាងច្រើនសាខា ឬកម្រិត KHQR ពិសេសមែនទេ?",
+      bannerLine2:
+        "ចាប់ផ្តើមដោយឥតគិតថ្លៃថ្ងៃនេះ ហើយប្តូរកញ្ចប់គ្រប់ពេលនៅ ការកំណត់ → ការទូទាត់។",
+      exploreAll: "មើលកញ្ចប់ទាំងអស់",
+      nextPlansLabel: "មើលកញ្ចប់ខ្ពស់ជាងនេះ",
+      prevPlansLabel: "មើលកញ្ចប់ដំបូង",
     },
   },
 }
