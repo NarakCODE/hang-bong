@@ -5,6 +5,8 @@ import {
   ERROR_CODES,
   createOrderBodySchema,
   cursorQuerySchema,
+  resolveEffectiveCheckoutFlowMode,
+  saveStorefrontDraftBodySchema,
   slipBodySchema,
   topupBodySchema,
 } from "@hangbong/contracts"
@@ -21,6 +23,10 @@ import { resolveMediaUrl } from "../../lib/media.js"
 import { requireTma } from "../../middleware/auth-tma.js"
 import { requireIdempotency } from "../../middleware/idempotency.js"
 import type { ZodApp } from "../../types.js"
+import {
+  getActiveMiniAppDraft,
+  saveMiniAppDraftAndHandoff,
+} from "../../bot/waiter.js"
 import { publicCatalog } from "../catalog/service.js"
 import {
   attachSlip,
@@ -91,6 +97,7 @@ async function loadPublicStorefrontContext(storeSlug: string) {
       botUsername: activeTelegram?.connection.handle ?? null,
       supportHandle: store.supportHandle,
       uiConfig,
+      checkoutFlowMode: resolveEffectiveCheckoutFlowMode(store.botUiConfigJson),
       walletEnabled: entitlement.walletEnabled,
       deliveryFeeMinor: delivery.settings.fallbackFlatFeeMinor,
       payway,
@@ -136,6 +143,38 @@ export async function registerStorefrontRoutes(app: ZodApp): Promise<void> {
           ...catalog,
         },
       }
+    }
+  )
+
+  app.get(
+    "/api/v1/storefront/:storeSlug/drafts/active",
+    { preHandler: requireTma, schema: { params: slugParams } },
+    async (request) => {
+      const loaded = requireShopperContext(request)
+      return {
+        data: await getActiveMiniAppDraft({
+          storeId: loaded.store.id,
+          customerId: loaded.customer.id,
+        }),
+      }
+    }
+  )
+
+  app.post(
+    "/api/v1/storefront/:storeSlug/drafts",
+    {
+      preHandler: [requireTma, requireIdempotency],
+      schema: { params: slugParams, body: saveStorefrontDraftBodySchema },
+    },
+    async (request, reply) => {
+      const loaded = requireShopperContext(request)
+      const result = await saveMiniAppDraftAndHandoff({
+        store: loaded.store,
+        entitlement: loaded.entitlement,
+        customer: loaded.customer,
+        items: request.body.items,
+      })
+      return reply.code(201).send({ data: result })
     }
   )
 

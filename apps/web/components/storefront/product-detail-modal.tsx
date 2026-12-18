@@ -9,6 +9,7 @@ import {
   Cell,
   CompactPagination,
   IconButton,
+  Input,
   Modal,
   Section,
   Text,
@@ -44,6 +45,8 @@ interface ProductDetailModalProps {
   onSelectVariant: (variantId: string) => void
   onSelectImage: (idx: number) => void
   onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
+  itemNote?: string
+  onItemNoteChange?: (variantId: string, note: string) => void
 }
 
 export function ProductDetailModal({
@@ -63,6 +66,8 @@ export function ProductDetailModal({
   onSelectVariant,
   onSelectImage,
   onUpdateCart,
+  itemNote = "",
+  onItemNoteChange,
 }: ProductDetailModalProps) {
   useTelegramBackButton(Boolean(product), onClose, inTelegram)
 
@@ -355,6 +360,19 @@ export function ProductDetailModal({
                     </Cell>
                   )
                 })}
+              </Section>
+            ) : null}
+
+            {onItemNoteChange ? (
+              <Section header="Special request (optional)">
+                <Input
+                  placeholder="e.g. No onions, less ice, gift wrap"
+                  maxLength={240}
+                  value={itemNote}
+                  onChange={(event) =>
+                    onItemNoteChange(renderedVariant.id, event.target.value)
+                  }
+                />
               </Section>
             ) : null}
           </div>

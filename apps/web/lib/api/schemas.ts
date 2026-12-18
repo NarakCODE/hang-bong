@@ -248,6 +248,7 @@ export const acceptedInvitationSchema = z.object({
 
 export const categorySchema = z.object({
   id: z.uuid(),
+  parentId: z.uuid().nullable().optional().default(null),
   name: z.string(),
   nameKm: z.string(),
   sortOrder: z.number().int(),
@@ -331,6 +332,7 @@ export const orderStatusSchema = z.enum([
   "paid",
   "preparing",
   "shipped",
+  "ready_for_pickup",
   "completed",
   "partially_refunded",
   "refunded",
@@ -437,6 +439,7 @@ export const orderSchema = z.object({
       quantity: z.number().int(),
       unitPriceMinor: z.number().int(),
       lineTotalMinor: z.number().int(),
+      itemNote: z.string().nullable().optional(),
     })
   ),
 })

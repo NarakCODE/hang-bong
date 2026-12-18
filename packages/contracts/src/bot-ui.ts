@@ -103,6 +103,25 @@ export const botCommandSchema = z.object({
   description: z.string().trim().min(1).max(256),
 })
 
+export const CHECKOUT_FLOW_MODES = ["mini_app", "chat_waiter"] as const
+export const checkoutFlowModeSchema = z.enum(CHECKOUT_FLOW_MODES)
+export type CheckoutFlowMode = z.infer<typeof checkoutFlowModeSchema>
+
+export const UPSELL_TRIGGER_TYPES = ["any", "category", "product"] as const
+export const upsellTriggerTypeSchema = z.enum(UPSELL_TRIGGER_TYPES)
+export type UpsellTriggerType = z.infer<typeof upsellTriggerTypeSchema>
+
+export const upsellRuleSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  active: z.boolean().default(true),
+  triggerType: upsellTriggerTypeSchema.default("any"),
+  triggerIds: z.array(z.string().uuid()).max(20).default([]),
+  offerVariantId: z.string().uuid(),
+  pitchEn: z.string().trim().max(240).optional(),
+  pitchKm: z.string().trim().max(240).optional(),
+})
+export type UpsellRule = z.infer<typeof upsellRuleSchema>
+
 export const botUiConfigSchema = z.object({
   language: z.enum(["en", "km", "both"]),
   welcomeText: z.string().trim().min(1).max(1000),
@@ -121,7 +140,37 @@ export const botUiConfigSchema = z.object({
   commands: z.array(botCommandSchema).min(1).max(20),
   menuButtonText: z.string().trim().min(1).max(30),
   supportText: z.string().trim().max(500).optional(),
+  checkoutFlowMode: checkoutFlowModeSchema.optional(),
+  googleMapsReviewUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(isValidBotButtonUrl, "Enter a valid http:// or https:// URL")
+    .nullable()
+    .optional(),
+  reviewPromptDelayMinutes: z.number().int().min(1).max(10_080).optional(),
+  reviewCooldownDays: z.number().int().min(1).max(365).optional(),
+  upsellRules: z.array(upsellRuleSchema).max(20).optional(),
 })
+
+export function resolveEffectiveCheckoutFlowMode(
+  config?: Partial<BotUiConfig> | null
+): CheckoutFlowMode {
+  return config?.checkoutFlowMode ?? "mini_app"
+}
+
+export function resolveReviewConfig(config?: Partial<BotUiConfig> | null): {
+  googleMapsReviewUrl: string | null
+  delayMinutes: number
+  cooldownDays: number
+} {
+  const url = config?.googleMapsReviewUrl?.trim() || null
+  return {
+    googleMapsReviewUrl: url && isValidBotButtonUrl(url) ? url : null,
+    delayMinutes: config?.reviewPromptDelayMinutes ?? 30,
+    cooldownDays: config?.reviewCooldownDays ?? 30,
+  }
+}
 
 export type BotUiConfig = z.infer<typeof botUiConfigSchema>
 export type BotMenuAction = z.infer<typeof botMenuActionSchema>
@@ -156,15 +205,13 @@ export function sanitizeBotUiConfig(config: BotUiConfig): BotUiConfig {
 export function defaultBotUiConfig(storeName: string): BotUiConfig {
   return {
     language: "both",
-    welcomeText: `Welcome to ${storeName}. Browse products, check your orders, or pay with KHQR.`,
-    welcomeTextKm: `សូមស្វាគមន៍មកកាន់ ${storeName}។ មើលទំនិញ ពិនិត្យការបញ្ជាទិញ ឬទូទាត់តាម KHQR។`,
+    welcomeText: `Welcome to ${storeName}. Browse our menu, track your order, or message our team.`,
+    welcomeTextKm: `សូមស្វាគមន៍មកកាន់ ${storeName}។ មើលម៉ឺនុយ តាមដានការកម្មង់ ឬជជែកជាមួយក្រុមការងារយើង។`,
     inputPlaceholder: "Message the store",
     persistentMenu: [
-      { label: "🛒 Products", action: "catalog" },
-      { label: "📦 Order History", action: "orders" },
-      { label: "👤 Profile", action: "profile" },
-      { label: "🌐 Language", action: "language" },
-      { label: "💬 Support", action: "support" },
+      { label: "View Menu", action: "miniapp", span: "full" },
+      { label: "Track My Order", action: "orders", span: "full" },
+      { label: "Talk to Team", action: "support", span: "full" },
     ],
     catalogPageSize: 10,
     catalogView: "list",
@@ -173,7 +220,12 @@ export function defaultBotUiConfig(storeName: string): BotUiConfig {
       { command: "products", description: "Browse products" },
       { command: "orders", description: "View my orders" },
     ],
-    menuButtonText: "Open shop",
+    menuButtonText: "View Menu",
     supportText: "Send a message here and the store will reply in this chat.",
+    checkoutFlowMode: "chat_waiter",
+    googleMapsReviewUrl: null,
+    reviewPromptDelayMinutes: 30,
+    reviewCooldownDays: 30,
+    upsellRules: [],
   }
 }

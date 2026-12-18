@@ -48,6 +48,7 @@ export const orderDraftItemSchema = z
     qty: z.number().int().min(1).max(999),
     unitPriceMinor: z.number().int().nonnegative().max(100_000_000_000),
     lineTotalMinor: z.number().int().nonnegative().max(100_000_000_000),
+    note: z.string().trim().max(240).optional(),
   })
   .refine((item) => item.kind !== "catalog" || item.variantId !== undefined, {
     message: "Catalog order draft items require variantId",
@@ -92,12 +93,14 @@ export const createOrderDraftItemInputSchema = z.discriminatedUnion("kind", [
     kind: z.literal("catalog"),
     variantId: z.string().uuid(),
     qty: z.number().int().min(1).max(999),
+    note: z.string().trim().max(240).optional(),
   }),
   z.object({
     kind: z.literal("custom"),
     title: z.string().trim().min(1).max(200),
     qty: z.number().int().min(1).max(999),
     unitPriceMinor: z.number().int().nonnegative().max(100_000_000_000),
+    note: z.string().trim().max(240).optional(),
   }),
 ])
 export type CreateOrderDraftItemInput = z.infer<

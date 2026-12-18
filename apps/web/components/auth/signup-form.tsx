@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { REGEXP_ONLY_DIGITS } from "input-otp"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
@@ -12,6 +11,7 @@ import {
   InputOTPSlot,
 } from "@workspace/ui/components/ui/input-otp"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { AuthModeSwitcher } from "@/components/auth/auth-mode-switcher"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { FacebookOAuthButton } from "@/components/auth/facebook-oauth-button"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
@@ -138,9 +138,6 @@ export function SignupForm({
     (googleEnabled || telegramEnabled || facebookEnabled) &&
     activeStep === "details"
   const passwordStrength = getPasswordStrength(password)
-  const loginHref = nextPath
-    ? `/login?next=${encodeURIComponent(nextPath)}`
-    : "/login"
 
   React.useEffect(() => {
     if (cooldownSeconds <= 0) return
@@ -239,7 +236,7 @@ export function SignupForm({
         : "Create your account"
 
   return (
-    <AuthShell mainLabel={mainLabel} logoHref="/login">
+    <AuthShell mainLabel={mainLabel} logoHref="/">
       <div className="flex flex-col items-center gap-1.5 text-center">
         <h1 className="text-title-small-medium text-text-primary">{heading}</h1>
         <p className="max-w-prose text-body-small-regular text-text-secondary">
@@ -264,6 +261,10 @@ export function SignupForm({
           )}
         </p>
       </div>
+
+      {activeStep === "details" ? (
+        <AuthModeSwitcher mode="signup" nextPath={nextPath} className="mt-6" />
+      ) : null}
 
       {oauthError && activeStep === "details" ? (
         <p
@@ -508,7 +509,7 @@ export function SignupForm({
         </>
       ) : (
         <form
-          className="mt-6 flex flex-col gap-4"
+          className="mt-5 flex flex-col gap-4"
           action={formAction}
           onSubmit={handleSubmit}
         >
@@ -527,7 +528,6 @@ export function SignupForm({
             placeholder="Sok Dara"
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
-            autoFocus
             required
             error={Boolean(state.fieldErrors?.displayName)}
             errorMessage={state.fieldErrors?.displayName}
@@ -576,14 +576,14 @@ export function SignupForm({
 
       {showSocial ? (
         <>
-          <div className="my-6 flex items-center gap-3">
+          <div className="my-5 flex items-center gap-3">
             <Separator decorative className="flex-1" />
             <span className="text-body-mini-regular text-text-tertiary">
               or continue with
             </span>
             <Separator decorative className="flex-1" />
           </div>
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {googleEnabled ? (
               <GoogleOAuthButton nextPath={nextPath ?? "/onboarding"} />
             ) : null}
@@ -596,16 +596,6 @@ export function SignupForm({
           </div>
         </>
       ) : null}
-
-      <p className="mt-6 text-center text-body-small-regular text-text-secondary">
-        Already have an account?{" "}
-        <Link
-          href={loginHref}
-          className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline motion-reduce:transition-none"
-        >
-          Sign in
-        </Link>
-      </p>
     </AuthShell>
   )
 }

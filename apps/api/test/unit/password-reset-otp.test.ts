@@ -234,10 +234,13 @@ describe("password-reset OTP pure helpers", () => {
     )
     assert.ok(otpHtml.includes(code))
     assert.ok(otpHtml.includes("10 minutes"))
+    assert.ok(otpHtml.includes("-webkit-user-select:all;user-select:all"))
+    assert.ok(otpHtml.includes(`>${code}</span>`))
+    assert.ok(otpHtml.includes(`${code} is your HangBong password reset code`))
 
     const otpText = buildPasswordResetOtpEmailText("Bob", code)
     assert.ok(otpText.includes("Hi Bob,"))
-    assert.ok(otpText.includes(code))
+    assert.ok(otpText.includes(`\n${code}\n`))
     assert.ok(otpText.includes("10 minutes"))
 
     const changedAt = new Date("2026-12-02T14:30:00.000Z")

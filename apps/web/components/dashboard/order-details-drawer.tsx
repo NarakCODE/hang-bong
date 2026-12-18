@@ -61,6 +61,7 @@ export const ORDER_STATUS_BADGE: Record<
   paid: { label: "Paid", type: "green" },
   preparing: { label: "Preparing", type: "blue" },
   shipped: { label: "Out for delivery", type: "cyan" },
+  ready_for_pickup: { label: "Ready for pickup", type: "cyan" },
   completed: { label: "Completed", type: "green" },
   partially_refunded: { label: "Partially refunded", type: "amber" },
   refunded: { label: "Refunded", type: "gray" },
@@ -78,19 +79,27 @@ const FULFILLMENT_STAGES: { id: OrderStatus; label: string }[] = [
 function stageIndex(status: OrderStatus): number {
   if (status === "paid") return 0
   if (status === "preparing") return 1
-  if (status === "shipped") return 2
+  if (status === "shipped" || status === "ready_for_pickup") return 2
   if (status === "completed") return 3
   return -1
 }
 
 function nextFulfillmentStep(
-  status: OrderStatus
+  status: OrderStatus,
+  fulfillmentMode?: "delivery" | "pickup",
+  paymentMethod?: OrderRecord["paymentMethod"]
 ): { next: OrderStatus; label: string } | null {
-  if (status === "paid") return { next: "preparing", label: "Mark as preparing" }
-  if (status === "preparing")
-    return { next: "shipped", label: "Mark as out for delivery" }
-  if (status === "shipped")
+  if (status === "paid" || (paymentMethod === "cod" && status === "pending_payment")) {
+    return { next: "preparing", label: "Mark as preparing" }
+  }
+  if (status === "preparing") {
+    return fulfillmentMode === "pickup"
+      ? { next: "ready_for_pickup", label: "Mark as ready for pickup" }
+      : { next: "shipped", label: "Mark as out for delivery" }
+  }
+  if (status === "shipped" || status === "ready_for_pickup") {
     return { next: "completed", label: "Mark as completed" }
+  }
   return null
 }
 
@@ -481,7 +490,9 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                           : "text-text-tertiary"
                     )}
                   >
-                    {stage.label}
+                    {stage.id === "shipped" && order.fulfillmentMode === "pickup"
+                      ? "Ready for pickup"
+                      : stage.label}
                   </span>
                 </div>
               )
@@ -523,6 +534,11 @@ export function OrderDrawerBody({ orderId }: { orderId: string }) {
                     {item.variantTitle} · {item.quantity} ×{" "}
                     {formatMoney(item.unitPriceMinor, currency)}
                   </p>
+                  {item.itemNote?.trim() ? (
+                    <p className="mt-0.5 text-body-mini-medium text-amber-emphasis">
+                      Note: {item.itemNote.trim()}
+                    </p>
+                  ) : null}
                 </div>
                 <span className="shrink-0 text-right text-body-small-medium text-text-primary tabular-nums">
                   {formatMoney(item.unitPriceMinor * item.quantity, currency)}
@@ -1016,14 +1032,18 @@ export function OrderDrawerFooter({
   const canFulfill = hasStorePermission(role, "orders:fulfill")
   const canCancel = hasStorePermission(role, "orders:cancel")
   const canRefund = hasStorePermission(role, "finance:refund")
-  const nextStep = nextFulfillmentStep(order.status)
+  const nextStep = nextFulfillmentStep(
+    order.status,
+    order.fulfillmentMode,
+    order.paymentMethod
+  )
   const cancellable =
     canCancel &&
     !["completed", "rejected", "expired", "refunded"].includes(order.status)
 
   const inferredPaidMinor =
     order.paidMinor ??
-    (["paid", "preparing", "shipped", "completed"].includes(order.status)
+    (["paid", "preparing", "shipped", "ready_for_pickup", "completed"].includes(order.status)
       ? order.totalMinor
       : 0)
   const progress = computeOrderPaymentProgress(

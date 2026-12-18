@@ -209,59 +209,128 @@ export function StorefrontHeader({
           </div>
         </div>
 
-        {categories.length > 0 ? (
-          <div
-            role="group"
-            aria-label="Categories"
-            className="hangbong-tma-chips hangbong-tma-scroll-rail"
-          >
-            <button
-              type="button"
-              aria-pressed={activeCategory === "all"}
-              onClick={() => {
-                triggerHaptic("selection")
-                onCategoryChange("all")
-              }}
-              className={cn(
-                "hangbong-tma-pressable inline-flex h-8 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                activeCategory === "all"
-                  ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                  : "border-border-gray bg-bg-primary text-text-secondary"
-              )}
-            >
-              All
-            </button>
-            {categories.map((category) => {
-              const selected = activeCategory === category.id
-              return (
+        {categories.length > 0 ? (() => {
+          const rootCategories = categories.filter((c) => !c.parentId)
+          const activeCategoryObj = categories.find(
+            (c) => c.id === activeCategory
+          )
+          const selectedRootId =
+            activeCategory === "all"
+              ? "all"
+              : activeCategoryObj?.parentId || activeCategory
+          const subCategories =
+            selectedRootId !== "all"
+              ? categories.filter((c) => c.parentId === selectedRootId)
+              : []
+          return (
+            <div className="flex flex-col gap-1.5">
+              <div
+                role="group"
+                aria-label="Categories"
+                className="hangbong-tma-chips hangbong-tma-scroll-rail"
+              >
                 <button
-                  key={category.id}
                   type="button"
-                  aria-pressed={selected}
+                  aria-pressed={activeCategory === "all"}
                   onClick={() => {
                     triggerHaptic("selection")
-                    onCategoryChange(category.id)
+                    onCategoryChange("all")
                   }}
                   className={cn(
                     "hangbong-tma-pressable inline-flex h-8 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    selected
+                    activeCategory === "all"
                       ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                       : "border-border-gray bg-bg-primary text-text-secondary"
                   )}
                 >
-                  <span
+                  All
+                </button>
+                {rootCategories.map((category) => {
+                  const selected = selectedRootId === category.id
+                  return (
+                    <button
+                      key={category.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        triggerHaptic("selection")
+                        onCategoryChange(category.id)
+                      }}
+                      className={cn(
+                        "hangbong-tma-pressable inline-flex h-8 shrink-0 items-center rounded-full border px-3.5 text-body-small-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        selected
+                          ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                          : "border-border-gray bg-bg-primary text-text-secondary"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "truncate",
+                          KHMER_SCRIPT_RE.test(category.name) && "leading-relaxed"
+                        )}
+                      >
+                        {category.name}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              {subCategories.length > 0 ? (
+                <div
+                  role="group"
+                  aria-label="Sub-categories"
+                  className="hangbong-tma-chips hangbong-tma-scroll-rail"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={activeCategory === selectedRootId}
+                    onClick={() => {
+                      triggerHaptic("selection")
+                      onCategoryChange(selectedRootId)
+                    }}
                     className={cn(
-                      "truncate",
-                      KHMER_SCRIPT_RE.test(category.name) && "leading-relaxed"
+                      "hangbong-tma-pressable inline-flex h-7 shrink-0 items-center rounded-md border px-2.5 text-body-mini-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      activeCategory === selectedRootId
+                        ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                        : "border-border-gray bg-bg-secondary text-text-secondary"
                     )}
                   >
-                    {category.name}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        ) : null}
+                    All
+                  </button>
+                  {subCategories.map((sub) => {
+                    const selected = activeCategory === sub.id
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          triggerHaptic("selection")
+                          onCategoryChange(sub.id)
+                        }}
+                        className={cn(
+                          "hangbong-tma-pressable inline-flex h-7 shrink-0 items-center rounded-md border px-2.5 text-body-mini-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          selected
+                            ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+                            : "border-border-gray bg-bg-secondary text-text-secondary"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "truncate",
+                            KHMER_SCRIPT_RE.test(sub.name) && "leading-relaxed"
+                          )}
+                        >
+                          {sub.name}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </div>
+          )
+        })() : null}
       </div>
     </>
   )

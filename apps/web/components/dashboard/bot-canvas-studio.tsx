@@ -69,6 +69,7 @@ import {
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
 import { GrowthRulesPanel } from "@/components/dashboard/growth-rules-panel"
+import { WaiterCheckoutPanel } from "@/components/dashboard/waiter-checkout-panel"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { cn } from "@/lib/utils"
@@ -2167,6 +2168,7 @@ function BotCanvasStudioInner({
             className="min-h-0 flex-1"
             viewportClassName="overscroll-contain p-5"
           >
+            <WaiterCheckoutPanel isKm={isKm} />
             <GrowthRulesPanel isKm={isKm} />
           </ScrollArea>
         </aside>

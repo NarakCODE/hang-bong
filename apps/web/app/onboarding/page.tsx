@@ -92,24 +92,25 @@ export default async function OnboardingPage({
   return (
     <React.Suspense
       fallback={
-        <div className="flex min-h-dvh flex-col bg-bg-base">
-          <div className="flex w-full flex-1 flex-col justify-center px-5 py-12 sm:px-8">
+        <div className="flex min-h-dvh flex-col bg-bg-canvas">
+          <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-12 sm:px-8 lg:max-w-4xl">
             <SkeletonGroup
               label="Loading store setup"
-              className="mx-auto flex w-full max-w-5xl flex-col gap-8"
+              className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
             >
-              <div className="flex items-end justify-between gap-4">
-                <Skeleton width="260px" height="32px" className="max-w-full" />
-                <Skeleton width="220px" height="36px" className="hidden sm:block" />
+              <div className="flex flex-col gap-6">
+                <Skeleton width="240px" height="40px" className="max-w-full" />
+                <Skeleton width="224px" height="224px" className="hidden lg:block" />
               </div>
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                <Skeleton width="100%" height="256px" />
-                <Skeleton width="100%" height="256px" />
+              <div className="flex flex-col gap-5">
+                <Skeleton width="100%" height="56px" />
+                <Skeleton width="100%" height="44px" />
+                <Skeleton width="100%" height="44px" />
               </div>
             </SkeletonGroup>
           </div>
-          <div className="flex justify-center pb-6">
-            <Skeleton width="240px" height="4px" />
+          <div className="flex justify-center pb-8">
+            <Skeleton width="208px" height="4px" />
           </div>
         </div>
       }

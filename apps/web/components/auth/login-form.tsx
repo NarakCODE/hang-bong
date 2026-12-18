@@ -12,6 +12,7 @@ import {
   InputOTPSlot,
 } from "@workspace/ui/components/ui/input-otp"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { AuthModeSwitcher } from "@/components/auth/auth-mode-switcher"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { FacebookOAuthButton } from "@/components/auth/facebook-oauth-button"
 import { GoogleOAuthButton } from "@/components/auth/google-oauth-button"
@@ -22,7 +23,6 @@ import {
   TURNSTILE_MISSING_MESSAGE,
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
-import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 
@@ -145,16 +145,20 @@ export function LoginForm({
       <h1 className="text-center text-title-small-medium text-text-primary">
         {state.mfaRequired
           ? "Verification code"
-          : "Sign in to your workspace"}
+          : "Sign in to HangBong"}
       </h1>
       <p
         id={state.mfaRequired ? "login-mfa-hint" : undefined}
-        className="mx-auto mt-2 max-w-prose text-center text-body-small-regular text-text-secondary"
+        className="mx-auto mt-1.5 max-w-prose text-center text-body-small-regular text-text-secondary"
       >
         {state.mfaRequired
           ? "Enter the 6-digit code from your authenticator app."
-          : "Enter your work email and password to access your stores."}
+          : "Access your stores, orders, and Telegram inbox."}
       </p>
+
+      {!state.mfaRequired ? (
+        <AuthModeSwitcher mode="signin" nextPath={nextPath} className="mt-6" />
+      ) : null}
 
       {expired ? (
         <p className="mt-4 rounded-md border border-border-gray bg-bg-primary px-3 py-2 text-body-small-regular text-text-secondary">
@@ -189,7 +193,7 @@ export function LoginForm({
 
       <form
         ref={formRef}
-        className="mt-6 flex flex-col gap-4"
+        className={state.mfaRequired ? "mt-6 flex flex-col gap-4" : "mt-5 flex flex-col gap-4"}
         action={formAction}
         noValidate={Boolean(state.mfaRequired)}
         onSubmit={handleSubmit}
@@ -328,23 +332,6 @@ export function LoginForm({
           </div>
         </>
       ) : null}
-
-      <p
-        className={cn(
-          "text-center text-body-small-regular text-text-secondary",
-          showSocial ? "mt-5" : "mt-6"
-        )}
-      >
-        New to HangBong?{" "}
-        <Link
-          href={
-            nextPath ? `/signup?next=${encodeURIComponent(nextPath)}` : "/signup"
-          }
-          className="text-text-primary underline-offset-4 transition-colors duration-150 ease-out hover:underline motion-reduce:transition-none"
-        >
-          Create an account
-        </Link>
-      </p>
     </AuthShell>
   )
 }

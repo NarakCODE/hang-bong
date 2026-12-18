@@ -90,13 +90,77 @@ export async function hydrateCategoriesByIds(
   return rows.map(toCategory)
 }
 
+async function validateCategoryParent(
+  storeId: string,
+  parentId: string | null | undefined,
+  selfCategoryId?: string
+): Promise<string | null> {
+  if (!parentId) return null
+  if (selfCategoryId && parentId === selfCategoryId) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "A category cannot be its own parent"
+    )
+  }
+  const [parent] = await db
+    .select({ id: categories.id, parentId: categories.parentId })
+    .from(categories)
+    .where(and(eq(categories.id, parentId), eq(categories.storeId, storeId)))
+    .limit(1)
+  if (!parent) {
+    throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Parent category not found")
+  }
+  if (parent.parentId) {
+    throw new AppError(
+      ERROR_CODES.VALIDATION_ERROR,
+      400,
+      "Sub-categories can only be nested 1 level deep"
+    )
+  }
+  if (selfCategoryId) {
+    const [child] = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(
+        and(
+          eq(categories.storeId, storeId),
+          eq(categories.parentId, selfCategoryId)
+        )
+      )
+      .limit(1)
+    if (child) {
+      throw new AppError(
+        ERROR_CODES.VALIDATION_ERROR,
+        400,
+        "A category with sub-categories cannot become a sub-category"
+      )
+    }
+  }
+  return parent.id
+}
+
 export async function createCategory(
   storeId: string,
-  input: { name: string; nameKm: string; sortOrder: number; active: boolean }
+  input: {
+    name: string
+    nameKm: string
+    parentId?: string | null
+    sortOrder: number
+    active: boolean
+  }
 ) {
+  const parentId = await validateCategoryParent(storeId, input.parentId)
   const [row] = await db
     .insert(categories)
-    .values({ storeId, ...input })
+    .values({
+      storeId,
+      name: input.name,
+      nameKm: input.nameKm,
+      parentId,
+      sortOrder: input.sortOrder,
+      active: input.active,
+    })
     .returning()
   if (!row)
     throw new AppError(ERROR_CODES.INTERNAL, 500, "Category was not created")
@@ -116,13 +180,24 @@ export async function updateCategory(
   patch: Partial<{
     name: string
     nameKm: string
+    parentId: string | null
     sortOrder: number
     active: boolean
   }>
 ) {
+  const validatedParentId =
+    patch.parentId !== undefined
+      ? await validateCategoryParent(storeId, patch.parentId, categoryId)
+      : undefined
   const [row] = await db
     .update(categories)
-    .set({ ...patch, updatedAt: new Date() })
+    .set({
+      ...patch,
+      ...(validatedParentId !== undefined
+        ? { parentId: validatedParentId }
+        : {}),
+      updatedAt: new Date(),
+    })
     .where(and(eq(categories.id, categoryId), eq(categories.storeId, storeId)))
     .returning()
   if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Category not found")
@@ -988,6 +1063,7 @@ async function requireCategory(
 function toCategory(row: Category) {
   return {
     id: row.id,
+    parentId: row.parentId ?? null,
     name: row.name,
     nameKm: row.nameKm,
     sortOrder: row.sortOrder,

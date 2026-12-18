@@ -14,6 +14,7 @@ export interface TelegramWebAppInstance {
   platform?: string
   ready?: () => void
   expand?: () => void
+  close?: () => void
   setHeaderColor?: (color: string) => void
   setBackgroundColor?: (color: string) => void
   setBottomBarColor?: (color: string) => void
@@ -61,6 +62,15 @@ let cachedSnapshot: TelegramWebAppSnapshot = SERVER_TELEGRAM_SNAPSHOT
 function readTelegramWebApp(): TelegramWebAppInstance | undefined {
   if (typeof window === "undefined") return undefined
   return (window as TelegramWebAppWindow).Telegram?.WebApp
+}
+
+export function closeTelegramWebApp(): boolean {
+  const tg = readTelegramWebApp()
+  if (typeof tg?.close === "function") {
+    tg.close()
+    return true
+  }
+  return false
 }
 
 function readTelegramSnapshot(): TelegramWebAppSnapshot {

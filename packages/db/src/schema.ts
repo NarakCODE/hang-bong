@@ -120,6 +120,7 @@ export const orderFulfillmentStatusEnum = pgEnum("order_fulfillment_status", [
   "pending",
   "preparing",
   "shipped",
+  "ready_for_pickup",
   "completed",
   "cancelled",
 ])
@@ -1170,6 +1171,7 @@ export const categories = pgTable(
     storeId: uuid("store_id")
       .notNull()
       .references(() => stores.id, { onDelete: "restrict" }),
+    parentId: uuid("parent_id"),
     name: text("name").notNull(),
     nameKm: text("name_km").notNull().default(""),
     sortOrder: integer("sort_order").notNull().default(0),
@@ -1180,6 +1182,11 @@ export const categories = pgTable(
   (table) => [
     unique("categories_store_id_id_uq").on(table.storeId, table.id),
     index("categories_store_sort_idx").on(table.storeId, table.sortOrder),
+    index("categories_store_parent_idx").on(table.storeId, table.parentId),
+    check(
+      "categories_parent_not_self_check",
+      sql`${table.parentId} IS NULL OR ${table.parentId} <> ${table.id}`
+    ),
   ]
 )
 
@@ -1324,6 +1331,11 @@ export const customers = pgTable(
     firstName: text("first_name"),
     lastName: text("last_name"),
     phone: text("phone"),
+    defaultAddress: text("default_address"),
+    defaultLocationJson: jsonb("default_location_json").$type<StructuredLocationSnapshotDto | null>(),
+    lastReviewPromptedAt: timestamp("last_review_prompted_at", {
+      withTimezone: true,
+    }),
     notes: text("notes"),
     avatarUrl: text("avatar_url"),
     languageCode: text("language_code"),
@@ -2109,6 +2121,37 @@ export const orderStatusEvents = pgTable(
   ]
 )
 
+export const orderNotificationDeliveries = pgTable(
+  "order_notification_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id").notNull(),
+    statusKey: text("status_key").notNull(),
+    channel: text("channel").notNull().default("telegram"),
+    recipient: text("recipient").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("order_notification_deliveries_dedupe_uidx").on(
+      table.orderId,
+      table.statusKey,
+      table.channel
+    ),
+    index("order_notification_deliveries_store_created_idx").on(
+      table.storeId,
+      table.createdAt.desc()
+    ),
+    foreignKey({
+      name: "order_notification_deliveries_order_store_fk",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [orders.storeId, orders.id],
+    }).onDelete("cascade"),
+  ]
+)
+
 export const orderItems = pgTable(
   "order_items",
   {
@@ -2125,6 +2168,7 @@ export const orderItems = pgTable(
     quantity: integer("quantity").notNull(),
     unitPriceMinor: bigint("unit_price_minor", { mode: "number" }).notNull(),
     lineTotalMinor: bigint("line_total_minor", { mode: "number" }).notNull(),
+    itemNote: text("item_note"),
     createdAt: createdAt(),
   },
   (table) => [
