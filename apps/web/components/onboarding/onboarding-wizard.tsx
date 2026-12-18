@@ -6,30 +6,28 @@ import {
   BUSINESS_TYPE_LIST,
   buildPresetBotUiConfig,
   getBusinessPreset,
-  type BotMenuItem,
   type BusinessType,
-  type SubscriptionBillingCycle,
-  type SubscriptionPlanCode,
-  type SubscriptionPlanDto,
+  type StructuredLocationInputDto,
+  type StructuredLocationSnapshotDto,
 } from "@hangbong/contracts"
+import { getDistrictByCode, getProvinceByCode } from "@hangbong/location"
+import { REGEXP_ONLY_DIGITS } from "input-otp"
 import {
   ArrowLeftIcon,
-  BellIcon,
+  CalendarIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  GemIcon,
   GlobeIcon,
-  HeadphonesIcon,
-  LanguagesIcon,
-  Link2Icon,
-  MessageSquareTextIcon,
-  PackageIcon,
-  QrCodeIcon,
-  ShoppingBagIcon,
+  LayoutGridIcon,
+  ShirtIcon,
   SmartphoneIcon,
-  UserIcon,
+  SparklesIcon,
+  StoreIcon,
+  UtensilsIcon,
 } from "lucide-react"
-import { REGEXP_ONLY_DIGITS } from "input-otp"
 
 import { Button } from "@workspace/ui/components/ui/button"
-import { Checkbox } from "@workspace/ui/components/ui/checkbox"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Field, FieldError, FieldLabel } from "@workspace/ui/components/ui/field"
 import { Input } from "@workspace/ui/components/ui/input"
@@ -39,21 +37,21 @@ import {
   InputOTPSlot,
 } from "@workspace/ui/components/ui/input-otp"
 import { Tag } from "@workspace/ui/components/ui/pill-tag"
+import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { toast } from "@workspace/ui/components/ui/toast"
+import { BOTFATHER_DEEPLINK } from "@/components/dashboard/connect-telegram-bot-dialog"
+import { LocationPicker } from "@/components/location/location-picker"
 import {
-  BOT_FEATURE_OPTIONS,
+  BUSINESS_TYPE_KM_LABELS,
   ONBOARDING_COPY,
   type BusinessChoiceId,
-  type PlatformChoiceId,
 } from "@/components/onboarding/onboarding-copy"
-import { OnboardingShell } from "@/components/onboarding/onboarding-shell"
-import { OnboardingStepPlans } from "@/components/onboarding/onboarding-step-plans"
+import { OnboardingIllustration } from "@/components/onboarding/onboarding-illustrations"
 import {
   useConnectStoreBot,
   useCreateStore,
   useUpdateStoreBasics,
 } from "@/hooks"
-import { getStoreBillingOverview } from "@/lib/api/billing"
 import { normalizeHandle } from "@/lib/api/mappers"
 import { updateBotUi } from "@/lib/api/stores"
 import {
@@ -73,28 +71,27 @@ import { getBrowserQueryClient } from "@/lib/query/client"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { cn } from "@/lib/utils"
 
-const FIVE_STEPS: readonly OnboardingStepId[] = [
-  "platform",
+type FlowStepId = Exclude<OnboardingStepId, "password">
+
+const ONBOARDING_STEPS: readonly FlowStepId[] = [
   "store",
   "business_type",
   "bot",
-  "plans",
 ]
 
-const BOT_FEATURE_ICONS: Record<
-  string,
+const BUSINESS_TYPE_ICONS: Record<
+  BusinessChoiceId,
   React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
 > = {
-  catalog: ShoppingBagIcon,
-  miniapp: SmartphoneIcon,
-  orders: PackageIcon,
-  support: HeadphonesIcon,
-  reply: MessageSquareTextIcon,
-  url: Link2Icon,
-  profile: UserIcon,
-  language: LanguagesIcon,
-  khqr_checkout: QrCodeIcon,
-  order_alerts: BellIcon,
+  clothing_fashion: ShirtIcon,
+  electronics_gadgets: SmartphoneIcon,
+  accessories_jewelry: GemIcon,
+  food_beverage: UtensilsIcon,
+  beauty_skincare: SparklesIcon,
+  digital_goods: DownloadIcon,
+  services_bookings: CalendarIcon,
+  general_retail: StoreIcon,
+  other: LayoutGridIcon,
 }
 
 function setActiveStoreCookie(storeId: string): void {
@@ -112,56 +109,55 @@ function slugifyStoreName(value: string): string {
   return cleaned.length >= 2 ? cleaned : "store"
 }
 
-function isValidSlug(value: string): boolean {
-  return /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(value.trim())
-}
-
 function isValidBotToken(token: string): boolean {
   return /^\d{6,12}:[A-Za-z0-9_-]{18,}$/.test(token.trim())
 }
 
 function resolveRequestedStep(raw: string | null): OnboardingStepId | null {
   if (!raw) return null
-  if (raw === "platform" || raw === "store" || raw === "business_type" || raw === "bot" || raw === "plans" || raw === "password") {
+  if (
+    raw === "password" ||
+    raw === "store" ||
+    raw === "business_type" ||
+    raw === "bot"
+  ) {
     return raw
   }
-  if (raw === "basics") return "store"
-  if (raw === "connect" || raw === "khqr") return "bot"
+  if (raw === "platform" || raw === "basics") return "store"
+  if (raw === "connect" || raw === "khqr" || raw === "plans") return "bot"
   return null
 }
 
-function buildSelectedPersistentMenu(
-  selectedFeatureIds: readonly string[]
-): BotMenuItem[] {
-  const items: BotMenuItem[] = []
-  for (const option of BOT_FEATURE_OPTIONS) {
-    if (!option.action || !selectedFeatureIds.includes(option.id)) continue
-    if (items.length >= 8) break
-    if (option.action === "reply") {
-      items.push({
-        label: option.menuLabel,
-        action: "reply",
-        span: "half",
-        replyText: "We are open daily from 8:00 AM to 8:00 PM.",
-      })
-    } else if (option.action === "url") {
-      items.push({
-        label: option.menuLabel,
-        action: "url",
-        span: "half",
-        url: "https://maps.google.com",
-      })
-    } else {
-      items.push({
-        label: option.menuLabel,
-        action: option.action,
-        span: items.length === 0 ? "full" : "half",
-      })
-    }
+function snapshotToLocationInput(
+  snapshot: StructuredLocationSnapshotDto | null | undefined
+): StructuredLocationInputDto | null {
+  if (!snapshot?.provinceCode) return null
+  return {
+    provinceCode: snapshot.provinceCode,
+    districtCode: snapshot.districtCode ?? null,
+    communeCode: snapshot.communeCode ?? null,
+    street: snapshot.street ?? null,
+    landmark: snapshot.landmark ?? null,
+    coordinates: snapshot.coordinates ?? null,
+    datasetVersion: snapshot.datasetVersion ?? null,
   }
-  return items.length > 0
-    ? items
-    : [{ label: "Browse products", action: "catalog", span: "full" }]
+}
+
+function formatLocationText(
+  locationValue: StructuredLocationInputDto | null,
+  fallback?: string
+): string {
+  if (locationValue?.provinceCode) {
+    const province = getProvinceByCode(locationValue.provinceCode)
+    const district = locationValue.districtCode
+      ? getDistrictByCode(locationValue.districtCode)
+      : undefined
+    const joined = [district?.nameEn, province?.nameEn]
+      .filter(Boolean)
+      .join(", ")
+    if (joined) return joined
+  }
+  return fallback?.trim() || "Phnom Penh"
 }
 
 export interface OnboardingInitialUser {
@@ -186,7 +182,8 @@ export function OnboardingWizard({
   const stepParam = resolveRequestedStep(searchParams.get("step"))
 
   const existingStore = React.useMemo(
-    () => (storeParam ? initialStores.find((s) => s.id === storeParam) : undefined),
+    () =>
+      storeParam ? initialStores.find((s) => s.id === storeParam) : undefined,
     [initialStores, storeParam]
   )
 
@@ -202,46 +199,41 @@ export function OnboardingWizard({
     if (requiresPasswordSetup && !existingStore) return "password"
     if (stepParam && stepParam !== "password") return stepParam
     if (existingStore) return "bot"
-    return "platform"
+    return "store"
   }, [existingStore, requiresPasswordSetup, stepParam])
 
-  const [activeStep, setActiveStep] = React.useState<OnboardingStepId>(initialStep)
+  const [activeStep, setActiveStep] =
+    React.useState<OnboardingStepId>(initialStep)
+  const [completed, setCompleted] = React.useState(false)
   const [submitting, setSubmitting] = React.useState(false)
   const [loggingOut, setLoggingOut] = React.useState(false)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
 
-  // OAuth password setup state
-  const [accountEmail, setAccountEmail] = React.useState(initialUser?.email ?? "")
-  const [emailBound, setEmailBound] = React.useState(Boolean(initialUser?.email))
+  const [accountEmail, setAccountEmail] = React.useState(
+    initialUser?.email ?? ""
+  )
+  const [emailBound, setEmailBound] = React.useState(
+    Boolean(initialUser?.email)
+  )
   const [bindToken, setBindToken] = React.useState<string | null>(null)
   const [bindCode, setBindCode] = React.useState("")
   const [bindCooldown, setBindCooldown] = React.useState(0)
   const [password, setPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
 
-  // Step 1: Platform choice
-  const [platformChoice, setPlatformChoice] =
-    React.useState<PlatformChoiceId>("telegram_chat_shop")
-
-  // Step 2: Setup store (Profile form)
   const [storeName, setStoreName] = React.useState(existingStore?.name ?? "")
   const [currency, setCurrency] = React.useState<Currency>(
     existingStore?.currency ?? "USD"
   )
-  const [slug, setSlug] = React.useState(existingStore?.slug ?? "")
-  const [slugEdited, setSlugEdited] = React.useState(Boolean(existingStore))
-  const [location, setLocation] = React.useState(existingStore?.location ?? "")
-  const [seedCategories, setSeedCategories] = React.useState(true)
+  const [locationValue, setLocationValue] =
+    React.useState<StructuredLocationInputDto | null>(() =>
+      snapshotToLocationInput(existingStore?.locationDetail)
+    )
 
-  // Step 3: Business type (9 single-choice radio options)
   const [businessChoice, setBusinessChoice] = React.useState<BusinessChoiceId>(
     existingStore?.businessType ?? "clothing_fashion"
   )
 
-  // Step 4: Setup bot (10 compact multi-select options + optional token)
-  const [selectedBotFeatures, setSelectedBotFeatures] = React.useState<string[]>(
-    ["catalog", "miniapp", "orders", "support", "language", "khqr_checkout"]
-  )
   const [botToken, setBotToken] = React.useState("")
   const [botConnected, setBotConnected] = React.useState(
     existingStore?.botConnected ?? false
@@ -250,11 +242,6 @@ export function OnboardingWizard({
     existingStore?.botUsername ?? ""
   )
   const [botVerifying, setBotVerifying] = React.useState(false)
-
-  // Step 5: Live subscription plans
-  const [livePlans, setLivePlans] = React.useState<SubscriptionPlanDto[] | undefined>(
-    undefined
-  )
 
   const createStoreMutation = useCreateStore()
   const updateStoreBasicsMutation = useUpdateStoreBasics()
@@ -265,6 +252,22 @@ export function OnboardingWizard({
   const isBusy = submitting || botVerifying
 
   React.useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" })
+  }, [activeStep, completed])
+
+  React.useEffect(() => {
+    if (!completed) return
+    const timer = window.setTimeout(() => {
+      if (createdStoreId) {
+        setActiveStoreCookie(createdStoreId)
+      }
+      router.push("/dashboard")
+      router.refresh()
+    }, 2000)
+    return () => window.clearTimeout(timer)
+  }, [completed, createdStoreId, router])
+
+  React.useEffect(() => {
     if (bindCooldown <= 0) return
     const timer = window.setInterval(() => {
       setBindCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
@@ -272,27 +275,41 @@ export function OnboardingWizard({
     return () => window.clearInterval(timer)
   }, [bindCooldown])
 
-  React.useEffect(() => {
-    if (activeStep !== "plans" || !createdStoreId) return
-    let active = true
-    void getStoreBillingOverview(createdStoreId).then((res) => {
-      if (active && res.ok && res.data.plans.length >= 3) {
-        setLivePlans(res.data.plans)
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [activeStep, createdStoreId])
-
-  const clearError = (field: string) => {
+  const clearError = React.useCallback((field: string) => {
     setErrors((prev) => {
       if (!prev[field]) return prev
       const next = { ...prev }
       delete next[field]
       return next
     })
-  }
+  }, [])
+
+  const businessOptions = React.useMemo(
+    () => [
+      ...BUSINESS_TYPE_LIST.map((preset) => ({
+        id: preset.id as BusinessChoiceId,
+        label: isKm ? BUSINESS_TYPE_KM_LABELS[preset.id] : preset.label,
+      })),
+      {
+        id: "other" as BusinessChoiceId,
+        label: copy.businessType.otherLabel,
+      },
+    ],
+    [copy.businessType.otherLabel, isKm]
+  )
+
+  const selectedBusinessLabel =
+    businessOptions.find((item) => item.id === businessChoice)?.label ??
+    copy.businessType.otherLabel
+
+  const resolvedBusinessType: BusinessType =
+    businessChoice === "other" ? "general_retail" : businessChoice
+
+  const previewSlug = existingStore?.slug
+    ? existingStore.slug
+    : storeName.trim()
+      ? slugifyStoreName(storeName)
+      : ""
 
   const handleLogout = async () => {
     if (loggingOut) return
@@ -305,26 +322,23 @@ export function OnboardingWizard({
     }
   }
 
-  const resolvedBusinessType: BusinessType =
-    businessChoice === "other" ? "general_retail" : businessChoice
-
-  const ensureStoreCreated = async (overrideBusinessType?: BusinessType): Promise<string | null> => {
+  const ensureStoreCreated = async (
+    overrideBusinessType?: BusinessType
+  ): Promise<string | null> => {
     if (createdStoreId) return createdStoreId
     const chosenType = overrideBusinessType ?? resolvedBusinessType
     const preset = getBusinessPreset(chosenType)
-    const cleanName = storeName.trim() || "My Store"
+    const cleanName = storeName.trim() || "My store"
     setSubmitting(true)
     try {
       const created = await createStoreMutation.mutate({
         name: cleanName,
-        slug: slugEdited && isValidSlug(slug) ? slug.trim() : undefined,
-        location: location.trim() || "Phnom Penh",
+        location: formatLocationText(locationValue, existingStore?.location),
+        locationDetail: locationValue ?? undefined,
         currency,
         businessType: chosenType,
-        seedCategories,
-        starterCategories: seedCategories
-          ? preset.starterCategories.map((c) => c.name)
-          : [],
+        seedCategories: true,
+        starterCategories: preset.starterCategories.map((c) => c.name),
       })
       if (!created.ok) {
         setErrors((prev) => ({ ...prev, form: created.message }))
@@ -332,7 +346,6 @@ export function OnboardingWizard({
         return null
       }
       setCreatedStoreId(created.data.id)
-      setSlug(created.data.slug)
       setActiveStoreCookie(created.data.id)
       return created.data.id
     } finally {
@@ -413,41 +426,53 @@ export function OnboardingWizard({
       }
       setPasswordRequired(false)
       setErrors({})
-      setActiveStep("platform")
+      setActiveStep("store")
       toast.success({ heading: "Password saved" })
     } finally {
       setSubmitting(false)
     }
   }
 
-  const handleStep2Continue = () => {
-    const nextErrors: Record<string, string> = {}
+  const handleStoreContinue = () => {
     if (!storeName.trim()) {
-      nextErrors.storeName = copy.store.errors.storeNameRequired
-    }
-    if (slugEdited && slug.trim() && !isValidSlug(slug)) {
-      nextErrors.slug = copy.store.errors.slugInvalid
-    }
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors)
+      setErrors({ storeName: copy.store.errors.storeNameRequired })
       return
     }
     setErrors({})
     setActiveStep("business_type")
   }
 
-  const handleStep3Proceed = async (skipped: boolean) => {
+  const handleBusinessTypeProceed = async (skipped: boolean) => {
     if (isBusy) return
     const nextType: BusinessType = skipped
       ? "general_retail"
       : resolvedBusinessType
+    const hadStore = Boolean(createdStoreId)
     const storeId = await ensureStoreCreated(nextType)
     if (!storeId) return
-    if (existingStore) {
-      await updateStoreBasicsMutation.mutate({
-        storeId,
-        patch: { businessType: nextType },
-      })
+    if (hadStore) {
+      setSubmitting(true)
+      try {
+        const res = await updateStoreBasicsMutation.mutate({
+          storeId,
+          patch: {
+            name: storeName.trim() || undefined,
+            currency,
+            location: formatLocationText(
+              locationValue,
+              existingStore?.location
+            ),
+            locationDetail: locationValue ?? undefined,
+            businessType: nextType,
+          },
+        })
+        if (!res.ok) {
+          toast.warning({ heading: res.message })
+          return
+        }
+      } finally {
+        setSubmitting(false)
+      }
     }
     setErrors({})
     setActiveStep("bot")
@@ -486,7 +511,7 @@ export function OnboardingWizard({
     }
   }
 
-  const handleStep4Proceed = async (skipped: boolean) => {
+  const handleBotFinish = async (skipped: boolean) => {
     if (isBusy) return
     const storeId = await ensureStoreCreated()
     if (!storeId) return
@@ -498,410 +523,409 @@ export function OnboardingWizard({
       }
       setSubmitting(true)
       try {
-        const baseBotCfg = buildPresetBotUiConfig(
-          storeName.trim() || "My Store",
-          resolvedBusinessType
+        await updateBotUi(
+          storeId,
+          buildPresetBotUiConfig(
+            storeName.trim() || "My store",
+            resolvedBusinessType
+          )
         )
-        const nextMenu = buildSelectedPersistentMenu(selectedBotFeatures)
-        await updateBotUi(storeId, {
-          ...baseBotCfg,
-          persistentMenu: nextMenu,
-        })
       } finally {
         setSubmitting(false)
       }
     } else {
-      await updateStoreBasicsMutation.mutate({
-        storeId,
-        patch: { onboardingMeta: { skippedSteps: ["bot"] } },
-      })
+      setSubmitting(true)
+      try {
+        await updateStoreBasicsMutation.mutate({
+          storeId,
+          patch: { onboardingMeta: { skippedSteps: ["bot"] } },
+        })
+      } finally {
+        setSubmitting(false)
+      }
     }
 
+    setActiveStoreCookie(storeId)
     setErrors({})
-    setActiveStep("plans")
+    setCompleted(true)
   }
 
-  const finishOnboarding = (destination: string) => {
-    if (createdStoreId) {
-      setActiveStoreCookie(createdStoreId)
-    }
-    router.push(destination)
-    router.refresh()
+  const stepIndex =
+    activeStep === "password" ? -1 : ONBOARDING_STEPS.indexOf(activeStep)
+  const totalSteps = ONBOARDING_STEPS.length
+  const progressValue = Math.max(1, stepIndex + 1)
+
+  const goBack = () => {
+    if (isBusy || stepIndex <= 0) return
+    const prev = ONBOARDING_STEPS[stepIndex - 1]
+    if (prev) setActiveStep(prev)
   }
 
-  const handleSelectPlan = (
-    planCode: SubscriptionPlanCode,
-    cycle: SubscriptionBillingCycle
-  ) => {
-    if (planCode === "free") {
-      finishOnboarding("/dashboard")
+  const handleStepSelect = (target: FlowStepId) => {
+    if (isBusy || passwordRequired) return
+    const targetIdx = ONBOARDING_STEPS.indexOf(target)
+    if (targetIdx <= stepIndex) {
+      setActiveStep(target)
       return
     }
-    finishOnboarding(
-      `/settings/billing?plan=${encodeURIComponent(planCode)}&cycle=${encodeURIComponent(cycle)}`
-    )
-  }
-
-  const toggleBotFeature = (id: string) => {
-    setSelectedBotFeatures((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    )
-  }
-
-  const stepNumber =
-    activeStep === "password"
-      ? 1
-      : Math.max(1, FIVE_STEPS.indexOf(activeStep) + 1)
-
-  const layoutMode =
-    activeStep === "platform" || activeStep === "plans" ? "wide" : "split"
-
-  const languageDropdown = (
-    <Dropdown.Root>
-      <Dropdown.Trigger
-        buttonWithChevron
-        mode="ghost"
-        aria-label="Language"
-        className="text-text-secondary"
-      >
-        <GlobeIcon aria-hidden="true" className="size-4" />
-        <span>{locale === "km" ? "ភាសាខ្មែរ" : "English"}</span>
-      </Dropdown.Trigger>
-      <Dropdown.Content align="start" size={180}>
-        <Dropdown.RadioGroup
-          value={locale}
-          onValueChange={(v) => setLocale(v as Locale)}
-        >
-          <Dropdown.RadioItem value="en">English</Dropdown.RadioItem>
-          <Dropdown.RadioItem value="km">ភាសាខ្មែរ</Dropdown.RadioItem>
-        </Dropdown.RadioGroup>
-      </Dropdown.Content>
-    </Dropdown.Root>
-  )
-
-  const backHref = initialStores.length > 0 ? "/dashboard" : undefined
-
-  return (
-    <OnboardingShell
-      mainLabel="Store onboarding"
-      layout={layoutMode}
-      stepNumber={stepNumber}
-      totalSteps={5}
-      backHref={backHref}
-      backLabel={copy.common.backToDashboard}
-      footerLeft={activeStep === "platform" ? languageDropdown : null}
-      footerRight={
-        activeStep === "platform" ? (
-          <Button
-            type="button"
-            mode="ghost"
-            loading={{ isLoading: loggingOut }}
-            onClick={() => void handleLogout()}
-            className="text-text-tertiary"
-          >
-            {copy.common.logout}
-          </Button>
-        ) : null
+    if (activeStep === "store" && targetIdx > 0) {
+      if (!storeName.trim()) {
+        setErrors({ storeName: copy.store.errors.storeNameRequired })
+        return
       }
-    >
-      {/* OAuth Password Gate (when required for passwordless new accounts) */}
-      {activeStep === "password" && passwordRequired ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void handlePasswordSubmit()
-          }}
-          className="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-16"
+      if (target === "business_type") {
+        setErrors({})
+        setActiveStep("business_type")
+      }
+    }
+  }
+
+  const primaryLabel =
+    activeStep === "password"
+      ? !emailBound
+        ? bindToken
+          ? copy.password.verifyEmail
+          : copy.password.sendCode
+        : copy.password.saveAction
+      : activeStep === "bot"
+        ? botToken.trim() && !botConnected
+          ? copy.bot.connectAndFinish
+          : copy.bot.enterWorkspace
+        : copy.common.continue
+
+  const handlePrimaryAction = () => {
+    if (activeStep === "password") {
+      void handlePasswordSubmit()
+      return
+    }
+    if (activeStep === "store") {
+      handleStoreContinue()
+      return
+    }
+    if (activeStep === "business_type") {
+      void handleBusinessTypeProceed(false)
+      return
+    }
+    void handleBotFinish(false)
+  }
+
+  const handleSkipAction = () => {
+    if (activeStep === "business_type") {
+      void handleBusinessTypeProceed(true)
+      return
+    }
+    if (activeStep === "bot") {
+      void handleBotFinish(true)
+    }
+  }
+
+  const canSkip =
+    activeStep === "business_type" || activeStep === "bot"
+
+  const stepLabels: Record<FlowStepId, string> = {
+    store: copy.store.stepLabel,
+    business_type: copy.businessType.stepLabel,
+    bot: copy.bot.stepLabel,
+  }
+
+  if (completed) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-bg-canvas text-text-primary">
+        <main
+          aria-label="Store onboarding"
+          className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-5 py-8 text-center sm:py-12"
         >
-          <div className="flex flex-col justify-between gap-8">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-small-regular text-text-secondary">
-                {copy.password.lead}
-              </span>
-              <h1
-                className={cn(
-                  "text-title-small-medium text-text-primary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {copy.password.headingLine1}
-                <br />
-                {copy.password.headingLine2}
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-5">
-            {!emailBound ? (
-              !bindToken ? (
-                <Input
-                  label={copy.password.emailLabel}
-                  type="email"
-                  placeholder={copy.password.emailPlaceholder}
-                  value={accountEmail}
-                  error={Boolean(errors.email)}
-                  errorMessage={errors.email}
-                  reserveFeedbackSpace
-                  onChange={(e) => {
-                    setAccountEmail(e.target.value)
-                    clearError("email")
-                  }}
-                />
-              ) : (
-                <div className="flex flex-col gap-4">
-                  <Field>
-                    <FieldLabel>{copy.password.codeLabel}</FieldLabel>
-                    <InputOTP
-                      maxLength={6}
-                      pattern={REGEXP_ONLY_DIGITS}
-                      value={bindCode}
-                      onChange={(val) => {
-                        setBindCode(val)
-                        clearError("bindCode")
-                      }}
-                    >
-                      <InputOTPGroup>
-                        {[0, 1, 2, 3, 4, 5].map((slot) => (
-                          <InputOTPSlot key={slot} index={slot} />
-                        ))}
-                      </InputOTPGroup>
-                    </InputOTP>
-                    {errors.bindCode ? (
-                      <FieldError>{errors.bindCode}</FieldError>
-                    ) : null}
-                  </Field>
-                  <div className="flex items-center gap-3">
-                    <Button
-                      type="button"
-                      mode="ghost"
-                      disabled={bindCooldown > 0 || submitting}
-                      onClick={async () => {
-                        if (!bindToken) return
-                        const res = await resendBindEmailAction({
-                          verificationToken: bindToken,
-                        })
-                        if (res.ok) {
-                          setBindCooldown(res.resendCooldownSeconds)
-                          toast.success({ heading: "New code sent" })
-                        }
-                      }}
-                    >
-                      {bindCooldown > 0
-                        ? `${copy.password.resendCode} (${bindCooldown}s)`
-                        : copy.password.resendCode}
-                    </Button>
-                    <Button
-                      type="button"
-                      mode="ghost"
-                      onClick={() => {
-                        setBindToken(null)
-                        setBindCode("")
-                      }}
-                    >
-                      {copy.password.changeEmail}
-                    </Button>
-                  </div>
-                </div>
-              )
-            ) : (
-              <>
-                <Input
-                  label={copy.password.passwordLabel}
-                  type="password"
-                  value={password}
-                  hint={copy.password.passwordHint}
-                  error={Boolean(errors.password)}
-                  errorMessage={errors.password}
-                  reserveFeedbackSpace
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    clearError("password")
-                  }}
-                />
-                <Input
-                  label={copy.password.confirmPasswordLabel}
-                  type="password"
-                  value={confirmPassword}
-                  error={Boolean(errors.confirmPassword)}
-                  errorMessage={errors.confirmPassword}
-                  reserveFeedbackSpace
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value)
-                    clearError("confirmPassword")
-                  }}
-                />
-              </>
-            )}
-
-            <div className="pt-2">
-              <Button
-                type="submit"
-                mode="primary"
-                loading={{ isLoading: submitting }}
-              >
-                {!emailBound
-                  ? bindToken
-                    ? copy.password.verifyEmail
-                    : copy.password.sendCode
-                  : copy.password.saveAction}
-              </Button>
-            </div>
-          </div>
-        </form>
-      ) : null}
-
-      {/* Step 1: Platform Choice (Single Wide Container) */}
-      {activeStep === "platform" ? (
-        <div className="flex flex-col gap-8">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="animate-in fade-in slide-in-from-bottom-1 flex w-full flex-col items-center gap-3 duration-200 motion-reduce:animate-none sm:gap-4">
+            <OnboardingIllustration
+              kind="ready"
+              className="size-32 sm:size-40"
+            />
             <h1
               className={cn(
-                "text-title-small-medium text-text-primary",
+                "text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
                 isKm && "leading-relaxed"
               )}
             >
-              {copy.platform.heading}
+              {copy.ready.title}
             </h1>
             <p
               className={cn(
-                "max-w-xs text-body-small-regular text-text-secondary sm:text-end",
+                "max-w-full wrap-anywhere text-body-small-regular text-text-secondary",
                 isKm && "leading-relaxed"
               )}
             >
-              {copy.platform.note}
+              {storeName.trim() || copy.store.storeNamePlaceholder} ·{" "}
+              {selectedBusinessLabel} · {currency}
             </p>
+            <div className="mt-1 inline-flex items-center gap-2 text-body-small-regular text-text-tertiary">
+              <Spinner className="size-4 shrink-0 text-text-secondary" />
+              <span>{copy.ready.redirecting}</span>
+            </div>
           </div>
+        </main>
+      </div>
+    )
+  }
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            {(
-              [
-                {
-                  id: "telegram_chat_shop" as const,
-                  title: copy.platform.telegramTitle,
-                  description: copy.platform.telegramDescription,
-                  icon: SmartphoneIcon,
-                },
-                {
-                  id: "storefront_pos" as const,
-                  title: copy.platform.storefrontTitle,
-                  description: copy.platform.storefrontDescription,
-                  icon: ShoppingBagIcon,
-                },
-              ] as const
-            ).map((option) => {
-              const Icon = option.icon
-              const isSelected = platformChoice === option.id
-              return (
-                <div key={option.id} className="flex flex-col gap-3">
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => setPlatformChoice(option.id)}
-                    className={cn(
-                      "group relative flex h-64 w-full cursor-pointer flex-col items-center justify-between overflow-hidden rounded-2xl border bg-bg-primary px-6 pt-7 text-center transition-colors duration-150 ease-out motion-reduce:transition-none",
-                      isSelected
-                        ? "border-fill-secondary ring-2 ring-fill-secondary/15"
-                        : "border-border-gray hover:border-text-tertiary"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "text-body-regular-medium text-text-primary",
-                        isKm && "leading-relaxed"
-                      )}
-                    >
-                      {option.title}
-                    </span>
-
-                    {/* Bottom-cropped geometric dome shape (pure semantic tokens, zero gradients) */}
-                    <div
-                      aria-hidden="true"
-                      className={cn(
-                        "flex h-40 w-56 translate-y-6 flex-col items-center justify-start rounded-t-full border border-b-0 pt-9 transition-colors duration-150 ease-out motion-reduce:transition-none",
-                        isSelected
-                          ? "border-fill-secondary/30 bg-control-selected"
-                          : "border-border-gray bg-bg-secondary group-hover:bg-control-hover"
-                      )}
-                    >
-                      <Icon className="size-6 text-text-primary" />
-                      <div className="mt-4 flex w-28 flex-col gap-2">
-                        <span className="h-2 w-full rounded-full bg-border-gray" />
-                        <span className="mx-auto h-2 w-20 rounded-full bg-border-gray" />
-                      </div>
-                    </div>
-                  </button>
-
-                  <p
-                    className={cn(
-                      "px-1 text-body-small-regular text-text-secondary",
-                      isKm && "leading-relaxed"
-                    )}
-                  >
-                    {option.description}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Single right-aligned Continue button under the right card */}
-          <div className="flex justify-end">
+  return (
+    <div className="flex min-h-dvh flex-col bg-bg-canvas text-text-primary">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-5 pt-6 pb-2 sm:px-8 lg:pt-8">
+        <div className="flex min-w-0 items-center gap-2">
+          {stepIndex > 0 ? (
             <Button
               type="button"
-              mode="primary"
-              onClick={() => setActiveStep("store")}
+              mode="ghost"
+              size="small"
+              disabled={isBusy}
+              className="lg:hidden"
+              iconStart={
+                <ArrowLeftIcon aria-hidden="true" className="size-4" />
+              }
+              onClick={goBack}
             >
-              {copy.common.continue}
+              {copy.common.back}
             </Button>
-          </div>
+          ) : null}
+          {initialStores.length > 0 ? (
+            <Button
+              mode="ghost"
+              size="small"
+              href="/dashboard"
+              className={cn(stepIndex > 0 && "hidden lg:inline-flex")}
+              iconStart={
+                <ArrowLeftIcon aria-hidden="true" className="size-4" />
+              }
+            >
+              {copy.common.backToDashboard}
+            </Button>
+          ) : null}
         </div>
-      ) : null}
 
-      {/* Step 2: Setup store (Two-Column Split — Profile Form) */}
-      {activeStep === "store" ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            handleStep2Continue()
-          }}
-          className="flex flex-col gap-8"
-        >
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-16">
-            <div className="flex flex-col justify-between">
-              <h1
-                className={cn(
-                  "text-title-small-medium text-text-primary",
-                  isKm && "leading-relaxed"
-                )}
+        <div className="flex shrink-0 items-center gap-1">
+          {initialStores.length === 0 ? (
+            <Button
+              type="button"
+              mode="ghost"
+              size="small"
+              loading={{ isLoading: loggingOut }}
+              onClick={() => void handleLogout()}
+              className="text-text-tertiary"
+            >
+              {copy.common.logout}
+            </Button>
+          ) : null}
+          <Dropdown.Root>
+            <Dropdown.Trigger asChild>
+              <Button
+                type="button"
+                mode="ghost"
+                size="icon"
+                aria-label="Language"
               >
-                {copy.store.headingLine1}
-                <br />
-                <span className="text-text-secondary">
-                  {copy.store.headingLine2}
-                </span>
-              </h1>
-            </div>
+                <GlobeIcon aria-hidden="true" className="size-4" />
+              </Button>
+            </Dropdown.Trigger>
+            <Dropdown.Content align="end" size={160}>
+              <Dropdown.RadioGroup
+                value={locale}
+                onValueChange={(v) => setLocale(v as Locale)}
+              >
+                <Dropdown.RadioItem value="en">English</Dropdown.RadioItem>
+                <Dropdown.RadioItem value="km">ភាសាខ្មែរ</Dropdown.RadioItem>
+              </Dropdown.RadioGroup>
+            </Dropdown.Content>
+          </Dropdown.Root>
+        </div>
+      </header>
 
-            <div className="flex flex-col gap-5">
-              <Input
-                label={copy.store.storeNameLabel}
-                placeholder={copy.store.storeNamePlaceholder}
-                maxLength={80}
-                value={storeName}
-                error={Boolean(errors.storeName)}
-                errorMessage={errors.storeName}
-                reserveFeedbackSpace
-                onChange={(e) => {
-                  const val = e.target.value
-                  setStoreName(val)
-                  clearError("storeName")
-                  if (!slugEdited) {
-                    setSlug(val.trim() ? slugifyStoreName(val) : "")
-                  }
-                }}
-              />
+      <main
+        aria-label="Store onboarding"
+        className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-start px-5 pt-4 pb-24 sm:px-8 lg:max-w-4xl lg:justify-center lg:py-12"
+      >
+        <div
+          key={activeStep}
+          className="animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none"
+        >
+          {activeStep === "password" && passwordRequired ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void handlePasswordSubmit()
+              }}
+              className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
+            >
+              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+                <h1
+                  className={cn(
+                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
+                    isKm && "leading-relaxed"
+                  )}
+                >
+                  {copy.password.headingLine1}
+                  <br />
+                  <span className="text-text-secondary">
+                    {copy.password.headingLine2}
+                  </span>
+                </h1>
+                <OnboardingIllustration
+                  kind="password"
+                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                />
+              </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-5">
+                {!emailBound ? (
+                  !bindToken ? (
+                    <Input
+                      label={copy.password.emailLabel}
+                      size="large"
+                      type="email"
+                      placeholder={copy.password.emailPlaceholder}
+                      value={accountEmail}
+                      error={Boolean(errors.email)}
+                      errorMessage={errors.email}
+                      reserveFeedbackSpace
+                      onChange={(e) => {
+                        setAccountEmail(e.target.value)
+                        clearError("email")
+                      }}
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      <Field>
+                        <FieldLabel>{copy.password.codeLabel}</FieldLabel>
+                        <InputOTP
+                          maxLength={6}
+                          pattern={REGEXP_ONLY_DIGITS}
+                          value={bindCode}
+                          onChange={(val) => {
+                            setBindCode(val)
+                            clearError("bindCode")
+                          }}
+                        >
+                          <InputOTPGroup>
+                            {[0, 1, 2, 3, 4, 5].map((slot) => (
+                              <InputOTPSlot key={slot} index={slot} />
+                            ))}
+                          </InputOTPGroup>
+                        </InputOTP>
+                        {errors.bindCode ? (
+                          <FieldError>{errors.bindCode}</FieldError>
+                        ) : null}
+                      </Field>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          disabled={bindCooldown > 0 || submitting}
+                          onClick={async () => {
+                            if (!bindToken) return
+                            const res = await resendBindEmailAction({
+                              verificationToken: bindToken,
+                            })
+                            if (res.ok) {
+                              setBindCooldown(res.resendCooldownSeconds)
+                              toast.success({ heading: "New code sent" })
+                            }
+                          }}
+                        >
+                          {bindCooldown > 0
+                            ? `${copy.password.resendCode} (${bindCooldown}s)`
+                            : copy.password.resendCode}
+                        </Button>
+                        <Button
+                          type="button"
+                          mode="ghost"
+                          onClick={() => {
+                            setBindToken(null)
+                            setBindCode("")
+                          }}
+                        >
+                          {copy.password.changeEmail}
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  <>
+                    <Input
+                      label={copy.password.passwordLabel}
+                      size="large"
+                      type="password"
+                      value={password}
+                      hint={copy.password.passwordHint}
+                      error={Boolean(errors.password)}
+                      errorMessage={errors.password}
+                      reserveFeedbackSpace
+                      onChange={(e) => {
+                        setPassword(e.target.value)
+                        clearError("password")
+                      }}
+                    />
+                    <Input
+                      label={copy.password.confirmPasswordLabel}
+                      size="large"
+                      type="password"
+                      value={confirmPassword}
+                      error={Boolean(errors.confirmPassword)}
+                      errorMessage={errors.confirmPassword}
+                      reserveFeedbackSpace
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value)
+                        clearError("confirmPassword")
+                      }}
+                    />
+                  </>
+                )}
+              </div>
+            </form>
+          ) : null}
+
+          {activeStep === "store" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleStoreContinue()
+              }}
+              className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
+            >
+              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+                <h1
+                  className={cn(
+                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
+                    isKm && "leading-relaxed"
+                  )}
+                >
+                  {copy.store.headingLine1}
+                  <br />
+                  <span className="text-text-secondary">
+                    {copy.store.headingLine2}
+                  </span>
+                </h1>
+                <OnboardingIllustration
+                  kind="store"
+                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                />
+              </div>
+
+              <div className="flex flex-col gap-5">
+                <Input
+                  label={copy.store.storeNameLabel}
+                  size="large"
+                  placeholder={copy.store.storeNamePlaceholder}
+                  maxLength={80}
+                  value={storeName}
+                  hint={`${copy.store.slugPrefix}${previewSlug || "my-store"}`}
+                  error={Boolean(errors.storeName)}
+                  errorMessage={errors.storeName}
+                  inputClassName={isKm ? "leading-relaxed" : undefined}
+                  reserveFeedbackSpace
+                  onChange={(e) => {
+                    setStoreName(e.target.value)
+                    clearError("storeName")
+                  }}
+                />
+
                 <div className="flex flex-col gap-1.5">
                   <span className="text-body-small-medium text-text-primary">
                     {copy.store.currencyLabel}
@@ -919,397 +943,363 @@ export function OnboardingWizard({
                         value={currency}
                         onValueChange={(v) => setCurrency(v as Currency)}
                       >
-                        <Dropdown.RadioItem value="USD">USD ($)</Dropdown.RadioItem>
-                        <Dropdown.RadioItem value="KHR">KHR (៛)</Dropdown.RadioItem>
+                        <Dropdown.RadioItem value="USD">
+                          USD ($)
+                        </Dropdown.RadioItem>
+                        <Dropdown.RadioItem value="KHR">
+                          KHR (៛)
+                        </Dropdown.RadioItem>
                       </Dropdown.RadioGroup>
                     </Dropdown.Content>
                   </Dropdown.Root>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-body-small-medium text-text-primary">
-                    {copy.store.languageLabel}
-                  </span>
-                  <Dropdown.Root>
-                    <Dropdown.Trigger
-                      buttonWithChevron
-                      mode="secondary"
-                      className="w-full justify-between"
-                    >
-                      {locale === "km" ? "ភាសាខ្មែរ" : "English"}
-                    </Dropdown.Trigger>
-                    <Dropdown.Content align="start" size={200}>
-                      <Dropdown.RadioGroup
-                        value={locale}
-                        onValueChange={(v) => setLocale(v as Locale)}
-                      >
-                        <Dropdown.RadioItem value="en">English</Dropdown.RadioItem>
-                        <Dropdown.RadioItem value="km">ភាសាខ្មែរ</Dropdown.RadioItem>
-                      </Dropdown.RadioGroup>
-                    </Dropdown.Content>
-                  </Dropdown.Root>
-                </div>
+                <LocationPicker
+                  idPrefix="onboarding-location"
+                  value={locationValue}
+                  onChange={setLocationValue}
+                  locale={locale}
+                  showDistrict
+                  showCommune={false}
+                  showStreet={false}
+                  showCoordinates={false}
+                />
               </div>
+            </form>
+          ) : null}
 
-              <Input
-                label={copy.store.slugLabel}
-                endLabel={
-                  <span className="text-text-tertiary">
-                    {copy.common.optional}
-                  </span>
-                }
-                prefix={copy.store.slugPrefix}
-                placeholder="roast-co-coffee"
-                maxLength={40}
-                value={slug}
-                error={Boolean(errors.slug)}
-                errorMessage={errors.slug}
-                reserveFeedbackSpace
-                onChange={(e) => {
-                  const sanitized = e.target.value
-                    .toLowerCase()
-                    .replace(/[^a-z0-9-]/g, "")
-                  setSlug(sanitized)
-                  setSlugEdited(sanitized.length > 0)
-                  clearError("slug")
-                }}
-              />
-
-              <Input
-                label={copy.store.locationLabel}
-                endLabel={
-                  <span className="text-text-tertiary">
-                    {copy.common.optional}
-                  </span>
-                }
-                placeholder={copy.store.locationPlaceholder}
-                maxLength={80}
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-              />
-
-              <Checkbox
-                checked={seedCategories}
-                onCheckedChange={(checked) =>
-                  setSeedCategories(checked === true)
-                }
-                disablePadding
-              >
-                <span
+          {activeStep === "business_type" ? (
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16">
+              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+                <h1
                   className={cn(
-                    "text-body-small-regular text-text-secondary",
+                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
                     isKm && "leading-relaxed"
                   )}
                 >
-                  {copy.store.seedCategoriesLabel}
-                </span>
-              </Checkbox>
-            </div>
-          </div>
-
-          {/* Action row: small back arrow bottom-left, left-aligned Continue under right form */}
-          <div className="grid grid-cols-[auto_1fr] items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-16">
-            <div>
-              <Button
-                type="button"
-                mode="ghost"
-                size="icon"
-                aria-label={copy.common.back}
-                onClick={() => setActiveStep("platform")}
-              >
-                <ArrowLeftIcon aria-hidden="true" className="size-4" />
-              </Button>
-            </div>
-            <div>
-              <Button type="submit" mode="primary">
-                {copy.common.continue}
-              </Button>
-            </div>
-          </div>
-        </form>
-      ) : null}
-
-      {/* Step 3: Business Type (Two-Column Split — 9 Single-Line Radio Options) */}
-      {activeStep === "business_type" ? (
-        <div className="flex flex-col gap-8">
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-16">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-small-regular text-text-secondary">
-                {copy.businessType.lead}
-              </span>
-              <h1
-                className={cn(
-                  "text-title-small-medium text-text-primary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {copy.businessType.headingLine1}
-                <br />
-                {copy.businessType.headingLine2}
-              </h1>
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <span className="text-body-small-medium text-text-secondary">
-                {copy.businessType.selectOne}
-              </span>
-
-              <div
-                role="radiogroup"
-                aria-label={copy.businessType.selectOne}
-                className="flex flex-col gap-2"
-              >
-                {[
-                  ...BUSINESS_TYPE_LIST.map((preset) => ({
-                    id: preset.id as BusinessChoiceId,
-                    label: preset.label,
-                  })),
-                  {
-                    id: "other" as BusinessChoiceId,
-                    label: copy.businessType.otherLabel,
-                  },
-                ].map((opt) => {
-                  const selected = businessChoice === opt.id
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setBusinessChoice(opt.id)}
-                      className={cn(
-                        "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-start text-body-small-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
-                        selected
-                          ? "border-fill-secondary bg-control-selected text-text-primary"
-                          : "border-border-gray bg-bg-primary text-text-primary hover:bg-control-hover"
-                      )}
-                    >
-                      <span className="truncate">{opt.label}</span>
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                          selected
-                            ? "border-fill-secondary bg-fill-secondary"
-                            : "border-border-control bg-bg-primary"
-                        )}
-                      >
-                        {selected ? (
-                          <span className="size-1.5 rounded-full bg-text-inverse" />
-                        ) : null}
-                      </span>
-                    </button>
-                  )
-                })}
+                  {copy.businessType.headingLine1}
+                  <br />
+                  {copy.businessType.headingLine2}
+                </h1>
+                <OnboardingIllustration
+                  kind="business_type"
+                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                />
               </div>
-            </div>
-          </div>
 
-          {/* Action row: small back arrow bottom-left, Skip + Continue left-aligned under list */}
-          <div className="grid grid-cols-[auto_1fr] items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-16">
-            <div>
-              <Button
-                type="button"
-                mode="ghost"
-                size="icon"
-                disabled={isBusy}
-                aria-label={copy.common.back}
-                onClick={() => setActiveStep("store")}
-              >
-                <ArrowLeftIcon aria-hidden="true" className="size-4" />
-              </Button>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                mode="primary"
-                loading={{ isLoading: submitting }}
-                onClick={() => void handleStep3Proceed(false)}
-              >
-                {copy.common.continue}
-              </Button>
-              <Button
-                type="button"
-                mode="ghost"
-                disabled={isBusy}
-                onClick={() => void handleStep3Proceed(true)}
-              >
-                {copy.common.skip}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Step 4: Setup bot (Two-Column Split — 10-Option 2-Col Multi-Select Grid + Optional Bot Token) */}
-      {activeStep === "bot" ? (
-        <div className="flex flex-col gap-8">
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-16">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-body-small-regular text-text-secondary">
-                {copy.bot.lead}
-              </span>
-              <h1
-                className={cn(
-                  "text-title-small-medium text-text-primary",
-                  isKm && "leading-relaxed"
-                )}
-              >
-                {copy.bot.headingLine1}
-                <br />
-                {copy.bot.headingLine2}
-              </h1>
-            </div>
-
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-3">
-                <span className="text-body-small-medium text-text-secondary">
-                  {copy.bot.selectAll}
-                </span>
-
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {BOT_FEATURE_OPTIONS.map((option) => {
-                    const Icon = BOT_FEATURE_ICONS[option.id] ?? ShoppingBagIcon
-                    const active = selectedBotFeatures.includes(option.id)
+              <div className="flex flex-col gap-4">
+                <div
+                  role="radiogroup"
+                  aria-label={copy.businessType.selectOne}
+                  className="grid grid-cols-2 gap-2.5"
+                >
+                  {businessOptions.map((opt) => {
+                    const selected = businessChoice === opt.id
+                    const Icon = BUSINESS_TYPE_ICONS[opt.id]
+                    const isOther = opt.id === "other"
                     return (
                       <button
-                        key={option.id}
+                        key={opt.id}
                         type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleBotFeature(option.id)}
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setBusinessChoice(opt.id)}
                         className={cn(
-                          "flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 text-start transition-colors duration-150 ease-out motion-reduce:transition-none",
-                          active
+                          "flex min-w-0 w-full cursor-pointer touch-manipulation select-none flex-col items-start gap-2.5 rounded-lg border p-3.5 text-start text-body-small-medium transition-colors duration-150 ease-out motion-reduce:transition-none",
+                          isOther && "col-span-2",
+                          selected
                             ? "border-fill-secondary bg-control-selected text-text-primary"
-                            : "border-border-gray bg-bg-primary text-text-primary hover:bg-control-hover"
+                            : "border-border-gray bg-bg-canvas text-text-primary hover:bg-control-hover"
                         )}
                       >
-                        <span className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex w-full items-center justify-between gap-2">
                           <Icon
                             aria-hidden={true}
-                            className="size-4 shrink-0 text-text-secondary"
+                            className={cn(
+                              "size-4 shrink-0",
+                              selected
+                                ? "text-text-primary"
+                                : "text-text-secondary"
+                            )}
                           />
                           <span
+                            aria-hidden="true"
                             className={cn(
-                              "truncate text-body-small-medium",
-                              isKm && "leading-relaxed"
+                              "flex size-4 shrink-0 items-center justify-center rounded-full border",
+                              selected
+                                ? "border-fill-secondary bg-fill-secondary"
+                                : "border-border-control bg-bg-canvas"
                             )}
                           >
-                            {isKm ? option.labelKm : option.label}
+                            {selected ? (
+                              <span className="size-1.5 rounded-full bg-text-inverse" />
+                            ) : null}
                           </span>
-                        </span>
-
+                        </div>
                         <span
-                          aria-hidden="true"
                           className={cn(
-                            "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                            active
-                              ? "border-fill-secondary bg-fill-secondary"
-                              : "border-border-control bg-bg-primary"
+                            "line-clamp-2 w-full",
+                            isKm && "leading-relaxed"
                           )}
                         >
-                          {active ? (
-                            <span className="size-1.5 rounded-full bg-text-inverse" />
-                          ) : null}
+                          {opt.label}
                         </span>
                       </button>
                     )
                   })}
                 </div>
               </div>
+            </div>
+          ) : null}
 
-              {/* Optional @BotFather token row strictly scoped to Setup bot */}
-              <div className="flex flex-col gap-2 border-t border-border-gray pt-4">
-                <div className="flex items-end gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Input
-                      label={copy.bot.tokenLabel}
-                      endLabel={
-                        botConnected ? (
-                          <Tag className="border border-green-border bg-green-muted-fill text-green-emphasis">
-                            {botUsername || copy.bot.connectedBadge}
-                          </Tag>
-                        ) : (
-                          <span className="text-text-tertiary">
-                            {copy.common.optional}
-                          </span>
-                        )
-                      }
-                      type="password"
-                      placeholder={copy.bot.tokenPlaceholder}
-                      hint={copy.bot.tokenHint}
-                      value={botToken}
-                      error={Boolean(errors.botToken)}
-                      errorMessage={errors.botToken}
-                      onChange={(e) => {
-                        setBotToken(e.target.value)
-                        clearError("botToken")
-                      }}
-                    />
-                  </div>
-                  {botToken.trim() && !botConnected ? (
-                    <Button
-                      type="button"
-                      mode="secondary"
-                      loading={{ isLoading: botVerifying }}
-                      onClick={() => void handleConnectBotToken()}
-                    >
-                      {copy.bot.connectAction}
-                    </Button>
-                  ) : null}
+          {activeStep === "bot" ? (
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16">
+              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+                <h1
+                  className={cn(
+                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
+                    isKm && "leading-relaxed"
+                  )}
+                >
+                  {copy.bot.headingLine1}
+                  <br />
+                  <span className="text-text-secondary">
+                    {copy.bot.headingLine2}
+                  </span>
+                </h1>
+                <OnboardingIllustration
+                  kind="bot"
+                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                />
+              </div>
+
+              <div className="flex flex-col gap-5">
+                <Input
+                  label={copy.bot.tokenLabel}
+                  size="large"
+                  endLabel={
+                    botConnected ? (
+                      <Tag
+                        title={botUsername || copy.bot.connectedBadge}
+                        className="max-w-44 truncate border border-green-border bg-green-muted-fill text-green-emphasis"
+                      >
+                        {botUsername || copy.bot.connectedBadge}
+                      </Tag>
+                    ) : (
+                      <a
+                        href={BOTFATHER_DEEPLINK}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-6 items-center gap-1 rounded-sm px-1 text-body-mini-regular text-text-secondary underline-offset-4 transition-colors duration-150 ease-out hover:text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                      >
+                        <span>@BotFather</span>
+                        <ExternalLinkIcon
+                          aria-hidden="true"
+                          className="size-3 shrink-0"
+                        />
+                        <span className="sr-only">
+                          {copy.bot.opensInNewTab}
+                        </span>
+                      </a>
+                    )
+                  }
+                  type="password"
+                  maxLength={256}
+                  placeholder={copy.bot.tokenPlaceholder}
+                  value={botToken}
+                  error={Boolean(errors.botToken)}
+                  errorMessage={errors.botToken}
+                  reserveFeedbackSpace
+                  onChange={(e) => {
+                    setBotToken(e.target.value)
+                    setBotConnected(false)
+                    setBotUsername("")
+                    clearError("botToken")
+                  }}
+                />
+
+                {botToken.trim() && !botConnected ? (
+                  <Button
+                    type="button"
+                    mode="secondary"
+                    size="lg"
+                    className="w-full"
+                    loading={{ isLoading: botVerifying }}
+                    onClick={() => void handleConnectBotToken()}
+                  >
+                    {copy.bot.connectAction}
+                  </Button>
+                ) : null}
+
+                <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary p-4">
+                  <span
+                    className={cn(
+                      "text-body-small-medium text-text-primary",
+                      isKm && "leading-relaxed"
+                    )}
+                  >
+                    {copy.bot.guideTitle}
+                  </span>
+                  <ol
+                    className={cn(
+                      "list-decimal space-y-1.5 pl-4 text-body-small-regular text-text-secondary",
+                      isKm && "leading-relaxed"
+                    )}
+                  >
+                    <li>
+                      {copy.bot.guideOpenPrefix}
+                      <a
+                        href={BOTFATHER_DEEPLINK}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-body-small-medium text-text-primary underline underline-offset-4 hover:text-brand-text"
+                      >
+                        @BotFather
+                      </a>
+                      {copy.bot.guideOpenSuffix}
+                    </li>
+                    <li>
+                      {isKm ? (
+                        <>
+                          ផ្ញើ{" "}
+                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            /newbot
+                          </code>{" "}
+                          ឬ{" "}
+                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            /mybots
+                          </code>{" "}
+                          រួចជ្រើសរើសបូតរបស់អ្នក។
+                        </>
+                      ) : (
+                        <>
+                          Send{" "}
+                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            /newbot
+                          </code>{" "}
+                          (or{" "}
+                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                            /mybots
+                          </code>
+                          ) and pick your bot.
+                        </>
+                      )}
+                    </li>
+                    <li>{copy.bot.guideCopyStep}</li>
+                  </ol>
                 </div>
               </div>
             </div>
-          </div>
+          ) : null}
+        </div>
 
-          {/* Action row: small back arrow bottom-left, Skip + Continue left-aligned under grid */}
-          <div className="grid grid-cols-[auto_1fr] items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-16">
-            <div>
+        <div
+          role="progressbar"
+          aria-label="Onboarding steps"
+          aria-valuemin={1}
+          aria-valuemax={totalSteps}
+          aria-valuenow={progressValue}
+          className="mt-8 flex items-center justify-center gap-2 md:mt-10"
+        >
+          {ONBOARDING_STEPS.map((stepId, idx) => {
+            const isActive =
+              activeStep === "password" ? idx === 0 : idx === stepIndex
+            const isDone = activeStep !== "password" && idx < stepIndex
+            const clickable =
+              !passwordRequired &&
+              (idx <= stepIndex || (activeStep === "store" && idx === 1))
+            return (
+              <button
+                key={stepId}
+                type="button"
+                disabled={!clickable || isBusy}
+                aria-label={stepLabels[stepId]}
+                onClick={() => handleStepSelect(stepId)}
+                className={cn(
+                  "flex h-5 touch-manipulation select-none items-center",
+                  clickable && !isBusy ? "cursor-pointer" : "cursor-default"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1 w-12 rounded-full transition-colors duration-150 ease-out sm:w-16 motion-reduce:transition-none",
+                    isActive
+                      ? "bg-text-primary"
+                      : isDone
+                        ? "bg-text-tertiary"
+                        : "bg-border-gray"
+                  )}
+                />
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-6 hidden lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:gap-16">
+          <div className="flex items-center justify-start">
+            {stepIndex > 0 ? (
               <Button
                 type="button"
                 mode="ghost"
                 size="icon"
                 disabled={isBusy}
                 aria-label={copy.common.back}
-                onClick={() => setActiveStep("business_type")}
+                onClick={goBack}
               >
                 <ArrowLeftIcon aria-hidden="true" className="size-4" />
               </Button>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                mode="primary"
-                loading={{ isLoading: submitting }}
-                onClick={() => void handleStep4Proceed(false)}
-              >
-                {copy.common.continue}
-              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center justify-end gap-3">
+            {canSkip ? (
               <Button
                 type="button"
                 mode="ghost"
                 disabled={isBusy}
-                onClick={() => void handleStep4Proceed(true)}
+                className="text-text-secondary"
+                onClick={handleSkipAction}
               >
                 {copy.common.skip}
               </Button>
-            </div>
+            ) : null}
+            <Button
+              type="button"
+              mode="primary"
+              size="lg"
+              loading={{ isLoading: isBusy }}
+              onClick={handlePrimaryAction}
+            >
+              {primaryLabel}
+            </Button>
           </div>
         </div>
-      ) : null}
+      </main>
 
-      {/* Step 5: Pricing Plans (Single Wide Container) */}
-      {activeStep === "plans" ? (
-        <OnboardingStepPlans
-          plans={livePlans}
-          copy={copy}
-          isKm={isKm}
-          busy={isBusy}
-          onSelectPlan={handleSelectPlan}
-          onSkip={() => finishOnboarding("/dashboard")}
-          onExploreAll={() => finishOnboarding("/settings/billing")}
-        />
-      ) : null}
-    </OnboardingShell>
+      <footer className="sticky bottom-0 z-10 bg-bg-canvas px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 lg:hidden">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-1.5">
+          <Button
+            type="button"
+            mode="primary"
+            size="lg"
+            className="w-full"
+            loading={{ isLoading: isBusy }}
+            onClick={handlePrimaryAction}
+          >
+            {primaryLabel}
+          </Button>
+          {canSkip ? (
+            <Button
+              type="button"
+              mode="ghost"
+              disabled={isBusy}
+              className="w-full text-text-secondary"
+              onClick={handleSkipAction}
+            >
+              {copy.common.skip}
+            </Button>
+          ) : null}
+        </div>
+      </footer>
+    </div>
   )
 }

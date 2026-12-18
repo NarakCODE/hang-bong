@@ -164,7 +164,8 @@ export interface HangBongContextValue {
   ) => Promise<boolean>
   addCategory: (
     name: string,
-    nameKm?: string
+    nameKm?: string,
+    parentId?: string | null
   ) => Promise<CategoryRecord | null>
   botUiConfig: BotUiConfig
   updateStoreBotUiConfig: (
@@ -983,6 +984,7 @@ export function MerchantHangBongProvider({
       if (
         nextStatus !== "preparing" &&
         nextStatus !== "shipped" &&
+        nextStatus !== "ready_for_pickup" &&
         nextStatus !== "completed"
       ) {
         return false
@@ -1031,12 +1033,15 @@ export function MerchantHangBongProvider({
           })
           return true
         }
-        const labelMap: Record<"preparing" | "shipped" | "completed", string> =
-          {
-            preparing: "Order marked as preparing",
-            shipped: "Order marked as out for delivery",
-            completed: "Order completed",
-          }
+        const labelMap: Record<
+          "preparing" | "shipped" | "ready_for_pickup" | "completed",
+          string
+        > = {
+          preparing: "Order marked as preparing",
+          shipped: "Order marked as out for delivery",
+          ready_for_pickup: "Order marked as ready for pickup",
+          completed: "Order completed",
+        }
         toast.success({ heading: labelMap[nextStatus] })
         return true
       })
@@ -1467,7 +1472,11 @@ export function MerchantHangBongProvider({
   )
 
   const addCategory = React.useCallback(
-    async (name: string, nameKm = ""): Promise<CategoryRecord | null> => {
+    async (
+      name: string,
+      nameKm = "",
+      parentId: string | null = null
+    ): Promise<CategoryRecord | null> => {
       const trimmedName = name.trim()
       const trimmedKm = nameKm.trim()
       if (!trimmedName) return null
@@ -1478,6 +1487,7 @@ export function MerchantHangBongProvider({
             {
               name: trimmedName,
               nameKm: trimmedKm || trimmedName,
+              parentId: parentId || null,
               sortOrder: categoriesRef.current.length,
               active: true,
             },

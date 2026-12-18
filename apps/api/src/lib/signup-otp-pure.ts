@@ -1,5 +1,5 @@
-import { escapeHtml } from "./html.js"
 import {
+  buildOtpEmailHtml,
   evaluateOtpAttempt,
   evaluateOtpResend,
   formatSixDigitOtp,
@@ -142,14 +142,16 @@ export function buildSignupOtpEmailHtml(
   displayName: string,
   code: string
 ): string {
-  const safeName = escapeHtml(displayName)
-  const safeCode = escapeHtml(code)
-  return [
-    `<p>Hi ${safeName},</p>`,
-    "<p>Use this 6-digit verification code to finish creating your HangBong account. This code expires in 10 minutes.</p>",
-    `<p style="font-size:24px;font-weight:600;letter-spacing:4px;font-family:monospace;">${safeCode}</p>`,
-    "<p>If you did not request this code, you can safely ignore this email.</p>",
-  ].join("\n")
+  return buildOtpEmailHtml({
+    displayName,
+    code,
+    heading: "Verify your email",
+    preheader: `${code.trim()} is your HangBong verification code. Expires in 10 minutes.`,
+    intro:
+      "use this 6-digit verification code to finish creating your HangBong account:",
+    ignoreNote:
+      "If you did not request this code, you can safely ignore this email.",
+  })
 }
 
 export function buildSignupOtpEmailText(
@@ -161,7 +163,8 @@ export function buildSignupOtpEmailText(
     "",
     "Use this 6-digit verification code to finish creating your HangBong account. This code expires in 10 minutes.",
     "",
-    `Verification code: ${code}`,
+    "Verification code:",
+    code.trim(),
     "",
     "If you did not request this code, you can safely ignore this email.",
   ].join("\n")

@@ -44,6 +44,7 @@ export default function CategoriesPage() {
   const [addOpen, setAddOpen] = React.useState(false)
   const [newCategoryName, setNewCategoryName] = React.useState("")
   const [newCategoryKm, setNewCategoryKm] = React.useState("")
+  const [newParentId, setNewParentId] = React.useState("")
   const [nameError, setNameError] = React.useState<string | null>(null)
   const [creating, setCreating] = React.useState(false)
   const creatingRef = React.useRef(false)
@@ -56,6 +57,14 @@ export default function CategoriesPage() {
 
   const sortedCategories = React.useMemo(
     () => [...categories].sort((a, b) => a.order - b.order),
+    [categories]
+  )
+  const rootCategories = React.useMemo(
+    () => sortedCategories.filter((c) => !c.parentId),
+    [sortedCategories]
+  )
+  const categoryNameById = React.useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
     [categories]
   )
 
@@ -83,11 +92,13 @@ export default function CategoriesPage() {
     try {
       const created = await addCategory(
         newCategoryName.trim(),
-        newCategoryKm.trim()
+        newCategoryKm.trim(),
+        newParentId || null
       )
       if (!created) return
       setNewCategoryName("")
       setNewCategoryKm("")
+      setNewParentId("")
       setAddOpen(false)
     } finally {
       creatingRef.current = false
@@ -230,9 +241,18 @@ export default function CategoriesPage() {
                       </div>
                     ) : null}
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-body-small-medium leading-relaxed text-text-primary">
-                        {locale === "km" ? category.nameKm : category.name}
-                      </span>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-body-small-medium leading-relaxed text-text-primary">
+                          {locale === "km" ? category.nameKm : category.name}
+                        </span>
+                        {category.parentId && categoryNameById.get(category.parentId) ? (
+                          <Badge
+                            title={`In ${categoryNameById.get(category.parentId)}`}
+                            type="blue"
+                            size="small"
+                          />
+                        ) : null}
+                      </div>
                       <span className="truncate text-body-mini-regular leading-relaxed text-text-tertiary">
                         {locale === "km" ? category.name : category.nameKm}
                       </span>
@@ -324,6 +344,25 @@ export default function CategoriesPage() {
                     value={newCategoryKm}
                     onChange={(event) => setNewCategoryKm(event.target.value)}
                   />
+                  {rootCategories.length > 0 ? (
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-body-mini-medium text-text-secondary">
+                        Parent category (optional sub-category)
+                      </span>
+                      <select
+                        value={newParentId}
+                        onChange={(event) => setNewParentId(event.target.value)}
+                        className="h-9 rounded-lg border border-border-control bg-bg-primary px-3 text-body-small-regular text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <option value="">None (top-level category)</option>
+                        {rootCategories.map((root) => (
+                          <option key={root.id} value={root.id}>
+                            {root.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
                 </div>
               </div>
             </form>

@@ -4,6 +4,7 @@ import {
   QUEUE_NAMES,
   type ChannelInboundJob,
   type ChannelOutboundJob,
+  type OrderReviewPromptJob,
   type TelegramOutboundJob,
   type WebhookDeliveryJob,
 } from "@hangbong/contracts"
@@ -63,6 +64,19 @@ export const webhookDeliveryQueue = new Queue<WebhookDeliveryJob>(
   }
 )
 
+export const orderReviewPromptQueue = new Queue<OrderReviewPromptJob>(
+  QUEUE_NAMES.orderReviewPrompt,
+  {
+    connection: bullConnection(),
+    defaultJobOptions: {
+      attempts: 4,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: { count: 200, age: 86400 },
+      removeOnFail: { count: 500, age: 86400 },
+    },
+  }
+)
+
 export async function enqueueChannelInbound(
   job: ChannelInboundJob
 ): Promise<void> {
@@ -116,6 +130,17 @@ export async function enqueueWebhookDeliveryBulk(
   )
 }
 
+export async function enqueueOrderReviewPrompt(
+  job: OrderReviewPromptJob,
+  delayMinutes: number
+): Promise<void> {
+  const delayMs = Math.max(1, Math.min(10_080, Math.round(delayMinutes))) * 60_000
+  await orderReviewPromptQueue.add("review_prompt", job, {
+    jobId: `order-review:${job.orderId}`,
+    delay: delayMs,
+  })
+}
+
 async function closeQueueSafely(queue: {
   waitUntilReady(): Promise<unknown>
   close(): Promise<void>
@@ -140,5 +165,6 @@ export async function closeQueues(): Promise<void> {
     closeQueueSafely(channelInboundQueue),
     closeQueueSafely(channelOutboundQueue),
     closeQueueSafely(webhookDeliveryQueue),
+    closeQueueSafely(orderReviewPromptQueue),
   ])
 }

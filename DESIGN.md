@@ -67,6 +67,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: stacked surface treatments create visual clutter; separate groups with whitespace, a single `border-border-gray`, or a neutral surface step (`bg-bg-secondary`).
   <!-- 2026-11-25: unslop-ui-design.md "No gradients, no glow, no nested cards"; refactor-ui-design.md "Anything carrying a border and a shadow and a background change?" -->
 
+- **Use the lightest separation that gets the job done — escalate strictly in order: whitespace (`gap-*`) → hairline divider (`<Separator />` / `divide-y divide-border-gray`) → neutral surface tint (`bg-bg-secondary`) → border (`border-border-gray`), reserving borders for independently actionable elements (inputs, buttons, selectable option cards, clickable cards) and top-level containers rather than static inner groups.**
+  Why: lightest sufficient separation prevents visual noise and makes interactive boundaries stand out immediately.
+  <!-- 2026-12-18: "Use the lightest separation that gets the job done. Whitespace, dividers, background color, and borders increase in strength in that order. Start light and go heavier only as needed. Reserve borders for elements that can be acted on independently." -->
+
 - **Use shadows only on floating overlays (`Popover`, `DropdownMenu`, `Dialog`, `Sheet`/`Drawer`, `Toast`), always with light from above (positive Y, zero X offset) — never on flat cards or inline containers.**
   Why: non-floating drop shadows add AI-slop visual noise and flatten real z-order separation; flat dashboard cards separate cleanly with neutral surfaces and `1px` borders (`shadow-none border border-border-gray`).
   <!-- 2026-11-25: unslop-ui-design.md "Shadows only on elements that float (dropdowns, modals, popovers, toasts)"; refactor-ui-design.md "every shadow with a positive Y and zero X offset" -->
@@ -156,6 +160,14 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: clear outer-vs-inner spacing establishes visual grouping without extra borders, and `items-start` prevents inputs without helper hints from stretching vertically.
   <!-- 2026-11-25: refactor-ui-design.md "Space around a group must exceed space within it"; "Start with too much white space and remove it" -->
 
+- **Let position carry meaning — assign fixed spatial slots across every sibling card or row in a family (for example, keeping primary title, status, metric/price, and action in the exact same corners or columns across every card) instead of rearranging metadata per item.**
+  Why: once users learn where each type of information sits, they can locate it at a glance.
+  <!-- 2026-12-18: "Let position carry meaning. Put the same type of information in the same place every time, such as the four corners of a card. Once users remember this, they can find it at a glance." -->
+
+- **Group short, related metadata viewed together into a single multi-column block (`grid` with `items-start`), and always give long or variable-length content (descriptions, notes, addresses, URLs, Khmer paragraphs) its own full-width row.**
+  Why: short related values scan faster side-by-side, while full-width rows prevent cramped wrapping and uneven column heights.
+  <!-- 2026-12-18: "Group scattered information into blocks. Combine short, related information that is usually viewed together into a single block, arranged in columns; give long content its own row." -->
+
 - **Never nest multi-column compound field pickers (such as `LocationPicker` with `showDistrict`) inside an outer `sm:grid-cols-2` form row alongside single inputs; give compound pickers their own full-width row beneath single-input groups.**
   Why: nesting a 2-column picker inside a 2-column form row cramps inputs into quarter-width columns and misaligns `Input` vs. combobox labels.
   <!-- 2026-12-08: "I dont prefer the form layout" + confirmed stacking full-width Store name + link above full-width 2-col LocationPicker -->
@@ -215,6 +227,10 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
 - **Allow at most one primary `<Button mode="primary">` per page/view; demote competing actions to `mode="secondary"` or `mode="ghost"`, and style destructive triggers by hierarchy rank (use `ghost`/`secondary` on the trigger and reserve `mode="destructive"` for confirmation when not the primary action).**
   Why: multiple filled primary buttons flatten hierarchy, and loud destructive buttons on primary screens invite accidental clicks.
   <!-- 2026-11-25: refactor-ui-design.md "one primary action per page, a couple of secondary, a few tertiary; a destructive action is not automatically loud"; "De-emphasize what competes instead of shouting louder" -->
+
+- **Match each data type to its semantic `@workspace/ui` component — use avatar groups for sets of people, `LinearProgress` for single proportions/quotas (keeping `@workspace/ui/components/ui/chart` for multi-step financial comparisons), interactive selectors (`Dropdown.RadioGroup`, `RadioGroup`, `Switch`) for mutable states instead of static tags, and order actions by usage frequency with `mode="primary"` on the most frequent action.**
+  Why: matching component form to data type signals meaning and interactivity without extra copy, and ranking actions by frequency keeps common workflows fast.
+  <!-- 2026-12-18: "Match components to the type of information. Use an avatar group for a set of people, a progress bar for proportions, and a selector for states that can be changed; rank actions by how often they're used, and so on." -->
 
 - **Every data-dependent view must render a designed empty state and hide irrelevant supporting controls rather than disabling them; every interactive component must implement consistent default, hover, focus-visible, active, disabled, loading, error, and success states.**
   Why: every first-time user sees empty states, and missing or inconsistent interaction states make screens feel stitched together from different apps.

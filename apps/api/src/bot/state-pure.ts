@@ -3,6 +3,32 @@ import type { CatalogViewMode } from "@hangbong/contracts"
 export type CartEntry = {
   variantId: string
   qty: number
+  note?: string
+}
+
+export type WaiterStage =
+  | "upsell"
+  | "fulfillment_mode"
+  | "delivery_rate"
+  | "saved_contact"
+  | "contact_phone"
+  | "contact_address"
+  | "payment_lock"
+
+export type WaiterCheckoutState = {
+  stage: WaiterStage
+  draftId: string | null
+  items: CartEntry[]
+  upsellChecked: boolean
+  offeredVariantId: string | null
+  fulfillmentMode: "delivery" | "pickup" | "digital"
+  deliveryRateId: string | null
+  deliveryZoneId: string | null
+  phone: string | null
+  address: string | null
+  latitude: number | null
+  longitude: number | null
+  updatedAt: number
 }
 
 export type BotLanguage = "en" | "km"
@@ -26,6 +52,7 @@ export type BotScreen = {
   variantId: string | null
   qty: number
   cart: CartEntry[]
+  waiter: WaiterCheckoutState | null
 }
 
 export const DEFAULT_SCREEN: BotScreen = {
@@ -45,14 +72,29 @@ export const DEFAULT_SCREEN: BotScreen = {
   variantId: null,
   qty: 1,
   cart: [],
+  waiter: null,
 }
+
+const VALID_WAITER_STAGES = new Set<WaiterStage>([
+  "upsell",
+  "fulfillment_mode",
+  "delivery_rate",
+  "saved_contact",
+  "contact_phone",
+  "contact_address",
+  "payment_lock",
+])
 
 export function sanitizeCart(value: unknown): CartEntry[] {
   if (!Array.isArray(value)) return []
-  const byVariant = new Map<string, number>()
+  const byKey = new Map<string, CartEntry>()
   for (const item of value) {
     if (!item || typeof item !== "object") continue
-    const candidate = item as { variantId?: unknown; qty?: unknown }
+    const candidate = item as {
+      variantId?: unknown
+      qty?: unknown
+      note?: unknown
+    }
     if (typeof candidate.variantId !== "string" || !candidate.variantId) {
       continue
     }
@@ -63,15 +105,70 @@ export function sanitizeCart(value: unknown): CartEntry[] {
         ? Math.min(99, candidate.qty)
         : 0
     if (qty <= 0) continue
-    byVariant.set(
-      candidate.variantId,
-      Math.min(99, (byVariant.get(candidate.variantId) ?? 0) + qty)
-    )
+    const note =
+      typeof candidate.note === "string" && candidate.note.trim()
+        ? candidate.note.trim().slice(0, 240)
+        : undefined
+    const key = `${candidate.variantId}::${note ?? ""}`
+    const existing = byKey.get(key)
+    if (existing) {
+      existing.qty = Math.min(99, existing.qty + qty)
+    } else {
+      byKey.set(key, note ? { variantId: candidate.variantId, qty, note } : { variantId: candidate.variantId, qty })
+    }
   }
-  return Array.from(byVariant.entries()).map(([variantId, qty]) => ({
-    variantId,
-    qty,
-  }))
+  return Array.from(byKey.values()).slice(0, 20)
+}
+
+export function sanitizeWaiterState(value: unknown): WaiterCheckoutState | null {
+  if (!value || typeof value !== "object") return null
+  const raw = value as Partial<WaiterCheckoutState>
+  if (!raw.stage || !VALID_WAITER_STAGES.has(raw.stage)) return null
+  const items = sanitizeCart(raw.items)
+  if (items.length === 0) return null
+  const fulfillmentMode =
+    raw.fulfillmentMode === "pickup" || raw.fulfillmentMode === "digital"
+      ? raw.fulfillmentMode
+      : "delivery"
+  return {
+    stage: raw.stage,
+    draftId: typeof raw.draftId === "string" && raw.draftId ? raw.draftId : null,
+    items,
+    upsellChecked: Boolean(raw.upsellChecked),
+    offeredVariantId:
+      typeof raw.offeredVariantId === "string" && raw.offeredVariantId
+        ? raw.offeredVariantId
+        : null,
+    fulfillmentMode,
+    deliveryRateId:
+      typeof raw.deliveryRateId === "string" && raw.deliveryRateId
+        ? raw.deliveryRateId
+        : null,
+    deliveryZoneId:
+      typeof raw.deliveryZoneId === "string" && raw.deliveryZoneId
+        ? raw.deliveryZoneId
+        : null,
+    phone:
+      typeof raw.phone === "string" && raw.phone.trim()
+        ? raw.phone.trim().slice(0, 32)
+        : null,
+    address:
+      typeof raw.address === "string" && raw.address.trim()
+        ? raw.address.trim().slice(0, 300)
+        : null,
+    latitude:
+      typeof raw.latitude === "number" && Number.isFinite(raw.latitude)
+        ? raw.latitude
+        : null,
+    longitude:
+      typeof raw.longitude === "number" && Number.isFinite(raw.longitude)
+        ? raw.longitude
+        : null,
+    updatedAt:
+      typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt)
+        ? Math.trunc(raw.updatedAt)
+        : Date.now(),
+  }
 }
 
 export function sanitizeScreen(raw: unknown): BotScreen {
@@ -149,6 +246,7 @@ export function sanitizeScreen(raw: unknown): BotScreen {
     variantId: typeof parsed.variantId === "string" ? parsed.variantId : null,
     qty,
     cart: sanitizeCart(parsed.cart),
+    waiter: sanitizeWaiterState(parsed.waiter),
   }
 }
 

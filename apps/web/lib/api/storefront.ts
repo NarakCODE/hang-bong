@@ -2,6 +2,7 @@
 
 import {
   PAYWAY_METHODS,
+  checkoutFlowModeSchema,
   deliveryQuoteExpectationSchema,
   deliveryZoneSchema,
   publicStoreDeliverySchema,
@@ -34,6 +35,7 @@ const storefrontStoreSchema = z.object({
   botUsername: z.string().nullable(),
   supportHandle: z.string().nullable(),
   uiConfig: uiConfigSchema,
+  checkoutFlowMode: checkoutFlowModeSchema.optional().default("mini_app"),
   walletEnabled: z.boolean(),
   deliveryFeeMinor: z.number().int(),
 })
@@ -163,7 +165,7 @@ export async function createStorefrontOrder(
   slug: string,
   initData: string,
   input: {
-    items: Array<{ variantId: string; qty: number }>
+    items: Array<{ variantId: string; qty: number; note?: string }>
     paymentMethod: StorefrontPaymentMethod
     qrAccountId?: string
     fulfillmentMode?: "delivery" | "pickup"
@@ -272,5 +274,71 @@ export async function uploadStorefrontOrderSlip(
     initData,
     orderSchema,
     input
+  )
+}
+
+const activeDraftSchema = z.object({
+  draftId: z.string().uuid().nullable(),
+  items: z.array(
+    z.object({
+      variantId: z.string().uuid(),
+      qty: z.number().int().min(1).max(99),
+      note: z.string().optional(),
+    })
+  ),
+})
+
+const savedDraftResponseSchema = z.object({
+  draftId: z.string().uuid().nullable(),
+  itemCount: z.number().int().nonnegative(),
+  stage: z.string(),
+})
+
+export async function getActiveStorefrontDraft(
+  slug: string,
+  initData: string
+): Promise<StorefrontResult<z.infer<typeof activeDraftSchema>>> {
+  if (!initData.trim()) {
+    return { ok: false, message: "Telegram session required." }
+  }
+  try {
+    const response = await fetch(
+      `${apiBaseUrl()}/api/v1/storefront/${encodeURIComponent(slug)}/drafts/active`,
+      {
+        headers: {
+          accept: "application/json",
+          authorization: `tma ${initData.trim()}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      }
+    )
+    const payload = (await response.json().catch(() => null)) as unknown
+    if (!response.ok) {
+      return { ok: false, message: extractError(payload, "Could not load draft.") }
+    }
+    const parsed = z.object({ data: activeDraftSchema }).safeParse(payload)
+    if (!parsed.success) {
+      return { ok: false, message: "Unexpected draft response." }
+    }
+    return { ok: true, data: parsed.data.data }
+  } catch {
+    return { ok: false, message: "HangBong API is unavailable." }
+  }
+}
+
+export async function saveStorefrontDraft(
+  slug: string,
+  initData: string,
+  input: {
+    items: Array<{ variantId: string; qty: number; note?: string }>
+  }
+): Promise<StorefrontResult<z.infer<typeof savedDraftResponseSchema>>> {
+  return tmaPost(
+    `/api/v1/storefront/${encodeURIComponent(slug)}/drafts`,
+    initData,
+    savedDraftResponseSchema,
+    input,
+    true
   )
 }

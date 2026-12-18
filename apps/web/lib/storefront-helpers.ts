@@ -17,6 +17,7 @@ export interface CartSummaryItem extends StorefrontVariantInfo {
   variantId: string
   qty: number
   lineTotalMinor: number
+  note?: string
 }
 
 export interface CartSummary {
@@ -68,15 +69,25 @@ export function filterStorefrontProducts(
   products: readonly ProductRecord[],
   opts: {
     activeCategory: string
+    categories?: ReadonlyArray<{ id: string; parentId?: string | null }>
     search: string
     outOfStockBehavior: "show_badge" | "hide"
   }
 ): ProductRecord[] {
   const query = opts.search.trim().toLowerCase()
+  const allowedCategoryIds =
+    opts.activeCategory === "all"
+      ? null
+      : new Set<string>([
+          opts.activeCategory,
+          ...(opts.categories ?? [])
+            .filter((cat) => cat.parentId === opts.activeCategory)
+            .map((cat) => cat.id),
+        ])
   return products.filter((product) => {
     if (
-      opts.activeCategory !== "all" &&
-      product.categoryId !== opts.activeCategory
+      allowedCategoryIds &&
+      (!product.categoryId || !allowedCategoryIds.has(product.categoryId))
     ) {
       return false
     }
@@ -250,7 +261,8 @@ export function getOrderStatusTone(status: string): OrderStatusTone {
     status === "paid" ||
     status === "completed" ||
     status === "preparing" ||
-    status === "shipped"
+    status === "shipped" ||
+    status === "ready_for_pickup"
   ) {
     return "green"
   }

@@ -22,6 +22,7 @@ import {
   channelContacts,
   checkTransactionByMd5,
   commitOrderPayment,
+  commitOrderReservations,
   createOrderPaymentProof,
   createOutboundMessageWithOutbox,
   createPaywayTransaction,
@@ -93,6 +94,7 @@ import {
   buildOrderProofImagePath,
   normalizeUploadedImage,
 } from "../manual-qr/service.js"
+import { sendDeduplicatedOrderStatusAlert } from "./status-alerts.js"
 import { alertRecipients } from "../stores/service.js"
 
 import {
@@ -152,7 +154,7 @@ type CheckoutInput = {
   store: Store
   entitlement: StoreEntitlement
   customer: Customer
-  items: Array<{ variantId: string; qty: number }>
+  items: Array<{ variantId: string; qty: number; note?: string | null }>
   paymentMethod: "khqr_direct" | "aba_payway" | "cod" | "wallet"
   qrAccountId?: string | null
   fulfillmentMode?: OrderFulfillmentMode
@@ -522,6 +524,29 @@ export async function createCheckout(input: CheckoutInput) {
         finalizedOrder,
         input.customer
       )
+      if (input.phone?.trim() || input.address?.trim() || validatedDeliveryLocation) {
+        await db
+          .update(customers)
+          .set({
+            ...(input.phone?.trim() ? { phone: input.phone.trim() } : {}),
+            ...(input.address?.trim()
+              ? { defaultAddress: input.address.trim() }
+              : validatedDeliveryLocation?.formattedEn
+                ? { defaultAddress: validatedDeliveryLocation.formattedEn }
+                : {}),
+            ...(validatedDeliveryLocation
+              ? { defaultLocationJson: validatedDeliveryLocation }
+              : {}),
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(customers.id, input.customer.id),
+              eq(customers.storeId, input.store.id)
+            )
+          )
+          .catch(() => undefined)
+      }
       const items = await itemsOf(withImage.id)
       return presentOrder(withImage, items, input.customer)
     } catch (error) {
@@ -1100,7 +1125,14 @@ export async function decidePayment(
       return releaseOrder(tx, order.id, "rejected", reason)
     })
     const nextOrder = released.order ?? order
-    await notifyRejected(nextOrder, reason)
+    const alertResult = await sendDeduplicatedOrderStatusAlert({
+      order: nextOrder,
+      status: "rejected",
+      reason,
+    })
+    if (!alertResult.sent) {
+      await notifyRejected(nextOrder, reason)
+    }
     publishStoreOrderEvent(storeId, {
       type: "updated",
       orderId: nextOrder.id,
@@ -1399,6 +1431,12 @@ export async function cancelOrder(
     releaseOrder(tx, order.id, "cancelled")
   )
   const nextOrder = released.order ?? order
+  if (released.released) {
+    await sendDeduplicatedOrderStatusAlert({
+      order: nextOrder,
+      status: "cancelled",
+    })
+  }
   publishStoreOrderEvent(storeId, {
     type: "updated",
     orderId: nextOrder.id,
@@ -1419,9 +1457,10 @@ export async function fulfillOrder(
   input:
     | "preparing"
     | "shipped"
+    | "ready_for_pickup"
     | "completed"
     | {
-        status: "preparing" | "shipped" | "completed"
+        status: "preparing" | "shipped" | "ready_for_pickup" | "completed"
         deliveryProviderId?: string
         trackingNumber?: string
         trackingUrl?: string
@@ -1437,12 +1476,16 @@ export async function fulfillOrder(
   const isPaid =
     order.paymentStatus === "paid" ||
     order.paymentStatus === "partially_refunded"
+  const isCodFulfillable =
+    order.paymentMethod === "cod" &&
+    (order.paymentStatus === "unpaid" || order.paymentStatus === "partially_paid")
   const allowed: Record<string, string[]> = {
     preparing: ["pending"],
     shipped: ["pending", "preparing"],
-    completed: ["pending", "preparing", "shipped"],
+    ready_for_pickup: ["pending", "preparing"],
+    completed: ["pending", "preparing", "shipped", "ready_for_pickup"],
   }
-  if (!isPaid || !allowed[status]?.includes(order.fulfillmentStatus)) {
+  if ((!isPaid && !isCodFulfillable) || !allowed[status]?.includes(order.fulfillmentStatus)) {
     throw new AppError(
       ERROR_CODES.CONFLICT,
       409,
@@ -1527,6 +1570,9 @@ export async function fulfillOrder(
     if (!row) {
       throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Order not found")
     }
+    if (status === "completed" && order.paymentMethod === "cod") {
+      await commitOrderReservations(tx, row)
+    }
     await recordOrderStatusEvent(tx, {
       storeId,
       orderId: order.id,
@@ -1547,7 +1593,15 @@ export async function fulfillOrder(
       updated.fulfillmentStatus
     ),
   })
-  if (status === "shipped" || status === "completed") {
+  await sendDeduplicatedOrderStatusAlert({
+    order: updated,
+    status,
+  })
+  if (
+    status === "shipped" ||
+    status === "ready_for_pickup" ||
+    status === "completed"
+  ) {
     void dispatchStoreWebhookEvent(storeId, "order.fulfilled", {
       orderId: updated.id,
       orderNumber: updated.orderNumber,
@@ -1623,9 +1677,13 @@ function statusFilterCondition(rawStatus: string | undefined) {
       )
     case "preparing":
     case "shipped":
+    case "ready_for_pickup":
     case "completed":
       return and(
-        inArray(orders.paymentStatus, ["paid", "partially_refunded"]),
+        or(
+          inArray(orders.paymentStatus, ["paid", "partially_refunded"]),
+          eq(orders.paymentMethod, "cod")
+        ),
         eq(orders.fulfillmentStatus, status)
       )
     case "cancelled":
@@ -1927,9 +1985,36 @@ async function formatCustomerLabel(
 }
 
 async function notifyNewOrder(order: Order, customer: Customer): Promise<void> {
-  const staff = await alertRecipients(order.storeId, "payment:verify")
+  const permission =
+    order.paymentMethod === "cod" ? "orders:fulfill" : "payment:verify"
+  const [staff, customerLabel, items] = await Promise.all([
+    alertRecipients(order.storeId, permission),
+    formatCustomerLabel(order.storeId, customer),
+    itemsOf(order.id),
+  ])
   if (staff.length === 0) return
-  const customerLabel = await formatCustomerLabel(order.storeId, customer)
+  const header =
+    order.paymentMethod === "cod"
+      ? `🔔 Confirmed COD order ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`
+      : `New order ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`
+  const lines = [header, `Customer: ${customerLabel}`]
+  if (order.checkoutPhone) lines.push(`Phone: ${order.checkoutPhone}`)
+  if (order.fulfillmentMode === "pickup") {
+    lines.push("Fulfillment: Pickup")
+  } else if (order.checkoutAddress) {
+    lines.push(`Delivery: ${order.checkoutAddress}`)
+  }
+  if (items.length > 0) {
+    lines.push("")
+    for (const item of items.slice(0, 12)) {
+      const noteTag = item.itemNote ? ` [Note: ${item.itemNote}]` : ""
+      lines.push(`• ${item.name} (${item.variantTitle}) × ${item.quantity}${noteTag}`)
+    }
+  }
+  if (order.checkoutNote?.trim()) {
+    lines.push(`⚠️ Note: ${order.checkoutNote.trim()}`)
+  }
+  const text = lines.join("\n").slice(0, 3900)
   const jobs: TelegramOutboundJob[] = []
   for (const member of staff) {
     if (member.telegramChatId === null) continue
@@ -1938,7 +2023,7 @@ async function notifyNewOrder(order: Order, customer: Customer): Promise<void> {
       storeId: order.storeId,
       chatId: member.telegramChatId,
       kind: "text",
-      text: `New order ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}\nCustomer: ${customerLabel}`,
+      text,
     })
   }
   if (jobs.length === 0) return
@@ -2082,6 +2167,30 @@ async function notifyPaid(order: Order): Promise<void> {
         : `Payment received for ${order.orderNumber} (${formatMinor(order.totalMinor, order.currency)}). The store is preparing your order.`,
     })
   }
+  const staffLines = [
+    `✅ Paid ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`,
+    ...(order.checkoutPhone ? [`Phone: ${order.checkoutPhone}`] : []),
+    ...(order.fulfillmentMode === "pickup"
+      ? ["Fulfillment: Pickup"]
+      : order.checkoutAddress
+        ? [`Delivery: ${order.checkoutAddress}`]
+        : []),
+    ...(items.length > 0
+      ? [
+          "",
+          ...items
+            .slice(0, 12)
+            .map(
+              (item) =>
+                `• ${item.name} (${item.variantTitle}) × ${item.quantity}${item.itemNote ? ` [Note: ${item.itemNote}]` : ""}`
+            ),
+        ]
+      : []),
+    ...(order.checkoutNote?.trim()
+      ? [`⚠️ Note: ${order.checkoutNote.trim()}`]
+      : []),
+  ]
+  const staffAlertText = staffLines.join("\n").slice(0, 3900)
   for (const member of staff) {
     if (member.telegramChatId === null) continue
     jobs.push({
@@ -2089,7 +2198,7 @@ async function notifyPaid(order: Order): Promise<void> {
       storeId: order.storeId,
       chatId: member.telegramChatId,
       kind: "text",
-      text: `Paid ${order.orderNumber} · ${formatMinor(order.totalMinor, order.currency)}`,
+      text: staffAlertText,
     })
   }
   try {
@@ -2410,6 +2519,7 @@ async function presentOrder(
       quantity: item.quantity,
       unitPriceMinor: item.unitPriceMinor,
       lineTotalMinor: item.lineTotalMinor,
+      itemNote: item.itemNote ?? null,
     })),
   }
 }

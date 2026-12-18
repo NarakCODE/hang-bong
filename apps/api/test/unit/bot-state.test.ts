@@ -351,8 +351,8 @@ describe("bot screen & cart state helpers", () => {
     const cfg = defaultBotUiConfig("Roast & Co")
     const home = homeInlineKeyboard(cfg).inline_keyboard.flat()
     const firstHome = home[0] as unknown as Record<string, unknown>
-    assert.equal(firstHome.text, "Products")
-    assert.equal(firstHome.icon_custom_emoji_id, BOT_ICON_REGISTRY.catalog.id)
+    assert.equal(firstHome.text, "View Menu")
+    assert.equal(firstHome.icon_custom_emoji_id, BOT_ICON_REGISTRY.miniapp.id)
     assert.equal(firstHome.style, "primary")
 
     const markupWithIcons = inlineRows([

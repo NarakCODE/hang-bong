@@ -13,10 +13,12 @@ import { pruneStoreSyncActions } from "./sync-actions.js"
 import {
   adminImpersonationSessions,
   customerWallets,
+  customers,
   digitalStockItems,
   idempotencyKeys,
   notifications,
   orderItems,
+  orderNotificationDeliveries,
   orderStatusEvents,
   orders,
   passwordResetTokens,
@@ -26,6 +28,7 @@ import {
   stockAdjustmentLogs,
   stockReservations,
   storeInvitations,
+  stores,
   walletTransactions,
   type Order,
   type PaymentTransaction,
@@ -52,16 +55,17 @@ export function deriveUnifiedOrderStatus(
   if (paymentStatus === "rejected") return "rejected"
   if (paymentStatus === "failed") return "cancelled"
   if (fulfillmentStatus === "cancelled") return "cancelled"
-  if (paymentStatus === "awaiting_verification") return "awaiting_verification"
-  if (paymentStatus === "partially_paid") return "partially_paid"
-  if (paymentStatus === "unpaid") return "pending_payment"
   if (
     fulfillmentStatus === "preparing" ||
     fulfillmentStatus === "shipped" ||
+    fulfillmentStatus === "ready_for_pickup" ||
     fulfillmentStatus === "completed"
   ) {
     return fulfillmentStatus
   }
+  if (paymentStatus === "awaiting_verification") return "awaiting_verification"
+  if (paymentStatus === "partially_paid") return "partially_paid"
+  if (paymentStatus === "unpaid") return "pending_payment"
   return "paid"
 }
 
@@ -235,15 +239,26 @@ type LockedLine = {
   unitPriceMinor: number
   currency: Currency
   digitalItemIds: string[]
+  itemNote?: string | null
 }
 
 export async function reserveLines(
   tx: Transaction,
-  input: { storeId: string; lines: Array<{ variantId: string; qty: number }> }
+  input: {
+    storeId: string
+    lines: Array<{ variantId: string; qty: number; note?: string | null }>
+  }
 ): Promise<LockedLine[]> {
   const merged = new Map<string, number>()
+  const notesByVariant = new Map<string, string[]>()
   for (const line of input.lines) {
     merged.set(line.variantId, (merged.get(line.variantId) ?? 0) + line.qty)
+    const cleanNote = line.note?.trim()
+    if (cleanNote) {
+      const existing = notesByVariant.get(line.variantId) ?? []
+      if (!existing.includes(cleanNote)) existing.push(cleanNote)
+      notesByVariant.set(line.variantId, existing)
+    }
   }
   const variantIds = [...merged.keys()].sort()
   const locked: LockedLine[] = []
@@ -328,6 +343,7 @@ export async function reserveLines(
         })
       }
     }
+    const mergedNotes = notesByVariant.get(variant.id)
     locked.push({
       variantId: variant.id,
       productId: product.id,
@@ -338,6 +354,7 @@ export async function reserveLines(
       unitPriceMinor: variant.priceMinor,
       currency: variant.currency,
       digitalItemIds,
+      itemNote: mergedNotes?.length ? mergedNotes.join("; ").slice(0, 240) : null,
     })
   }
   return locked
@@ -413,6 +430,7 @@ export async function insertOrderItems(
       quantity: line.qty,
       unitPriceMinor: line.unitPriceMinor,
       lineTotalMinor: line.unitPriceMinor * line.qty,
+      itemNote: line.itemNote ?? null,
     }))
   )
 }
@@ -911,10 +929,12 @@ export async function expireDueReservations(limit = 50): Promise<Order[]> {
   const due = await db
     .select({ orderId: stockReservations.orderId })
     .from(stockReservations)
+    .innerJoin(orders, eq(orders.id, stockReservations.orderId))
     .where(
       and(
         eq(stockReservations.status, "active"),
-        lt(stockReservations.expiresAt, new Date())
+        lt(stockReservations.expiresAt, new Date()),
+        sql`${orders.paymentMethod} <> 'cod'`
       )
     )
     .limit(limit)
@@ -928,6 +948,102 @@ export async function expireDueReservations(limit = 50): Promise<Order[]> {
   }
   await expireStalePayments()
   return expired
+}
+
+export async function claimOrderNotificationDelivery(input: {
+  storeId: string
+  orderId: string
+  statusKey: string
+  channel?: string
+  recipient: string
+}): Promise<boolean> {
+  const [inserted] = await getDb()
+    .insert(orderNotificationDeliveries)
+    .values({
+      storeId: input.storeId,
+      orderId: input.orderId,
+      statusKey: input.statusKey,
+      channel: input.channel ?? "telegram",
+      recipient: input.recipient,
+    })
+    .onConflictDoNothing({
+      target: [
+        orderNotificationDeliveries.orderId,
+        orderNotificationDeliveries.statusKey,
+        orderNotificationDeliveries.channel,
+      ],
+    })
+    .returning({ id: orderNotificationDeliveries.id })
+  return Boolean(inserted)
+}
+
+export async function claimCustomerReviewPrompt(input: {
+  storeId: string
+  customerId: string
+  cooldownDays: number
+  now?: Date
+}): Promise<boolean> {
+  const now = input.now ?? new Date()
+  const cutoff = new Date(
+    now.getTime() - Math.max(1, input.cooldownDays) * 24 * 60 * 60 * 1000
+  )
+  const [updated] = await getDb()
+    .update(customers)
+    .set({ lastReviewPromptedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(customers.storeId, input.storeId),
+        eq(customers.id, input.customerId),
+        or(
+          isNull(customers.lastReviewPromptedAt),
+          lt(customers.lastReviewPromptedAt, cutoff)
+        )
+      )
+    )
+    .returning({ id: customers.id })
+  return Boolean(updated)
+}
+
+export async function loadOrderReviewPromptTarget(input: {
+  storeId: string
+  orderId: string
+  customerId: string
+}) {
+  const db = getDb()
+  const [[order], [store], [customer]] = await Promise.all([
+    db
+      .select()
+      .from(orders)
+      .where(
+        and(eq(orders.id, input.orderId), eq(orders.storeId, input.storeId))
+      )
+      .limit(1),
+    db
+      .select({
+        id: stores.id,
+        name: stores.name,
+        status: stores.status,
+        botUiConfigJson: stores.botUiConfigJson,
+      })
+      .from(stores)
+      .where(and(eq(stores.id, input.storeId), isNull(stores.deletedAt)))
+      .limit(1),
+    db
+      .select({ id: customers.id, languageCode: customers.languageCode })
+      .from(customers)
+      .where(
+        and(
+          eq(customers.id, input.customerId),
+          eq(customers.storeId, input.storeId)
+        )
+      )
+      .limit(1),
+  ])
+  return {
+    order: order ?? null,
+    store: store ?? null,
+    customer: customer ?? null,
+  }
 }
 
 export async function pruneOperationalRecords(options?: {

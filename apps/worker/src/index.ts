@@ -38,12 +38,14 @@ import {
   dailyOpsQueue,
   growthSchedulerQueue,
   khqrQueue,
+  orderReviewPromptQueue,
   paywayReconcileQueue,
   reservationQueue,
   subscriptionLifecycleQueue,
   telegramOutboundQueue,
   webhookDeliveryQueue,
 } from "./queues.js"
+import { startOrderReviewPromptWorker } from "./order-review-prompt.js"
 import { queueConnection, redis } from "./redis.js"
 import {
   scheduleOperationalPrune,
@@ -82,6 +84,7 @@ const dailyOpsWorker = startDailyOpsWorker()
 const growthSchedulerWorker = createGrowthSchedulerWorker()
 const webhookDeliveryWorker = createWebhookDeliveryWorker()
 const subscriptionLifecycleWorker = startSubscriptionLifecycleWorker()
+const orderReviewPromptWorker = startOrderReviewPromptWorker()
 
 attachWorkerErrorLog(telegramWorker, "telegram-outbound")
 attachWorkerErrorLog(channelOutboundWorker, "channel-outbound")
@@ -93,6 +96,7 @@ attachWorkerErrorLog(dailyOpsWorker, "daily-ops-summary")
 attachWorkerErrorLog(growthSchedulerWorker, "growth-scheduler")
 attachWorkerErrorLog(webhookDeliveryWorker, "webhook-delivery")
 attachWorkerErrorLog(subscriptionLifecycleWorker, "subscription-lifecycle")
+attachWorkerErrorLog(orderReviewPromptWorker, "order-review-prompt")
 khqrWorker.on("failed", (job, error) => {
   console.error(
     JSON.stringify({
@@ -302,6 +306,7 @@ async function shutdown(signal: string): Promise<void> {
     await growthSchedulerWorker.close()
     await webhookDeliveryWorker.close()
     await subscriptionLifecycleWorker.close()
+    await orderReviewPromptWorker.close()
     await telegramOutboundQueue.close()
     await channelOutboundQueue.close()
     await channelInboundQueue.close()
@@ -312,6 +317,7 @@ async function shutdown(signal: string): Promise<void> {
     await growthSchedulerQueue.close()
     await webhookDeliveryQueue.close()
     await subscriptionLifecycleQueue.close()
+    await orderReviewPromptQueue.close()
     await new Promise<void>((resolve, reject) => {
       health.close((error) => (error ? reject(error) : resolve()))
     })

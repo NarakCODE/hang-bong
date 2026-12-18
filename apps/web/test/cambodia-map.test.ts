@@ -3,7 +3,13 @@ import test from "node:test"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
-import { AuthAside } from "@/components/auth/auth-aside"
+import { BUSINESS_TYPES } from "@hangbong/contracts"
+import {
+  AUTH_ASIDE_BANNERS,
+  AUTH_ASIDE_BANNERS_BY_BUSINESS_TYPE,
+  AuthAside,
+  pickRandomAuthAsideBannerIndex,
+} from "@/components/auth/auth-aside"
 import { AuthShell } from "@/components/auth/auth-shell"
 import { CambodiaDotMap } from "@/components/brand/cambodia-dot-map"
 import {
@@ -123,7 +129,7 @@ test("CambodiaCoverage renders Cambodia map integration and AuthAside renders ba
   assert.doesNotMatch(asideHtml, /cambodia-dot-pulse/)
   assert.doesNotMatch(asideHtml, /stroke-dasharray="2 4"/)
   assert.doesNotMatch(asideHtml, /<img\b/)
-  assert.match(asideHtml, /auth-aside-bg\.jpg/)
+  assert.match(asideHtml, /\/editorial\/auth-aside-[a-z-]+\.jpg/)
   assert.doesNotMatch(asideHtml, /bg-bg-black/)
   assert.doesNotMatch(asideHtml, /<aside[^>]*class="[^"]*\bdark\b/)
   assert.match(asideHtml, /Switch to dark mode/)
@@ -141,4 +147,17 @@ test("CambodiaCoverage renders Cambodia map integration and AuthAside renders ba
   assert.match(shellHtml, /xl:col-span-8/)
   assert.match(shellHtml, /lg:col-span-5/)
   assert.match(shellHtml, /xl:col-span-4/)
+
+  assert.equal(AUTH_ASIDE_BANNERS.length, BUSINESS_TYPES.length)
+  for (const type of BUSINESS_TYPES) {
+    assert.match(
+      AUTH_ASIDE_BANNERS_BY_BUSINESS_TYPE[type],
+      /^\/editorial\/auth-aside-[a-z-]+\.jpg$/
+    )
+  }
+  for (let prev = 0; prev < AUTH_ASIDE_BANNERS.length; prev += 1) {
+    const picked = pickRandomAuthAsideBannerIndex(prev, () => 0.5)
+    assert.notEqual(picked, prev)
+    assert.ok(picked >= 0 && picked < AUTH_ASIDE_BANNERS.length)
+  }
 })

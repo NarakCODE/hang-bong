@@ -14,15 +14,21 @@ export const QUEUE_NAMES = {
   growthScheduler: "growth-scheduler",
   webhookDelivery: "webhook-delivery",
   subscriptionLifecycle: "subscription-lifecycle",
+  orderReviewPrompt: "order-review-prompt",
 } as const
 
-const replyButtonSchema = z.object({
-  text: z.string().min(1).max(64),
-  callbackData: z.string().min(1).max(64),
-  iconKey: botIconKeySchema.optional(),
-  iconCustomEmojiId: z.string().trim().regex(/^\d+$/).max(32).optional(),
-  style: z.enum(["primary", "success", "danger"]).optional(),
-})
+const replyButtonSchema = z
+  .object({
+    text: z.string().min(1).max(64),
+    callbackData: z.string().min(1).max(64).optional(),
+    webAppUrl: z.string().url().max(2000).optional(),
+    iconKey: botIconKeySchema.optional(),
+    iconCustomEmojiId: z.string().trim().regex(/^\d+$/).max(32).optional(),
+    style: z.enum(["primary", "success", "danger"]).optional(),
+  })
+  .refine((btn) => Boolean(btn.callbackData) !== Boolean(btn.webAppUrl), {
+    message: "Reply button requires either callbackData or webAppUrl",
+  })
 
 const replyUrlButtonSchema = z.object({
   text: z.string().min(1).max(64),
@@ -38,6 +44,7 @@ export const telegramOutboundJobSchema = z.object({
   chatId: z.number().int(),
   kind: z.enum(["text", "photo", "digital_keys", "channel_product_sync"]),
   text: z.string().max(4000).optional(),
+  parseMode: z.enum(["HTML"]).optional(),
   orderId: z.uuid().optional(),
   productId: z.uuid().optional(),
   photoFileId: z.string().max(256).optional(),
@@ -107,3 +114,10 @@ export const subscriptionLifecycleJobSchema = z.object({
 export type SubscriptionLifecycleJob = z.infer<
   typeof subscriptionLifecycleJobSchema
 >
+
+export const orderReviewPromptJobSchema = z.object({
+  storeId: z.uuid(),
+  orderId: z.uuid(),
+  customerId: z.uuid(),
+})
+export type OrderReviewPromptJob = z.infer<typeof orderReviewPromptJobSchema>

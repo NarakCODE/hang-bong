@@ -110,10 +110,16 @@ import {
   ensureCustomer,
   formatSupportTag,
   isPrivate,
-  renderReplyKeyboard,
   renderText,
   type BotStoreContext,
 } from "./telegram-ui.js"
+import { isGreetingTriggerText } from "./waiter-pure.js"
+import {
+  handleWaiterAddressCapture,
+  handleWaiterCallback,
+  handleWaiterPhoneCapture,
+  showCleanGreetingOrResume,
+} from "./waiter.js"
 import { decideTelegramWebhookLane } from "./update-guard-pure.js"
 import { isExpiredCallbackError } from "./update-guard.js"
 
@@ -693,6 +699,30 @@ export function registerBotHandlers(
       )
     }
 
+    if (isGreetingTriggerText(text)) {
+      await showCleanGreetingOrResume(ctx, botCtx, customer, screen)
+      return
+    }
+
+    if (screen.waiter?.stage === "contact_phone") {
+      if (await handleWaiterPhoneCapture(ctx, botCtx, customer, text, screen)) {
+        return
+      }
+    }
+    if (screen.waiter?.stage === "contact_address") {
+      if (
+        await handleWaiterAddressCapture(
+          ctx,
+          botCtx,
+          customer,
+          { address: text },
+          screen
+        )
+      ) {
+        return
+      }
+    }
+
     if (screen.started) {
       if (screen.awaitingTopupAmount) {
         await handleTopupAmountText(ctx, botCtx, customer, text, screen)
@@ -933,6 +963,33 @@ export function registerBotHandlers(
     }
   })
 
+  bot.on("message:contact", async (ctx) => {
+    if (!isPrivate(ctx) || !ctx.chat) return
+    const phone = ctx.message.contact?.phone_number
+    if (!phone) return
+    const customer = await ensureCustomer(ctx, store.id)
+    if (!customer) return
+    const screen = await readScreen(store.id, ctx.chat.id)
+    await handleWaiterPhoneCapture(ctx, botCtx, customer, phone, screen)
+  })
+
+  bot.on("message:location", async (ctx) => {
+    if (!isPrivate(ctx) || !ctx.chat) return
+    const loc = ctx.message.location
+    if (!loc) return
+    const customer = await ensureCustomer(ctx, store.id)
+    if (!customer) return
+    const screen = await readScreen(store.id, ctx.chat.id)
+    const formatted = `Location pin (${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)})`
+    await handleWaiterAddressCapture(
+      ctx,
+      botCtx,
+      customer,
+      { address: formatted, latitude: loc.latitude, longitude: loc.longitude },
+      screen
+    )
+  })
+
   bot.on("callback_query:data", async (ctx) => {
     if (!isPrivate(ctx)) {
       await ctx.answerCallbackQuery()
@@ -1051,21 +1108,6 @@ async function handleStart(
     }
   }
 
-  if (chat) {
-    const locale = resolveBotLocale(
-      store.botUiConfigJson,
-      screen,
-      customer?.languageCode
-    )
-    const copy = getBotCopy(locale)
-    await renderReplyKeyboard(
-      ctx,
-      copy.interfaceSynced,
-      store.botUiConfigJson,
-      locale
-    )
-  }
-
   const deepLinkedProductId = parseProductDeepLink(payload)
   if (deepLinkedProductId) {
     await showProduct(ctx, botCtx, deepLinkedProductId, screen ?? undefined)
@@ -1075,7 +1117,7 @@ async function handleStart(
     await showCatalog(ctx, botCtx, false, screen)
     return
   }
-  await showHome(ctx, botCtx, customer, screen ?? undefined)
+  await showCleanGreetingOrResume(ctx, botCtx, customer, screen ?? undefined)
 }
 
 const BUILTIN_BOT_MENU_ACTIONS = new Set<string>([
@@ -1316,7 +1358,9 @@ async function onCallback(
     await resumePausedBot(store.id, existingConversation)
   }
 
-  const screen = await requireStarted(ctx, store.id)
+  const screen = data.startsWith("w:")
+    ? await patchScreen(store.id, chat, { started: true })
+    : await requireStarted(ctx, store.id)
   if (!screen) return
 
   const customer = await ensureCustomer(ctx, store.id)
@@ -1355,6 +1399,12 @@ async function onCallback(
   }
 
   try {
+    if (
+      data.startsWith("w:") &&
+      (await handleWaiterCallback(ctx, botCtx, customer, data, screen, answerOnce))
+    ) {
+      return
+    }
     if (data === "m:home") {
       if (!(await answerOnce())) return
       const nextScreen = await clearAiSupportIfActive(store.id, chat, screen)

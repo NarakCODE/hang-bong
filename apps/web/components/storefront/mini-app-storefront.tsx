@@ -36,6 +36,7 @@ import { ProductCatalog } from "@/components/storefront/product-catalog"
 import { ProductDetailModal } from "@/components/storefront/product-detail-modal"
 import { StorefrontHeader } from "@/components/storefront/storefront-header"
 import {
+  closeTelegramWebApp,
   triggerHaptic,
   useTelegramWebApp,
 } from "@/components/storefront/telegram-webapp"
@@ -48,10 +49,12 @@ import {
   useUploadStorefrontOrderSlip,
 } from "@/hooks"
 import type { OrderRecord } from "@/lib/api/schemas"
-import type {
-  PublicStorefrontData,
-  StorefrontPaymentMethod,
-  StorefrontPaywayConfig,
+import {
+  getActiveStorefrontDraft,
+  saveStorefrontDraft,
+  type PublicStorefrontData,
+  type StorefrontPaymentMethod,
+  type StorefrontPaywayConfig,
 } from "@/lib/api/storefront"
 import { formatMoney, getStoreLogoUrl } from "@/lib/hangbong-types"
 import { toSafeMediaUrl } from "@/lib/media-url"
@@ -178,6 +181,11 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
   const [activeCategory, setActiveCategory] = React.useState<string>("all")
   const [search, setSearch] = React.useState("")
   const [cart, setCart] = React.useState<Record<string, number>>({})
+  const [itemNotes, setItemNotes] = React.useState<Record<string, string>>({})
+  const [savingDraft, setSavingDraft] = React.useState(false)
+  const draftHydratedRef = React.useRef(false)
+  const useChatWaiterHandoff =
+    store.checkoutFlowMode === "chat_waiter" && Boolean(tg.initData)
   const [detailProductId, setDetailProductId] = React.useState<string | null>(
     null
   )
@@ -260,11 +268,36 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     () =>
       filterStorefrontProducts(products, {
         activeCategory,
+        categories,
         search,
         outOfStockBehavior: ui.outOfStockBehavior,
       }),
-    [activeCategory, products, search, ui.outOfStockBehavior]
+    [activeCategory, categories, products, search, ui.outOfStockBehavior]
   )
+
+  React.useEffect(() => {
+    if (!useChatWaiterHandoff || draftHydratedRef.current) return
+    draftHydratedRef.current = true
+    const wantsEditDraft =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("editDraft") === "1"
+    void getActiveStorefrontDraft(store.slug, tg.initData).then((res) => {
+      if (!res.ok || res.data.items.length === 0) return
+      const nextCart: Record<string, number> = {}
+      const nextNotes: Record<string, string> = {}
+      for (const item of res.data.items) {
+        const info = variantLookup.get(item.variantId)
+        if (!info || info.availableQty <= 0) continue
+        nextCart[item.variantId] = Math.min(info.availableQty, item.qty)
+        if (item.note?.trim()) nextNotes[item.variantId] = item.note.trim()
+      }
+      if (Object.keys(nextCart).length > 0) {
+        setCart((prev) => (Object.keys(prev).length > 0 ? prev : nextCart))
+        setItemNotes((prev) => ({ ...nextNotes, ...prev }))
+        if (wantsEditDraft) setActiveTab("cart")
+      }
+    })
+  }, [store.slug, tg.initData, useChatWaiterHandoff, variantLookup])
 
   const effectiveFulfillmentMode: OrderFulfillmentMode = pickupEnabled
     ? fulfillmentMode
@@ -433,6 +466,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         variantId: line.variantId,
         qty: line.quantity,
         lineTotalMinor: line.lineTotalMinor,
+        note: itemNotes[line.variantId]?.trim() || undefined,
       })
     }
     return {
@@ -442,7 +476,7 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       totalMinor: pricing.totalMinor,
       items,
     }
-  }, [pricing, variantLookup])
+  }, [itemNotes, pricing, variantLookup])
 
   const depositPercent = effectivePayway.defaultDepositPercent
   const depositDueMinor = Math.round(
@@ -493,7 +527,13 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
       return
     const items = Object.entries(cart)
       .filter(([, qty]) => qty > 0)
-      .map(([variantId, qty]) => ({ variantId, qty }))
+      .map(([variantId, qty]) => ({
+        variantId,
+        qty,
+        ...(itemNotes[variantId]?.trim()
+          ? { note: itemNotes[variantId].trim().slice(0, 240) }
+          : {}),
+      }))
 
     const noteParts: string[] = []
     if (note.trim()) noteParts.push(note.trim())
@@ -572,6 +612,39 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     } finally {
       submittingRef.current = false
       setSubmitting(false)
+    }
+  }
+
+  const handleWaiterDraftHandoff = async () => {
+    if (savingDraft || cartSummary.count === 0) return
+    const items = Object.entries(cart)
+      .filter(([, qty]) => qty > 0)
+      .map(([variantId, qty]) => ({
+        variantId,
+        qty,
+        ...(itemNotes[variantId]?.trim()
+          ? { note: itemNotes[variantId].trim().slice(0, 240) }
+          : {}),
+      }))
+    if (items.length === 0) return
+    setSavingDraft(true)
+    try {
+      const res = await saveStorefrontDraft(store.slug, tg.initData, { items })
+      if (!res.ok) {
+        triggerHaptic("warning")
+        void refreshStorefront()
+        showSnackbar("warning", res.message)
+        return
+      }
+      triggerHaptic("success")
+      if (!closeTelegramWebApp()) {
+        showSnackbar(
+          "success",
+          "Draft saved. Return to your Telegram chat to complete checkout."
+        )
+      }
+    } finally {
+      setSavingDraft(false)
     }
   }
 
@@ -917,14 +990,21 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
                     mode="filled"
                     size="l"
                     stretched
+                    loading={savingDraft}
+                    disabled={savingDraft}
                     className="tabular-nums"
                     onClick={() => {
                       triggerHaptic("light")
-                      setCheckoutOpen(true)
+                      if (useChatWaiterHandoff) {
+                        void handleWaiterDraftHandoff()
+                      } else {
+                        setCheckoutOpen(true)
+                      }
                     }}
                   >
-                    Checkout ·{" "}
-                    {formatMoney(cartSummary.totalMinor, store.currency)}
+                    {useChatWaiterHandoff
+                      ? `Continue to checkout · ${formatMoney(cartSummary.subtotalMinor, store.currency)}`
+                      : `Checkout · ${formatMoney(cartSummary.totalMinor, store.currency)}`}
                   </Button>
                 )}
               </div>
@@ -1034,6 +1114,10 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         onSelectVariant={setDetailVariantId}
         onSelectImage={setDetailImageIdx}
         onUpdateCart={updateCart}
+        itemNote={detailVariantId ? (itemNotes[detailVariantId] ?? "") : ""}
+        onItemNoteChange={(vid, nextNote) =>
+          setItemNotes((prev) => ({ ...prev, [vid]: nextNote }))
+        }
       />
 
       <CheckoutModal

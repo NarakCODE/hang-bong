@@ -97,11 +97,18 @@ export function CartProductSections({
                   readOnly
                   multiline
                   subtitle={
-                    <span className="tabular-nums">
-                      {hasMultipleVariants
-                        ? `${formatMoney(item.priceMinor, currency)} each · ${item.availableQty} left`
-                        : `${item.variantTitle} · ${formatMoney(item.priceMinor, currency)}`}
-                    </span>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="tabular-nums">
+                        {hasMultipleVariants
+                          ? `${formatMoney(item.priceMinor, currency)} each · ${item.availableQty} left`
+                          : `${item.variantTitle} · ${formatMoney(item.priceMinor, currency)}`}
+                      </span>
+                      {item.note?.trim() ? (
+                        <span className="text-text-secondary">
+                          Note: {item.note.trim()}
+                        </span>
+                      ) : null}
+                    </div>
                   }
                   after={
                     <div className="flex items-center gap-1.5">

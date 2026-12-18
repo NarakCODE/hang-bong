@@ -116,6 +116,8 @@ const STATUS_PILL_CLASSES: Record<OrderStatus, string> = {
   preparing:
     "border border-blue-border bg-blue-muted-fill text-blue-emphasis",
   shipped: "border border-cyan-border bg-cyan-muted-fill text-cyan-emphasis",
+  ready_for_pickup:
+    "border border-cyan-border bg-cyan-muted-fill text-cyan-emphasis",
   completed:
     "border border-green-border bg-green-muted-fill text-green-emphasis",
   partially_refunded:
@@ -135,6 +137,7 @@ const STATUS_DOT_CLASSES: Record<OrderStatus, string> = {
   completed: "bg-green-base",
   preparing: "bg-blue-base",
   shipped: "bg-cyan-base",
+  ready_for_pickup: "bg-cyan-base",
   partially_refunded: "bg-purple-base",
   refunded: "bg-purple-base",
   rejected: "bg-red-base",

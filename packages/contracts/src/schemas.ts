@@ -258,6 +258,7 @@ export const fulfillmentTypeSchema = z.enum([
 export const categoryBodySchema = z.object({
   name: z.string().trim().min(1).max(80),
   nameKm: z.string().trim().max(80).default(""),
+  parentId: z.uuid().nullable().optional(),
   sortOrder: z.number().int().min(0).max(10_000).default(0),
   active: z.boolean().default(true),
 })
@@ -265,6 +266,7 @@ export const categoryBodySchema = z.object({
 export const categoryPatchSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   nameKm: z.string().trim().max(80).optional(),
+  parentId: z.uuid().nullable().optional(),
   sortOrder: z.number().int().min(0).max(10_000).optional(),
   active: z.boolean().optional(),
 })
@@ -347,7 +349,15 @@ export const digitalKeysBulkBodySchema = z.object({
 export const checkoutItemSchema = z.object({
   variantId: z.uuid(),
   qty: z.number().int().min(1).max(99),
+  note: z.string().trim().max(240).optional(),
 })
+
+export const saveStorefrontDraftBodySchema = z.object({
+  items: z.array(checkoutItemSchema).min(1).max(20),
+})
+export type SaveStorefrontDraftBody = z.infer<
+  typeof saveStorefrontDraftBodySchema
+>
 
 export const createOrderBodySchema = z.object({
   items: z.array(checkoutItemSchema).min(1).max(20),
@@ -385,7 +395,7 @@ export const slipBodySchema = z.object({
 })
 
 export const fulfillBodySchema = z.object({
-  status: z.enum(["preparing", "shipped", "completed"]),
+  status: z.enum(["preparing", "shipped", "ready_for_pickup", "completed"]),
   deliveryProviderId: z.uuid().optional(),
   trackingNumber: z.string().trim().max(120).optional(),
   trackingUrl: z.string().url().max(500).optional(),
@@ -517,6 +527,7 @@ export const ORDER_FULFILLMENT_STATUSES = [
   "pending",
   "preparing",
   "shipped",
+  "ready_for_pickup",
   "completed",
   "cancelled",
 ] as const
@@ -534,6 +545,7 @@ export const orderStatusFilterSchema = z.enum([
   "paid",
   "preparing",
   "shipped",
+  "ready_for_pickup",
   "completed",
   "rejected",
   "expired",

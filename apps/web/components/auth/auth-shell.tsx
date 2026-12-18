@@ -24,7 +24,7 @@ export function AuthShell({
 
       <main
         aria-label={mainLabel}
-        className="flex min-h-dvh flex-col justify-between border-border-gray bg-bg-base px-6 pt-8 pb-8 sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
+        className="flex min-h-dvh flex-col justify-between border-border-gray bg-bg-base px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-12 lg:col-span-5 lg:border-l lg:px-8 lg:py-12 xl:col-span-4 2xl:px-12"
       >
         <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3 lg:hidden">
           <Link

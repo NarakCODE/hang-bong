@@ -50,7 +50,7 @@ If you edited `traefik.yml`, reload Traefik from Dokploy UI (**Settings -> Traef
    - `DATABASE_SSL_CA=` and `DATABASE_SSL_REJECT_UNAUTHORIZED=` — leave **blank** (setting `false` turns SSL on without verification and breaks non-TLS internal Postgres).
    - `REDIS_URL=redis://redis:6379`, `REDIS_TLS_CA=`, `REDIS_TLS_REJECT_UNAUTHORIZED=` — leave TLS vars **blank**.
    - `API_DOMAIN=api.<mydomain>` and `API_PUBLIC_URL=https://api.<mydomain>`.
-   - Fill R2 (`S3_*`), `BAKONG_API_TOKEN`, `RESEND_API_KEY`, OAuth (`GOOGLE_*`, `TELEGRAM_*`), and `TELEGRAM_NOTIFY_*`.
+   - Fill R2 (`S3_*`), `BAKONG_API_TOKEN`, `RESEND_API_KEY`, OAuth (`GOOGLE_*`, `TELEGRAM_*`, `FACEBOOK_*`), and `TELEGRAM_NOTIFY_*`.
 
 > **Alternative (GitHub Actions `deploy-vps` + Caddy)**: Instead of Dokploy, `.github/workflows/deploy-staging.yml` and `.github/workflows/deploy-production.yml` push immutable GHCR runtime images (`deploy/docker-compose.ghcr.yml` + `deploy/Caddyfile`) to `/opt/hangbong` over SSH when `VPS_HOST` and `VPS_SSH_KEY` are configured.
 
@@ -102,7 +102,8 @@ If you edited `traefik.yml`, reload Traefik from Dokploy UI (**Settings -> Traef
    - `MINI_APP_BASE_URL=https://<web-domain>`
    - `GOOGLE_REDIRECT_URI=https://<web-domain>/api/auth/google/callback`
    - `TELEGRAM_REDIRECT_URI=https://<web-domain>/api/auth/telegram/callback`
-2. Ensure Google Cloud Console and Telegram OAuth redirect URIs match `https://<web-domain>/api/auth/...`.
+   - `FACEBOOK_REDIRECT_URI=https://<web-domain>/api/auth/facebook/callback`
+2. Ensure Google Cloud Console, Telegram OAuth, and Meta for Developers redirect URIs match `https://<web-domain>/api/auth/...`.
 
 ### 4.3 ABA PayWay callback URL
 - HangBong receives ABA PayWay server-to-server callbacks at:
@@ -129,7 +130,7 @@ Confirm `0 failed` in the output.
 
 ## 5. Post-Deploy Smoke Test Checklist
 
-- [ ] **Auth**: Sign in with Google OAuth / Telegram OAuth / email OTP on `https://<web-domain>`.
+- [ ] **Auth**: Sign in with Google OAuth / Telegram OAuth / Facebook OAuth / email OTP on `https://<web-domain>`.
 - [ ] **Telegram DM**: Send a message to a connected store bot -> arrives in merchant Inbox; reply from Inbox -> arrives in Telegram.
 - [ ] **Live SSE / WS**: Open merchant Inbox in two tabs -> confirm `https://api.<mydomain>/api/v1/stores/.../events` stays open and streams live updates without buffering, and `/api/v1/ws` upgrades cleanly (`101 Switching Protocols`).
 - [ ] **Media upload**: Upload a product image -> stored in Cloudflare R2 and renders via `https://api.<mydomain>/media/...` (or `S3_PUBLIC_BASE_URL`).

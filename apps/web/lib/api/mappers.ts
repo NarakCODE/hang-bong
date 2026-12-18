@@ -242,6 +242,7 @@ export function mapApiOrderToUi(order: ApiOrderRecord): OrderRecord {
       variantTitle: item.variantTitle,
       quantity: item.quantity,
       unitPriceMinor: item.unitPriceMinor,
+      itemNote: item.itemNote ?? null,
     })),
     subtotalMinor: order.subtotalMinor,
     discountMinor: order.discountMinor,
@@ -366,6 +367,7 @@ export function mapApiCategoryToUi(
 ): CategoryRecord {
   return {
     id: category.id,
+    parentId: category.parentId ?? null,
     name: category.name,
     nameKm: category.nameKm,
     active: category.active,

@@ -55,6 +55,7 @@ export type OrderStatus =
   | "paid"
   | "preparing"
   | "shipped"
+  | "ready_for_pickup"
   | "completed"
   | "partially_refunded"
   | "refunded"
@@ -72,6 +73,7 @@ interface OrderItem {
   variantTitle: string
   quantity: number
   unitPriceMinor: number
+  itemNote?: string | null
 }
 
 interface OrderPaymentSlip {
@@ -180,6 +182,7 @@ export interface ProductRecord {
 
 export interface CategoryRecord {
   id: string
+  parentId?: string | null
   name: string
   nameKm: string
   active: boolean
@@ -260,11 +263,9 @@ export const PAYMENT_MODE_LABELS: Record<
 
 export type OnboardingStepId =
   | "password"
-  | "platform"
   | "store"
   | "business_type"
   | "bot"
-  | "plans"
 
 export interface OwnerProfile {
   name: string
