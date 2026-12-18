@@ -224,6 +224,7 @@ const TG_FILE_CACHE_TTL_SECONDS = 2_592_000
 type InlineButton =
   | { text: string; callback_data: string; icon_custom_emoji_id?: string; style?: string }
   | { text: string; url: string; icon_custom_emoji_id?: string; style?: string }
+  | { text: string; web_app: { url: string }; icon_custom_emoji_id?: string; style?: string }
 
 function buildReplyMarkup(
   job: TelegramOutboundJob
@@ -233,16 +234,16 @@ function buildReplyMarkup(
     for (const row of job.replyRows) {
       if (row.length === 0) continue
       inlineKeyboard.push(
-        row.map((button) =>
-          applyBotButtonIcon(
-            { text: button.text, callback_data: button.callbackData },
-            {
-              icon: button.iconKey,
-              iconCustomEmojiId: button.iconCustomEmojiId,
-              style: button.style,
-            }
-          )
-        )
+        row.map((button) => {
+          const base = button.webAppUrl
+            ? { text: button.text, web_app: { url: button.webAppUrl } }
+            : { text: button.text, callback_data: button.callbackData ?? "q:noop" }
+          return applyBotButtonIcon(base, {
+            icon: button.iconKey,
+            iconCustomEmojiId: button.iconCustomEmojiId,
+            style: button.style,
+          }) as InlineButton
+        })
       )
     }
   }
@@ -293,9 +294,10 @@ async function deliver(
   const api = await getStoreApi(job.storeId, apiRoot)
   const replyMarkup = buildReplyMarkup(job)
   const parseMode =
-    job.replyUrlButtons && job.replyUrlButtons.length > 0
+    job.parseMode ??
+    (job.replyUrlButtons && job.replyUrlButtons.length > 0
       ? ("HTML" as const)
-      : undefined
+      : undefined)
 
   if (job.kind === "digital_keys") {
     if (!job.orderId)

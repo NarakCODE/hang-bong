@@ -4,6 +4,7 @@ import {
   QUEUE_NAMES,
   type ChannelInboundJob,
   type ChannelOutboundJob,
+  type OrderReviewPromptJob,
   type SubscriptionLifecycleJob,
   type TelegramOutboundJob,
   type WebhookDeliveryJob,
@@ -110,6 +111,19 @@ export const subscriptionLifecycleQueue = new Queue<SubscriptionLifecycleJob>(
     defaultJobOptions: {
       removeOnComplete: { count: 24 },
       removeOnFail: { count: 50 },
+    },
+  }
+)
+
+export const orderReviewPromptQueue = new Queue<OrderReviewPromptJob>(
+  QUEUE_NAMES.orderReviewPrompt,
+  {
+    connection: queueConnection,
+    defaultJobOptions: {
+      attempts: 4,
+      backoff: { type: "exponential", delay: 5000 },
+      removeOnComplete: { count: 200, age: 86400 },
+      removeOnFail: { count: 500, age: 86400 },
     },
   }
 )

@@ -3,7 +3,6 @@ import type { Context, InlineKeyboard, InputFile } from "grammy"
 import { formatMinor } from "@hangbong/contracts"
 import type { Customer } from "@hangbong/db"
 
-import { env } from "../env.js"
 import { escapeHtml } from "../lib/html.js"
 import {
   publicCatalog,
@@ -24,12 +23,11 @@ import {
 } from "./catalog-pure.js"
 import { getBotCopy, localizedName, resolveBotLocale, type BotCopy } from "./i18n.js"
 import {
-  homeInlineKeyboard,
   inlineRows,
   renderBotIcon,
-  welcomeText,
   type BotButtonSpec,
 } from "./renderer.js"
+import { showCleanGreetingOrResume } from "./waiter.js"
 import {
   patchScreen,
   readScreen,
@@ -138,55 +136,7 @@ export async function showHome(
   customer: Customer | null,
   screen?: BotScreen
 ): Promise<void> {
-  const { store } = botCtx
-  const chatId = ctx.chat?.id
-  const nextScreen = chatId
-    ? await patchScreen(
-        store.id,
-        chatId,
-        { awaitingSearch: false, awaitingTopupAmount: false, searchQuery: null },
-        screen
-      )
-    : null
-  const count = nextScreen ? totalCartQty(nextScreen.cart) : 0
-  const username = ctx.from?.username?.trim()
-  const firstName = ctx.from?.first_name?.trim()
-  const userMention = username
-    ? `@${username}`
-    : firstName || "Guest"
-  const telegramId = String(ctx.from?.id ?? chatId ?? "")
-
-  const cfg = store.botUiConfigJson
-  const locale = resolveBotLocale(
-    cfg,
-    nextScreen,
-    customer?.languageCode ?? ctx.from?.language_code
-  )
-  const copy = getBotCopy(locale)
-  const iconBrand = renderBotIcon(cfg, "brand", "🛍")
-  const iconId = renderBotIcon(cfg, "id", "✅")
-  const iconUser = renderBotIcon(cfg, "user", "💼")
-
-  const bodyLines = [
-    `${iconBrand} <b>${copy.welcomeHeading} ${escapeHtml(store.name)}</b> — ${escapeHtml(userMention)}!`,
-    escapeHtml(welcomeText(cfg, locale)),
-    "",
-    "────────────────────",
-    "",
-    `${iconBrand} <b>${copy.accountInfo}</b>`,
-    `${iconId} ID: <code>${escapeHtml(telegramId)}</code>`,
-    `${iconUser} User: ${escapeHtml(userMention)}`,
-  ]
-
-  const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
-  const keyboard = homeInlineKeyboard(cfg, miniAppUrl, {
-    locale,
-    cartButton:
-      chatId && count > 0
-        ? { text: `${copy.viewCart} (${count})`, data: "m:cart" }
-        : undefined,
-  })
-  await renderText(ctx, bodyLines.join("\n"), keyboard)
+  await showCleanGreetingOrResume(ctx, botCtx, customer, screen)
 }
 
 export async function showSearchPrompt(

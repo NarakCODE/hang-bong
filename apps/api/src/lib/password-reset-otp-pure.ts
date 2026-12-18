@@ -1,5 +1,5 @@
 import { escapeHtml } from "./html.js"
-import { hashOtpValue } from "./otp-pure.js"
+import { buildOtpEmailHtml, hashOtpValue } from "./otp-pure.js"
 
 export const PASSWORD_RESET_OTP_TTL_SECONDS = 10 * 60
 export const PASSWORD_RESET_TOKEN_TTL_SECONDS = 15 * 60
@@ -76,14 +76,16 @@ export function buildPasswordResetOtpEmailHtml(
   displayName: string,
   code: string
 ): string {
-  const safeName = escapeHtml(displayName)
-  const safeCode = escapeHtml(code)
-  return [
-    `<p>Hi ${safeName},</p>`,
-    "<p>Use this 6-digit verification code to reset your HangBong password. This code expires in 10 minutes.</p>",
-    `<p style="font-size:24px;font-weight:600;letter-spacing:4px;font-family:monospace;">${safeCode}</p>`,
-    "<p>If you did not request a password reset, you can safely ignore this email.</p>",
-  ].join("\n")
+  return buildOtpEmailHtml({
+    displayName,
+    code,
+    heading: "Reset your password",
+    preheader: `${code.trim()} is your HangBong password reset code. Expires in 10 minutes.`,
+    intro:
+      "use this 6-digit verification code to reset your HangBong password:",
+    ignoreNote:
+      "If you did not request a password reset, you can safely ignore this email.",
+  })
 }
 
 export function buildPasswordResetOtpEmailText(
@@ -95,7 +97,8 @@ export function buildPasswordResetOtpEmailText(
     "",
     "Use this 6-digit verification code to reset your HangBong password. This code expires in 10 minutes.",
     "",
-    `Verification code: ${code}`,
+    "Verification code:",
+    code.trim(),
     "",
     "If you did not request a password reset, you can safely ignore this email.",
   ].join("\n")

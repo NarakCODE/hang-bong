@@ -20,12 +20,12 @@ describe("persistentKeyboard native Telegram icons", () => {
       style?: string
     }>
 
-    const catalogBtn = flatWithIcons[0]
-    assert.equal(catalogBtn?.icon_custom_emoji_id, BOT_ICON_REGISTRY.catalog.id)
-    assert.equal(catalogBtn?.style, "primary")
+    const primaryBtn = flatWithIcons[0]
+    assert.equal(primaryBtn?.icon_custom_emoji_id, BOT_ICON_REGISTRY.miniapp.id)
+    assert.equal(primaryBtn?.style, "primary")
     assert.equal(
-      resolvePersistentActionFromText(config, catalogBtn?.text ?? ""),
-      "catalog"
+      resolvePersistentActionFromText(config, primaryBtn?.text ?? ""),
+      "miniapp"
     )
 
     for (const btn of flatWithIcons) {

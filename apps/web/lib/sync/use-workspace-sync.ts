@@ -177,7 +177,7 @@ export type WorkspaceSyncMutationPayloads = {
   "order.fulfill": {
     storeId: string
     orderId: string
-    status: "preparing" | "shipped" | "completed"
+    status: "preparing" | "shipped" | "ready_for_pickup" | "completed"
     deliveryProviderId?: string
     trackingNumber?: string
     trackingUrl?: string

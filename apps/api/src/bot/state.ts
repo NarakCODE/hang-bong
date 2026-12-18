@@ -7,10 +7,13 @@ import {
   isAiSupportSessionActive,
   sanitizeCart,
   sanitizeScreen,
+  sanitizeWaiterState,
   totalCartQty,
   type BotLanguage,
   type BotScreen,
   type CartEntry,
+  type WaiterCheckoutState,
+  type WaiterStage,
 } from "./state-pure.js"
 
 export {
@@ -20,10 +23,13 @@ export {
   isAiSupportSessionActive,
   sanitizeCart,
   sanitizeScreen,
+  sanitizeWaiterState,
   totalCartQty,
   type BotLanguage,
   type BotScreen,
   type CartEntry,
+  type WaiterCheckoutState,
+  type WaiterStage,
 }
 
 const SCREEN_TTL_SECONDS = 86_400
@@ -70,6 +76,10 @@ export async function patchScreen(
     ...current,
     ...patch,
     cart: patch.cart !== undefined ? sanitizeCart(patch.cart) : current.cart,
+    waiter:
+      patch.waiter !== undefined
+        ? sanitizeWaiterState(patch.waiter)
+        : current.waiter,
   }
   return saveScreen(storeId, chatId, next)
 }

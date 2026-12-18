@@ -170,7 +170,9 @@ export function persistentKeyboard(
         : undefined
       const label = localizedPersistentLabel(item, locale)
       const style =
-        iconId && item.action === "catalog" ? ("primary" as const) : undefined
+        iconId && (item.action === "catalog" || item.action === "miniapp")
+          ? ("primary" as const)
+          : undefined
       keyboard.add(buildTextKeyboardButton(label, item.action, iconId, style))
     }
   })
@@ -213,6 +215,7 @@ export function homeInlineKeyboard(
               webAppUrl: miniAppUrl,
               icon: "miniapp",
               iconCustomEmojiId: iconId,
+              style: "primary",
             },
             iconOptions
           )
@@ -225,6 +228,7 @@ export function homeInlineKeyboard(
               data: "m:catalog",
               icon: "catalog",
               iconCustomEmojiId: iconId,
+              style: "primary",
             },
             iconOptions
           )
