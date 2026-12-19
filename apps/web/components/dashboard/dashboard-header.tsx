@@ -209,7 +209,7 @@ export function DashboardHeader() {
     }
 
   return (
-    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary/95 px-3 backdrop-blur-xs sm:px-4">
+    <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border-gray bg-bg-primary px-3 sm:px-4">
       <div className="flex min-w-0 items-center gap-2">
         {showSidebarExpand ? (
           <>
