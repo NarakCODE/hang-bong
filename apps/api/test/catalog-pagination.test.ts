@@ -665,4 +665,105 @@ describe("Catalog & stock adjustments server-side pagination API", () => {
       "Updated Hero Label"
     )
   })
+
+  it("hard-deletes unused products with variants and archives referenced products intact", async () => {
+    const unusedRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${storeId}/products`,
+      remoteAddress: nextRemoteAddress(),
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        name: `Unused Delete ${runId}`,
+        fulfillmentType: "physical",
+        variants: [
+          { title: "Default", sku: `DEL-A-${runId}`, priceMinor: 500, stockQty: 2 },
+          { title: "Large", sku: `DEL-B-${runId}`, priceMinor: 700, stockQty: 1 },
+        ],
+      },
+    })
+    assert.equal(unusedRes.statusCode, 201)
+    const unusedId = (unusedRes.json() as { data: { id: string } }).data.id
+
+    const delUnusedRes = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/stores/${storeId}/products/${unusedId}`,
+      remoteAddress: nextRemoteAddress(),
+      headers: { authorization: `Bearer ${token}` },
+    })
+    assert.equal(delUnusedRes.statusCode, 200)
+    assert.deepEqual((delUnusedRes.json() as { data: unknown }).data, {
+      id: unusedId,
+      deleted: true,
+    })
+    assert.equal(
+      (await db.select().from(products).where(eq(products.id, unusedId))).length,
+      0
+    )
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(productVariants)
+          .where(eq(productVariants.productId, unusedId))
+      ).length,
+      0
+    )
+
+    const refRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${storeId}/products`,
+      remoteAddress: nextRemoteAddress(),
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        name: `Referenced Archive ${runId}`,
+        fulfillmentType: "physical",
+        variants: [
+          { title: "Free", sku: `ARC-A-${runId}`, priceMinor: 500, stockQty: 1 },
+          { title: "Logged", sku: `ARC-B-${runId}`, priceMinor: 800, stockQty: 3 },
+        ],
+      },
+    })
+    assert.equal(refRes.statusCode, 201)
+    const refBody = (
+      refRes.json() as {
+        data: { id: string; variants: Array<{ id: string }> }
+      }
+    ).data
+    await db.insert(stockAdjustmentLogs).values({
+      storeId,
+      productId: refBody.id,
+      variantId: refBody.variants[1]!.id,
+      delta: 1,
+      resultingAvailable: 3,
+      reason: "restock",
+      actorUserId: userId,
+    })
+
+    const delRefRes = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/stores/${storeId}/products/${refBody.id}`,
+      remoteAddress: nextRemoteAddress(),
+      headers: { authorization: `Bearer ${token}` },
+    })
+    assert.equal(delRefRes.statusCode, 200)
+    assert.deepEqual((delRefRes.json() as { data: unknown }).data, {
+      id: refBody.id,
+      deleted: false,
+      active: false,
+    })
+    const [archived] = await db
+      .select()
+      .from(products)
+      .where(eq(products.id, refBody.id))
+    assert.equal(archived?.active, false)
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(productVariants)
+          .where(eq(productVariants.productId, refBody.id))
+      ).length,
+      2
+    )
+  })
 })

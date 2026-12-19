@@ -879,7 +879,7 @@ export async function showCleanGreetingOrResume(
   botCtx: BotStoreContext,
   customer: Customer | null,
   screen?: BotScreen,
-  options?: { forceMainMenu?: boolean }
+  options?: { forceMainMenu?: boolean; locale?: BotLanguage }
 ): Promise<void> {
   const { store } = botCtx
   const chatId = ctx.chat?.id
@@ -897,11 +897,13 @@ export async function showCleanGreetingOrResume(
       )
     : screen ?? null
 
-  const locale = resolveBotLocale(
-    store.botUiConfigJson,
-    nextScreen,
-    customer?.languageCode ?? ctx.from?.language_code
-  )
+  const locale =
+    options?.locale ??
+    resolveBotLocale(
+      store.botUiConfigJson,
+      nextScreen,
+      customer?.languageCode ?? ctx.from?.language_code
+    )
   const km = locale === "km"
 
   // Step 1 Active Checkout Guard: prompt Continue Order vs Main Menu instead of wiping cart!
