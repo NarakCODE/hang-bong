@@ -73,7 +73,10 @@ test("settings-workspace-provider guards locationDetail flush against unchanged 
 
 test("settings/store Street and Coordinates onBlur only commit when dirty", () => {
   const source = fs.readFileSync(
-    path.join(repoRoot, "apps/web/app/(merchant)/settings/store/page.tsx"),
+    path.join(
+      repoRoot,
+      "apps/web/components/dashboard/store-details-sections.tsx"
+    ),
     "utf8"
   )
   assert.doesNotMatch(

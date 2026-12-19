@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { getBusinessPreset, type StoreRole } from "@hangbong/contracts"
 import {
@@ -46,10 +47,6 @@ import {
   ResourceIndexViewBar,
   type ResourceIndexKpiItemProps,
 } from "@/components/dashboard/resource-index-layout"
-import {
-  CreateStoreDialog,
-  EditStoreDialog,
-} from "@/components/dashboard/store-form-dialogs"
 import { useDeleteStore, useMyStores } from "@/hooks"
 import { resolveClientAppOrigin } from "@/lib/app-url"
 import { STORE_ROLE_META, getStoreLogoUrl } from "@/lib/hangbong-types"
@@ -59,7 +56,6 @@ import type { StoreMembership } from "@/lib/models/workspace"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { queryKeys } from "@/lib/query/keys"
-import { createMerchantScope } from "@/lib/query/scope"
 import {
   canEditStoreBasics,
   computeStoresSummary,
@@ -122,8 +118,6 @@ export default function StoresPageClient() {
     React.useState<StoreStatusFilter>("all")
   const [roleFilter, setRoleFilter] = React.useState<StoreRole | "all">("all")
   const [search, setSearch] = React.useState("")
-  const [createOpen, setCreateOpen] = React.useState(false)
-  const [editTarget, setEditTarget] = React.useState<StoreMembership | null>(null)
   const [deleteTarget, setDeleteTarget] =
     React.useState<StoreMembership | null>(null)
   const [deleteConfirmText, setDeleteConfirmText] = React.useState("")
@@ -175,51 +169,6 @@ export default function StoresPageClient() {
     }
   }
 
-  const handleStoreCreated = (created: StoreMembership) => {
-    access?.upsertStore(created, { activate: true })
-    if (principalId) {
-      queryClient.setQueryData<StoreMembership[]>(
-        queryKeys.myStores(principalId),
-        (prev) =>
-          prev
-            ? [...prev.filter((item) => item.id !== created.id), created]
-            : [created]
-      )
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.myStores(principalId),
-      })
-    }
-    router.refresh()
-  }
-
-  const handleStoreUpdated = (updated: StoreMembership) => {
-    access?.upsertStore(updated)
-    if (principalId) {
-      queryClient.setQueryData<StoreMembership[]>(
-        queryKeys.myStores(principalId),
-        (prev) =>
-          prev
-            ? prev.map((item) => (item.id === updated.id ? updated : item))
-            : [updated]
-      )
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.myStores(principalId),
-      })
-    }
-    if (updated.id === activeStore.id && principalId) {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.store(
-          createMerchantScope({
-            principalId,
-            storeId: updated.id,
-            impersonationSessionId: impersonation?.id,
-          })
-        ),
-      })
-    }
-    router.refresh()
-  }
-
   const handleSwitchStore = (store: StoreMembership) => {
     if (store.id === activeStore.id) return
     if (access && !access.memberships.some((item) => item.id === store.id)) {
@@ -231,7 +180,6 @@ export default function StoresPageClient() {
   }
 
   const handleQuickNavigate = (storeId: string, href: string) => {
-    setEditTarget(null)
     if (storeId !== activeStore.id) {
       if (access && !access.memberships.some((item) => item.id === storeId)) {
         const target = displayedStores.find((item) => item.id === storeId)
@@ -402,7 +350,7 @@ export default function StoresPageClient() {
               ) : null}
               {!isImpersonating ? (
                 <Button
-                  type="button"
+                  href="/onboarding?mode=new-store"
                   mode="primary"
                   size="small"
                   iconStart={
@@ -412,7 +360,6 @@ export default function StoresPageClient() {
                       aria-hidden="true"
                     />
                   }
-                  onClick={() => setCreateOpen(true)}
                 >
                   {isKm ? "បន្ថែមហាងថ្មី" : "New store"}
                 </Button>
@@ -584,7 +531,7 @@ export default function StoresPageClient() {
                       {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
                     </Button>
                   ) : !isImpersonating ? (
-                    <Button mode="primary" onClick={() => setCreateOpen(true)}>
+                    <Button mode="primary" href="/onboarding?mode=new-store">
                       {isKm ? "បន្ថែមហាងថ្មី" : "New store"}
                     </Button>
                   ) : undefined
@@ -615,10 +562,9 @@ export default function StoresPageClient() {
                       )}
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <button
-                          type="button"
-                          onClick={() => setEditTarget(store)}
-                          className="flex min-w-0 flex-1 items-center gap-3 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        <Link
+                          href={`/dashboard/stores/${store.id}`}
+                          className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         >
                           <StoreLogo
                             src={logoSrc}
@@ -643,7 +589,7 @@ export default function StoresPageClient() {
                               {store.location ? ` · ${store.location}` : ""}
                             </p>
                           </div>
-                        </button>
+                        </Link>
 
                         <div className="flex shrink-0 items-center gap-1">
                           {!isActive ? (
@@ -660,7 +606,9 @@ export default function StoresPageClient() {
                             store={store}
                             canManage={canManage}
                             isKm={isKm}
-                            onEdit={() => setEditTarget(store)}
+                            onEdit={() =>
+                              router.push(`/dashboard/stores/${store.id}`)
+                            }
                             onCopyLink={() => handleCopyStorefrontLink(store)}
                             onOpenStorefront={() => handleOpenStorefront(store)}
                             onQuickNavigate={(href) =>
@@ -751,14 +699,20 @@ export default function StoresPageClient() {
                       return (
                         <tr
                           key={store.id}
-                          onClick={() => setEditTarget(store)}
+                          onClick={() =>
+                            router.push(`/dashboard/stores/${store.id}`)
+                          }
                           className={cn(
                             "cursor-pointer transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-bg-secondary/50",
                             isActive && "bg-blue-muted-fill/25"
                           )}
                         >
                           <td className="py-3 ps-4 pe-3">
-                            <div className="flex min-w-0 items-center gap-3">
+                            <Link
+                              href={`/dashboard/stores/${store.id}`}
+                              onClick={(event) => event.stopPropagation()}
+                              className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            >
                               <StoreLogo
                                 src={logoSrc}
                                 name={store.name}
@@ -793,7 +747,7 @@ export default function StoresPageClient() {
                                   </span>
                                 </div>
                               </div>
-                            </div>
+                            </Link>
                           </td>
                           <td className="px-3 py-3">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -856,7 +810,9 @@ export default function StoresPageClient() {
                                 store={store}
                                 canManage={canManage}
                                 isKm={isKm}
-                                onEdit={() => setEditTarget(store)}
+                                onEdit={() =>
+                              router.push(`/dashboard/stores/${store.id}`)
+                            }
                                 onCopyLink={() =>
                                   handleCopyStorefrontLink(store)
                                 }
@@ -901,29 +857,6 @@ export default function StoresPageClient() {
           )}
         </section>
       </ResourceIndexPage>
-
-      <CreateStoreDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        isKm={isKm}
-        onCreated={handleStoreCreated}
-      />
-
-      <EditStoreDialog
-        store={editTarget}
-        open={Boolean(editTarget)}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setEditTarget(null)
-        }}
-        canEdit={
-          editTarget
-            ? canEditStoreBasics(editTarget.role, isImpersonating)
-            : false
-        }
-        isKm={isKm}
-        onSaved={handleStoreUpdated}
-        onQuickNavigate={handleQuickNavigate}
-      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

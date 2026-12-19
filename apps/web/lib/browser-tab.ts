@@ -115,6 +115,13 @@ export function resolveDashboardRouteTitle(
   if (pathname.startsWith("/dashboard/categories")) return labels.categories
   if (pathname.startsWith("/dashboard/builder")) return labels.builder
   if (pathname.startsWith("/dashboard/broadcasts")) return labels.broadcasts
+  if (pathname.startsWith("/dashboard/stores/")) {
+    const rawSegment =
+      pathname.slice("/dashboard/stores/".length).split("/")[0] ?? ""
+    if (rawSegment) {
+      return locale === "km" ? "ព័ត៌មានហាង" : "Store details"
+    }
+  }
   if (pathname.startsWith("/dashboard/stores")) return labels.stores
   if (pathname.startsWith("/dashboard/team")) return labels.team
   if (pathname.startsWith("/dashboard/billing")) return labels.billing
@@ -126,7 +133,7 @@ export function resolveDashboardRouteTitle(
       ? "/settings"
       : "/dashboard/settings"
     const sub = pathname.slice(base.length).replace(/^\/+/, "").split("/")[0]
-    if (sub === "store") return locale === "km" ? `ហាង · ${labels.settings}` : `General · ${labels.settings}`
+    if (sub === "store") return locale === "km" ? `ព័ត៌មានហាង · ${labels.settings}` : `Store details · ${labels.settings}`
     if (sub === "team") return locale === "km" ? `ក្រុមការងារ · ${labels.settings}` : `Team & roles · ${labels.settings}`
     if (sub === "billing") return locale === "km" ? `គម្រោង និងវិក្កយបត្រ · ${labels.settings}` : `Plans & billing · ${labels.settings}`
     if (sub === "channels") return locale === "km" ? `ភ្ជាប់កម្មវិធី · ${labels.settings}` : `Connect Apps · ${labels.settings}`

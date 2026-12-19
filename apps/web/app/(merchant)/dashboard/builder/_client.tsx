@@ -80,7 +80,12 @@ function TelegramChatShopBuilderInner() {
 
   return (
     <>
-      <div className="flex h-[calc(100dvh-3.25rem-4rem)] min-h-0 flex-1 flex-col overflow-hidden md:h-[calc(100dvh-3.25rem)]">
+      <h1 className="sr-only">
+        {locale === "km"
+          ? "កម្មវិធីរចនាឆាតបូត Telegram"
+          : "Telegram chat bot builder"}
+      </h1>
+      <div className="flex h-[calc(100dvh-3.25rem-4rem)] min-h-80 flex-1 flex-col overflow-hidden md:h-[calc(100dvh-3.25rem)]">
         <BotCanvasStudio
           isKm={locale === "km"}
           onConnectBot={canManageBot ? () => setConnectBotOpen(true) : undefined}
