@@ -32,10 +32,10 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
   assert.deepEqual(
     getVisibleSettingsNavItems(fullAccess).map((item) => item.id),
     [
-      "store",
       "profile",
       "appearance",
       "notifications",
+      "store",
       "team",
       "billing",
       "channels",
@@ -82,6 +82,8 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     buildSettingsRedirectHref(new URLSearchParams(), fullAccess),
     "/settings/profile"
   )
+  assert.equal(resolveSettingsSectionLabel("store", "en"), "Store details")
+  assert.equal(resolveSettingsSectionLabel("store", "km"), "ព័ត៌មានហាង")
   assert.equal(resolveSettingsSectionLabel("channels", "en"), "Connect Apps")
   assert.equal(resolveSettingsSectionLabel("channels", "km"), "ភ្ជាប់កម្មវិធី")
 

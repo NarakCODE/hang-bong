@@ -91,11 +91,25 @@ const BUTTON_LIST_TOP = 56
 const BUTTON_ROW_PITCH = 52
 const BUTTON_ROW_HALF = 22
 
-const MIN_ZOOM = 0.5
-const MAX_ZOOM = 1.65
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 2
+const ZOOM_STEP = 0.15
 
 function clampZoom(v: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v))
+  const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v))
+  return Math.round(clamped * 1000) / 1000
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable ||
+    Boolean(target.closest('[contenteditable="true"], [role="textbox"]'))
+  )
 }
 
 export interface BotCanvasStudioProps {
@@ -176,14 +190,38 @@ function BotCanvasStudioInner({
   const canManageBot = hasStorePermission(role, "settings:bot")
   const [config, setConfig] = React.useState<BotUiConfig>(botUiConfig)
   const [saving, setSaving] = React.useState(false)
+  const [statusMessage, setStatusMessage] = React.useState("")
+  const idBase = React.useId()
+  const canvasHintId = `${idBase}-canvas-hint`
+  const botLangLabelId = `${idBase}-bot-lang-label`
+  const defaultsCatalogLabelId = `${idBase}-defaults-catalog-label`
   const latestDraftRef = React.useRef<BotUiConfig>(botUiConfig)
   const lastSyncedRef = React.useRef(serializedConfig)
   const mountedRef = React.useRef(true)
+  const announceTimerRef = React.useRef<number | null>(null)
+
+  const announce = React.useCallback((message: string, debounced = false) => {
+    if (announceTimerRef.current !== null) {
+      window.clearTimeout(announceTimerRef.current)
+      announceTimerRef.current = null
+    }
+    if (!debounced) {
+      setStatusMessage(message)
+      return
+    }
+    announceTimerRef.current = window.setTimeout(() => {
+      announceTimerRef.current = null
+      if (mountedRef.current) setStatusMessage(message)
+    }, 250)
+  }, [])
 
   React.useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      if (announceTimerRef.current !== null) {
+        window.clearTimeout(announceTimerRef.current)
+      }
     }
   }, [])
 
@@ -217,28 +255,11 @@ function BotCanvasStudioInner({
   const isValid = parsed.success
   const issueCount = parsed.success ? 0 : parsed.error.issues.length
 
-  const handleSave = React.useCallback(async () => {
-    if (!canManageBot || saving) return
-    const check = botUiConfigSchema.safeParse(latestDraftRef.current)
-    if (!check.success) return
-    setSaving(true)
-    try {
-      const ok = await updateStoreBotUiConfig(check.data)
-      if (ok && mountedRef.current) {
-        const sanitized = sanitizeBotUiConfig(check.data)
-        lastSyncedRef.current = JSON.stringify(sanitized)
-        latestDraftRef.current = sanitized
-        setConfig(sanitized)
-      }
-    } finally {
-      if (mountedRef.current) setSaving(false)
-    }
-  }, [canManageBot, saving, updateStoreBotUiConfig])
-
   const handleReset = React.useCallback(() => {
     latestDraftRef.current = botUiConfig
     setConfig(botUiConfig)
-  }, [botUiConfig])
+    announce(isKm ? "បានបោះបង់ការកែប្រែ" : "Reset unsaved bot changes")
+  }, [announce, botUiConfig, isKm])
 
   const viewportRef = React.useRef<HTMLDivElement | null>(null)
   const [pan, setPan] = React.useState({ x: 24, y: 56 })
@@ -278,14 +299,49 @@ function BotCanvasStudioInner({
   const commandsCardRef = React.useRef<HTMLDivElement | null>(null)
   const welcomeEnRef = React.useRef<HTMLTextAreaElement | null>(null)
   const welcomeKmRef = React.useRef<HTMLTextAreaElement | null>(null)
+  const rulesButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const previewButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const previewCloseRef = React.useRef<HTMLButtonElement | null>(null)
+  const rulesCloseRef = React.useRef<HTMLButtonElement | null>(null)
+  const prevRightPanelRef = React.useRef<"preview" | "rules" | null>(null)
+  const nodeButtonRefs = React.useRef<Record<string, HTMLButtonElement | null>>({})
+  const lastEditedKeyRef = React.useRef<string | null>(null)
 
   const previewOpen = rightPanel === "preview"
   const rulesOpen = rightPanel === "rules"
+
+  const nodeKeyForTarget = React.useCallback((target: SelectedNodeTarget) => {
+    return target.kind === "item" ? `item-${target.index}` : target.kind
+  }, [])
+
+  const commitZoom = React.useCallback((next: number) => {
+    zoomRef.current = next
+    setZoom(next)
+  }, [])
+
+  const commitPan = React.useCallback((next: { x: number; y: number }) => {
+    panRef.current = next
+    setPan(next)
+  }, [])
 
   React.useEffect(() => {
     zoomRef.current = zoom
     panRef.current = pan
   }, [pan, zoom])
+
+  React.useEffect(() => {
+    const prev = prevRightPanelRef.current
+    prevRightPanelRef.current = rightPanel
+    if (rightPanel === "preview") {
+      window.requestAnimationFrame(() => previewCloseRef.current?.focus())
+    } else if (rightPanel === "rules") {
+      window.requestAnimationFrame(() => rulesCloseRef.current?.focus())
+    } else if (prev === "preview") {
+      previewButtonRef.current?.focus()
+    } else if (prev === "rules") {
+      rulesButtonRef.current?.focus()
+    }
+  }, [rightPanel])
 
   React.useEffect(() => {
     const observer = new ResizeObserver((entries) => {
@@ -335,14 +391,25 @@ function BotCanvasStudioInner({
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && editing !== null) {
+      if (event.key !== "Escape") return
+      if (editing !== null) {
+        const key = nodeKeyForTarget(editing)
         setEditing(null)
         setTriggerInlineFocus(null)
+        window.requestAnimationFrame(() => {
+          const btn = nodeButtonRefs.current[key]
+          if (btn) btn.focus()
+          else viewportRef.current?.focus()
+        })
+        return
+      }
+      if (rightPanel !== null) {
+        setRightPanel(null)
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [editing])
+  }, [editing, nodeKeyForTarget, rightPanel])
 
   React.useEffect(() => {
     if (editing?.kind === "trigger" && triggerInlineFocus) {
@@ -363,6 +430,15 @@ function BotCanvasStudioInner({
     baseY: number
   }>({ pointerId: null, startX: 0, startY: 0, baseX: 0, baseY: 0 })
 
+  const activePointersRef = React.useRef<Map<number, { x: number; y: number }>>(
+    new Map()
+  )
+  const pinchRef = React.useRef<{
+    distance: number
+    midX: number
+    midY: number
+  } | null>(null)
+
   const nodeDragRef = React.useRef<{
     index: number | null
     pointerId: number | null
@@ -370,7 +446,16 @@ function BotCanvasStudioInner({
     startY: number
     baseDx: number
     baseDy: number
-  }>({ index: null, pointerId: null, startX: 0, startY: 0, baseDx: 0, baseDy: 0 })
+    dragging: boolean
+  }>({
+    index: null,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    baseDx: 0,
+    baseDy: 0,
+    dragging: false,
+  })
 
   const commandsY = TRIGGER_START_Y + col1Heights.trigger + COL1_GAP
   const defaultsY = commandsY + col1Heights.commands + COL1_GAP
@@ -398,12 +483,24 @@ function BotCanvasStudioInner({
   }, [actionBaseYs, config.persistentMenu.length, defaultsY, nodeHeights])
 
   const zoomAround = React.useCallback(
-    (nextZoomRaw: number, clientX?: number, clientY?: number) => {
+    (
+      nextZoomRaw: number,
+      clientX?: number,
+      clientY?: number,
+      opts?: { announce?: boolean; debounced?: boolean }
+    ) => {
       const el = viewportRef.current
       const prev = zoomRef.current
+      if (!Number.isFinite(nextZoomRaw)) return
       const next = clampZoom(nextZoomRaw)
       if (!el || Math.abs(next - prev) < 0.001) {
-        setZoom(next)
+        commitZoom(next)
+        if (opts?.announce) {
+          announce(
+            isKm ? `ពង្រីក ${Math.round(next * 100)}%` : `Zoom ${Math.round(next * 100)}%`,
+            opts.debounced
+          )
+        }
         return
       }
       const rect = el.getBoundingClientRect()
@@ -411,28 +508,36 @@ function BotCanvasStudioInner({
       const ay = clientY !== undefined ? clientY - rect.top : rect.height / 2
       const wx = (ax - panRef.current.x) / prev
       const wy = (ay - panRef.current.y) / prev
-      setZoom(next)
-      setPan({ x: ax - wx * next, y: ay - wy * next })
+      commitZoom(next)
+      commitPan({ x: ax - wx * next, y: ay - wy * next })
+      if (opts?.announce) {
+        announce(
+          isKm ? `ពង្រីក ${Math.round(next * 100)}%` : `Zoom ${Math.round(next * 100)}%`,
+          opts.debounced
+        )
+      }
     },
-    []
+    [announce, commitPan, commitZoom, isKm]
   )
 
   const fitView = React.useCallback(() => {
     const el = viewportRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
-    const usableW = Math.max(360, rect.width - 48)
-    const usableH = Math.max(360, rect.height - 140)
+    const usableW = Math.max(240, rect.width - 32)
+    const usableH = Math.max(240, rect.height - 140)
     const graphW = ACTION_BASE_X + ACTION_W + 48
     const nextZoom = clampZoom(
       Math.min(usableW / graphW, usableH / totalCanvasHeight, 1)
     )
-    setZoom(nextZoom)
-    setPan({
-      x: Math.max(20, (rect.width - graphW * nextZoom) / 2),
-      y: Math.max(24, (usableH - totalCanvasHeight * nextZoom) / 2),
+    commitZoom(nextZoom)
+    commitPan({
+      x: Math.max(16, (rect.width - graphW * nextZoom) / 2),
+      y: Math.max(56, (usableH - totalCanvasHeight * nextZoom) / 2),
     })
-  }, [totalCanvasHeight])
+    const pct = Math.round(nextZoom * 100)
+    announce(isKm ? `បានសមល្មមផ្ទាំង ${pct}%` : `Fitted workflow to ${pct}%`)
+  }, [announce, commitPan, commitZoom, isKm, totalCanvasHeight])
 
   React.useEffect(() => {
     const el = viewportRef.current
@@ -446,41 +551,107 @@ function BotCanvasStudioInner({
         zoomAround(
           zoomRef.current * Math.exp(-event.deltaY * 0.004),
           event.clientX,
-          event.clientY
+          event.clientY,
+          { announce: true, debounced: true }
         )
       } else {
-        setPan((prev) => ({
-          x: prev.x - event.deltaX,
-          y: prev.y - event.deltaY,
-        }))
+        commitPan({
+          x: panRef.current.x - event.deltaX,
+          y: panRef.current.y - event.deltaY,
+        })
       }
     }
     el.addEventListener("wheel", onWheel, { passive: false })
     return () => el.removeEventListener("wheel", onWheel)
-  }, [zoomAround])
+  }, [commitPan, zoomAround])
+
+  const startPinchIfReady = (el: HTMLDivElement) => {
+    if (activePointersRef.current.size !== 2) return false
+    const pts = Array.from(activePointersRef.current.values())
+    const a = pts[0]!
+    const b = pts[1]!
+    panDragRef.current.pointerId = null
+    nodeDragRef.current.pointerId = null
+    nodeDragRef.current.index = null
+    nodeDragRef.current.dragging = false
+    setIsPanning(false)
+    setDraggingIdx(null)
+    pinchRef.current = {
+      distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+    }
+    for (const pid of activePointersRef.current.keys()) {
+      try {
+        el.setPointerCapture(pid)
+      } catch {
+        // Ignore if pointer capture is unavailable for this pointer.
+      }
+    }
+    return true
+  }
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 && event.button !== 1) return
     const target = event.target as HTMLElement | null
-    if (target?.closest("[data-canvas-ui]") || target?.closest("[data-node]")) {
+    if (target?.closest("[data-canvas-ui]")) return
+    if (event.pointerType === "touch") {
+      activePointersRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      })
+      if (startPinchIfReady(event.currentTarget)) return
+    }
+    if (event.button !== 0 && event.button !== 1) return
+    if (target?.closest("[data-node]")) {
       return
     }
     setEditing(null)
     setTriggerInlineFocus(null)
-    event.currentTarget.setPointerCapture(event.pointerId)
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Ignore pointer capture errors.
+    }
     panDragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      baseX: pan.x,
-      baseY: pan.y,
+      baseX: panRef.current.x,
+      baseY: panRef.current.y,
     }
     setIsPanning(true)
   }
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(event.pointerId)) {
+      activePointersRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      })
+      if (activePointersRef.current.size === 2 && pinchRef.current) {
+        const pts = Array.from(activePointersRef.current.values())
+        const a = pts[0]!
+        const b = pts[1]!
+        const distance = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))
+        const midX = (a.x + b.x) / 2
+        const midY = (a.y + b.y) / 2
+        const prev = pinchRef.current
+        commitPan({
+          x: panRef.current.x + (midX - prev.midX),
+          y: panRef.current.y + (midY - prev.midY),
+        })
+        zoomAround(
+          zoomRef.current * (distance / prev.distance),
+          midX,
+          midY,
+          { announce: true, debounced: true }
+        )
+        pinchRef.current = { distance, midX, midY }
+        return
+      }
+    }
     if (panDragRef.current.pointerId === event.pointerId) {
-      setPan({
+      commitPan({
         x: panDragRef.current.baseX + (event.clientX - panDragRef.current.startX),
         y: panDragRef.current.baseY + (event.clientY - panDragRef.current.startY),
       })
@@ -490,9 +661,21 @@ function BotCanvasStudioInner({
       nodeDragRef.current.pointerId === event.pointerId &&
       nodeDragRef.current.index !== null
     ) {
+      const moveX = event.clientX - nodeDragRef.current.startX
+      const moveY = event.clientY - nodeDragRef.current.startY
+      if (!nodeDragRef.current.dragging) {
+        if (Math.hypot(moveX, moveY) < 4) return
+        nodeDragRef.current.dragging = true
+        setDraggingIdx(nodeDragRef.current.index)
+        try {
+          viewportRef.current?.setPointerCapture(event.pointerId)
+        } catch {
+          // Ignore pointer capture errors.
+        }
+      }
       const idx = nodeDragRef.current.index
-      const dx = (event.clientX - nodeDragRef.current.startX) / zoomRef.current
-      const dy = (event.clientY - nodeDragRef.current.startY) / zoomRef.current
+      const dx = moveX / zoomRef.current
+      const dy = moveY / zoomRef.current
       setOffsets((prev) => ({
         ...prev,
         [idx]: {
@@ -504,6 +687,10 @@ function BotCanvasStudioInner({
   }
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(event.pointerId)
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null
+    }
     if (panDragRef.current.pointerId === event.pointerId) {
       panDragRef.current.pointerId = null
       setIsPanning(false)
@@ -511,7 +698,53 @@ function BotCanvasStudioInner({
     if (nodeDragRef.current.pointerId === event.pointerId) {
       nodeDragRef.current.pointerId = null
       nodeDragRef.current.index = null
+      nodeDragRef.current.dragging = false
       setDraggingIdx(null)
+    }
+  }
+
+  const handleCanvasKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (isEditableTarget(event.target)) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest("[data-canvas-ui]")) return
+    if (event.key === "+" || event.key === "=") {
+      event.preventDefault()
+      const next = Math.round((zoomRef.current + ZOOM_STEP) * 100) / 100
+      zoomAround(next, undefined, undefined, { announce: true })
+      return
+    }
+    if (event.key === "-" || event.key === "_") {
+      event.preventDefault()
+      const next = Math.round((zoomRef.current - ZOOM_STEP) * 100) / 100
+      zoomAround(next, undefined, undefined, { announce: true })
+      return
+    }
+    if (event.key === "0") {
+      event.preventDefault()
+      zoomAround(1, undefined, undefined, { announce: true })
+      return
+    }
+    if (event.key === "f" || event.key === "F") {
+      event.preventDefault()
+      fitView()
+      return
+    }
+    if (event.target === event.currentTarget) {
+      const step = event.shiftKey ? 120 : 48
+      if (event.key === "ArrowLeft") {
+        event.preventDefault()
+        commitPan({ x: panRef.current.x + step, y: panRef.current.y })
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault()
+        commitPan({ x: panRef.current.x - step, y: panRef.current.y })
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault()
+        commitPan({ x: panRef.current.x, y: panRef.current.y + step })
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault()
+        commitPan({ x: panRef.current.x, y: panRef.current.y - step })
+      }
     }
   }
 
@@ -519,10 +752,19 @@ function BotCanvasStudioInner({
     idx: number,
     event: React.PointerEvent<HTMLDivElement>
   ) => {
+    if (event.pointerType === "touch") {
+      activePointersRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      })
+      if (viewportRef.current && startPinchIfReady(viewportRef.current)) {
+        event.stopPropagation()
+        return
+      }
+    }
     if (event.button !== 0) return
     event.stopPropagation()
     setSelected({ kind: "item", index: idx })
-    viewportRef.current?.setPointerCapture(event.pointerId)
     const cur = offsets[idx] ?? { dx: 0, dy: 0 }
     nodeDragRef.current = {
       index: idx,
@@ -531,8 +773,8 @@ function BotCanvasStudioInner({
       startY: event.clientY,
       baseDx: cur.dx,
       baseDy: cur.dy,
+      dragging: false,
     }
-    setDraggingIdx(idx)
   }
 
   const actionNodePos = (idx: number) => {
@@ -568,10 +810,10 @@ function BotCanvasStudioInner({
         nextY -= screenTop - Math.max(48, rect.height - 360)
       }
       if (nextX !== curPan.x || nextY !== curPan.y) {
-        setPan({ x: Math.round(nextX), y: Math.round(nextY) })
+        commitPan({ x: Math.round(nextX), y: Math.round(nextY) })
       }
     },
-    []
+    [commitPan]
   )
 
   const updateItem = (
@@ -601,10 +843,18 @@ function BotCanvasStudioInner({
     if (editing?.kind === "item" && editing.index === index) {
       setEditing({ kind: "item", index: target })
     }
+    const label = picked.label.trim() || `Button ${index + 1}`
+    announce(
+      isKm
+        ? `បានផ្លាស់ទី ${label} ទៅទីតាំង ${target + 1}`
+        : `Moved ${label} to position ${target + 1}`
+    )
   }
 
   const removeItem = (index: number) => {
     if (!canManageBot || config.persistentMenu.length <= 1) return
+    const removedLabel =
+      config.persistentMenu[index]?.label.trim() || `Button ${index + 1}`
     const next = config.persistentMenu.filter((_, idx) => idx !== index)
     applyConfig({ ...config, persistentMenu: next })
     const nextIdx = Math.max(0, index - 1)
@@ -613,20 +863,25 @@ function BotCanvasStudioInner({
     if (previewTappedIdx !== null) {
       setPreviewTappedIdx(Math.min(previewTappedIdx, next.length - 1))
     }
+    announce(
+      isKm ? `បានលុប ${removedLabel}` : `Removed ${removedLabel}`
+    )
   }
 
   const addQuickButton = () => {
     if (!canManageBot || config.persistentMenu.length >= 8) return
     const idx = config.persistentMenu.length
+    const item = createNewMenuItem("reply", idx)
     applyConfig({
       ...config,
-      persistentMenu: [...config.persistentMenu, createNewMenuItem("reply", idx)],
+      persistentMenu: [...config.persistentMenu, item],
     })
     setSelected({ kind: "item", index: idx })
     setEditing({ kind: "item", index: idx })
     const approxY =
       (actionBaseYs[idx - 1] ?? ACTION_START_Y) + ACTION_DEFAULT_H + ACTION_GAP
     panNodeIntoView(ACTION_BASE_X, approxY, ACTION_W)
+    announce(isKm ? `បានបន្ថែម ${item.label}` : `Added ${item.label}`)
   }
 
   const updateCommand = (
@@ -670,6 +925,7 @@ function BotCanvasStudioInner({
   }
 
   const openInPlaceEdit = (target: SelectedNodeTarget) => {
+    lastEditedKeyRef.current = nodeKeyForTarget(target)
     setSelected(target)
     if (canManageBot) {
       setEditing(target)
@@ -688,6 +944,49 @@ function BotCanvasStudioInner({
       panNodeIntoView(COL1_X, defaultsY, COL1_W)
     } else {
       panNodeIntoView(KEYBOARD_POS.x, KEYBOARD_POS.y, KEYBOARD_POS.w)
+    }
+  }
+
+  const handleSave = async () => {
+    if (!canManageBot || saving) return
+    const draft = latestDraftRef.current
+    const check = botUiConfigSchema.safeParse(draft)
+    if (!check.success) {
+      const firstPath = check.error.issues[0]?.path
+      const count = check.error.issues.length
+      if (firstPath?.[0] === "commands") {
+        openInPlaceEdit({ kind: "commands" })
+      } else if (firstPath?.[0] === "inputPlaceholder") {
+        openInPlaceEdit({ kind: "keyboard" })
+      } else if (
+        firstPath?.[0] === "persistentMenu" &&
+        typeof firstPath[1] === "number"
+      ) {
+        openInPlaceEdit({ kind: "item", index: firstPath[1] })
+      } else {
+        setTriggerInlineFocus(draft.language === "km" ? "km" : "en")
+        openInPlaceEdit({ kind: "trigger" })
+      }
+      const message = check.error.issues[0]?.message
+      announce(
+        isKm
+          ? `មានកំហុស ${count}៖ ${message ?? "សូមពិនិត្យមើលព័ត៌មាន"}`
+          : `Cannot save: ${count} ${count === 1 ? "issue" : "issues"}. ${message ?? "Fix highlighted fields."}`
+      )
+      return
+    }
+    setSaving(true)
+    try {
+      const ok = await updateStoreBotUiConfig(check.data)
+      if (ok && mountedRef.current) {
+        const sanitized = sanitizeBotUiConfig(check.data)
+        lastSyncedRef.current = JSON.stringify(sanitized)
+        latestDraftRef.current = sanitized
+        setConfig(sanitized)
+        announce(isKm ? "បានរក្សាទុកការកំណត់ឆាតបូត" : "Saved bot configuration")
+      }
+    } finally {
+      if (mountedRef.current) setSaving(false)
     }
   }
 
@@ -773,13 +1072,33 @@ function BotCanvasStudioInner({
   return (
     <div className="relative flex size-full min-h-0 overflow-hidden bg-bg-base">
       <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {statusMessage}
+      </div>
+      <span id={canvasHintId} className="sr-only">
+        {isKm
+          ? "ប្រើព្រួញដើម្បីរំកិលផ្ទាំង, + និង - ដើម្បីពង្រីកឬបង្រួម, 0 ដើម្បីកំណត់ 100%, F ដើម្បីសមល្មមផ្ទាំង។"
+          : "Use Arrow keys to pan, plus and minus to zoom, 0 for 100%, and F to fit workflow."}
+      </span>
+      <div
         ref={viewportRef}
+        role="region"
+        tabIndex={0}
+        aria-label={
+          isKm ? "ផ្ទាំងរចនាឆាតបូត Telegram" : "Telegram bot flow canvas"
+        }
+        aria-describedby={canvasHintId}
+        onKeyDown={handleCanvasKeyDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         className={cn(
-          "relative flex min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-bg-secondary select-none",
+          "relative flex min-h-0 min-w-0 flex-1 touch-none overflow-hidden bg-bg-secondary select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
           isPanning || draggingIdx !== null ? "cursor-grabbing" : "cursor-grab"
         )}
       >
@@ -877,10 +1196,28 @@ function BotCanvasStudioInner({
             )}
           >
             <div className="flex items-center justify-between gap-2 pb-2.5">
-              <span className="flex items-center gap-2 text-body-small-medium text-green-emphasis">
+              <button
+                ref={(el) => {
+                  nodeButtonRefs.current.trigger = el
+                }}
+                type="button"
+                aria-expanded={
+                  canManageBot ? isEditingNode({ kind: "trigger" }) : undefined
+                }
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (canManageBot && !isEditingNode({ kind: "trigger" })) {
+                    openInPlaceEdit({ kind: "trigger" })
+                  } else {
+                    setSelected({ kind: "trigger" })
+                    setEditing(null)
+                  }
+                }}
+                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-green-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
                 <SendIcon aria-hidden="true" className="size-4 shrink-0" />
                 {isKm ? "ចាប់ផ្តើម · /start" : "Trigger · /start"}
-              </span>
+              </button>
               <div className="flex items-center gap-1.5">
                 {triggerHasError ? (
                   <Badge
@@ -899,7 +1236,7 @@ function BotCanvasStudioInner({
                       )
                       openInPlaceEdit({ kind: "trigger" })
                     }}
-                    className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-control-hover hover:text-text-primary motion-reduce:transition-none"
+                    className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-control-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
                   >
                     <PencilIcon aria-hidden="true" className="size-3.5" />
                   </button>
@@ -911,13 +1248,17 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-1 flex origin-top cursor-default flex-col gap-4 border-t border-border-gray pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+                className="mt-1 flex origin-top cursor-default flex-col gap-4 border-t border-border-gray pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
               >
                 <div className="flex flex-col gap-2">
-                  <span className="text-body-small-medium text-text-secondary">
+                  <span
+                    id={botLangLabelId}
+                    className="text-body-small-medium text-text-secondary"
+                  >
                     {isKm ? "ភាសាឆាតបូត" : "Bot language"}
                   </span>
                   <RadioGroup
+                    aria-labelledby={botLangLabelId}
                     value={config.language}
                     onValueChange={(v) =>
                       applyConfig({
@@ -1087,10 +1428,27 @@ function BotCanvasStudioInner({
             )}
           >
             <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-body-small-medium text-purple-emphasis">
+              <button
+                ref={(el) => {
+                  nodeButtonRefs.current.commands = el
+                }}
+                type="button"
+                aria-expanded={
+                  canManageBot ? isEditingNode({ kind: "commands" }) : undefined
+                }
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (!isEditingNode({ kind: "commands" })) {
+                    openInPlaceEdit({ kind: "commands" })
+                  } else {
+                    setEditing(null)
+                  }
+                }}
+                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-purple-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
                 <TerminalIcon aria-hidden="true" className="size-4 shrink-0" />
                 {isKm ? "ពាក្យបញ្ជាជជែក" : "Slash commands"}
-              </span>
+              </button>
               <div className="flex items-center gap-2">
                 {commandHasError ? (
                   <Badge
@@ -1108,7 +1466,7 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="flex origin-top cursor-default flex-col gap-3 border-t border-border-gray pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+                className="flex origin-top cursor-default flex-col gap-3 border-t border-border-gray pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
               >
                 {config.commands.map((cmd, idx) => {
                   const issue = getCommandIssues(cmd, idx, config.commands)
@@ -1218,25 +1576,46 @@ function BotCanvasStudioInner({
                 : "border-border-gray hover:border-text-tertiary"
             )}
           >
-            <div className="mb-2 flex items-center gap-2 text-body-small-medium text-cyan-emphasis">
+            <button
+              ref={(el) => {
+                nodeButtonRefs.current.defaults = el
+              }}
+              type="button"
+              aria-expanded={
+                canManageBot ? isEditingNode({ kind: "defaults" }) : undefined
+              }
+              onClick={(e) => {
+                e.stopPropagation()
+                if (!isEditingNode({ kind: "defaults" })) {
+                  openInPlaceEdit({ kind: "defaults" })
+                } else {
+                  setEditing(null)
+                }
+              }}
+              className="mb-2 flex cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-cyan-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
               <SlidersHorizontalIcon
                 aria-hidden="true"
                 className="size-4 shrink-0"
               />
               {isKm ? "កាតាឡុក និងជំនួយ" : "Catalog & support"}
-            </div>
+            </button>
 
             {isEditingNode({ kind: "defaults" }) ? (
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-2 flex origin-top cursor-default flex-col gap-4 border-t border-border-gray pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+                className="mt-2 flex origin-top cursor-default flex-col gap-4 border-t border-border-gray pt-3.5 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
               >
                 <div className="flex flex-col gap-2">
-                  <span className="text-body-small-medium text-text-secondary">
+                  <span
+                    id={defaultsCatalogLabelId}
+                    className="text-body-small-medium text-text-secondary"
+                  >
                     {isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}
                   </span>
                   <RadioGroup
+                    aria-labelledby={defaultsCatalogLabelId}
                     value={config.catalogView ?? "list"}
                     onValueChange={(v) =>
                       applyConfig({
@@ -1328,13 +1707,30 @@ function BotCanvasStudioInner({
             />
 
             <div className="mb-3 flex h-7 items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-body-small-medium text-text-primary">
+              <button
+                ref={(el) => {
+                  nodeButtonRefs.current.keyboard = el
+                }}
+                type="button"
+                aria-expanded={
+                  canManageBot ? isEditingNode({ kind: "keyboard" }) : undefined
+                }
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (!isEditingNode({ kind: "keyboard" })) {
+                    openInPlaceEdit({ kind: "keyboard" })
+                  } else {
+                    setEditing(null)
+                  }
+                }}
+                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-start text-body-small-medium text-text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
                 <SquareTerminalIcon
                   aria-hidden="true"
                   className="size-4 shrink-0 text-blue-emphasis"
                 />
                 {isKm ? "ក្តារចុចប៊ូតុង" : "Reply keyboard"}
-              </span>
+              </button>
               <span className="font-mono text-body-mini-regular text-text-tertiary tabular-nums">
                 {config.persistentMenu.length} / 8
               </span>
@@ -1365,7 +1761,7 @@ function BotCanvasStudioInner({
                           setPreviewTappedIdx(idx)
                         }
                       }}
-                      className="flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-start"
+                      className="flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <ActionIcon
@@ -1397,7 +1793,7 @@ function BotCanvasStudioInner({
                           e.stopPropagation()
                           removeItem(idx)
                         }}
-                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-bg-primary hover:text-red-emphasis disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-tertiary transition-colors duration-150 hover:bg-bg-primary hover:text-red-emphasis focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
                       >
                         <Trash2Icon aria-hidden="true" className="size-4" />
                       </button>
@@ -1420,7 +1816,7 @@ function BotCanvasStudioInner({
               <div
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="mt-3 flex origin-top cursor-default flex-col gap-3 border-t border-border-gray pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+                className="mt-3 flex origin-top cursor-default flex-col gap-3 border-t border-border-gray pt-3 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
               >
                 <Input
                   label={
@@ -1468,6 +1864,8 @@ function BotCanvasStudioInner({
             const itemIssues = isEditingThis
               ? getMenuItemIssues(item, idx, config.persistentMenu)
               : null
+            const actionLabelId = `${idBase}-action-label-${idx}`
+            const catalogLabelId = `${idBase}-catalog-label-${idx}`
 
             return (
               <div
@@ -1510,13 +1908,30 @@ function BotCanvasStudioInner({
                     onPointerDown={(e) => startActionNodeDrag(idx, e)}
                     className="flex min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing"
                   >
-                    <ActionIcon
-                      action={item.action}
-                      className={cn("size-4 shrink-0", tone.accentClass)}
-                    />
-                    <span className="truncate text-body-small-medium text-text-primary">
-                      {meta.label}
-                    </span>
+                    <button
+                      ref={(el) => {
+                        nodeButtonRefs.current[`item-${idx}`] = el
+                      }}
+                      type="button"
+                      aria-expanded={canManageBot ? isEditingThis : undefined}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (!isEditingThis) {
+                          openInPlaceEdit({ kind: "item", index: idx })
+                        } else {
+                          setEditing(null)
+                        }
+                      }}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <ActionIcon
+                        action={item.action}
+                        className={cn("size-4 shrink-0", tone.accentClass)}
+                      />
+                      <span className="truncate text-body-small-medium text-text-primary">
+                        {meta.label}
+                      </span>
+                    </button>
                   </div>
 
                   <NodeValidationPill
@@ -1530,7 +1945,7 @@ function BotCanvasStudioInner({
                   <div
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="flex origin-top cursor-default flex-col gap-4 p-4 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+                    className="flex origin-top cursor-default flex-col gap-4 p-4 transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] select-text starting:opacity-0 motion-safe:starting:-translate-y-1 motion-safe:starting:scale-[0.98] motion-reduce:transition-none"
                   >
                     <Input
                       label={isKm ? "ឈ្មោះប៊ូតុង" : "Button label"}
@@ -1552,11 +1967,15 @@ function BotCanvasStudioInner({
                     />
 
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-body-small-medium text-text-secondary">
+                      <span
+                        id={actionLabelId}
+                        className="text-body-small-medium text-text-secondary"
+                      >
                         {isKm ? "សកម្មភាព" : "Action"}
                       </span>
                       <Dropdown.Root>
                         <Dropdown.Trigger
+                          aria-labelledby={actionLabelId}
                           buttonWithChevron
                           mode="secondary"
                           className="w-full justify-between"
@@ -1630,10 +2049,14 @@ function BotCanvasStudioInner({
                     ) : item.action === "catalog" ? (
                       <div className="flex flex-col gap-3.5">
                         <div className="flex flex-col gap-2">
-                          <span className="text-body-small-medium text-text-secondary">
+                          <span
+                            id={catalogLabelId}
+                            className="text-body-small-medium text-text-secondary"
+                          >
                             {isKm ? "ទម្រង់កាតាឡុក" : "Catalog layout"}
                           </span>
                           <RadioGroup
+                            aria-labelledby={catalogLabelId}
                             value={config.catalogView ?? "list"}
                             onValueChange={(v) =>
                               applyConfig({
@@ -1682,6 +2105,7 @@ function BotCanvasStudioInner({
                     ) : null}
 
                     <RadioGroup
+                      aria-label={isKm ? "ទទឹងប៊ូតុង" : "Button width"}
                       value={getEffectiveSpan(item, idx)}
                       onValueChange={(v) =>
                         updateItem(idx, (prev) => ({
@@ -1717,148 +2141,150 @@ function BotCanvasStudioInner({
           })}
         </div>
 
-        {/* Top-left Back navigation button */}
-        <div
-          data-canvas-ui
-          className="pointer-events-auto absolute top-4 left-4 z-20 flex items-center gap-2"
-        >
-          <Button
-            type="button"
-            mode="secondary"
-            iconStart={<ArrowLeftIcon aria-hidden="true" className="size-4" />}
-            onClick={() => {
-              if (typeof window !== "undefined" && window.history.length > 1) {
-                router.back()
-              } else {
-                router.push("/dashboard")
-              }
-            }}
-          >
-            {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
-          </Button>
-          {!canManageBot ? (
-            <Badge
-              title={isKm ? "មើលបានតែប៉ុណ្ណោះ" : "View only"}
-              type="gray"
-            />
-          ) : null}
-        </div>
-
-        {/* Top-right actions: validation + Connect + Copy link + Reset + Rules + Preview + Save */}
-        <div
-          data-canvas-ui
-          className="pointer-events-auto absolute top-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2"
-        >
-          {!isValid ? (
-            <Badge
-              title={
-                isKm
-                  ? `${issueCount} កំហុស`
-                  : `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`
-              }
-              type="red"
-            />
-          ) : null}
-          {onConnectBot ? (
+        {/* Top overlay bar (wraps cleanly on 320px/375px without overlap) */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+          {/* Top-left Back navigation button */}
+          <div data-canvas-ui className="pointer-events-auto flex items-center gap-2">
             <Button
               type="button"
               mode="secondary"
-              size={activeStore.botUsername.trim() ? "icon" : "default"}
-              aria-label={
-                activeStore.botUsername.trim()
-                  ? isKm
-                    ? "ការតភ្ជាប់បូត Telegram"
-                    : "Telegram bot connection"
-                  : undefined
-              }
-              iconStart={
-                activeStore.botUsername.trim() ? undefined : (
+              iconStart={<ArrowLeftIcon aria-hidden="true" className="size-4" />}
+              onClick={() => {
+                if (typeof window !== "undefined" && window.history.length > 1) {
+                  router.back()
+                } else {
+                  router.push("/dashboard")
+                }
+              }}
+            >
+              {isKm ? "ត្រឡប់ក្រោយ" : "Back"}
+            </Button>
+            {!canManageBot ? (
+              <Badge
+                title={isKm ? "មើលបានតែប៉ុណ្ណោះ" : "View only"}
+                type="gray"
+              />
+            ) : null}
+          </div>
+
+          {/* Top-right actions: validation + Connect + Copy link + Reset + Rules + Preview + Save */}
+          <div
+            data-canvas-ui
+            className="pointer-events-auto flex flex-wrap items-center justify-end gap-2"
+          >
+            {!isValid ? (
+              <Badge
+                title={
+                  isKm
+                    ? `${issueCount} កំហុស`
+                    : `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`
+                }
+                type="red"
+              />
+            ) : null}
+            {onConnectBot ? (
+              <Button
+                type="button"
+                mode="secondary"
+                size={activeStore.botUsername.trim() ? "icon" : "default"}
+                aria-label={
+                  activeStore.botUsername.trim()
+                    ? isKm
+                      ? "ការតភ្ជាប់បូត Telegram"
+                      : "Telegram bot connection"
+                    : undefined
+                }
+                iconStart={
+                  activeStore.botUsername.trim() ? undefined : (
+                    <PlugIcon aria-hidden="true" className="size-4" />
+                  )
+                }
+                onClick={onConnectBot}
+              >
+                {activeStore.botUsername.trim() ? (
                   <PlugIcon aria-hidden="true" className="size-4" />
-                )
-              }
-              onClick={onConnectBot}
-            >
-              {activeStore.botUsername.trim() ? (
-                <PlugIcon aria-hidden="true" className="size-4" />
-              ) : isKm ? (
-                "ភ្ជាប់បូត"
-              ) : (
-                "Connect bot"
-              )}
-            </Button>
-          ) : null}
-          {botLinkAction ? (
+                ) : isKm ? (
+                  "ភ្ជាប់បូត"
+                ) : (
+                  "Connect bot"
+                )}
+              </Button>
+            ) : null}
+            {botLinkAction ? (
+              <Button
+                type="button"
+                mode="secondary"
+                size="icon"
+                aria-label={isKm ? "ចម្លងតំណបូត" : "Copy bot link"}
+                onClick={botLinkAction.onCopy}
+              >
+                {botLinkAction.copied ? (
+                  <CheckIcon
+                    aria-hidden="true"
+                    className="size-4 text-green-emphasis"
+                  />
+                ) : (
+                  <CopyIcon aria-hidden="true" className="size-4" />
+                )}
+              </Button>
+            ) : null}
+            {canManageBot && isDirty ? (
+              <Button type="button" mode="ghost" onClick={handleReset}>
+                {isKm ? "បោះបង់" : "Reset"}
+              </Button>
+            ) : null}
             <Button
+              ref={rulesButtonRef}
               type="button"
               mode="secondary"
-              size="icon"
-              aria-label={isKm ? "ចម្លងតំណបូត" : "Copy bot link"}
-              onClick={botLinkAction.onCopy}
-            >
-              {botLinkAction.copied ? (
-                <CheckIcon
-                  aria-hidden="true"
-                  className="size-4 text-green-emphasis"
-                />
-              ) : (
-                <CopyIcon aria-hidden="true" className="size-4" />
+              aria-pressed={rulesOpen}
+              className={cn(
+                rulesOpen &&
+                  "border-blue-border bg-blue-muted-fill text-blue-emphasis"
               )}
-            </Button>
-          ) : null}
-          {canManageBot && isDirty ? (
-            <Button type="button" mode="ghost" onClick={handleReset}>
-              {isKm ? "បោះបង់" : "Reset"}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            mode="secondary"
-            aria-pressed={rulesOpen}
-            className={cn(
-              rulesOpen &&
-                "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-            )}
-            iconStart={<SparklesIcon aria-hidden="true" className="size-4" />}
-            onClick={() =>
-              setRightPanel((prev) => (prev === "rules" ? null : "rules"))
-            }
-          >
-            {isKm ? "ច្បាប់ឆ្លើយតប" : "Rules"}
-          </Button>
-          <Button
-            type="button"
-            mode="secondary"
-            aria-pressed={previewOpen}
-            className={cn(
-              previewOpen &&
-                "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-            )}
-            iconStart={<SmartphoneIcon aria-hidden="true" className="size-4" />}
-            onClick={() =>
-              setRightPanel((prev) => (prev === "preview" ? null : "preview"))
-            }
-          >
-            {isKm ? "មើលជាមុន" : "Preview"}
-          </Button>
-          {canManageBot ? (
-            <Button
-              type="button"
-              mode="primary"
-              disabled={!isDirty || !isValid}
-              loading={{ isLoading: saving }}
-              onClick={() => void handleSave()}
+              iconStart={<SparklesIcon aria-hidden="true" className="size-4" />}
+              onClick={() =>
+                setRightPanel((prev) => (prev === "rules" ? null : "rules"))
+              }
             >
-              {isKm ? "រក្សាទុក" : "Save bot"}
+              {isKm ? "ច្បាប់ឆ្លើយតប" : "Rules"}
             </Button>
-          ) : null}
+            <Button
+              ref={previewButtonRef}
+              type="button"
+              mode="secondary"
+              aria-pressed={previewOpen}
+              className={cn(
+                previewOpen &&
+                  "border-blue-border bg-blue-muted-fill text-blue-emphasis"
+              )}
+              iconStart={<SmartphoneIcon aria-hidden="true" className="size-4" />}
+              onClick={() =>
+                setRightPanel((prev) => (prev === "preview" ? null : "preview"))
+              }
+            >
+              {isKm ? "មើលជាមុន" : "Preview"}
+            </Button>
+            {canManageBot ? (
+              <Button
+                type="button"
+                mode="primary"
+                disabled={!isDirty}
+                loading={{ isLoading: saving }}
+                onClick={() => void handleSave()}
+              >
+                {isKm ? "រក្សាទុក" : "Save bot"}
+              </Button>
+            ) : null}
+          </div>
         </div>
 
-        {/* Floating Bottom Toolbar */}
+        {/* Floating Bottom Controls */}
         <div
           data-canvas-ui
-          role="toolbar"
-          aria-label="Workflow toolbar"
-          className="absolute bottom-6 left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 origin-bottom items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-gray bg-bg-primary/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:translate-y-2 starting:scale-[0.97] starting:opacity-0 motion-reduce:transition-none"
+          role="group"
+          aria-label={isKm ? "ឧបករណ៍ផ្ទាំងរចនា" : "Canvas controls"}
+          className="absolute bottom-6 left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 origin-bottom items-center gap-1.5 overflow-x-auto rounded-2xl border border-border-gray bg-bg-primary/95 px-3 py-2 backdrop-blur-xs transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:opacity-0 motion-safe:starting:translate-y-2 motion-safe:starting:scale-[0.97] motion-reduce:transition-none"
         >
           {canManageBot && selected.kind === "item" && selectedItem ? (
             <>
@@ -1897,16 +2323,30 @@ function BotCanvasStudioInner({
               type="button"
               mode="ghost"
               size="icon"
-              aria-label="Zoom out"
+              aria-label={isKm ? "បង្រួម" : "Zoom out"}
               disabled={zoom <= MIN_ZOOM}
-              onClick={() => zoomAround(zoom - 0.12)}
+              onClick={() =>
+                zoomAround(
+                  Math.round((zoomRef.current - ZOOM_STEP) * 100) / 100,
+                  undefined,
+                  undefined,
+                  { announce: true }
+                )
+              }
             >
               <MinusIcon aria-hidden="true" className="size-4" />
             </Button>
             <button
               type="button"
-              onClick={() => zoomAround(1)}
-              className="min-w-12 cursor-pointer rounded-md px-1.5 py-1.5 text-center font-mono text-body-small-medium text-text-primary tabular-nums hover:bg-control-hover"
+              aria-label={
+                isKm
+                  ? `${Math.round(zoom * 100)}%, កំណត់ពង្រីក 100%`
+                  : `${Math.round(zoom * 100)}%, reset zoom to 100%`
+              }
+              onClick={() =>
+                zoomAround(1, undefined, undefined, { announce: true })
+              }
+              className="min-w-12 cursor-pointer rounded-md px-1.5 py-1.5 text-center font-mono text-body-small-medium text-text-primary tabular-nums hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -1914,9 +2354,16 @@ function BotCanvasStudioInner({
               type="button"
               mode="ghost"
               size="icon"
-              aria-label="Zoom in"
+              aria-label={isKm ? "ពង្រីក" : "Zoom in"}
               disabled={zoom >= MAX_ZOOM}
-              onClick={() => zoomAround(zoom + 0.12)}
+              onClick={() =>
+                zoomAround(
+                  Math.round((zoomRef.current + ZOOM_STEP) * 100) / 100,
+                  undefined,
+                  undefined,
+                  { announce: true }
+                )
+              }
             >
               <PlusIcon aria-hidden="true" className="size-4" />
             </Button>
@@ -1924,7 +2371,7 @@ function BotCanvasStudioInner({
               type="button"
               mode="ghost"
               size="icon"
-              aria-label="Fit workflow"
+              aria-label={isKm ? "សមល្មមផ្ទាំង" : "Fit workflow"}
               onClick={fitView}
             >
               <Maximize2Icon aria-hidden="true" className="size-4" />
@@ -1933,11 +2380,18 @@ function BotCanvasStudioInner({
               type="button"
               mode="ghost"
               size="icon"
-              aria-label="Reset node positions"
+              aria-label={
+                isKm ? "កំណត់ទីតាំងដើម" : "Reset node positions"
+              }
               onClick={() => {
                 setOffsets({})
-                setZoom(1)
-                setPan({ x: 24, y: 56 })
+                commitZoom(1)
+                commitPan({ x: 24, y: 56 })
+                announce(
+                  isKm
+                    ? "បានកំណត់ទីតាំងដើម និងពង្រីក 100%"
+                    : "Reset layout and zoom to 100%"
+                )
               }}
             >
               <RotateCcwIcon aria-hidden="true" className="size-4" />
@@ -1951,7 +2405,7 @@ function BotCanvasStudioInner({
         <aside
           data-canvas-ui
           aria-label="Telegram bot preview"
-          className="flex w-96 max-w-full shrink-0 origin-right flex-col border-s border-border-gray bg-bg-primary transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:translate-x-4 starting:opacity-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 motion-reduce:transition-none"
+          className="flex w-96 max-w-full shrink-0 origin-right flex-col border-s border-border-gray bg-bg-primary transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:opacity-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 motion-safe:starting:translate-x-4 motion-reduce:transition-none"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-gray px-5 py-3.5">
             <div className="flex min-w-0 items-center gap-3">
@@ -1971,6 +2425,7 @@ function BotCanvasStudioInner({
             </div>
 
             <Button
+              ref={previewCloseRef}
               type="button"
               mode="ghost"
               size="icon"
@@ -2045,7 +2500,7 @@ function BotCanvasStudioInner({
                         setPreviewCommandsOpen(false)
                         openInPlaceEdit({ kind: "commands" })
                       }}
-                      className="cursor-pointer text-body-mini-medium text-blue-emphasis hover:underline"
+                      className="cursor-pointer rounded-sm text-body-mini-medium text-blue-emphasis hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       {isKm ? "កែសម្រួល" : "Edit"}
                     </button>
@@ -2059,7 +2514,7 @@ function BotCanvasStudioInner({
                       setPreviewCommandsOpen(false)
                       openInPlaceEdit({ kind: "commands" })
                     }}
-                    className="flex cursor-pointer items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-body-small-regular hover:bg-control-hover"
+                    className="flex cursor-pointer items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-body-small-regular hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
                   >
                     <span className="shrink-0 font-mono text-text-primary">
                       /{cmd.command || "cmd"}
@@ -2119,7 +2574,7 @@ function BotCanvasStudioInner({
                           setPreviewCommandsOpen(false)
                         }}
                         className={cn(
-                          "flex h-11 cursor-pointer items-center justify-center rounded-lg border px-3 text-body-small-medium transition-colors duration-150 motion-reduce:transition-none",
+                          "flex h-11 cursor-pointer items-center justify-center rounded-lg border px-3 text-body-small-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
                           isActive
                             ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
                             : "border-border-gray bg-control-bg text-text-primary hover:bg-control-hover"
@@ -2148,13 +2603,14 @@ function BotCanvasStudioInner({
         <aside
           data-canvas-ui
           aria-label="Bot automation rules"
-          className="flex w-full max-w-lg shrink-0 origin-right flex-col border-s border-border-gray bg-bg-primary transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:translate-x-4 starting:opacity-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 motion-reduce:transition-none"
+          className="flex w-full max-w-lg shrink-0 origin-right flex-col border-s border-border-gray bg-bg-primary transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] starting:opacity-0 max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 lg:relative lg:z-20 motion-safe:starting:translate-x-4 motion-reduce:transition-none"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-gray px-5 py-3.5">
             <span className="text-body-medium text-text-primary">
               {isKm ? "ច្បាប់ឆ្លើយតបស្វ័យប្រវត្តិ" : "Automation & keyword rules"}
             </span>
             <Button
+              ref={rulesCloseRef}
               type="button"
               mode="ghost"
               size="icon"
