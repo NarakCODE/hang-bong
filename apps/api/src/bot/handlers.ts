@@ -14,6 +14,7 @@ import {
   clearConversationAutomationPause,
   CommerceError,
   findStoreConversationByChat,
+  getPublicStoreDelivery,
   recordInboundEvent,
   recordInboundMessage,
   updateMessageReactionsByProviderId,
@@ -27,6 +28,7 @@ import {
   handleTelegramAiAutoReply,
   handoverTelegramSupportToHuman,
   isAiAutoReplyConfigured,
+  type TelegramAiAutoReplyOutcome,
 } from "../lib/ai-reply.js"
 import { AppError } from "../lib/errors.js"
 import { escapeHtml } from "../lib/html.js"
@@ -113,7 +115,15 @@ import {
   renderText,
   type BotStoreContext,
 } from "./telegram-ui.js"
-import { isGreetingTriggerText } from "./waiter-pure.js"
+import {
+  classifyBotIntent,
+  FALLBACK_MENU_COOLDOWN_SECONDS,
+  fallbackMenuCooldownRedisKey,
+  formatDeliverySummaryHtml,
+  formatLocationSummaryHtml,
+  formatProductMatchesHtml,
+  resolveReplyLocaleFromText,
+} from "./intent-pure.js"
 import {
   handleWaiterAddressCapture,
   handleWaiterCallback,
@@ -699,11 +709,6 @@ export function registerBotHandlers(
       )
     }
 
-    if (isGreetingTriggerText(text)) {
-      await showCleanGreetingOrResume(ctx, botCtx, customer, screen)
-      return
-    }
-
     if (screen.waiter?.stage === "contact_phone") {
       if (await handleWaiterPhoneCapture(ctx, botCtx, customer, text, screen)) {
         return
@@ -747,11 +752,12 @@ export function registerBotHandlers(
     }
 
     const chatId = ctx.chat.id
-    const locale = resolveBotLocale(
+    const baseLocale = resolveBotLocale(
       store.botUiConfigJson,
       screen,
       customer.languageCode ?? ctx.from?.language_code
     )
+    const locale = resolveReplyLocaleFromText(text, baseLocale)
     const copy = getBotCopy(locale)
 
     if (isPaymentTransferClaimText(text)) {
@@ -807,6 +813,167 @@ export function registerBotHandlers(
       return
     }
 
+    if (!supportSessionActive) {
+      const catalogSnapshot = await publicCatalog(store.id).catch(() => null)
+      const intent = classifyBotIntent({
+        text,
+        fallbackLocale: baseLocale,
+        catalogProducts: catalogSnapshot?.products,
+        supportSessionActive: false,
+      })
+      const intentLocale = intent.locale
+      const km = intentLocale === "km"
+      const ensureStartedScreen = async () =>
+        screen.started
+          ? screen
+          : patchScreen(store.id, chatId, { started: true }, screen)
+
+      if (intent.kind === "acknowledgement") {
+        return
+      }
+
+      if (intent.kind === "greeting") {
+        await showCleanGreetingOrResume(ctx, botCtx, customer, screen, {
+          locale: intentLocale,
+        })
+        return
+      }
+
+      if (intent.kind === "orders") {
+        const startedScreen = await ensureStartedScreen()
+        await showOrders(ctx, store, customer, startedScreen)
+        return
+      }
+
+      if (intent.kind === "support") {
+        const startedScreen = await ensureStartedScreen()
+        await openAction(ctx, botCtx, "support", customer, startedScreen)
+        return
+      }
+
+      if (intent.kind === "language" && store.botUiConfigJson.language === "both") {
+        const startedScreen = await ensureStartedScreen()
+        await showLanguage(ctx, botCtx, customer, startedScreen)
+        return
+      }
+
+      if (intent.kind === "catalog_browse") {
+        const startedScreen = await ensureStartedScreen()
+        await openAction(ctx, botCtx, "catalog", customer, startedScreen)
+        return
+      }
+
+      if (intent.kind === "delivery") {
+        await ensureStartedScreen()
+        const delivery = await getPublicStoreDelivery(store.id)
+        const html = formatDeliverySummaryHtml({
+          storeName: store.name,
+          delivery,
+          currency: store.currency,
+          locale: intentLocale,
+        })
+        const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
+        const menuBtn: BotButtonSpec = miniAppUrl.startsWith("https://")
+          ? {
+              text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
+              webAppUrl: miniAppUrl,
+              style: "primary",
+            }
+          : {
+              text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
+              data: "m:catalog",
+              style: "primary",
+            }
+        await renderText(
+          ctx,
+          html,
+          inlineRows(
+            [
+              [menuBtn],
+              [
+                {
+                  text: km ? "💬 ជជែកជាមួយបុគ្គលិក" : "💬 Talk to Team",
+                  data: "m:support",
+                },
+              ],
+            ],
+            { config: store.botUiConfigJson }
+          )
+        )
+        return
+      }
+
+      if (intent.kind === "location") {
+        await ensureStartedScreen()
+        const { html, mapUrl } = formatLocationSummaryHtml({
+          storeName: store.name,
+          location: store.location,
+          locationDetail: store.locationJson,
+          locale: intentLocale,
+        })
+        const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
+        const rows: BotButtonSpec[][] = []
+        if (mapUrl) {
+          rows.push([{ text: km ? "🗺 បើកផែនទី" : "🗺 Open Map", url: mapUrl }])
+        }
+        rows.push([
+          miniAppUrl.startsWith("https://")
+            ? {
+                text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
+                webAppUrl: miniAppUrl,
+                style: "primary",
+              }
+            : {
+                text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
+                data: "m:catalog",
+                style: "primary",
+              },
+        ])
+        rows.push([
+          {
+            text: km ? "💬 ជជែកជាមួយបុគ្គលិក" : "💬 Talk to Team",
+            data: "m:support",
+          },
+        ])
+        await renderText(ctx, html, inlineRows(rows, { config: store.botUiConfigJson }))
+        return
+      }
+
+      if (intent.kind === "product_query") {
+        await ensureStartedScreen()
+        const html = formatProductMatchesHtml({
+          matches: intent.matches,
+          currency: store.currency,
+          locale: intentLocale,
+        })
+        const baseAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
+        const rows: BotButtonSpec[][] = intent.matches.map((product) => {
+          const btnLabel =
+            km && product.nameKm?.trim() ? product.nameKm.trim() : product.name
+          return [
+            baseAppUrl.startsWith("https://")
+              ? {
+                  text: btnLabel.slice(0, 40),
+                  webAppUrl: `${baseAppUrl}?product=${encodeURIComponent(product.id)}`,
+                }
+              : {
+                  text: btnLabel.slice(0, 40),
+                  data: `p:${product.id}`,
+                },
+          ]
+        })
+        rows.push([
+          {
+            text: km ? "📋 មើលម៉ឺនុយទាំងអស់" : "📋 Browse all products",
+            data: "m:catalog",
+          },
+        ])
+        await renderText(ctx, html, inlineRows(rows, { config: store.botUiConfigJson }))
+        return
+      }
+    }
+
+    let aiOutcome: TelegramAiAutoReplyOutcome | null = null
     await handleTelegramAiAutoReply({
       ctx,
       store,
@@ -820,6 +987,7 @@ export function registerBotHandlers(
         ? buildSupportReplyFooter(copy)
         : undefined,
       onOutcome: async (outcome) => {
+        aiOutcome = outcome
         if (!supportSessionActive) return
         if (outcome === "replied") {
           await patchScreen(
@@ -845,6 +1013,28 @@ export function registerBotHandlers(
         }
       },
     })
+
+    if (
+      !supportSessionActive &&
+      aiOutcome !== "replied" &&
+      aiOutcome !== "needs_human"
+    ) {
+      const allowed = await redis
+        .set(
+          fallbackMenuCooldownRedisKey(store.id, chatId),
+          "1",
+          "EX",
+          FALLBACK_MENU_COOLDOWN_SECONDS,
+          "NX"
+        )
+        .then((res) => res === "OK")
+        .catch(() => false)
+      if (allowed) {
+        await showCleanGreetingOrResume(ctx, botCtx, customer, screen, {
+          locale,
+        })
+      }
+    }
   })
 
   bot.on("message:photo", async (ctx) => {

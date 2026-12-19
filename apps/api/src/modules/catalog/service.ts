@@ -712,7 +712,19 @@ export async function publishProductToChannel(
 export async function deleteProduct(storeId: string, productId: string) {
   const existing = await requireProduct(storeId, productId)
   try {
-    await db.delete(products).where(eq(products.id, existing.id))
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(productVariants)
+        .where(
+          and(
+            eq(productVariants.storeId, storeId),
+            eq(productVariants.productId, existing.id)
+          )
+        )
+      await tx
+        .delete(products)
+        .where(and(eq(products.storeId, storeId), eq(products.id, existing.id)))
+    })
     await invalidatePublicCatalog(storeId)
     emitStoreSyncAction({
       storeId,
@@ -726,7 +738,7 @@ export async function deleteProduct(storeId: string, productId: string) {
       const [row] = await db
         .update(products)
         .set({ active: false, updatedAt: new Date() })
-        .where(eq(products.id, existing.id))
+        .where(and(eq(products.storeId, storeId), eq(products.id, existing.id)))
         .returning()
       await invalidatePublicCatalog(storeId)
       emitStoreSyncAction({
