@@ -7,6 +7,7 @@ import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcru
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { SidebarTrigger, useSidebar } from "@workspace/ui/components/ui/sidebar"
+import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
@@ -38,6 +39,7 @@ function resolveBreadcrumbItems(
   pathname: string,
   labels: (typeof NAV_LABELS)["en"],
   products: ProductRecord[],
+  stores: readonly { id: string; name: string }[],
   locale: Locale
 ): CrumbEntry[] {
   const opsLabel = locale === "km" ? "ប្រតិបត្តិការ" : "Workspace"
@@ -117,6 +119,24 @@ function resolveBreadcrumbItems(
       { label: labels.settings },
     ]
   }
+  if (pathname.startsWith("/dashboard/stores/")) {
+    const rawSegment =
+      pathname.slice("/dashboard/stores/".length).split("/")[0] ?? ""
+    if (rawSegment) {
+      let storeId = rawSegment
+      try {
+        storeId = decodeURIComponent(rawSegment)
+      } catch {
+        storeId = rawSegment
+      }
+      const matched = stores.find((item) => item.id === storeId)
+      return [
+        { label: storeLabel, href: "/dashboard/stores" },
+        { label: labels.stores, href: "/dashboard/stores" },
+        { label: matched?.name || routeTitle },
+      ]
+    }
+  }
   if (pathname.startsWith("/dashboard/stores")) {
     return [
       { label: storeLabel, href: "/dashboard/stores" },
@@ -140,6 +160,7 @@ export function DashboardHeader() {
   const router = useRouter()
   const { state, isMobile } = useSidebar()
   const showSidebarExpand = isMobile || state === "collapsed"
+  const access = useAccess()
   const {
     activeStore,
     locale,
@@ -153,6 +174,7 @@ export function DashboardHeader() {
     pathname,
     NAV_LABELS[locale],
     products,
+    access?.memberships ?? [],
     locale
   )
 
