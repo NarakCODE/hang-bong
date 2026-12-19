@@ -9,8 +9,178 @@ import { Input } from "@workspace/ui/components/ui/input"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { generateQrMatrix } from "@/lib/qr-svg"
+import { cn } from "@/lib/utils"
 
 export const BOTFATHER_DEEPLINK = "https://t.me/BotFather"
+
+function buildQrSvgPath(size: number, modules: readonly boolean[]): string {
+  let path = ""
+  for (let idx = 0; idx < modules.length; idx += 1) {
+    if (!modules[idx]) continue
+    const x = idx % size
+    const y = Math.floor(idx / size)
+    path += `M${x} ${y}h1v1h-1z`
+  }
+  return path
+}
+
+const BOTFATHER_QR_MATRIX = generateQrMatrix(BOTFATHER_DEEPLINK)
+const BOTFATHER_QR_PATH = buildQrSvgPath(
+  BOTFATHER_QR_MATRIX.size,
+  BOTFATHER_QR_MATRIX.modules
+)
+
+export interface BotFatherDeeplinkPanelProps {
+  isKm?: boolean
+  variant?: "surface" | "embedded"
+  showCommandHint?: boolean
+  className?: string
+}
+
+export function BotFatherDeeplinkPanel({
+  isKm = false,
+  variant = "surface",
+  showCommandHint = true,
+  className,
+}: BotFatherDeeplinkPanelProps) {
+  const [copied, setCopied] = React.useState(false)
+  const copyTimerRef = React.useRef<number | null>(null)
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleCopyLink = () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+      toast.error({
+        heading: isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link",
+      })
+      return
+    }
+    void navigator.clipboard.writeText(BOTFATHER_DEEPLINK).then(
+      () => {
+        setCopied(true)
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current)
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopied(false)
+          copyTimerRef.current = null
+        }, 2000)
+        toast.success({
+          heading: isKm ? "បានចម្លងតំណ @BotFather" : "BotFather link copied",
+        })
+      },
+      () => {
+        toast.error({
+          heading: isKm ? "មិនអាចចម្លងតំណបានទេ" : "Could not copy link",
+        })
+      }
+    )
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4",
+        variant === "surface" && "rounded-lg bg-bg-secondary p-3.5",
+        className
+      )}
+    >
+      {/* Keep QR dark-on-light in both light and .dark themes for phone camera scanning */}
+      <div className="flex size-28 shrink-0 items-center justify-center self-start rounded-lg bg-text-white p-2 text-text-black ring-1 ring-inset ring-border sm:self-center">
+        <svg
+          viewBox={`-2 -2 ${BOTFATHER_QR_MATRIX.size + 4} ${BOTFATHER_QR_MATRIX.size + 4}`}
+          role="img"
+          aria-label={
+            isKm
+              ? "កូដ QR សម្រាប់បើក @BotFather ក្នុង Telegram"
+              : "QR code to open @BotFather in Telegram"
+          }
+          shapeRendering="crispEdges"
+          className="size-full"
+        >
+          <path d={BOTFATHER_QR_PATH} fill="currentColor" />
+        </svg>
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex flex-col gap-0.5">
+          <span
+            className={cn(
+              "text-body-small-medium text-text-primary",
+              isKm && "leading-relaxed"
+            )}
+          >
+            {isKm ? "ស្កេន ឬបើក @BotFather" : "Scan or open @BotFather"}
+          </span>
+          <p
+            className={cn(
+              "text-body-mini-regular text-text-secondary",
+              isKm && "leading-relaxed"
+            )}
+          >
+            {showCommandHint
+              ? isKm
+                ? "ស្កេនដោយទូរស័ព្ទ ឬបើកតំណ Telegram រួចផ្ញើ /newbot ឬ /mybots។"
+                : "Scan with your phone or open in Telegram, then send /newbot or /mybots."
+              : isKm
+                ? "ស្កេនដោយទូរស័ព្ទ ឬបើកតំណ Telegram ខាងក្រោម។"
+                : "Scan with your phone or open the Telegram link below."}
+          </p>
+        </div>
+
+        <a
+          href={BOTFATHER_DEEPLINK}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-fit max-w-full font-mono text-body-mini-medium break-all text-brand-text underline-offset-4 transition-colors duration-150 ease-out hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+        >
+          {BOTFATHER_DEEPLINK}
+          <span className="sr-only">
+            {isKm ? " (បើកក្នុងផ្ទាំងថ្មី)" : " (opens in a new tab)"}
+          </span>
+        </a>
+
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <Button asChild mode="secondary" size="small">
+            <a
+              href={BOTFATHER_DEEPLINK}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>{isKm ? "បើក Telegram" : "Open Telegram"}</span>
+              <span className="sr-only">
+                {isKm ? " (បើកក្នុងផ្ទាំងថ្មី)" : " (opens in a new tab)"}
+              </span>
+            </a>
+          </Button>
+          <Button
+            type="button"
+            mode="ghost"
+            size="small"
+            iconStart={copied ? "check" : "copy"}
+            onClick={handleCopyLink}
+          >
+            {copied
+              ? isKm
+                ? "បានចម្លង"
+                : "Copied"
+              : isKm
+                ? "ចម្លងតំណ"
+                : "Copy link"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 const BOT_TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{18,}$/
 
@@ -120,7 +290,8 @@ export function ConnectTelegramBotDialogView({
         </Dialog.Header>
 
         <form id={formId} noValidate onSubmit={onSubmit}>
-          <Dialog.Body className="flex flex-col gap-3">
+          <Dialog.Body className="flex flex-col gap-4">
+            <BotFatherDeeplinkPanel isKm={isKm} />
             <Input
               ref={tokenInputRef}
               name="botToken"
@@ -156,8 +327,8 @@ export function ConnectTelegramBotDialogView({
               placeholder="123456789:AAH..."
               hint={
                 isKm
-                  ? "បើក @BotFather ក្នុង Telegram ផ្ញើ /newbot ឬ /mybots រួចចម្លង HTTP API token មកដាក់ទីនេះ។"
-                  : "Open @BotFather in Telegram, send /newbot or /mybots, and paste the HTTP API token."
+                  ? "ដាក់ HTTP API token ដែលទទួលបានពី @BotFather។"
+                  : "Paste the HTTP API token returned by @BotFather."
               }
               reserveFeedbackSpace
               value={botToken}

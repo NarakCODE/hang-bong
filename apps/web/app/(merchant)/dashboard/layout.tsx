@@ -25,7 +25,7 @@ export default function DashboardLayout({
       <SidebarInset
         id="main-content"
         tabIndex={-1}
-        className="min-h-svh pb-16 outline-none md:pb-0"
+        className="min-h-svh scroll-pt-14 pb-16 outline-none md:pb-0"
       >
         <ImpersonationBanner />
         <DashboardHeader />

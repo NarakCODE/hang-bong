@@ -1,22 +1,22 @@
 "use client"
 
-import * as React from "react"
-import Image from "next/image"
 import { StoreIcon } from "lucide-react"
 
+import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { cn } from "@/lib/utils"
 
-export type StoreLogoSize = "xs" | "sm" | "md" | "lg"
+export type StoreLogoSize = "xs" | "sm" | "md" | "lg" | "xl"
 
 const SIZE_CLASSES: Record<
   StoreLogoSize,
-  { frame: string; icon: string; px: number }
+  { radius: string; icon: string; px: number }
 > = {
-  xs: { frame: "size-4 rounded-xs", icon: "size-4", px: 16 },
-  sm: { frame: "size-5 rounded-sm", icon: "size-4", px: 20 },
-  md: { frame: "size-8 rounded-md", icon: "size-4", px: 32 },
-  lg: { frame: "size-10 rounded-lg", icon: "size-5", px: 40 },
+  xs: { radius: "rounded-xs", icon: "size-3", px: 16 },
+  sm: { radius: "rounded-sm", icon: "size-3.5", px: 20 },
+  md: { radius: "rounded-md", icon: "size-4", px: 32 },
+  lg: { radius: "rounded-lg", icon: "size-5", px: 40 },
+  xl: { radius: "rounded-xl", icon: "size-6", px: 56 },
 }
 
 export interface StoreLogoProps {
@@ -26,53 +26,24 @@ export interface StoreLogoProps {
   className?: string
 }
 
-/** Framed square store logo with inset hairline ring and unboxed StoreIcon fallback on missing or failed image. */
+/** Store avatar logo built on NarakUI Avatar with a StoreIcon fallback on missing or failed image. */
 export function StoreLogo({
   src,
   name,
   size = "md",
   className,
 }: StoreLogoProps) {
-  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
-  const resolved = toSafeMediaUrl(src)
-  const showImage = Boolean(resolved) && failedSrc !== resolved
   const spec = SIZE_CLASSES[size]
-
-  if (showImage && resolved) {
-    return (
-      <span
-        className={cn(
-          "relative inline-flex shrink-0 overflow-hidden bg-bg-secondary ring-1 ring-inset ring-border",
-          spec.frame,
-          className
-        )}
-      >
-        <Image
-          src={resolved}
-          alt={name}
-          width={spec.px}
-          height={spec.px}
-          unoptimized
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailedSrc(resolved)}
-          className="size-full object-cover"
-        />
-      </span>
-    )
-  }
-
   return (
-    <span
-      role="img"
-      aria-label={name}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center text-text-secondary",
-        spec.frame,
-        className
-      )}
-    >
-      <StoreIcon aria-hidden="true" className={cn("shrink-0", spec.icon)} />
-    </span>
+    <Avatar
+      src={toSafeMediaUrl(src) ?? undefined}
+      fallbackText={name}
+      imageAlt={name}
+      size={spec.px}
+      fallback={
+        <StoreIcon aria-hidden="true" className={cn("shrink-0", spec.icon)} />
+      }
+      className={cn(spec.radius, "after:hidden", className)}
+    />
   )
 }

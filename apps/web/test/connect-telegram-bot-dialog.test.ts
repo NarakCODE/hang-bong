@@ -4,6 +4,8 @@ import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import {
+  BOTFATHER_DEEPLINK,
+  BotFatherDeeplinkPanel,
   ConnectTelegramBotDialogView,
   validateTelegramBotToken,
 } from "@/components/dashboard/connect-telegram-bot-dialog"
@@ -65,4 +67,30 @@ test("ConnectTelegramBotDialogView exposes accessible form labels, validation, a
   assert.match(busyHtml, /aria-busy="true"/)
   assert.match(busyHtml, /Connecting…/)
   assert.doesNotMatch(busyHtml, /<button[^>]*type="submit"[^>]*\sdisabled(?:=|\s|>)/i)
+})
+
+test("BotFatherDeeplinkPanel renders a scannable dark-on-light QR code and visible deeplink", () => {
+  const enHtml = renderToStaticMarkup(
+    React.createElement(BotFatherDeeplinkPanel)
+  )
+  assert.match(enHtml, /role="img"/)
+  assert.match(enHtml, /aria-label="QR code to open @BotFather in Telegram"/)
+  assert.match(enHtml, /<path d="M\d+ \d+h1v1h-1z/)
+  assert.match(enHtml, /bg-text-white[^"]*text-text-black/)
+  assert.match(enHtml, new RegExp(`href="${BOTFATHER_DEEPLINK}"`))
+  assert.match(enHtml, />https:\/\/t\.me\/BotFather</)
+  assert.match(enHtml, /Open Telegram/)
+  assert.match(enHtml, /Copy link/)
+
+  const kmHtml = renderToStaticMarkup(
+    React.createElement(BotFatherDeeplinkPanel, {
+      isKm: true,
+      variant: "embedded",
+      showCommandHint: false,
+    })
+  )
+  assert.match(kmHtml, /កូដ QR សម្រាប់បើក @BotFather ក្នុង Telegram/)
+  assert.match(kmHtml, /បើក Telegram/)
+  assert.match(kmHtml, /ចម្លងតំណ/)
+  assert.doesNotMatch(kmHtml, /bg-bg-secondary/)
 })

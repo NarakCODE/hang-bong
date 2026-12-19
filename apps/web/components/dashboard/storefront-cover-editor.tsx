@@ -175,7 +175,7 @@ export function StorefrontCoverEditor({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           className={cn(
-            "group relative aspect-3/1 w-full overflow-hidden border-b border-border-gray bg-bg-secondary",
+            "group relative min-h-36 w-full overflow-hidden border-b border-border-gray bg-bg-secondary sm:aspect-3/1 sm:min-h-0",
             compact && "rounded-xl border",
             isDragging && "bg-brand-tint-subtle"
           )}
@@ -212,7 +212,7 @@ export function StorefrontCoverEditor({
               ) : null}
 
               {canEdit ? (
-                <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+                <div className="absolute top-3 end-3 z-10 flex items-center gap-1.5">
                   {uploading ? (
                     <div className="inline-flex h-7 items-center gap-1.5 rounded-md bg-bg-primary/95 px-2.5 text-body-mini-medium text-text-primary ring-1 ring-border-gray">
                       <Spinner speed="fast" aria-hidden="true" className="size-3.5" />
@@ -252,7 +252,7 @@ export function StorefrontCoverEditor({
               disabled={isWorking}
               onClick={() => fileInputRef.current?.click()}
               className={cn(
-                "flex size-full cursor-pointer flex-col items-center justify-center gap-1.5 px-4 text-center transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none",
+                "flex min-h-36 w-full cursor-pointer flex-col items-center justify-center gap-1.5 px-4 pt-3 pb-10 text-center transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:size-full sm:py-4",
                 isDragging
                   ? "bg-brand-tint-subtle"
                   : "bg-bg-secondary/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-bg-secondary"
@@ -278,7 +278,7 @@ export function StorefrontCoverEditor({
                     ? "Drop photo to set cover"
                     : "Upload storefront cover"}
               </span>
-              <span className="text-body-mini-regular text-text-tertiary">
+              <span className="max-w-xs text-body-mini-regular text-text-tertiary">
                 Recommended 1500 × 500 (3:1) · JPG, PNG, WebP up to 5 MB
               </span>
             </button>
@@ -293,17 +293,17 @@ export function StorefrontCoverEditor({
 
         {/* Storefront identity lockup overlapping bottom seam */}
         {!compact ? (
-          <div className="flex items-end justify-between gap-3 px-4 pt-0 pb-4 sm:px-5">
-            <div className="flex min-w-0 items-end gap-3">
-              <div className="-mt-6 shrink-0 rounded-xl bg-bg-primary p-1 ring-1 ring-border-gray">
-                <StoreLogo src={logoUrl} name={storeName} size="lg" />
+          <div className="flex min-w-0 items-start justify-between gap-3 px-4 pt-0 pb-4 sm:px-5">
+            <div className="flex min-w-0 flex-1 items-start gap-3.5">
+              <div className="relative z-10 -mt-7 shrink-0 rounded-xl">
+                <StoreLogo src={logoUrl} name={storeName} size="xl" />
               </div>
-              <div className="flex min-w-0 flex-col gap-0.5 pt-2">
-                <span className="truncate text-body-small-medium text-text-primary">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-2">
+                <span className="wrap-anywhere text-body-small-medium text-text-primary">
                   {storeName}
                 </span>
                 {subtitle ? (
-                  <span className="truncate font-mono text-body-mini-regular text-text-secondary">
+                  <span className="wrap-anywhere font-mono text-body-mini-regular text-text-secondary">
                     {subtitle}
                   </span>
                 ) : null}
