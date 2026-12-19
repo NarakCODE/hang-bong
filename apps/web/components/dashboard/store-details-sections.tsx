@@ -453,6 +453,7 @@ function LocationSettingsRows({
       <SettingsRow
         title="Coordinates"
         htmlFor={`${idPrefix}-lat`}
+        align="start"
         description="Optional map pin."
         action={
           <div className={cn("flex flex-col gap-1.5", SETTINGS_CONTROL_CLASS)}>
