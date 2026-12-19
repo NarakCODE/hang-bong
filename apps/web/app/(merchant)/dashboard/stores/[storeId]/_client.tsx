@@ -491,9 +491,9 @@ function StoreDetailsEditor({
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 pt-6 pb-10 sm:px-6 md:pt-8 md:pb-12">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-6 pb-10 sm:px-6 md:pt-8 md:pb-12">
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h1
               className={cn(
                 "min-w-0 wrap-anywhere text-title-small-medium text-text-primary",
@@ -502,27 +502,29 @@ function StoreDetailsEditor({
             >
               {name || store.name}
             </h1>
-            {isCurrentActive ? (
-              <Badge title={isKm ? "កំពុងប្រើ" : "Active"} type="blue" size="micro" />
-            ) : store.status === "draft" ? (
-              <Badge title={isKm ? "ព្រាង" : "Draft"} type="gray" size="micro" />
-            ) : null}
-            <span className="text-body-mini-regular text-text-tertiary">
-              {STORE_ROLE_META[store.role].label}
-            </span>
+            <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
+              {isCurrentActive ? (
+                <Badge title={isKm ? "កំពុងប្រើ" : "Active"} type="blue" size="micro" />
+              ) : store.status === "draft" ? (
+                <Badge title={isKm ? "ព្រាង" : "Draft"} type="gray" size="micro" />
+              ) : null}
+              <span className="text-body-mini-regular text-text-tertiary">
+                {STORE_ROLE_META[store.role].label}
+              </span>
+              <span
+                role="status"
+                aria-live="polite"
+                className={cn(
+                  "text-body-mini-medium whitespace-nowrap text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
+                  saveStatus === "idle" ? "opacity-0" : "opacity-100"
+                )}
+              >
+                {saveStatusText ? `· ${saveStatusText}` : ""}
+              </span>
+            </div>
           </div>
 
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-            <span
-              role="status"
-              aria-live="polite"
-              className={cn(
-                "shrink-0 text-body-mini-medium whitespace-nowrap text-text-secondary transition-opacity duration-150 ease-out motion-reduce:transition-none",
-                saveStatus === "idle" ? "opacity-0" : "opacity-100"
-              )}
-            >
-              {saveStatusText}
-            </span>
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 sm:justify-end sm:pt-0.5">
             <Tooltip
               content={isKm ? "ចម្លងតំណហាង" : "Copy storefront link"}
               side="bottom"

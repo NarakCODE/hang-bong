@@ -37,9 +37,13 @@ import {
   InputOTPSlot,
 } from "@workspace/ui/components/ui/input-otp"
 import { Tag } from "@workspace/ui/components/ui/pill-tag"
+import { Separator } from "@workspace/ui/components/ui/separator"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { toast } from "@workspace/ui/components/ui/toast"
-import { BOTFATHER_DEEPLINK } from "@/components/dashboard/connect-telegram-bot-dialog"
+import {
+  BOTFATHER_DEEPLINK,
+  BotFatherDeeplinkPanel,
+} from "@/components/dashboard/connect-telegram-bot-dialog"
 import { LocationPicker } from "@/components/location/location-picker"
 import {
   BUSINESS_TYPE_KM_LABELS,
@@ -1131,62 +1135,70 @@ export function OnboardingWizard({
                   </Button>
                 ) : null}
 
-                <div className="flex flex-col gap-2 rounded-lg bg-bg-secondary p-4">
-                  <span
-                    className={cn(
-                      "text-body-small-medium text-text-primary",
-                      isKm && "leading-relaxed"
-                    )}
-                  >
-                    {copy.bot.guideTitle}
-                  </span>
-                  <ol
-                    className={cn(
-                      "list-decimal space-y-1.5 pl-4 text-body-small-regular text-text-secondary",
-                      isKm && "leading-relaxed"
-                    )}
-                  >
-                    <li>
-                      {copy.bot.guideOpenPrefix}
-                      <a
-                        href={BOTFATHER_DEEPLINK}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-body-small-medium text-text-primary underline underline-offset-4 hover:text-brand-text"
-                      >
-                        @BotFather
-                      </a>
-                      {copy.bot.guideOpenSuffix}
-                    </li>
-                    <li>
-                      {isKm ? (
-                        <>
-                          ផ្ញើ{" "}
-                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
-                            /newbot
-                          </code>{" "}
-                          ឬ{" "}
-                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
-                            /mybots
-                          </code>{" "}
-                          រួចជ្រើសរើសបូតរបស់អ្នក។
-                        </>
-                      ) : (
-                        <>
-                          Send{" "}
-                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
-                            /newbot
-                          </code>{" "}
-                          (or{" "}
-                          <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
-                            /mybots
-                          </code>
-                          ) and pick your bot.
-                        </>
+                <div className="flex flex-col gap-3 rounded-lg bg-bg-secondary p-4">
+                  <BotFatherDeeplinkPanel
+                    isKm={isKm}
+                    variant="embedded"
+                    showCommandHint={false}
+                  />
+                  <Separator />
+                  <div className="flex flex-col gap-2">
+                    <span
+                      className={cn(
+                        "text-body-small-medium text-text-primary",
+                        isKm && "leading-relaxed"
                       )}
-                    </li>
-                    <li>{copy.bot.guideCopyStep}</li>
-                  </ol>
+                    >
+                      {copy.bot.guideTitle}
+                    </span>
+                    <ol
+                      className={cn(
+                        "list-decimal space-y-1.5 pl-4 text-body-small-regular text-text-secondary",
+                        isKm && "leading-relaxed"
+                      )}
+                    >
+                      <li>
+                        {copy.bot.guideOpenPrefix}
+                        <a
+                          href={BOTFATHER_DEEPLINK}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-body-small-medium text-text-primary underline underline-offset-4 hover:text-brand-text"
+                        >
+                          @BotFather
+                        </a>
+                        {copy.bot.guideOpenSuffix}
+                      </li>
+                      <li>
+                        {isKm ? (
+                          <>
+                            ផ្ញើ{" "}
+                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                              /newbot
+                            </code>{" "}
+                            ឬ{" "}
+                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                              /mybots
+                            </code>{" "}
+                            រួចជ្រើសរើសបូតរបស់អ្នក។
+                          </>
+                        ) : (
+                          <>
+                            Send{" "}
+                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                              /newbot
+                            </code>{" "}
+                            (or{" "}
+                            <code className="rounded-sm bg-bg-tertiary px-1 py-0.5 text-body-mini-medium text-text-primary">
+                              /mybots
+                            </code>
+                            ) and pick your bot.
+                          </>
+                        )}
+                      </li>
+                      <li>{copy.bot.guideCopyStep}</li>
+                    </ol>
+                  </div>
                 </div>
               </div>
             </div>
