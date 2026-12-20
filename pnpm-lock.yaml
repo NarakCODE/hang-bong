@@ -74,8 +74,8 @@ importers:
         specifier: ^1.0.20
         version: 1.0.20(debug@4.4.3(supports-color@7.2.0))
       bullmq:
-        specifier: ^6.7.13
-        version: 6.7.13(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
+        specifier: ^6.7.15
+        version: 6.7.15(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -226,8 +226,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/db
       bullmq:
-        specifier: ^6.7.13
-        version: 6.7.13(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
+        specifier: ^6.7.15
+        version: 6.7.15(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1)
       grammy:
         specifier: ^1.38.4
         version: 1.48.0(supports-color@7.2.0)
@@ -3343,8 +3343,8 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
-  bullmq@6.7.13:
-    resolution: {integrity: sha512-j+aacyKNmR0LJReD/IKgsWWTeM74oI40rj/fwhloKPWqaXwp/yO4DePlMiV7UuewqCf8rLO70ymdbaGpoh14fw==}
+  bullmq@6.7.15:
+    resolution: {integrity: sha512-fWNR5ilCKdapBifrHtg8VjtBqNW01XrayUcBCtaTF12PmDHm0oaPN2SjaHoseBSaJdgVAJbhdnbuydipppM6UQ==}
     engines: {node: '>=14.18.0'}
     peerDependencies:
       bullmq-otel: '>=2.0.0'
@@ -5322,6 +5322,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
@@ -8254,7 +8255,7 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  bullmq@6.7.13(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1):
+  bullmq@6.7.15(ioredis@5.11.1(supports-color@7.2.0))(pg@8.23.1):
     dependencies:
       cron-parser: 5.10.7
       msgpackr: 2.1.4
