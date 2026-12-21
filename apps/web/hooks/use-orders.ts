@@ -81,6 +81,33 @@ export function useOrders(storeId?: string, scope?: OrderListScope) {
   })
 }
 
+export function useOrderDetail(
+  storeId?: string,
+  orderId?: string,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope, enabled: scopeReady } = useMerchantQueryScope(
+    storeId,
+    scope
+  )
+  const validOrderId = orderId?.trim() ?? ""
+  const enabled = scopeReady && validOrderId.length > 0
+  return useApiQuery({
+    queryKey: queryKeys.orderDetail(merchantScope, validOrderId),
+    enabled,
+    staleTime: QUERY_POLICIES.orders.staleTime,
+    gcTime: QUERY_POLICIES.orders.gcTime,
+    query: () =>
+      storeId && validOrderId
+        ? clientReads.getOrder(
+            storeId,
+            validOrderId,
+            impersonationCall(scope?.impersonationSessionId)
+          )
+        : Promise.resolve(missingId("Order id")),
+  })
+}
+
 export function useOrderTransactions(
   storeId?: string,
   orderId?: string,

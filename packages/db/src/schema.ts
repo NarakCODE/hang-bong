@@ -595,9 +595,14 @@ export const stores = pgTable(
           enabled: false,
           autoHidePhoneComments: true,
           autoReplyOnComment: true,
+          publicReplyTemplate: "Thanks! We sent your checkout link in Messenger.",
           sendPrivateDm: true,
           replyTemplate:
             "Got your order {{itemsSummary}}! Tap the link below to confirm quantity and pay quickly.",
+          replyToKeywordComments: true,
+          replyToAllComments: false,
+          defaultReplyTemplate:
+            "Thanks for commenting! Please check your inbox for details.",
         },
         securityAlerts: {
           notifyOnLogin: false,

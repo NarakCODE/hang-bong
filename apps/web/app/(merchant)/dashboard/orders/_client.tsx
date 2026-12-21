@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import {
   CheckIcon,
   DownloadIcon,
@@ -12,23 +13,12 @@ import type { ParcelLabelSize } from "@hangbong/contracts"
 
 import { Button } from "@workspace/ui/components/ui/button"
 import { Checkbox } from "@workspace/ui/components/ui/checkbox"
-import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Tag } from "@workspace/ui/components/ui/pill-tag"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import { Skeleton, SkeletonGroup } from "@workspace/ui/components/ui/skeleton"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
-import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import {
@@ -37,10 +27,9 @@ import {
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
-import {
-  ORDER_STATUS_BADGE,
-  OrderDetailsDrawer,
-} from "@/components/dashboard/order-details-drawer"
+import { ORDER_STATUS_BADGE } from "@/components/dashboard/order-detail-view"
+import { RejectPaymentSlipDialog } from "@/components/dashboard/reject-payment-slip-dialog"
+import { notifyNavigationStart } from "@/components/navigation-progress-bar"
 import {
   OrderPrintDialog,
   type PrintTemplateId,
@@ -89,13 +78,6 @@ type FulfillmentModeFilter = "all" | "delivery" | "pickup"
 type PrintStatusFilter = "all" | "unprinted" | "printed"
 
 const STATUS_BADGE_MAP = ORDER_STATUS_BADGE
-
-const REJECT_REASONS = [
-  "Wrong amount",
-  "Unclear screenshot",
-  "Not received yet",
-  "Duplicate slip",
-] as const
 
 const PAYMENT_METHOD_LABELS: Record<OrderRecord["paymentMethod"], string> = {
   khqr_slip: "KHQR slip",
@@ -269,7 +251,6 @@ export default function OrdersPage() {
 
 function OrdersPageContent() {
   const router = useRouter()
-  const pathname = usePathname()
   const searchParams = useSearchParams()
   const orderParam = searchParams.get("order")
 
@@ -281,7 +262,6 @@ function OrdersPageContent() {
     orders,
     ordersStatus,
     approveOrderPayment,
-    rejectOrderPayment,
     advanceOrderStatus,
     isActionPending,
   } = useHangBong()
@@ -315,42 +295,19 @@ function OrdersPageContent() {
   const [rejectTargetId, setRejectTargetId] = React.useState<string | null>(
     null
   )
-  const [rejectReason, setRejectReason] = React.useState<string>(
-    REJECT_REASONS[0]
-  )
-  const [rejectNote, setRejectNote] = React.useState("")
-  const [rejecting, setRejecting] = React.useState(false)
-  const rejectingRef = React.useRef(false)
-
-  const lastSyncedOrderParamRef = React.useRef<string | null>(orderParam)
-  const [selectedOrderId, setSelectedOrderId] = React.useState<string | null>(
-    orderParam
-  )
 
   React.useEffect(() => {
-    if (orderParam === lastSyncedOrderParamRef.current) return
-    lastSyncedOrderParamRef.current = orderParam
-    setSelectedOrderId(orderParam)
-  }, [orderParam])
+    if (!orderParam) return
+    router.replace(`/dashboard/orders/${encodeURIComponent(orderParam)}`)
+  }, [orderParam, router])
 
-  const selectOrder = React.useCallback(
-    (orderId: string | null) => {
-      lastSyncedOrderParamRef.current = orderId
-      setSelectedOrderId(orderId)
-      const currentParam = searchParams.get("order")
-      if (currentParam === orderId) return
-      const params = new URLSearchParams(searchParams.toString())
-      if (orderId) {
-        params.set("order", orderId)
-      } else {
-        params.delete("order")
-      }
-      const nextQuery = params.toString()
-      router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, {
-        scroll: false,
-      })
+  const openOrder = React.useCallback(
+    (orderId: string) => {
+      const href = `/dashboard/orders/${encodeURIComponent(orderId)}`
+      notifyNavigationStart(href)
+      router.push(href)
     },
-    [pathname, router, searchParams]
+    [router]
   )
 
   const canViewOrders = hasStorePermission(role, "orders:view")
@@ -384,7 +341,6 @@ function OrdersPageContent() {
         before &&
         before !== "paid" &&
         after === "paid" &&
-        order.id !== selectedOrderId &&
         claimAutoPrintOrder(activeStore.id, order.id)
       ) {
         const defaultDoc = printSettingsQuery.data.defaultDocumentType
@@ -407,7 +363,6 @@ function OrdersPageContent() {
     orders,
     printSettingsQuery.data?.autoPrint80mmOnPaid,
     printSettingsQuery.data?.defaultDocumentType,
-    selectedOrderId,
   ])
 
   const scopedOrders = React.useMemo(() => {
@@ -632,16 +587,7 @@ function OrdersPageContent() {
     printFilter !== "all"
 
   const openRejectDialog = React.useCallback((orderId: string) => {
-    setRejectReason(REJECT_REASONS[0])
-    setRejectNote("")
     setRejectTargetId(orderId)
-  }, [])
-
-  const closeRejectDialog = React.useCallback(() => {
-    if (rejectingRef.current) return
-    setRejectTargetId(null)
-    setRejectReason(REJECT_REASONS[0])
-    setRejectNote("")
   }, [])
 
   const resetFilters = React.useCallback(() => {
@@ -756,31 +702,6 @@ function OrdersPageContent() {
       : []),
   ]
 
-  const handleConfirmReject = async () => {
-    if (
-      !rejectTargetId ||
-      rejectingRef.current ||
-      isActionPending(`order:${rejectTargetId}`)
-    ) {
-      return
-    }
-    const reasonText = rejectNote.trim()
-      ? `${rejectReason} — ${rejectNote.trim()}`
-      : rejectReason
-    rejectingRef.current = true
-    setRejecting(true)
-    try {
-      const ok = await rejectOrderPayment(rejectTargetId, reasonText)
-      if (!ok) return
-      setRejectTargetId(null)
-      setRejectReason(REJECT_REASONS[0])
-      setRejectNote("")
-    } finally {
-      rejectingRef.current = false
-      setRejecting(false)
-    }
-  }
-
   if (!canViewOrders) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
@@ -828,9 +749,13 @@ function OrdersPageContent() {
               </Tooltip>
               {canVerifyPayment && nextSlipOrder ? (
                 <Button
-                  type="button"
                   mode="primary"
-                  onClick={() => selectOrder(nextSlipOrder.id)}
+                  href={`/dashboard/orders/${encodeURIComponent(nextSlipOrder.id)}`}
+                  onClick={() =>
+                    notifyNavigationStart(
+                      `/dashboard/orders/${encodeURIComponent(nextSlipOrder.id)}`
+                    )
+                  }
                 >
                   Verify next slip
                 </Button>
@@ -1183,7 +1108,7 @@ function OrdersPageContent() {
                     (sum, item) => sum + item.quantity,
                     0
                   )
-                  const isSelected = selectedOrderId === order.id
+                  const orderHref = `/dashboard/orders/${encodeURIComponent(order.id)}`
                   const isChecked = selectedIds.has(order.id)
                   const fulfillmentLabel =
                     order.fulfillmentMode === "pickup" ? "Pickup" : "Delivery"
@@ -1191,10 +1116,7 @@ function OrdersPageContent() {
                   return (
                     <div
                       key={order.id}
-                      className={cn(
-                        "flex items-start gap-2.5 px-3.5 py-3 transition-none hover:bg-brand-tint-subtle",
-                        isSelected && "bg-brand-tint-hover"
-                      )}
+                      className="flex items-start gap-2.5 px-3.5 py-3 transition-none hover:bg-brand-tint-subtle"
                     >
                       {canFulfillOrders ? (
                         <div className="pt-0.5">
@@ -1208,10 +1130,9 @@ function OrdersPageContent() {
                           />
                         </div>
                       ) : null}
-                      <button
-                        type="button"
-                        aria-current={isSelected ? "true" : undefined}
-                        onClick={() => selectOrder(order.id)}
+                      <Link
+                        href={orderHref}
+                        onClick={() => notifyNavigationStart(orderHref)}
                         className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -1262,7 +1183,7 @@ function OrdersPageContent() {
                             {order.createdAt}
                           </span>
                         </div>
-                      </button>
+                      </Link>
                     </div>
                   )
                 })}
@@ -1326,7 +1247,7 @@ function OrdersPageContent() {
                         order.fulfillmentMode === "pickup"
                           ? "Pickup"
                           : "Delivery"
-                      const isSelected = selectedOrderId === order.id
+                      const orderHref = `/dashboard/orders/${encodeURIComponent(order.id)}`
                       const rowPending = isActionPending(`order:${order.id}`)
                       const nextFulfillment =
                         order.status === "paid"
@@ -1349,11 +1270,8 @@ function OrdersPageContent() {
                       return (
                         <tr
                           key={order.id}
-                          onClick={() => selectOrder(order.id)}
-                          className={cn(
-                            "group cursor-pointer transition-none hover:bg-brand-tint-subtle",
-                            isSelected && "bg-brand-tint-hover"
-                          )}
+                          onClick={() => openOrder(order.id)}
+                          className="group cursor-pointer transition-none hover:bg-brand-tint-subtle"
                         >
                           {canFulfillOrders ? (
                             <td
@@ -1376,17 +1294,16 @@ function OrdersPageContent() {
                               canFulfillOrders ? "ps-2" : "ps-4"
                             )}
                           >
-                            <button
-                              type="button"
-                              aria-current={isSelected ? "true" : undefined}
+                            <Link
+                              href={orderHref}
                               onClick={(event) => {
                                 event.stopPropagation()
-                                selectOrder(order.id)
+                                notifyNavigationStart(orderHref)
                               }}
                               className="block max-w-full cursor-pointer truncate rounded-sm text-start font-mono text-body-small-medium text-text-primary tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               #{order.orderNumber}
-                            </button>
+                            </Link>
                             {(order.parcelLabelPrintCount ?? 0) > 0 ? (
                               <span className="block text-body-micro-regular text-text-tertiary tabular-nums">
                                 Printed ×{order.parcelLabelPrintCount}
@@ -1487,7 +1404,7 @@ function OrdersPageContent() {
                                 >
                                   <Dropdown.Group>
                                     <Dropdown.Item
-                                      onSelect={() => selectOrder(order.id)}
+                                      onSelect={() => openOrder(order.id)}
                                     >
                                       View details
                                     </Dropdown.Item>
@@ -1613,89 +1530,14 @@ function OrdersPageContent() {
         </section>
       </ResourceIndexPage>
 
-      <Dialog
-        open={Boolean(rejectTargetId)}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) closeRejectDialog()
-        }}
-      >
-        <DialogContent
-          variant="structured"
-          size="md"
-          contentPadding="regions"
-          overlayZIndex="drawer"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle>Reject payment slip</DialogTitle>
-              <DialogCloseButton />
-            </div>
-            <DialogDescription>
-              The shopper will receive this reason in Telegram with a one-tap
-              button to re-upload a valid slip.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
-            <div className="flex flex-wrap gap-2">
-              {REJECT_REASONS.map((reason) => {
-                const active = rejectReason === reason
-                return (
-                  <button
-                    key={reason}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setRejectReason(reason)}
-                    className={cn(
-                      "min-h-9 cursor-pointer rounded-lg border px-3 py-1.5 text-body-small-medium transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                      active
-                        ? "border-blue-border bg-blue-muted-fill text-blue-emphasis"
-                        : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover"
-                    )}
-                  >
-                    {reason}
-                  </button>
-                )
-              })}
-            </div>
-            <Textarea
-              label="Rejection note"
-              endLabel="Optional"
-              value={rejectNote}
-              onChange={(event) => setRejectNote(event.target.value)}
-              placeholder="Optional details (e.g. transferred $5.50 instead of $6.50)"
-              rows={3}
-            />
-          </DialogBody>
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="secondary"
-              disabled={rejecting}
-              onClick={closeRejectDialog}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              mode="destructive"
-              iconStart="x"
-              loading={{ isLoading: rejecting }}
-              onClick={() => void handleConfirmReject()}
-            >
-              Confirm rejection
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <OrderDetailsDrawer
-        orderId={selectedOrderId}
-        orderIds={filteredOrders.map((o) => o.id)}
-        onSelectOrder={(id) => selectOrder(id)}
-        onClose={() => selectOrder(null)}
-        onRequestReject={openRejectDialog}
+      <RejectPaymentSlipDialog
+        orderId={rejectTargetId}
+        orderNumber={
+          rejectTargetId
+            ? orders.find((item) => item.id === rejectTargetId)?.orderNumber
+            : undefined
+        }
+        onClose={() => setRejectTargetId(null)}
       />
 
       <OrderPrintDialog
