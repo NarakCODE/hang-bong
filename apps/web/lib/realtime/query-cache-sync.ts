@@ -150,12 +150,66 @@ function patchConversationsInCache(
   }
 }
 
+function getArchivedFilterForKey(queryKey: readonly unknown[]): boolean {
+  const filters = queryKey.at(-1)
+  if (!filters || typeof filters !== "object") return false
+  return (filters as Record<string, unknown>).archived === true
+}
+
+function matchesArchivedFilter(
+  conversation: { archivedAt?: string | null },
+  queryKey: readonly unknown[]
+): boolean {
+  return Boolean(conversation.archivedAt) === getArchivedFilterForKey(queryKey)
+}
+
+function applyConversationUpdateToCache(
+  data: ConversationsInfinite,
+  queryKey: readonly unknown[],
+  conversation: InboxConversation & { unreadCount?: number }
+): ConversationsInfinite {
+  const matchesArchive = matchesArchivedFilter(conversation, queryKey)
+  if (!matchesArchive) {
+    return {
+      ...data,
+      pages: data.pages.map((page) => ({
+        ...page,
+        data: page.data.filter((item) => item.id !== conversation.id),
+      })),
+    }
+  }
+  const existsInAnyPage = data.pages.some((page) =>
+    page.data.some((item) => item.id === conversation.id)
+  )
+  return {
+    ...data,
+    pages: data.pages.map((page, index) => {
+      if (existsInAnyPage) {
+        const hasHere = page.data.some((item) => item.id === conversation.id)
+        if (!hasHere) return page
+        return {
+          ...page,
+          data: applyInboxConversationUpdated(page.data, conversation),
+        }
+      }
+      if (index === 0) {
+        return {
+          ...page,
+          data: applyInboxConversationUpdated(page.data, conversation),
+        }
+      }
+      return page
+    }),
+  }
+}
+
 function isUnfilteredConversationsKey(queryKey: readonly unknown[]): boolean {
   const filters = queryKey.at(-1)
   if (!filters || typeof filters !== "object") return false
   const record = filters as Record<string, unknown>
   return (
     record.status === undefined &&
+    record.archived !== true &&
     record.provider === undefined &&
     record.connectionId === undefined &&
     record.search === undefined
@@ -225,13 +279,9 @@ export function syncConversationMessageInCache(options: {
 }): void {
   const { queryClient, scope, message, conversation } = options
   if (conversation) {
-    patchConversationsInCache(queryClient, scope, (data) => ({
-      ...data,
-      pages: data.pages.map((page) => ({
-        ...page,
-        data: applyInboxConversationUpdated(page.data, conversation),
-      })),
-    }))
+    patchConversationsInCache(queryClient, scope, (data, key) =>
+      applyConversationUpdateToCache(data, key, conversation)
+    )
   }
   if (message) {
     patchMessagesInCache(queryClient, scope, message.conversationId, (data) => {
@@ -573,7 +623,9 @@ export function applyInboxFrameToQueryCache(options: {
         ...data,
         pages: data.pages.map((page, index) => {
           const updatedPageData = sortConversationsDesc(
-            page.data.map((item) => byId.get(item.id) ?? item)
+            page.data
+              .map((item) => byId.get(item.id) ?? item)
+              .filter((item) => matchesArchivedFilter(item, key))
           )
           if (index === 0) {
             return {
@@ -643,13 +695,9 @@ export function applyInboxFrameToQueryCache(options: {
   }
 
   if (frame.type === "inbox.conversation.updated") {
-    patchConversationsInCache(queryClient, scope, (data) => ({
-      ...data,
-      pages: data.pages.map((page) => ({
-        ...page,
-        data: applyInboxConversationUpdated(page.data, frame.conversation),
-      })),
-    }))
+    patchConversationsInCache(queryClient, scope, (data, key) =>
+      applyConversationUpdateToCache(data, key, frame.conversation)
+    )
     return {}
   }
 

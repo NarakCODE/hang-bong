@@ -2314,6 +2314,7 @@ export const conversations = pgTable(
       withTimezone: true,
     }),
     status: conversationStatusEnum("status").notNull().default("open"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     automationPausedAt: timestamp("automation_paused_at", {
       withTimezone: true,
     }),
@@ -2348,6 +2349,13 @@ export const conversations = pgTable(
     ),
     index("conversations_store_status_last_msg_idx").on(
       table.storeId,
+      table.status,
+      table.lastMessageAt.desc(),
+      table.id.desc()
+    ),
+    index("conversations_store_archived_status_last_msg_idx").on(
+      table.storeId,
+      table.archivedAt,
       table.status,
       table.lastMessageAt.desc(),
       table.id.desc()

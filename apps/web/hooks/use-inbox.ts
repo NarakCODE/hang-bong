@@ -29,6 +29,7 @@ export const INBOX_MESSAGES_LIMIT = 50
 
 export type InboxConversationsScope = ReadScope & {
   status?: ConversationStatus
+  archived?: boolean
   provider?: ChannelProvider
   connectionId?: string
   search?: string
@@ -42,6 +43,7 @@ export function useInboxConversations(
   const queryClient = useAppQueryClient()
   const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
   const status = scope?.status
+  const archived = scope?.archived
   const provider = scope?.provider
   const connectionId = scope?.connectionId
   const search = scope?.search?.trim() || undefined
@@ -51,6 +53,7 @@ export function useInboxConversations(
     {
       queryKey: queryKeys.conversations(merchantScope, {
         status,
+        archived,
         provider,
         connectionId,
         search,
@@ -64,6 +67,7 @@ export function useInboxConversations(
                 storeId,
                 {
                   status,
+                  archived,
                   provider,
                   connectionId,
                   search,

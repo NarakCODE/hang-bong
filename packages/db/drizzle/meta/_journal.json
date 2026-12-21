@@ -127,6 +127,13 @@
       "when": 1796750000000,
       "tag": "0017_chat_waiter_checkout_and_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796800000000,
+      "tag": "0018_conversation_archive",
+      "breakpoints": true
     }
   ]
 }
