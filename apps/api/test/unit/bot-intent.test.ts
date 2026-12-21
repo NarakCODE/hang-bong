@@ -155,8 +155,9 @@ describe("Telegram bot smart intent router", () => {
     })
     assert.match(html, /Iced Khmer Latte/)
     assert.match(html, /\$2\.50–\$3\.25/)
-    assert.match(html, /In stock/)
-    assert.match(html, /Out of stock/)
+    assert.match(html, /View menu/)
+    assert.doesNotMatch(html, /Out of stock/)
+    assert.doesNotMatch(html, /Matcha/)
   })
 
   it("formats delivery, location, and cooldown key safely", () => {

@@ -941,25 +941,22 @@ export async function showCleanGreetingOrResume(
     return
   }
 
-  // Clean column greeting buttons: View Menu, Track My Order, Talk to Team
+  // Clean column greeting buttons: View menu (Mini App only), Track My Order, Talk to Team
   const miniAppUrl = miniAppUrlForStore(store.slug)
-  const menuBtn: BotButtonSpec = miniAppUrl.startsWith("https://")
-    ? {
-        text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
+  const rows: BotButtonSpec[][] = []
+  if (miniAppUrl.startsWith("https://")) {
+    rows.push([
+      {
+        text: km ? "📋 មើលម៉ឺនុយ" : "📋 View menu",
         webAppUrl: miniAppUrl,
         style: "primary",
-      }
-    : {
-        text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
-        data: "m:catalog",
-        style: "primary",
-      }
-
-  const rows: BotButtonSpec[][] = [
-    [menuBtn],
+      },
+    ])
+  }
+  rows.push(
     [{ text: km ? "📦 តាមដានការកម្មង់" : "📦 Track My Order", data: "m:orders" }],
-    [{ text: km ? "💬 ជជែកជាមួយបុគ្គលិក" : "💬 Talk to Team", data: "m:support" }],
-  ]
+    [{ text: km ? "💬 ជជែកជាមួយបុគ្គលិក" : "💬 Talk to Team", data: "m:support" }]
+  )
   if (store.botUiConfigJson.language === "both") {
     rows.push([
       {
