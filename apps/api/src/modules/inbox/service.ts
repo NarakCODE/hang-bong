@@ -713,6 +713,7 @@ export async function patchInboxConversation(
     conversationId,
     userId,
     status: body.status,
+    archived: body.archived,
     automationPaused: body.automationPaused,
   })
   if (!updated) {
@@ -725,6 +726,16 @@ export async function patchInboxConversation(
     storeId,
     conversation: broadcastConversation,
   })
+
+  if (body.archived !== undefined) {
+    const unreadTotal = await getStoreInboxUnreadCount(storeId, userId)
+    publishInboxEvent(storeId, {
+      type: "inbox.unread_count",
+      storeId,
+      userId,
+      unreadTotal,
+    })
+  }
 
   return updated
 }

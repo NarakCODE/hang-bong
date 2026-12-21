@@ -200,6 +200,7 @@ export const inboxConversationSchema = z.object({
   capabilities: channelCapabilitiesSchema.optional(),
   messagingWindow: messagingWindowStateSchema.optional(),
   status: conversationStatusSchema,
+  archivedAt: z.string().nullable().optional(),
   automationPausedAt: z.string().nullable(),
   automationPauseExpiresAt: z.iso.datetime().nullable().optional(),
   automationPausedBy: z.string().uuid().nullable(),
@@ -258,6 +259,10 @@ export type InboxEntryKit = z.infer<typeof inboxEntryKitSchema>
 
 export const conversationListQuerySchema = z.object({
   status: conversationStatusSchema.optional(),
+  archived: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((value) => value === true || value === "true")
+    .optional(),
   provider: channelProviderSchema.optional(),
   connectionId: z.string().uuid().optional(),
   search: z.string().trim().max(120).optional(),
@@ -307,11 +312,14 @@ export type SendInboxMessageBody = z.infer<typeof sendInboxMessageBodySchema>
 export const patchConversationBodySchema = z
   .object({
     status: conversationStatusSchema.optional(),
+    archived: z.boolean().optional(),
     automationPaused: z.boolean().optional(),
   })
   .refine(
     (data) =>
-      data.status !== undefined || data.automationPaused !== undefined,
+      data.status !== undefined ||
+      data.archived !== undefined ||
+      data.automationPaused !== undefined,
     {
       message: "At least one field must be provided",
     }

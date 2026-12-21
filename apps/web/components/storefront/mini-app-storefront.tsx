@@ -334,6 +334,22 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     deliveryRateOptions.find((rate) => rate.rateId === selectedRateId) ??
     deliveryRateOptions[0] ??
     null
+  const selectedRateSupportsCod =
+    effectiveFulfillmentMode === "pickup" ||
+    !selectedRate ||
+    selectedRate.supportsCod
+  const effectivePaymentMethod: StorefrontPaymentMethod =
+    paymentMethod === "cod" && !selectedRateSupportsCod
+      ? resolveInitialPaymentMethod(store.walletEnabled, {
+          ...effectivePayway,
+          enabledMethods: effectivePayway.enabledMethods.filter(
+            (m) => m !== "cod"
+          ),
+        })
+      : paymentMethod
+  const hasCommuneScopedZones = rawZones.some(
+    (zone) => (zone.coverage?.communeCodes?.length ?? 0) > 0
+  )
   const selectedZone =
     selectedRate?.zoneId
       ? deliveryZoneOptions.find((z) => z.id === selectedRate.zoneId) ?? null
@@ -510,17 +526,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
     [variantLookup]
   )
 
-  const handleCheckoutCartChange = React.useCallback(
-    (variantId: string, delta: number, maxQty: number) => {
-      const next = computeNextCartState(cart, variantId, delta, maxQty)
-      setCart(next)
-      if (Object.keys(next).length === 0 && !submittingRef.current) {
-        setCheckoutOpen(false)
-      }
-    },
-    [cart]
-  )
-
   const handleCheckoutSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (submittingRef.current || cartSummary.count === 0)
@@ -564,9 +569,9 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         initData: tg.initData,
         payload: {
           items,
-          paymentMethod,
+          paymentMethod: effectivePaymentMethod,
           qrAccountId:
-            paymentMethod === "khqr_direct" && selectedQrAccountId
+            effectivePaymentMethod === "khqr_direct" && selectedQrAccountId
               ? selectedQrAccountId
               : undefined,
           fulfillmentMode: effectiveFulfillmentMode,
@@ -1125,7 +1130,6 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         onOpenChange={setCheckoutOpen}
         store={store}
         payway={effectivePayway}
-        products={products}
         platform={tg.platform}
         inTelegram={tg.inTelegram}
         initData={tg.initData}
@@ -1146,13 +1150,9 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
           pricing.deliveryQuote.freeShippingThresholdMinor
         }
         freeShippingRemainingMinor={pricing.freeShippingRemainingMinor}
-        selectedRateSupportsCod={
-          effectiveFulfillmentMode === "pickup" ||
-          !selectedRate ||
-          selectedRate.supportsCod
-        }
+        selectedRateSupportsCod={selectedRateSupportsCod}
         khrEquivalentMinor={pricing.khrEquivalentMinor}
-        paymentMethod={paymentMethod}
+        paymentMethod={effectivePaymentMethod}
         onPaymentMethodChange={setPaymentMethod}
         qrAccounts={storeQrAccounts}
         selectedQrAccountId={selectedQrAccountId}
@@ -1172,11 +1172,10 @@ export function MiniAppStorefront({ data: initialData }: { data: PublicStorefron
         onAddressChange={setAddress}
         deliveryLocation={deliveryLocation}
         onDeliveryLocationChange={handleDeliveryLocationChange}
+        showCommuneField={hasCommuneScopedZones}
         note={note}
         onNoteChange={setNote}
         submitting={submitting}
-        onUpdateCart={handleCheckoutCartChange}
-        onSwitchVariant={switchCartVariant}
         onSubmit={(event) => void handleCheckoutSubmit(event)}
       />
 

@@ -226,6 +226,9 @@ export function applyInboxMessageCreated(
         frame.message.direction === "inbound" && conv.status === "resolved"
           ? ("open" as const)
           : conv.status,
+      ...(frame.message.direction === "inbound" && conv.archivedAt
+        ? { archivedAt: null }
+        : {}),
       lastMessageSeq: Math.max(conv.lastMessageSeq, frame.message.seq),
       lastMessagePreview: isNewer
         ? buildMessagePreview(frame.message)
