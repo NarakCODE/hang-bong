@@ -294,11 +294,32 @@ function matchesToken(haystack: string, token: string): boolean {
   return re.test(haystack)
 }
 
+export function filterAvailableIntentProducts(
+  products: readonly IntentCatalogProduct[]
+): IntentCatalogProduct[] {
+  const available: IntentCatalogProduct[] = []
+  for (const product of products) {
+    if (product.fulfillmentType === "service") {
+      if (product.variants.length > 0) available.push(product)
+      continue
+    }
+    const inStockVariants = product.variants.filter((v) => v.availableQty > 0)
+    if (inStockVariants.length === 0) continue
+    available.push(
+      inStockVariants.length === product.variants.length
+        ? product
+        : { ...product, variants: inStockVariants }
+    )
+  }
+  return available
+}
+
 export function matchProductsForIntent(
   text: string,
   catalogProducts: readonly IntentCatalogProduct[]
 ): IntentCatalogProduct[] {
-  if (catalogProducts.length === 0) return []
+  const availableProducts = filterAvailableIntentProducts(catalogProducts)
+  if (availableProducts.length === 0) return []
   const clean = stripPunctuationAndEmoji(normalizeText(text))
   if (!clean) return []
   if (NUANCE_QUALIFIER_RE.test(clean)) return []
@@ -308,7 +329,7 @@ export function matchProductsForIntent(
   const hasPriceHint = PRICE_OR_AVAIL_HINT_RE.test(clean)
 
   const scored: Array<{ product: IntentCatalogProduct; score: number }> = []
-  for (const product of catalogProducts) {
+  for (const product of availableProducts) {
     const nameEn = normalizeText(product.name)
     const nameKm = normalizeText(product.nameKm)
     const variantTitles = product.variants
@@ -560,14 +581,20 @@ export function formatProductMatchesHtml(input: {
   locale: BotLanguage
 }): string {
   const km = input.locale === "km"
+  const availableMatches = filterAvailableIntentProducts(input.matches)
+  if (availableMatches.length === 0) {
+    return km
+      ? "<b>មិនមានទំនិញដែលអាចកម្មង់បាននៅពេលនេះទេ</b>\nសូមចុច «មើលម៉ឺនុយ» ដើម្បីពិនិត្យជម្រើសដែលមានក្នុង Mini App។"
+      : "<b>No matching options are currently available</b>\nTap View menu to browse available items in the Mini App."
+  }
   const lines: string[] = [
     km
-      ? "<b>🔍 ទំនិញដែលត្រូវនឹងការស្វែងរករបស់អ្នក</b>"
-      : "<b>🔍 Matching products</b>",
+      ? "<b>🔍 ជម្រើសដែលមាន</b>"
+      : "<b>🔍 Available options</b>",
     "",
   ]
 
-  for (const product of input.matches) {
+  for (const product of availableMatches) {
     const label = km && product.nameKm?.trim() ? product.nameKm.trim() : product.name
     const prices = product.variants.map((v) => v.priceMinor)
     const minPrice = prices.length ? Math.min(...prices) : 0
@@ -577,21 +604,15 @@ export function formatProductMatchesHtml(input: {
         ? formatMinor(minPrice, input.currency)
         : `${formatMinor(minPrice, input.currency)}–${formatMinor(maxPrice, input.currency)}`
 
-    const inStock =
-      product.fulfillmentType === "service" ||
-      product.variants.some((v) => v.availableQty > 0)
-    const stockText = inStock
-      ? km
-        ? "មានក្នុងស្តុក"
-        : "In stock"
-      : km
-        ? "អស់ស្តុក"
-        : "Out of stock"
-
-    lines.push(
-      `• <b>${escapeHtml(label)}</b> — ${escapeHtml(priceText)} (${stockText})`
-    )
+    lines.push(`• <b>${escapeHtml(label)}</b> — ${escapeHtml(priceText)}`)
   }
+
+  lines.push(
+    "",
+    km
+      ? "ចុច «មើលម៉ឺនុយ» ដើម្បីមើលព័ត៌មានលម្អិត ជ្រើសចំនួន និងកម្មង់ក្នុង Mini App។"
+      : "Tap View menu to see full details, choose quantity, and order in the Mini App."
+  )
 
   return lines.join("\n")
 }

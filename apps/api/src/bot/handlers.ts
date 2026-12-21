@@ -24,6 +24,7 @@ import {
 } from "@hangbong/db"
 
 import { env } from "../env.js"
+import { buildViewMenuButtonSpecs } from "../lib/ai-reply-pure.js"
 import {
   handleTelegramAiAutoReply,
   handoverTelegramSupportToHuman,
@@ -65,14 +66,12 @@ import {
   showProfile,
   showTopupAmountPrompt,
 } from "./account.js"
-import { handleCartItemAdjust, handleProductAddToCart, showCart } from "./cart.js"
+import { handleCartItemAdjust, showCart } from "./cart.js"
 import {
   filterCatalogProducts,
   resolveCatalogPageSize,
   resolveCatalogViewPageSize,
-  showCatalog,
   showHome,
-  showProduct,
   showSearchPrompt,
   updateProductSelection,
 } from "./catalog.js"
@@ -95,7 +94,6 @@ import {
 } from "./i18n.js"
 import {
   inlineRows,
-  miniAppKeyboard,
   type BotButtonSpec,
 } from "./renderer.js"
 import {
@@ -425,6 +423,52 @@ async function resumePausedBot(
   }
 }
 
+function buildMiniAppMenuButton(
+  storeSlug: string,
+  locale: "en" | "km"
+): BotButtonSpec | null {
+  const row = buildViewMenuButtonSpecs(storeSlug, env.MINI_APP_BASE_URL, locale)[0]
+  return row?.[0] ?? null
+}
+
+async function sendMiniAppMenuPrompt(
+  ctx: Context,
+  store: Store,
+  locale: "en" | "km",
+  options?: { text?: string; productId?: string }
+): Promise<void> {
+  const km = locale === "km"
+  const baseUrl = env.MINI_APP_BASE_URL.trim().replace(/\/+$/, "")
+  const storeUrl = `${baseUrl}/s/${encodeURIComponent(store.slug)}`
+  const targetUrl =
+    options?.productId && storeUrl.startsWith("https://")
+      ? `${storeUrl}?product=${encodeURIComponent(options.productId)}`
+      : storeUrl
+  const text =
+    options?.text ??
+    (km
+      ? `<b>${escapeHtml(store.name)}</b>\nចុច «មើលម៉ឺនុយ» ដើម្បីមើលជម្រើសដែលមាន ជ្រើសចំនួន និងកម្មង់ក្នុង Mini App។`
+      : `<b>${escapeHtml(store.name)}</b>\nTap View menu to browse available options, choose quantity, and order in the Mini App.`)
+  const rows: BotButtonSpec[][] = targetUrl.startsWith("https://")
+    ? [
+        [
+          {
+            text: km ? "📋 មើលម៉ឺនុយ" : "📋 View menu",
+            webAppUrl: targetUrl,
+            style: "primary",
+          },
+        ],
+      ]
+    : []
+  await renderText(
+    ctx,
+    text,
+    rows.length > 0
+      ? inlineRows(rows, { config: store.botUiConfigJson })
+      : undefined
+  )
+}
+
 function buildSupportReplyFooter(copy: BotCopy): Array<Array<BotButtonSpec>> {
   return [
     [
@@ -522,30 +566,13 @@ export function registerBotHandlers(
     if (!isPrivate(ctx)) return
     const screen = await requireStarted(ctx, store.id)
     if (!screen || !ctx.chat) return
-    const query = typeof ctx.match === "string" ? ctx.match.trim() : ""
-    if (!query) {
-      const nextScreen = await clearAiSupportIfActive(store.id, ctx.chat.id, screen)
-      await showSearchPrompt(ctx, botCtx, nextScreen)
-      return
-    }
-    const [customer, nextScreen] = await Promise.all([
-      ensureCustomer(ctx, store.id),
-      patchScreen(
-        store.id,
-        ctx.chat.id,
-        {
-          searchQuery: query.slice(0, 80),
-          awaitingSearch: false,
-          aiSupportActiveUntil: null,
-          categoryId: null,
-          imageIndex: 0,
-          page: 0,
-        },
-        screen
-      ),
-    ])
-    if (!customer) return
-    await showCatalog(ctx, botCtx, false, nextScreen)
+    const customer = await ensureCustomer(ctx, store.id)
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen,
+      customer?.languageCode ?? ctx.from?.language_code
+    )
+    await sendMiniAppMenuPrompt(ctx, store, locale)
   })
   bot.command("cart", async (ctx) => {
     if (!isPrivate(ctx)) return
@@ -738,15 +765,17 @@ export function registerBotHandlers(
           store.id,
           ctx.chat.id,
           {
-            searchQuery: text.slice(0, 80),
+            searchQuery: null,
             awaitingSearch: false,
-            categoryId: null,
-            imageIndex: 0,
-            page: 0,
           },
           screen
         )
-        await showCatalog(ctx, botCtx, false, nextScreen)
+        const locale = resolveBotLocale(
+          store.botUiConfigJson,
+          nextScreen,
+          customer.languageCode ?? ctx.from?.language_code
+        )
+        await sendMiniAppMenuPrompt(ctx, store, locale)
         return
       }
     }
@@ -858,8 +887,8 @@ export function registerBotHandlers(
       }
 
       if (intent.kind === "catalog_browse") {
-        const startedScreen = await ensureStartedScreen()
-        await openAction(ctx, botCtx, "catalog", customer, startedScreen)
+        await ensureStartedScreen()
+        await sendMiniAppMenuPrompt(ctx, store, intentLocale)
         return
       }
 
@@ -872,34 +901,17 @@ export function registerBotHandlers(
           currency: store.currency,
           locale: intentLocale,
         })
-        const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
-        const menuBtn: BotButtonSpec = miniAppUrl.startsWith("https://")
-          ? {
-              text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
-              webAppUrl: miniAppUrl,
-              style: "primary",
-            }
-          : {
-              text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
-              data: "m:catalog",
-              style: "primary",
-            }
-        await renderText(
-          ctx,
-          html,
-          inlineRows(
-            [
-              [menuBtn],
-              [
-                {
-                  text: km ? "💬 ជជែកជាមួយបុគ្គលិក" : "💬 Talk to Team",
-                  data: "m:support",
-                },
-              ],
-            ],
-            { config: store.botUiConfigJson }
-          )
-        )
+        const menuBtn = buildMiniAppMenuButton(store.slug, intentLocale)
+        const rows: BotButtonSpec[][] = [
+          ...(menuBtn ? [[menuBtn]] : []),
+          [
+            {
+              text: km ? "💬 ជជែកជាមួយបុគ្គលិក" : "💬 Talk to Team",
+              data: "m:support",
+            },
+          ],
+        ]
+        await renderText(ctx, html, inlineRows(rows, { config: store.botUiConfigJson }))
         return
       }
 
@@ -911,24 +923,14 @@ export function registerBotHandlers(
           locationDetail: store.locationJson,
           locale: intentLocale,
         })
-        const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
+        const menuBtn = buildMiniAppMenuButton(store.slug, intentLocale)
         const rows: BotButtonSpec[][] = []
         if (mapUrl) {
           rows.push([{ text: km ? "🗺 បើកផែនទី" : "🗺 Open Map", url: mapUrl }])
         }
-        rows.push([
-          miniAppUrl.startsWith("https://")
-            ? {
-                text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
-                webAppUrl: miniAppUrl,
-                style: "primary",
-              }
-            : {
-                text: km ? "📋 មើលម៉ឺនុយ" : "📋 View Menu",
-                data: "m:catalog",
-                style: "primary",
-              },
-        ])
+        if (menuBtn) {
+          rows.push([menuBtn])
+        }
         rows.push([
           {
             text: km ? "💬 ជជែកជាមួយបុគ្គលិក" : "💬 Talk to Team",
@@ -946,29 +948,15 @@ export function registerBotHandlers(
           currency: store.currency,
           locale: intentLocale,
         })
-        const baseAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
-        const rows: BotButtonSpec[][] = intent.matches.map((product) => {
-          const btnLabel =
-            km && product.nameKm?.trim() ? product.nameKm.trim() : product.name
-          return [
-            baseAppUrl.startsWith("https://")
-              ? {
-                  text: btnLabel.slice(0, 40),
-                  webAppUrl: `${baseAppUrl}?product=${encodeURIComponent(product.id)}`,
-                }
-              : {
-                  text: btnLabel.slice(0, 40),
-                  data: `p:${product.id}`,
-                },
-          ]
-        })
-        rows.push([
-          {
-            text: km ? "📋 មើលម៉ឺនុយទាំងអស់" : "📋 Browse all products",
-            data: "m:catalog",
-          },
-        ])
-        await renderText(ctx, html, inlineRows(rows, { config: store.botUiConfigJson }))
+        const menuBtn = buildMiniAppMenuButton(store.slug, intentLocale)
+        const rows: BotButtonSpec[][] = menuBtn ? [[menuBtn]] : []
+        await renderText(
+          ctx,
+          html,
+          rows.length > 0
+            ? inlineRows(rows, { config: store.botUiConfigJson })
+            : undefined
+        )
         return
       }
     }
@@ -1300,11 +1288,23 @@ async function handleStart(
 
   const deepLinkedProductId = parseProductDeepLink(payload)
   if (deepLinkedProductId) {
-    await showProduct(ctx, botCtx, deepLinkedProductId, screen ?? undefined)
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen ?? undefined,
+      customer?.languageCode ?? ctx.from?.language_code
+    )
+    await sendMiniAppMenuPrompt(ctx, store, locale, {
+      productId: deepLinkedProductId,
+    })
     return
   }
-  if ((payload === "products" || payload === "catalog") && customer && screen) {
-    await showCatalog(ctx, botCtx, false, screen)
+  if (payload === "products" || payload === "catalog") {
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen ?? undefined,
+      customer?.languageCode ?? ctx.from?.language_code
+    )
+    await sendMiniAppMenuPrompt(ctx, store, locale)
     return
   }
   await showCleanGreetingOrResume(ctx, botCtx, customer, screen ?? undefined)
@@ -1407,21 +1407,13 @@ async function openAction(
     screen = await clearAiSupportIfActive(store.id, chat, screen)
   }
 
-  if (action === "catalog") {
-    const nextScreen = await patchScreen(
-      store.id,
-      chat,
-      {
-        categoryId: null,
-        searchQuery: null,
-        awaitingSearch: false,
-        awaitingTopupAmount: false,
-        imageIndex: 0,
-        page: 0,
-      },
-      screen
+  if (action === "catalog" || action === "miniapp") {
+    const locale = resolveBotLocale(
+      store.botUiConfigJson,
+      screen,
+      customer.languageCode
     )
-    await showCatalog(ctx, botCtx, Boolean(ctx.callbackQuery), nextScreen)
+    await sendMiniAppMenuPrompt(ctx, store, locale)
     return
   }
   if (action === "orders") {
@@ -1444,32 +1436,6 @@ async function openAction(
   }
   if (action === "language") {
     await showLanguage(ctx, botCtx, customer, screen)
-    return
-  }
-  if (action === "miniapp") {
-    const miniAppUrl = `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
-    if (miniAppUrl.startsWith("https://")) {
-      await renderText(
-        ctx,
-        "Open the shop.",
-        miniAppKeyboard(store.botUiConfigJson.menuButtonText, miniAppUrl, {
-          config: store.botUiConfigJson,
-        })
-      )
-    } else {
-      const nextScreen = await patchScreen(
-        store.id,
-        chat,
-        {
-          categoryId: null,
-          searchQuery: null,
-          awaitingSearch: false,
-          page: 0,
-        },
-        screen
-      )
-      await showCatalog(ctx, botCtx, false, nextScreen)
-    }
     return
   }
 
@@ -1504,6 +1470,7 @@ async function openAction(
         { text: copy.talkToHumanButton, data: "sup:human", icon: "profile" },
       ]
     : [{ text: copy.talkToHumanButton, data: "sup:human", icon: "profile" }]
+  const supportMenuBtn = buildMiniAppMenuButton(store.slug, locale)
   await renderText(
     ctx,
     supportLines.join("\n"),
@@ -1511,7 +1478,7 @@ async function openAction(
       [
         supportActionRow,
         [
-          { text: copy.browseShop, data: "m:catalog", icon: "catalog" },
+          ...(supportMenuBtn ? [supportMenuBtn] : []),
           { text: copy.menuButton, data: "m:home", icon: "home" },
         ],
       ],
@@ -1645,13 +1612,14 @@ async function onCallback(
       )
       const copy = getBotCopy(locale)
       await clearAiSupportIfActive(store.id, chat, screen)
+      const endMenuBtn = buildMiniAppMenuButton(store.slug, locale)
       await renderText(
         ctx,
         escapeHtml(copy.aiSupportEnded),
         inlineRows(
           [
             [
-              { text: copy.browseShop, data: "m:catalog", icon: "catalog" },
+              ...(endMenuBtn ? [endMenuBtn] : []),
               { text: copy.menuButton, data: "m:home", icon: "home" },
             ],
           ],
@@ -1679,13 +1647,14 @@ async function onCallback(
       if (supportTag) {
         lines.push("", `${copy.directContact}: ${escapeHtml(supportTag)}`)
       }
+      const humanMenuBtn = buildMiniAppMenuButton(store.slug, locale)
       await renderText(
         ctx,
         lines.join("\n"),
         inlineRows(
           [
             [
-              { text: copy.browseShop, data: "m:catalog", icon: "catalog" },
+              ...(humanMenuBtn ? [humanMenuBtn] : []),
               { text: copy.menuButton, data: "m:home", icon: "home" },
             ],
           ],
@@ -1694,19 +1663,12 @@ async function onCallback(
       )
     } else if (data === "sc:clear") {
       if (!(await answerOnce())) return
-      const nextScreen = await patchScreen(
-        store.id,
-        chat,
-        {
-          searchQuery: null,
-          awaitingSearch: false,
-          categoryId: null,
-          imageIndex: 0,
-          page: 0,
-        },
-        screen
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
       )
-      await showCatalog(ctx, botCtx, true, nextScreen)
+      await sendMiniAppMenuPrompt(ctx, store, locale)
     } else if (data === "lang:en" || data === "lang:km") {
       const nextScreen = await clearAiSupportIfActive(store.id, chat, screen)
       await handleSelectLanguage(
@@ -1719,14 +1681,12 @@ async function onCallback(
       return
     } else if (data === "cv:list" || data === "cv:image") {
       if (!(await answerOnce())) return
-      const catalogView = data === "cv:image" ? "image" : "list"
-      const nextScreen = await patchScreen(
-        store.id,
-        chat,
-        { catalogView, imageIndex: 0, page: 0 },
-        screen
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
       )
-      await showCatalog(ctx, botCtx, true, nextScreen)
+      await sendMiniAppMenuPrompt(ctx, store, locale)
     } else if (data === "cvp:list" || data === "cvp:image") {
       const catalogView = data === "cvp:image" ? "image" : "list"
       const nextScreen = await patchScreen(
@@ -1745,17 +1705,12 @@ async function onCallback(
       return
     } else if (data.startsWith("iv:")) {
       if (!(await answerOnce())) return
-      const parsed = Number.parseInt(data.slice(3), 10)
-      const nextScreen = await patchScreen(
-        store.id,
-        chat,
-        {
-          page: Number.isInteger(parsed) && parsed >= 0 ? parsed : 0,
-          imageIndex: 0,
-        },
-        screen
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
       )
-      await showCatalog(ctx, botCtx, true, nextScreen)
+      await sendMiniAppMenuPrompt(ctx, store, locale)
     } else if (data === "q:imgpage") {
       const catalog = await publicCatalog(store.id)
       const filtered = filterCatalogProducts(catalog, screen)
@@ -1815,33 +1770,28 @@ async function onCallback(
       }
     } else if (data.startsWith("g:")) {
       if (!(await answerOnce())) return
-      const categoryId = data.slice(2) === "all" ? null : data.slice(2)
-      const nextScreen = await patchScreen(
-        store.id,
-        chat,
-        { categoryId, awaitingSearch: false, imageIndex: 0, page: 0 },
-        screen
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
       )
-      await showCatalog(ctx, botCtx, true, nextScreen)
+      await sendMiniAppMenuPrompt(ctx, store, locale)
     } else if (data.startsWith("n:")) {
       if (!(await answerOnce())) return
-      const page = Number(data.slice(2))
-      const nextScreen = await patchScreen(
-        store.id,
-        chat,
-        { page: Number.isInteger(page) && page >= 0 ? page : 0 },
-        screen
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
       )
-      await showCatalog(ctx, botCtx, true, nextScreen)
+      await sendMiniAppMenuPrompt(ctx, store, locale)
     } else if (data.startsWith("pa:")) {
-      const parts = data.slice(3).split(":")
-      const variantId = parts[0] ?? ""
-      const parsedQty = parts[1] ? Number.parseInt(parts[1], 10) : 1
-      const qty =
-        Number.isInteger(parsedQty) && parsedQty >= 1 && parsedQty <= 20
-          ? parsedQty
-          : 1
-      await handleProductAddToCart(ctx, botCtx, variantId, qty, screen)
+      if (!(await answerOnce())) return
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
+      )
+      await sendMiniAppMenuPrompt(ctx, store, locale)
       return
     } else if (data.startsWith("ci:")) {
       await handleCartItemAdjust(ctx, botCtx, customer, data.slice(3), screen)
@@ -1857,13 +1807,31 @@ async function onCallback(
       return
     } else if (data.startsWith("p:")) {
       if (!(await answerOnce())) return
-      await showProduct(ctx, botCtx, data.slice(2), screen)
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
+      )
+      await sendMiniAppMenuPrompt(ctx, store, locale, {
+        productId: data.slice(2),
+      })
     } else if (data.startsWith("v:")) {
-      await updateProductSelection(ctx, botCtx, { variantId: data.slice(2) }, screen)
+      if (!(await answerOnce())) return
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
+      )
+      await sendMiniAppMenuPrompt(ctx, store, locale)
       return
     } else if (data.startsWith("b:")) {
       if (!(await answerOnce())) return
-      await showCatalog(ctx, botCtx, true, screen)
+      const locale = resolveBotLocale(
+        store.botUiConfigJson,
+        screen,
+        customer.languageCode ?? ctx.from?.language_code
+      )
+      await sendMiniAppMenuPrompt(ctx, store, locale)
     } else if (data.startsWith("k:") || data.startsWith("w:")) {
       const method = data.startsWith("k:") ? "khqr_direct" : "wallet"
       const parts = data.slice(2).split(":")
@@ -1934,8 +1902,9 @@ async function onCallback(
           { text: copy.payKhqrShort, data: fallbackKhqrData, icon: "khqr" },
         ])
       }
+      const walletMenuBtn = buildMiniAppMenuButton(store.slug, locale)
       actionRows.push([
-        { text: copy.shopButton, data: "m:catalog", icon: "catalog" },
+        ...(walletMenuBtn ? [walletMenuBtn] : []),
         { text: copy.menuButton, data: "m:home", icon: "home" },
       ])
       await answerOnce({ text: copy.notEnoughWalletTitle })

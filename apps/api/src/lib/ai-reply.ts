@@ -46,7 +46,7 @@ import {
   aiStoreCapRedisKey,
   buildAiReplyPromptInput,
   buildAiReplySystemInstruction,
-  buildMatchedProductButtonSpecs,
+  buildViewMenuButtonSpecs,
   extractInteractionOutputText,
   formatCatalogForPrompt,
   getPhnomPenhClock,
@@ -177,6 +177,7 @@ export type TelegramAiAutoReplyDeps = AiAutoReplyDeps &
     persistOutboundMessageWithOutbox?: typeof createOutboundMessageWithOutbox
     enqueueChannelOutbound?: typeof safeEnqueueChannelOutbound
     updateDeliveryStatus?: typeof updateMessageDeliveryStatus
+    miniAppBaseUrl?: string
   }
 
 let cachedApiKey: string | undefined
@@ -1102,12 +1103,12 @@ export async function handleTelegramAiAutoReply(
     return false
   }
 
-  const { reply, catalogProducts, paymentSlipEnforced } = generated
-  const productButtonRows = paymentSlipEnforced
+  const { reply, paymentSlipEnforced } = generated
+  const viewMenuButtonRows = paymentSlipEnforced
     ? []
-    : buildMatchedProductButtonSpecs(
-        reply.matchedProductIds,
-        catalogProducts,
+    : buildViewMenuButtonSpecs(
+        input.store.slug,
+        deps?.miniAppBaseUrl ?? env.MINI_APP_BASE_URL,
         input.locale
       )
   const combinedButtonRows =
@@ -1115,8 +1116,8 @@ export async function handleTelegramAiAutoReply(
     !reply.needsHuman &&
     input.extraButtonRows &&
     input.extraButtonRows.length > 0
-      ? [...productButtonRows, ...input.extraButtonRows]
-      : productButtonRows
+      ? [...viewMenuButtonRows, ...input.extraButtonRows]
+      : viewMenuButtonRows
   const useOutbox = deps?.useOutboxAdapter
     ? deps.useOutboxAdapter()
     : env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
