@@ -27,6 +27,7 @@ import {
 import {
   NAV_LABELS,
   type Locale,
+  type OrderRecord,
   type ProductRecord,
 } from "@/lib/hangbong-types"
 
@@ -40,7 +41,8 @@ function resolveBreadcrumbItems(
   labels: (typeof NAV_LABELS)["en"],
   products: ProductRecord[],
   stores: readonly { id: string; name: string }[],
-  locale: Locale
+  locale: Locale,
+  orders: readonly Pick<OrderRecord, "id" | "orderNumber">[] = []
 ): CrumbEntry[] {
   const opsLabel = locale === "km" ? "ប្រតិបត្តិការ" : "Workspace"
   const catalogLabel = locale === "km" ? "កាតាឡុក" : "Catalog"
@@ -51,7 +53,8 @@ function resolveBreadcrumbItems(
     pathname,
     labels,
     products,
-    locale
+    locale,
+    [...orders]
   )
 
   if (
@@ -71,6 +74,17 @@ function resolveBreadcrumbItems(
       return [
         { label: catalogLabel, href: "/dashboard/products" },
         { label: labels.products, href: "/dashboard/products" },
+        { label: routeTitle },
+      ]
+    }
+  }
+  if (pathname.startsWith("/dashboard/orders/")) {
+    const rawSegment =
+      pathname.slice("/dashboard/orders/".length).split("/")[0] ?? ""
+    if (rawSegment) {
+      return [
+        { label: opsLabel, href: "/dashboard/inbox" },
+        { label: labels.orders, href: "/dashboard/orders" },
         { label: routeTitle },
       ]
     }
@@ -168,6 +182,7 @@ export function DashboardHeader() {
     currency,
     setCurrency,
     products,
+    orders,
   } = useHangBong()
 
   const crumbs = resolveBreadcrumbItems(
@@ -175,7 +190,8 @@ export function DashboardHeader() {
     NAV_LABELS[locale],
     products,
     access?.memberships ?? [],
-    locale
+    locale,
+    orders
   )
 
   React.useEffect(() => {
@@ -183,14 +199,15 @@ export function DashboardHeader() {
       pathname,
       NAV_LABELS[locale],
       products,
-      locale
+      locale,
+      orders
     )
     const isLocal = isLocalRuntime({ hostname: window.location.hostname })
     document.title = formatBrowserTabTitle(pageTitle, {
       isLocal,
       storeName: activeStore.name,
     })
-  }, [pathname, locale, products, activeStore.name])
+  }, [pathname, locale, products, orders, activeStore.name])
   const handleCrumbClick =
     (href: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
       if (
