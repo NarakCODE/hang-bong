@@ -35,7 +35,7 @@ const {
   aiChatCapRedisKey,
   aiStoreCapRedisKey,
   buildAiReplyPromptInput,
-  buildMatchedProductButtonSpecs,
+  buildViewMenuButtonSpecs,
   formatCatalogForPrompt,
   getPhnomPenhClock,
   isAiAutoReplyEligible,
@@ -678,8 +678,9 @@ describe("AI Auto-Reply backend", () => {
     const promptText = String(call.input)
     assert.match(promptText, /\$2\.50/)
     assert.match(promptText, /In stock \(12\)/)
-    assert.match(promptText, /\$1\.75/)
-    assert.match(promptText, /Out of stock/)
+    assert.doesNotMatch(promptText, /\$1\.75/)
+    assert.doesNotMatch(promptText, /Out of stock/)
+    assert.match(call.system_instruction, /View menu/i)
     assert.match(promptText, /Same-day Phnom Penh delivery/)
     assert.match(promptText, /AI: Welcome!/)
 
@@ -794,6 +795,7 @@ describe("AI Auto-Reply backend", () => {
       },
       {
         aiClient: mockAi,
+        miniAppBaseUrl: "https://shop.hangbong.test",
         redis: fakeRedis,
         useOutboxAdapter: () => false,
         loadCatalog: async () => makeSampleCatalog(),
@@ -875,11 +877,13 @@ describe("AI Auto-Reply backend", () => {
       matchedProductIds: [PROD_LATTE_ID],
     })
 
-    // Verify Telegram reply included inline p:<id> product button and delivery status became sent
+    // Verify Telegram reply always shows View menu Mini App button (never p:<id> product buttons)
     assert.equal(replyCalls.length, 1)
     assert.ok(replyCalls[0]?.markup)
     const serializedMarkup = JSON.stringify(replyCalls[0]?.markup)
-    assert.match(serializedMarkup, new RegExp(`p:${PROD_LATTE_ID}`))
+    assert.match(serializedMarkup, /View menu/)
+    assert.match(serializedMarkup, /https:\/\/shop\.hangbong\.test\/s\/mekong-roasters/)
+    assert.doesNotMatch(serializedMarkup, new RegExp(`p:${PROD_LATTE_ID}`))
     assert.equal(statusUpdates.length, 1)
     assert.equal(statusUpdates[0]?.deliveryStatus, "sent")
     assert.equal(statusUpdates[0]?.providerMessageId, "9001")
@@ -951,6 +955,7 @@ describe("AI Auto-Reply backend", () => {
       },
       {
         aiClient: mockAi,
+        miniAppBaseUrl: "https://shop.hangbong.test",
         redis: fakeRedis,
         useOutboxAdapter: () => true,
         findConversationByChat: async () => null,
@@ -1008,7 +1013,13 @@ describe("AI Auto-Reply backend", () => {
     assert.equal(ensuredCalled, true)
     assert.equal(enqueuedOutbox, true)
     assert.deepEqual(outboxMetadata?.replyCallbackRows, [
-      [{ text: "🛍 Iced Khmer Latte", data: `p:${PROD_LATTE_ID}` }],
+      [
+        {
+          text: "📋 View menu",
+          webAppUrl: "https://shop.hangbong.test/s/mekong-roasters",
+          style: "primary",
+        },
+      ],
     ])
   })
 
@@ -1147,13 +1158,31 @@ describe("AI Auto-Reply backend", () => {
     )
 
     assert.deepEqual(
-      buildMatchedProductButtonSpecs(
-        [PROD_LATTE_ID],
-        makeSampleCatalog().products,
+      buildViewMenuButtonSpecs(
+        "mekong-roasters",
+        "https://shop.hangbong.test",
         "km"
       ),
-      [[{ text: "🛍 ឡាតេទឹកកក", data: `p:${PROD_LATTE_ID}` }]]
+      [
+        [
+          {
+            text: "📋 មើលម៉ឺនុយ",
+            webAppUrl: "https://shop.hangbong.test/s/mekong-roasters",
+            style: "primary",
+          },
+        ],
+      ]
     )
+    assert.deepEqual(
+      buildViewMenuButtonSpecs("mekong-roasters", "http://localhost:3000", "en"),
+      []
+    )
+    const availableCatalogText = formatCatalogForPrompt(
+      makeSampleCatalog().categories,
+      makeSampleCatalog().products,
+      "USD"
+    )
+    assert.doesNotMatch(availableCatalogText, /Out of stock/i)
   })
 
   it("exposes aiAutoReplyConfig in toStoreDto and checks RBAC permissions", async () => {

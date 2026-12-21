@@ -222,9 +222,30 @@ function formatSafePrice(priceMinor: number, currency: Currency): string {
   return formatMinor(safeMinor, currency)
 }
 
+/** Filters catalog products and variants down to currently available (purchasable) options only. */
+export function filterAvailableCatalogProducts<
+  TProduct extends PromptCatalogProduct,
+>(products: readonly TProduct[]): TProduct[] {
+  const available: TProduct[] = []
+  for (const product of products) {
+    if (product.fulfillmentType === "service") {
+      if (product.variants.length > 0) available.push(product)
+      continue
+    }
+    const inStockVariants = product.variants.filter((v) => v.availableQty > 0)
+    if (inStockVariants.length === 0) continue
+    available.push(
+      inStockVariants.length === product.variants.length
+        ? product
+        : { ...product, variants: inStockVariants }
+    )
+  }
+  return available
+}
+
 /**
- * Selects the most relevant store products and categories for a customer inquiry
- * while capping prompt size on large catalogs.
+ * Selects the most relevant available (in-stock) store products and categories
+ * for a customer inquiry while capping prompt size on large catalogs.
  */
 export function selectRelevantCatalogForPrompt<
   TProduct extends PromptCatalogProduct,
@@ -241,18 +262,19 @@ export function selectRelevantCatalogForPrompt<
   retrievedProductIds: Set<string>
 } {
   const categories = [...catalog.categories]
-  if (catalog.products.length <= maxItems) {
+  const availableProducts = filterAvailableCatalogProducts(catalog.products)
+  if (availableProducts.length <= maxItems) {
     return {
       categories,
-      products: [...catalog.products],
-      retrievedProductIds: new Set(catalog.products.map((p) => p.id)),
+      products: availableProducts,
+      retrievedProductIds: new Set(availableProducts.map((p) => p.id)),
     }
   }
 
   const categoryById = new Map(categories.map((c) => [c.id, c]))
   const tokens = tokenizeQuery(queryText)
 
-  const scored = catalog.products.map((product, index) => {
+  const scored = availableProducts.map((product, index) => {
     const category = product.categoryId
       ? categoryById.get(product.categoryId)
       : undefined
@@ -289,13 +311,14 @@ export function selectRelevantCatalogForPrompt<
   }
 }
 
-/** Formats retrieved categories and products into a compact, exact-price catalog block. */
+/** Formats retrieved available categories and products into a compact, exact-price catalog block. */
 export function formatCatalogForPrompt(
   categories: readonly PromptCatalogCategory[],
   products: readonly PromptCatalogProduct[],
   storeCurrency: Currency
 ): string {
   const categoryById = new Map(categories.map((c) => [c.id, c]))
+  const availableProducts = filterAvailableCatalogProducts(products)
   const lines: string[] = []
 
   if (categories.length > 0) {
@@ -305,13 +328,13 @@ export function formatCatalogForPrompt(
     lines.push(`Categories: ${catList}`)
   }
 
-  if (products.length === 0) {
-    lines.push("Products: (none listed)")
+  if (availableProducts.length === 0) {
+    lines.push("Products: (none currently available)")
     return lines.join("\n")
   }
 
-  lines.push("Products:")
-  for (const product of products) {
+  lines.push("Products (available options only):")
+  for (const product of availableProducts) {
     const cat = product.categoryId ? categoryById.get(product.categoryId) : null
     const catLabel = cat
       ? cat.nameKm
@@ -321,16 +344,13 @@ export function formatCatalogForPrompt(
     const title = product.nameKm
       ? `${product.name} (${product.nameKm})`
       : product.name
-    const variantsText =
-      product.variants.length > 0
-        ? product.variants
-            .slice(0, 6)
-            .map((v) => {
-              const currency = v.currency ?? storeCurrency
-              return `${v.title}: ${formatSafePrice(v.priceMinor, currency)} [${formatStockLabel(v.availableQty)}]`
-            })
-            .join("; ")
-        : "No priced variants"
+    const variantsText = product.variants
+      .slice(0, 6)
+      .map((v) => {
+        const currency = v.currency ?? storeCurrency
+        return `${v.title}: ${formatSafePrice(v.priceMinor, currency)} [${formatStockLabel(v.availableQty)}]`
+      })
+      .join("; ")
     const cleanDesc = product.description.replace(/\s+/g, " ").trim().slice(0, 140)
     const parts = [
       `ID: ${product.id}`,
@@ -355,8 +375,8 @@ export function buildAiReplySystemInstruction(): string {
     "STRICT GROUNDING RULES:",
     "1. Answer ONLY using facts explicitly present in [STORE PROFILE], [STORE POLICY NOTE], [PRODUCT CATALOG], and [CONVERSATION HISTORY].",
     "2. NEVER invent, guess, or extrapolate prices, stock counts, discounts, delivery fees, timelines, warranties, or policies that are not explicitly written in the provided data.",
-    "3. When quoting prices or stock, copy exact formatted prices and stock statuses from [PRODUCT CATALOG].",
-    "4. Only include product IDs in matchedProductIds that appear verbatim as 'ID: <uuid>' in [PRODUCT CATALOG] (maximum 5, most relevant first).",
+    "3. When quoting prices or options, copy exact formatted prices and include ONLY currently available (in-stock) options from [PRODUCT CATALOG]. Never offer, list, or suggest unavailable/out-of-stock items or variants.",
+    "4. Only include product IDs in matchedProductIds that appear verbatim as 'ID: <uuid>' in [PRODUCT CATALOG] (maximum 5, most relevant first). All product viewing, full details, quantity selection, add-to-cart, and checkout happen in the Mini App via the 'View menu' button below—never direct customers to view details, select quantity, or add to cart inside chat messages.",
     "5. Set needsHuman=true when: (a) the customer asks for a refund, return, order cancellation/change, payment issue, or complaint; (b) the customer requests a custom price/discount or negotiation; (c) the customer asks to talk to a human/staff/owner; or (d) the store context lacks the facts needed to answer accurately.",
     "6. If needsHuman=true (and it is NOT a payment slip/transfer claim covered by Rule 0), write a polite, honest replyText telling the customer a store team member will follow up—never fabricate an answer.",
     "7. Reply in the same language the customer uses (Khmer or English; follow customer language hint when unclear). Keep replyText concise, helpful, under 1200 characters, and plain text without Markdown formatting or HTML tags.",
@@ -529,29 +549,27 @@ export function parseAndFilterAiOutput(
   }
 }
 
-/** Builds inline Telegram `p:<id>` button rows for matched catalog products. */
-export function buildMatchedProductButtonSpecs(
-  matchedProductIds: readonly string[],
-  catalogProducts: readonly { id: string; name: string; nameKm?: string | null }[],
+/** Builds the inline Telegram `View menu` Mini App button row (no in-chat product/catalog fallbacks). */
+export function buildViewMenuButtonSpecs(
+  storeSlug: string,
+  miniAppBaseUrl: string,
   locale: "en" | "km"
-): Array<Array<{ text: string; data: string }>> {
-  const byId = new Map(catalogProducts.map((p) => [p.id, p]))
-  const rows: Array<Array<{ text: string; data: string }>> = []
-
-  for (const id of matchedProductIds.slice(0, 5)) {
-    const product = byId.get(id)
-    if (!product) continue
-    const labelName =
-      locale === "km" && product.nameKm?.trim()
-        ? product.nameKm.trim()
-        : product.name.trim()
-    rows.push([
+): Array<
+  Array<{
+    text: string
+    webAppUrl: string
+    style: "primary"
+  }>
+> {
+  const base = miniAppBaseUrl.trim().replace(/\/+$/, "")
+  if (!base.startsWith("https://") || !storeSlug.trim()) return []
+  return [
+    [
       {
-        text: `🛍 ${labelName}`.slice(0, 48),
-        data: `p:${product.id}`,
+        text: locale === "km" ? "📋 មើលម៉ឺនុយ" : "📋 View menu",
+        webAppUrl: `${base}/s/${encodeURIComponent(storeSlug.trim())}`,
+        style: "primary",
       },
-    ])
-  }
-
-  return rows
+    ],
+  ]
 }
