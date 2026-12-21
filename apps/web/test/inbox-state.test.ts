@@ -559,3 +559,27 @@ test("applyInboxMessageUpdated and aggregateMessageReactions merge customer & st
   assert.equal(resolveNextStaffReaction(next[0]!.metadata, heart), null)
   assert.equal(resolveNextStaffReaction(next[0]!.metadata, like), like)
 })
+
+test("applyInboxMessageCreated clears archivedAt on inbound messages only", () => {
+  const archived = makeConversation(CONV_A, {
+    status: "resolved",
+    archivedAt: "2026-12-02T11:00:00.000Z",
+  })
+
+  const outboundRes = applyInboxMessageCreated([archived], {}, null, {
+    type: "inbox.message.created",
+    storeId: STORE_ID,
+    conversationId: CONV_A,
+    message: makeMessage(2, { direction: "outbound" }),
+  })
+  assert.equal(outboundRes.conversations[0]?.archivedAt, "2026-12-02T11:00:00.000Z")
+
+  const inboundRes = applyInboxMessageCreated([archived], {}, null, {
+    type: "inbox.message.created",
+    storeId: STORE_ID,
+    conversationId: CONV_A,
+    message: makeMessage(3, { direction: "inbound" }),
+  })
+  assert.equal(inboundRes.conversations[0]?.archivedAt, null)
+  assert.equal(inboundRes.conversations[0]?.status, "open")
+})

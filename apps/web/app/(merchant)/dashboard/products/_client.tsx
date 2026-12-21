@@ -12,7 +12,6 @@ import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { useDrawerStore } from "@workspace/ui/components/ui/drawer"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { LinearProgress } from "@workspace/ui/components/ui/progress-bar"
 import { Pagination } from "@workspace/ui/components/ui/pagination"
 import { SearchField } from "@workspace/ui/components/ui/search-field"
 import {
@@ -370,16 +369,6 @@ export default function ProductsPage() {
     for (const product of products) byId.set(product.id, product)
     return [...byId.values()]
   }, [products, storeProducts])
-  const lowStockVariantCount = React.useMemo(() => {
-    let count = 0
-    for (const product of bulkCatalogProducts) {
-      for (const variant of product.variants) {
-        const available = Math.max(0, variant.onHand - variant.reserved)
-        if (available <= variant.lowStockThreshold) count += 1
-      }
-    }
-    return count
-  }, [bulkCatalogProducts])
   const displayPage = pageMeta?.page ?? currentPage
   const displayLimit = pageMeta?.limit ?? pageSize
 
@@ -402,15 +391,6 @@ export default function ProductsPage() {
   const handleTogglePublish = (product: ProductRecord) => {
     void updateProduct(product.id, { active: !product.active })
   }
-
-  const storeProductCount = counts?.all
-  const quotaPct =
-    storeProductCount === undefined || activeStore.maxProducts <= 0
-      ? 0
-      : Math.min(
-          100,
-          Math.round((storeProductCount / activeStore.maxProducts) * 100)
-        )
 
   const openAdjustDialog = React.useCallback(
     (product: ProductRecord, variant: ProductVariant) => {
@@ -560,34 +540,6 @@ export default function ProductsPage() {
               </Button>
             ) : null}
           </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border-gray bg-bg-primary p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-body-mini-medium">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-text-secondary">
-                {activeStore.plan} plan catalog quota
-              </span>
-              {lowStockVariantCount > 0 ? (
-                <Badge
-                  title={`${lowStockVariantCount} low-stock`}
-                  type="amber"
-                  size="micro"
-                />
-              ) : null}
-            </div>
-            <span className="text-text-primary tabular-nums">
-              <span className="inline-block min-w-[2ch] text-right tabular-nums">
-                {storeProductCount ?? "–"}
-              </span>{" "}
-              / {activeStore.maxProducts} products
-            </span>
-          </div>
-          <LinearProgress
-            value={quotaPct}
-            size="sm"
-            aria-label="Product plan quota"
-          />
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

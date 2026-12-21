@@ -15,6 +15,8 @@ import {
   type PaymentVerificationSource,
 } from "@hangbong/contracts"
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   CheckCheckIcon,
   ImagePlusIcon,
   PackageIcon,
@@ -206,6 +208,7 @@ interface MessageThreadProps {
   draftingAi?: boolean
   togglingHandover: boolean
   updatingStatus: boolean
+  archiving?: boolean
   uploadingAttachment: boolean
   retryingMessageId: string | null
   cancellingDraftId?: string | null
@@ -235,6 +238,7 @@ interface MessageThreadProps {
   onCheckPaymentRequest?: (paymentRequestId: string) => void
   onLoadOlder: () => void
   onChangeStatus: (status: ConversationStatus) => void
+  onToggleArchive?: (archived: boolean) => void
   onToggleAutomation: (pause: boolean) => void
   onUploadAttachment: (payload: {
     imageBase64: string
@@ -442,6 +446,7 @@ function MessageThreadInner({
   draftingAi = false,
   togglingHandover,
   updatingStatus,
+  archiving = false,
   uploadingAttachment,
   retryingMessageId,
   cancellingDraftId = null,
@@ -467,6 +472,7 @@ function MessageThreadInner({
   onCheckPaymentRequest,
   onLoadOlder,
   onChangeStatus,
+  onToggleArchive,
   onToggleAutomation,
   onUploadAttachment,
   onClearPendingAttachment,
@@ -1180,6 +1186,7 @@ function MessageThreadInner({
   })
   const isPaused = handoverState.isPaused
   const statusMeta = CONVERSATION_STATUS_META[conversation.status]
+  const isArchived = Boolean(conversation.archivedAt)
   const canSubmit =
     canReply &&
     !composerBlock.blocked &&
@@ -2428,6 +2435,43 @@ function MessageThreadInner({
                 size="small"
               />
             )}
+
+            {canReply && onToggleArchive ? (
+              <Tooltip
+                content={
+                  isArchived
+                    ? locale === "km"
+                      ? "ស្តារការសន្ទនាទៅប្រអប់សារ"
+                      : "Unarchive conversation"
+                    : locale === "km"
+                      ? "រក្សាទុកការសន្ទនា"
+                      : "Archive conversation"
+                }
+              >
+                <Button
+                  type="button"
+                  mode={isArchived ? "secondary" : "ghost"}
+                  size="icon-sm"
+                  aria-label={
+                    isArchived
+                      ? locale === "km"
+                        ? "ស្តារការសន្ទនា"
+                        : "Unarchive conversation"
+                      : locale === "km"
+                        ? "រក្សាទុកការសន្ទនា"
+                        : "Archive conversation"
+                  }
+                  loading={{ isLoading: archiving }}
+                  onClick={() => onToggleArchive(!isArchived)}
+                >
+                  {isArchived ? (
+                    <ArchiveRestoreIcon aria-hidden="true" className="size-4" />
+                  ) : (
+                    <ArchiveIcon aria-hidden="true" className="size-4" />
+                  )}
+                </Button>
+              </Tooltip>
+            ) : null}
 
             <Tooltip
               content={

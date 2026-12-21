@@ -31,12 +31,10 @@ import { TruckIcon } from "lucide-react"
 
 import { DeliveryProviderLogo } from "@/components/delivery/delivery-provider-logo"
 import { LocationPicker } from "@/components/location/location-picker"
-import { CartProductSections } from "@/components/storefront/cart-product-sections"
 import {
   triggerHaptic,
   useTelegramBackButton,
 } from "@/components/storefront/telegram-webapp"
-import type { ProductRecord } from "@/lib/api/schemas"
 import type {
   PublicStorefrontData,
   StorefrontPaymentMethod,
@@ -46,7 +44,7 @@ import type {
 import { formatMoney } from "@/lib/hangbong-types"
 import type { CartSummary, TelegramPlatform } from "@/lib/storefront-helpers"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertCircleIcon, Tick02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, AlertCircleIcon, Tick02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons";
 
 export interface StorefrontDeliveryRateOption {
   providerId: string
@@ -82,7 +80,6 @@ interface CheckoutModalProps {
   onOpenChange: (next: boolean) => void
   store: PublicStorefrontData["store"]
   payway: StorefrontPaywayConfig
-  products: readonly ProductRecord[]
   platform: TelegramPlatform
   inTelegram: boolean
   initData: string
@@ -123,11 +120,10 @@ interface CheckoutModalProps {
   onAddressChange: (next: string) => void
   deliveryLocation?: StructuredLocationInputDto | null
   onDeliveryLocationChange?: (next: StructuredLocationInputDto | null) => void
+  showCommuneField?: boolean
   note: string
   onNoteChange: (next: string) => void
   submitting: boolean
-  onUpdateCart: (variantId: string, delta: number, maxQty: number) => void
-  onSwitchVariant: (fromVariantId: string, toVariantId: string) => void
   onSubmit: (event: React.FormEvent) => void
 }
 
@@ -136,7 +132,6 @@ export function CheckoutModal({
   onOpenChange,
   store,
   payway,
-  products,
   platform,
   inTelegram,
   initData,
@@ -177,14 +172,15 @@ export function CheckoutModal({
   onAddressChange,
   deliveryLocation = null,
   onDeliveryLocationChange,
+  showCommuneField = false,
   note,
   onNoteChange,
   submitting,
-  onUpdateCart,
-  onSwitchVariant,
   onSubmit,
 }: CheckoutModalProps) {
   const ui = store.uiConfig
+  const [noteOpen, setNoteOpen] = React.useState(() => note.trim().length > 0)
+  const isNoteOpen = noteOpen || note.trim().length > 0
 
   useTelegramBackButton(
     open && !submitting,
@@ -249,35 +245,36 @@ export function CheckoutModal({
   const dueTodayMinor =
     payway.allowDeposits && useDeposit ? depositDueMinor : cartSummary.totalMinor
 
-  const paymentChildren: React.ReactElement[] = availableMethods.map(
-    (method) => {
-      const selected = paymentMethod === method.id
-      return (
-        <Cell
-          key={method.id}
-          Component="button"
-          type="button"
-          subtitle={method.subtitle}
-          after={
-            <span className="flex size-4 shrink-0 items-center justify-center">
-              {selected ? (
-                <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
-              ) : null}
-            </span>
-          }
-          className="w-full text-left"
-          onClick={() => {
-            triggerHaptic("selection")
-            onPaymentMethodChange(method.id)
-          }}
-        >
-          {method.title}
-        </Cell>
-      )
-    }
-  )
+  const paymentChildren: React.ReactElement[] =
+    availableMethods.length > 1
+      ? availableMethods.map((method) => {
+          const selected = paymentMethod === method.id
+          return (
+            <Cell
+              key={method.id}
+              Component="button"
+              type="button"
+              subtitle={method.subtitle}
+              after={
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  {selected ? (
+                    <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} aria-hidden="true" className="size-4" />
+                  ) : null}
+                </span>
+              }
+              className="w-full text-left"
+              onClick={() => {
+                triggerHaptic("selection")
+                onPaymentMethodChange(method.id)
+              }}
+            >
+              {method.title}
+            </Cell>
+          )
+        })
+      : []
 
-  if (paymentMethod === "khqr_direct" && qrAccounts.length > 0 && onSelectQrAccountId) {
+  if (paymentMethod === "khqr_direct" && qrAccounts.length > 1 && onSelectQrAccountId) {
     paymentChildren.push(
       <div key="manual-qr-accounts" className="flex flex-col gap-1 py-1">
         <Caption level="1" className="px-4 pt-1">
@@ -413,7 +410,7 @@ export function CheckoutModal({
             value={deliveryLocation}
             onChange={onDeliveryLocationChange}
             showDistrict
-            showCommune
+            showCommune={showCommuneField}
             showStreet
             streetPlaceholder="House #, street, or landmark"
           />
@@ -436,20 +433,72 @@ export function CheckoutModal({
   }
   if (ui.checkoutFields.note) {
     deliveryChildren.push(
-      <Textarea
-        key="note"
-        header="Order note"
-        aria-label="Order note"
-        enterKeyHint="done"
-        rows={2}
-        placeholder="Order note (optional delivery instructions)"
-        value={note}
-        onChange={(event) => onNoteChange(event.target.value)}
-      />
+      isNoteOpen ? (
+        <Textarea
+          key="note"
+          header="Order note"
+          aria-label="Order note"
+          enterKeyHint="done"
+          rows={2}
+          placeholder="Optional delivery instructions"
+          value={note}
+          onChange={(event) => onNoteChange(event.target.value)}
+        />
+      ) : (
+        <div key="note-toggle" className="px-4 py-2">
+          <Button
+            type="button"
+            mode="plain"
+            size="s"
+            before={
+              <HugeiconsIcon
+                icon={Add01Icon}
+                strokeWidth={2}
+                aria-hidden="true"
+                className="size-4"
+              />
+            }
+            onClick={() => {
+              triggerHaptic("selection")
+              setNoteOpen(true)
+            }}
+          >
+            Add order note
+          </Button>
+        </div>
+      )
     )
   }
 
+  const singlePaymentMethod =
+    availableMethods.length === 1 ? availableMethods[0] : null
+  const singleQrAccount =
+    paymentMethod === "khqr_direct" && qrAccounts.length === 1
+      ? qrAccounts[0]
+      : null
+
   const summaryChildren: React.ReactElement[] = [
+    <Cell
+      key="items"
+      Component="div"
+      readOnly
+      after={
+        <Button
+          type="button"
+          mode="plain"
+          size="s"
+          disabled={submitting}
+          onClick={() => {
+            triggerHaptic("selection")
+            onOpenChange(false)
+          }}
+        >
+          Edit
+        </Button>
+      }
+    >
+      {`${cartSummary.count} ${cartSummary.count === 1 ? "item" : "items"}`}
+    </Cell>,
     <Cell
       key="subtotal"
       Component="div"
@@ -463,6 +512,24 @@ export function CheckoutModal({
       Subtotal
     </Cell>,
   ]
+
+  if (singlePaymentMethod) {
+    summaryChildren.push(
+      <Cell
+        key="payment-single"
+        Component="div"
+        readOnly
+        subtitle={
+          singleQrAccount
+            ? `${singleQrAccount.bankName}${singleQrAccount.accountNumberMasked ? ` · ${singleQrAccount.accountNumberMasked}` : ""}`
+            : undefined
+        }
+        after={<Text>{singlePaymentMethod.title}</Text>}
+      >
+        Payment
+      </Cell>
+    )
+  }
 
   summaryChildren.push(
     <Cell
@@ -534,6 +601,33 @@ export function CheckoutModal({
       </Cell>
     )
   }
+
+  const freeShippingBar =
+    freeShippingThreshold !== null ? (
+      <div className="flex flex-col gap-1.5 px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <TruckIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            <Caption
+              level="1"
+              className={
+                freeShippingRemainingMinor === 0
+                  ? "hangbong-tma-tone-success tabular-nums"
+                  : "tabular-nums"
+              }
+            >
+              {freeShippingRemainingMinor === 0
+                ? "Free shipping unlocked"
+                : `Add ${formatMoney(freeShippingRemainingMinor ?? 0, store.currency)} more for free shipping`}
+            </Caption>
+          </div>
+          <Caption level="1" className="tabular-nums">
+            {freeShippingProgress}%
+          </Caption>
+        </div>
+        <Progress value={freeShippingProgress} />
+      </div>
+    ) : null
 
   return (
     <Modal
@@ -607,17 +701,6 @@ export function CheckoutModal({
             </Banner>
           ) : null}
 
-          {cartSummary.items.length > 0 ? (
-            <CartProductSections
-              items={cartSummary.items}
-              products={products}
-              currency={store.currency}
-              disabled={submitting}
-              onUpdateCart={onUpdateCart}
-              onSwitchVariant={onSwitchVariant}
-            />
-          ) : null}
-
           {pickupEnabled ? (
             <Section header="Fulfillment method">
               <div className="flex flex-col gap-2 px-4 py-3">
@@ -650,7 +733,7 @@ export function CheckoutModal({
             </Section>
           ) : null}
 
-          {fulfillmentMode === "delivery" && deliveryRates.length > 0 ? (
+          {fulfillmentMode === "delivery" && deliveryRates.length > 1 ? (
             <Section header="Delivery carrier & rate">
               {deliveryRates.map((rate) => {
                 const selected = rate.rateId === selectedRate?.rateId
@@ -750,33 +833,15 @@ export function CheckoutModal({
                 )
               })}
 
-              {freeShippingThreshold !== null ? (
-                <div className="flex flex-col gap-1.5 px-4 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <TruckIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                      <Caption
-                        level="1"
-                        className={
-                          freeShippingRemainingMinor === 0
-                            ? "hangbong-tma-tone-success tabular-nums"
-                            : "tabular-nums"
-                        }
-                      >
-                        {freeShippingRemainingMinor === 0
-                          ? "Free shipping unlocked"
-                          : `Add ${formatMoney(freeShippingRemainingMinor ?? 0, store.currency)} more for free shipping`}
-                      </Caption>
-                    </div>
-                    <Caption level="1" className="tabular-nums">
-                      {freeShippingProgress}%
-                    </Caption>
-                  </div>
-                  <Progress value={freeShippingProgress} />
-                </div>
-              ) : null}
+              {freeShippingBar}
             </Section>
-          ) : fulfillmentMode === "delivery" && deliveryZones.length > 0 ? (
+          ) : fulfillmentMode === "delivery" &&
+            deliveryRates.length === 1 &&
+            freeShippingBar ? (
+            <Section>{freeShippingBar}</Section>
+          ) : fulfillmentMode === "delivery" &&
+            deliveryRates.length === 0 &&
+            deliveryZones.length > 1 ? (
             <Section header="Delivery zone">
               {deliveryZones.map((zone) => {
                 const selected = zone.id === selectedZone?.id
@@ -830,35 +895,19 @@ export function CheckoutModal({
                 )
               })}
 
-              {selectedZone && freeShippingThreshold !== null ? (
-                <div className="flex flex-col gap-1.5 px-4 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <TruckIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                      <Caption
-                        level="1"
-                        className={
-                          freeShippingRemainingMinor === 0
-                            ? "hangbong-tma-tone-success tabular-nums"
-                            : "tabular-nums"
-                        }
-                      >
-                        {freeShippingRemainingMinor === 0
-                          ? "Free shipping unlocked"
-                          : `Add ${formatMoney(freeShippingRemainingMinor ?? 0, store.currency)} more for free shipping`}
-                      </Caption>
-                    </div>
-                    <Caption level="1" className="tabular-nums">
-                      {freeShippingProgress}%
-                    </Caption>
-                  </div>
-                  <Progress value={freeShippingProgress} />
-                </div>
-              ) : null}
+              {selectedZone ? freeShippingBar : null}
             </Section>
+          ) : fulfillmentMode === "delivery" &&
+            deliveryRates.length === 0 &&
+            deliveryZones.length === 1 &&
+            selectedZone &&
+            freeShippingBar ? (
+            <Section>{freeShippingBar}</Section>
           ) : null}
 
-          <Section header="Payment method">{paymentChildren}</Section>
+          {paymentChildren.length > 0 ? (
+            <Section header="Payment method">{paymentChildren}</Section>
+          ) : null}
 
           {deliveryChildren.length > 0 ? (
             <Section header="Delivery details">{deliveryChildren}</Section>

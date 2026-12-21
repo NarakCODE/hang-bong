@@ -29,7 +29,7 @@ import type { Locale } from "@/lib/hangbong-types"
 import { formatChannelProviderLabel } from "@/lib/inbox-state"
 import { cn } from "@/lib/utils"
 
-export type ConversationStatusFilter = "all" | ConversationStatus
+export type ConversationStatusFilter = "all" | ConversationStatus | "archived"
 export type ConversationChannelFilter = {
   provider: "all" | ChannelProvider
   connectionId: "all" | string
@@ -66,6 +66,7 @@ const STATUS_TABS: readonly {
   { id: "open", label: "Open", labelKm: "បើក" },
   { id: "pending", label: "Pending", labelKm: "រង់ចាំ" },
   { id: "resolved", label: "Resolved", labelKm: "ដោះស្រាយ" },
+  { id: "archived", label: "Archived", labelKm: "រក្សាទុក" },
 ]
 
 export function ConversationList({
@@ -274,7 +275,7 @@ export function ConversationList({
       >
         <Tabs.List
           aria-label="Conversation status filters"
-          className="w-full gap-4 border-b border-border-gray px-3"
+          className="w-full gap-3 border-b border-border-gray px-3"
         >
           {STATUS_TABS.map((tab) => (
             <Tabs.Trigger
@@ -350,8 +351,12 @@ export function ConversationList({
                     ? "សាកល្បងស្វែងរកតាមឈ្មោះ @username ឬលេខទូរស័ព្ទផ្សេង។"
                     : "Try another customer name, @username, or phone number."
                   : locale === "km"
-                    ? "ចែករំលែកតំណប៉ុស្តិ៍ភ្ជាប់របស់អ្នក ដើម្បីឱ្យអតិថិជនអាចផ្ញើសារមកទីនេះ។"
-                    : "Share your connected channel link so customers can message your store."
+                    ? statusFilter === "archived"
+                      ? "ការសន្ទនាដែលបានរក្សាទុកនឹងបង្ហាញនៅទីនេះ។ សារថ្មីពីអតិថិជននឹងបើកវាឡើងវិញដោយស្វ័យប្រវត្តិ។"
+                      : "ចែករំលែកតំណប៉ុស្តិ៍ភ្ជាប់របស់អ្នក ដើម្បីឱ្យអតិថិជនអាចផ្ញើសារមកទីនេះ។"
+                    : statusFilter === "archived"
+                      ? "Archived conversations appear here. New customer messages automatically move them back to the active inbox."
+                      : "Share your connected channel link so customers can message your store."
               }
               action={
                 !search.trim() && statusFilter === "all" ? (
@@ -451,7 +456,13 @@ export function ConversationList({
                       </span>
 
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {isPaused ? (
+                        {conv.archivedAt ? (
+                          <Badge
+                            title={locale === "km" ? "រក្សាទុក" : "Archived"}
+                            type="gray"
+                            size="micro"
+                          />
+                        ) : isPaused ? (
                           <Badge
                             title={locale === "km" ? "ផ្អាក" : "Paused"}
                             type="amber"

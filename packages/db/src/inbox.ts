@@ -321,6 +321,7 @@ export function toInboxConversation(
     capabilities: getDefaultChannelCapabilities(channel),
     messagingWindow: computeMessagingWindowState(channel, policyWindowExpiresAt),
     status: row.status as ConversationStatus,
+    archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
     automationPausedAt: row.automationPausedAt
       ? row.automationPausedAt.toISOString()
       : null,
@@ -755,6 +756,7 @@ export async function recordInboundMessage(
       .update(conversations)
       .set({
         status: nextStatus,
+        archivedAt: null,
         lastInboundAt: now,
         ...(input.policyWindowExpiresAt !== undefined
           ? { policyWindowExpiresAt: input.policyWindowExpiresAt }
@@ -1185,6 +1187,7 @@ export async function getStoreInboxUnreadCount(
     .where(
       and(
         eq(conversations.storeId, storeId),
+        isNull(conversations.archivedAt),
         eq(messages.storeId, storeId),
         eq(messages.direction, "inbound"),
         sql`${messages.seq} > COALESCE(${conversationReads.lastReadSeq}, 0)`
@@ -1313,6 +1316,11 @@ export async function listStoreConversations(input: {
   const sortTimestamp = sql`COALESCE(${conversations.lastMessageAt}, ${conversations.createdAt})`
   const conditions: SQL[] = [eq(conversations.storeId, input.storeId)]
 
+  if (input.query.archived === true) {
+    conditions.push(isNotNull(conversations.archivedAt))
+  } else {
+    conditions.push(isNull(conversations.archivedAt))
+  }
   if (input.query.status !== undefined) {
     conditions.push(eq(conversations.status, input.query.status))
   }
@@ -1628,6 +1636,7 @@ export async function patchStoreConversation(input: {
   conversationId: string
   userId: string
   status?: ConversationStatus
+  archived?: boolean
   automationPaused?: boolean
 }): Promise<InboxConversationItem | null> {
   const now = new Date()
@@ -1637,6 +1646,11 @@ export async function patchStoreConversation(input: {
 
   if (input.status !== undefined) {
     patch.status = input.status
+  }
+  if (input.archived === true) {
+    patch.archivedAt = now
+  } else if (input.archived === false) {
+    patch.archivedAt = null
   }
   if (input.automationPaused === true) {
     patch.automationPausedAt = now
