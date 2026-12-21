@@ -479,6 +479,7 @@ describe("inbox db serializers & migration", () => {
       contactId: TEST_UUID_3,
       externalThreadId: "987654321",
       status: "open" as const,
+      archivedAt: null,
       automationPausedAt: null,
       automationPauseExpiresAt: null,
       automationPausedBy: null,

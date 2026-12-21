@@ -233,7 +233,11 @@ function InboxWorkspace() {
   const conversationsQuery = useInboxConversations(storeId, {
     enabled: Boolean(storeId) && canViewInbox && hasConnectedChannel,
     impersonationSessionId,
-    status: statusFilter === "all" ? undefined : statusFilter,
+    status:
+      statusFilter === "all" || statusFilter === "archived"
+        ? undefined
+        : statusFilter,
+    archived: statusFilter === "archived" ? true : undefined,
     provider:
       channelFilter.provider === "all" ? undefined : channelFilter.provider,
     connectionId:
@@ -469,6 +473,7 @@ function InboxWorkspace() {
   const draftingAiRef = React.useRef(false)
   const [togglingHandover, setTogglingHandover] = React.useState(false)
   const [updatingStatus, setUpdatingStatus] = React.useState(false)
+  const [archiving, setArchiving] = React.useState(false)
   const [retryingMessageId, setRetryingMessageId] = React.useState<
     string | null
   >(null)
@@ -949,6 +954,60 @@ function InboxWorkspace() {
       toast.success({ heading: `Marked conversation as ${status}` })
     } finally {
       setUpdatingStatus(false)
+    }
+  }
+
+  const handleToggleArchive = async (archived: boolean) => {
+    if (!effectiveSelectedConvId || !canReply || archiving) return
+    setArchiving(true)
+    try {
+      const outcome = await sync.runMutation({
+        kind: "inbox.patch_conversation",
+        label: archived ? "Archive conversation" : "Unarchive conversation",
+        dedupeKey: `inbox.archive:${storeId}:${effectiveSelectedConvId}`,
+        dedupeMode: "replace",
+        critical: false,
+        entityRef: {
+          entityType: "conversation",
+          entityId: effectiveSelectedConvId,
+        },
+        payload: {
+          storeId,
+          conversationId: effectiveSelectedConvId,
+          body: { archived },
+          impersonationSessionId,
+        },
+      })
+      if (outcome.status === "rejected") {
+        toast.warning({ heading: outcome.failure.message })
+        return
+      }
+      if (outcome.status === "queued") {
+        toast.info({
+          heading: archived
+            ? locale === "km"
+              ? "បានដាក់ក្នុងជួររក្សាទុក"
+              : "Queued archive update"
+            : locale === "km"
+              ? "បានដាក់ក្នុងជួរស្តារការសន្ទនា"
+              : "Queued unarchive update",
+        })
+        return
+      }
+      toast.success({
+        heading: archived
+          ? locale === "km"
+            ? "បានរក្សាទុកការសន្ទនា"
+            : "Conversation archived"
+          : locale === "km"
+            ? "បានស្តារការសន្ទនាទៅប្រអប់សារ"
+            : "Conversation moved back to inbox",
+      })
+      if (archived && statusFilter !== "archived" && !isDesktopMd) {
+        setMobileView("list")
+      }
+    } finally {
+      setArchiving(false)
     }
   }
 
@@ -1442,6 +1501,7 @@ function InboxWorkspace() {
                 }
                 togglingHandover={togglingHandover}
                 updatingStatus={updatingStatus}
+                archiving={archiving}
                 uploadingAttachment={uploadingAttachment}
                 retryingMessageId={retryingMessageId}
                 cancellingDraftId={cancellingDraftId}
@@ -1546,6 +1606,9 @@ function InboxWorkspace() {
                 }
                 onLoadOlder={() => void handleLoadOlderMessages()}
                 onChangeStatus={(status) => void handleChangeStatus(status)}
+                onToggleArchive={(archived) =>
+                  void handleToggleArchive(archived)
+                }
                 onToggleAutomation={(pause) =>
                   void handleToggleAutomation(pause)
                 }

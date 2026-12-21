@@ -1619,6 +1619,7 @@ export async function recordChannelInboundMessage(input: {
       .set({
         contactId: conv.contactId ?? contact.id,
         status: nextStatus,
+        archivedAt: null,
         lastInboundAt: nextInboundAt,
         policyWindowExpiresAt: nextWindowExpires,
         lastMessageSeq: insertedMsg.seq,

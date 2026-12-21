@@ -137,6 +137,10 @@ export async function listConversations(
         metaSchema: inboxConversationListMetaSchema,
         query: {
           status: parsed.data.status,
+          archived:
+            parsed.data.archived !== undefined
+              ? String(parsed.data.archived)
+              : undefined,
           provider: parsed.data.provider,
           connectionId: parsed.data.connectionId,
           search: parsed.data.search || undefined,
