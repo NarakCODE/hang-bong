@@ -229,7 +229,7 @@ export function CustomerContextBody({
               return (
                 <Link
                   key={order.id}
-                  href={`/dashboard/orders?order=${order.id}`}
+                  href={`/dashboard/orders/${encodeURIComponent(order.id)}`}
                   onClick={onNavigateOrder}
                   className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2.5 transition-none hover:bg-brand-tint-subtle"
                 >

@@ -322,4 +322,219 @@ describe("worker channel-inbound pure helpers", () => {
     assert.equal(publishedFrames[0]?.messageId, "msg-out-1")
     assert.deepEqual(processedIds, ["evt-postback", "evt-echo-aux", "evt-echo-primary"])
   })
+
+  it("auto-replies to Facebook and Instagram post comments without self-reply loops", async () => {
+    const storeId = "11111111-1111-4111-8111-111111111111"
+    const connId = "22222222-2222-4222-8222-222222222222"
+    const fbCtx: ChannelContext = {
+      storeId,
+      connectionId: connId,
+      provider: "messenger",
+      externalAccountId: "page-100",
+    }
+    const igCtx: ChannelContext = {
+      ...fbCtx,
+      provider: "instagram",
+    }
+
+    const fetchCalls: Array<{ url: string; body: string }> = []
+    const notifCalls: Array<Record<string, unknown>> = []
+    const deps: MessengerInboundDeps = {
+      downloadImage: async () => {
+        throw new Error("unexpected download")
+      },
+      recordInbound: async () => {
+        throw new Error("unexpected inbound")
+      },
+      recordEcho: async () => {
+        throw new Error("unexpected echo")
+      },
+      applyReceipt: async () => [],
+      markProcessed: async () => {},
+      publishFrame: async () => {},
+      commentDeps: {
+        accessToken: "meta-token",
+        pageId: "page-100",
+        fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+          fetchCalls.push({ url: String(url), body: String(init?.body ?? "") })
+          return new Response("{}", { status: 200 })
+        }) as typeof fetch,
+        loadSettings: async () => ({
+          id: storeId,
+          slug: "demo-shop",
+          growthConfigJson: {
+            autoPrint80mmOnPaid: false,
+            unpaidReminder: {
+              enabled: false,
+              delayMinutes: 30,
+              messageTemplate: "Pay soon",
+            },
+            liveCommentCapture: {
+              enabled: true,
+              autoHidePhoneComments: true,
+              autoReplyOnComment: true,
+              publicReplyTemplate: "Got {{itemsSummary}}! Check inbox.",
+              sendPrivateDm: true,
+              replyTemplate: "Order {{itemsSummary}}",
+              replyToKeywordComments: true,
+              replyToAllComments: true,
+              defaultReplyTemplate: "Thanks for commenting!",
+            },
+            securityAlerts: { notifyOnLogin: false },
+            keywordRules: [
+              {
+                id: "rule-price",
+                enabled: true,
+                matchType: "contains",
+                keywords: ["price"],
+                replyText: "Starts at $5.",
+                productId: null,
+                attachStorefrontButton: true,
+              },
+            ],
+          },
+        }),
+        findVariants: async () => [
+          {
+            productId: "33333333-3333-4333-8333-333333333333",
+            productName: "Coffee",
+            variantId: "44444444-4444-4444-8444-444444444444",
+            variantTitle: "Iced",
+            liveCode: "A01",
+            sku: "SKU-A01",
+            priceMinor: 250,
+            currency: "USD",
+          },
+        ],
+        createNotification: async (input) => {
+          notifCalls.push(input as unknown as Record<string, unknown>)
+          return 1
+        },
+      },
+    }
+
+    // 1. Self comment from Page is skipped completely
+    await processNormalizedMessengerEvents(
+      "evt-self",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "feed",
+            value: {
+              comment_id: "c-self",
+              post_id: "p-1",
+              from: { id: "page-100", name: "Demo Shop" },
+              message: "price?",
+            },
+          },
+        },
+        "comment:self"
+      ),
+      deps
+    )
+    assert.equal(fetchCalls.length, 0)
+
+    // 2. Order comment with phone hides comment, posts public reply + private DM + notification
+    await processNormalizedMessengerEvents(
+      "evt-order",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "feed",
+            value: {
+              comment_id: "c-order",
+              post_id: "p-1",
+              from: { id: "user-1", name: "Dara" },
+              message: "A01 x2 012345678",
+            },
+          },
+        },
+        "comment:order"
+      ),
+      deps
+    )
+    assert.equal(fetchCalls.length, 3)
+    assert.match(fetchCalls[0]!.url, /\/c-order$/)
+    assert.match(fetchCalls[0]!.body, /is_hidden=true/)
+    assert.match(fetchCalls[1]!.url, /\/c-order\/comments$/)
+    assert.match(fetchCalls[1]!.body, /Coffee \(A01\) x2/)
+    assert.match(fetchCalls[2]!.url, /\/page-100\/messages$/)
+    assert.match(fetchCalls[2]!.body, /comment_id.*c-order/)
+    assert.equal(notifCalls.length, 1)
+
+    // 3. Keyword comment replies publicly + DM with storefront URL
+    fetchCalls.length = 0
+    await processNormalizedMessengerEvents(
+      "evt-kw",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "feed",
+            value: {
+              comment_id: "c-kw",
+              post_id: "p-1",
+              from: { id: "user-2", name: "Sokha" },
+              message: "What is the price?",
+            },
+          },
+        },
+        "comment:kw"
+      ),
+      deps
+    )
+    assert.equal(fetchCalls.length, 2)
+    assert.match(fetchCalls[0]!.url, /\/c-kw\/comments$/)
+    assert.match(fetchCalls[0]!.body, /Starts at \$5\./)
+    assert.match(fetchCalls[0]!.body, /\/s\/demo-shop/)
+
+    // 4. Reply thread comment skipped by replyToAllComments, while top-level IG uses /replies
+    fetchCalls.length = 0
+    await processNormalizedMessengerEvents(
+      "evt-reply-skip",
+      normalizeMessengerInboundPayload(
+        fbCtx,
+        {
+          change: {
+            field: "feed",
+            value: {
+              comment_id: "c-reply",
+              post_id: "p-1",
+              parent_id: "c-root",
+              from: { id: "user-3", name: "Vanna" },
+              message: "nice!",
+            },
+          },
+        },
+        "comment:reply"
+      ),
+      deps
+    )
+    assert.equal(fetchCalls.length, 0)
+
+    await processNormalizedMessengerEvents(
+      "evt-ig-fallback",
+      normalizeMessengerInboundPayload(
+        igCtx,
+        {
+          change: {
+            field: "comments",
+            value: {
+              id: "ig-c-1",
+              media: { id: "ig-m-1" },
+              from: { id: "ig-u-1", username: "sophy" },
+              text: "hello there",
+            },
+          },
+        },
+        "comment:ig"
+      ),
+      deps
+    )
+    assert.equal(fetchCalls.length, 2)
+    assert.match(fetchCalls[0]!.url, /\/ig-c-1\/replies$/)
+    assert.match(fetchCalls[0]!.body, /Thanks for commenting!/)
+  })
 })

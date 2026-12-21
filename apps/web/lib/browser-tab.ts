@@ -1,4 +1,9 @@
-import type { Locale, NAV_LABELS, ProductRecord } from "@/lib/hangbong-types"
+import type {
+  Locale,
+  NAV_LABELS,
+  OrderRecord,
+  ProductRecord,
+} from "@/lib/hangbong-types"
 
 const LOCAL_PREFIX = "[Local] "
 const BRAND_NAME = "HangBong"
@@ -80,7 +85,8 @@ export function resolveDashboardRouteTitle(
   pathname: string,
   labels: (typeof NAV_LABELS)["en"],
   products: Pick<ProductRecord, "id" | "name" | "nameKm">[] = [],
-  locale: Locale = "en"
+  locale: Locale = "en",
+  orders: Pick<OrderRecord, "id" | "orderNumber">[] = []
 ): string {
   if (
     pathname === "/dashboard/products/new" ||
@@ -108,6 +114,25 @@ export function resolveDashboardRouteTitle(
     }
   }
   if (pathname.startsWith("/dashboard/inbox")) return labels.inbox
+  if (pathname.startsWith("/dashboard/orders/")) {
+    const rawSegment =
+      pathname.slice("/dashboard/orders/".length).split("/")[0] ?? ""
+    if (rawSegment) {
+      let orderId = rawSegment
+      try {
+        orderId = decodeURIComponent(rawSegment)
+      } catch {
+        orderId = rawSegment
+      }
+      const matched = orders.find((item) => item.id === orderId)
+      if (matched) {
+        return locale === "km"
+          ? `ការបញ្ជាទិញ #${matched.orderNumber}`
+          : `Order #${matched.orderNumber}`
+      }
+      return locale === "km" ? "ព័ត៌មានលម្អិតការបញ្ជាទិញ" : "Order details"
+    }
+  }
   if (pathname.startsWith("/dashboard/orders")) return labels.orders
   if (pathname.startsWith("/dashboard/customers")) return labels.customers
   if (pathname.startsWith("/dashboard/finance")) return labels.finance

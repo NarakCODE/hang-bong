@@ -1,5 +1,6 @@
 import {
   formatMinor,
+  matchKeywordAutoReply,
   parseLiveCommentOrder,
   type NormalizedChannelEvent,
 } from "@hangbong/contracts"
@@ -35,7 +36,58 @@ export type MessengerInboundDeps = {
     accessToken: string
     pageId: string
     fetchImpl?: typeof fetch
+    loadSettings?: typeof loadStoreLiveCommentSettings
+    findVariants?: typeof findActiveVariantsByLiveCodes
+    createNotification?: typeof createNotificationsForStore
   }
+}
+
+async function postPublicCommentReply(
+  doFetch: typeof fetch,
+  graphVer: string,
+  provider: NormalizedChannelEvent["provider"],
+  commentId: string,
+  accessToken: string,
+  message: string
+): Promise<void> {
+  const edge = provider === "instagram" ? "replies" : "comments"
+  await doFetch(
+    `https://graph.facebook.com/${graphVer}/${encodeURIComponent(commentId)}/${edge}`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ message: message.slice(0, 1000) }),
+      signal: AbortSignal.timeout(8_000),
+    }
+  ).catch(() => undefined)
+}
+
+async function sendPrivateCommentDm(
+  doFetch: typeof fetch,
+  graphVer: string,
+  pageId: string,
+  commentId: string,
+  accessToken: string,
+  text: string
+): Promise<void> {
+  await doFetch(
+    `https://graph.facebook.com/${graphVer}/${encodeURIComponent(pageId)}/messages`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        recipient: { comment_id: commentId },
+        message: { text: text.slice(0, 1900) },
+      }),
+      signal: AbortSignal.timeout(8_000),
+    }
+  ).catch(() => undefined)
 }
 
 export async function processNormalizedMessengerEvents(
@@ -218,16 +270,29 @@ export async function processNormalizedMessengerEvents(
     }
 
     if (event.kind === "comment") {
-      const store = await loadStoreLiveCommentSettings(event.storeId).catch(
-        () => null
-      )
+      const pageId = deps.commentDeps?.pageId
+      // Skip the Page's own replies to prevent infinite webhook reply loops.
+      if (pageId && event.actor.externalUserId === pageId) {
+        continue
+      }
+      const loadSettings =
+        deps.commentDeps?.loadSettings ?? loadStoreLiveCommentSettings
+      const findVariants =
+        deps.commentDeps?.findVariants ?? findActiveVariantsByLiveCodes
+      const createNotification =
+        deps.commentDeps?.createNotification ?? createNotificationsForStore
+
+      const store = await loadSettings(event.storeId).catch(() => null)
       const captureCfg = store?.growthConfigJson?.liveCommentCapture
       if (store && captureCfg?.enabled) {
         const parsed = parseLiveCommentOrder(event.text)
         const doFetch = deps.commentDeps?.fetchImpl ?? fetch
         const accessToken = deps.commentDeps?.accessToken
-        const pageId = deps.commentDeps?.pageId
         const graphVer = env.META_GRAPH_API_VERSION
+        const autoReplyPublic = captureCfg.autoReplyOnComment ?? true
+        const sendDm = captureCfg.sendPrivateDm ?? true
+        const replyKeywordComments = captureCfg.replyToKeywordComments ?? true
+        const replyAllComments = captureCfg.replyToAllComments ?? false
 
         if (parsed.hasPhone && captureCfg.autoHidePhoneComments && accessToken) {
           await doFetch(
@@ -244,12 +309,15 @@ export async function processNormalizedMessengerEvents(
           ).catch(() => undefined)
         }
 
+        let handled = false
+
         if (parsed.hasOrderIntent) {
-          const matched = await findActiveVariantsByLiveCodes(
+          const matched = await findVariants(
             event.storeId,
             parsed.items.map((item) => item.code)
           )
           if (matched.length > 0) {
+            handled = true
             const byCode = new Map<string, (typeof matched)[number]>()
             for (const row of matched) {
               if (row.liveCode) byCode.set(row.liveCode.toUpperCase(), row)
@@ -268,27 +336,35 @@ export async function processNormalizedMessengerEvents(
             const checkoutUrl = `${storefrontBase}/s/${encodeURIComponent(store.slug)}?live=${encodeURIComponent(
               parsed.items.map((i) => `${i.code}:${i.quantity}`).join(",")
             )}`
+            const publicMessage = (
+              captureCfg.publicReplyTemplate ??
+              "Thanks! We sent your checkout link in Messenger."
+            ).replaceAll("{{itemsSummary}}", resolvedSummary)
             const replyMessage = `${captureCfg.replyTemplate.replaceAll("{{itemsSummary}}", resolvedSummary)}\n\n${checkoutUrl}`
 
-            if (captureCfg.sendPrivateDm && accessToken && pageId) {
-              await doFetch(
-                `https://graph.facebook.com/${graphVer}/${encodeURIComponent(pageId)}/messages`,
-                {
-                  method: "POST",
-                  headers: {
-                    "content-type": "application/json",
-                    authorization: `Bearer ${accessToken}`,
-                  },
-                  body: JSON.stringify({
-                    recipient: { comment_id: event.externalCommentId },
-                    message: { text: replyMessage.slice(0, 1900) },
-                  }),
-                  signal: AbortSignal.timeout(8_000),
-                }
-              ).catch(() => undefined)
+            if (autoReplyPublic && accessToken) {
+              await postPublicCommentReply(
+                doFetch,
+                graphVer,
+                event.provider,
+                event.externalCommentId,
+                accessToken,
+                publicMessage
+              )
             }
 
-            await createNotificationsForStore({
+            if (sendDm && accessToken && pageId) {
+              await sendPrivateCommentDm(
+                doFetch,
+                graphVer,
+                pageId,
+                event.externalCommentId,
+                accessToken,
+                replyMessage
+              )
+            }
+
+            await createNotification({
               storeId: event.storeId,
               permission: "orders:view",
               type: "live_comment.captured",
@@ -300,6 +376,74 @@ export async function processNormalizedMessengerEvents(
               entityId: event.externalCommentId,
               dedupeKey: `live-comment:${event.externalCommentId}`,
             }).catch(() => undefined)
+          }
+        }
+
+        if (!handled && replyKeywordComments) {
+          const matchedRule = matchKeywordAutoReply(
+            store.growthConfigJson?.keywordRules ?? [],
+            event.text
+          )
+          if (matchedRule) {
+            handled = true
+            const targetUrl = matchedRule.productId
+              ? `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}?product=${encodeURIComponent(matchedRule.productId)}`
+              : `${env.MINI_APP_BASE_URL}/s/${encodeURIComponent(store.slug)}`
+            const ruleMessage = matchedRule.attachStorefrontButton
+              ? `${matchedRule.replyText}\n\n${targetUrl}`
+              : matchedRule.replyText
+
+            if (autoReplyPublic && accessToken) {
+              await postPublicCommentReply(
+                doFetch,
+                graphVer,
+                event.provider,
+                event.externalCommentId,
+                accessToken,
+                ruleMessage
+              )
+            }
+            if (sendDm && accessToken && pageId) {
+              await sendPrivateCommentDm(
+                doFetch,
+                graphVer,
+                pageId,
+                event.externalCommentId,
+                accessToken,
+                ruleMessage
+              )
+            }
+          }
+        }
+
+        if (!handled && replyAllComments) {
+          const isTopLevel =
+            !event.externalParentCommentId ||
+            event.externalParentCommentId === event.externalPostId
+          if (isTopLevel) {
+            const fallbackText =
+              captureCfg.defaultReplyTemplate ??
+              "Thanks for commenting! Please check your inbox for details."
+            if (autoReplyPublic && accessToken) {
+              await postPublicCommentReply(
+                doFetch,
+                graphVer,
+                event.provider,
+                event.externalCommentId,
+                accessToken,
+                fallbackText
+              )
+            }
+            if (sendDm && accessToken && pageId) {
+              await sendPrivateCommentDm(
+                doFetch,
+                graphVer,
+                pageId,
+                event.externalCommentId,
+                accessToken,
+                fallbackText
+              )
+            }
           }
         }
       }
