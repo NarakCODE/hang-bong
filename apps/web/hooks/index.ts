@@ -62,6 +62,7 @@ export {
 export {
   useBatchOrderDocumentContext,
   useMarkOrdersPrinted,
+  useOrderDetail,
   useOrderDocumentContext,
   useOrderTransactions,
   useOrders,

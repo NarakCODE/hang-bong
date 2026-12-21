@@ -56,8 +56,13 @@ export default function WebhooksAndAutomationSettingsPage() {
   const [unpaidTemplate, setUnpaidTemplate] = React.useState("")
   const [liveCaptureEnabled, setLiveCaptureEnabled] = React.useState(false)
   const [autoHidePhone, setAutoHidePhone] = React.useState(true)
+  const [autoReplyComment, setAutoReplyComment] = React.useState(true)
+  const [publicReplyTemplate, setPublicReplyTemplate] = React.useState("")
   const [sendPrivateDm, setSendPrivateDm] = React.useState(true)
   const [liveReplyTemplate, setLiveReplyTemplate] = React.useState("")
+  const [replyKeywordComments, setReplyKeywordComments] = React.useState(true)
+  const [replyAllComments, setReplyAllComments] = React.useState(false)
+  const [defaultReplyTemplate, setDefaultReplyTemplate] = React.useState("")
   const [notifyLogin, setNotifyLogin] = React.useState(false)
 
   const [hookName, setHookName] = React.useState("")
@@ -98,8 +103,13 @@ export default function WebhooksAndAutomationSettingsPage() {
     setUnpaidTemplate(cfg.unpaidReminder.messageTemplate)
     setLiveCaptureEnabled(cfg.liveCommentCapture.enabled)
     setAutoHidePhone(cfg.liveCommentCapture.autoHidePhoneComments)
+    setAutoReplyComment(cfg.liveCommentCapture.autoReplyOnComment)
+    setPublicReplyTemplate(cfg.liveCommentCapture.publicReplyTemplate)
     setSendPrivateDm(cfg.liveCommentCapture.sendPrivateDm)
     setLiveReplyTemplate(cfg.liveCommentCapture.replyTemplate)
+    setReplyKeywordComments(cfg.liveCommentCapture.replyToKeywordComments)
+    setReplyAllComments(cfg.liveCommentCapture.replyToAllComments)
+    setDefaultReplyTemplate(cfg.liveCommentCapture.defaultReplyTemplate)
     setNotifyLogin(cfg.securityAlerts.notifyOnLogin)
   }
 
@@ -124,8 +134,13 @@ export default function WebhooksAndAutomationSettingsPage() {
       liveCommentCapture: {
         enabled: liveCaptureEnabled,
         autoHidePhoneComments: autoHidePhone,
+        autoReplyOnComment: autoReplyComment,
+        publicReplyTemplate: publicReplyTemplate.trim() || undefined,
         sendPrivateDm,
         replyTemplate: liveReplyTemplate.trim() || undefined,
+        replyToKeywordComments: replyKeywordComments,
+        replyToAllComments: replyAllComments,
+        defaultReplyTemplate: defaultReplyTemplate.trim() || undefined,
       },
       securityAlerts: {
         notifyOnLogin: notifyLogin,
@@ -349,22 +364,22 @@ export default function WebhooksAndAutomationSettingsPage() {
             />
           ) : null}
           <SettingsRow
-            title="Capture live comments"
-            description="Read order codes in Facebook and Instagram comments, then reply with a checkout link."
+            title="Auto-reply to comments"
+            description="Hide phone numbers, reply publicly on Facebook and Instagram posts, and send a private message."
             action={
               <Switch
                 className="shrink-0"
                 checked={liveCaptureEnabled}
                 disabled={!canEditGrowth}
                 onCheckedChange={setLiveCaptureEnabled}
-                aria-label="Capture live comments"
+                aria-label="Auto-reply to comments"
               />
             }
           />
           {liveCaptureEnabled ? (
             <SettingsRow
               title="Hide comments that include a phone number"
-              description="Removes those comments from the live video."
+              description="Removes those comments from the post or live video."
               action={
                 <Switch
                   className="shrink-0"
@@ -372,6 +387,41 @@ export default function WebhooksAndAutomationSettingsPage() {
                   disabled={!canEditGrowth}
                   onCheckedChange={setAutoHidePhone}
                   aria-label="Hide comments that include a phone number"
+                />
+              }
+            />
+          ) : null}
+          {liveCaptureEnabled ? (
+            <SettingsRow
+              title="Reply publicly under the comment"
+              description="Posts a visible reply beneath matching comments."
+              action={
+                <Switch
+                  className="shrink-0"
+                  checked={autoReplyComment}
+                  disabled={!canEditGrowth}
+                  onCheckedChange={setAutoReplyComment}
+                  aria-label="Reply publicly under the comment"
+                />
+              }
+            />
+          ) : null}
+          {liveCaptureEnabled && autoReplyComment ? (
+            <SettingsRow
+              title="Order public reply"
+              htmlFor="public-reply-template"
+              description="Use {{itemsSummary}} to insert matched items."
+              align="start"
+              action={
+                <Textarea
+                  id="public-reply-template"
+                  aria-label="Order public reply"
+                  placeholder="Thanks! We sent your checkout link in Messenger."
+                  rows={2}
+                  value={publicReplyTemplate}
+                  disabled={!canEditGrowth}
+                  onChange={(e) => setPublicReplyTemplate(e.target.value)}
+                  className={SETTINGS_CONTROL_CLASS}
                 />
               }
             />
@@ -391,7 +441,7 @@ export default function WebhooksAndAutomationSettingsPage() {
               }
             />
           ) : null}
-          {liveCaptureEnabled ? (
+          {liveCaptureEnabled && sendPrivateDm ? (
             <SettingsRow
               title="Private message"
               htmlFor="live-reply-template"
@@ -406,6 +456,56 @@ export default function WebhooksAndAutomationSettingsPage() {
                   value={liveReplyTemplate}
                   disabled={!canEditGrowth}
                   onChange={(e) => setLiveReplyTemplate(e.target.value)}
+                  className={SETTINGS_CONTROL_CLASS}
+                />
+              }
+            />
+          ) : null}
+          {liveCaptureEnabled ? (
+            <SettingsRow
+              title="Use keyword rules on comments"
+              description="Replies with matching rules from Bot builder."
+              action={
+                <Switch
+                  className="shrink-0"
+                  checked={replyKeywordComments}
+                  disabled={!canEditGrowth}
+                  onCheckedChange={setReplyKeywordComments}
+                  aria-label="Use keyword rules on comments"
+                />
+              }
+            />
+          ) : null}
+          {liveCaptureEnabled ? (
+            <SettingsRow
+              title="Reply to all other comments"
+              description="Sends a fallback reply on top-level comments that do not match an order code or keyword."
+              action={
+                <Switch
+                  className="shrink-0"
+                  checked={replyAllComments}
+                  disabled={!canEditGrowth}
+                  onCheckedChange={setReplyAllComments}
+                  aria-label="Reply to all other comments"
+                />
+              }
+            />
+          ) : null}
+          {liveCaptureEnabled && replyAllComments ? (
+            <SettingsRow
+              title="Fallback reply"
+              htmlFor="default-reply-template"
+              description="Sent when no order code or keyword rule matches."
+              align="start"
+              action={
+                <Textarea
+                  id="default-reply-template"
+                  aria-label="Fallback reply"
+                  placeholder="Thanks for commenting! Please check your inbox for details."
+                  rows={2}
+                  value={defaultReplyTemplate}
+                  disabled={!canEditGrowth}
+                  onChange={(e) => setDefaultReplyTemplate(e.target.value)}
                   className={SETTINGS_CONTROL_CLASS}
                 />
               }

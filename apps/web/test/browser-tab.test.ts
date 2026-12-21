@@ -75,6 +75,20 @@ test("local runtime and browser tab helpers format titles and icon variants", ()
     "Orders"
   )
   assert.equal(
+    resolveDashboardRouteTitle(
+      "/dashboard/orders/ord-1",
+      NAV_LABELS.en,
+      [],
+      "en",
+      [{ id: "ord-1", orderNumber: "1048" }]
+    ),
+    "Order #1048"
+  )
+  assert.equal(
+    resolveDashboardRouteTitle("/dashboard/orders/ord-missing", NAV_LABELS.en),
+    "Order details"
+  )
+  assert.equal(
     resolveDashboardRouteTitle("/dashboard/customers", NAV_LABELS.en),
     "Customers"
   )

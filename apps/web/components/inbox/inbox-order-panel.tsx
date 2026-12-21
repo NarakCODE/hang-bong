@@ -1258,7 +1258,7 @@ function InboxRightPaneContent({
                           return (
                             <Link
                               key={ord.id}
-                              href={`/dashboard/orders?order=${ord.id}`}
+                              href={`/dashboard/orders/${encodeURIComponent(ord.id)}`}
                               className="-mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-body-mini-regular transition-none hover:bg-brand-tint-subtle"
                             >
                               <div className="flex min-w-0 items-center gap-1.5">
