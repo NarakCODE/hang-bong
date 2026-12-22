@@ -18,6 +18,8 @@ export const color = {
   light: "#f8fafc",
   white: "#ffffff",
   textPrimary: "#0f172a",
+  /** Secondary text on ink. */
+  muted: "#94a3b8",
   borderLight: "#e2e8f0",
   /** Lighter than the brand blue, to stay readable on ink. */
   captionActive: "#93b4ff",

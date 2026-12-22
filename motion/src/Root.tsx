@@ -10,6 +10,7 @@ import { DURATION, FPS, HEIGHT, WIDTH } from "./geometry.ts"
 import { PLACEHOLDER, PlaceholderRecording } from "./PlaceholderRecording.tsx"
 import { ProductDemo } from "./ProductDemo.tsx"
 import { type ProductDemoProps, productDemoSchema } from "./schema.ts"
+import { TELEGRAM_ORDER_FRAMES, TelegramOrder } from "./TelegramOrder.tsx"
 import { waitForFonts } from "./theme.ts"
 
 const checkDemo: CalculateMetadataFunction<ProductDemoProps> = async ({
@@ -58,6 +59,19 @@ export const Root = () => (
         captions: [],
         showSafeZones: false,
       }}
+    />
+    <Composition
+      id="TelegramOrder"
+      component={TelegramOrder}
+      calculateMetadata={async () => {
+        await waitForFonts()
+        return {}
+      }}
+      width={WIDTH}
+      height={HEIGHT}
+      fps={FPS}
+      durationInFrames={TELEGRAM_ORDER_FRAMES}
+      defaultProps={{ showSafeZones: false }}
     />
     <Folder name="Tools">
       <Composition
