@@ -11,7 +11,9 @@ import type {
 import {
   ExternalLinkIcon,
   MegaphoneIcon,
+  PencilIcon,
   SendIcon,
+  Trash2Icon,
 } from "lucide-react"
 
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
@@ -48,7 +50,9 @@ import {
   useBroadcasts,
   useCreateBroadcast,
   useCustomerLabels,
+  useDeleteBroadcast,
   usePreviewBroadcastAudience,
+  useUpdateBroadcast,
   useUploadBroadcastMedia,
 } from "@/hooks"
 import { hasStorePermission } from "@/lib/hangbong-types"
@@ -138,6 +142,14 @@ function isValidHttpUrl(raw: string): boolean {
   }
 }
 
+export function toDateTimeLocalInput(iso: string | null | undefined): string {
+  if (!iso) return ""
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ""
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export function validateCreateBroadcastForm(input: {
   title: string
   audienceMode: BroadcastAudienceMode
@@ -150,9 +162,12 @@ export function validateCreateBroadcastForm(input: {
   ctaLabel: string
   ctaUrl: string
   isKm?: boolean
+  editing?: boolean
+  nowMs?: number
 }): CreateBroadcastFormErrors {
   const errors: CreateBroadcastFormErrors = {}
   const km = Boolean(input.isKm)
+  const nowMs = input.nowMs ?? Date.now()
 
   if (!input.title.trim()) {
     errors.title = km ? "សូមបញ្ចូលឈ្មោះយុទ្ធនាការ។" : "Enter a campaign name."
@@ -185,12 +200,22 @@ export function validateCreateBroadcastForm(input: {
   }
 
   const trimmedScheduled = input.scheduledLocal.trim()
-  if (trimmedScheduled) {
+  if (!trimmedScheduled) {
+    if (input.editing) {
+      errors.scheduledLocal = km
+        ? "សូមជ្រើសរើសកាលបរិច្ឆេទ និងម៉ោងផ្ញើនាពេលអនាគត។"
+        : "Choose a future date and time for this scheduled broadcast."
+    }
+  } else {
     const parsed = new Date(trimmedScheduled)
     if (Number.isNaN(parsed.getTime())) {
       errors.scheduledLocal = km
         ? "សូមជ្រើសរើសកាលបរិច្ឆេទ និងម៉ោងដែលត្រឹមត្រូវ។"
         : "Enter a valid date and time."
+    } else if (input.editing && parsed.getTime() <= nowMs + 10_000) {
+      errors.scheduledLocal = km
+        ? "ម៉ោងកំណត់ផ្ញើត្រូវតែនៅពេលអនាគត។"
+        : "Scheduled time must be in the future."
     }
   }
 
@@ -219,6 +244,8 @@ export function CreateBroadcastDialog({
   open,
   onOpenChange,
   onCreated,
+  editingBroadcast = null,
+  onUpdated,
   impersonationSessionId,
   isKm = false,
   disablePortal = false,
@@ -229,10 +256,13 @@ export function CreateBroadcastDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated: (createdId: string) => void
+  editingBroadcast?: BroadcastDto | null
+  onUpdated?: (updated: BroadcastDto) => void
   impersonationSessionId?: string
   isKm?: boolean
   disablePortal?: boolean
 }) {
+  const isEditing = Boolean(editingBroadcast)
   const formId = React.useId()
   const titleId = React.useId()
   const audienceHeadingId = React.useId()
@@ -244,7 +274,9 @@ export function CreateBroadcastDialog({
 
   const previewAudience = usePreviewBroadcastAudience(storeId)
   const createBroadcast = useCreateBroadcast(storeId)
+  const updateBroadcast = useUpdateBroadcast(storeId)
   const uploadMedia = useUploadBroadcastMedia(storeId)
+  const isPending = createBroadcast.pending || updateBroadcast.pending
 
   const [title, setTitle] = React.useState("")
   const [audienceMode, setAudienceMode] =
@@ -312,7 +344,7 @@ export function CreateBroadcastDialog({
     includeLabelIds,
   ])
 
-  const resetForm = () => {
+  const resetForm = React.useCallback(() => {
     setTitle("")
     setAudienceMode("all_telegram")
     setIncludeLabelIds([])
@@ -325,7 +357,29 @@ export function CreateBroadcastDialog({
     setCtaUrl("")
     setRecipientCount(null)
     setFieldErrors({})
-  }
+  }, [])
+
+  React.useEffect(() => {
+    if (!open) return
+    if (editingBroadcast) {
+      setTitle(editingBroadcast.title)
+      setAudienceMode(editingBroadcast.audienceMode)
+      setIncludeLabelIds([...editingBroadcast.includeLabelIds])
+      setExcludeLabelIds([...editingBroadcast.excludeLabelIds])
+      setMessageText(editingBroadcast.messageText)
+      setPhotoUrl(editingBroadcast.photoUrl ?? "")
+      setAttachmentObjectKey(editingBroadcast.attachmentObjectKey ?? null)
+      setScheduledLocal(toDateTimeLocalInput(editingBroadcast.scheduledAt))
+      setCtaLabel(editingBroadcast.ctaLabel ?? "")
+      setCtaUrl(editingBroadcast.ctaUrl ?? "")
+      setRecipientCount(editingBroadcast.totalRecipients)
+      setFieldErrors({})
+      setConfirmOpen(false)
+    } else {
+      resetForm()
+      setConfirmOpen(false)
+    }
+  }, [open, editingBroadcast, resetForm])
 
   const toggleId = (list: string[], id: string): string[] =>
     list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
@@ -378,9 +432,46 @@ export function CreateBroadcastDialog({
     toast.success({ heading: "Broadcast image uploaded" })
   }
 
+  const handleSaveEdit = async () => {
+    if (!editingBroadcast || isPending || !scheduledIso) return
+    const res = await updateBroadcast.mutate({
+      broadcastId: editingBroadcast.id,
+      body: {
+        title: title.trim(),
+        messageText: messageText.trim(),
+        photoUrl: photoUrl.trim() || null,
+        attachmentObjectKey,
+        scheduledAt: scheduledIso,
+        ctaLabel: ctaLabel.trim() || null,
+        ctaUrl: ctaUrl.trim() || null,
+        audienceMode,
+        includeLabelIds,
+        excludeLabelIds,
+      },
+      impersonationSessionId,
+    })
+    if (!res.ok) {
+      toast.error({
+        heading: isKm
+          ? "មិនអាចកែសម្រួលសារបានទេ"
+          : "Could not update broadcast",
+        description: res.message,
+      })
+      return
+    }
+    toast.success({
+      heading: isKm ? "បានរក្សាទុកការផ្លាស់ប្តូរ" : "Broadcast updated",
+      description: isKm
+        ? `នឹងផ្ញើទៅអតិថិជន ${res.data.totalRecipients} នាក់ នៅថ្ងៃ ${formatDateTime(res.data.scheduledAt)}។`
+        : `Scheduled for ${res.data.totalRecipients} customers at ${formatDateTime(res.data.scheduledAt)}.`,
+    })
+    onOpenChange(false)
+    onUpdated?.(res.data)
+  }
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (createBroadcast.pending) return
+    if (isPending) return
     const nextErrors = validateCreateBroadcastForm({
       title,
       audienceMode,
@@ -393,6 +484,7 @@ export function CreateBroadcastDialog({
       ctaLabel,
       ctaUrl,
       isKm,
+      editing: isEditing,
     })
     setFieldErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
@@ -415,11 +507,15 @@ export function CreateBroadcastDialog({
       }
       return
     }
+    if (isEditing) {
+      void handleSaveEdit()
+      return
+    }
     setConfirmOpen(true)
   }
 
   const handleConfirmSend = async () => {
-    if (createBroadcast.pending) return
+    if (isPending || isEditing) return
     const nextErrors = validateCreateBroadcastForm({
       title,
       audienceMode,
@@ -480,7 +576,7 @@ export function CreateBroadcastDialog({
       <Dialog
         open={open}
         onOpenChange={(nextOpen) => {
-          if (!createBroadcast.pending) onOpenChange(nextOpen)
+          if (!isPending) onOpenChange(nextOpen)
         }}
       >
         <Dialog.Content
@@ -497,30 +593,40 @@ export function CreateBroadcastDialog({
             }
           }}
           onEscapeKeyDown={(event) => {
-            if (createBroadcast.pending) event.preventDefault()
+            if (isPending) event.preventDefault()
           }}
           onInteractOutside={(event) => {
-            if (createBroadcast.pending) event.preventDefault()
+            if (isPending) event.preventDefault()
           }}
         >
           <Dialog.Header divider className="flex-row items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
               <Dialog.Title>
                 <span className={isKm ? "leading-relaxed" : undefined}>
-                  {isKm ? "ផ្ញើសារជាក្រុមថ្មី" : "New Telegram broadcast"}
+                  {isEditing
+                    ? isKm
+                      ? "កែសម្រួលសារដែលបានកំណត់ពេល"
+                      : "Edit scheduled broadcast"
+                    : isKm
+                      ? "ផ្ញើសារជាក្រុមថ្មី"
+                      : "New Telegram broadcast"}
                 </span>
               </Dialog.Title>
               <Dialog.Description>
                 <span className={isKm ? "leading-relaxed" : undefined}>
-                  {isKm
-                    ? "ផ្ញើតាមបូតហាងរបស់អ្នក (អតិបរមា 25 សារ/វិនាទី)។"
-                    : "Sent through your store bot (up to 25 messages/sec)."}
+                  {isEditing
+                    ? isKm
+                      ? "កែសម្រួលខ្លឹមសារ ក្រុមអ្នកទទួល ឬម៉ោងផ្ញើ មុនពេលប្រព័ន្ធចាប់ផ្តើមផ្ញើ។"
+                      : "Update message, audience, or schedule before delivery starts."
+                    : isKm
+                      ? "ផ្ញើតាមបូតហាងរបស់អ្នក (អតិបរមា 25 សារ/វិនាទី)។"
+                      : "Sent through your store bot (up to 25 messages/sec)."}
                 </span>
               </Dialog.Description>
             </div>
             <Dialog.CloseButton
               aria-label={isKm ? "បិទប្រអប់ផ្ញើសារ" : "Close broadcast dialog"}
-              disabled={createBroadcast.pending}
+              disabled={isPending}
             />
           </Dialog.Header>
 
@@ -898,11 +1004,24 @@ export function CreateBroadcastDialog({
                   name="scheduledAt"
                   type="datetime-local"
                   label={isKm ? "កំណត់ពេលផ្ញើ" : "Schedule send"}
-                  endLabel={isKm ? "ស្រេចចិត្ត" : "Optional"}
+                  endLabel={
+                    isEditing
+                      ? isKm
+                        ? "ចាំបាច់"
+                        : "Required"
+                      : isKm
+                        ? "ស្រេចចិត្ត"
+                        : "Optional"
+                  }
+                  required={isEditing}
                   hint={
-                    isKm
-                      ? "ទុកទទេដើម្បីផ្ញើភ្លាមៗ។"
-                      : "Leave empty to send immediately."
+                    isEditing
+                      ? isKm
+                        ? "ជ្រើសរើសម៉ោងនាពេលអនាគតសម្រាប់សារដែលបានកំណត់ពេលនេះ។"
+                        : "Pick a future time for this scheduled broadcast."
+                      : isKm
+                        ? "ទុកទទេដើម្បីផ្ញើភ្លាមៗ។"
+                        : "Leave empty to send immediately."
                   }
                   value={scheduledLocal}
                   onChange={(event) => {
@@ -1018,7 +1137,7 @@ export function CreateBroadcastDialog({
             <Button
               type="button"
               mode="ghost"
-              disabled={createBroadcast.pending}
+              disabled={isPending}
               onClick={() => onOpenChange(false)}
             >
               {isKm ? "បោះបង់" : "Cancel"}
@@ -1027,16 +1146,22 @@ export function CreateBroadcastDialog({
               type="submit"
               form={formId}
               mode="primary"
-              loading={{ isLoading: createBroadcast.pending }}
-              iconStart={<SendIcon aria-hidden="true" />}
+              loading={{ isLoading: isPending }}
+              iconStart={
+                isEditing ? undefined : <SendIcon aria-hidden="true" />
+              }
             >
-              {scheduledIso
+              {isEditing
                 ? isKm
-                  ? "កំណត់ពេលផ្ញើ"
-                  : "Schedule broadcast"
-                : isKm
-                  ? "ផ្ញើសារ"
-                  : "Send broadcast"}
+                  ? "រក្សាទុកការផ្លាស់ប្តូរ"
+                  : "Save changes"
+                : scheduledIso
+                  ? isKm
+                    ? "កំណត់ពេលផ្ញើ"
+                    : "Schedule broadcast"
+                  : isKm
+                    ? "ផ្ញើសារ"
+                    : "Send broadcast"}
             </Button>
           </Dialog.Footer>
         </Dialog.Content>
@@ -1095,6 +1220,9 @@ function BroadcastDetailSheet({
   initialBroadcast,
   open,
   onOpenChange,
+  canSend,
+  onEdit,
+  onDeleted,
   impersonationSessionId,
   isKm = false,
 }: {
@@ -1103,9 +1231,14 @@ function BroadcastDetailSheet({
   initialBroadcast: BroadcastDto | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  canSend: boolean
+  onEdit: (broadcast: BroadcastDto) => void
+  onDeleted: (broadcastId: string) => void
   impersonationSessionId?: string
   isKm?: boolean
 }) {
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false)
+  const deleteBroadcast = useDeleteBroadcast(storeId)
   const detailQuery = useBroadcastDetail(
     storeId,
     open ? broadcastId : undefined,
@@ -1120,147 +1253,240 @@ function BroadcastDetailSheet({
   const statusMeta = broadcast
     ? STATUS_BADGE[broadcast.status]
     : STATUS_BADGE.queued
+  const canModifyScheduled = Boolean(
+    canSend && broadcast?.status === "scheduled"
+  )
+
+  React.useEffect(() => {
+    if (!open) setDeleteConfirmOpen(false)
+  }, [open])
+
+  const handleConfirmDelete = async () => {
+    if (!broadcast || deleteBroadcast.pending) return
+    const res = await deleteBroadcast.mutate({
+      broadcastId: broadcast.id,
+      impersonationSessionId,
+    })
+    setDeleteConfirmOpen(false)
+    if (!res.ok) {
+      toast.error({
+        heading: isKm
+          ? "មិនអាចលុបសារដែលបានកំណត់ពេលបានទេ"
+          : "Could not delete broadcast",
+        description: res.message,
+      })
+      return
+    }
+    toast.success({
+      heading: isKm
+        ? "បានលុបសារដែលបានកំណត់ពេល"
+        : "Scheduled broadcast deleted",
+    })
+    onDeleted(broadcast.id)
+  }
 
   return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high sm:max-w-lg">
-        <SheetHeader className="border-b border-border-gray px-5 py-4 pe-12">
-          <div className="flex flex-wrap items-center gap-2">
-            <SheetTitle>
-              {broadcast?.title ?? (isKm ? "ផ្ញើសារជាក្រុម" : "Broadcast")}
-            </SheetTitle>
-            <Badge
-              title={isKm ? statusMeta.labelKm : statusMeta.label}
-              type={statusMeta.type}
-              size="micro"
-            />
-          </div>
-          <SheetDescription className="tabular-nums">
-            {broadcast
-              ? isKm
-                ? `${AUDIENCE_LABELS[broadcast.audienceMode].titleKm} · បានបង្កើត ${formatDateTime(broadcast.createdAt)}`
-                : `${AUDIENCE_LABELS[broadcast.audienceMode].title} · Created ${formatDateTime(broadcast.createdAt)}`
-              : ""}
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-5 py-5">
-          {broadcast ? (
-            <>
-              <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-3 divide-x divide-border-gray rounded-xl bg-bg-secondary py-3.5">
-                  <div className="flex min-w-0 flex-col gap-1 px-3">
-                    <span className="text-body-micro-regular text-text-tertiary">
-                      {isKm ? "អ្នកទទួល" : "Recipients"}
-                    </span>
-                    <span className="text-body-regular-medium text-text-primary tabular-nums">
-                      {broadcast.totalRecipients}
-                    </span>
-                  </div>
-                  <div className="flex min-w-0 flex-col gap-1 px-3">
-                    <span className="text-body-micro-regular text-text-tertiary">
-                      {isKm ? "បានផ្ញើ" : "Sent"}
-                    </span>
-                    <span className="text-body-regular-medium text-text-primary tabular-nums">
-                      {broadcast.sentCount}
-                    </span>
-                  </div>
-                  <div className="flex min-w-0 flex-col gap-1 px-3">
-                    <span className="text-body-micro-regular text-text-tertiary">
-                      {isKm ? "បរាជ័យ" : "Failed"}
-                    </span>
-                    <span className="text-body-regular-medium text-text-primary tabular-nums">
-                      {broadcast.failedCount}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex min-w-0 flex-col gap-2 rounded-xl bg-bg-secondary p-4">
-                  <span className="text-body-micro-medium text-text-tertiary">
-                    {isKm ? "ខ្លឹមសារសារ" : "Message content"}
-                  </span>
-                  <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-body-small-regular text-text-primary">
-                    {broadcast.messageText}
-                  </p>
-                  {broadcast.ctaLabel && broadcast.ctaUrl ? (
-                    <span className="min-w-0 break-all text-body-mini-medium text-text-secondary">
-                      {isKm ? "ប៊ូតុង៖" : "Button:"} {broadcast.ctaLabel} ({broadcast.ctaUrl})
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-body-small-medium text-text-primary">
-                    {isKm ? "អ្នកទទួល" : "Recipients"}
-                  </h2>
-                  <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
-                    {detailQuery.loading && recipients.length === 0
-                      ? "…"
-                      : recipients.length}
-                  </span>
-                </div>
-                {detailQuery.loading && recipients.length === 0 ? (
-                  <div className="flex flex-col gap-2">
-                    <Skeleton height="44px" />
-                    <SkeletonText variant="text-body-small-regular" width="75%" />
-                  </div>
-                ) : recipients.length === 0 ? (
-                  <p className="text-body-mini-regular text-text-tertiary">
-                    {isKm ? "មិនទាន់មានកំណត់ត្រាអ្នកទទួលទេ។" : "No recipients recorded."}
-                  </p>
-                ) : (
-                  <div className="flex flex-col divide-y divide-border-gray rounded-xl border border-border-gray">
-                    {recipients.map((recipient) => {
-                      const badge = RECIPIENT_BADGE[recipient.status] ?? {
-                        label: recipient.status,
-                        labelKm: recipient.status,
-                        type: "gray" as const,
-                      }
-                      const fullName = [recipient.firstName, recipient.lastName]
-                        .filter(Boolean)
-                        .join(" ")
-                      const handle = formatTelegramHandle(recipient.username)
-                      return (
-                        <div
-                          key={recipient.id}
-                          className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                        >
-                          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="truncate text-body-small-medium text-text-primary">
-                              {fullName || handle || `ID ${recipient.externalUserId}`}
-                            </span>
-                            <span className="truncate font-mono text-body-micro-regular text-text-tertiary tabular-nums">
-                              {recipient.errorMessage
-                                ? recipient.errorMessage
-                                : handle
-                                  ? `${handle} · ID ${recipient.externalUserId}`
-                                  : `ID ${recipient.externalUserId}`}
-                            </span>
-                          </div>
-                          <Badge
-                            title={isKm ? badge.labelKm : badge.label}
-                            type={badge.type}
-                            size="micro"
-                            className="shrink-0"
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="flex flex-col gap-3">
-              <Skeleton height="64px" />
-              <SkeletonText variant="text-body-small-regular" width="80%" />
+    <>
+      <Sheet
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!deleteBroadcast.pending) onOpenChange(nextOpen)
+        }}
+      >
+        <SheetContent className="w-full gap-0 border-border-gray bg-bg-primary p-0 text-text-primary shadow-high sm:max-w-lg">
+          <SheetHeader className="border-b border-border-gray px-5 py-4 pe-12">
+            <div className="flex flex-wrap items-center gap-2">
+              <SheetTitle>
+                {broadcast?.title ?? (isKm ? "ផ្ញើសារជាក្រុម" : "Broadcast")}
+              </SheetTitle>
+              <Badge
+                title={isKm ? statusMeta.labelKm : statusMeta.label}
+                type={statusMeta.type}
+                size="micro"
+              />
             </div>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
+            <SheetDescription className="tabular-nums">
+              {broadcast
+                ? broadcast.status === "scheduled" && broadcast.scheduledAt
+                  ? isKm
+                    ? `${AUDIENCE_LABELS[broadcast.audienceMode].titleKm} · កំណត់ផ្ញើ ${formatDateTime(broadcast.scheduledAt)}`
+                    : `${AUDIENCE_LABELS[broadcast.audienceMode].title} · Scheduled for ${formatDateTime(broadcast.scheduledAt)}`
+                  : isKm
+                    ? `${AUDIENCE_LABELS[broadcast.audienceMode].titleKm} · បានបង្កើត ${formatDateTime(broadcast.createdAt)}`
+                    : `${AUDIENCE_LABELS[broadcast.audienceMode].title} · Created ${formatDateTime(broadcast.createdAt)}`
+                : ""}
+            </SheetDescription>
+            {canModifyScheduled && broadcast ? (
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <Button
+                  type="button"
+                  mode="secondary"
+                  size="small"
+                  iconStart={
+                    <PencilIcon aria-hidden="true" className="size-4" />
+                  }
+                  disabled={deleteBroadcast.pending}
+                  onClick={() => onEdit(broadcast)}
+                >
+                  {isKm ? "កែសម្រួល" : "Edit"}
+                </Button>
+                <Button
+                  type="button"
+                  mode="ghost"
+                  size="small"
+                  iconStart={
+                    <Trash2Icon aria-hidden="true" className="size-4" />
+                  }
+                  disabled={deleteBroadcast.pending}
+                  onClick={() => setDeleteConfirmOpen(true)}
+                >
+                  {isKm ? "លុប" : "Delete"}
+                </Button>
+              </div>
+            ) : null}
+          </SheetHeader>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-5 py-5">
+            {broadcast ? (
+              <>
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-3 divide-x divide-border-gray rounded-xl bg-bg-secondary py-3.5">
+                    <div className="flex min-w-0 flex-col gap-1 px-3">
+                      <span className="text-body-micro-regular text-text-tertiary">
+                        {isKm ? "អ្នកទទួល" : "Recipients"}
+                      </span>
+                      <span className="text-body-regular-medium text-text-primary tabular-nums">
+                        {broadcast.totalRecipients}
+                      </span>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-1 px-3">
+                      <span className="text-body-micro-regular text-text-tertiary">
+                        {isKm ? "បានផ្ញើ" : "Sent"}
+                      </span>
+                      <span className="text-body-regular-medium text-text-primary tabular-nums">
+                        {broadcast.sentCount}
+                      </span>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-1 px-3">
+                      <span className="text-body-micro-regular text-text-tertiary">
+                        {isKm ? "បរាជ័យ" : "Failed"}
+                      </span>
+                      <span className="text-body-regular-medium text-text-primary tabular-nums">
+                        {broadcast.failedCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex min-w-0 flex-col gap-2 rounded-xl bg-bg-secondary p-4">
+                    <span className="text-body-micro-medium text-text-tertiary">
+                      {isKm ? "ខ្លឹមសារសារ" : "Message content"}
+                    </span>
+                    <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-body-small-regular text-text-primary">
+                      {broadcast.messageText}
+                    </p>
+                    {broadcast.ctaLabel && broadcast.ctaUrl ? (
+                      <span className="min-w-0 break-all text-body-mini-medium text-text-secondary">
+                        {isKm ? "ប៊ូតុង៖" : "Button:"} {broadcast.ctaLabel} ({broadcast.ctaUrl})
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-body-small-medium text-text-primary">
+                      {isKm ? "អ្នកទទួល" : "Recipients"}
+                    </h2>
+                    <span className="shrink-0 text-body-mini-regular text-text-tertiary tabular-nums">
+                      {detailQuery.loading && recipients.length === 0
+                        ? "…"
+                        : recipients.length}
+                    </span>
+                  </div>
+                  {detailQuery.loading && recipients.length === 0 ? (
+                    <div className="flex flex-col gap-2">
+                      <Skeleton height="44px" />
+                      <SkeletonText variant="text-body-small-regular" width="75%" />
+                    </div>
+                  ) : recipients.length === 0 ? (
+                    <p className="text-body-mini-regular text-text-tertiary">
+                      {isKm ? "មិនទាន់មានកំណត់ត្រាអ្នកទទួលទេ។" : "No recipients recorded."}
+                    </p>
+                  ) : (
+                    <div className="flex flex-col divide-y divide-border-gray rounded-xl border border-border-gray">
+                      {recipients.map((recipient) => {
+                        const badge = RECIPIENT_BADGE[recipient.status] ?? {
+                          label: recipient.status,
+                          labelKm: recipient.status,
+                          type: "gray" as const,
+                        }
+                        const fullName = [recipient.firstName, recipient.lastName]
+                          .filter(Boolean)
+                          .join(" ")
+                        const handle = formatTelegramHandle(recipient.username)
+                        return (
+                          <div
+                            key={recipient.id}
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                          >
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span className="truncate text-body-small-medium text-text-primary">
+                                {fullName || handle || `ID ${recipient.externalUserId}`}
+                              </span>
+                              <span className="truncate font-mono text-body-micro-regular text-text-tertiary tabular-nums">
+                                {recipient.errorMessage
+                                  ? recipient.errorMessage
+                                  : handle
+                                    ? `${handle} · ID ${recipient.externalUserId}`
+                                    : `ID ${recipient.externalUserId}`}
+                              </span>
+                            </div>
+                            <Badge
+                              title={isKm ? badge.labelKm : badge.label}
+                              type={badge.type}
+                              size="micro"
+                              className="shrink-0"
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <Skeleton height="64px" />
+                <SkeletonText variant="text-body-small-regular" width="80%" />
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        variant="destructive"
+        overlayZIndex="drawer"
+        title={
+          isKm
+            ? "លុបសារដែលបានកំណត់ពេល?"
+            : "Delete scheduled broadcast?"
+        }
+        description={
+          broadcast
+            ? isKm
+              ? `"${broadcast.title}" នឹងត្រូវលុបចោល មុនពេលប្រព័ន្ធផ្ញើទៅអតិថិជន ${broadcast.totalRecipients} នាក់។`
+              : `"${broadcast.title}" will be canceled and removed before delivery starts.`
+            : ""
+        }
+        confirmText={isKm ? "លុបសារ" : "Delete broadcast"}
+        cancelText={isKm ? "ត្រឡប់ក្រោយ" : "Back"}
+        isLoading={deleteBroadcast.pending}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+    </>
   )
 }
 
@@ -1287,9 +1513,12 @@ function BroadcastsWorkspaceInner() {
   const [selectedBroadcast, setSelectedBroadcast] =
     React.useState<BroadcastDto | null>(null)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const [editingBroadcast, setEditingBroadcast] =
+    React.useState<BroadcastDto | null>(null)
 
   const createOpen =
     searchParams.get("create") === "1" && canSend && activeStore.botConnected
+  const dialogOpen = Boolean(editingBroadcast) || createOpen
 
   const setCreateOpen = React.useCallback(
     (nextOpen: boolean) => {
@@ -1697,9 +1926,24 @@ function BroadcastsWorkspaceInner() {
         storeId={activeStore.id}
         botUsername={activeStore.botUsername}
         labels={storeLabels}
-        open={createOpen}
-        onOpenChange={setCreateOpen}
+        open={dialogOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            if (editingBroadcast) {
+              setEditingBroadcast(null)
+            } else {
+              setCreateOpen(false)
+            }
+          } else {
+            setCreateOpen(true)
+          }
+        }}
         onCreated={(id) => setSelectedId(id)}
+        editingBroadcast={editingBroadcast}
+        onUpdated={(updated) => {
+          setSelectedBroadcast(updated)
+          setSelectedId(updated.id)
+        }}
         impersonationSessionId={impersonation?.id}
         isKm={isKm}
       />
@@ -1713,6 +1957,21 @@ function BroadcastsWorkspaceInner() {
           if (!nextOpen) {
             setSelectedId(null)
             setSelectedBroadcast(null)
+          }
+        }}
+        canSend={canSend}
+        onEdit={(broadcast) => {
+          setSelectedId(null)
+          setSelectedBroadcast(null)
+          setEditingBroadcast(broadcast)
+        }}
+        onDeleted={(deletedId) => {
+          if (selectedId === deletedId) {
+            setSelectedId(null)
+            setSelectedBroadcast(null)
+          }
+          if (editingBroadcast?.id === deletedId) {
+            setEditingBroadcast(null)
           }
         }}
         impersonationSessionId={impersonation?.id}

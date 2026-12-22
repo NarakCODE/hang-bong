@@ -4,11 +4,14 @@ import type {
   BroadcastAudienceInput,
   BroadcastStatus,
   CreateBroadcastBody,
+  UpdateBroadcastBody,
 } from "@hangbong/contracts"
 
 import {
   createStoreBroadcast,
+  deleteStoreBroadcast,
   previewStoreBroadcastAudience,
+  updateStoreBroadcast,
   uploadBroadcastMedia,
 } from "@/lib/api/broadcasts"
 import { clientReads } from "@/lib/api/client-reads"
@@ -138,6 +141,59 @@ export function useCreateBroadcast(
           queryKeys.broadcastDetail(merchantScope, created.id),
           created
         )
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.broadcasts(merchantScope),
+        })
+      },
+    }
+  )
+}
+
+export function useUpdateBroadcast(
+  storeId: string | undefined,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope } = useMerchantQueryScope(storeId, scope)
+  return useApiMutation(
+    (input: WithCall<{ broadcastId: string; body: UpdateBroadcastBody }>) => {
+      const { body: payload, call } = splitCall(input)
+      return storeId
+        ? updateStoreBroadcast(storeId, payload.broadcastId, payload.body, call)
+        : Promise.resolve(missingId("Store id"))
+    },
+    {
+      onSuccess: (updated, _input, queryClient) => {
+        if (!merchantScope.storeId || !merchantScope.principalId) return
+        queryClient.setQueryData(
+          queryKeys.broadcastDetail(merchantScope, updated.id),
+          updated
+        )
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.broadcasts(merchantScope),
+        })
+      },
+    }
+  )
+}
+
+export function useDeleteBroadcast(
+  storeId: string | undefined,
+  scope?: ReadScope
+) {
+  const { scope: merchantScope } = useMerchantQueryScope(storeId, scope)
+  return useApiMutation(
+    (input: WithCall<{ broadcastId: string }>) => {
+      const { body: payload, call } = splitCall(input)
+      return storeId
+        ? deleteStoreBroadcast(storeId, payload.broadcastId, call)
+        : Promise.resolve(missingId("Store id"))
+    },
+    {
+      onSuccess: (deleted, _input, queryClient) => {
+        if (!merchantScope.storeId || !merchantScope.principalId) return
+        queryClient.removeQueries({
+          queryKey: queryKeys.broadcastDetail(merchantScope, deleted.id),
+        })
         void queryClient.invalidateQueries({
           queryKey: queryKeys.broadcasts(merchantScope),
         })

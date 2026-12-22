@@ -8,6 +8,7 @@ import {
   broadcastListQuerySchema,
   createBroadcastBodySchema,
   slipBodySchema,
+  updateBroadcastBodySchema,
 } from "@hangbong/contracts"
 
 import { AppError } from "../../lib/errors.js"
@@ -18,9 +19,11 @@ import type { ZodApp } from "../../types.js"
 
 import {
   createStoreBroadcast,
+  deleteStoreBroadcast,
   getStoreBroadcastDetail,
   listStoreBroadcasts,
   previewStoreBroadcastAudience,
+  updateStoreBroadcast,
 } from "./service.js"
 
 const storeParams = z.object({ storeId: z.uuid() })
@@ -145,6 +148,39 @@ export async function registerBroadcastRoutes(app: ZodApp): Promise<void> {
           storeId: request.params.storeId,
           actorUserId: request.auth!.userId,
           body: request.body,
+        }),
+      }
+    }
+  )
+
+  app.patch(
+    "/api/v1/stores/:storeId/broadcasts/:broadcastId",
+    {
+      preHandler: send,
+      schema: { params: broadcastParams, body: updateBroadcastBodySchema },
+    },
+    async (request) => {
+      return {
+        data: await updateStoreBroadcast({
+          storeId: request.params.storeId,
+          broadcastId: request.params.broadcastId,
+          body: request.body,
+        }),
+      }
+    }
+  )
+
+  app.delete(
+    "/api/v1/stores/:storeId/broadcasts/:broadcastId",
+    {
+      preHandler: send,
+      schema: { params: broadcastParams },
+    },
+    async (request) => {
+      return {
+        data: await deleteStoreBroadcast({
+          storeId: request.params.storeId,
+          broadcastId: request.params.broadcastId,
         }),
       }
     }

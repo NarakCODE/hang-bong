@@ -22,7 +22,9 @@ import {
   type BroadcastRecipientStatus,
   type BroadcastStatus,
   type CreateBroadcastBody,
+  type DeleteBroadcastDto,
   type TelegramOutboundJob,
+  type UpdateBroadcastBody,
 } from "@hangbong/contracts"
 import {
   channelConnections,
@@ -45,6 +47,7 @@ import {
   resolvePaginationMode,
   slicePageRows,
 } from "../catalog/pagination.js"
+import { mergeAndValidateBroadcastUpdate } from "./pure.js"
 
 const db = getDb()
 const MAX_RECIPIENTS_PER_BROADCAST = 5_000
@@ -56,10 +59,16 @@ function escapeTelegramHtml(input: string): string {
     .replaceAll(">", "&gt;")
 }
 
-function buildAudienceWhere(storeId: string, audience: BroadcastAudienceInput) {
+type DbExecutor = Pick<typeof db, "select">
+
+function buildAudienceWhere(
+  storeId: string,
+  audience: BroadcastAudienceInput,
+  executor: DbExecutor = db
+) {
   const hasAnyLabel = (labelIds: readonly string[]) =>
     exists(
-      db
+      executor
         .select({ one: sql`1` })
         .from(customerLabelAssignments)
         .where(
@@ -81,7 +90,7 @@ function buildAudienceWhere(storeId: string, audience: BroadcastAudienceInput) {
   const excludeCondition =
     audience.excludeLabelIds.length > 0
       ? notExists(
-          db
+          executor
             .select({ one: sql`1` })
             .from(customerLabelAssignments)
             .where(
@@ -97,7 +106,7 @@ function buildAudienceWhere(storeId: string, audience: BroadcastAudienceInput) {
   const segmentCondition =
     audience.audienceMode === "leads_no_orders"
       ? notExists(
-          db
+          executor
             .select({ one: sql`1` })
             .from(orders)
             .where(
@@ -106,7 +115,7 @@ function buildAudienceWhere(storeId: string, audience: BroadcastAudienceInput) {
         )
       : audience.audienceMode === "repeat_buyers"
         ? exists(
-            db
+            executor
               .select({ one: sql`1` })
               .from(orders)
               .where(
@@ -122,7 +131,7 @@ function buildAudienceWhere(storeId: string, audience: BroadcastAudienceInput) {
         : undefined
 
   const activeTelegramContact = exists(
-    db
+    executor
       .select({ one: sql`1` })
       .from(channelContacts)
       .innerJoin(
@@ -161,10 +170,11 @@ type ResolvedRecipient = {
 
 async function resolveTelegramRecipients(
   storeId: string,
-  audience: BroadcastAudienceInput
+  audience: BroadcastAudienceInput,
+  executor: DbExecutor = db
 ): Promise<ResolvedRecipient[]> {
-  const where = buildAudienceWhere(storeId, audience)
-  const rows = await db
+  const where = buildAudienceWhere(storeId, audience, executor)
+  const rows = await executor
     .select({
       customerId: customers.id,
       firstName: customers.firstName,
@@ -532,4 +542,174 @@ export async function createStoreBroadcast(input: {
 
   publishStoreBroadcastsUpdatedEvent(storeId, broadcast.id)
   return getStoreBroadcastDetail(storeId, broadcast.id)
+}
+
+export async function updateStoreBroadcast(input: {
+  storeId: string
+  broadcastId: string
+  body: UpdateBroadcastBody
+}): Promise<BroadcastDetailDto> {
+  const { storeId, broadcastId, body } = input
+  const now = new Date()
+
+  await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(customerBroadcasts)
+      .where(
+        and(
+          eq(customerBroadcasts.id, broadcastId),
+          eq(customerBroadcasts.storeId, storeId)
+        )
+      )
+      .for("update")
+      .limit(1)
+
+    if (!existing) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Broadcast not found")
+    }
+    if (existing.status !== "scheduled") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Only scheduled broadcasts can be edited"
+      )
+    }
+
+    const { merged, audienceChanged } = mergeAndValidateBroadcastUpdate({
+      existing,
+      patch: body,
+      now,
+    })
+
+    let nextTotalRecipients = existing.totalRecipients
+    if (audienceChanged) {
+      const recipients = await resolveTelegramRecipients(
+        storeId,
+        {
+          audienceMode: merged.audienceMode,
+          includeLabelIds: merged.includeLabelIds,
+          excludeLabelIds: merged.excludeLabelIds,
+        },
+        tx
+      )
+      if (recipients.length === 0) {
+        throw new AppError(
+          ERROR_CODES.VALIDATION_ERROR,
+          400,
+          "No active Telegram customers match the selected audience"
+        )
+      }
+      await tx
+        .delete(customerBroadcastRecipients)
+        .where(
+          and(
+            eq(customerBroadcastRecipients.storeId, storeId),
+            eq(customerBroadcastRecipients.broadcastId, broadcastId)
+          )
+        )
+      await tx.insert(customerBroadcastRecipients).values(
+        recipients.map((recipient) => ({
+          storeId,
+          broadcastId,
+          customerId: recipient.customerId,
+          externalUserId: recipient.externalUserId,
+          status: "pending",
+          createdAt: now,
+          updatedAt: now,
+        }))
+      )
+      nextTotalRecipients = recipients.length
+    }
+
+    const [updated] = await tx
+      .update(customerBroadcasts)
+      .set({
+        title: merged.title,
+        messageText: merged.messageText,
+        photoUrl: merged.photoUrl,
+        attachmentObjectKey: merged.attachmentObjectKey,
+        ctaLabel: merged.ctaLabel,
+        ctaUrl: merged.ctaUrl,
+        audienceMode: merged.audienceMode,
+        includeLabelIds: merged.includeLabelIds,
+        excludeLabelIds: merged.excludeLabelIds,
+        scheduledAt: merged.scheduledAt,
+        totalRecipients: nextTotalRecipients,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(customerBroadcasts.id, broadcastId),
+          eq(customerBroadcasts.storeId, storeId),
+          eq(customerBroadcasts.status, "scheduled")
+        )
+      )
+      .returning({ id: customerBroadcasts.id })
+
+    if (!updated) {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Only scheduled broadcasts can be edited"
+      )
+    }
+  })
+
+  publishStoreBroadcastsUpdatedEvent(storeId, broadcastId)
+  return getStoreBroadcastDetail(storeId, broadcastId)
+}
+
+export async function deleteStoreBroadcast(input: {
+  storeId: string
+  broadcastId: string
+}): Promise<DeleteBroadcastDto> {
+  const { storeId, broadcastId } = input
+
+  await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: customerBroadcasts.id, status: customerBroadcasts.status })
+      .from(customerBroadcasts)
+      .where(
+        and(
+          eq(customerBroadcasts.id, broadcastId),
+          eq(customerBroadcasts.storeId, storeId)
+        )
+      )
+      .for("update")
+      .limit(1)
+
+    if (!existing) {
+      throw new AppError(ERROR_CODES.NOT_FOUND, 404, "Broadcast not found")
+    }
+    if (existing.status !== "scheduled") {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Only scheduled broadcasts can be deleted"
+      )
+    }
+
+    const [deleted] = await tx
+      .delete(customerBroadcasts)
+      .where(
+        and(
+          eq(customerBroadcasts.id, broadcastId),
+          eq(customerBroadcasts.storeId, storeId),
+          eq(customerBroadcasts.status, "scheduled")
+        )
+      )
+      .returning({ id: customerBroadcasts.id })
+
+    if (!deleted) {
+      throw new AppError(
+        ERROR_CODES.CONFLICT,
+        409,
+        "Only scheduled broadcasts can be deleted"
+      )
+    }
+  })
+
+  publishStoreBroadcastsUpdatedEvent(storeId, broadcastId)
+  return { id: broadcastId, deleted: true }
 }
