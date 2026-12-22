@@ -8,6 +8,7 @@ import {
   formatDualCurrencySummary,
   formatFinanceMethodLabel,
   getFinanceDatePresetRange,
+  resolveDashboardTab,
   resolvePaywaySelectorOptions,
 } from "../lib/finance-helpers"
 
@@ -83,4 +84,47 @@ test("buildFinanceExportUrl and formatDeliveryZoneSummary format outputs safely"
     "$1.50 (free over $25.00)"
   )
   assert.equal(formatFinanceMethodLabel("aba_payway"), "ABA PayWay")
+})
+
+test("resolveDashboardTab respects analytics and finance permissions", () => {
+  assert.equal(
+    resolveDashboardTab({
+      tabParam: null,
+      canViewAnalytics: true,
+      canViewFinance: true,
+    }),
+    "overview"
+  )
+  assert.equal(
+    resolveDashboardTab({
+      tabParam: "finance",
+      canViewAnalytics: true,
+      canViewFinance: true,
+    }),
+    "finance"
+  )
+  assert.equal(
+    resolveDashboardTab({
+      tabParam: "overview",
+      canViewAnalytics: false,
+      canViewFinance: true,
+    }),
+    "finance"
+  )
+  assert.equal(
+    resolveDashboardTab({
+      tabParam: "finance",
+      canViewAnalytics: true,
+      canViewFinance: false,
+    }),
+    "overview"
+  )
+  assert.equal(
+    resolveDashboardTab({
+      tabParam: "finance",
+      canViewAnalytics: false,
+      canViewFinance: false,
+    }),
+    null
+  )
 })

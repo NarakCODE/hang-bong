@@ -80,7 +80,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
       "settings:billing",
     ],
   },
-  { prefix: "/dashboard", exact: true, anyOf: ["analytics:view"] },
+  { prefix: "/dashboard", exact: true, anyOf: ["analytics:view", "finance:view"] },
 ]
 
 const MERCHANT_FALLBACKS = [

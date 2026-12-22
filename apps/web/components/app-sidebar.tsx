@@ -42,7 +42,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowUpRightIcon, BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Store01Icon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 
-type SidebarSectionId = "desk" | "catalog" | "telegram" | "insights" | "store"
+type SidebarSectionId = "desk" | "catalog" | "telegram" | "store"
 
 interface NavItemConfig {
   key: keyof typeof NAV_LABELS.en
@@ -58,7 +58,6 @@ const SECTION_ORDER: readonly SidebarSectionId[] = [
   "desk",
   "catalog",
   "telegram",
-  "insights",
   "store",
 ]
 
@@ -66,7 +65,6 @@ const SECTION_TITLES: Record<SidebarSectionId, { en: string; km: string }> = {
   desk: { en: "Daily desk", km: "ការងារប្រចាំថ្ងៃ" },
   catalog: { en: "Catalog", km: "កាតាឡុក" },
   telegram: { en: "Telegram", km: "តេឡេក្រាម" },
-  insights: { en: "Insights", km: "របាយការណ៍" },
   store: { en: "Store & team", km: "ហាង និងក្រុម" },
 }
 
@@ -143,8 +141,20 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       icon: <HugeiconsIcon icon={DashboardSquare01Icon} strokeWidth={1.75} aria-hidden="true" />,
       permission: "analytics:view",
       section: "desk",
-      keywords: "home dashboard summary",
+      keywords: "home dashboard summary finance settlements payouts reconciliation",
     },
+    ...(hasStorePermission(role, "analytics:view")
+      ? []
+      : ([
+          {
+            key: "finance",
+            href: "/dashboard?tab=finance",
+            icon: <HugeiconsIcon icon={BankIcon} strokeWidth={1.75} aria-hidden="true" />,
+            permission: "finance:view",
+            section: "desk",
+            keywords: "finance settlements payouts reconciliation",
+          },
+        ] as NavItemConfig[])),
     {
       key: "orders",
       href: "/dashboard/orders",
@@ -195,14 +205,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       permission: "broadcasts:view",
       section: "telegram",
       keywords: "broadcast campaigns telegram promo labels audience",
-    },
-    {
-      key: "finance",
-      href: "/dashboard/finance",
-      icon: <HugeiconsIcon icon={BankIcon} strokeWidth={1.75} aria-hidden="true" />,
-      permission: "finance:view",
-      section: "insights",
-      keywords: "settlements payouts delivery zones",
     },
     {
       key: "stores",

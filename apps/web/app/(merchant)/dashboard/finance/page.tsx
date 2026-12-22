@@ -1,5 +1,5 @@
-import FinancePageClient from "./_client"
+import { redirect } from "next/navigation"
 
 export default function FinancePage() {
-  return <FinancePageClient />
+  redirect("/dashboard?tab=finance")
 }

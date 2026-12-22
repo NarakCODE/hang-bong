@@ -195,9 +195,9 @@ export function buildMerchantPageSearchGroups(input: {
     id: "page-finance",
     titleEn: labelsEn.finance,
     titleKm: labelsKm.finance,
-    href: "/dashboard/finance",
+    href: "/dashboard?tab=finance",
     icon: "finance",
-    keywords: ["finance", "settlements", "payouts", "export"],
+    keywords: ["finance", "settlements", "payouts", "reconciliation", "export"],
   })
   addPage(true, {
     id: "page-stores",

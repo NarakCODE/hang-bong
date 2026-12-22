@@ -84,6 +84,16 @@ export function MobileBottomNav() {
       tone: "amber" as const,
     },
     {
+      href: "/dashboard?tab=finance",
+      label: labels.finance,
+      icon: LayoutDashboardIcon,
+      visible:
+        !hasStorePermission(role, "analytics:view") &&
+        hasStorePermission(role, "finance:view"),
+      badge: 0,
+      tone: "amber" as const,
+    },
+    {
       href: defaultSettingsHref,
       label: labels.settings,
       icon: SettingsIcon,
