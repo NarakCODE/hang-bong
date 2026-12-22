@@ -1,0 +1,36 @@
+{
+  "name": "hangbong-motion",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio",
+    "inspect": "node scripts/inspect.mjs",
+    "crops": "node scripts/crops.mjs",
+    "sfx": "node scripts/sfx.mjs",
+    "qa": "node scripts/qa.mjs",
+    "export": "node scripts/export.mjs",
+    "placeholder": "node scripts/placeholder.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "dependencies": {
+    "@fontsource/kantumruy-pro": "5.3.1",
+    "@fontsource/plus-jakarta-sans": "5.3.1",
+    "@remotion/bundler": "4.0.550",
+    "@remotion/captions": "4.0.550",
+    "@remotion/cli": "4.0.550",
+    "@remotion/fonts": "4.0.550",
+    "@remotion/layout-utils": "4.0.550",
+    "@remotion/media": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.550",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "typescript": "^5.9.3"
+  }
+}

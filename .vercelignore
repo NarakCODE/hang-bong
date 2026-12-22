@@ -2,6 +2,7 @@
 .turbo
 .vercel
 var
+motion
 coverage
 node_modules
 .next

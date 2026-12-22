@@ -1,0 +1,8 @@
+node_modules
+out
+work
+# Raw recordings and voiceovers can hold customer data and are large.
+public/recordings/*
+!public/recordings/.gitkeep
+public/voice/*
+.env*

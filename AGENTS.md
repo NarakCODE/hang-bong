@@ -12,6 +12,7 @@ HangBong is a pnpm + Turborepo monorepo (Node 24+, TypeScript) for Telegram comm
 - `packages/contracts` (`@hangbong/contracts`) — Shared Zod schemas, RBAC permissions, error codes, and domain types.
 - `packages/ui` (`@workspace/ui`) — Shared NarakUI primitives and Tailwind v4 design tokens (`src/styles/globals.css`).
 - `packages/eslint-config` & `packages/typescript-config` — Shared ESLint flat configs (including `design-rules.js`) and TS bases.
+- `motion` — Standalone Remotion project for vertical ads and social shorts. It has its own lockfile and is not part of the pnpm workspace; read `motion/README.md` before working there.
 
 ## Verification Commands
 

@@ -1,0 +1,6 @@
+# Its own workspace root, so Remotion never enters the app lockfile or deploys.
+packages:
+  - "."
+
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,41 @@
+{
+  "source": "recordings/placeholder.mp4",
+  "sourceSize": {
+    "width": 1080,
+    "height": 2340
+  },
+  "sourceSeconds": 5.967,
+  "actionAt": 2.5,
+  "resultAt": 4,
+  "control": {
+    "x": 50,
+    "y": 63.3,
+    "width": 86.7,
+    "height": 6.85
+  },
+  "zoomScale": 1.2,
+  "transitionFrame": 96,
+  "anchor": {
+    "from": {
+      "x": 50,
+      "y": 63.3,
+      "width": 86.7,
+      "height": 6.85
+    },
+    "fromAt": 2.5,
+    "fromRadius": 32,
+    "to": {
+      "x": 50,
+      "y": 31.4,
+      "width": 86.7,
+      "height": 47
+    },
+    "toRadius": 32
+  },
+  "resultArea": {
+    "x": 32,
+    "y": 19.5,
+    "width": 42,
+    "height": 16
+  }
+}
