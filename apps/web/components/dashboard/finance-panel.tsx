@@ -3,26 +3,29 @@
 import * as React from "react"
 import Link from "next/link"
 import { DEFAULT_USD_TO_KHR_RATE, formatMinor } from "@hangbong/contracts"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { ArrowRight01Icon, DownloadIcon } from "@hugeicons/core-free-icons"
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
+import {
+  Skeleton,
+  SkeletonGroup,
+  SkeletonText,
+} from "@workspace/ui/components/ui/skeleton"
 import { toast } from "@workspace/ui/components/ui/toast"
 import {
-  ResourceIndexPage,
-  ResourceIndexTableFrame,
-} from "@/components/dashboard/resource-index-layout"
+  DashboardInlineError,
+  DashboardQueryError,
+} from "@/components/dashboard/dashboard-skeletons"
+import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { ResourceIndexTableFrame } from "@/components/dashboard/resource-index-layout"
 import {
   SegmentedBreakdownBar,
   SummarySparkline,
   type SegmentedBreakdownItem,
 } from "@/components/dashboard/summary-primitives"
-import {
-  DashboardInlineError,
-  DashboardQueryError,
-} from "@/components/dashboard/dashboard-skeletons"
-import { PageSkeleton } from "@/components/ui/page-skeleton"
-import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import {
   useQueryStatus,
   useStorePaywayConfig,
@@ -39,8 +42,6 @@ import {
 import { hasStorePermission } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import { cn } from "@/lib/utils"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowRight01Icon, DownloadIcon } from "@hugeicons/core-free-icons"
 
 function parseDownloadFilename(
   header: string | null,
@@ -51,20 +52,187 @@ function parseDownloadFilename(
   return match?.[1]?.trim() || fallback
 }
 
-export default function FinancePage() {
-  const { activeStore, storeStatus, role, orders } = useHangBong()
+function FinancePanelSkeleton() {
+  return (
+    <SkeletonGroup
+      label="Loading finance & reconciliation"
+      className="flex flex-col gap-6"
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-1.5">
+            <SkeletonText variant="text-body-regular-medium" width="180px" />
+            <SkeletonText variant="text-body-mini-regular" width="220px" />
+          </div>
+          <SkeletonText variant="text-body-mini-regular" width="120px" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="flex min-w-0 flex-col gap-2 rounded-lg bg-bg-secondary px-4 py-3.5"
+            >
+              <SkeletonText variant="text-body-mini-medium" width="45%" />
+              <SkeletonText variant="text-title-mini-medium" width="60%" />
+              <SkeletonText variant="text-body-mini-regular" width="55%" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-3">
+        <SkeletonText variant="text-body-regular-medium" width="140px" />
+        <Skeleton className="h-44 w-full rounded-lg" />
+      </div>
+    </SkeletonGroup>
+  )
+}
+
+export function FinanceHeaderControls({
+  preset,
+  onPresetChange,
+}: {
+  preset: FinanceDatePreset
+  onPresetChange: (next: FinanceDatePreset) => void
+}) {
+  const { activeStore, role } = useHangBong()
   const impersonation = useImpersonationSession()
-  const [preset, setPreset] = React.useState<FinanceDatePreset>("30d")
   const [exportingFormat, setExportingFormat] = React.useState<
     "csv" | "xlsx" | null
   >(null)
   const exportingRef = React.useRef(false)
 
-  const canViewFinance =
-    Boolean(impersonation) || hasStorePermission(role, "finance:view")
   const canExportFinance =
     Boolean(impersonation) || hasStorePermission(role, "finance:export")
+  const range = React.useMemo(() => getFinanceDatePresetRange(preset), [preset])
+  const impersonationSessionId = impersonation?.id
 
+  const activePresetLabel =
+    FINANCE_DATE_PRESETS.find((item) => item.value === preset)?.label ??
+    "Last 30 days"
+
+  const handleExport = async (format: "csv" | "xlsx") => {
+    if (!activeStore.id || exportingRef.current) return
+    exportingRef.current = true
+    setExportingFormat(format)
+    try {
+      const url = buildFinanceExportUrl(activeStore.id, {
+        format,
+        from: range.from,
+        to: range.to,
+        impersonationSessionId,
+      })
+      const response = await fetch(url, { method: "GET", cache: "no-store" })
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          error?: string
+        } | null
+        toast.error({
+          heading: "Could not export report",
+          description: payload?.error ?? "Try again in a moment.",
+        })
+        return
+      }
+      const blob = await response.blob()
+      const downloadUrl = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      anchor.href = downloadUrl
+      anchor.download = parseDownloadFilename(
+        response.headers.get("content-disposition"),
+        `hangbong-finance-${range.from}-${range.to}.${format}`
+      )
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(downloadUrl)
+      toast.success({
+        heading:
+          format === "xlsx" ? "Excel report exported" : "CSV report exported",
+      })
+    } catch {
+      toast.error({
+        heading: "Could not export report",
+        description: "Check your connection and try again.",
+      })
+    } finally {
+      exportingRef.current = false
+      setExportingFormat(null)
+    }
+  }
+
+  return (
+    <>
+      <Dropdown.Root>
+        <Dropdown.Trigger
+          buttonWithChevron
+          iconStart="calendar"
+          aria-label={`${activePresetLabel} — Reconciliation date range`}
+          className="min-w-32 justify-between"
+        >
+          {activePresetLabel}
+        </Dropdown.Trigger>
+        <Dropdown.Content align="end" size={180}>
+          <Dropdown.RadioGroup
+            value={preset}
+            onValueChange={(next) => onPresetChange(next as FinanceDatePreset)}
+          >
+            {FINANCE_DATE_PRESETS.map((item) => (
+              <Dropdown.RadioItem key={item.value} value={item.value}>
+                {item.label}
+              </Dropdown.RadioItem>
+            ))}
+          </Dropdown.RadioGroup>
+        </Dropdown.Content>
+      </Dropdown.Root>
+
+      {canExportFinance ? (
+        <Dropdown.Root>
+          <Dropdown.Trigger asChild>
+            <Button
+              type="button"
+              mode="secondary"
+              iconStart={
+                <HugeiconsIcon
+                  icon={DownloadIcon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              }
+              iconEnd="chevron-down"
+              loading={{ isLoading: exportingFormat !== null }}
+              disabled={exportingFormat !== null}
+              aria-label="Export reconciliation report"
+            >
+              Export
+            </Button>
+          </Dropdown.Trigger>
+          <Dropdown.Content align="end" size={184}>
+            <Dropdown.Item
+              start="file-text"
+              disabled={exportingFormat !== null}
+              onSelect={() => void handleExport("csv")}
+            >
+              Export CSV
+            </Dropdown.Item>
+            <Dropdown.Item
+              start="download"
+              disabled={exportingFormat !== null}
+              onSelect={() => void handleExport("xlsx")}
+            >
+              Export Excel
+            </Dropdown.Item>
+          </Dropdown.Content>
+        </Dropdown.Root>
+      ) : null}
+    </>
+  )
+}
+
+export function FinancePanel({ preset }: { preset: FinanceDatePreset }) {
+  const { activeStore, storeStatus, role, orders } = useHangBong()
+  const impersonation = useImpersonationSession()
+
+  const canViewFinance =
+    Boolean(impersonation) || hasStorePermission(role, "finance:view")
   const range = React.useMemo(() => getFinanceDatePresetRange(preset), [preset])
   const impersonationSessionId = impersonation?.id
 
@@ -103,36 +271,30 @@ export default function FinancePage() {
 
   if (!canViewFinance) {
     return (
-      <ResourceIndexPage>
-        <EmptyState
-          size="section"
-          icon="lock"
-          title="Finance access required"
-          description="Only store owners, managers, and cashiers can view settlement and reconciliation reports."
-        />
-      </ResourceIndexPage>
-    )
-  }
-
-  if (storeStatus.loading || (reconciliationStatus.loading && !reconciliationQuery.data)) {
-    return (
-      <PageSkeleton
-        variant="overview"
-        label="Loading finance & reconciliation"
+      <EmptyState
+        size="section"
+        icon="lock"
+        title="Finance access required"
+        description="Only store owners, managers, and cashiers can view settlement and reconciliation reports."
       />
     )
   }
 
+  if (
+    storeStatus.loading ||
+    (reconciliationStatus.loading && !reconciliationQuery.data)
+  ) {
+    return <FinancePanelSkeleton />
+  }
+
   if (reconciliationStatus.error && !reconciliationQuery.data) {
     return (
-      <ResourceIndexPage>
-        <DashboardQueryError
-          title="Could not load finance report"
-          message={reconciliationStatus.error}
-          onRetry={() => void reconciliationStatus.retry()}
-          retrying={reconciliationStatus.refreshing}
-        />
-      </ResourceIndexPage>
+      <DashboardQueryError
+        title="Could not load finance report"
+        message={reconciliationStatus.error}
+        onRetry={() => void reconciliationStatus.retry()}
+        retrying={reconciliationStatus.refreshing}
+      />
     )
   }
 
@@ -231,140 +393,10 @@ export default function FinancePage() {
     })
   })()
 
-  const activePresetLabel =
-    FINANCE_DATE_PRESETS.find((item) => item.value === preset)?.label ??
-    "Last 30 days"
-
-  const handleExport = async (format: "csv" | "xlsx") => {
-    if (!activeStore.id || exportingRef.current) return
-    exportingRef.current = true
-    setExportingFormat(format)
-    try {
-      const url = buildFinanceExportUrl(activeStore.id, {
-        format,
-        from: range.from,
-        to: range.to,
-        impersonationSessionId,
-      })
-      const response = await fetch(url, { method: "GET", cache: "no-store" })
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as {
-          error?: string
-        } | null
-        toast.error({
-          heading: "Could not export report",
-          description:
-            payload?.error ?? "Try again in a moment.",
-        })
-        return
-      }
-      const blob = await response.blob()
-      const downloadUrl = URL.createObjectURL(blob)
-      const anchor = document.createElement("a")
-      anchor.href = downloadUrl
-      anchor.download = parseDownloadFilename(
-        response.headers.get("content-disposition"),
-        `hangbong-finance-${range.from}-${range.to}.${format}`
-      )
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(downloadUrl)
-      toast.success({
-        heading:
-          format === "xlsx" ? "Excel report exported" : "CSV report exported",
-      })
-    } catch {
-      toast.error({
-        heading: "Could not export report",
-        description: "Check your connection and try exporting again.",
-      })
-    } finally {
-      exportingRef.current = false
-      setExportingFormat(null)
-    }
-  }
-
   const settledTxCount = rows.reduce((sum, r) => sum + r.txCount, 0)
 
   return (
-    <ResourceIndexPage className="gap-8">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="wrap-anywhere text-title-small-medium text-text-primary">
-            Finance & reconciliation
-          </h1>
-          <p className="text-body-small-regular text-text-secondary tabular-nums">
-            {range.from} to {range.to} · 1 USD ={" "}
-            {usdToKhrRate.toLocaleString("en-US")}៛
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Dropdown.Root>
-            <Dropdown.Trigger
-              buttonWithChevron
-              aria-label={`${activePresetLabel} — Reconciliation date range`}
-              className="min-w-32 justify-between"
-            >
-              {activePresetLabel}
-            </Dropdown.Trigger>
-            <Dropdown.Content align="end" size={180}>
-              <Dropdown.RadioGroup
-                value={preset}
-                onValueChange={(next) => setPreset(next as FinanceDatePreset)}
-              >
-                {FINANCE_DATE_PRESETS.map((item) => (
-                  <Dropdown.RadioItem key={item.value} value={item.value}>
-                    {item.label}
-                  </Dropdown.RadioItem>
-                ))}
-              </Dropdown.RadioGroup>
-            </Dropdown.Content>
-          </Dropdown.Root>
-
-          {canExportFinance ? (
-            <Dropdown.Root>
-              <Dropdown.Trigger asChild>
-                <Button
-                  type="button"
-                  mode="secondary"
-                  iconStart={
-                    <HugeiconsIcon
-                      icon={DownloadIcon}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  }
-                  iconEnd="chevron-down"
-                  loading={{ isLoading: exportingFormat !== null }}
-                  disabled={exportingFormat !== null}
-                  aria-label="Export reconciliation report"
-                >
-                  Export
-                </Button>
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={184}>
-                <Dropdown.Item
-                  start="file-text"
-                  disabled={exportingFormat !== null}
-                  onSelect={() => void handleExport("csv")}
-                >
-                  Export CSV
-                </Dropdown.Item>
-                <Dropdown.Item
-                  start="download"
-                  disabled={exportingFormat !== null}
-                  onSelect={() => void handleExport("xlsx")}
-                >
-                  Export Excel
-                </Dropdown.Item>
-              </Dropdown.Content>
-            </Dropdown.Root>
-          ) : null}
-        </div>
-      </header>
-
+    <div className="flex flex-col gap-6">
       {reconciliationStatus.error && reconciliation ? (
         <DashboardInlineError
           message={reconciliationStatus.error}
@@ -382,12 +414,18 @@ export default function FinancePage() {
         )}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2
-            id="reconciliation-heading"
-            className="min-w-0 wrap-anywhere text-body-regular-medium text-text-primary"
-          >
-            Reconciliation statement
-          </h2>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2
+              id="reconciliation-heading"
+              className="min-w-0 wrap-anywhere text-body-regular-medium text-text-primary"
+            >
+              Reconciliation statement
+            </h2>
+            <p className="text-body-mini-regular text-text-secondary tabular-nums">
+              {range.from} to {range.to} · 1 USD ={" "}
+              {usdToKhrRate.toLocaleString("en-US")}៛
+            </p>
+          </div>
           <div className="flex shrink-0 items-center gap-3">
             {dailyNetSeries.length >= 2 ? (
               <SummarySparkline
@@ -643,6 +681,6 @@ export default function FinancePage() {
           </ResourceIndexTableFrame>
         </section>
       )}
-    </ResourceIndexPage>
+    </div>
   )
 }

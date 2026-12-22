@@ -1156,7 +1156,7 @@ function CustomersWorkspaceInner() {
                 disabled={!activeStore.botConnected}
                 href={
                   activeStore.botConnected
-                    ? "/dashboard/broadcasts?create=1"
+                    ? "/dashboard/broadcasts/new"
                     : undefined
                 }
                 iconStart={<MegaphoneIcon aria-hidden="true" />}

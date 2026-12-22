@@ -398,10 +398,14 @@ export function shouldRedirectDashboardToInbox(input: {
   hasConnectedChannel?: boolean
   hasInboxView: boolean
   viewParam?: string | null
+  tabParam?: string | null
 }): boolean {
   const channelReady = input.hasConnectedChannel ?? input.botConnected
   return Boolean(
-    channelReady && input.hasInboxView && input.viewParam !== "overview"
+    channelReady &&
+      input.hasInboxView &&
+      input.viewParam !== "overview" &&
+      input.tabParam !== "finance"
   )
 }
 
