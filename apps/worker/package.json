@@ -13,7 +13,7 @@
   "dependencies": {
     "@hangbong/contracts": "workspace:*",
     "@hangbong/db": "workspace:*",
-    "bullmq": "^6.7.13",
+    "bullmq": "^6.7.15",
     "grammy": "^1.38.4",
     "ioredis": "^5.8.2"
   },
