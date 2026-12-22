@@ -6,7 +6,9 @@ import {
   broadcastDetailDtoSchema,
   broadcastMediaUploadDtoSchema,
   createBroadcastBodySchema,
+  deleteBroadcastDtoSchema,
   slipBodySchema,
+  updateBroadcastBodySchema,
 } from "@hangbong/contracts"
 import type { z } from "zod"
 
@@ -55,6 +57,46 @@ export async function createStoreBroadcast(
       body: parsed.data,
       ...call,
     })
+  })
+}
+
+export async function updateStoreBroadcast(
+  storeId: string,
+  broadcastId: string,
+  input: z.input<typeof updateBroadcastBodySchema>,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const parsed = updateBroadcastBodySchema.safeParse(input)
+    if (!parsed.success) invalidInput(parsed.error)
+    const id = requireUuid(broadcastId, "Broadcast id")
+    return apiData(
+      storePath(storeId, `/broadcasts/${id}`),
+      broadcastDetailDtoSchema,
+      {
+        method: "PATCH",
+        body: parsed.data,
+        ...call,
+      }
+    )
+  })
+}
+
+export async function deleteStoreBroadcast(
+  storeId: string,
+  broadcastId: string,
+  call?: ApiCall
+) {
+  return settle(async () => {
+    const id = requireUuid(broadcastId, "Broadcast id")
+    return apiData(
+      storePath(storeId, `/broadcasts/${id}`),
+      deleteBroadcastDtoSchema,
+      {
+        method: "DELETE",
+        ...call,
+      }
+    )
   })
 }
 

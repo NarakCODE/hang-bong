@@ -88,6 +88,55 @@ export const createBroadcastBodySchema = broadcastAudienceInputSchema
   )
 export type CreateBroadcastBody = z.infer<typeof createBroadcastBodySchema>
 
+export const updateBroadcastBodySchema = z
+  .object({
+    title: z.string().trim().min(1).max(80).optional(),
+    messageText: z.string().trim().min(1).max(2000).optional(),
+    photoUrl: z
+      .string()
+      .trim()
+      .url()
+      .max(2000)
+      .refine((v) => v.startsWith("https://") || v.startsWith("http://"), {
+        message: "Photo URL must use http:// or https://",
+      })
+      .nullable()
+      .optional(),
+    attachmentObjectKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(512)
+      .regex(/^[a-zA-Z0-9/._-]+$/, "Invalid attachment object key")
+      .nullable()
+      .optional(),
+    scheduledAt: z.string().datetime({ offset: true }).optional(),
+    ctaLabel: z.string().trim().max(48).nullable().optional(),
+    ctaUrl: z
+      .string()
+      .trim()
+      .url()
+      .max(2000)
+      .refine((v) => v.startsWith("https://") || v.startsWith("http://"), {
+        message: "CTA URL must use http:// or https://",
+      })
+      .nullable()
+      .optional(),
+    audienceMode: broadcastAudienceModeSchema.optional(),
+    includeLabelIds: z.array(z.string().uuid()).max(20).optional(),
+    excludeLabelIds: z.array(z.string().uuid()).max(20).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Provide at least one field to update",
+  })
+export type UpdateBroadcastBody = z.infer<typeof updateBroadcastBodySchema>
+
+export const deleteBroadcastDtoSchema = z.object({
+  id: z.string().uuid(),
+  deleted: z.literal(true),
+})
+export type DeleteBroadcastDto = z.infer<typeof deleteBroadcastDtoSchema>
+
 export const broadcastListQuerySchema = cursorQuerySchema.extend({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   page: z.coerce.number().int().min(1).max(1_000_000).optional(),
