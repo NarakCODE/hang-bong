@@ -15,11 +15,17 @@ import {
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { SkeletonText } from "@workspace/ui/components/ui/skeleton"
+import { Tabs } from "@workspace/ui/components/ui/tabs"
 import {
   DashboardInlineListSkeleton,
   DashboardQueryError,
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
+import {
+  FinanceHeaderControls,
+  FinancePanel,
+} from "@/components/dashboard/finance-panel"
+import { ResourceIndexPage } from "@/components/dashboard/resource-index-layout"
 import {
   SegmentedBreakdownBar,
   SummarySparkline,
@@ -27,12 +33,21 @@ import {
 } from "@/components/dashboard/summary-primitives"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { useCustomerAcquisition, useStoreAnalytics, useStoreChannels } from "@/hooks"
-import { formatMoney, hasStorePermission } from "@/lib/hangbong-types"
+import { formatBrowserTabTitle, isLocalRuntime } from "@/lib/browser-tab"
+import {
+  resolveDashboardTab,
+  type DashboardOverviewTab,
+  type FinanceDatePreset,
+} from "@/lib/finance-helpers"
+import { formatMoney, hasStorePermission, NAV_LABELS } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
 import {
   hasActiveChannelConnection,
   shouldRedirectDashboardToInbox,
 } from "@/lib/inbox-state"
+import { getBrowserQueryClient } from "@/lib/query/client"
+import { prefetchDashboardRoute } from "@/lib/query/prefetch"
+import { createMerchantScope } from "@/lib/query/scope"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
@@ -63,9 +78,11 @@ function DashboardOverviewContent() {
     ordersRevision,
     products,
     productsStatus,
+    catalogScope,
   } = useHangBong()
 
   const viewParam = searchParams.get("view")
+  const tabParam = searchParams.get("tab")
   const hasInboxView =
     Boolean(impersonation) || hasStorePermission(role, "inbox:view")
   const channelsQuery = useStoreChannels(activeStore.id, {
@@ -85,6 +102,7 @@ function DashboardOverviewContent() {
     hasConnectedChannel: activeStore.botConnected || hasConnectedChannel,
     hasInboxView,
     viewParam,
+    tabParam,
   })
 
   React.useEffect(() => {
@@ -94,16 +112,88 @@ function DashboardOverviewContent() {
   }, [redirectToInbox, router])
 
   const [timeframe, setTimeframe] = React.useState<Timeframe>("today")
+  const [financePreset, setFinancePreset] =
+    React.useState<FinanceDatePreset>("30d")
 
   const canViewAnalytics = hasStorePermission(role, "analytics:view")
+  const canViewFinance =
+    Boolean(impersonation) || hasStorePermission(role, "finance:view")
   const canViewCustomers = hasStorePermission(role, "customers:view")
+  const activeTab = resolveDashboardTab({
+    tabParam,
+    canViewAnalytics,
+    canViewFinance,
+  })
+  const showTabs = canViewAnalytics && canViewFinance
+
+  const handleTabChange = React.useCallback(
+    (next: DashboardOverviewTab) => {
+      const params = new URLSearchParams(searchParams.toString())
+      if (next === "finance") {
+        params.set("tab", "finance")
+        params.delete("view")
+      } else {
+        params.delete("tab")
+        params.set("view", "overview")
+      }
+      const query = params.toString()
+      router.replace(query ? `/dashboard?${query}` : "/dashboard", {
+        scroll: false,
+      })
+    },
+    [router, searchParams]
+  )
+
+  const handlePrefetchFinance = React.useCallback(() => {
+    if (!catalogScope.storeId || !catalogScope.principalId || !canViewFinance) {
+      return
+    }
+    prefetchDashboardRoute({
+      href: "/dashboard?tab=finance",
+      queryClient: getBrowserQueryClient(),
+      scope: createMerchantScope({
+        principalId: catalogScope.principalId,
+        storeId: catalogScope.storeId,
+        impersonationSessionId: catalogScope.impersonationSessionId,
+      }),
+      role,
+      hasImpersonation: Boolean(catalogScope.impersonationSessionId),
+    })
+  }, [
+    canViewFinance,
+    catalogScope.impersonationSessionId,
+    catalogScope.principalId,
+    catalogScope.storeId,
+    role,
+  ])
+
+  React.useEffect(() => {
+    if (!activeTab) return
+    const isLocal = isLocalRuntime({ hostname: window.location.hostname })
+    const pageTitle =
+      activeTab === "finance"
+        ? NAV_LABELS[locale].finance
+        : NAV_LABELS[locale].overview
+    document.title = formatBrowserTabTitle(pageTitle, {
+      isLocal,
+      storeName: activeStore.name,
+    })
+  }, [activeTab, locale, activeStore.name])
 
   const analyticsQuery = useStoreAnalytics(activeStore.id, timeframe, {
-    enabled: Boolean(activeStore.id) && canViewAnalytics && !redirectToInbox,
+    enabled:
+      Boolean(activeStore.id) &&
+      canViewAnalytics &&
+      activeTab === "overview" &&
+      !redirectToInbox,
     impersonationSessionId: impersonation?.id,
   })
   const acquisitionQuery = useCustomerAcquisition(activeStore.id, {
-    enabled: Boolean(activeStore.id) && canViewCustomers && !redirectToInbox,
+    enabled:
+      Boolean(activeStore.id) &&
+      canViewCustomers &&
+      activeTab === "overview" &&
+      !redirectToInbox,
     impersonationSessionId: impersonation?.id,
   })
   const refreshAnalytics = analyticsQuery.refresh
@@ -114,9 +204,11 @@ function DashboardOverviewContent() {
   const analyticsSwitching = analyticsQuery.isPlaceholderData
 
   React.useEffect(() => {
-    if (ordersRevision === 0) return
+    if (ordersRevision === 0 || activeTab !== "overview" || !canViewAnalytics) {
+      return
+    }
     void refreshAnalytics()
-  }, [ordersRevision, refreshAnalytics])
+  }, [ordersRevision, refreshAnalytics, activeTab, canViewAnalytics])
 
   const pendingOrders = React.useMemo(
     () => orders.filter((o) => o.status === "awaiting_verification"),
@@ -255,7 +347,7 @@ function DashboardOverviewContent() {
     return <DashboardRouteSkeleton label="Opening inbox" showToolbar={false} />
   }
 
-  if (!canViewAnalytics) {
+  if (!activeTab) {
     const fallbackHref = hasStorePermission(role, "orders:view")
       ? "/dashboard/orders"
       : "/dashboard/products"
@@ -295,80 +387,84 @@ function DashboardOverviewContent() {
 
   const isKm = locale === "km"
 
-  return (
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1
-            className={cn(
-              "text-title-mini-medium text-text-primary",
-              isKm && "leading-relaxed"
-            )}
+  const headerActions =
+    activeTab === "finance" ? (
+      <FinanceHeaderControls
+        preset={financePreset}
+        onPresetChange={setFinancePreset}
+      />
+    ) : (
+      <>
+        <Dropdown.Root>
+          <Dropdown.Trigger
+            buttonWithChevron
+            iconStart="calendar"
+            aria-label={isKm ? "រយៈពេលវិភាគ" : "Analytics timeframe"}
+            className="min-w-32 justify-between"
           >
-            {isKm ? `សួស្តី, ${activeStore.name}` : activeStore.name}
-          </h1>
-          <div className="flex items-center gap-2">
-            <Dropdown.Root>
-              <Dropdown.Trigger
-                buttonWithChevron
-                iconStart="calendar"
-                aria-label={isKm ? "រយៈពេលវិភាគ" : "Analytics timeframe"}
-                className="min-w-32 justify-between"
-              >
-                {timeframe === "today"
-                  ? isKm
-                    ? "ថ្ងៃនេះ"
-                    : "Today"
-                  : timeframe === "7d"
-                    ? isKm
-                      ? "7 ថ្ងៃចុងក្រោយ"
-                      : "Last 7 days"
-                    : isKm
-                      ? "30 ថ្ងៃចុងក្រោយ"
-                      : "Last 30 days"}
-              </Dropdown.Trigger>
-              <Dropdown.Content align="end" size={160}>
-                <Dropdown.RadioGroup
-                  value={timeframe}
-                  onValueChange={(next) => setTimeframe(next as Timeframe)}
-                >
-                  <Dropdown.RadioItem value="today">
-                    {isKm ? "ថ្ងៃនេះ" : "Today"}
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="7d">
-                    {isKm ? "7 ថ្ងៃចុងក្រោយ" : "Last 7 days"}
-                  </Dropdown.RadioItem>
-                  <Dropdown.RadioItem value="30d">
-                    {isKm ? "30 ថ្ងៃចុងក្រោយ" : "Last 30 days"}
-                  </Dropdown.RadioItem>
-                </Dropdown.RadioGroup>
-              </Dropdown.Content>
-            </Dropdown.Root>
-            <Button
-              mode="primary"
-              href={
-                pendingOrders.length > 0
-                  ? "/dashboard/orders"
-                  : !activeStore.botConnected
-                    ? "/settings/channels"
-                    : "/dashboard/orders"
-              }
-              iconEnd={<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden="true" />}
-            >
-              {pendingOrders.length > 0
+            {timeframe === "today"
+              ? isKm
+                ? "ថ្ងៃនេះ"
+                : "Today"
+              : timeframe === "7d"
                 ? isKm
-                  ? `ផ្ទៀងផ្ទាត់ (${pendingOrders.length})`
-                  : `Verify slips (${pendingOrders.length})`
-                : !activeStore.botConnected
-                  ? isKm
-                    ? "ភ្ជាប់បូត"
-                    : "Connect channel"
-                  : isKm
-                    ? "មើលការបញ្ជាទិញ"
-                    : "View orders"}
-            </Button>
-          </div>
-        </div>
+                  ? "7 ថ្ងៃចុងក្រោយ"
+                  : "Last 7 days"
+                : isKm
+                  ? "30 ថ្ងៃចុងក្រោយ"
+                  : "Last 30 days"}
+          </Dropdown.Trigger>
+          <Dropdown.Content align="end" size={160}>
+            <Dropdown.RadioGroup
+              value={timeframe}
+              onValueChange={(next) => setTimeframe(next as Timeframe)}
+            >
+              <Dropdown.RadioItem value="today">
+                {isKm ? "ថ្ងៃនេះ" : "Today"}
+              </Dropdown.RadioItem>
+              <Dropdown.RadioItem value="7d">
+                {isKm ? "7 ថ្ងៃចុងក្រោយ" : "Last 7 days"}
+              </Dropdown.RadioItem>
+              <Dropdown.RadioItem value="30d">
+                {isKm ? "30 ថ្ងៃចុងក្រោយ" : "Last 30 days"}
+              </Dropdown.RadioItem>
+            </Dropdown.RadioGroup>
+          </Dropdown.Content>
+        </Dropdown.Root>
+        <Button
+          mode="primary"
+          href={
+            pendingOrders.length > 0
+              ? "/dashboard/orders"
+              : !activeStore.botConnected
+                ? "/settings/channels"
+                : "/dashboard/orders"
+          }
+          iconEnd={
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          }
+        >
+          {pendingOrders.length > 0
+            ? isKm
+              ? `ផ្ទៀងផ្ទាត់ (${pendingOrders.length})`
+              : `Verify slips (${pendingOrders.length})`
+            : !activeStore.botConnected
+              ? isKm
+                ? "ភ្ជាប់បូត"
+                : "Connect channel"
+              : isKm
+                ? "មើលការបញ្ជាទិញ"
+                : "View orders"}
+        </Button>
+      </>
+    )
 
+  const overviewSection = (
+    <div className="flex flex-col gap-6">
         <section
           aria-labelledby="shift-snapshot-heading"
           className="flex flex-col gap-3"
@@ -383,9 +479,16 @@ function DashboardOverviewContent() {
             >
               {isKm ? "ទិដ្ឋភាពការងារវេននេះ" : "Shift snapshot"}
             </h2>
-            <Button mode="ghost" size="small" href="/dashboard/finance">
-              {isKm ? "ហិរញ្ញវត្ថុ" : "Finance"}
-            </Button>
+            {canViewFinance ? (
+              <Button
+                type="button"
+                mode="ghost"
+                size="small"
+                onClick={() => handleTabChange("finance")}
+              >
+                {isKm ? "មើលហិរញ្ញវត្ថុ" : "View finance"}
+              </Button>
+            ) : null}
           </div>
           <div
             aria-label={isKm ? "សូចនាករសំខាន់ៗរបស់ហាង" : "Key store metrics"}
@@ -402,14 +505,21 @@ function DashboardOverviewContent() {
                         ? "ចំណូលក្នុងរយៈពេលនេះ"
                         : "Period revenue"}
                   </span>
-                  <Button
-                    mode="subtle"
-                    size="micro"
-                    href="/dashboard/finance"
-                    aria-label={isKm ? "មើលចំណូលក្នុងហិរញ្ញវត្ថុ" : "View revenue in finance"}
-                  >
-                    {isKm ? "មើល" : "View"}
-                  </Button>
+                  {canViewFinance ? (
+                    <Button
+                      type="button"
+                      mode="subtle"
+                      size="micro"
+                      onClick={() => handleTabChange("finance")}
+                      aria-label={
+                        isKm
+                          ? "មើលចំណូលក្នុងហិរញ្ញវត្ថុ"
+                          : "View revenue in finance"
+                      }
+                    >
+                      {isKm ? "មើល" : "View"}
+                    </Button>
+                  ) : null}
                 </div>
                 {analyticsInitialLoading ? (
                   <>
@@ -857,6 +967,67 @@ function DashboardOverviewContent() {
             ) : null}
           </section>
         ) : null}
-      </div>
+    </div>
+  )
+
+  const header = (
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <h1
+        className={cn(
+          "min-w-0 wrap-anywhere text-title-mini-medium text-text-primary",
+          isKm && "leading-relaxed"
+        )}
+      >
+        {isKm ? `សួស្តី, ${activeStore.name}` : activeStore.name}
+      </h1>
+      <div className="flex flex-wrap items-center gap-2">{headerActions}</div>
+    </header>
+  )
+
+  if (!showTabs) {
+    return (
+      <ResourceIndexPage>
+        {header}
+        {activeTab === "finance" ? (
+          <FinancePanel preset={financePreset} />
+        ) : (
+          overviewSection
+        )}
+      </ResourceIndexPage>
+    )
+  }
+
+  return (
+    <ResourceIndexPage>
+      {header}
+      <Tabs.Root
+        value={activeTab}
+        onValueChange={(next) => handleTabChange(next as DashboardOverviewTab)}
+        className="gap-5 md:gap-6"
+      >
+        <Tabs.List
+          variant="line"
+          size="regular"
+          divider="bottom"
+          aria-label={isKm ? "ផ្នែកទិដ្ឋភាពទូទៅ" : "Dashboard views"}
+          className="w-full"
+        >
+          <Tabs.Trigger value="overview">
+            {isKm ? "ទិដ្ឋភាពទូទៅ" : "Overview"}
+          </Tabs.Trigger>
+          <Tabs.Trigger
+            value="finance"
+            onMouseEnter={handlePrefetchFinance}
+            onFocus={handlePrefetchFinance}
+          >
+            {isKm ? "ហិរញ្ញវត្ថុ" : "Finance"}
+          </Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="overview">{overviewSection}</Tabs.Content>
+        <Tabs.Content value="finance">
+          <FinancePanel preset={financePreset} />
+        </Tabs.Content>
+      </Tabs.Root>
+    </ResourceIndexPage>
   )
 }

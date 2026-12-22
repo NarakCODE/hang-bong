@@ -10,6 +10,20 @@ import {
 
 export type FinanceDatePreset = "today" | "7d" | "30d" | "month"
 
+export type DashboardOverviewTab = "overview" | "finance"
+
+/** Resolves the active `/dashboard` tab from `?tab=` and the member's permissions. */
+export function resolveDashboardTab(input: {
+  tabParam?: string | null
+  canViewAnalytics: boolean
+  canViewFinance: boolean
+}): DashboardOverviewTab | null {
+  if (!input.canViewAnalytics && !input.canViewFinance) return null
+  if (input.canViewFinance && !input.canViewAnalytics) return "finance"
+  if (input.canViewAnalytics && !input.canViewFinance) return "overview"
+  return input.tabParam === "finance" ? "finance" : "overview"
+}
+
 export const FINANCE_DATE_PRESETS: ReadonlyArray<{
   value: FinanceDatePreset
   label: string

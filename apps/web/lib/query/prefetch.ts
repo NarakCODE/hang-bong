@@ -38,6 +38,33 @@ export function prefetchDashboardRoute(options: {
   const route = href.split("?")[0] ?? href
 
   if (route === "/dashboard") {
+    const query = href.split("?")[1] ?? ""
+    const params = new URLSearchParams(query)
+    if (params.get("tab") === "finance") {
+      if (can("finance:view")) {
+        const range = getFinanceDatePresetRange("30d")
+        void queryClient.prefetchQuery({
+          queryKey: queryKeys.reconciliation(scope, {
+            from: range.from,
+            to: range.to,
+          }),
+          staleTime: QUERY_POLICIES.analytics.staleTime,
+          queryFn: () =>
+            runQueryCall(() =>
+              clientReads.getStoreReconciliation(scope.storeId, range, call)
+            ),
+        })
+        void queryClient.prefetchQuery({
+          queryKey: queryKeys.paywayConfig(scope),
+          staleTime: QUERY_POLICIES.storeSettings.staleTime,
+          queryFn: () =>
+            runQueryCall(() =>
+              clientReads.getStorePaywayConfig(scope.storeId, call)
+            ),
+        })
+      }
+      return
+    }
     if (can("analytics:view")) {
       void queryClient.prefetchQuery({
         queryKey: queryKeys.analytics(scope, "today"),
@@ -191,28 +218,6 @@ export function prefetchDashboardRoute(options: {
             scope.impersonationScope ?? undefined
           )
         ),
-    })
-    return
-  }
-
-  if (route === "/dashboard/finance" && can("finance:view")) {
-    const range = getFinanceDatePresetRange("30d")
-    void queryClient.prefetchQuery({
-      queryKey: queryKeys.reconciliation(scope, {
-        from: range.from,
-        to: range.to,
-      }),
-      staleTime: QUERY_POLICIES.analytics.staleTime,
-      queryFn: () =>
-        runQueryCall(() =>
-          clientReads.getStoreReconciliation(scope.storeId, range, call)
-        ),
-    })
-    void queryClient.prefetchQuery({
-      queryKey: queryKeys.paywayConfig(scope),
-      staleTime: QUERY_POLICIES.storeSettings.staleTime,
-      queryFn: () =>
-        runQueryCall(() => clientReads.getStorePaywayConfig(scope.storeId, call)),
     })
     return
   }

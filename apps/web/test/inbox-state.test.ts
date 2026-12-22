@@ -324,6 +324,15 @@ test("shouldRedirectDashboardToInbox redirects only when botConnected, inbox:vie
     }),
     false
   )
+  assert.equal(
+    shouldRedirectDashboardToInbox({
+      botConnected: true,
+      hasInboxView: true,
+      viewParam: null,
+      tabParam: "finance",
+    }),
+    false
+  )
 })
 
 test("privateAttachmentUrl builds same-origin proxy path", () => {
