@@ -1,12 +1,16 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
+import { ArrowUpRightIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { SidebarTrigger, useSidebar } from "@workspace/ui/components/ui/sidebar"
+import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
@@ -293,6 +297,62 @@ export function DashboardHeader() {
         <NotificationBell />
 
         <ModeToggle />
+
+        {activeStore.slug ? (
+          <>
+            <Separator
+              orientation="vertical"
+              decorative
+              className="mx-0.5 h-4 self-center"
+            />
+            <Tooltip
+              content={locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
+            >
+              <Button
+                mode="secondary"
+                size="icon-sm"
+                asChild
+                className="sm:hidden"
+              >
+                <Link
+                  href={`/s/${encodeURIComponent(activeStore.slug)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={
+                    locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"
+                  }
+                >
+                  <HugeiconsIcon
+                    icon={ArrowUpRightIcon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </Link>
+              </Button>
+            </Tooltip>
+            <Button
+              mode="secondary"
+              size="small"
+              asChild
+              className="hidden sm:inline-flex"
+            >
+              <Link
+                href={`/s/${encodeURIComponent(activeStore.slug)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className={locale === "km" ? "leading-relaxed" : undefined}>
+                  {locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
+                </span>
+                <HugeiconsIcon
+                  icon={ArrowUpRightIcon}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              </Link>
+            </Button>
+          </>
+        ) : null}
       </div>
     </header>
   )
