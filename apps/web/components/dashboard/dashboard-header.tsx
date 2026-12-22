@@ -115,7 +115,7 @@ function resolveBreadcrumbItems(
   }
   if (pathname.startsWith("/dashboard/finance")) {
     return [
-      { label: reportsLabel, href: "/dashboard/finance" },
+      { label: reportsLabel, href: "/dashboard?tab=finance" },
       { label: routeTitle },
     ]
   }
