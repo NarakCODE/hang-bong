@@ -26,7 +26,9 @@ export {
   useBroadcastDetail,
   useBroadcasts,
   useCreateBroadcast,
+  useDeleteBroadcast,
   usePreviewBroadcastAudience,
+  useUpdateBroadcast,
   useUploadBroadcastMedia,
   type BroadcastPageQuery,
 } from "@/hooks/use-broadcasts"
