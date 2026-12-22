@@ -28,6 +28,7 @@ import {
   TURNSTILE_MISSING_MESSAGE,
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
+import type { InviteContext } from "@/lib/models/invitation"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
@@ -36,6 +37,7 @@ type SignupStep = "details" | "verify" | "password"
 
 export function SignupForm({
   nextPath,
+  invite = null,
   googleEnabled = false,
   telegramEnabled = false,
   facebookEnabled = false,
@@ -44,6 +46,7 @@ export function SignupForm({
   initialPendingEmail = null,
 }: {
   nextPath: string | null
+  invite?: InviteContext | null
   googleEnabled?: boolean
   telegramEnabled?: boolean
   facebookEnabled?: boolean
@@ -61,7 +64,9 @@ export function SignupForm({
     : { step: "details" }
 
   const [displayName, setDisplayName] = React.useState("")
-  const [email, setEmail] = React.useState(initialPendingEmail ?? "")
+  const [email, setEmail] = React.useState(
+    initialPendingEmail ?? invite?.email ?? ""
+  )
   const [code, setCode] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
@@ -256,6 +261,10 @@ export function SignupForm({
               </span>{" "}
               to finish creating your account.
             </>
+          ) : invite ? (
+            <span className="wrap-anywhere">
+              Create an account with {invite.email} to join {invite.storeName}.
+            </span>
           ) : (
             "Set up your owner account to launch your Telegram store."
           )}

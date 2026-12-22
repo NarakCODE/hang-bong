@@ -401,10 +401,18 @@ type WelcomeEmailLogger = {
 }
 
 function dispatchWelcomeEmail(
-  user: { id: string; email: string | null; displayName: string },
+  user: {
+    id: string
+    email: string | null
+    displayName: string
+    approvalStatus: UserApprovalStatus
+  },
   deps?: { emailTransport?: EmailTransport; logger?: WelcomeEmailLogger }
 ): void {
   if (!user.email) return
+  // New accounts start approved only when they hold a staff invitation, and the
+  // welcome email is about launching a store of your own.
+  if (user.approvalStatus === "approved") return
   if (env.NODE_ENV === "test" && !deps?.emailTransport) return
   const emailTransport = deps?.emailTransport ?? defaultEmailTransport
   if (!emailTransport.isEmailConfigured()) return

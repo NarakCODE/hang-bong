@@ -1,7 +1,11 @@
 import type { Metadata } from "next"
 
 import { LoginForm } from "@/components/auth/login-form"
-import { fetchAuthProviders, readMfaChallengeToken } from "@/lib/auth/dal"
+import {
+  fetchAuthProviders,
+  loadInviteContext,
+  readMfaChallengeToken,
+} from "@/lib/auth/dal"
 import { formatOAuthError } from "@/lib/auth/oauth-error"
 import { safeNextPath } from "@/lib/models/access"
 
@@ -36,14 +40,17 @@ export default async function LoginPage({
     ? params.oauth_provider[0]
     : params.oauth_provider
 
-  const [providers, initialChallengeToken] = await Promise.all([
+  const nextPath = safeNextPath(nextValue)
+  const [providers, initialChallengeToken, invite] = await Promise.all([
     fetchAuthProviders(),
     params.mfa === "1" ? readMfaChallengeToken() : Promise.resolve(undefined),
+    loadInviteContext(nextPath),
   ])
 
   return (
     <LoginForm
-      nextPath={safeNextPath(nextValue)}
+      nextPath={nextPath}
+      invite={invite}
       expired={params.expired === "1"}
       resetSuccess={resetParam === "1"}
       googleEnabled={providers.google}

@@ -2,13 +2,18 @@ import { cookies, headers as nextHeaders } from "next/headers"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
-import { issuedAccessSchema } from "@/lib/api/schemas"
+import {
+  invitationPreviewSchema,
+  issuedAccessSchema,
+  type InvitationPreview,
+} from "@/lib/api/schemas"
 import {
   buildSignedClientGeoHeader,
   SIGNED_GEO_HEADER_NAME,
 } from "@/lib/auth/geo-header"
 import { loadRootEnv } from "@/lib/load-root-env"
-import { isPlatformAdminSession } from "@/lib/models/access"
+import { inviteTokenFromPath, isPlatformAdminSession } from "@/lib/models/access"
+import type { InviteContext } from "@/lib/models/invitation"
 import { parseMembershipList } from "@/lib/models/membership"
 import { ensureSystemCaCertificates } from "@/lib/system-ca"
 import {
@@ -1009,19 +1014,21 @@ export async function confirmPasswordReset(input: {
   return { ok: true as const }
 }
 
-export async function requireUserSession(): Promise<{
+export async function requireUserSession(
+  sessionEndPath = "/session/end"
+): Promise<{
   token: string
   user: SessionUser
 }> {
   const token = await readSessionToken()
-  if (!token || !readAccessClaims(token)) redirect("/session/end")
+  if (!token || !readAccessClaims(token)) redirect(sessionEndPath)
   let response: Response
   try {
     response = await apiFetch("/api/v1/auth/me", { token })
   } catch {
     throw new Error("HangBong API is unavailable")
   }
-  if (response.status === 401) redirect("/session/end")
+  if (response.status === 401) redirect(sessionEndPath)
   if (!response.ok) throw new Error("HangBong API is unavailable")
   const payload = (await response.json().catch(() => null)) as unknown
   const data =
@@ -1035,6 +1042,39 @@ export async function requireUserSession(): Promise<{
     token,
     user: meToSessionUser(parsed.data, fallbackName),
   }
+}
+
+/** Returns null when the link is unknown, cancelled or replaced. */
+export async function loadInvitationPreview(
+  inviteToken: string
+): Promise<InvitationPreview | null> {
+  let response: Response
+  try {
+    response = await apiFetch(
+      `/api/v1/invitations/${encodeURIComponent(inviteToken)}`
+    )
+  } catch {
+    throw new Error("HangBong API is unavailable")
+  }
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error("HangBong API is unavailable")
+  const payload = (await response.json().catch(() => null)) as unknown
+  const parsed = z
+    .object({ data: invitationPreviewSchema })
+    .safeParse(payload)
+  if (!parsed.success) throw new Error("Invitation response was not recognized")
+  return parsed.data.data
+}
+
+/** Lets the sign-in pages greet someone who arrived from an invitation. */
+export async function loadInviteContext(
+  nextPath: string | null
+): Promise<InviteContext | null> {
+  const inviteToken = inviteTokenFromPath(nextPath)
+  if (!inviteToken) return null
+  const preview = await loadInvitationPreview(inviteToken).catch(() => null)
+  if (preview?.status !== "pending") return null
+  return { email: preview.email, storeName: preview.storeName }
 }
 
 export async function requireAdminSession() {

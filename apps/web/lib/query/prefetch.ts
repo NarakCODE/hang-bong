@@ -232,6 +232,12 @@ export function prefetchDashboardRoute(options: {
       queryFn: () =>
         runQueryCall(() => clientReads.listMembers(scope.storeId, call)),
     })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.invitations(scope),
+      staleTime: QUERY_POLICIES.team.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listInvitations(scope.storeId, call)),
+    })
     return
   }
 

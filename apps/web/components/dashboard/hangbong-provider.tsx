@@ -19,6 +19,7 @@ import {
   runServerAction,
   useCategories,
   useCursorQueryStatus,
+  useInvitations,
   useMembers,
   useOrders,
   usePendingKeys,
@@ -53,7 +54,13 @@ import {
   updateStoreBasics as updateStoreBasicsAction,
   updateStorefront as updateStorefrontAction,
 } from "@/lib/api/stores"
-import { createInvitation as createInvitationAction } from "@/lib/api/team"
+import {
+  cancelInvitation as cancelInvitationAction,
+  createInvitation as createInvitationAction,
+  resendInvitation as resendInvitationAction,
+} from "@/lib/api/team"
+import { openInvitations } from "@/lib/models/invitation"
+import type { CreatedInvitation, InvitationRecord } from "@/lib/api/schemas"
 import { toSafeMediaUrl } from "@/lib/media-url"
 import { useWorkspaceSync,
   type WorkspaceSyncController,
@@ -213,11 +220,18 @@ export interface HangBongContextValue {
   membersStatus: QueryStatus
   toggleStaffAlerts: (staffId: string) => Promise<boolean>
   linkCurrentStaffTelegram: () => Promise<boolean>
+  invitations: InvitationRecord[]
+  invitationsStatus: QueryStatus
   inviteStaff: (input: {
-    name: string
     email: string
     role: StoreRole
-  }) => Promise<boolean>
+  }) => Promise<
+    { ok: true; data: CreatedInvitation } | { ok: false; message: string }
+  >
+  resendStaffInvitation: (
+    invitationId: string
+  ) => Promise<CreatedInvitation | null>
+  cancelStaffInvitation: (invitationId: string) => Promise<boolean>
   pendingKeys: ReadonlySet<string>
   isActionPending: (key: string) => boolean
   isRefreshingData: boolean
@@ -397,17 +411,25 @@ export function MerchantHangBongProvider({
     impersonationSessionId,
   })
 
+  const invitationsQuery = useInvitations(storeId, {
+    enabled: Boolean(storeId) && canViewTeam && needsMembers,
+    principalId,
+    impersonationSessionId,
+  })
+
   const storeStatus = useQueryStatus(storeQuery)
   const ordersStatus = useCursorQueryStatus(ordersQuery)
   const productsStatus = useCursorQueryStatus(productsQuery)
   const categoriesStatus = useQueryStatus(categoriesQuery)
   const membersStatus = useQueryStatus(membersQuery)
+  const invitationsStatus = useQueryStatus(invitationsQuery)
 
   const refreshStore = storeQuery.refresh
   const refreshOrders = ordersQuery.refresh
   const refreshProducts = productsQuery.refresh
   const refreshCategories = categoriesQuery.refresh
   const refreshMembers = membersQuery.refresh
+  const refreshInvitations = invitationsQuery.refresh
 
   const catalogScope = React.useMemo<CatalogScope>(
     () => ({
@@ -758,6 +780,11 @@ export function MerchantHangBongProvider({
       return mapped
     })
   }, [membersQuery.data, merchant?.user])
+
+  const invitations = React.useMemo(
+    () => openInvitations(invitationsQuery.data ?? []),
+    [invitationsQuery.data]
+  )
 
   const ownerProfile = React.useMemo<OwnerProfile>(() => {
     const selfMember = membersQuery.data?.find(
@@ -1886,33 +1913,58 @@ export function MerchantHangBongProvider({
     return res.ok ? res.value : false
   }, [callScope, runAction, storeId])
 
-  const inviteStaff = React.useCallback(
-    async (input: {
-      name: string
-      email: string
-      role: StoreRole
-    }): Promise<boolean> => {
-      const res = await runAction("staff:invite", async () => {
-        const result = await runServerAction(() =>
-          createInvitationAction(
-            storeId,
-            { email: input.email, role: input.role },
-            callScope
-          )
-        )
-        if (!result.ok) {
-          toast.warning({ heading: result.message })
-          return false
-        }
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.team(merchantScope),
-        })
-        toast.success({ heading: `Invitation sent to ${result.data.email}` })
-        return true
-      })
-      return res.ok ? res.value : false
+  const refreshTeam = React.useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.team(merchantScope),
+    })
+  }, [merchantScope, queryClient])
+
+  const inviteStaff = React.useCallback<HangBongContextValue["inviteStaff"]>(
+    async (input) => {
+      const result = await runServerAction(() =>
+        createInvitationAction(storeId, input, callScope)
+      )
+      if (result.ok) refreshTeam()
+      return result
     },
-    [callScope, merchantScope, queryClient, runAction, storeId]
+    [callScope, refreshTeam, storeId]
+  )
+
+  const resendStaffInvitation = React.useCallback(
+    async (invitationId: string): Promise<CreatedInvitation | null> => {
+      const res = await runAction(`invitation:${invitationId}`, () =>
+        runServerAction(() =>
+          resendInvitationAction(storeId, invitationId, callScope)
+        )
+      )
+      if (!res.ok) return null
+      refreshTeam()
+      if (!res.value.ok) {
+        toast.warning({ heading: res.value.message })
+        return null
+      }
+      return res.value.data
+    },
+    [callScope, refreshTeam, runAction, storeId]
+  )
+
+  const cancelStaffInvitation = React.useCallback(
+    async (invitationId: string): Promise<boolean> => {
+      const res = await runAction(`invitation:${invitationId}`, () =>
+        runServerAction(() =>
+          cancelInvitationAction(storeId, invitationId, callScope)
+        )
+      )
+      if (!res.ok) return false
+      refreshTeam()
+      if (!res.value.ok) {
+        toast.warning({ heading: res.value.message })
+        return false
+      }
+      toast.success({ heading: "Invitation cancelled" })
+      return true
+    },
+    [callScope, refreshTeam, runAction, storeId]
   )
 
   const isRefreshingData =
@@ -1931,7 +1983,9 @@ export function MerchantHangBongProvider({
     if (canViewOrders) tasks.push(refreshOrders())
     if (canViewCatalog && needsProducts) tasks.push(refreshProducts())
     if (canViewCatalog && needsCategories) tasks.push(refreshCategories())
-    if (canViewTeam && needsMembers) tasks.push(refreshMembers())
+    if (canViewTeam && needsMembers) {
+      tasks.push(refreshMembers(), refreshInvitations())
+    }
     await Promise.all(tasks)
   }, [
     canViewCatalog,
@@ -1941,6 +1995,7 @@ export function MerchantHangBongProvider({
     needsMembers,
     needsProducts,
     refreshCategories,
+    refreshInvitations,
     refreshMembers,
     refreshOrders,
     refreshProducts,
@@ -1999,7 +2054,11 @@ export function MerchantHangBongProvider({
       membersStatus,
       toggleStaffAlerts,
       linkCurrentStaffTelegram,
+      invitations,
+      invitationsStatus,
       inviteStaff,
+      resendStaffInvitation,
+      cancelStaffInvitation,
       pendingKeys: pending.pendingKeys,
       isActionPending: pending.isPending,
       isRefreshingData,
@@ -2056,7 +2115,11 @@ export function MerchantHangBongProvider({
       membersStatus,
       toggleStaffAlerts,
       linkCurrentStaffTelegram,
+      invitations,
+      invitationsStatus,
       inviteStaff,
+      resendStaffInvitation,
+      cancelStaffInvitation,
       pending.pendingKeys,
       pending.isPending,
       isRefreshingData,
