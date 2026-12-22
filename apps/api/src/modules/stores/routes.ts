@@ -18,18 +18,16 @@ import {
   requireApprovedUser,
   requireUser,
 } from "../../middleware/auth-merchant.js"
+import type { EmailTransport } from "../../lib/email.js"
 import { assertStoreMember, requireStoreAccess } from "../../middleware/rbac.js"
 
 import {
-  acceptInvitation,
   connectBot,
-  createInvitation,
   createOwnerLink,
   createStore,
   deleteStore,
   disconnectBot,
   getStore,
-  listInvitations,
   listMembers,
   listMyStores,
   reconnectBot,
@@ -40,8 +38,24 @@ import {
   updateStoreBasics,
   updateUi,
 } from "./service.js"
+import {
+  acceptInvitation,
+  cancelInvitation,
+  createInvitation,
+  listInvitations,
+  previewInvitation,
+  resendInvitation,
+} from "./invitations.js"
 
-export async function registerStoreRoutes(app: ZodApp): Promise<void> {
+const invitationParamsSchema = z.object({
+  storeId: z.uuid(),
+  invitationId: z.uuid(),
+})
+
+export async function registerStoreRoutes(
+  app: ZodApp,
+  options?: { emailTransport?: EmailTransport }
+): Promise<void> {
   app.post(
     "/api/v1/stores",
     {
@@ -300,16 +314,73 @@ export async function registerStoreRoutes(app: ZodApp): Promise<void> {
     async (request, reply) => {
       const storeId = (request.params as { storeId: string }).storeId
       const actor = await assertStoreMember(storeId, request.auth!.userId)
-      const invitation = await createInvitation({
-        storeId,
-        actorRole: actor.role,
-        actorUserId: request.auth!.userId,
-        email: request.body.email,
-        role: request.body.role,
-      })
+      const invitation = await createInvitation(
+        {
+          storeId,
+          actorRole: actor.role,
+          actorUserId: request.auth!.userId,
+          email: request.body.email,
+          role: request.body.role,
+        },
+        { emailTransport: options?.emailTransport, logger: request.log }
+      )
       return reply.code(201).send({ data: invitation })
     }
   )
+
+  app.post(
+    "/api/v1/stores/:storeId/invitations/:invitationId/resend",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("team:invite_below_manager", { isWrite: true }),
+      ],
+      schema: { params: invitationParamsSchema },
+    },
+    async (request) => {
+      const { storeId, invitationId } = request.params
+      const actor = await assertStoreMember(storeId, request.auth!.userId)
+      return {
+        data: await resendInvitation(
+          {
+            storeId,
+            invitationId,
+            actorRole: actor.role,
+            actorUserId: request.auth!.userId,
+          },
+          { emailTransport: options?.emailTransport, logger: request.log }
+        ),
+      }
+    }
+  )
+
+  app.delete(
+    "/api/v1/stores/:storeId/invitations/:invitationId",
+    {
+      preHandler: [
+        requireUser,
+        requireStoreAccess("team:invite_below_manager", { isWrite: true }),
+      ],
+      schema: { params: invitationParamsSchema },
+    },
+    async (request) => {
+      const { storeId, invitationId } = request.params
+      const actor = await assertStoreMember(storeId, request.auth!.userId)
+      return {
+        data: await cancelInvitation({
+          storeId,
+          invitationId,
+          actorRole: actor.role,
+        }),
+      }
+    }
+  )
+
+  // Public on purpose: the unguessable token from the email is the credential,
+  // and the invited person has no session yet.
+  app.get("/api/v1/invitations/:token", async (request) => ({
+    data: await previewInvitation((request.params as { token: string }).token),
+  }))
 
   app.post(
     "/api/v1/invitations/:token/accept",

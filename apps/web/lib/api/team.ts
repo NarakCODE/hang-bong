@@ -1,7 +1,7 @@
 "use server"
 
 import { invitationBodySchema, memberPatchSchema } from "@hangbong/contracts"
-import type { z } from "zod"
+import { z } from "zod"
 
 import { apiData } from "@/lib/api/http"
 import {
@@ -69,6 +69,34 @@ export async function createInvitation(
       }
     )
   })
+}
+
+export async function resendInvitation(
+  storeId: string,
+  invitationId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `${storePath(storeId)}/invitations/${requireUuid(invitationId, "Invitation id")}/resend`,
+      createdInvitationSchema,
+      { method: "POST", ...call }
+    )
+  )
+}
+
+export async function cancelInvitation(
+  storeId: string,
+  invitationId: string,
+  call?: ApiCall
+) {
+  return settle(() =>
+    apiData(
+      `${storePath(storeId)}/invitations/${requireUuid(invitationId, "Invitation id")}`,
+      z.object({ id: z.uuid() }),
+      { method: "DELETE", ...call }
+    )
+  )
 }
 
 export async function acceptInvitation(token: string, call?: ApiCall) {

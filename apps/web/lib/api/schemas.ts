@@ -238,8 +238,22 @@ export const createdInvitationSchema = z.object({
   email: z.string(),
   role: z.enum(STORE_ROLES),
   expiresAt: z.string(),
-  token: z.string().min(1),
+  inviteUrl: z.url(),
+  emailSent: z.boolean(),
 })
+
+export type CreatedInvitation = z.infer<typeof createdInvitationSchema>
+
+export const invitationPreviewSchema = z.object({
+  storeName: z.string(),
+  inviterName: z.string(),
+  email: z.string(),
+  role: z.enum(STORE_ROLES),
+  expiresAt: z.string(),
+  status: z.enum(["pending", "accepted", "expired"]),
+})
+
+export type InvitationPreview = z.infer<typeof invitationPreviewSchema>
 
 export const acceptedInvitationSchema = z.object({
   storeId: z.uuid(),

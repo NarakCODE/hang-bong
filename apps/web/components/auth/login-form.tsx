@@ -23,11 +23,13 @@ import {
   TURNSTILE_MISSING_MESSAGE,
   resolveTurnstileSiteKey,
 } from "@/lib/auth/turnstile"
+import type { InviteContext } from "@/lib/models/invitation"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick02Icon } from "@hugeicons/core-free-icons";
 
 export function LoginForm({
   nextPath,
+  invite = null,
   expired,
   resetSuccess = false,
   googleEnabled = false,
@@ -37,6 +39,7 @@ export function LoginForm({
   initialChallengeToken = null,
 }: {
   nextPath: string | null
+  invite?: InviteContext | null
   expired: boolean
   resetSuccess?: boolean
   googleEnabled?: boolean
@@ -73,7 +76,7 @@ export function LoginForm({
     },
     initialState
   )
-  const [email, setEmail] = React.useState("")
+  const [email, setEmail] = React.useState(invite?.email ?? "")
   const [password, setPassword] = React.useState("")
   const [mfaCode, setMfaCode] = React.useState("")
   const [localMfaError, setLocalMfaError] = React.useState<string | null>(null)
@@ -149,11 +152,13 @@ export function LoginForm({
       </h1>
       <p
         id={state.mfaRequired ? "login-mfa-hint" : undefined}
-        className="mx-auto mt-1.5 max-w-prose text-center text-body-small-regular text-text-secondary"
+        className="mx-auto mt-1.5 max-w-prose wrap-anywhere text-center text-body-small-regular text-text-secondary"
       >
         {state.mfaRequired
           ? "Enter the 6-digit code from your authenticator app."
-          : "Access your stores, orders, and Telegram inbox."}
+          : invite
+            ? `Sign in with ${invite.email} to join ${invite.storeName}.`
+            : "Access your stores, orders, and Telegram inbox."}
       </p>
 
       {!state.mfaRequired ? (

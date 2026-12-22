@@ -46,10 +46,8 @@ import {
   getTelegramSummaryByStoreIds,
   hashWebhookSecret,
   oauthAccounts,
-  sha256Hex,
   storeDeliverySettings,
   storeEntitlements,
-  storeInvitations,
   storeMembers,
   stores,
   syncTelegramBotChannelConnection,
@@ -73,16 +71,12 @@ import {
 } from "../../lib/profile-pure.js"
 import { createRedisSubscriber, redis } from "../../lib/redis.js"
 import { TtlCache } from "../../lib/ttl-cache.js"
-import {
-  assertUserApproved,
-  invalidateUserAuthCache,
-} from "../../middleware/auth-merchant.js"
+import { assertUserApproved } from "../../middleware/auth-merchant.js"
 import { invalidateStoreAccess } from "../../middleware/rbac.js"
 import { publishStoreDeliveryUpdatedEvent } from "../../lib/order-events.js"
 import { emitStoreSyncAction } from "../../lib/sync-stream.js"
 import { clearStoreTelegramFileCache } from "../../bot/telegram-ui.js"
 import { publishInboxEvent } from "../../lib/ws-hub.js"
-import { emitStoreNotifications } from "../notifications/service.js"
 import {
   STORE_CACHE_INVALIDATE_CHANNEL,
   buildSoftDeletedStorePatch,
@@ -1172,147 +1166,6 @@ export async function updateMember(
   )
 }
 
-export async function createInvitation(input: {
-  storeId: string
-  actorRole: StoreRole
-  actorUserId: string
-  email: string
-  role: StoreRole
-}) {
-  assertCanAssign(input.actorRole, input.role)
-  const token = randomBytes(24).toString("base64url")
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-  const [invitation] = await db
-    .insert(storeInvitations)
-    .values({
-      storeId: input.storeId,
-      email: input.email.toLowerCase(),
-      role: input.role,
-      tokenHash: sha256Hex(token),
-      invitedByUserId: input.actorUserId,
-      expiresAt,
-    })
-    .returning()
-  if (!invitation) throw new Error("invitation insert failed")
-  return {
-    id: invitation.id,
-    email: invitation.email,
-    role: invitation.role,
-    expiresAt: invitation.expiresAt.toISOString(),
-    token,
-  }
-}
-
-export async function listInvitations(storeId: string) {
-  const rows = await db
-    .select()
-    .from(storeInvitations)
-    .where(eq(storeInvitations.storeId, storeId))
-    .orderBy(desc(storeInvitations.createdAt))
-  return rows.map((row) => ({
-    id: row.id,
-    email: row.email,
-    role: row.role,
-    expiresAt: row.expiresAt.toISOString(),
-    acceptedAt: row.acceptedAt?.toISOString() ?? null,
-    createdAt: row.createdAt.toISOString(),
-  }))
-}
-
-export async function acceptInvitation(token: string, userId: string) {
-  const [row] = await db
-    .select({ invitation: storeInvitations })
-    .from(storeInvitations)
-    .innerJoin(stores, eq(stores.id, storeInvitations.storeId))
-    .where(
-      and(
-        eq(storeInvitations.tokenHash, sha256Hex(token)),
-        isNull(stores.deletedAt)
-      )
-    )
-    .limit(1)
-  const invitation = row?.invitation
-  if (
-    !invitation ||
-    invitation.acceptedAt ||
-    invitation.expiresAt.getTime() < Date.now()
-  ) {
-    throw new AppError(
-      ERROR_CODES.NOT_FOUND,
-      404,
-      "Invitation is expired or unknown"
-    )
-  }
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1)
-  if (!user || !user.email || user.email !== invitation.email) {
-    throw new AppError(
-      ERROR_CODES.FORBIDDEN,
-      403,
-      "This invitation was sent to another email"
-    )
-  }
-  if (user.approvalStatus === "rejected") {
-    assertUserApproved(user)
-  }
-  const shouldAutoApprove = user.approvalStatus === "pending"
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(storeMembers)
-      .values({
-        storeId: invitation.storeId,
-        userId,
-        role: invitation.role,
-        receiveOrderAlerts: true,
-      })
-      .onConflictDoUpdate({
-        target: [storeMembers.storeId, storeMembers.userId],
-        set: { role: invitation.role, updatedAt: new Date() },
-      })
-    await tx
-      .update(storeInvitations)
-      .set({ acceptedAt: new Date() })
-      .where(eq(storeInvitations.id, invitation.id))
-    if (shouldAutoApprove) {
-      await tx
-        .update(users)
-        .set({
-          approvalStatus: "approved",
-          reviewedAt: new Date(),
-          reviewNote: "Auto-approved via store staff invitation",
-          updatedAt: new Date(),
-        })
-        .where(and(eq(users.id, userId), eq(users.approvalStatus, "pending")))
-    }
-  })
-  if (shouldAutoApprove) {
-    invalidateUserAuthCache(userId)
-  }
-  await invalidateStoreAccess(invitation.storeId)
-  await emitStoreNotifications({
-    storeId: invitation.storeId,
-    permission: "team:view",
-    excludeUserId: userId,
-    type: "team.invite_accepted",
-    severity: "info",
-    title: "Team invitation accepted",
-    body: `${user.displayName || user.email} joined as ${invitation.role}.`,
-    href: "/dashboard/team",
-    entityType: "store_invitation",
-    entityId: invitation.id,
-    metadata: {
-      invitationId: invitation.id,
-      userId,
-      role: invitation.role,
-    },
-    dedupeKey: `invite:accepted:${invitation.id}`,
-  })
-  return { storeId: invitation.storeId, role: invitation.role }
-}
-
 export async function memberByTelegram(
   storeId: string,
   telegramChatId: number
@@ -1423,7 +1276,7 @@ async function syncTelegram(store: Store): Promise<boolean> {
   }
 }
 
-function assertCanAssign(actor: StoreRole, target: StoreRole): void {
+export function assertCanAssign(actor: StoreRole, target: StoreRole): void {
   if (actor === "owner") return
   if (actor === "manager" && target !== "owner" && target !== "manager") return
   throw new AppError(ERROR_CODES.FORBIDDEN, 403, "You cannot assign that role")

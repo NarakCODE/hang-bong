@@ -200,6 +200,10 @@
       "value": ""
     },
     {
+      "key": "invitationId",
+      "value": ""
+    },
+    {
       "key": "impersonationSession",
       "value": ""
     },
@@ -1561,11 +1565,39 @@
                 "type": "text/javascript",
                 "exec": [
                   "const body = pm.response.json();",
-                  "if (body.data && body.data.token) pm.collectionVariables.set('invitationToken', body.data.token);"
+                  "if (body.data && body.data.token) pm.collectionVariables.set('invitationToken', body.data.token);",
+                  "if (body.data && body.data.id) pm.collectionVariables.set('invitationId', body.data.id);"
                 ]
               }
             }
           ]
+        },
+        {
+          "name": "Resend invitation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/invitations/{{invitationId}}/resend",
+            "description": "Emails a new link. The previous link stops working."
+          }
+        },
+        {
+          "name": "Cancel invitation",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stores/{{storeId}}/invitations/{{invitationId}}",
+            "description": "The emailed link stops working."
+          }
+        },
+        {
+          "name": "Preview invitation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/invitations/{{invitationToken}}",
+            "description": "Public. Shows the store, inviter, email, role and status behind an invitation link."
+          }
         },
         {
           "name": "Accept invitation",

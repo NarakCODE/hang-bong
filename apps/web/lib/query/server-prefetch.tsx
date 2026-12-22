@@ -355,6 +355,12 @@ export async function prefetchTeamPage({
       staleTime: QUERY_POLICIES.team.staleTime,
       queryFn: () => runQueryCall(() => serverReads.listMembers(activeStore.id)),
     }),
+    queryClient.prefetchQuery({
+      queryKey: queryKeys.invitations(scope),
+      staleTime: QUERY_POLICIES.team.staleTime,
+      queryFn: () =>
+        runQueryCall(() => serverReads.listInvitations(activeStore.id)),
+    }),
   ])
 }
 

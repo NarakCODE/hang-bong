@@ -172,6 +172,14 @@ export function landingPath(
   return "/dashboard"
 }
 
+const INVITE_PATH = /^\/invite\/([A-Za-z0-9_-]{16,128})\/?$/
+
+export function inviteTokenFromPath(
+  path: string | null | undefined
+): string | null {
+  return path ? (INVITE_PATH.exec(path)?.[1] ?? null) : null
+}
+
 function isBareOnboardingPath(path: string): boolean {
   const pathname = path.split(/[?#]/, 1)[0] ?? path
   return pathname === "/onboarding" || pathname === "/onboarding/"
@@ -186,6 +194,10 @@ export function resolvePostAuthDestination(input: {
 }): string {
   if (isPlatformAdminSession(input.platformRole, input.mfaEnabled, input.amr)) {
     return input.nextPath ?? "/admin"
+  }
+  // Invited staff have no store yet, so the invitation comes before onboarding.
+  if (inviteTokenFromPath(input.nextPath)) {
+    return input.nextPath!
   }
   if (!input.onboardingComplete) {
     return "/onboarding"
