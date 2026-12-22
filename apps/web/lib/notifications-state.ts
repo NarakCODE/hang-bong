@@ -130,6 +130,23 @@ export function applyReadEvent(
   }
 }
 
+/** Puts back a notification that was marked read before the save failed. */
+export function applyUnreadEvent(
+  state: NotificationsState,
+  id: string
+): NotificationsState {
+  if (!state.items.some((item) => item.id === id && item.readAt !== null)) {
+    return state
+  }
+  return {
+    ...state,
+    items: state.items.map((item) =>
+      item.id === id ? { ...item, readAt: null } : item
+    ),
+    unreadCount: state.unreadCount + 1,
+  }
+}
+
 export function applyReadAllEvent(
   state: NotificationsState,
   event: { upToSeq: number; storeId: string | null; readAt: string }
@@ -147,12 +164,19 @@ export function applyReadAllEvent(
     }
   })
 
-  if (newlyMarked === 0) return state
+  // Older unread items may not be loaded, so counting loaded ones isn't enough.
+  const coversEverything =
+    event.storeId === null && event.upToSeq >= state.lastSeenSeq
+  const unreadCount = coversEverything
+    ? 0
+    : Math.max(0, state.unreadCount - newlyMarked)
+
+  if (newlyMarked === 0 && unreadCount === state.unreadCount) return state
 
   return {
     ...state,
     items,
-    unreadCount: Math.max(0, state.unreadCount - newlyMarked),
+    unreadCount,
   }
 }
 

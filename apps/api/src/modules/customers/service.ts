@@ -648,6 +648,11 @@ export async function updateStoreCustomer(
     }
   }
 
+  // The list is sorted by `updatedAt`; labeling a customer must not move it.
+  const onlyLabels = Object.entries(body).every(
+    ([field, value]) => field === "labelIds" || value === undefined
+  )
+
   await db.transaction(async (tx) => {
     await tx
       .update(customers)
@@ -662,7 +667,7 @@ export async function updateStoreCustomer(
         ...(body.archived !== undefined
           ? { archivedAt: body.archived ? (existing.archivedAt ?? now) : null }
           : {}),
-        updatedAt: now,
+        updatedAt: onlyLabels ? sql`${customers.updatedAt}` : now,
       })
       .where(and(eq(customers.id, customerId), eq(customers.storeId, storeId)))
 

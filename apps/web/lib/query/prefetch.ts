@@ -316,6 +316,16 @@ export function prefetchDashboardRoute(options: {
     return
   }
 
+  if (route === "/settings/labels" && can("customers:view")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.customerLabels(scope),
+      staleTime: QUERY_POLICIES.customers.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listCustomerLabels(scope.storeId, call)),
+    })
+    return
+  }
+
   if (
     route === "/settings/quick-replies" &&
     (can("inbox:reply") || can("settings:bot"))

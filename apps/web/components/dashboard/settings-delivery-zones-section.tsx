@@ -249,7 +249,7 @@ export function SettingsDeliveryZonesSection({
               disabled={status.loading}
               onClick={openCreateDialog}
             >
-              Add delivery zone
+              Add zone
             </Button>
           ) : undefined
         }

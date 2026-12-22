@@ -1,12 +1,16 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
+import { Store01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Separator } from "@workspace/ui/components/ui/separator"
 import { SidebarTrigger, useSidebar } from "@workspace/ui/components/ui/sidebar"
+import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { WorkspaceSyncIndicator } from "@/components/dashboard/workspace-sync-indicator"
@@ -15,6 +19,7 @@ import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PageSearchTrigger } from "@/components/search/page-search"
+import { ShareLanguageSelector } from "@/components/share-language-selector"
 import {
   formatBrowserTabTitle,
   isLocalRuntime,
@@ -275,24 +280,47 @@ export function DashboardHeader() {
           {currency === "USD" ? "USD" : "KHR ៛"}
         </Button>
 
-        <Button
-          mode="ghost"
-          aria-label={
-            locale === "en" ? "EN — Switch language" : "ខ្មែរ — ប្តូរភាសា"
-          }
-          className="hidden w-12 justify-center sm:inline-flex"
-          onClick={() => setLocale(locale === "en" ? "km" : "en")}
-        >
-          <span className={locale === "km" ? "leading-relaxed" : undefined}>
-            {locale === "en" ? "EN" : "ខ្មែរ"}
-          </span>
-        </Button>
+        <ShareLanguageSelector
+          value={locale}
+          onValueChange={setLocale}
+          className="hidden sm:inline-flex"
+        />
 
         <PageSearchTrigger variant="icon" />
 
-        <NotificationBell />
+        <NotificationBell viewAllHref="/dashboard/notifications" />
 
         <ModeToggle />
+
+        {activeStore.slug ? (
+          <>
+            <Separator
+              orientation="vertical"
+              decorative
+              className="mx-0.5 h-4 self-center"
+            />
+            <Tooltip
+              content={locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
+            >
+              <Button mode="secondary" size="icon-sm" asChild>
+                <Link
+                  href={`/s/${encodeURIComponent(activeStore.slug)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={
+                    locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"
+                  }
+                >
+                  <HugeiconsIcon
+                    icon={Store01Icon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </Link>
+              </Button>
+            </Tooltip>
+          </>
+        ) : null}
       </div>
     </header>
   )

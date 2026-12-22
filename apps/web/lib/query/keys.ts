@@ -241,6 +241,14 @@ export const queryKeys = {
       impersonationScope,
       storeId ?? null,
     ] as const,
+  notificationsUnread: (
+    principalId: string,
+    impersonationScope: string | null
+  ) =>
+    [
+      ...queryKeys.notifications(principalId, impersonationScope),
+      "unread",
+    ] as const,
 
   adminRoot: () => ["admin"] as const,
   adminScope: (scope: AdminScope) =>

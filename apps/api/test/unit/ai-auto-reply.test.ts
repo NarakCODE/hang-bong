@@ -41,6 +41,7 @@ const {
   isAiAutoReplyEligible,
   isWithinActiveHours,
   parseAndFilterAiOutput,
+  selectAiReplyButtonRows,
 } = await import("../../src/lib/ai-reply-pure.js")
 const {
   AiReplyGenerationError,
@@ -700,6 +701,7 @@ describe("AI Auto-Reply backend", () => {
       replyText: "Available!",
       needsHuman: false,
       matchedProductIds: [PROD_TEA_ID],
+      ctaAction: "open_store",
     })
 
     // Ensure formatCatalogForPrompt and buildAiReplyPromptInput avoid duplicating latest message
@@ -874,15 +876,18 @@ describe("AI Auto-Reply backend", () => {
       senderType: "ai",
       model: AI_REPLY_MODEL,
       needsHuman: true,
+      ctaAction: "contact_support",
       matchedProductIds: [PROD_LATTE_ID],
     })
 
-    // Verify Telegram reply always shows View menu Mini App button (never p:<id> product buttons)
+    // Verify escalated needsHuman reply shows Talk to human (never View menu or p:<id>)
     assert.equal(replyCalls.length, 1)
     assert.ok(replyCalls[0]?.markup)
     const serializedMarkup = JSON.stringify(replyCalls[0]?.markup)
-    assert.match(serializedMarkup, /View menu/)
-    assert.match(serializedMarkup, /https:\/\/shop\.hangbong\.test\/s\/mekong-roasters/)
+    assert.match(serializedMarkup, /Talk to human/)
+    assert.match(serializedMarkup, /sup:human/)
+    assert.doesNotMatch(serializedMarkup, /View menu/)
+    assert.doesNotMatch(serializedMarkup, /sup:end/)
     assert.doesNotMatch(serializedMarkup, new RegExp(`p:${PROD_LATTE_ID}`))
     assert.equal(statusUpdates.length, 1)
     assert.equal(statusUpdates[0]?.deliveryStatus, "sent")
@@ -1392,6 +1397,295 @@ describe("AI Auto-Reply backend", () => {
     )
     assert.equal(secondCapped, false)
     assert.deepEqual(capOutcomes, ["replied", "cap_exceeded"])
+  })
+
+  it("derives fallback ctaAction and selects intent-based inline buttons cleanly", async () => {
+    const allowed = new Set([PROD_LATTE_ID])
+
+    // Fallback derivation when ctaAction is omitted by model
+    assert.equal(
+      parseAndFilterAiOutput(
+        JSON.stringify({
+          replyText: "Hi! We are open daily.",
+          needsHuman: false,
+          matchedProductIds: [],
+        }),
+        allowed
+      )?.ctaAction,
+      "none"
+    )
+    assert.equal(
+      parseAndFilterAiOutput(
+        JSON.stringify({
+          replyText: "Iced Latte is $2.50.",
+          needsHuman: false,
+          matchedProductIds: [PROD_LATTE_ID],
+        }),
+        allowed
+      )?.ctaAction,
+      "open_store"
+    )
+    assert.equal(
+      parseAndFilterAiOutput(
+        JSON.stringify({
+          replyText: "A team member will follow up.",
+          needsHuman: true,
+          matchedProductIds: [],
+        }),
+        allowed
+      )?.ctaAction,
+      "contact_support"
+    )
+    // needsHuman always overrides open_store to contact_support
+    assert.equal(
+      parseAndFilterAiOutput(
+        JSON.stringify({
+          replyText: "Let me connect you to staff.",
+          needsHuman: true,
+          matchedProductIds: [PROD_LATTE_ID],
+          ctaAction: "open_store",
+        }),
+        allowed
+      )?.ctaAction,
+      "contact_support"
+    )
+
+    const talkToHumanButton = {
+      text: "👤 Talk to human",
+      data: "sup:human",
+      icon: "profile" as const,
+    }
+    const endAiChatButton = {
+      text: "✖ End AI chat",
+      data: "sup:end",
+      icon: "cross" as const,
+    }
+    const extraButtonRows = [[endAiChatButton, talkToHumanButton]]
+
+    // open_store -> View menu
+    const openStoreRows = selectAiReplyButtonRows({
+      reply: { needsHuman: false, matchedProductIds: [], ctaAction: "open_store" },
+      paymentSlipEnforced: false,
+      storeSlug: "mekong-roasters",
+      miniAppBaseUrl: "https://shop.hangbong.test",
+      locale: "en",
+      supportSessionActive: false,
+      talkToHumanButton,
+      endAiChatButton,
+      extraButtonRows,
+    })
+    assert.equal(openStoreRows.length, 1)
+    assert.equal(
+      openStoreRows[0]?.[0]?.webAppUrl,
+      "https://shop.hangbong.test/s/mekong-roasters"
+    )
+
+    // contact_support / needsHuman without active support session -> Talk to human only (no View menu, no End AI chat)
+    const contactInactiveRows = selectAiReplyButtonRows({
+      reply: {
+        needsHuman: false,
+        matchedProductIds: [PROD_LATTE_ID],
+        ctaAction: "contact_support",
+      },
+      paymentSlipEnforced: false,
+      storeSlug: "mekong-roasters",
+      miniAppBaseUrl: "https://shop.hangbong.test",
+      locale: "en",
+      supportSessionActive: false,
+      talkToHumanButton,
+      endAiChatButton,
+      extraButtonRows,
+    })
+    assert.deepEqual(contactInactiveRows, [[talkToHumanButton]])
+
+    // contact_support / needsHuman with active support session -> End AI chat + Talk to human (no View menu)
+    const contactActiveRows = selectAiReplyButtonRows({
+      reply: {
+        needsHuman: true,
+        matchedProductIds: [PROD_LATTE_ID],
+        ctaAction: "open_store",
+      },
+      paymentSlipEnforced: false,
+      storeSlug: "mekong-roasters",
+      miniAppBaseUrl: "https://shop.hangbong.test",
+      locale: "en",
+      supportSessionActive: true,
+      talkToHumanButton,
+      endAiChatButton,
+      extraButtonRows,
+    })
+    assert.deepEqual(contactActiveRows, [[endAiChatButton, talkToHumanButton]])
+
+    // none without matched products -> empty outside active session, footer inside active session
+    assert.deepEqual(
+      selectAiReplyButtonRows({
+        reply: { needsHuman: false, matchedProductIds: [], ctaAction: "none" },
+        paymentSlipEnforced: false,
+        storeSlug: "mekong-roasters",
+        miniAppBaseUrl: "https://shop.hangbong.test",
+        locale: "en",
+        supportSessionActive: false,
+        talkToHumanButton,
+        endAiChatButton,
+        extraButtonRows,
+      }),
+      []
+    )
+    assert.deepEqual(
+      selectAiReplyButtonRows({
+        reply: { needsHuman: false, matchedProductIds: [], ctaAction: "none" },
+        paymentSlipEnforced: false,
+        storeSlug: "mekong-roasters",
+        miniAppBaseUrl: "https://shop.hangbong.test",
+        locale: "en",
+        supportSessionActive: true,
+        talkToHumanButton,
+        endAiChatButton,
+        extraButtonRows,
+      }),
+      extraButtonRows
+    )
+
+    // paymentSlipEnforced -> Talk to human only (never View menu, even in active support session)
+    assert.deepEqual(
+      selectAiReplyButtonRows({
+        reply: {
+          needsHuman: true,
+          matchedProductIds: [PROD_LATTE_ID],
+          ctaAction: "open_store",
+        },
+        paymentSlipEnforced: true,
+        storeSlug: "mekong-roasters",
+        miniAppBaseUrl: "https://shop.hangbong.test",
+        locale: "en",
+        supportSessionActive: true,
+        talkToHumanButton,
+        endAiChatButton,
+        extraButtonRows,
+      }),
+      [[talkToHumanButton]]
+    )
+
+    // Integration: textIsPaymentClaim in outbox mode attaches sup:human with icon "profile" (no View menu)
+    let slipOutboxMetadata: Record<string, unknown> | undefined
+    const claimHandled = await handleTelegramAiAutoReply(
+      {
+        ctx: {
+          chat: { id: 777001 },
+          api: { async sendChatAction() {} },
+          async reply() {
+            throw new Error("Should use outbox adapter")
+          },
+        },
+        store: makeStore({ mode: "always_when_unpaused" }),
+        customer: makeCustomer(),
+        conversation: makeConversation(),
+        text: "I just paid $5 via ABA",
+        locale: "en",
+        now: new Date("2026-12-06T12:00:00.000Z"),
+      },
+      {
+        useOutboxAdapter: () => true,
+        persistOutboundMessageWithOutbox: async (input) => {
+          slipOutboxMetadata = input.metadata
+          return {
+            conversation: makeConversation(),
+            message: makeFakeMessage({
+              direction: "outbound",
+              body: input.body ?? null,
+              metadata: input.metadata ?? {},
+            }),
+            outbox: {
+              id: "outbox-slip-1",
+              storeId: STORE_ID,
+              connectionId: "conn-1",
+              conversationId: CONV_ID,
+              messageId: "77777777-7777-4777-8777-777777777777",
+              provider: "telegram",
+              state: "pending",
+              attempts: 0,
+              maxAttempts: 8,
+              nextAttemptAt: new Date(),
+              lockedBy: null,
+              leaseUntil: null,
+              claimGeneration: 0,
+              lastErrorCode: null,
+              lastError: null,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+            deduplicated: false,
+          }
+        },
+        enqueueChannelOutbound: async () => {},
+        pauseConversation: async () => {},
+        markConversationPending: async () => {},
+        publishInboxEvent: () => {},
+        emitStoreNotifications: async () => {},
+        loadAlertRecipients: async () => [],
+        enqueueTelegramBulk: async () => {},
+      }
+    )
+    assert.equal(claimHandled, true)
+    assert.equal(slipOutboxMetadata?.ctaAction, "contact_support")
+    assert.deepEqual(slipOutboxMetadata?.replyCallbackRows, [
+      [{ text: "👤 Talk to human", data: "sup:human", icon: "profile" }],
+    ])
+
+    // Integration: ctaAction="none" with no matched products outside support session sends no reply_markup
+    const noneReplies: Array<{ text: string; markup?: unknown }> = []
+    const noneHandled = await handleTelegramAiAutoReply(
+      {
+        ctx: {
+          chat: { id: 777001 },
+          api: { async sendChatAction() {} },
+          async reply(text, other) {
+            noneReplies.push({ text, markup: other?.reply_markup })
+            return { message_id: 42 }
+          },
+        },
+        store: makeStore({ mode: "always_when_unpaused" }),
+        customer: makeCustomer(),
+        conversation: makeConversation(),
+        text: "Thanks!",
+        locale: "en",
+        now: new Date("2026-12-06T12:00:00.000Z"),
+      },
+      {
+        aiClient: {
+          interactions: {
+            async create() {
+              return {
+                output_text: JSON.stringify({
+                  replyText: "You are welcome!",
+                  needsHuman: false,
+                  matchedProductIds: [],
+                  ctaAction: "none",
+                }),
+              }
+            },
+          },
+        },
+        miniAppBaseUrl: "https://shop.hangbong.test",
+        redis: makeFakeRedis(),
+        useOutboxAdapter: () => false,
+        loadCatalog: async () => makeSampleCatalog(),
+        loadRecentMessages: async () => [],
+        persistOutboundMessage: async (input) => ({
+          conversation: makeConversation(),
+          message: makeFakeMessage({
+            direction: "outbound",
+            body: input.body ?? null,
+            metadata: input.metadata ?? {},
+          }),
+        }),
+        updateDeliveryStatus: async () => null,
+        publishInboxEvent: () => {},
+      }
+    )
+    assert.equal(noneHandled, true)
+    assert.equal(noneReplies.length, 1)
+    assert.equal(noneReplies[0]?.markup, undefined)
   })
 
   after(async () => {

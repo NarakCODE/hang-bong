@@ -19,7 +19,6 @@ import {
   useSidebar,
 } from "@workspace/ui/components/ui/sidebar"
 import { Spinner } from "@workspace/ui/components/ui/spinner"
-import { toast } from "@workspace/ui/components/ui/toast"
 import { useAccess } from "@/components/auth/access-provider"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { notifyNavigationStart } from "@/components/navigation-progress-bar"
@@ -30,7 +29,7 @@ import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { hasPlatformPermission } from "@/lib/admin-types"
 import { hasStorePermission, resolveUserAvatarUrl } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Notification03Icon, UnfoldMoreIcon, Logout01Icon, ShieldIcon, UserIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { UnfoldMoreIcon, Logout01Icon, ShieldIcon, UserIcon } from "@hugeicons/core-free-icons";
 
 function getUserInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -50,22 +49,19 @@ export function NavUser({
 }) {
   const router = useRouter()
   const { isMobile } = useSidebar()
-  const { role, locale, linkCurrentStaffTelegram, isActionPending } =
-    useHangBong()
+  const { role, locale } = useHangBong()
   const isKm = locale === "km"
   const access = useAccess()
   const [isLoggingOut, startLogoutTransition] = React.useTransition()
   const logoutLockRef = React.useRef(false)
-  const linkingTelegram = isActionPending("staff:telegram-link")
-  const canOpenSettings =
-    hasStorePermission(role, "settings:payment") ||
-    hasStorePermission(role, "settings:delivery") ||
-    hasStorePermission(role, "settings:channels") ||
-    hasStorePermission(role, "settings:bot")
   const defaultSettingsHref = hasStorePermission(role, "settings:payment")
     ? "/settings/store"
-    : "/settings/profile"
-  const canOpenTeam = hasStorePermission(role, "team:view")
+    : hasStorePermission(role, "settings:delivery")
+      ? "/settings/delivery"
+      : hasStorePermission(role, "settings:channels") ||
+          hasStorePermission(role, "settings:bot")
+        ? "/settings/channels"
+        : "/settings/appearance"
   const canOpenAdmin = access
     ? hasPlatformPermission(access.user.platformRole, "stores:read") &&
       access.user.amr.includes("otp")
@@ -83,12 +79,10 @@ export function NavUser({
     (open: boolean) => {
       if (!open) return
       router.prefetch("/settings/profile")
-      router.prefetch("/settings/notifications")
-      if (canOpenSettings) router.prefetch(defaultSettingsHref)
-      if (canOpenTeam) router.prefetch("/dashboard/team")
+      router.prefetch(defaultSettingsHref)
       if (canOpenAdmin) router.prefetch("/admin")
     },
-    [canOpenAdmin, canOpenSettings, canOpenTeam, defaultSettingsHref, router]
+    [canOpenAdmin, defaultSettingsHref, router]
   )
   const avatarSrc = resolveUserAvatarUrl(
     user.avatar,
@@ -174,64 +168,12 @@ export function NavUser({
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="transition-none"
-                start={
-                  linkingTelegram ? (
-                    <Spinner
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-text-secondary"
-                    />
-                  ) : (
-                    "link"
-                  )
-                }
-                disabled={linkingTelegram}
-                onSelect={(event) => {
-                  if (linkingTelegram) {
-                    event.preventDefault()
-                    return
-                  }
-                  void linkCurrentStaffTelegram()
-                }}
+                start="settings"
+                onSelect={() => navigateTo(defaultSettingsHref)}
               >
-                {isKm ? "ភ្ជាប់ការជូនដំណឹង Telegram" : "Link Telegram alerts"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="transition-none"
-                start={
-                  <HugeiconsIcon icon={Notification03Icon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
-                }
-                onSelect={() => navigateTo("/settings/notifications")}
-              >
-                {isKm ? "ការជូនដំណឹង" : "Notifications"}
+                {isKm ? "ការកំណត់" : "Settings"}
               </DropdownMenuItem>
             </DropdownMenuGroup>
-            {canOpenTeam || canOpenSettings ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  {canOpenTeam ? (
-                    <DropdownMenuItem
-                      className="transition-none"
-                      start={
-                        <HugeiconsIcon icon={UserGroupIcon} strokeWidth={2} aria-hidden="true" className="size-4 shrink-0 text-text-secondary" />
-                      }
-                      onSelect={() => navigateTo("/dashboard/team")}
-                    >
-                      {isKm ? "ក្រុមការងារ និងតួនាទី" : "Team & roles"}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {canOpenSettings ? (
-                    <DropdownMenuItem
-                      className="transition-none"
-                      start="settings"
-                      onSelect={() => navigateTo(defaultSettingsHref)}
-                    >
-                      {isKm ? "ការកំណត់" : "Settings"}
-                    </DropdownMenuItem>
-                  ) : null}
-                </DropdownMenuGroup>
-              </>
-            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               {canOpenAdmin ? (

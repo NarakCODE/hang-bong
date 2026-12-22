@@ -352,7 +352,7 @@ describe("payment-slip-guard", () => {
     )
   })
 
-  it("dedupes album replies and enforces exact buttonless reply + pause even when AI is disabled", async () => {
+  it("dedupes album replies and enforces exact reply with Talk to human button + pause even when AI is disabled", async () => {
     const seenKeys = new Set<string>()
     const fakeRedis = {
       async set(key: string) {
@@ -427,7 +427,10 @@ describe("payment-slip-guard", () => {
     assert.deepEqual(outcomes, ["needs_human"])
     assert.equal(replies.length, 1)
     assert.equal(replies[0]!.text, PAYMENT_SLIP_REPLY_EN)
-    assert.equal(replies[0]!.other?.reply_markup, undefined)
+    const slipMarkup = JSON.stringify(replies[0]!.other?.reply_markup)
+    assert.match(slipMarkup, /sup:human/)
+    assert.doesNotMatch(slipMarkup, /m:support:human/)
+    assert.doesNotMatch(slipMarkup, /View menu/)
     assert.equal(pausedCount, 1)
     assert.equal(alerts.length, 1)
 

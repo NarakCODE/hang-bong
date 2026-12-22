@@ -387,22 +387,26 @@ export function StoreSwitcher({
                 </Combobox.StandaloneButton>
               )}
             </div>
-            <Combobox.Separator alwaysRender />
-            <div className="p-1">
-              <Button
-                type="button"
-                mode="ghost"
-                size="regular"
-                iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
-                loading={{ isLoading: logoutPending }}
-                onClick={() => {
-                  void handleLogoutClick()
-                }}
-                className="w-full justify-start px-2 font-normal text-text-primary transition-none"
-              >
-                {isKm ? "ចាកចេញ" : "Log out"}
-              </Button>
-            </div>
+            {onLogout ? (
+              <>
+                <Combobox.Separator alwaysRender />
+                <div className="p-1">
+                  <Button
+                    type="button"
+                    mode="ghost"
+                    size="regular"
+                    iconStart={<HugeiconsIcon icon={Logout01Icon} strokeWidth={2} aria-hidden="true" />}
+                    loading={{ isLoading: logoutPending }}
+                    onClick={() => {
+                      void handleLogoutClick()
+                    }}
+                    className="w-full justify-start px-2 font-normal text-text-primary transition-none"
+                  >
+                    {isKm ? "ចាកចេញ" : "Log out"}
+                  </Button>
+                </div>
+              </>
+            ) : null}
           </Combobox.Command>
         </Combobox.Content>
       </Combobox.Root>

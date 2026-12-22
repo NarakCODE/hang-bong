@@ -98,7 +98,7 @@ function LinearProgress({
           <div
             data-slot="linear-progress-indicator"
             className={cn(
-              'h-full w-1/3 rounded-full motion-safe:animate-[rk-linear-progress-indeterminate_1.4s_var(--ease-in-out)_infinite] motion-reduce:w-full motion-reduce:animate-[rk-linear-progress-indeterminate-fade_2s_var(--ease-in-out)_infinite]',
+              'h-full w-1/3 rounded-full motion-safe:animate-[rk-linear-progress-indeterminate_1s_var(--ease-out)_infinite] motion-reduce:w-full motion-reduce:animate-[rk-linear-progress-indeterminate-fade_1.6s_var(--ease-out)_infinite]',
               fill,
             )}
           />
@@ -225,7 +225,7 @@ function CircularProgress({
               : undefined
           }
           className={cn(
-            'transition-[stroke-dashoffset] duration-200 ease-in-out motion-reduce:transition-none',
+            'transition-[stroke-dashoffset] duration-200 ease-out motion-reduce:transition-none',
             animated && 'motion-safe:animate-[rk-circular-progress-draw_280ms_var(--ease-out)]',
             fgClassName,
           )}

@@ -20,7 +20,13 @@ export const CUSTOMER_LABEL_COLORS = [
   "red",
   "purple",
 ] as const
-export const customerLabelColorSchema = z.enum(CUSTOMER_LABEL_COLORS)
+export type CustomerLabelPresetColor = (typeof CUSTOMER_LABEL_COLORS)[number]
+
+/** A preset that adapts to the theme, or a custom lowercase `#rrggbb`. */
+export const customerLabelColorSchema = z.union([
+  z.enum(CUSTOMER_LABEL_COLORS),
+  z.templateLiteral(["#", z.string().regex(/^[0-9a-f]{6}$/)]),
+])
 export type CustomerLabelColor = z.infer<typeof customerLabelColorSchema>
 
 export const customerLabelDtoSchema = z.object({

@@ -15,11 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog"
+import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { Input } from "@workspace/ui/components/ui/input"
-import {
-  RadioGroup,
-  RadioGroupItem,
-} from "@workspace/ui/components/ui/radio-group"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { InviteLinkField } from "@/components/dashboard/invite-link-field"
 import type { CreatedInvitation } from "@/lib/api/schemas"
@@ -35,13 +32,19 @@ export function InviteStaffDialog({
   roles: readonly StoreRole[]
 }) {
   const { inviteStaff } = useHangBong()
+  const defaultRole: StoreRole = roles.includes("cashier")
+    ? "cashier"
+    : (roles[0] ?? "cashier")
   const [email, setEmail] = React.useState("")
-  const [role, setRole] = React.useState<StoreRole>("cashier")
+  const [role, setRole] = React.useState<StoreRole>(defaultRole)
   const [error, setError] = React.useState<string | null>(null)
   const [sending, setSending] = React.useState(false)
   const [sent, setSent] = React.useState<CreatedInvitation | null>(null)
   const sendingRef = React.useRef(false)
   const emailInputRef = React.useRef<HTMLInputElement | null>(null)
+  const roleLabelId = React.useId()
+  const roleSummaryId = React.useId()
+  const selectedRoleMeta = STORE_ROLE_META[role]
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && sendingRef.current) return
@@ -52,7 +55,7 @@ export function InviteStaffDialog({
   // to the form while it is closing.
   const reset = () => {
     setEmail("")
-    setRole("cashier")
+    setRole(defaultRole)
     setError(null)
     setSent(null)
   }
@@ -85,7 +88,7 @@ export function InviteStaffDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         variant="structured"
-        size="lg"
+        size="md"
         contentPadding="regions"
         hasAccessibleTitle
         hasAccessibleDescription
@@ -116,55 +119,81 @@ export function InviteStaffDialog({
               id="invite-staff-form"
               noValidate
               onSubmit={(event) => void handleSubmit(event)}
-              className="flex flex-col gap-4"
+              className="flex flex-col gap-2"
             >
-              <Input
-                ref={emailInputRef}
-                label="Email address"
-                type="email"
-                autoComplete="off"
-                placeholder="name@example.com"
-                value={email}
-                error={Boolean(error)}
-                errorMessage={error ?? undefined}
-                reserveFeedbackSpace
-                onChange={(event) => {
-                  setEmail(event.target.value)
-                  if (error) setError(null)
-                }}
-                required
-              />
+              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                <Input
+                  ref={emailInputRef}
+                  label="Email address"
+                  type="email"
+                  autoComplete="off"
+                  placeholder="name@example.com"
+                  value={email}
+                  error={Boolean(error)}
+                  errorMessage={error ?? undefined}
+                  reserveFeedbackSpace
+                  wrapperClassName="min-w-0"
+                  onChange={(event) => {
+                    setEmail(event.target.value)
+                    if (error) setError(null)
+                  }}
+                  required
+                />
 
-              <div className="flex flex-col gap-2">
-                <span className="text-body-small-medium text-text-primary">
-                  Role permissions
-                </span>
-                <RadioGroup
-                  aria-label="Role permissions"
-                  value={role}
-                  onValueChange={(next) => setRole(next as StoreRole)}
-                  className="grid justify-items-start gap-2 sm:grid-cols-2"
-                >
-                  {roles.map((candidateRole) => {
-                    const meta = STORE_ROLE_META[candidateRole]
-                    return (
-                      <RadioGroupItem
-                        key={candidateRole}
-                        value={candidateRole}
-                        className="h-auto w-fit max-w-full items-start py-1.5"
-                        childrenWrapperClassName="flex-col items-start gap-0.5 text-left"
+                <div className="flex min-w-0 flex-col gap-2">
+                  <span
+                    id={roleLabelId}
+                    className="text-body-small-medium text-text-primary"
+                  >
+                    Role
+                  </span>
+                  <Dropdown.Root>
+                    <Dropdown.Trigger
+                      buttonWithChevron
+                      mode="secondary"
+                      aria-labelledby={roleLabelId}
+                      aria-describedby={roleSummaryId}
+                      disabled={sending}
+                      className="w-full min-w-0 justify-between"
+                    >
+                      <span className="truncate">{selectedRoleMeta.label}</span>
+                    </Dropdown.Trigger>
+                    <Dropdown.Content align="end" className="w-72">
+                      <Dropdown.RadioGroup
+                        value={role}
+                        onValueChange={(next) => setRole(next as StoreRole)}
                       >
-                        <span className="text-body-small-medium text-text-primary">
-                          {meta.label}
-                        </span>
-                        <span className="text-body-mini-regular leading-relaxed text-text-secondary">
-                          {meta.summary}
-                        </span>
-                      </RadioGroupItem>
-                    )
-                  })}
-                </RadioGroup>
+                        {roles.map((candidateRole) => {
+                          const meta = STORE_ROLE_META[candidateRole]
+                          return (
+                            <Dropdown.RadioItem
+                              key={candidateRole}
+                              value={candidateRole}
+                              disableTooltip
+                              childrenClassName="flex flex-col items-start gap-0.5 whitespace-normal text-start"
+                              className="items-start py-2 transition-none"
+                            >
+                              <span className="text-body-small-medium text-text-primary">
+                                {meta.label}
+                              </span>
+                              <span className="text-body-mini-regular leading-relaxed text-text-secondary">
+                                {meta.summary}
+                              </span>
+                            </Dropdown.RadioItem>
+                          )
+                        })}
+                      </Dropdown.RadioGroup>
+                    </Dropdown.Content>
+                  </Dropdown.Root>
+                </div>
               </div>
+
+              <p
+                id={roleSummaryId}
+                className="text-body-mini-regular leading-relaxed text-text-secondary"
+              >
+                {selectedRoleMeta.summary}
+              </p>
             </form>
           )}
         </DialogBody>

@@ -489,7 +489,7 @@ export function PaymentsInboxPanel({
           <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
             <EmptyState
               size="section"
-              icon="wallet-content"
+              icon="no-results"
               title="No matching payment requests"
               description="Send a KHQR payment request from any customer thread to track payment status here."
             />

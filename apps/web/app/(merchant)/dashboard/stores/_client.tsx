@@ -506,7 +506,7 @@ export default function StoresPageClient() {
             <ResourceIndexEmptyFrame>
               <EmptyState
                 size="section"
-                icon="shopping"
+                icon={hasActiveFilters ? "no-results" : "no-files"}
                 title={
                   hasActiveFilters
                     ? isKm

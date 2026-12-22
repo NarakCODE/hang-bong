@@ -191,6 +191,7 @@ export default function SettingsPaymentsPage() {
                 ) : (
                   <EmptyState
                     size="inline"
+                    icon="drop-files"
                     title="No static QR uploaded yet"
                     description="Upload a bank QR image to preview what shoppers see at checkout."
                   />

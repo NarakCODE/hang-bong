@@ -1000,7 +1000,7 @@ function OrdersPageContent() {
             <ResourceIndexEmptyFrame>
               <EmptyState
                 size="section"
-                icon="clipboard"
+                icon={hasActiveFilters ? "no-results" : "no-files"}
                 title={
                   hasActiveFilters ? "No matching orders" : "No orders yet"
                 }

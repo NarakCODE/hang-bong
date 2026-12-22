@@ -41,10 +41,20 @@ export function defaultAiAutoReplyConfig(): AiAutoReplyConfig {
   }
 }
 
+export const AI_REPLY_CTA_ACTIONS = [
+  "open_store",
+  "contact_support",
+  "none",
+] as const
+
+export const aiReplyCtaActionSchema = z.enum(AI_REPLY_CTA_ACTIONS)
+export type AiReplyCtaAction = z.infer<typeof aiReplyCtaActionSchema>
+
 export const aiAutoReplyModelOutputSchema = z.object({
   replyText: z.string().trim().min(1).max(2000),
   needsHuman: z.boolean(),
   matchedProductIds: z.array(z.string().uuid()).max(5),
+  ctaAction: aiReplyCtaActionSchema.optional(),
 })
 
 export type AiAutoReplyModelOutput = z.infer<

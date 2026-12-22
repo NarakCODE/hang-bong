@@ -49,41 +49,35 @@ export function formatVariantLineTitle(
   return `${productName.trim()} (${cleanVariant})`
 }
 
+function variantsMatchingWords(
+  product: InboxProductItem,
+  query: string
+): InboxProductItem["variants"] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return product.variants.filter((variant) => {
+    const text =
+      `${product.name} ${product.nameKm} ${variant.title} ${variant.sku}`.toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+}
+
 export function inboxProductMatchesQuery(
   product: InboxProductItem,
   query: string
 ): boolean {
-  const normalized = query.trim().toLowerCase()
-  if (!normalized) return true
-  if (product.name.toLowerCase().includes(normalized)) return true
-  if (product.nameKm.toLowerCase().includes(normalized)) return true
-  return product.variants.some(
-    (v) =>
-      v.title.toLowerCase().includes(normalized) ||
-      v.sku.toLowerCase().includes(normalized)
-  )
+  return !query.trim() || variantsMatchingWords(product, query).length > 0
 }
 
-export function firstAddableInboxVariant(
-  products: readonly InboxProductItem[],
-  query: string,
-  currency: Currency
-): {
-  product: InboxProductItem
-  variant: InboxProductItem["variants"][number]
-} | null {
-  for (const product of products) {
-    if (!product.active) continue
-    if (query.trim() && !inboxProductMatchesQuery(product, query)) continue
-    for (const variant of product.variants) {
-      if (variant.currency !== currency) continue
-      if (product.fulfillmentType === "physical" && variant.availableQty <= 0) {
-        continue
-      }
-      return { product, variant }
-    }
-  }
-  return null
+/**
+ * Variants to list for a search. "Large" lists only large sizes; the product's
+ * own name lists them all.
+ */
+export function inboxVariantsMatchingQuery(
+  product: InboxProductItem,
+  query: string
+): InboxProductItem["variants"] {
+  const matches = variantsMatchingWords(product, query)
+  return matches.length > 0 ? matches : product.variants
 }
 
 export function addVariantToDraftLines(
