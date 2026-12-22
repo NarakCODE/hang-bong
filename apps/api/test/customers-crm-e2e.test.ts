@@ -582,6 +582,99 @@ describe("Customer capture from Telegram /start & CRM API E2E", () => {
     assert.equal(detailAfter.json().data.sentCount, 1)
     assert.equal(detailAfter.json().data.failedCount, 1)
 
+    // Completed broadcasts cannot be edited or deleted (409)
+    const patchCompleted = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/stores/${store.id}/broadcasts/${broadcast.id}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: { title: "Should fail" },
+    })
+    assert.equal(patchCompleted.statusCode, 409)
+
+    const deleteCompleted = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/stores/${store.id}/broadcasts/${broadcast.id}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+    })
+    assert.equal(deleteCompleted.statusCode, 409)
+
+    // Scheduled broadcast can be edited (with audience re-snapshot) and deleted
+    const futureIso = new Date(Date.now() + 86_400_000).toISOString()
+    const laterIso = new Date(Date.now() + 172_800_000).toISOString()
+    const scheduledRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/stores/${store.id}/broadcasts`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: {
+        title: "Tomorrow drop",
+        messageText: "Scheduled announcement",
+        audienceMode: "all_telegram",
+        scheduledAt: futureIso,
+      },
+    })
+    assert.equal(scheduledRes.statusCode, 201)
+    const scheduledId = scheduledRes.json().data.id as string
+    assert.equal(scheduledRes.json().data.status, "scheduled")
+    assert.equal(scheduledRes.json().data.totalRecipients, 2)
+
+    const cashierPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/stores/${store.id}/broadcasts/${scheduledId}`,
+      headers: { authorization: `Bearer ${cashierJwt}` },
+      payload: { title: "Denied" },
+    })
+    assert.equal(cashierPatch.statusCode, 403)
+
+    const cashierDelete = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/stores/${store.id}/broadcasts/${scheduledId}`,
+      headers: { authorization: `Bearer ${cashierJwt}` },
+    })
+    assert.equal(cashierDelete.statusCode, 403)
+
+    const pastPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/stores/${store.id}/broadcasts/${scheduledId}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: { scheduledAt: new Date(Date.now() - 60_000).toISOString() },
+    })
+    assert.equal(pastPatch.statusCode, 400)
+
+    const patchScheduled = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/stores/${store.id}/broadcasts/${scheduledId}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+      payload: {
+        title: "VIP tomorrow drop",
+        audienceMode: "labels",
+        includeLabelIds: [vipLabelId],
+        scheduledAt: laterIso,
+      },
+    })
+    assert.equal(patchScheduled.statusCode, 200)
+    assert.equal(patchScheduled.json().data.title, "VIP tomorrow drop")
+    assert.equal(patchScheduled.json().data.totalRecipients, 1)
+    assert.equal(patchScheduled.json().data.recipients.length, 1)
+    assert.equal(patchScheduled.json().data.recipients[0].customerId, custA.id)
+
+    const deleteScheduled = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/stores/${store.id}/broadcasts/${scheduledId}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+    })
+    assert.equal(deleteScheduled.statusCode, 200)
+    assert.deepEqual(deleteScheduled.json().data, {
+      id: scheduledId,
+      deleted: true,
+    })
+
+    const getDeleted = await app.inject({
+      method: "GET",
+      url: `/api/v1/stores/${store.id}/broadcasts/${scheduledId}`,
+      headers: { authorization: `Bearer ${ownerJwt}` },
+    })
+    assert.equal(getDeleted.statusCode, 404)
+
     const delLabel = await app.inject({
       method: "DELETE",
       url: `/api/v1/stores/${store.id}/customer-labels/${vipLabelId}`,
