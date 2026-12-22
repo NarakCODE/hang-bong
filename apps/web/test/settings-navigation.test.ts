@@ -24,6 +24,7 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
     delivery: true,
     team: true,
     billing: true,
+    customerLabels: true,
     quickReplies: true,
     webhooks: true,
   }
@@ -42,6 +43,7 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
       "payments",
       "delivery",
       "printing",
+      "labels",
       "quick-replies",
       "webhooks",
     ]
@@ -91,6 +93,8 @@ test("settings navigation resolves RBAC visibility, legacy tab redirects, and ac
   assert.equal(merchantRouteAllowed("manager", "/settings/printing"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/printing"), false)
   assert.equal(merchantRouteAllowed("manager", "/settings/store"), false)
+  assert.equal(merchantRouteAllowed("cashier", "/settings/labels"), true)
+  assert.equal(merchantRouteAllowed("fulfillment", "/settings/labels"), false)
   assert.equal(merchantRouteAllowed("cashier", "/settings/profile"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/appearance"), true)
   assert.equal(merchantRouteAllowed("cashier", "/settings/notifications"), true)

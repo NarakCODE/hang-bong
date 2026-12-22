@@ -239,7 +239,7 @@ function ProductPickerDialogBody({
         ) : products.length === 0 ? (
           <EmptyState
             size="section"
-            icon="box"
+            icon={debouncedSearch ? "no-results" : "no-files"}
             title={
               debouncedSearch ? "No matching products" : "No active products"
             }

@@ -393,7 +393,9 @@ export function MediaPickerDialog({
             <div className="py-8">
               <EmptyState
                 size="section"
-                icon="folder"
+                icon={
+                  debouncedQuery || filter !== "all" ? "no-results" : "no-files"
+                }
                 title={
                   debouncedQuery
                     ? isKm
@@ -558,7 +560,7 @@ export function MediaPickerDialog({
                             aria-hidden="true"
                             className={cn(
                               "size-4",
-                              isDeleting && "animate-spin motion-reduce:animate-none"
+                              isDeleting && "motion-safe:animate-[spin_0.6s_linear_infinite] motion-reduce:animate-none"
                             )}
                           />
                         </button>

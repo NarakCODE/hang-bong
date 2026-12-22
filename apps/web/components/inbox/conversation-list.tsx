@@ -331,7 +331,7 @@ export function ConversationList({
           <div className="p-4">
             <EmptyState
               size="section"
-              icon="inbox"
+              icon={search.trim() ? "no-results" : "no-prompts"}
               title={
                 search.trim()
                   ? locale === "km"

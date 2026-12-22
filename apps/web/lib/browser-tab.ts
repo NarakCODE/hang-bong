@@ -135,6 +135,9 @@ export function resolveDashboardRouteTitle(
   }
   if (pathname.startsWith("/dashboard/orders")) return labels.orders
   if (pathname.startsWith("/dashboard/customers")) return labels.customers
+  if (pathname.startsWith("/dashboard/notifications")) {
+    return locale === "km" ? "ការជូនដំណឹង" : "Notifications"
+  }
   if (pathname.startsWith("/dashboard/finance")) return labels.finance
   if (pathname.startsWith("/dashboard/products")) return labels.products
   if (pathname.startsWith("/dashboard/categories")) return labels.categories
@@ -167,6 +170,7 @@ export function resolveDashboardRouteTitle(
     if (sub === "appearance") return locale === "km" ? `រូបរាង · ${labels.settings}` : `Appearance · ${labels.settings}`
     if (sub === "notifications") return locale === "km" ? `ការជូនដំណឹង · ${labels.settings}` : `Notifications · ${labels.settings}`
     if (sub === "profile") return locale === "km" ? `គណនី · ${labels.settings}` : `Profile · ${labels.settings}`
+    if (sub === "labels") return locale === "km" ? `ស្លាកអតិថិជន · ${labels.settings}` : `Customer labels · ${labels.settings}`
     if (sub === "quick-replies") return locale === "km" ? `ចម្លើយរហ័ស · ${labels.settings}` : `Quick replies · ${labels.settings}`
     if (sub === "webhooks") return locale === "km" ? `ស្វ័យប្រវត្តិកម្ម · ${labels.settings}` : `Automation & webhooks · ${labels.settings}`
     return labels.settings

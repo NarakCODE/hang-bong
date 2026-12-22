@@ -63,7 +63,7 @@ function BlueSpinner({
       <path
         fill="var(--color-blue-base)"
         d="M12,4a8,8,0,0,1,7.89,6.7A1.53,1.53,0,0,0,21.38,12h0a1.5,1.5,0,0,0,1.48-1.75,11,11,0,0,0-21.72,0A1.5,1.5,0,0,0,2.62,12h0a1.53,1.53,0,0,0,1.49-1.3A8,8,0,0,1,12,4Z"
-        className="origin-center motion-safe:animate-[spin_0.75s_linear_infinite] motion-reduce:animate-pulse"
+        className="origin-center motion-safe:animate-[spin_0.6s_linear_infinite] motion-reduce:animate-pulse"
       />
     </svg>
   );
@@ -104,35 +104,35 @@ function GraySpinner({
       >
         <g className="motion-reduce:animate-pulse">
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="M12 2v4"
           />
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="m16.2 7.8 2.9-2.9"
           />
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="M18 12h4"
           />
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="m16.2 16.2 2.9 2.9"
           />
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="M12 18v4"
           />
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="m4.9 19.1 2.9-2.9"
           />
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="M2 12h4"
           />
           <path
-            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_1.5s_linear_infinite]"
+            className="origin-center motion-safe:animate-[rk-spinner-spin-bar_0.8s_linear_infinite]"
             d="m4.9 4.9 2.9 2.9"
           />
         </g>
@@ -237,7 +237,7 @@ export interface SpinnerProps extends Omit<ComponentProps<'svg'>, 'strokeWidth'>
   label?: string;
   /** Stroke width passed to the underlying Hugeicons icon. */
   strokeWidth?: number;
-  /** Rotation cadence (`"fast"` uses `0.45s` for compact controls). */
+  /** Rotation cadence (`"default"` uses `0.6s`; `"fast"` uses `0.45s` for compact controls). */
   speed?: 'default' | 'fast';
 }
 
@@ -266,7 +266,7 @@ function Spinner({
         'size-4 motion-reduce:animate-pulse',
         speed === 'fast'
           ? 'motion-safe:animate-[spin_0.45s_linear_infinite]'
-          : 'motion-safe:animate-spin',
+          : 'motion-safe:animate-[spin_0.6s_linear_infinite]',
         className,
       )}
       {...props}

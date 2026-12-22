@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { Button, buttonVariants } from "@workspace/ui/components/ui/button"
 import {
   EmptyState,
+  resolveEmptyStateFigureSrc,
   resolveNucleoIconSrc,
 } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
@@ -527,10 +528,27 @@ test("Button applies mutually exclusive optical padding and consistent border-bo
 
   assert.equal(resolveNucleoIconSrc("inbox", "blue"), "/nucleo/inbox.svg")
   assert.equal(resolveNucleoIconSrc("inbox", "carbon"), "/nucleo/carbon/inbox.svg")
-  const emptyBlueHtml = renderToStaticMarkup(
+  assert.equal(resolveEmptyStateFigureSrc("inbox"), "/empty/no-files-figure.svg")
+  assert.equal(resolveEmptyStateFigureSrc("search"), "/empty/no-results-figure.svg")
+  assert.equal(resolveEmptyStateFigureSrc("drop-files"), "/empty/drop-files-figure.svg")
+  assert.equal(resolveEmptyStateFigureSrc("message"), "/empty/no-prompts-figure.svg")
+  assert.equal(resolveEmptyStateFigureSrc("receipt"), "/empty/no-usage-figure.svg")
+  assert.equal(resolveEmptyStateFigureSrc("unknown-icon"), null)
+  const emptyHtml = renderToStaticMarkup(
     React.createElement(EmptyState, { icon: "inbox", title: "Empty" })
   )
-  assert.match(emptyBlueHtml, /src="\/nucleo\/inbox\.svg"/)
+  assert.match(emptyHtml, /src="\/empty\/no-files-figure\.svg"/)
+  const emptyDir = path.join(repoRoot, "apps/web/public/empty")
+  assert.equal(fs.existsSync(path.join(emptyDir, "carbon")), false)
+  const emptyBlueSvgs = fs
+    .readdirSync(emptyDir)
+    .filter((entry) => entry.endsWith(".svg"))
+  assert.equal(emptyBlueSvgs.length, 5)
+  for (const file of emptyBlueSvgs) {
+    const blueSvg = fs.readFileSync(path.join(emptyDir, file), "utf8")
+    assert.match(blueSvg, /#2563ff/i)
+    assert.doesNotMatch(blueSvg, /#(?:2d74e7|0c2154|171a21|060709)/i)
+  }
 
   const nucleoDir = path.join(repoRoot, "apps/web/public/nucleo")
   const blueSvgs = fs

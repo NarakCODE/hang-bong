@@ -129,7 +129,7 @@ export default function OrderDetailPageClient() {
         <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
           <EmptyState
             size="section"
-            icon="box"
+            icon="no-results"
             title="Order not found"
             description="This order may have been removed or belongs to another store."
             action={

@@ -22,6 +22,7 @@ import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
 import { Separator } from "@workspace/ui/components/ui/separator"
+import { Spinner } from "@workspace/ui/components/ui/spinner"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Textarea } from "@workspace/ui/components/ui/textarea"
 import { toast } from "@workspace/ui/components/ui/toast"
@@ -67,7 +68,6 @@ import {
   Cancel01Icon,
   Copy01Icon,
   Delete02Icon,
-  Loading03Icon,
   PreferenceHorizontalIcon,
   SentIcon,
   Upload04Icon,
@@ -1569,11 +1569,10 @@ export function ProductFormPage({
                       )}
                     >
                       {uploadingImage ? (
-                        <HugeiconsIcon
-                          icon={Loading03Icon}
+                        <Spinner
                           strokeWidth={1.75}
                           aria-hidden="true"
-                          className="size-7 animate-spin text-text-secondary motion-reduce:animate-none"
+                          className="size-7 text-text-secondary"
                         />
                       ) : (
                         <HugeiconsIcon

@@ -966,7 +966,7 @@ export function SettingsDeliverySection({
               disabled={status.loading}
               onClick={openAddProviderDialog}
             >
-              Add delivery provider
+              Add provider
             </Button>
           ) : undefined
         }

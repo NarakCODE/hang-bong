@@ -81,9 +81,11 @@ export function deriveNotificationsStateFromPages(
 export function updateNotificationsCache(
   queryClient: QueryClient,
   queryKey: readonly unknown[],
-  updater: (prev: NotificationsState) => NotificationsState
+  updater: (prev: NotificationsState) => NotificationsState,
+  options?: { onlyIfLoaded?: boolean }
 ): void {
   queryClient.setQueryData<NotificationsInfinite>(queryKey, (existing) => {
+    if (options?.onlyIfLoaded && !existing) return undefined
     const prev = deriveNotificationsStateFromPages(existing?.pages ?? [])
     const next = updater(prev)
     return {
@@ -101,6 +103,15 @@ export function updateNotificationsCache(
       pageParams: [undefined],
     }
   })
+}
+
+export function readNotificationsCache(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[]
+): NotificationsState {
+  return deriveNotificationsStateFromPages(
+    queryClient.getQueryData<NotificationsInfinite>(queryKey)?.pages ?? []
+  )
 }
 
 function collectConversationMessages(

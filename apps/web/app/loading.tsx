@@ -1,16 +1,26 @@
-import { Spinner } from "@workspace/ui/components/ui/spinner"
+"use client"
 
+import { useLocale } from "next-intl"
+
+import { HangBongMark } from "@/components/brand/hangbong-logo"
+
+/**
+ * App-start and route-load screen. The short fade-in delay keeps fast loads
+ * from flashing the logo.
+ */
 export default function RootLoading() {
+  const isKm = useLocale() === "km"
+
   return (
     <div
       role="status"
-      aria-live="polite"
-      className="flex min-h-svh w-full flex-col bg-bg-base"
+      className="flex min-h-svh w-full items-center justify-center bg-bg-base p-6"
     >
-      <div className="h-0.5 w-full bg-brand-cobalt/30" />
-      <div className="flex flex-1 items-center justify-center p-6">
-        <Spinner aria-hidden="true" className="size-5 text-text-secondary" />
-        <span className="sr-only">Loading page</span>
+      <div className="flex animate-in flex-col items-center gap-4 delay-150 duration-200 ease-out fill-mode-backwards fade-in-0 select-none motion-reduce:animate-none">
+        <HangBongMark className="size-12" />
+        <span className="animate-pulse text-body-small-medium text-text-secondary motion-reduce:animate-none">
+          {isKm ? "កំពុងផ្ទុក…" : "Loading…"}
+        </span>
       </div>
     </div>
   )

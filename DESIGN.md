@@ -118,7 +118,7 @@ Automated checks live in `packages/eslint-config/design-rules.js` (`error` sever
   Why: color-only signals fail accessibility for color-vision deficiency and low-contrast displays.
   <!-- 2026-11-25: refactor-ui-design.md "Never rely on color alone — color supports a signal the design already carries another way" -->
 
-- **Never use gradients (`bg-gradient-*`, `bg-linear-*`, `bg-radial-*`, `linear-gradient`, `radial-gradient`) anywhere in UI components.** *(Enforced by ESLint: `design-rules/no-gradients`)*
+- **Never use gradients (`bg-gradient-*`, `bg-linear-*`, `bg-radial-*`, `linear-gradient`, `radial-gradient`) anywhere in UI components.** *(Enforced by ESLint: `design-rules/no-gradients`)* Sole exception: `packages/ui/src/components/ui/color-picker.tsx`, where the gradient is the color data being picked.
   Why: gradients are a primary AI-slop tell and introduce uncontrolled color and contrast variation.
   <!-- 2026-11-25: unslop-ui-design.md "No gradients, no glow" -->
 

@@ -1,0 +1,433 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    "./node_modules/systomic/configs/recommended.json",
+    "./node_modules/systomic/configs/suggestions.json"
+  ],
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "settings": {
+    "systomic": {
+      "alias": {
+        "@/": "./",
+        "@workspace/ui/": "../../packages/ui/src/"
+      },
+      "packages": ["@workspace/*"],
+      "stylesheets": [
+        "../../packages/ui/src/styles/globals.css",
+        "app/**/*.css"
+      ],
+      "ignoreOverlays": ["Tooltip"]
+    }
+  },
+  "rules": {
+    "systomic/component-icons": "warn",
+    "systomic/component-overrides": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/focus-visible": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/no-conditional-overlay": "warn",
+    "systomic/origin-aware-scale": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/prefer-component": "warn",
+    "systomic/required-parent": "warn",
+    "systomic/required-parts": [
+      "warn",
+      {
+        "parts": {
+          "Dialog": [
+            ["DialogContent", "Dialog.Content"],
+            ["DialogTitle", "Dialog.Title"]
+          ],
+          "Sheet": ["SheetContent", "SheetTitle"],
+          "Popover": [["PopoverTrigger", "PopoverAnchor"], "PopoverContent"],
+          "DropdownMenu": [
+            ["DropdownMenuTrigger", "DropdownMenu.Trigger"],
+            ["DropdownMenuContent", "DropdownMenu.Content"]
+          ]
+        }
+      }
+    ],
+    "systomic/animation-duration": [
+      "warn",
+      {
+        "limits": {
+          "press": 150,
+          "tooltip": 200,
+          "dropdown": 200,
+          "modal": 200,
+          "toast": 250,
+          "default": 250
+        },
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/concentric-radius": [
+      "warn",
+      {
+        "radii": {
+          "sm": 6,
+          "md": 8,
+          "lg": 10,
+          "xl": 14,
+          "2xl": 18,
+          "3xl": 22,
+          "4xl": 26
+        },
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/dropdown-scroll-padding": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/hit-slop": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/input-font-size": [
+      "warn",
+      {
+        "fontSizes": {
+          "title": 28,
+          "title-small": 24,
+          "title-mini": 18,
+          "body-regular": 14,
+          "body-small": 13,
+          "body-mini": 12,
+          "body-micro": 10
+        },
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/interactive-select-none": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/letter-spacing": [
+      "warn",
+      {
+        "min": "-2.5%",
+        "max": "1%",
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/no-hardcoded-values": [
+      "warn",
+      {
+        "radii": {
+          "sm": 6,
+          "md": 8,
+          "lg": 10,
+          "xl": 14,
+          "2xl": 18,
+          "3xl": 22,
+          "4xl": 26
+        },
+        "fontSizes": {
+          "title": 28,
+          "title-small": 24,
+          "title-mini": 18,
+          "body-regular": 14,
+          "body-small": 13,
+          "body-mini": 12,
+          "body-micro": 10
+        },
+        "ignoreElements": ["svg"],
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/no-native-scrollbar": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/tabular-nums": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/max-blur": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/prefer-dvh": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/prefer-transition": [
+      "warn",
+      {
+        "attributes": [
+          "className",
+          "class",
+          "inputClassName",
+          "buttonClassName",
+          "viewportClassName",
+          "contentClassName",
+          "spanClassName",
+          "childrenClassName",
+          "childrenWrapperClassName",
+          "containerClassName",
+          "columnsClassName",
+          "radioClassName",
+          "svgClassName"
+        ]
+      }
+    ],
+    "systomic/animated-icon-swap": "off",
+    "systomic/animated-text-swap": "off",
+    "systomic/interactive-cursor": "off",
+    "systomic/prefer-temporal": "off"
+  },
+  "overrides": [
+    {
+      "files": ["packages/ui/**"],
+      "rules": {
+        "systomic/no-hardcoded-values": "off"
+      }
+    },
+    {
+      "files": ["packages/ui/src/components/ui/context-menu.tsx"],
+      "rules": {
+        "systomic/focus-visible": "off"
+      }
+    }
+  ]
+}

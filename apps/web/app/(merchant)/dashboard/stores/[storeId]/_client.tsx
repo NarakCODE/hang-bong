@@ -99,7 +99,7 @@ export default function StoreDetailsPageClient() {
       <div className="flex flex-1 items-center justify-center p-6">
         <EmptyState
           size="page"
-          icon="shopping"
+          icon="no-results"
           title={isKm ? "រកមិនឃើញហាងទេ" : "Store not found"}
           description={
             isKm

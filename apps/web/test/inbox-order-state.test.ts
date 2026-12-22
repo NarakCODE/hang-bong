@@ -7,9 +7,10 @@ import {
   buildInboxOrderChatSummary,
   computeInboxDeliveryFee,
   computeInboxOrderTotals,
-  firstAddableInboxVariant,
   getInboxOrderBlocker,
   hydrateDraftLinesFromOrderDraft,
+  inboxProductMatchesQuery,
+  inboxVariantsMatchingQuery,
   updateDraftLineQty,
 } from "../lib/inbox-order-state"
 
@@ -67,12 +68,9 @@ const ZONE_PP: DeliveryZoneDto = {
 }
 
 test("inbox order state searches Khmer/SKU, enforces physical stock cap, and hydrates drafts", () => {
-  const foundByKhmer = firstAddableInboxVariant(
-    [PRODUCT_LATTE],
-    "កាហ្វេ",
-    "USD"
-  )
-  assert.equal(foundByKhmer?.variant.id, PRODUCT_LATTE.variants[0]!.id)
+  assert.equal(inboxProductMatchesQuery(PRODUCT_LATTE, "កាហ្វេ"), true)
+  assert.equal(inboxProductMatchesQuery(PRODUCT_LATTE, "latte large"), true)
+  assert.equal(inboxProductMatchesQuery(PRODUCT_LATTE, "latte matcha"), false)
 
   const add1 = addVariantToDraftLines(
     [],
@@ -239,4 +237,14 @@ test("inbox order totals, delivery zone free threshold, blockers, and chat summa
   })
   assert.match(summary, /Total: \$6\.50/)
   assert.match(summary, /Phnom Penh Central/)
+})
+
+test("searching a variant lists that variant, not its siblings", () => {
+  const titles = (query: string) =>
+    inboxVariantsMatchingQuery(PRODUCT_LATTE, query).map((v) => v.title)
+  assert.deepEqual(titles("large"), ["Large"])
+  assert.deepEqual(titles("latte large"), ["Large"])
+  assert.deepEqual(titles("LATTE-REG"), ["Regular"])
+  assert.deepEqual(titles("latte"), ["Regular", "Large"])
+  assert.deepEqual(titles(""), ["Regular", "Large"])
 })

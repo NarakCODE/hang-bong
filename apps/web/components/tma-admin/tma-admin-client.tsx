@@ -385,7 +385,7 @@ export function TmaAdminClient({ meta }: { meta: TmaAdminMeta }) {
             <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
               <EmptyState
                 size="section"
-                icon="package"
+                icon="no-usage"
                 title="Stock looks healthy"
                 description="No variants are currently at or below their low-stock alert threshold."
               />

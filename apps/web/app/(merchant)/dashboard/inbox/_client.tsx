@@ -13,12 +13,14 @@ import {
   type InboxConversationListMeta,
   type InboxMessage,
   type InboxMessageListMeta,
+  type OrderDraft,
   type PaymentRequest,
   type PaymentRequestListMeta,
 } from "@hangbong/contracts"
 
 import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
+import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import {
   ResizableHandle,
@@ -88,6 +90,10 @@ import {
   hasActiveChannelConnection,
 } from "@/lib/inbox-state"
 import {
+  createInboxOrderFormStore,
+  hasUnsavedOrderChanges,
+} from "@/lib/inbox-order-form"
+import {
   addVariantToDraftLines,
   hydrateDraftLinesFromOrderDraft,
   type DraftOrderLine,
@@ -152,7 +158,6 @@ function InboxWorkspace() {
     aiAutoReplyConfig,
     role,
     locale,
-    currency,
     products,
     setInboxUnreadCount,
     sync,
@@ -383,6 +388,58 @@ function InboxWorkspace() {
   const [draftLinesByConv, setDraftLinesByConv] = React.useState<
     Record<string, DraftOrderLine[]>
   >({})
+  const [orderForms] = React.useState(createInboxOrderFormStore)
+  const openDraftLines = (
+    conversationId: string,
+    draft: OrderDraft | null
+  ) => {
+    setSelectedDraftByConv((prev) => ({
+      ...prev,
+      [conversationId]: draft?.id ?? null,
+    }))
+    setDraftLinesByConv((prev) => ({
+      ...prev,
+      [conversationId]: draft
+        ? hydrateDraftLinesFromOrderDraft(
+            draft,
+            products.map((product) =>
+              productRecordToInboxProduct(product, activeStore.currency)
+            )
+          )
+        : [],
+    }))
+  }
+  const openOrder = (conversationId: string, draft: OrderDraft | null) => {
+    openDraftLines(conversationId, draft)
+    orderForms.startNextOrder(conversationId)
+  }
+  /** An order staff asked to open while the current one has unsaved work. */
+  const [discardFor, setDiscardFor] = React.useState<{
+    conversationId: string
+    next: OrderDraft | null
+    editingDraft: boolean
+  } | null>(null)
+  const requestOrder = (
+    conversationId: string,
+    next: OrderDraft | null,
+    drafts: readonly OrderDraft[]
+  ) => {
+    const current =
+      drafts.find((item) => item.id === selectedDraftByConv[conversationId]) ??
+      null
+    const lines = draftLinesByConv[conversationId] ?? []
+    if (next && next.id === current?.id && lines.length > 0) return
+    const unsaved = hasUnsavedOrderChanges({
+      draft: current,
+      lines,
+      edits: orderForms.get(conversationId),
+    })
+    if (unsaved) {
+      setDiscardFor({ conversationId, next, editingDraft: current !== null })
+    } else {
+      openOrder(conversationId, next)
+    }
+  }
   const [entryKitOpen, setEntryKitOpen] = React.useState(false)
   const [quickRepliesOpen, setQuickRepliesOpen] = React.useState(false)
   const [productPickerOpen, setProductPickerOpen] = React.useState(false)
@@ -1223,7 +1280,6 @@ function InboxWorkspace() {
       storeId={storeId}
       storeName={activeStore.name}
       storeCurrency={activeStore.currency}
-      displayCurrency={currency}
       locale={locale}
       impersonationSessionId={impersonationSessionId}
       canReply={canReply}
@@ -1248,24 +1304,14 @@ function InboxWorkspace() {
           return { ...prev, [effectiveSelectedConvId]: next }
         })
       }}
+      orderForms={orderForms}
       onSelectDraft={(draft) => {
         if (!effectiveSelectedConvId) return
-        setSelectedDraftByConv((prev) => ({
-          ...prev,
-          [effectiveSelectedConvId]: draft?.id ?? null,
-        }))
-        if (draft) {
-          const catalog = products.map((p) =>
-            productRecordToInboxProduct(p, activeStore.currency)
-          )
-          setDraftLinesByConv((prev) => ({
-            ...prev,
-            [effectiveSelectedConvId]: hydrateDraftLinesFromOrderDraft(
-              draft,
-              catalog
-            ),
-          }))
-        }
+        openOrder(effectiveSelectedConvId, draft)
+      }}
+      onRequestOrder={(draft) => {
+        if (!effectiveSelectedConvId) return
+        requestOrder(effectiveSelectedConvId, draft, activeDrafts)
       }}
       customerOrders={activeCustomerContext?.orders ?? []}
       customerStats={activeCustomerContext?.stats ?? null}
@@ -1284,6 +1330,7 @@ function InboxWorkspace() {
           scope: merchantScope,
           draft,
         })
+        openDraftLines(draft.conversationId, draft)
       }}
       onDraftCancelled={(draft) => {
         updateOrderDraftInCache({
@@ -1576,18 +1623,11 @@ function InboxWorkspace() {
                   canReply
                     ? (draft) => {
                         if (!effectiveSelectedConvId) return
-                        const catalog = products.map((p) =>
-                          productRecordToInboxProduct(p, activeStore.currency)
+                        requestOrder(
+                          effectiveSelectedConvId,
+                          draft,
+                          activeDrafts
                         )
-                        setSelectedDraftByConv((prev) => ({
-                          ...prev,
-                          [effectiveSelectedConvId]: draft.id,
-                        }))
-                        setDraftLinesByConv((prev) => ({
-                          ...prev,
-                          [effectiveSelectedConvId]:
-                            hydrateDraftLinesFromOrderDraft(draft, catalog),
-                        }))
                         setRightPaneTab("order")
                         setRightPaneOverride(true)
                       }
@@ -1663,6 +1703,47 @@ function InboxWorkspace() {
             {!hasResizableRightPane ? renderRightWorkspace(false) : null}
         </Tabs.Content>
       </Tabs.Root>
+
+      <ConfirmDialog
+        open={discardFor !== null}
+        onOpenChange={(open) => {
+          if (!open) setDiscardFor(null)
+        }}
+        variant="destructive"
+        overlayZIndex={isDesktopXl ? "dialog" : "drawer"}
+        title={
+          discardFor?.editingDraft
+            ? locale === "km"
+              ? "បោះបង់ការកែប្រែ?"
+              : "Discard your changes?"
+            : locale === "km"
+              ? "សម្អាតការបញ្ជាទិញនេះ?"
+              : "Clear this order?"
+        }
+        description={
+          discardFor?.editingDraft
+            ? locale === "km"
+              ? "ការកែប្រែលើព្រាងនេះមិនទាន់បានរក្សាទុកទេ។"
+              : "Your changes to this draft haven’t been saved."
+            : locale === "km"
+              ? "ការបញ្ជាទិញនេះមិនទាន់បានរក្សាទុកជាព្រាងទេ។"
+              : "This order hasn’t been saved as a draft."
+        }
+        confirmText={
+          discardFor?.editingDraft
+            ? locale === "km"
+              ? "បោះបង់ការកែប្រែ"
+              : "Discard changes"
+            : locale === "km"
+              ? "សម្អាត"
+              : "Clear order"
+        }
+        cancelText={locale === "km" ? "បន្តកែ" : "Keep editing"}
+        onConfirm={() => {
+          if (discardFor) openOrder(discardFor.conversationId, discardFor.next)
+          setDiscardFor(null)
+        }}
+      />
 
       <EntryKitDialog
         open={entryKitOpen}

@@ -1,0 +1,263 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import {
+  BankIcon,
+  CreditCardIcon,
+  Invoice01Icon,
+  Megaphone01Icon,
+  Message01Icon,
+  PackageIcon,
+  Store01Icon,
+  Tick02Icon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import type {
+  NotificationItem,
+  NotificationSeverity,
+} from "@hangbong/contracts"
+
+import { Button } from "@workspace/ui/components/ui/button"
+import { useAccess } from "@/components/auth/access-provider"
+import { containsKhmer } from "@/components/inbox/inbox-utils"
+import { notifyNavigationStart } from "@/components/navigation-progress-bar"
+import { useNotifications } from "@/components/notifications/notifications-provider"
+import {
+  formatNotificationTime,
+  notificationCategory,
+  resolveNotificationHref,
+  type NotificationCategory,
+} from "@/lib/notifications"
+import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
+import { cn } from "@/lib/utils"
+
+const CATEGORY_ICON: Record<NotificationCategory, typeof Invoice01Icon> = {
+  order: Invoice01Icon,
+  payment: BankIcon,
+  stock: PackageIcon,
+  message: Message01Icon,
+  team: UserGroupIcon,
+  billing: CreditCardIcon,
+  store: Store01Icon,
+  system: Megaphone01Icon,
+}
+
+const SEVERITY_CLASS: Record<NotificationSeverity, string> = {
+  info: "text-text-tertiary",
+  success: "text-green-emphasis",
+  warning: "text-amber-emphasis",
+  critical: "text-red-emphasis",
+}
+
+const MINUTE_MS = 60_000
+
+function subscribeToMinute(onChange: () => void) {
+  const id = window.setInterval(onChange, MINUTE_MS / 4)
+  return () => window.clearInterval(id)
+}
+
+/** Current time to the minute; null while hydrating, when time zones differ. */
+export function useMinuteNow(): number | null {
+  return React.useSyncExternalStore(
+    subscribeToMinute,
+    () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS,
+    () => null
+  )
+}
+
+/** Marks a notification read, switches to its store if needed, and opens it. */
+export function useOpenNotification() {
+  const router = useRouter()
+  const access = useAccess()
+  const { markRead } = useNotifications()
+
+  return (item: NotificationItem) => {
+    if (item.readAt === null) void markRead(item.id)
+    const href = resolveNotificationHref(item)
+    if (!href) return
+    requestGuardedNavigation(href, () => {
+      if (item.storeId) access?.setActiveStoreId(item.storeId)
+      notifyNavigationStart(href)
+      router.push(href)
+    })
+  }
+}
+
+export function NotificationRow({
+  item,
+  nowMs,
+  isKm,
+  storeName,
+  onOpen,
+  onMarkRead,
+  className,
+}: {
+  item: NotificationItem
+  nowMs: number | null
+  isKm: boolean
+  /** Shown when the reader belongs to more than one store. */
+  storeName?: string
+  onOpen: (item: NotificationItem) => void
+  /** Turns the unread dot into a "Mark as read" button. */
+  onMarkRead?: (item: NotificationItem) => void
+  className?: string
+}) {
+  const unread = item.readAt === null
+  const href = resolveNotificationHref(item)
+  const time = formatNotificationTime(item.createdAt, nowMs, isKm)
+  const severityLabel =
+    item.severity === "critical"
+      ? isKm
+        ? "បន្ទាន់"
+        : "Critical"
+      : item.severity === "warning"
+        ? isKm
+          ? "ព្រមាន"
+          : "Warning"
+        : null
+
+  const title = (
+    <>
+      {unread ? (
+        <span className="sr-only">{isKm ? "មិនទាន់អាន៖ " : "Unread: "}</span>
+      ) : null}
+      {severityLabel ? (
+        <span className="sr-only">{severityLabel}: </span>
+      ) : null}
+      {item.title}
+    </>
+  )
+  const titleClass = cn(
+    "line-clamp-2 min-w-0 text-left wrap-anywhere",
+    unread
+      ? "text-body-small-medium text-text-primary"
+      : "text-body-small-regular text-text-secondary",
+    containsKhmer(item.title) && "leading-relaxed"
+  )
+  // The title's hit area covers the row, so the whole row opens it.
+  const coverClass =
+    "outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+
+  return (
+    <div
+      className={cn(
+        "group/row relative flex items-start gap-3 px-4 py-3 transition-none",
+        (href || unread) && "hover:bg-control-hover",
+        className
+      )}
+    >
+      <HugeiconsIcon
+        icon={CATEGORY_ICON[notificationCategory(item.type)]}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className={cn("mt-px size-4 shrink-0", SEVERITY_CLASS[item.severity])}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex items-baseline justify-between gap-3">
+          {href ? (
+            <Link
+              href={href}
+              prefetch={false}
+              onClick={(event) => {
+                if (
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return
+                }
+                event.preventDefault()
+                onOpen(item)
+              }}
+              className={cn(titleClass, coverClass)}
+            >
+              {title}
+            </Link>
+          ) : unread ? (
+            <button
+              type="button"
+              onClick={() => onOpen(item)}
+              className={cn(titleClass, coverClass, "cursor-pointer")}
+            >
+              {title}
+            </button>
+          ) : (
+            <span className={titleClass}>{title}</span>
+          )}
+          <time
+            dateTime={item.createdAt}
+            title={
+              nowMs === null
+                ? undefined
+                : new Date(item.createdAt).toLocaleString(
+                    isKm ? "km-KH" : "en-US",
+                    { dateStyle: "medium", timeStyle: "short" }
+                  )
+            }
+            className="relative shrink-0 text-body-mini-regular text-text-tertiary tabular-nums"
+          >
+            {time}
+          </time>
+        </div>
+        <p
+          className={cn(
+            "line-clamp-2 text-body-mini-regular wrap-anywhere text-text-secondary",
+            containsKhmer(item.body) && "leading-relaxed"
+          )}
+        >
+          {item.body}
+        </p>
+        {storeName ? (
+          <span className="truncate text-body-mini-regular text-text-tertiary">
+            {storeName}
+          </span>
+        ) : null}
+      </div>
+
+      {/* Keeps its width once read, so nothing shifts. */}
+      <span
+        className={cn(
+          "-my-1.5 -mr-1.5 flex h-8 shrink-0 items-center justify-center",
+          onMarkRead ? "w-8" : "w-4"
+        )}
+      >
+        {unread && onMarkRead ? (
+          <Button
+            type="button"
+            mode="ghost"
+            size="icon-sm"
+            aria-label={
+              isKm
+                ? `សម្គាល់ថាបានអាន៖ ${item.title}`
+                : `Mark as read: ${item.title}`
+            }
+            title={isKm ? "សម្គាល់ថាបានអាន" : "Mark as read"}
+            onClick={() => onMarkRead(item)}
+            className="group/read relative z-10"
+          >
+            <span
+              aria-hidden="true"
+              className="size-2 rounded-full bg-blue-emphasis group-hover/row:hidden group-focus-visible/read:hidden"
+            />
+            <HugeiconsIcon
+              icon={Tick02Icon}
+              strokeWidth={2}
+              aria-hidden="true"
+              className="hidden group-hover/row:block group-focus-visible/read:block"
+            />
+          </Button>
+        ) : unread ? (
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-full bg-blue-emphasis"
+          />
+        ) : null}
+      </span>
+    </div>
+  )
+}

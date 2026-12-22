@@ -45,7 +45,7 @@ export default function EditProductPage() {
         <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
           <EmptyState
             size="section"
-            icon="box"
+            icon="no-results"
             title="Product not found"
             description="This product may have been deleted or belongs to another store."
             action={

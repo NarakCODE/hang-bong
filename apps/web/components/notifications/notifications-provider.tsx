@@ -23,6 +23,7 @@ import {
   applyLiveNotification,
   applyReadAllEvent,
   applyReadEvent,
+  applyUnreadEvent,
   computeBackoffMs,
   mergeBackfillNotifications,
   type NotificationsState,
@@ -31,14 +32,14 @@ import { getBrowserQueryClient } from "@/lib/query/client"
 import { useAppQueryClient } from "@/lib/query/hooks"
 import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { queryKeys } from "@/lib/query/keys"
-import { updateNotificationsCache } from "@/lib/realtime/query-cache-sync"
+import { resolveNotificationHref } from "@/lib/notifications"
+import {
+  readNotificationsCache,
+  updateNotificationsCache,
+} from "@/lib/realtime/query-cache-sync"
 
 export type NotificationsConnectionState =
-  | "connecting"
-  | "connected"
-  | "reconnecting"
-  | "polling"
-  | "offline"
+  "connecting" | "connected" | "reconnecting" | "polling" | "offline"
 
 export type OrderChangedEvent = Extract<
   RealtimeSseEvent,
@@ -98,6 +99,10 @@ type NotificationsContextValue = {
   hasMore: boolean
   loading: boolean
   loadingMore: boolean
+  loadMoreFailed: boolean
+  /** Set when the feed could not load and there is nothing to show. */
+  error: string | null
+  refreshing: boolean
   connectionState: NotificationsConnectionState
   isOnline: boolean
   reconnectAttempt: number
@@ -158,10 +163,6 @@ const SSE_EVENT_NAMES = [
 const NotificationsContext =
   React.createContext<NotificationsContextValue | null>(null)
 
-function isSafeInternalHref(href: string | null): href is string {
-  return Boolean(href && href.startsWith("/") && !href.startsWith("//"))
-}
-
 function maybeToastNotification(
   notification: NotificationItem,
   onViewHref?: (notification: NotificationItem, href: string) => void
@@ -172,7 +173,7 @@ function maybeToastNotification(
     notification.severity === "warning" || notification.severity === "critical"
       ? 6000
       : 4000
-  const href = isSafeInternalHref(notification.href) ? notification.href : null
+  const href = resolveNotificationHref(notification)
   const payload = {
     id: `notification:${notification.id}`,
     heading: notification.title,
@@ -205,7 +206,9 @@ function maybeToastNotification(
   }
 }
 
-function pickFirstStoreSubscription<T extends { impersonationSessionId?: string }>(
+function pickFirstStoreSubscription<
+  T extends { impersonationSessionId?: string },
+>(
   map: Map<string, Set<T>>
 ): { storeId: string; impersonationSessionId?: string } | null {
   for (const [storeId, entries] of map.entries()) {
@@ -250,13 +253,23 @@ export function NotificationsProvider({
   const [lastConnectedAt, setLastConnectedAt] = React.useState<number | null>(
     null
   )
-  const [lastDisconnectAt, setLastDisconnectAt] = React.useState<
-    number | null
-  >(null)
+  const [lastDisconnectAt, setLastDisconnectAt] = React.useState<number | null>(
+    null
+  )
   const [lastError, setLastError] = React.useState<string | null>(null)
   const [lastInboxSeq, setLastInboxSeq] = React.useState(0)
 
+  const unreadKey = React.useMemo(
+    () =>
+      queryKeys.notificationsUnread(
+        effectivePrincipalId.trim(),
+        impersonation?.id ?? null
+      ),
+    [effectivePrincipalId, impersonation?.id]
+  )
   const queryKeyRef = React.useRef(feed.queryKey)
+  const unreadKeyRef = React.useRef(unreadKey)
+  const setActiveStoreIdRef = React.useRef(access?.setActiveStoreId)
   const lastSeenSeqRef = React.useRef(feed.state.lastSeenSeq)
   const lastInboxSeqRef = React.useRef(0)
   const lastEventIdRef = React.useRef<string | null>(null)
@@ -304,8 +317,13 @@ export function NotificationsProvider({
 
   React.useEffect(() => {
     queryKeyRef.current = feed.queryKey
+    unreadKeyRef.current = unreadKey
     lastSeenSeqRef.current = feed.state.lastSeenSeq
-  }, [feed.queryKey, feed.state.lastSeenSeq])
+  }, [feed.queryKey, feed.state.lastSeenSeq, unreadKey])
+
+  React.useEffect(() => {
+    setActiveStoreIdRef.current = access?.setActiveStoreId
+  }, [access?.setActiveStoreId])
 
   const commitState = React.useCallback(
     (updater: (prev: NotificationsState) => NotificationsState) => {
@@ -316,6 +334,60 @@ export function NotificationsProvider({
       })
     },
     [queryClient]
+  )
+
+  const commitUnreadList = React.useCallback(
+    (updater: (prev: NotificationsState) => NotificationsState) => {
+      updateNotificationsCache(queryClient, unreadKeyRef.current, updater, {
+        onlyIfLoaded: true,
+      })
+    },
+    [queryClient]
+  )
+
+  /** Adjusts the count for an older item that only the unread list has loaded. */
+  const commitItemChange = React.useCallback(
+    (
+      id: string,
+      delta: 1 | -1,
+      updater: (prev: NotificationsState) => NotificationsState
+    ) => {
+      const unreadList = readNotificationsCache(
+        queryClient,
+        unreadKeyRef.current
+      )
+      const changesUnreadList = updater(unreadList) !== unreadList
+      commitState((prev) => {
+        if (prev.items.some((item) => item.id === id)) return updater(prev)
+        return changesUnreadList
+          ? { ...prev, unreadCount: Math.max(0, prev.unreadCount + delta) }
+          : prev
+      })
+      commitUnreadList(updater)
+    },
+    [commitState, commitUnreadList, queryClient]
+  )
+
+  const commitRead = React.useCallback(
+    (event: { id: string; readAt: string }) =>
+      commitItemChange(event.id, -1, (prev) => applyReadEvent(prev, event)),
+    [commitItemChange]
+  )
+
+  const commitLive = React.useCallback(
+    (item: NotificationItem) => {
+      commitState((prev) => applyLiveNotification(prev, item))
+      commitUnreadList((prev) => applyLiveNotification(prev, item))
+    },
+    [commitState, commitUnreadList]
+  )
+
+  const commitReadAll = React.useCallback(
+    (event: { upToSeq: number; storeId: string | null; readAt: string }) => {
+      commitState((prev) => applyReadAllEvent(prev, event))
+      commitUnreadList((prev) => applyReadAllEvent(prev, event))
+    },
+    [commitState, commitUnreadList]
   )
 
   const clearTimers = React.useCallback(() => {
@@ -382,6 +454,7 @@ export function NotificationsProvider({
           clientReads.listNotifications({ afterSeq, limit: 100 })
         )
         if (!res.ok || unmountedRef.current) return
+        void queryClient.invalidateQueries({ queryKey: unreadKeyRef.current })
 
         let hasOrderNotification = false
         const affectedStoreIds = new Set<string>()
@@ -414,7 +487,7 @@ export function NotificationsProvider({
         const flushed = bufferedFramesRef.current
         bufferedFramesRef.current = []
         for (const item of flushed) {
-          commitState((prev) => applyLiveNotification(prev, item))
+          commitLive(item)
           if (item.type.startsWith("order.")) {
             hasOrderNotification = true
             if (item.storeId) affectedStoreIds.add(item.storeId)
@@ -435,22 +508,20 @@ export function NotificationsProvider({
         backfillingRef.current = false
       }
     },
-    [commitState, notifyStoreListeners]
+    [commitLive, commitState, notifyStoreListeners, queryClient]
   )
 
   const markRead = React.useCallback(
     async (id: string): Promise<boolean> => {
+      commitRead({ id, readAt: new Date().toISOString() })
       const res = await runServerAction(() => markNotificationRead(id))
-      if (!res.ok) return false
-      commitState((prev) =>
-        applyReadEvent(prev, {
-          id: res.data.id,
-          readAt: res.data.readAt ?? new Date().toISOString(),
-        })
-      )
+      if (!res.ok) {
+        commitItemChange(id, 1, (prev) => applyUnreadEvent(prev, id))
+        return false
+      }
       return true
     },
-    [commitState]
+    [commitItemChange, commitRead]
   )
 
   const computeSubscriptionDescriptor = React.useCallback(() => {
@@ -533,7 +604,9 @@ export function NotificationsProvider({
     connectSeqRef.current = attemptToken
 
     activeStreamKeyRef.current = desc.key
-    setStreamConnectionState(attemptRef.current > 0 ? "reconnecting" : "connecting")
+    setStreamConnectionState(
+      attemptRef.current > 0 ? "reconnecting" : "connecting"
+    )
 
     const params = new URLSearchParams()
     if (lastSeenSeqRef.current > 0) {
@@ -655,7 +728,7 @@ export function NotificationsProvider({
               bufferedFramesRef.current.push(frame.notification)
               break
             }
-            commitState((prev) => applyLiveNotification(prev, frame.notification))
+            commitLive(frame.notification)
             if (
               frame.notification.type === "subscription.payment_submitted" ||
               frame.notification.type === "user.registration_pending"
@@ -692,24 +765,21 @@ export function NotificationsProvider({
               if (item.readAt === null) {
                 void markRead(item.id)
               }
+              if (item.storeId) setActiveStoreIdRef.current?.(item.storeId)
               router.push(href)
             })
             break
           }
           case "notification.read": {
-            commitState((prev) =>
-              applyReadEvent(prev, { id: frame.id, readAt: frame.readAt })
-            )
+            commitRead({ id: frame.id, readAt: frame.readAt })
             break
           }
           case "notification.read_all": {
-            commitState((prev) =>
-              applyReadAllEvent(prev, {
-                upToSeq: frame.upToSeq,
-                storeId: frame.storeId,
-                readAt: frame.readAt,
-              })
-            )
+            commitReadAll({
+              upToSeq: frame.upToSeq,
+              storeId: frame.storeId,
+              readAt: frame.readAt,
+            })
             break
           }
           case "order.changed": {
@@ -833,7 +903,11 @@ export function NotificationsProvider({
       })
 
       es.addEventListener("error", () => {
-        if (unmountedRef.current || stoppedRef.current || esRef.current !== es) {
+        if (
+          unmountedRef.current ||
+          stoppedRef.current ||
+          esRef.current !== es
+        ) {
           return
         }
         clearDirectHandshakeTimer()
@@ -860,7 +934,9 @@ export function NotificationsProvider({
           }
           setLastError("Realtime stream disconnected")
           setLastDisconnectAt((prev) => prev ?? Date.now())
-          void runServerAction(() => clientReads.listNotifications({ limit: 1 })).then((res) => {
+          void runServerAction(() =>
+            clientReads.listNotifications({ limit: 1 })
+          ).then((res) => {
             if (unmountedRef.current || stoppedRef.current) return
             if (!res.ok && res.code === "UNAUTHENTICATED") {
               stoppedRef.current = true
@@ -883,7 +959,9 @@ export function NotificationsProvider({
         }
         es.close()
         esRef.current = null
-        void runServerAction(() => clientReads.listNotifications({ limit: 1 })).then((res) => {
+        void runServerAction(() =>
+          clientReads.listNotifications({ limit: 1 })
+        ).then((res) => {
           if (unmountedRef.current || stoppedRef.current) return
           if (!res.ok && res.code === "UNAUTHENTICATED") {
             stoppedRef.current = true
@@ -951,6 +1029,9 @@ export function NotificationsProvider({
     })()
   }, [
     clearTimers,
+    commitLive,
+    commitRead,
+    commitReadAll,
     commitState,
     computeSubscriptionDescriptor,
     markRead,
@@ -1027,7 +1108,8 @@ export function NotificationsProvider({
   React.useEffect(() => {
     unmountedRef.current = false
     stoppedRef.current = false
-    const initialOnline = typeof navigator === "undefined" ? true : navigator.onLine
+    const initialOnline =
+      typeof navigator === "undefined" ? true : navigator.onLine
     queueMicrotask(() => {
       if (!unmountedRef.current && !stoppedRef.current) {
         setIsOnline(initialOnline)
@@ -1123,16 +1205,14 @@ export function NotificationsProvider({
         })
       )
       if (!res.ok) return false
-      commitState((prev) =>
-        applyReadAllEvent(prev, {
-          upToSeq,
-          storeId: storeId ?? null,
-          readAt: res.data.readAt,
-        })
-      )
+      commitReadAll({
+        upToSeq,
+        storeId: storeId ?? null,
+        readAt: res.data.readAt,
+      })
       return true
     },
-    [commitState]
+    [commitReadAll]
   )
 
   const refresh = feed.refresh
@@ -1213,12 +1293,15 @@ export function NotificationsProvider({
     [scheduleStreamSync]
   )
 
-  const subscribeReconnect = React.useCallback((listener: ReconnectListener) => {
-    reconnectListenersRef.current.add(listener)
-    return () => {
-      reconnectListenersRef.current.delete(listener)
-    }
-  }, [])
+  const subscribeReconnect = React.useCallback(
+    (listener: ReconnectListener) => {
+      reconnectListenersRef.current.add(listener)
+      return () => {
+        reconnectListenersRef.current.delete(listener)
+      }
+    },
+    []
+  )
 
   const value = React.useMemo<NotificationsContextValue>(
     () => ({
@@ -1229,6 +1312,9 @@ export function NotificationsProvider({
       hasMore: feed.state.hasMore,
       loading: feed.loading,
       loadingMore: feed.loadingMore,
+      loadMoreFailed: feed.loadMoreFailed,
+      error: feed.error,
+      refreshing: feed.refreshing,
       connectionState,
       isOnline,
       reconnectAttempt,
@@ -1247,8 +1333,11 @@ export function NotificationsProvider({
     }),
     [
       connectionState,
+      feed.error,
+      feed.loadMoreFailed,
       feed.loading,
       feed.loadingMore,
+      feed.refreshing,
       feed.state.hasMore,
       feed.state.items,
       feed.state.lastSeenSeq,

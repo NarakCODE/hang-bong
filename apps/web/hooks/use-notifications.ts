@@ -14,16 +14,23 @@ export function useNotificationsFeed(options: {
   principalId: string
   impersonationSessionId?: string | null
   storeId?: string | null
+  /** Lists only unread notifications, however old. */
+  unreadOnly?: boolean
+  enabled?: boolean
 }) {
   const queryClient = useAppQueryClient()
   const principalId = options.principalId.trim()
   const impersonationScope = options.impersonationSessionId?.trim() || null
   const storeId = options.storeId?.trim() || null
-  const enabled = principalId.length > 0
+  const unreadOnly = options.unreadOnly ?? false
+  const enabled = principalId.length > 0 && (options.enabled ?? true)
 
   const queryKey = React.useMemo(
-    () => queryKeys.notifications(principalId, impersonationScope, storeId),
-    [impersonationScope, principalId, storeId]
+    () =>
+      unreadOnly
+        ? queryKeys.notificationsUnread(principalId, impersonationScope)
+        : queryKeys.notifications(principalId, impersonationScope, storeId),
+    [impersonationScope, principalId, storeId, unreadOnly]
   )
 
   const result = useInfiniteQuery(
@@ -32,11 +39,11 @@ export function useNotificationsFeed(options: {
       initialPageParam: undefined as number | undefined,
       queryFn: ({ pageParam }) =>
         runQueryCall(() =>
-          clientReads.listNotifications(
-            pageParam !== undefined
-              ? { beforeSeq: pageParam, limit: 20 }
-              : { limit: 20 }
-          )
+          clientReads.listNotifications({
+            limit: 20,
+            ...(pageParam !== undefined ? { beforeSeq: pageParam } : {}),
+            ...(unreadOnly ? { unreadOnly: true } : {}),
+          })
         ),
       getNextPageParam: (lastPage) => {
         if (!lastPage.meta.hasMore || !lastPage.meta.nextCursor) {
@@ -82,6 +89,10 @@ export function useNotificationsFeed(options: {
       state,
       loading: enabled && result.isPending,
       loadingMore: enabled && result.isFetchingNextPage,
+      loadMoreFailed: result.isFetchNextPageError,
+      /** Set only when there is nothing to show instead. */
+      error: result.isError && !result.data ? result.error.message : null,
+      refreshing: result.isFetching && !result.isFetchingNextPage,
       loadMore,
       refresh,
     }),
@@ -90,6 +101,11 @@ export function useNotificationsFeed(options: {
       loadMore,
       queryKey,
       refresh,
+      result.data,
+      result.error,
+      result.isError,
+      result.isFetchNextPageError,
+      result.isFetching,
       result.isFetchingNextPage,
       result.isPending,
       state,
