@@ -40,7 +40,7 @@ import {
   type StorePermission,
 } from "@/lib/hangbong-types"
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowUpRightIcon, BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Store01Icon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { BankIcon, CreditCardIcon, InboxIcon, Invoice01Icon, DashboardSquare01Icon, Megaphone01Icon, Message01Icon, PackageIcon, SidebarLeftIcon, Store01Icon, Tag01Icon, User02Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 
 type SidebarSectionId = "desk" | "catalog" | "telegram" | "store"
 
@@ -455,21 +455,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
       <SidebarFooter>
         <StoreSetupCard />
-        {activeStore.slug ? (
-          <div className="px-1">
-            <Link
-              href={`/s/${activeStore.slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2 text-body-small-regular text-text-secondary transition-colors duration-150 ease-out hover:bg-control-hover hover:text-text-primary"
-            >
-              <span className={locale === "km" ? "leading-relaxed" : undefined}>
-                {locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
-              </span>
-              <HugeiconsIcon icon={ArrowUpRightIcon} strokeWidth={2} aria-hidden="true" className="size-3.5 shrink-0 text-text-tertiary" />
-            </Link>
-          </div>
-        ) : null}
         <NavUser
           user={{
             name: ownerProfile.name,
