@@ -31,6 +31,7 @@ import {
   ServerIcon,
   SlidersHorizontalIcon,
   StoreIcon,
+  TagIcon,
   TagsIcon,
   TruckIcon,
   UserCheckIcon,
@@ -170,6 +171,8 @@ function renderEntryIcon(icon: PageSearchIconId): React.ReactNode {
       return <TruckIcon aria-hidden="true" />
     case "printing":
       return <PrinterIcon aria-hidden="true" />
+    case "labels":
+      return <TagIcon aria-hidden="true" />
     case "quick-replies":
       return (
         <HugeiconsIcon icon={Message01Icon} strokeWidth={2} aria-hidden="true" />

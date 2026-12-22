@@ -642,7 +642,7 @@ export function OnboardingWizard({
           <div className="animate-in fade-in slide-in-from-bottom-1 flex w-full flex-col items-center gap-3 duration-200 motion-reduce:animate-none sm:gap-4">
             <OnboardingIllustration
               kind="ready"
-              className="size-32 sm:size-40"
+              className="size-40 sm:size-48"
             />
             <h1
               className={cn(
@@ -758,10 +758,10 @@ export function OnboardingWizard({
               }}
               className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
             >
-              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+              <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
                   className={cn(
-                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
+                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
                     isKm && "leading-relaxed"
                   )}
                 >
@@ -773,7 +773,7 @@ export function OnboardingWizard({
                 </h1>
                 <OnboardingIllustration
                   kind="password"
-                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                  className="size-24 sm:size-32 lg:size-56"
                 />
               </div>
 
@@ -893,10 +893,10 @@ export function OnboardingWizard({
               }}
               className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16"
             >
-              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+              <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
                   className={cn(
-                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
+                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
                     isKm && "leading-relaxed"
                   )}
                 >
@@ -908,7 +908,7 @@ export function OnboardingWizard({
                 </h1>
                 <OnboardingIllustration
                   kind="store"
-                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                  className="size-24 sm:size-32 lg:size-56"
                 />
               </div>
 
@@ -974,10 +974,10 @@ export function OnboardingWizard({
 
           {activeStep === "business_type" ? (
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16">
-              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+              <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
                   className={cn(
-                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
+                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
                     isKm && "leading-relaxed"
                   )}
                 >
@@ -987,7 +987,7 @@ export function OnboardingWizard({
                 </h1>
                 <OnboardingIllustration
                   kind="business_type"
-                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                  className="size-24 sm:size-32 lg:size-56"
                 />
               </div>
 
@@ -1058,10 +1058,10 @@ export function OnboardingWizard({
 
           {activeStep === "bot" ? (
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16">
-              <div className="relative flex min-h-32 items-center lg:min-h-0 lg:flex-col lg:items-start lg:gap-6">
+              <div className="flex items-center justify-between gap-4 lg:flex-col lg:items-start lg:gap-8">
                 <h1
                   className={cn(
-                    "relative z-10 min-w-0 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl",
+                    "min-w-0 flex-1 max-w-xs text-3xl font-medium tracking-tight text-text-primary sm:text-4xl lg:flex-none",
                     isKm && "leading-relaxed"
                   )}
                 >
@@ -1073,7 +1073,7 @@ export function OnboardingWizard({
                 </h1>
                 <OnboardingIllustration
                   kind="bot"
-                  className="pointer-events-none absolute top-1/2 right-0 z-0 size-36 -translate-y-1/2 opacity-100 sm:size-44 lg:static lg:size-56 lg:translate-y-0"
+                  className="size-24 sm:size-32 lg:size-56"
                 />
               </div>
 

@@ -234,6 +234,12 @@ export class WorkerOutboundRegistry {
 export type TelegramInlineButton =
   | { text: string; url: string; icon_custom_emoji_id?: string; style?: string }
   | { text: string; callback_data: string; icon_custom_emoji_id?: string; style?: string }
+  | {
+      text: string
+      web_app: { url: string }
+      icon_custom_emoji_id?: string
+      style?: string
+    }
 
 function parseBotIconKey(value: unknown): BotIconKey | undefined {
   return typeof value === "string" && value in BOT_ICON_REGISTRY
@@ -247,7 +253,36 @@ function parseButtonStyle(value: unknown): "primary" | "success" | "danger" | un
     : undefined
 }
 
-/** Builds Telegram inline_keyboard markup from outbox message callback rows and URL buttons. */
+function isValidHttpsWebAppUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value || /\s/.test(value)) return false
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === "https:" && parsed.hostname.length > 0
+  } catch {
+    return false
+  }
+}
+
+function applyInlineButtonOptions(
+  base: TelegramInlineButton,
+  item: object
+): TelegramInlineButton {
+  const icon = parseBotIconKey(
+    ("iconKey" in item ? item.iconKey : undefined) ??
+      ("icon" in item ? item.icon : undefined)
+  )
+  const iconCustomEmojiId =
+    "iconCustomEmojiId" in item && typeof item.iconCustomEmojiId === "string"
+      ? item.iconCustomEmojiId
+      : undefined
+  const style = "style" in item ? parseButtonStyle(item.style) : undefined
+  if (!icon && !iconCustomEmojiId && !style) {
+    return base
+  }
+  return applyBotButtonIcon(base, { icon, iconCustomEmojiId, style })
+}
+
+/** Builds Telegram inline_keyboard markup from outbox message callback/web_app rows and URL buttons. */
 export function buildTelegramReplyMarkup(
   metadata: Record<string, unknown>
 ): { inline_keyboard: Array<Array<TelegramInlineButton>> } | undefined {
@@ -260,29 +295,27 @@ export function buildTelegramReplyMarkup(
       const parsedRow: TelegramInlineButton[] = []
       for (const item of row) {
         if (
-          item &&
-          typeof item === "object" &&
-          "text" in item &&
-          "data" in item &&
-          typeof item.text === "string" &&
-          typeof item.data === "string"
+          !item ||
+          typeof item !== "object" ||
+          !("text" in item) ||
+          typeof item.text !== "string"
         ) {
-          const icon = "iconKey" in item ? parseBotIconKey(item.iconKey) : undefined
-          const iconCustomEmojiId =
-            "iconCustomEmojiId" in item && typeof item.iconCustomEmojiId === "string"
-              ? item.iconCustomEmojiId
-              : undefined
-          const style = "style" in item ? parseButtonStyle(item.style) : undefined
-          if (icon || iconCustomEmojiId || style) {
-            parsedRow.push(
-              applyBotButtonIcon(
-                { text: item.text, callback_data: item.data },
-                { icon, iconCustomEmojiId, style }
-              )
+          continue
+        }
+        if ("data" in item && typeof item.data === "string") {
+          parsedRow.push(
+            applyInlineButtonOptions(
+              { text: item.text, callback_data: item.data },
+              item
             )
-          } else {
-            parsedRow.push({ text: item.text, callback_data: item.data })
-          }
+          )
+        } else if ("webAppUrl" in item && isValidHttpsWebAppUrl(item.webAppUrl)) {
+          parsedRow.push(
+            applyInlineButtonOptions(
+              { text: item.text, web_app: { url: item.webAppUrl } },
+              item
+            )
+          )
         }
       }
       if (parsedRow.length > 0) {
@@ -303,22 +336,9 @@ export function buildTelegramReplyMarkup(
         typeof item.text === "string" &&
         typeof item.url === "string"
       ) {
-        const icon = "iconKey" in item ? parseBotIconKey(item.iconKey) : undefined
-        const iconCustomEmojiId =
-          "iconCustomEmojiId" in item && typeof item.iconCustomEmojiId === "string"
-            ? item.iconCustomEmojiId
-            : undefined
-        const style = "style" in item ? parseButtonStyle(item.style) : undefined
-        if (icon || iconCustomEmojiId || style) {
-          buttons.push(
-            applyBotButtonIcon(
-              { text: item.text, url: item.url },
-              { icon, iconCustomEmojiId, style }
-            )
-          )
-        } else {
-          buttons.push({ text: item.text, url: item.url })
-        }
+        buttons.push(
+          applyInlineButtonOptions({ text: item.text, url: item.url }, item)
+        )
       }
     }
     if (buttons.length > 0) {

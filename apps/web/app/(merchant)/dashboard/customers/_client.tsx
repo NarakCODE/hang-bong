@@ -4,10 +4,9 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
-  CUSTOMER_LABEL_COLORS,
+  CUSTOMER_STATUS_FILTERS,
   formatMinor,
   type CustomerDetailDto,
-  type CustomerLabelColor,
   type CustomerLabelDto,
   type CustomerStatusFilter,
   type CustomerSummaryDto,
@@ -15,19 +14,13 @@ import {
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  CheckIcon,
-  MegaphoneIcon,
   MessageSquareIcon,
-  PlusIcon,
-  TagIcon,
-  Trash2Icon,
 } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
 import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { ConfirmDialog } from "@workspace/ui/components/ui/confirm-dialog"
-import { Dialog } from "@workspace/ui/components/ui/dialog"
 import { Dropdown } from "@workspace/ui/components/ui/dropdown-menu"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
 import { Input } from "@workspace/ui/components/ui/input"
@@ -51,6 +44,11 @@ import {
   DashboardQueryError,
 } from "@/components/dashboard/dashboard-skeletons"
 import { ConnectTelegramBotDialog } from "@/components/dashboard/connect-telegram-bot-dialog"
+import {
+  CustomerLabelsCell,
+  CustomerLabelsField,
+  CustomerLabelText,
+} from "@/components/dashboard/customer-labels"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
 import { ChannelBadge } from "@/components/inbox/channel-badge"
 import {
@@ -61,11 +59,9 @@ import {
   safeCustomerAvatar,
 } from "@/components/inbox/inbox-utils"
 import {
-  useCreateCustomerLabel,
   useCustomerDetail,
   useCustomerLabels,
   useCustomers,
-  useDeleteCustomerLabel,
   useUpdateCustomer,
 } from "@/hooks"
 import {
@@ -74,22 +70,37 @@ import {
   type Locale,
 } from "@/lib/hangbong-types"
 import { useImpersonationSession } from "@/lib/impersonation-session"
+import { rememberSettingsReturnHref } from "@/lib/settings-navigation"
 import { cn } from "@/lib/utils"
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const
 
-const ORDER_PAYMENT_BADGE: Record<string, { label: string; type: BadgeType }> =
-  {
-    paid: { label: "Paid", type: "green" },
-    awaiting_verification: { label: "Awaiting slip", type: "amber" },
-    partially_paid: { label: "Partially paid", type: "amber" },
-    partially_refunded: { label: "Partial refund", type: "amber" },
-    unpaid: { label: "Unpaid", type: "gray" },
-    refunded: { label: "Refunded", type: "gray" },
-    expired: { label: "Expired", type: "gray" },
-    rejected: { label: "Rejected", type: "red" },
-    failed: { label: "Failed", type: "red" },
-  }
+const ORDER_PAYMENT_BADGE: Record<
+  string,
+  { label: string; labelKm: string; type: BadgeType }
+> = {
+  paid: { label: "Paid", labelKm: "បានបង់", type: "green" },
+  awaiting_verification: {
+    label: "Awaiting slip",
+    labelKm: "រង់ចាំវិក្កយបត្រ",
+    type: "amber",
+  },
+  partially_paid: {
+    label: "Partially paid",
+    labelKm: "បានបង់មួយផ្នែក",
+    type: "amber",
+  },
+  partially_refunded: {
+    label: "Partial refund",
+    labelKm: "បានសងប្រាក់មួយផ្នែក",
+    type: "amber",
+  },
+  unpaid: { label: "Unpaid", labelKm: "មិនទាន់បង់", type: "gray" },
+  refunded: { label: "Refunded", labelKm: "បានសងប្រាក់", type: "gray" },
+  expired: { label: "Expired", labelKm: "ផុតកំណត់", type: "gray" },
+  rejected: { label: "Rejected", labelKm: "បានបដិសេធ", type: "red" },
+  failed: { label: "Failed", labelKm: "បរាជ័យ", type: "red" },
+}
 
 function resolveDisplayName(customer: CustomerSummaryDto): string {
   const tg =
@@ -140,200 +151,6 @@ function formatShortDate(iso: string | null | undefined): string {
   })
 }
 
-const LABEL_SWATCH_CLASS: Record<CustomerLabelColor, string> = {
-  gray: "border border-border-gray bg-bg-tertiary",
-  blue: "bg-blue-base",
-  green: "bg-green-base",
-  amber: "bg-amber-base",
-  red: "bg-red-base",
-  purple: "bg-purple-base",
-}
-
-const LABEL_CHIP_CLASS: Record<CustomerLabelColor, string> = {
-  gray: "border-border-gray bg-bg-tertiary text-text-secondary",
-  blue: "border-blue-border bg-blue-muted-fill text-blue-emphasis",
-  green: "border-green-border bg-green-muted-fill text-green-emphasis",
-  amber: "border-amber-border bg-amber-muted-fill text-amber-emphasis",
-  red: "border-red-border bg-red-muted-fill text-red-emphasis",
-  purple: "border-purple-border bg-purple-muted-fill text-purple-emphasis",
-}
-
-function ManageLabelsDialog({
-  storeId,
-  open,
-  onOpenChange,
-  labels,
-  canEdit,
-  impersonationSessionId,
-}: {
-  storeId: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  labels: readonly CustomerLabelDto[]
-  canEdit: boolean
-  impersonationSessionId?: string
-}) {
-  const createLabel = useCreateCustomerLabel(storeId)
-  const deleteLabel = useDeleteCustomerLabel(storeId)
-  const [name, setName] = React.useState("")
-  const [color, setColor] = React.useState<CustomerLabelColor>("blue")
-
-  const handleCreate = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const clean = name.trim()
-    if (!clean || !canEdit || createLabel.pending) return
-    const result = await createLabel.mutate({
-      name: clean,
-      color,
-      impersonationSessionId,
-    })
-    if (!result.ok) {
-      toast.error({
-        heading: "Could not create label",
-        description: result.message,
-      })
-      return
-    }
-    setName("")
-    toast.success({ heading: `Created label "${result.data.name}"` })
-  }
-
-  const handleDelete = async (label: CustomerLabelDto) => {
-    if (!canEdit || deleteLabel.pending) return
-    const result = await deleteLabel.mutate({
-      labelId: label.id,
-      impersonationSessionId,
-    })
-    if (!result.ok) {
-      toast.error({
-        heading: "Could not delete label",
-        description: result.message,
-      })
-      return
-    }
-    toast.success({ heading: `Deleted label "${label.name}"` })
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <Dialog.Content
-        variant="structured"
-        size="md"
-        contentPadding="regions"
-        hasAccessibleTitle
-        hasAccessibleDescription
-      >
-        <Dialog.Header>
-          <div className="flex items-start justify-between gap-3">
-            <Dialog.Title>Customer labels</Dialog.Title>
-            <Dialog.CloseButton />
-          </div>
-          <Dialog.Description>
-            Tag customers to filter your directory and target Telegram
-            broadcasts.
-          </Dialog.Description>
-        </Dialog.Header>
-        <Dialog.Body className="flex flex-col gap-6">
-          {canEdit ? (
-            <form onSubmit={handleCreate} className="flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <Input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Label name (e.g. VIP, Wholesale)"
-                  maxLength={40}
-                  className="min-w-0 flex-1"
-                />
-                <Button
-                  type="submit"
-                  mode="primary"
-                  className="shrink-0"
-                  disabled={!name.trim()}
-                  loading={{ isLoading: createLabel.pending }}
-                  iconStart={<PlusIcon aria-hidden="true" />}
-                >
-                  Add
-                </Button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1">
-                  {CUSTOMER_LABEL_COLORS.map((candidate) => {
-                    const selected = color === candidate
-                    return (
-                      <Button
-                        key={candidate}
-                        type="button"
-                        mode="ghost"
-                        size="icon-xs"
-                        onClick={() => setColor(candidate)}
-                        aria-label={`Select ${candidate} color`}
-                        aria-pressed={selected}
-                        className="shrink-0"
-                      >
-                        <span
-                          className={cn(
-                            "size-4 shrink-0 rounded-full",
-                            LABEL_SWATCH_CLASS[candidate],
-                            selected &&
-                              "ring-2 ring-text-primary ring-offset-2 ring-offset-bg-primary"
-                          )}
-                        />
-                      </Button>
-                    )
-                  })}
-                </div>
-                <span className="text-body-mini-regular text-text-secondary capitalize">
-                  {color}
-                </span>
-              </div>
-            </form>
-          ) : null}
-
-          {labels.length === 0 ? (
-            <p className="text-body-small-regular text-text-tertiary">
-              No labels yet. Create your first customer label above.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {labels.map((label) => (
-                <div key={label.id} className="flex items-start gap-3">
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span
-                      className={cn(
-                        "inline-flex w-fit max-w-full rounded-full border px-1.5 py-0.5 text-body-mini-medium",
-                        LABEL_CHIP_CLASS[label.color]
-                      )}
-                    >
-                      <span className="min-w-0 wrap-break-word">{label.name}</span>
-                    </span>
-                    <span className="text-body-mini-regular text-text-tertiary tabular-nums">
-                      {label.customerCount}{" "}
-                      {label.customerCount === 1 ? "customer" : "customers"}
-                    </span>
-                  </div>
-                  {canEdit ? (
-                    <Button
-                      type="button"
-                      mode="destructive"
-                      size="icon-xs"
-                      className="shrink-0"
-                      aria-label={`Delete label ${label.name}`}
-                      disabled={deleteLabel.pending}
-                      onClick={() => void handleDelete(label)}
-                    >
-                      <Trash2Icon aria-hidden="true" />
-                    </Button>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          )}
-        </Dialog.Body>
-      </Dialog.Content>
-    </Dialog>
-  )
-}
-
 function CustomerDetailSheet({
   storeId,
   initialCustomer,
@@ -341,7 +158,7 @@ function CustomerDetailSheet({
   onOpenChange,
   canEdit,
   availableLabels,
-  onOpenManageLabels,
+  onCreateLabel,
   currency,
   locale,
   impersonationSessionId,
@@ -352,7 +169,7 @@ function CustomerDetailSheet({
   onOpenChange: (open: boolean) => void
   canEdit: boolean
   availableLabels: readonly CustomerLabelDto[]
-  onOpenManageLabels: () => void
+  onCreateLabel: (name?: string) => void
   currency: Currency
   locale: Locale
   impersonationSessionId?: string
@@ -374,15 +191,13 @@ function CustomerDetailSheet({
   const [lastName, setLastName] = React.useState("")
   const [phone, setPhone] = React.useState("")
   const [notes, setNotes] = React.useState("")
-  const [selectedLabelIds, setSelectedLabelIds] = React.useState<string[]>([])
   const [archiveConfirmOpen, setArchiveConfirmOpen] = React.useState(false)
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = React.useState(false)
+  const [newLabelName, setNewLabelName] = React.useState<string>()
 
-  const detailLabelKey = (detail?.labels ?? [])
-    .map((label) => label.id)
-    .sort()
-    .join(",")
+  // Only the form's own fields: saving a label must not reset unsaved edits.
   const syncKey = detail
-    ? `${detail.id}:${detail.updatedAt}:${detail.firstName ?? ""}:${detail.lastName ?? ""}:${detail.phone ?? ""}:${detail.notes ?? ""}:${detailLabelKey}`
+    ? `${detail.id}:${detail.firstName ?? ""}:${detail.lastName ?? ""}:${detail.phone ?? ""}:${detail.notes ?? ""}`
     : ""
 
   const [prevSyncKey, setPrevSyncKey] = React.useState("")
@@ -392,35 +207,15 @@ function CustomerDetailSheet({
     setLastName(detail.lastName ?? "")
     setPhone(detail.phone ?? "")
     setNotes(detail.notes ?? "")
-    setSelectedLabelIds((detail.labels ?? []).map((label) => label.id))
   }
-
-  const normalizedSelectedLabels = React.useMemo(
-    () => [...selectedLabelIds].sort().join(","),
-    [selectedLabelIds]
-  )
-
-  const labelsDirty = Boolean(
-    detail && normalizedSelectedLabels !== detailLabelKey
-  )
 
   const isDirty = Boolean(
     detail &&
     (firstName.trim() !== (detail.firstName ?? "") ||
       lastName.trim() !== (detail.lastName ?? "") ||
       phone.trim() !== (detail.phone ?? "") ||
-      notes.trim() !== (detail.notes ?? "") ||
-      labelsDirty)
+      notes.trim() !== (detail.notes ?? ""))
   )
-
-  const toggleLabelId = (labelId: string) => {
-    if (!canEdit) return
-    setSelectedLabelIds((prev) =>
-      prev.includes(labelId)
-        ? prev.filter((id) => id !== labelId)
-        : [...prev, labelId]
-    )
-  }
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -444,18 +239,21 @@ function CustomerDetailSheet({
         ...(nextNotes !== (detail.notes ?? "")
           ? { notes: nextNotes || null }
           : {}),
-        ...(labelsDirty ? { labelIds: selectedLabelIds } : {}),
       },
       impersonationSessionId,
     })
     if (!result.ok) {
       toast.error({
-        heading: "Could not save customer",
+        heading: isKm
+          ? "មិនអាចរក្សាទុកព័ត៌មានអតិថិជនបានទេ"
+          : "Could not save customer",
         description: result.message,
       })
       return
     }
-    toast.success({ heading: "Customer saved" })
+    toast.success({
+      heading: isKm ? "បានរក្សាទុកព័ត៌មានអតិថិជន" : "Customer saved",
+    })
   }
 
   const handleArchiveToggle = async (archived: boolean) => {
@@ -469,17 +267,28 @@ function CustomerDetailSheet({
     if (!result.ok) {
       toast.error({
         heading: archived
-          ? "Could not archive customer"
-          : "Could not restore customer",
+          ? isKm
+            ? "មិនអាចដាក់អតិថិជនក្នុងបណ្ណសារបានទេ"
+            : "Could not archive customer"
+          : isKm
+            ? "មិនអាចស្តារអតិថិជនបានទេ"
+            : "Could not restore customer",
         description: result.message,
       })
       return
     }
     toast.success({
-      heading: archived ? "Customer archived" : "Customer restored",
+      heading: archived
+        ? isKm
+          ? "បានដាក់អតិថិជនក្នុងបណ្ណសារ"
+          : "Customer archived"
+        : isKm
+          ? "បានស្តារអតិថិជនវិញ"
+          : "Customer restored",
     })
   }
 
+  const isKm = locale === "km"
   const displayName = detail ? resolveDisplayName(detail) : "Customer"
   const primaryChannel = detail?.primaryChannel ?? null
   const tgHandle =
@@ -516,10 +325,18 @@ function CustomerDetailSheet({
                     {displayName}
                   </SheetTitle>
                   {detail?.archivedAt ? (
-                    <Badge title="Archived" type="gray" size="micro" />
+                    <Badge
+                      title={isKm ? "បានរក្សាទុក" : "Archived"}
+                      type="gray"
+                      size="micro"
+                    />
                   ) : null}
                   {detail?.profileCustomized ? (
-                    <Badge title="Custom name" type="blue" size="micro" />
+                    <Badge
+                      title={isKm ? "ឈ្មោះកំណត់ផ្ទាល់" : "Custom name"}
+                      type="blue"
+                      size="micro"
+                    />
                   ) : null}
                 </div>
                 <SheetDescription className="flex flex-wrap items-center gap-1.5 text-body-mini-regular text-text-tertiary">
@@ -552,7 +369,7 @@ function CustomerDetailSheet({
                       href={`/dashboard/inbox?conversation=${encodeURIComponent(detail.conversationId)}`}
                       iconStart={<MessageSquareIcon aria-hidden="true" />}
                     >
-                      Open chat
+                      {isKm ? "បើកជជែក" : "Open chat"}
                     </Button>
                   ) : null}
                   {tgDirectUrl ? (
@@ -567,7 +384,7 @@ function CustomerDetailSheet({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        Telegram profile
+                        {isKm ? "ប្រវត្តិរូប Telegram" : "Telegram profile"}
                       </a>
                     </Button>
                   ) : null}
@@ -576,7 +393,7 @@ function CustomerDetailSheet({
                 <div className="grid grid-cols-3 divide-x divide-border-gray rounded-xl bg-bg-secondary py-3.5">
                   <div className="flex min-w-0 flex-col gap-1 px-3">
                     <span className="text-body-micro-regular text-text-tertiary">
-                      Orders
+                      {isKm ? "ការបញ្ជាទិញ" : "Orders"}
                     </span>
                     <span className="text-body-regular-medium text-text-primary tabular-nums">
                       {detail.orderCount}
@@ -584,7 +401,7 @@ function CustomerDetailSheet({
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 px-3">
                     <span className="text-body-micro-regular text-text-tertiary">
-                      Spent
+                      {isKm ? "សរុប" : "Spent"}
                     </span>
                     <span className="truncate text-body-regular-medium text-text-primary tabular-nums">
                       {formatSpentTotals(detail, currency)}
@@ -592,7 +409,7 @@ function CustomerDetailSheet({
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 px-3">
                     <span className="text-body-micro-regular text-text-tertiary">
-                      Last seen
+                      {isKm ? "សកម្មភាពចុងក្រោយ" : "Last seen"}
                     </span>
                     <span className="truncate text-body-regular-medium text-text-primary tabular-nums">
                       {formatShortDate(detail.lastInteractionAt)}
@@ -600,18 +417,37 @@ function CustomerDetailSheet({
                   </div>
                 </div>
 
+                <CustomerLabelsField
+                  key={detail.id}
+                  storeId={storeId}
+                  customerId={detail.id}
+                  labels={detail.labels}
+                  availableLabels={availableLabels}
+                  canEdit={canEdit}
+                  locale={locale}
+                  impersonationSessionId={impersonationSessionId}
+                  onCreateLabel={(name) => {
+                    if (!isDirty) {
+                      onCreateLabel(name)
+                      return
+                    }
+                    setNewLabelName(name)
+                    setLeaveConfirmOpen(true)
+                  }}
+                />
+
                 <form onSubmit={handleSave} className="flex flex-col gap-4">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label
                       htmlFor="customer-first-name"
                       className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
                     >
-                      First name
+                      {isKm ? "នាមខ្លួន" : "First name"}
                       <Input
                         id="customer-first-name"
                         value={firstName}
                         onChange={(event) => setFirstName(event.target.value)}
-                        placeholder="First name"
+                        placeholder={isKm ? "នាមខ្លួន" : "First name"}
                         maxLength={80}
                         disabled={!canEdit}
                       />
@@ -620,12 +456,12 @@ function CustomerDetailSheet({
                       htmlFor="customer-last-name"
                       className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
                     >
-                      Last name
+                      {isKm ? "នាមត្រកូល" : "Last name"}
                       <Input
                         id="customer-last-name"
                         value={lastName}
                         onChange={(event) => setLastName(event.target.value)}
-                        placeholder="Last name"
+                        placeholder={isKm ? "នាមត្រកូល" : "Last name"}
                         maxLength={80}
                         disabled={!canEdit}
                       />
@@ -633,20 +469,21 @@ function CustomerDetailSheet({
                   </div>
 
                   <p className="text-body-micro-regular text-text-tertiary">
-                    Editing a name keeps your custom label intact even when the
-                    customer opens the Telegram bot with /start again.
+                    {isKm
+                      ? "ឈ្មោះដែលអ្នកកែនឹងមិនប្តូរទេ ទោះបីអតិថិជនបើកបូត Telegram ដោយចុច /start ម្តងទៀតក៏ដោយ។"
+                      : "A name you edit stays the same even when the customer opens the Telegram bot with /start again."}
                   </p>
 
                   <label
                     htmlFor="customer-phone"
                     className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
                   >
-                    Phone
+                    {isKm ? "ទូរសព្ទ" : "Phone"}
                     <Input
                       id="customer-phone"
                       value={phone}
                       onChange={(event) => setPhone(event.target.value)}
-                      placeholder="e.g. 012 345 678"
+                      placeholder={isKm ? "ឧ. 012 345 678" : "e.g. 012 345 678"}
                       maxLength={32}
                       disabled={!canEdit}
                     />
@@ -656,72 +493,21 @@ function CustomerDetailSheet({
                     htmlFor="customer-notes"
                     className="flex flex-col gap-1.5 text-body-mini-medium text-text-secondary"
                   >
-                    Notes
+                    {isKm ? "កំណត់ចំណាំ" : "Notes"}
                     <Textarea
                       id="customer-notes"
                       value={notes}
                       onChange={(event) => setNotes(event.target.value)}
-                      placeholder="Delivery preferences, VIP notes, sizing..."
+                      placeholder={
+                        isKm
+                          ? "ចំណូលចិត្តដឹកជញ្ជូន កំណត់ចំណាំ VIP ទំហំ..."
+                          : "Delivery preferences, VIP notes, sizing..."
+                      }
                       rows={3}
                       maxLength={2000}
                       disabled={!canEdit}
                     />
                   </label>
-
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-body-mini-medium text-text-secondary">
-                        Labels
-                      </span>
-                      {canEdit ? (
-                        <button
-                          type="button"
-                          onClick={onOpenManageLabels}
-                          className="text-text-link cursor-pointer text-body-micro-medium hover:underline"
-                        >
-                          Manage labels
-                        </button>
-                      ) : null}
-                    </div>
-                    {availableLabels.length === 0 ? (
-                      <p className="text-body-micro-regular text-text-tertiary">
-                        No labels created yet.
-                      </p>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {availableLabels.map((label) => {
-                          const selected = selectedLabelIds.includes(label.id)
-                          return (
-                            <button
-                              key={label.id}
-                              type="button"
-                              disabled={!canEdit}
-                              onClick={() => toggleLabelId(label.id)}
-                              aria-pressed={selected}
-                              className={cn(
-                                "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 transition-none disabled:cursor-default disabled:opacity-65",
-                                selected
-                                  ? "border-text-primary bg-control-selected"
-                                  : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
-                              )}
-                            >
-                              {selected ? (
-                                <CheckIcon
-                                  aria-hidden="true"
-                                  className="size-3 text-text-primary"
-                                />
-                              ) : null}
-                              <Badge
-                                title={label.name}
-                                type={label.color}
-                                size="micro"
-                              />
-                            </button>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
 
                   {canEdit ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -734,7 +520,7 @@ function CustomerDetailSheet({
                           iconStart={<ArchiveRestoreIcon aria-hidden="true" />}
                           onClick={() => void handleArchiveToggle(false)}
                         >
-                          Restore customer
+                          {isKm ? "ស្តារអតិថិជន" : "Restore customer"}
                         </Button>
                       ) : (
                         <Button
@@ -745,7 +531,7 @@ function CustomerDetailSheet({
                           iconStart={<ArchiveIcon aria-hidden="true" />}
                           onClick={() => setArchiveConfirmOpen(true)}
                         >
-                          Archive
+                          {isKm ? "ដាក់ក្នុងបណ្ណសារ" : "Archive"}
                         </Button>
                       )}
                       <Button
@@ -755,7 +541,7 @@ function CustomerDetailSheet({
                         disabled={!isDirty}
                         loading={{ isLoading: updateCustomer.pending }}
                       >
-                        Save changes
+                        {isKm ? "រក្សាទុកការផ្លាស់ប្តូរ" : "Save changes"}
                       </Button>
                     </div>
                   ) : null}
@@ -766,7 +552,7 @@ function CustomerDetailSheet({
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h2 className="text-body-small-medium text-text-primary">
-                      Connected channels
+                      {isKm ? "ឆានែលដែលបានភ្ជាប់" : "Connected channels"}
                     </h2>
                     <span className="text-body-mini-regular text-text-tertiary tabular-nums">
                       {detail.channels.length}
@@ -774,7 +560,9 @@ function CustomerDetailSheet({
                   </div>
                   {detail.channels.length === 0 ? (
                     <p className="text-body-mini-regular text-text-tertiary">
-                      No channel contacts recorded yet.
+                      {isKm
+                        ? "មិនទាន់មានទំនាក់ទំនងពីឆានែលណាមួយទេ។"
+                        : "No channel contacts recorded yet."}
                     </p>
                   ) : (
                     <div className="flex flex-col gap-2">
@@ -817,7 +605,7 @@ function CustomerDetailSheet({
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h2 className="text-body-small-medium text-text-primary">
-                      Recent orders
+                      {isKm ? "ការបញ្ជាទិញថ្មីៗ" : "Recent orders"}
                     </h2>
                     <span className="text-body-mini-regular text-text-tertiary tabular-nums">
                       {detailQuery.loading && recentOrders.length === 0
@@ -836,7 +624,9 @@ function CustomerDetailSheet({
                     </div>
                   ) : recentOrders.length === 0 ? (
                     <p className="py-1 text-body-mini-regular text-text-tertiary">
-                      No orders placed by this customer yet.
+                      {isKm
+                        ? "អតិថិជននេះមិនទាន់មានការបញ្ជាទិញទេ។"
+                        : "No orders placed by this customer yet."}
                     </p>
                   ) : (
                     <div className="flex flex-col divide-y divide-border-gray">
@@ -845,6 +635,7 @@ function CustomerDetailSheet({
                           order.paymentStatus
                         ] ?? {
                           label: order.paymentStatus,
+                          labelKm: order.paymentStatus,
                           type: "gray" as const,
                         }
                         return (
@@ -859,7 +650,7 @@ function CustomerDetailSheet({
                                   #{order.orderNumber}
                                 </span>
                                 <Badge
-                                  title={badge.label}
+                                  title={isKm ? badge.labelKm : badge.label}
                                   type={badge.type}
                                   size="micro"
                                 />
@@ -891,13 +682,33 @@ function CustomerDetailSheet({
       <ConfirmDialog
         open={archiveConfirmOpen}
         onOpenChange={setArchiveConfirmOpen}
-        title="Archive customer?"
-        description="Archived customers stay in your order history and are hidden from the active customer list until restored."
-        confirmText="Archive customer"
-        cancelText="Cancel"
+        title={isKm ? "ដាក់អតិថិជនក្នុងបណ្ណសារ?" : "Archive customer?"}
+        description={
+          isKm
+            ? "អតិថិជនក្នុងបណ្ណសារនៅតែមានក្នុងប្រវត្តិបញ្ជាទិញ ហើយត្រូវបានលាក់ពីបញ្ជីអតិថិជនសកម្មរហូតដល់ស្តារវិញ។"
+            : "Archived customers stay in your order history and are hidden from the active customer list until restored."
+        }
+        confirmText={isKm ? "ដាក់ក្នុងបណ្ណសារ" : "Archive customer"}
+        cancelText={isKm ? "បោះបង់" : "Cancel"}
         variant="destructive"
         isLoading={updateCustomer.pending}
         onConfirm={() => void handleArchiveToggle(true)}
+      />
+
+      <ConfirmDialog
+        open={leaveConfirmOpen}
+        onOpenChange={setLeaveConfirmOpen}
+        overlayZIndex="drawer"
+        variant="destructive"
+        title={isKm ? "ចាកចេញដោយមិនរក្សាទុក?" : "Leave without saving?"}
+        description={
+          isKm
+            ? "ការគ្រប់គ្រងស្លាកបើកក្នុងការកំណត់។ ការផ្លាស់ប្តូរឈ្មោះ ទូរសព្ទ និងកំណត់ចំណាំដែលមិនទាន់រក្សាទុកនឹងបាត់បង់។"
+            : "Labels are managed in Settings. Your unsaved name, phone, and note changes will be lost."
+        }
+        confirmText={isKm ? "ចាកចេញ" : "Leave"}
+        cancelText={isKm ? "បន្តកែសម្រួល" : "Keep editing"}
+        onConfirm={() => onCreateLabel(newLabelName)}
       />
     </>
   )
@@ -914,17 +725,9 @@ function CustomersWorkspaceInner() {
     Boolean(impersonation) || hasStorePermission(role, "customers:view")
   const canEditCustomers =
     !impersonation && hasStorePermission(role, "customers:edit")
-  const canViewBroadcasts =
-    !impersonation && hasStorePermission(role, "broadcasts:view")
   const canManageBot =
     !impersonation && hasStorePermission(role, "settings:bot")
 
-  const [statusFilter, setStatusFilter] =
-    React.useState<CustomerStatusFilter>("active")
-  const [selectedLabelId, setSelectedLabelId] = React.useState<
-    string | undefined
-  >(undefined)
-  const [manageLabelsOpen, setManageLabelsOpen] = React.useState(false)
   const [connectBotOpen, setConnectBotOpen] = React.useState(false)
   const [searchInput, setSearchInput] = React.useState("")
   const [debouncedQuery, setDebouncedQuery] = React.useState("")
@@ -935,6 +738,35 @@ function CustomersWorkspaceInner() {
     React.useState<CustomerSummaryDto | null>(null)
 
   const selectedCustomerId = searchParams.get("customer")
+  const statusParam = searchParams.get("status")
+  const statusFilter =
+    CUSTOMER_STATUS_FILTERS.find((status) => status === statusParam) ?? "active"
+  const selectedLabelId = searchParams.get("label") ?? undefined
+
+  // Filters live in the URL so Settings can link to a label's customers.
+  const setFilters = (next: {
+    status?: CustomerStatusFilter
+    labelId?: string | null
+  }) => {
+    const params = new URLSearchParams(searchParams.toString())
+    if (next.status === "active") params.delete("status")
+    else if (next.status) params.set("status", next.status)
+    if (next.labelId === null) params.delete("label")
+    else if (next.labelId) params.set("label", next.labelId)
+    const query = params.toString()
+    window.history.replaceState(
+      null,
+      "",
+      query ? `${pathname}?${query}` : pathname
+    )
+    setPage(1)
+  }
+
+  const openCreateLabel = (name = "") => {
+    // "Back to app" in Settings returns to this view.
+    rememberSettingsReturnHref(`${pathname}?${searchParams.toString()}`)
+    router.push(`/settings/labels?${new URLSearchParams({ new: name })}`)
+  }
 
   React.useEffect(() => {
     const id = window.setTimeout(() => setNowMs(Date.now()), 0)
@@ -960,6 +792,13 @@ function CustomersWorkspaceInner() {
     () => labelsQuery.data ?? [],
     [labelsQuery.data]
   )
+  // A deleted label must not keep filtering the list. Until labels load, trust
+  // the URL so a linked filter doesn't flash the full list first.
+  const activeLabelId =
+    !labelsQuery.data ||
+    storeLabels.some((label) => label.id === selectedLabelId)
+      ? selectedLabelId
+      : undefined
 
   const customersQuery = useCustomers(
     activeStore.id,
@@ -968,7 +807,7 @@ function CustomersWorkspaceInner() {
       limit: pageSize,
       q: debouncedQuery,
       status: statusFilter,
-      labelId: selectedLabelId,
+      labelId: activeLabelId,
     },
     {
       enabled: Boolean(activeStore.id) && canViewCustomers,
@@ -1014,20 +853,6 @@ function CustomersWorkspaceInner() {
     activeStore.botConnected && cleanBotHandle
       ? `https://t.me/${cleanBotHandle}`
       : null
-
-  const copyBotLink = () => {
-    if (!botUrl) return
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(botUrl)
-    }
-    toast.success({
-      heading: locale === "km" ? "បានចម្លងតំណបូត" : "Bot link copied",
-      description:
-        locale === "km"
-          ? "អ្នកណាដែលបើកបូត Telegram របស់អ្នក និងចុច /start នឹងត្រូវបានរក្សាទុកនៅទីនេះ។"
-          : "Anyone who opens your Telegram bot and taps /start is saved here.",
-    })
-  }
 
   const isKm = locale === "km"
 
@@ -1138,43 +963,6 @@ function CustomersWorkspaceInner() {
                   : "Read-only customer view for your role."}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            {canEditCustomers || storeLabels.length > 0 ? (
-              <Button
-                type="button"
-                mode="secondary"
-                iconStart={<TagIcon aria-hidden="true" />}
-                onClick={() => setManageLabelsOpen(true)}
-              >
-                {isKm ? "ស្លាក" : "Labels"}
-              </Button>
-            ) : null}
-            {canViewBroadcasts ? (
-              <Button
-                type={activeStore.botConnected ? undefined : "button"}
-                mode="secondary"
-                disabled={!activeStore.botConnected}
-                href={
-                  activeStore.botConnected
-                    ? "/dashboard/broadcasts/new"
-                    : undefined
-                }
-                iconStart={<MegaphoneIcon aria-hidden="true" />}
-              >
-                {isKm ? "ផ្ញើសារជាក្រុម" : "Broadcast"}
-              </Button>
-            ) : null}
-            {botUrl ? (
-              <Button
-                type="button"
-                mode="secondary"
-                iconStart="copy"
-                onClick={copyBotLink}
-              >
-                {isKm ? "ចម្លងតំណបូត" : "Copy bot link"}
-              </Button>
-            ) : null}
-          </div>
         </div>
 
         <div className="flex flex-col gap-3">
@@ -1187,7 +975,9 @@ function CustomersWorkspaceInner() {
                   ? "ស្វែងរកឈ្មោះ @username លេខទូរសព្ទ លេខសម្គាល់..."
                   : "Search name, @username, phone, ID, notes"
               }
-              clearLabel={isKm ? "សម្អាតការស្វែងរកអតិថិជន" : "Clear customer search"}
+              clearLabel={
+                isKm ? "សម្អាតការស្វែងរកអតិថិជន" : "Clear customer search"
+              }
             />
           </div>
 
@@ -1195,8 +985,7 @@ function CustomersWorkspaceInner() {
             size="regular"
             value={statusFilter}
             onValueChange={(next) => {
-              setStatusFilter(next as CustomerStatusFilter)
-              setPage(1)
+              setFilters({ status: next as CustomerStatusFilter })
             }}
             aria-label={isKm ? "តម្រងស្ថានភាពអតិថិជន" : "Customer status filters"}
             className="w-full border-b border-border-gray pb-2"
@@ -1219,14 +1008,11 @@ function CustomersWorkspaceInner() {
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedLabelId(undefined)
-                  setPage(1)
-                }}
-                aria-pressed={!selectedLabelId}
+                onClick={() => setFilters({ labelId: null })}
+                aria-pressed={!activeLabelId}
                 className={cn(
                   "cursor-pointer rounded-full border px-2.5 py-0.5 text-body-mini-medium transition-none",
-                  !selectedLabelId
+                  !activeLabelId
                     ? "border-text-primary bg-control-selected text-text-primary"
                     : "border-border-gray bg-bg-primary text-text-secondary hover:bg-control-hover/60"
                 )}
@@ -1234,15 +1020,14 @@ function CustomersWorkspaceInner() {
                 {isKm ? "ស្លាកទាំងអស់" : "All labels"}
               </button>
               {storeLabels.map((label) => {
-                const active = selectedLabelId === label.id
+                const active = activeLabelId === label.id
                 return (
                   <button
                     key={label.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedLabelId(active ? undefined : label.id)
-                      setPage(1)
-                    }}
+                    onClick={() =>
+                      setFilters({ labelId: active ? null : label.id })
+                    }
                     aria-pressed={active}
                     className={cn(
                       "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 transition-none",
@@ -1251,7 +1036,10 @@ function CustomersWorkspaceInner() {
                         : "border-border-gray bg-bg-primary hover:bg-control-hover/60"
                     )}
                   >
-                    <Badge title={label.name} type={label.color} size="micro" />
+                    <CustomerLabelText
+                      label={label}
+                      className="text-body-mini-regular text-text-secondary"
+                    />
                     <span className="text-body-micro-regular text-text-tertiary tabular-nums">
                       {label.customerCount}
                     </span>
@@ -1284,11 +1072,13 @@ function CustomersWorkspaceInner() {
           />
         ) : customers.length === 0 ? (
           <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
-            {debouncedQuery || statusFilter !== "active" || selectedLabelId ? (
+            {debouncedQuery || statusFilter !== "active" || activeLabelId ? (
               <EmptyState
                 size="section"
                 icon="search"
-                title={isKm ? "រកមិនឃើញអតិថិជនដែលត្រូវគ្នាទេ" : "No matching customers"}
+                title={
+                  isKm ? "រកមិនឃើញអតិថិជនដែលត្រូវគ្នាទេ" : "No matching customers"
+                }
                 description={
                   isKm
                     ? "សាកល្បងប្តូរតម្រងស្ថានភាព សម្អាតពាក្យស្វែងរក ឬកំណត់តម្រងស្លាកឡើងវិញ។"
@@ -1300,9 +1090,7 @@ function CustomersWorkspaceInner() {
                     onClick={() => {
                       setSearchInput("")
                       setDebouncedQuery("")
-                      setStatusFilter("active")
-                      setSelectedLabelId(undefined)
-                      setPage(1)
+                      setFilters({ status: "active", labelId: null })
                     }}
                   >
                     {isKm ? "កំណត់តម្រងឡើងវិញ" : "Reset filters"}
@@ -1329,24 +1117,15 @@ function CustomersWorkspaceInner() {
                 }
                 action={
                   botUrl ? (
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <Button mode="primary" iconEnd="external-link" asChild>
-                        <a
-                          href={botUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {isKm ? "បើកបូត Telegram" : "Open Telegram bot"}
-                        </a>
-                      </Button>
-                      <Button
-                        mode="secondary"
-                        iconStart="copy"
-                        onClick={copyBotLink}
+                    <Button mode="primary" iconEnd="external-link" asChild>
+                      <a
+                        href={botUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
                       >
-                        {isKm ? "ចម្លងតំណបូត" : "Copy bot link"}
-                      </Button>
-                    </div>
+                        {isKm ? "បើកបូត Telegram" : "Open Telegram bot"}
+                      </a>
+                    </Button>
                   ) : !activeStore.botConnected ? (
                     canManageBot ? (
                       <Button
@@ -1378,11 +1157,9 @@ function CustomersWorkspaceInner() {
                     ? formatTelegramHandle(primary.username)
                     : null
                 return (
-                  <button
+                  <div
                     key={customer.id}
-                    type="button"
-                    onClick={() => setUrlCustomer(customer)}
-                    className="flex w-full items-center gap-3 p-3.5 text-left transition-none hover:bg-brand-tint-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                    className="relative flex items-center gap-3 p-3.5 transition-none hover:bg-brand-tint-subtle"
                   >
                     <Avatar
                       src={safeCustomerAvatar(customer.avatarUrl)}
@@ -1393,14 +1170,16 @@ function CustomersWorkspaceInner() {
                     />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span
+                        <button
+                          type="button"
+                          onClick={() => setUrlCustomer(customer)}
                           className={cn(
-                            "min-w-0 truncate text-body-small-medium text-text-primary",
+                            "min-w-0 cursor-pointer truncate text-left text-body-small-medium text-text-primary outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset",
                             containsKhmer(name) && "leading-relaxed"
                           )}
                         >
                           {name}
-                        </span>
+                        </button>
                         <span className="shrink-0 text-body-small-medium text-text-primary tabular-nums">
                           {formatSpentTotals(customer, currency)}
                         </span>
@@ -1425,25 +1204,20 @@ function CustomersWorkspaceInner() {
                           ) || formatShortDate(customer.createdAt)}
                         </span>
                       </div>
-                      {customer.labels.length > 0 ? (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {customer.labels.slice(0, 3).map((label) => (
-                            <Badge
-                              key={label.id}
-                              title={label.name}
-                              type={label.color}
-                              size="micro"
-                            />
-                          ))}
-                          {customer.labels.length > 3 ? (
-                            <span className="text-body-micro-regular text-text-tertiary tabular-nums">
-                              +{customer.labels.length - 3}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
+                      <CustomerLabelsCell
+                        storeId={activeStore.id}
+                        customerId={customer.id}
+                        customerName={name}
+                        labels={customer.labels}
+                        availableLabels={storeLabels}
+                        canEdit={canEditCustomers}
+                        locale={locale}
+                        impersonationSessionId={impersonation?.id}
+                        onCreateLabel={openCreateLabel}
+                        alwaysShowAdd
+                      />
                     </div>
-                  </button>
+                  </div>
                 )
               })}
             </div>
@@ -1455,19 +1229,23 @@ function CustomersWorkspaceInner() {
               aria-label={isKm ? "តារាងអតិថិជន" : "Customers table"}
               className="hidden overflow-x-auto rounded-xl border border-border-gray bg-bg-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:block"
             >
-              <table className="w-full table-fixed border-collapse text-left">
+              <table className="w-full min-w-4xl table-fixed border-collapse text-left">
                 <colgroup>
-                  <col className="w-[28%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[16%]" />
+                  <col className="w-[22%]" />
+                  <col className="w-[20%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[13%]" />
                   <col className="w-[10%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[14%]" />
                 </colgroup>
                 <thead>
                   <tr className="border-b border-border-gray bg-bg-secondary/60 text-body-mini-medium text-text-secondary">
                     <th className="px-4 py-2.5 font-medium">
                       {isKm ? "អតិថិជន" : "Customer"}
+                    </th>
+                    <th className="px-4 py-2.5 font-medium">
+                      {isKm ? "ស្លាក" : "Labels"}
                     </th>
                     <th className="px-4 py-2.5 font-medium">
                       {isKm ? "ឆានែល" : "Channel"}
@@ -1502,7 +1280,7 @@ function CustomersWorkspaceInner() {
                     return (
                       <tr
                         key={customer.id}
-                        className="relative transition-none hover:bg-brand-tint-subtle"
+                        className="group/row relative transition-none hover:bg-brand-tint-subtle"
                       >
                         <td className="px-4 py-3">
                           <div className="flex min-w-0 items-center gap-3">
@@ -1533,23 +1311,7 @@ function CustomersWorkspaceInner() {
                                   />
                                 ) : null}
                               </div>
-                              {customer.labels.length > 0 ? (
-                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                  {customer.labels.slice(0, 3).map((label) => (
-                                    <Badge
-                                      key={label.id}
-                                      title={label.name}
-                                      type={label.color}
-                                      size="micro"
-                                    />
-                                  ))}
-                                  {customer.labels.length > 3 ? (
-                                    <span className="text-body-micro-regular text-text-tertiary tabular-nums">
-                                      +{customer.labels.length - 3}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              ) : customer.notes ? (
+                              {customer.notes ? (
                                 <span className="truncate text-body-mini-regular text-text-tertiary">
                                   {customer.notes}
                                 </span>
@@ -1560,6 +1322,19 @@ function CustomersWorkspaceInner() {
                               ) : null}
                             </div>
                           </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <CustomerLabelsCell
+                            storeId={activeStore.id}
+                            customerId={customer.id}
+                            customerName={name}
+                            labels={customer.labels}
+                            availableLabels={storeLabels}
+                            canEdit={canEditCustomers}
+                            locale={locale}
+                            impersonationSessionId={impersonation?.id}
+                            onCreateLabel={openCreateLabel}
+                          />
                         </td>
                         <td className="px-4 py-3">
                           {primary ? (
@@ -1631,18 +1406,9 @@ function CustomersWorkspaceInner() {
         }}
         canEdit={canEditCustomers}
         availableLabels={storeLabels}
-        onOpenManageLabels={() => setManageLabelsOpen(true)}
+        onCreateLabel={openCreateLabel}
         currency={currency}
         locale={locale}
-        impersonationSessionId={impersonation?.id}
-      />
-
-      <ManageLabelsDialog
-        storeId={activeStore.id}
-        open={manageLabelsOpen}
-        onOpenChange={setManageLabelsOpen}
-        labels={storeLabels}
-        canEdit={canEditCustomers}
         impersonationSessionId={impersonation?.id}
       />
 

@@ -39,6 +39,7 @@ export type PageSearchIconId =
   | "payments"
   | "delivery"
   | "printing"
+  | "labels"
   | "quick-replies"
   | "webhooks"
   | "plus"
@@ -84,6 +85,7 @@ function computeSettingsAccess(role: StoreRole): SettingsAccess {
     delivery: hasStorePermission(role, "settings:delivery"),
     team: hasStorePermission(role, "team:view"),
     billing: hasStorePermission(role, "settings:billing") || canManageStore,
+    customerLabels: hasStorePermission(role, "customers:view"),
     quickReplies: hasStorePermission(role, "inbox:view"),
   }
 }
@@ -130,6 +132,14 @@ export function buildMerchantPageSearchGroups(input: {
     badge: inboxUnreadCount,
     badgeTone: "blue",
     keywords: ["inbox", "chat", "dm", "telegram", "messenger", "messages", "khqr"],
+  })
+  addPage(true, {
+    id: "page-notifications",
+    titleEn: "Notifications",
+    titleKm: "ការជូនដំណឹង",
+    href: "/dashboard/notifications",
+    icon: "notifications",
+    keywords: ["notifications", "alerts", "activity", "unread"],
   })
   addPage(hasStorePermission(role, "analytics:view"), {
     id: "page-overview",

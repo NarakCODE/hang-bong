@@ -23,6 +23,7 @@ import {
   type Store,
 } from "@hangbong/db"
 
+import { getBotCopy } from "../bot/i18n.js"
 import { inlineRows, type BotButtonSpec } from "../bot/renderer.js"
 import { env } from "../env.js"
 import { safeEnqueueChannelOutbound } from "../modules/channels/service.js"
@@ -46,12 +47,13 @@ import {
   aiStoreCapRedisKey,
   buildAiReplyPromptInput,
   buildAiReplySystemInstruction,
-  buildViewMenuButtonSpecs,
   extractInteractionOutputText,
   formatCatalogForPrompt,
   getPhnomPenhClock,
   isAiAutoReplyEligible,
   parseAndFilterAiOutput,
+  resolveEffectiveAiCtaAction,
+  selectAiReplyButtonRows,
   selectRelevantCatalogForPrompt,
   type InteractionLike,
   type PromptCatalogCategory,
@@ -403,6 +405,7 @@ export async function generateGroundedAiReply(
         replyText: getPaymentSlipReply(slipLocale),
         needsHuman: true,
         matchedProductIds: [],
+        ctaAction: "contact_support",
       },
       catalogProducts: [],
       paymentSlipEnforced: true,
@@ -906,11 +909,23 @@ export async function handleTelegramAiAutoReply(
             )
           )
       })
+    const slipCopy = getBotCopy(slipLocale)
+    const slipButtonRows: Array<Array<BotButtonSpec>> = [
+      [
+        {
+          text: slipCopy.talkToHumanButton,
+          data: "sup:human",
+          icon: "profile",
+        },
+      ],
+    ]
     const slipMetadata: Record<string, unknown> = {
       senderType: "system",
       paymentSlipGuard: true,
       paymentSlipSource: "text_claim",
       needsHuman: true,
+      ctaAction: "contact_support",
+      ...(useOutbox ? { replyCallbackRows: slipButtonRows } : {}),
     }
 
     let savedSlipMessage: InboxMessage
@@ -956,7 +971,12 @@ export async function handleTelegramAiAutoReply(
       savedSlipMessage = created.message
       nextSlipConversation = created.conversation
       try {
-        const sent = await input.ctx.reply(slipReplyText)
+        const slipReplyMarkup = inlineRows(slipButtonRows, {
+          config: input.store.botUiConfigJson,
+        })
+        const sent = await input.ctx.reply(slipReplyText, {
+          reply_markup: slipReplyMarkup,
+        })
         const updatedMsg = await updateStatus({
           storeId: input.store.id,
           messageId: created.message.id,
@@ -1104,20 +1124,29 @@ export async function handleTelegramAiAutoReply(
   }
 
   const { reply, paymentSlipEnforced } = generated
-  const viewMenuButtonRows = paymentSlipEnforced
-    ? []
-    : buildViewMenuButtonSpecs(
-        input.store.slug,
-        deps?.miniAppBaseUrl ?? env.MINI_APP_BASE_URL,
-        input.locale
-      )
-  const combinedButtonRows =
-    !paymentSlipEnforced &&
-    !reply.needsHuman &&
-    input.extraButtonRows &&
-    input.extraButtonRows.length > 0
-      ? [...viewMenuButtonRows, ...input.extraButtonRows]
-      : viewMenuButtonRows
+  const effectiveCtaAction = paymentSlipEnforced
+    ? "contact_support"
+    : resolveEffectiveAiCtaAction(reply)
+  const copy = getBotCopy(input.locale)
+  const combinedButtonRows = selectAiReplyButtonRows({
+    reply,
+    paymentSlipEnforced,
+    storeSlug: input.store.slug,
+    miniAppBaseUrl: deps?.miniAppBaseUrl ?? env.MINI_APP_BASE_URL,
+    locale: input.locale,
+    supportSessionActive: input.supportSessionActive,
+    talkToHumanButton: {
+      text: copy.talkToHumanButton,
+      data: "sup:human",
+      icon: "profile",
+    },
+    endAiChatButton: {
+      text: copy.endAiChatButton,
+      data: "sup:end",
+      icon: "cross",
+    },
+    extraButtonRows: input.extraButtonRows,
+  })
   const useOutbox = deps?.useOutboxAdapter
     ? deps.useOutboxAdapter()
     : env.OMNICHANNEL_TELEGRAM_ADAPTER_ENABLED
@@ -1127,6 +1156,7 @@ export async function handleTelegramAiAutoReply(
     senderType: "ai",
     model: AI_REPLY_MODEL,
     needsHuman: reply.needsHuman,
+    ctaAction: effectiveCtaAction,
     matchedProductIds: reply.matchedProductIds,
     ...(paymentSlipEnforced ? { paymentSlipGuard: true } : {}),
     ...(useOutbox && combinedButtonRows.length > 0

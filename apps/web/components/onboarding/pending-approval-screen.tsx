@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation"
 import { MailIcon } from "lucide-react"
 import type { UserApprovalStatus } from "@hangbong/contracts"
 import { Button } from "@workspace/ui/components/ui/button"
-import { NucleoIcon } from "@workspace/ui/components/ui/empty-state"
 import { toast } from "@workspace/ui/components/ui/toast"
+import anomalyAlert from "wobli/icons/anomaly-alert"
+import approvalWorkflow from "wobli/icons/approval-workflow"
+
+import { WobliSticker } from "@/components/brand/wobli-sticker"
 
 import { runServerAction } from "@/hooks/use-server-call"
 import { requestSuperAdminApprovalEmail } from "@/lib/api/admin"
@@ -156,9 +159,15 @@ export function PendingApprovalScreen({
         >
           <div className="mx-auto flex w-full max-w-md flex-col items-start gap-6 px-4 pt-4 pb-6 text-start sm:px-6 md:gap-7 md:p-0">
             <div className="flex flex-col items-start gap-3">
-              <NucleoIcon
-                name={isRejected ? "triangle-warning" : "clipboard"}
-                className="block size-9"
+              <WobliSticker
+                icon={isRejected ? anomalyAlert : approvalWorkflow}
+                label={
+                  isRejected
+                    ? "Account not approved"
+                    : "Awaiting admin approval"
+                }
+                replayOnHover
+                className="size-28 sm:size-36"
               />
 
               <div className="flex flex-col items-start gap-2">

@@ -2,13 +2,16 @@
 
 import type {
   CreateCustomerLabelBody,
+  CustomerLabelDto,
   CustomerListQuery,
   CustomerStatusFilter,
+  CustomerSummaryDto,
   UpdateCustomerBody,
   UpdateCustomerLabelBody,
 } from "@hangbong/contracts"
 
 import { clientReads } from "@/lib/api/client-reads"
+import { sortLabels } from "@/lib/customer-labels"
 import {
   createCustomerLabel,
   deleteCustomerLabel,
@@ -46,7 +49,10 @@ export function useCustomers(
   query: CustomerPageQuery,
   scope?: ReadScope
 ) {
-  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(
+    storeId,
+    scope
+  )
   const { page, limit, q, status, provider, labelId } = query
   return useApiQuery({
     queryKey: queryKeys.customerPage(merchantScope, {
@@ -77,7 +83,10 @@ export function useCustomerDetail(
   customerId: string | undefined,
   scope?: ReadScope
 ) {
-  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(
+    storeId,
+    scope
+  )
   return useApiQuery({
     queryKey: queryKeys.customerDetail(merchantScope, customerId ?? ""),
     enabled: enabled && Boolean(customerId),
@@ -113,6 +122,19 @@ export function useUpdateCustomer(
           queryKeys.customerDetail(merchantScope, updated.id),
           updated
         )
+        // Rows show the change at once instead of flashing back until refetch.
+        queryClient.setQueriesData<{ data: CustomerSummaryDto[] }>(
+          { queryKey: [...queryKeys.customers(merchantScope), "page"] },
+          (current) =>
+            current && {
+              ...current,
+              data: current.data.map((customer) =>
+                customer.id === updated.id
+                  ? { ...customer, ...updated }
+                  : customer
+              ),
+            }
+        )
         void queryClient.invalidateQueries({
           queryKey: queryKeys.customers(merchantScope),
         })
@@ -125,7 +147,10 @@ export function useCustomerLabels(
   storeId: string | undefined,
   scope?: ReadScope
 ) {
-  const { scope: merchantScope, enabled } = useMerchantQueryScope(storeId, scope)
+  const { scope: merchantScope, enabled } = useMerchantQueryScope(
+    storeId,
+    scope
+  )
   return useApiQuery({
     queryKey: queryKeys.customerLabels(merchantScope),
     enabled,
@@ -154,8 +179,12 @@ export function useCreateCustomerLabel(
         : Promise.resolve(missingId("Store id"))
     },
     {
-      onSuccess: (_created, _input, queryClient) => {
+      onSuccess: (created, _input, queryClient) => {
         if (!merchantScope.storeId || !merchantScope.principalId) return
+        queryClient.setQueryData<CustomerLabelDto[]>(
+          queryKeys.customerLabels(merchantScope),
+          (current) => (current ? sortLabels([...current, created]) : current)
+        )
         void queryClient.invalidateQueries({
           queryKey: queryKeys.customers(merchantScope),
         })
@@ -177,8 +206,19 @@ export function useUpdateCustomerLabel(
         : Promise.resolve(missingId("Store id"))
     },
     {
-      onSuccess: (_updated, _input, queryClient) => {
+      onSuccess: (updated, _input, queryClient) => {
         if (!merchantScope.storeId || !merchantScope.principalId) return
+        queryClient.setQueryData<CustomerLabelDto[]>(
+          queryKeys.customerLabels(merchantScope),
+          (current) =>
+            current
+              ? sortLabels(
+                  current.map((label) =>
+                    label.id === updated.id ? updated : label
+                  )
+                )
+              : current
+        )
         void queryClient.invalidateQueries({
           queryKey: queryKeys.customers(merchantScope),
         })
@@ -200,8 +240,12 @@ export function useDeleteCustomerLabel(
         : Promise.resolve(missingId("Store id"))
     },
     {
-      onSuccess: (_deleted, _input, queryClient) => {
+      onSuccess: (deleted, _input, queryClient) => {
         if (!merchantScope.storeId || !merchantScope.principalId) return
+        queryClient.setQueryData<CustomerLabelDto[]>(
+          queryKeys.customerLabels(merchantScope),
+          (current) => current?.filter((label) => label.id !== deleted.id)
+        )
         void queryClient.invalidateQueries({
           queryKey: queryKeys.customers(merchantScope),
         })

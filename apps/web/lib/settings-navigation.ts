@@ -11,6 +11,7 @@ export type SettingsSectionId =
   | "payments"
   | "delivery"
   | "printing"
+  | "labels"
   | "quick-replies"
   | "webhooks"
 
@@ -22,6 +23,7 @@ export interface SettingsAccess {
   delivery: boolean
   team?: boolean
   billing?: boolean
+  customerLabels?: boolean
   quickReplies?: boolean
   webhooks?: boolean
 }
@@ -118,6 +120,14 @@ export const SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
       "print invoice receipt parcel sticker thermal 80mm 58mm 100x150 a4 khmer auto print",
   },
   {
+    id: "labels",
+    href: "/settings/labels",
+    group: "features",
+    labelEn: "Customer labels",
+    labelKm: "ស្លាកអតិថិជន",
+    keywords: "customer tags segments vip wholesale filter broadcast audience",
+  },
+  {
     id: "quick-replies",
     href: "/settings/quick-replies",
     group: "features",
@@ -157,6 +167,8 @@ export function canAccessSettingsSection(
       return access.delivery
     case "printing":
       return access.delivery || access.store
+    case "labels":
+      return Boolean(access.customerLabels)
     case "quick-replies":
       return Boolean(access.quickReplies)
     case "webhooks":
@@ -233,6 +245,8 @@ export function resolveSettingsSectionFromTab(
     normalized === "labels"
   ) {
     candidate = "printing"
+  } else if (normalized === "customer-labels") {
+    candidate = "labels"
   } else if (normalized === "quick-replies" || normalized === "quick_replies") {
     candidate = "quick-replies"
   }

@@ -12,61 +12,81 @@ import { cn } from '@workspace/ui/lib/utils';
 
 export type EmptyStateSize = 'page' | 'section' | 'inline';
 
+const EMPTY_STATE_FIGURES = {
+  'drop-files': '/empty/drop-files-figure.svg',
+  'no-files': '/empty/no-files-figure.svg',
+  'no-prompts': '/empty/no-prompts-figure.svg',
+  'no-results': '/empty/no-results-figure.svg',
+  'no-usage': '/empty/no-usage-figure.svg',
+} as const;
+
+export type EmptyStateFigureName = keyof typeof EMPTY_STATE_FIGURES;
+
 const EMPTY_STATE_ICONS = {
-  documents: 'files',
-  link: 'link',
-  warning: 'triangle-warning',
-  info: 'circle-info',
-  search: 'magnifier',
-  plus: 'circle-copy-plus',
-  refresh: 'refresh',
-  folder: 'folder',
-  'file-text': 'file',
-  archive: 'box-archive',
-  inbox: 'inbox',
-  sparkles: 'sparkle',
-  globe: 'earth',
-  'chart-line': 'circle-chart-line',
-  'chart-pie': 'analytics',
-  leaderboard: 'chart-bar',
-  references: 'book-open',
-  eye: 'eye',
-  tag: 'bookmark',
-  bookmark: 'bookmark',
-  calendar: 'calendar',
-  'calendar-days': 'calendar',
-  filter: 'sliders-vertical',
-  sliders: 'sliders-vertical',
-  settings: 'gear',
-  'check-circle': 'circle-check',
-  'close-circle': 'delete-x',
-  trash: 'delete-x',
-  'user-plus': 'users',
-  share: 'paper-plane',
-  download: 'file-download',
-  'external-link': 'open-in-browser',
-  star: 'star',
-  list: 'bullet-list',
-  'layout-grid': 'rect-layout-grid',
-  lock: 'lock',
-  mail: 'envelope',
-  'message-square': 'user-msg',
-  'chat-bubbles': 'msgs',
-  bell: 'bell',
-  clock: 'timeline',
-  database: 'storage',
-  box: 'box',
-  shopping: 'shopping',
-  clipboard: 'clipboard',
-  'clipboard-check': 'clipboard-check',
-  'wallet-content': 'wallet-content',
-  layers: 'layers',
-  timeline: 'timeline',
-  'thumbs-up': 'thumbs-up',
-  'triangle-warning': 'triangle-warning',
-  bot: 'bot',
-  house: 'house',
-} as const satisfies Record<string, string>;
+  'drop-files': 'drop-files',
+  'no-files': 'no-files',
+  'no-prompts': 'no-prompts',
+  'no-results': 'no-results',
+  'no-usage': 'no-usage',
+  documents: 'no-files',
+  link: 'no-files',
+  warning: 'no-results',
+  info: 'no-results',
+  search: 'no-results',
+  plus: 'drop-files',
+  refresh: 'no-files',
+  folder: 'no-files',
+  'file-text': 'no-files',
+  archive: 'no-files',
+  inbox: 'no-files',
+  sparkles: 'no-prompts',
+  globe: 'no-files',
+  'chart-line': 'no-usage',
+  'chart-pie': 'no-usage',
+  leaderboard: 'no-usage',
+  references: 'no-files',
+  eye: 'no-results',
+  tag: 'no-files',
+  bookmark: 'no-files',
+  calendar: 'no-usage',
+  'calendar-days': 'no-usage',
+  filter: 'no-results',
+  sliders: 'no-results',
+  settings: 'no-files',
+  'check-circle': 'no-files',
+  'close-circle': 'no-results',
+  trash: 'no-files',
+  'user-plus': 'no-files',
+  share: 'no-prompts',
+  download: 'drop-files',
+  'external-link': 'no-files',
+  star: 'no-files',
+  list: 'no-files',
+  'layout-grid': 'no-files',
+  lock: 'no-files',
+  mail: 'no-prompts',
+  message: 'no-prompts',
+  'message-square': 'no-prompts',
+  'chat-bubbles': 'no-prompts',
+  bell: 'no-prompts',
+  clock: 'no-usage',
+  database: 'no-files',
+  box: 'no-files',
+  package: 'no-files',
+  shopping: 'no-files',
+  clipboard: 'no-files',
+  'clipboard-check': 'no-files',
+  'wallet-content': 'no-usage',
+  receipt: 'no-usage',
+  'qr-code': 'drop-files',
+  truck: 'no-files',
+  layers: 'no-files',
+  timeline: 'no-usage',
+  'thumbs-up': 'no-usage',
+  'triangle-warning': 'no-results',
+  bot: 'no-prompts',
+  house: 'no-files',
+} as const satisfies Record<string, EmptyStateFigureName>;
 
 export type EmptyStateIconName = keyof typeof EMPTY_STATE_ICONS;
 
@@ -95,21 +115,29 @@ const SIZE_CLASSES: Record<EmptyStateSize, string> = {
 
 const ICON_SIZE_CONFIG: Record<
   EmptyStateSize,
-  { px: number; className: string; customNodeClassName: string }
+  {
+    width: number;
+    height: number;
+    className: string;
+    customNodeClassName: string;
+  }
 > = {
   page: {
-    px: 48,
-    className: 'size-12',
+    width: 176,
+    height: 132,
+    className: 'h-33 w-44',
     customNodeClassName: '[&_svg:not([class*="size-"])]:size-12',
   },
   section: {
-    px: 40,
-    className: 'size-10',
+    width: 144,
+    height: 108,
+    className: 'h-27 w-36',
     customNodeClassName: '[&_svg:not([class*="size-"])]:size-10',
   },
   inline: {
-    px: 32,
-    className: 'size-8',
+    width: 96,
+    height: 72,
+    className: 'h-18 w-24',
     customNodeClassName: '[&_svg:not([class*="size-"])]:size-8',
   },
 };
@@ -209,20 +237,34 @@ export function NucleoIcon({
   );
 }
 
-/** Renders a Nucleo system icon SVG from `/nucleo/` scaled for the empty state size. */
-function renderNucleoIcon(
-  nucleoName: string,
+/** Resolves an empty-state figure or icon name to its `/empty/*.svg` path. */
+export function resolveEmptyStateFigureSrc(name: string): string | null {
+  if (!(name in EMPTY_STATE_ICONS)) return null;
+  return EMPTY_STATE_FIGURES[EMPTY_STATE_ICONS[name as EmptyStateIconName]];
+}
+
+function renderEmptyStateFigure(
+  name: string,
   size: EmptyStateSize,
   className?: string,
 ): ReactNode {
+  const src = resolveEmptyStateFigureSrc(name);
+  if (!src) return null;
   const iconConfig = ICON_SIZE_CONFIG[size];
   return (
-    <NucleoIcon
-      name={nucleoName}
-      width={iconConfig.px}
-      height={iconConfig.px}
+    <img
+      src={src}
+      alt=""
+      aria-hidden={true}
+      width={iconConfig.width}
+      height={iconConfig.height}
+      decoding="async"
       data-slot="empty-state-icon"
-      className={cn(iconConfig.className, className)}
+      className={cn(
+        'block shrink-0 select-none object-contain',
+        iconConfig.className,
+        className,
+      )}
     />
   );
 }
@@ -243,25 +285,15 @@ function renderEmptyStateIcon(
   }
 
   if (typeof value === 'string') {
-    if (value in EMPTY_STATE_ICONS) {
-      return renderNucleoIcon(
-        EMPTY_STATE_ICONS[value as EmptyStateIconName],
-        size,
-        extraClassName,
-      );
-    }
-    return null;
+    return renderEmptyStateFigure(value, size, extraClassName);
   }
 
   if (isEmptyStateIconDescriptor(value)) {
-    if (value.name in EMPTY_STATE_ICONS) {
-      return renderNucleoIcon(
-        EMPTY_STATE_ICONS[value.name as EmptyStateIconName],
-        size,
-        cn(value.className, extraClassName),
-      );
-    }
-    return null;
+    return renderEmptyStateFigure(
+      value.name,
+      size,
+      cn(value.className, extraClassName),
+    );
   }
 
   const iconConfig = ICON_SIZE_CONFIG[size];

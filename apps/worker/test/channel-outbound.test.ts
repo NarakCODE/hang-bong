@@ -6,6 +6,8 @@ import { describe, it } from "node:test"
 import { UnrecoverableError } from "bullmq"
 import { GrammyError } from "grammy"
 
+import { BOT_ICON_REGISTRY } from "@hangbong/contracts"
+
 import {
   WorkerOutboundRegistry,
   buildStatusChangedFrame,
@@ -236,6 +238,93 @@ describe("worker channel-outbound pure helpers", () => {
     assert.ok(
       typeof (withIcon?.inline_keyboard[0]?.[0] as { icon_custom_emoji_id?: string })
         ?.icon_custom_emoji_id === "string"
+    )
+  })
+
+  it("supports https webAppUrl buttons, rejects unsafe URLs, and maps icon/iconKey and style", () => {
+    const markup = buildTelegramReplyMarkup({
+      replyCallbackRows: [
+        [
+          {
+            text: "View menu",
+            webAppUrl: "https://shop.example.com/s/demo",
+            style: "primary",
+          },
+          {
+            text: "Open store",
+            webAppUrl: "https://shop.example.com/s/demo?product=1",
+            icon: "catalog",
+            style: "primary",
+          },
+        ],
+        [
+          { text: "End AI chat", data: "sup:end", icon: "cross" },
+          { text: "Talk to human", data: "sup:human", icon: "profile" },
+          {
+            text: "IconKey wins",
+            data: "m:1",
+            iconKey: "catalog",
+            icon: "profile",
+          },
+        ],
+      ],
+      replyUrlButtons: [
+        { text: "Help", url: "https://t.me/shop_support", icon: "profile" },
+      ],
+    })
+
+    assert.deepEqual(markup, {
+      inline_keyboard: [
+        [
+          { text: "View menu", web_app: { url: "https://shop.example.com/s/demo" } },
+          {
+            text: "Open store",
+            web_app: { url: "https://shop.example.com/s/demo?product=1" },
+            icon_custom_emoji_id: BOT_ICON_REGISTRY.catalog.id,
+            style: "primary",
+          },
+        ],
+        [
+          {
+            text: "End AI chat",
+            callback_data: "sup:end",
+            icon_custom_emoji_id: BOT_ICON_REGISTRY.cross.id,
+          },
+          {
+            text: "Talk to human",
+            callback_data: "sup:human",
+            icon_custom_emoji_id: BOT_ICON_REGISTRY.profile.id,
+          },
+          {
+            text: "IconKey wins",
+            callback_data: "m:1",
+            icon_custom_emoji_id: BOT_ICON_REGISTRY.catalog.id,
+          },
+        ],
+        [
+          {
+            text: "Help",
+            url: "https://t.me/shop_support",
+            icon_custom_emoji_id: BOT_ICON_REGISTRY.profile.id,
+          },
+        ],
+      ],
+    })
+
+    assert.equal(
+      buildTelegramReplyMarkup({
+        replyCallbackRows: [
+          [
+            { text: "HTTP", webAppUrl: "http://shop.example.com/s/demo" },
+            { text: "JS", webAppUrl: "javascript:alert(1)" },
+            { text: "LeadWS", webAppUrl: " https://shop.example.com/s/demo" },
+            { text: "InnerWS", webAppUrl: "https://shop.example.com/s/my shop" },
+            { text: "Bad", webAppUrl: "not-a-url" },
+            { text: "Empty", webAppUrl: "" },
+          ],
+        ],
+      }),
+      undefined
     )
   })
 })

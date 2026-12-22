@@ -51,8 +51,46 @@ import { createMerchantScope } from "@/lib/query/scope"
 import { cn } from "@/lib/utils"
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import welcomeWave from "wobli/icons/welcome-wave"
+import { WobliSticker } from "@/components/brand/wobli-sticker"
 
 type Timeframe = "today" | "7d" | "30d"
+type GreetingPeriod = "welcome" | "morning" | "afternoon" | "evening"
+
+const subscribeNoop = () => () => {}
+
+function getGreetingPeriod(hour: number): GreetingPeriod {
+  if (hour < 12) return "morning"
+  if (hour < 18) return "afternoon"
+  return "evening"
+}
+
+function getGreetingHeading(
+  period: GreetingPeriod,
+  name: string,
+  isKm: boolean
+): string {
+  if (isKm) {
+    const prefix =
+      period === "morning"
+        ? "អរុណសួស្តី"
+        : period === "afternoon"
+          ? "ទិវាសួស្តី"
+          : period === "evening"
+            ? "សាយណ្ហសួស្តី"
+            : "ស្វាគមន៍មកវិញ"
+    return name ? `${prefix}, ${name}` : prefix
+  }
+  const prefix =
+    period === "morning"
+      ? "Good morning"
+      : period === "afternoon"
+        ? "Good afternoon"
+        : period === "evening"
+          ? "Good evening"
+          : "Welcome back"
+  return name ? `${prefix}, ${name}` : prefix
+}
 
 export default function DashboardOverviewPage() {
   return (
@@ -70,6 +108,7 @@ function DashboardOverviewContent() {
   const impersonation = useImpersonationSession()
   const {
     activeStore,
+    ownerProfile,
     role,
     locale,
     currency,
@@ -114,6 +153,11 @@ function DashboardOverviewContent() {
   const [timeframe, setTimeframe] = React.useState<Timeframe>("today")
   const [financePreset, setFinancePreset] =
     React.useState<FinanceDatePreset>("30d")
+  const greetingPeriod = React.useSyncExternalStore(
+    subscribeNoop,
+    () => getGreetingPeriod(new Date().getHours()),
+    () => "welcome" as GreetingPeriod
+  )
 
   const canViewAnalytics = hasStorePermission(role, "analytics:view")
   const canViewFinance =
@@ -463,8 +507,79 @@ function DashboardOverviewContent() {
       </>
     )
 
+  const firstName = ownerProfile.name.trim().split(/\s+/)[0] ?? ""
+  const greetingSummary = (() => {
+    if (ordersStatus.loading || productsStatus.loading) {
+      return isKm
+        ? `សូមពិនិត្យសកម្មភាពថ្ងៃនេះសម្រាប់ ${activeStore.name}។`
+        : `Review today's activity for ${activeStore.name}.`
+    }
+    const slips = pendingOrders.length
+    const lowStock = lowStockVariants.length
+    if (slips > 0 && lowStock > 0) {
+      return isKm
+        ? `មានវិក្កយបត្រ ${slips} ត្រូវពិនិត្យ និងជម្រើសទំនិញ ${lowStock} មានស្តុកតិច។`
+        : `${slips} ${slips === 1 ? "slip needs" : "slips need"} verification and ${lowStock} ${lowStock === 1 ? "variant is" : "variants are"} low on stock.`
+    }
+    if (slips > 0) {
+      return isKm
+        ? `មានវិក្កយបត្រ KHQR ចំនួន ${slips} កំពុងរង់ចាំការផ្ទៀងផ្ទាត់។`
+        : `${slips} KHQR ${slips === 1 ? "slip is" : "slips are"} waiting for verification.`
+    }
+    if (lowStock > 0) {
+      return isKm
+        ? `មានជម្រើសទំនិញ ${lowStock} នៅត្រឹម ឬក្រោមកម្រិតស្តុកតិច។`
+        : `${lowStock} ${lowStock === 1 ? "variant is" : "variants are"} at or below the low-stock threshold.`
+    }
+    if (!activeStore.botConnected) {
+      return isKm
+        ? "ភ្ជាប់ឆានែលដើម្បីចាប់ផ្តើមទទួលការបញ្ជាទិញតាមការជជែក។"
+        : "Connect a channel to start receiving orders in chat."
+    }
+    return isKm
+      ? "មិនមានវិក្កយបត្ររង់ចាំ ឬការជូនដំណឹងស្តុកតិចនៅពេលនេះទេ។"
+      : "No pending slips or low-stock alerts right now."
+  })()
+
   const overviewSection = (
     <div className="flex flex-col gap-6">
+        <Card
+          padding="md"
+          className="border border-border-gray bg-bg-primary shadow-none"
+        >
+          <div className="flex items-center justify-between gap-4 sm:gap-6">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <h2
+                className={cn(
+                  "min-w-0 wrap-anywhere text-title-mini-medium text-text-primary",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {getGreetingHeading(
+                  greetingPeriod,
+                  firstName || activeStore.name,
+                  isKm
+                )}
+              </h2>
+              <p
+                className={cn(
+                  "max-w-prose text-body-small-regular text-text-secondary tabular-nums",
+                  isKm && "leading-relaxed"
+                )}
+              >
+                {greetingSummary}
+              </p>
+            </div>
+            <WobliSticker
+              icon={welcomeWave}
+              label={isKm ? "រូបភាពស្វាគមន៍" : "Welcome illustration"}
+              loop={false}
+              replayOnHover
+              className="size-20 sm:size-24"
+            />
+          </div>
+        </Card>
+
         <section
           aria-labelledby="shift-snapshot-heading"
           className="flex flex-col gap-3"
@@ -798,7 +913,7 @@ function DashboardOverviewContent() {
               ) : lowStockVariants.length === 0 ? (
                 <EmptyState
                   size="inline"
-                  icon="box"
+                  icon="no-usage"
                   title={isKm ? "ស្តុកទំនិញគ្រប់គ្រាន់" : "Inventory healthy"}
                   description={
                     isKm
@@ -978,7 +1093,7 @@ function DashboardOverviewContent() {
           isKm && "leading-relaxed"
         )}
       >
-        {isKm ? `សួស្តី, ${activeStore.name}` : activeStore.name}
+        {activeStore.name}
       </h1>
       <div className="flex flex-wrap items-center gap-2">{headerActions}</div>
     </header>

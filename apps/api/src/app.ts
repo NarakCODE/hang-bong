@@ -432,7 +432,7 @@ export async function buildApp(options?: {
       securityDispatcher.enqueue(securityMonitor.createAuthActivityAlert(event))
     },
   })
-  await registerStoreRoutes(app)
+  await registerStoreRoutes(app, { emailTransport: options?.emailTransport })
   await registerChannelRoutes(app)
   await registerDeliveryRoutes(app)
   await registerManualQrRoutes(app)

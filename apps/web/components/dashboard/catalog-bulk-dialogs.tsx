@@ -442,7 +442,7 @@ export function ImportCatalogCsvDialog({
                 <div className="rounded-lg bg-bg-secondary px-4 py-6">
                   <EmptyState
                     size="inline"
-                    icon="clipboard"
+                    icon="drop-files"
                     title="No rows to preview yet"
                     description="Choose a .csv file or paste rows above to validate SKUs, prices, and stock before importing."
                   />

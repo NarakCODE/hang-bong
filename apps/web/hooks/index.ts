@@ -106,7 +106,7 @@ export {
   useUpdatePaymentConfig,
   useUpdateStoreBasics,
 } from "@/hooks/use-stores"
-export { useMembers } from "@/hooks/use-team"
+export { useInvitations, useMembers } from "@/hooks/use-team"
 export { useNotificationsFeed } from "@/hooks/use-notifications"
 export {
   useCheckPublicPayment,

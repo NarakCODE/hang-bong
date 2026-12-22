@@ -1,0 +1,26 @@
+diff --git a/package.json b/package.json
+index a9b5f160177921cd35d366de47b5cc31b8342616..1cf1d4d84293c7e0f7b97dc8a07779c6994fa523 100644
+--- a/package.json
++++ b/package.json
+@@ -16,9 +16,18 @@
+     "prepublishOnly": "pnpm build"
+   },
+   "exports": {
+-    ".": "./src/index.ts",
+-    "./react": "./src/Sticker.tsx",
+-    "./icons/*": "./src/icons/*.ts"
++    ".": {
++      "types": "./dist/index.d.ts",
++      "default": "./dist/index.js"
++    },
++    "./react": {
++      "types": "./dist/Sticker.d.ts",
++      "default": "./dist/Sticker.js"
++    },
++    "./icons/*": {
++      "types": "./dist/icons/*.d.ts",
++      "default": "./dist/icons/*.js"
++    }
+   },
+   "publishConfig": {
+     "exports": {

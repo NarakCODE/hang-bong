@@ -1956,7 +1956,7 @@ function AdminStoresContent() {
         <div className="rounded-xl border border-border-gray bg-bg-primary p-6">
           <EmptyState
             size="section"
-            icon="shopping"
+            icon={isFiltered ? "no-results" : "no-files"}
             title={isFiltered ? "No matching stores" : "No stores yet"}
             description={
               isFiltered

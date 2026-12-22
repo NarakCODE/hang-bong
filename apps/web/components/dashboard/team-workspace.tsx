@@ -5,25 +5,10 @@ import { useSearchParams } from "next/navigation"
 import { UserPlusIcon } from "lucide-react"
 
 import { Avatar } from "@workspace/ui/components/ui/avatar"
-import { Badge, type BadgeType } from "@workspace/ui/components/ui/badge"
+import { Badge } from "@workspace/ui/components/ui/badge"
 import { Button } from "@workspace/ui/components/ui/button"
 import { Card } from "@workspace/ui/components/ui/card"
-import {
-  Dialog,
-  DialogBody,
-  DialogCloseButton,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog"
 import { EmptyState } from "@workspace/ui/components/ui/empty-state"
-import { Input } from "@workspace/ui/components/ui/input"
-import {
-  RadioGroup,
-  RadioGroupItem,
-} from "@workspace/ui/components/ui/radio-group"
 import { Switch } from "@workspace/ui/components/ui/switch"
 import { Tabs } from "@workspace/ui/components/ui/tabs"
 import {
@@ -32,6 +17,8 @@ import {
   DashboardRouteSkeleton,
 } from "@/components/dashboard/dashboard-skeletons"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
+import { InviteStaffDialog } from "@/components/dashboard/invite-staff-dialog"
+import { PendingInvitations } from "@/components/dashboard/pending-invitations"
 import {
   RolePermissionsMatrix,
   type PermissionGroupDef,
@@ -44,6 +31,7 @@ import {
   type StorePermission,
   type StoreRole,
 } from "@/lib/hangbong-types"
+import { ROLE_BADGE_TYPES } from "@/components/dashboard/role-badges"
 import { cn } from "@/lib/utils"
 
 type TeamTab = "members" | "roles"
@@ -102,14 +90,6 @@ function MemberIdentity({
       </div>
     </div>
   )
-}
-
-const ROLE_BADGE_TYPES: Record<StoreRole, BadgeType> = {
-  owner: "blue",
-  manager: "purple",
-  cashier: "green",
-  fulfillment: "amber",
-  catalog_editor: "gray",
 }
 
 const PERMISSION_LABELS: Record<StorePermission, string> = {
@@ -221,7 +201,8 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
     staff,
     membersStatus,
     toggleStaffAlerts,
-    inviteStaff,
+    invitations,
+    invitationsStatus,
     isActionPending,
   } = useHangBong()
 
@@ -240,53 +221,6 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
   const [inviteOpen, setInviteOpen] = React.useState(
     () => searchParams.get("invite") === "1" && canInviteBelowManager
   )
-  const [inviteName, setInviteName] = React.useState("")
-  const [inviteEmail, setInviteEmail] = React.useState("")
-  const [inviteRole, setInviteRole] = React.useState<StoreRole>("cashier")
-  const [inviteErrors, setInviteErrors] = React.useState<{
-    name?: string
-    email?: string
-  }>({})
-  const [inviting, setInviting] = React.useState(false)
-  const invitingRef = React.useRef(false)
-  const inviteNameInputRef = React.useRef<HTMLInputElement | null>(null)
-  const inviteEmailInputRef = React.useRef<HTMLInputElement | null>(null)
-
-  const handleInviteSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (invitingRef.current) return
-    const nextErrors: { name?: string; email?: string } = {}
-    if (!inviteName.trim()) {
-      nextErrors.name = "Enter the staff member's full name."
-    }
-    if (!inviteEmail.trim()) {
-      nextErrors.email = "Enter an email address."
-    }
-    if (nextErrors.name || nextErrors.email) {
-      setInviteErrors(nextErrors)
-      if (nextErrors.name) inviteNameInputRef.current?.focus()
-      else inviteEmailInputRef.current?.focus()
-      return
-    }
-    setInviteErrors({})
-    invitingRef.current = true
-    setInviting(true)
-    try {
-      const ok = await inviteStaff({
-        name: inviteName.trim(),
-        email: inviteEmail.trim(),
-        role: inviteRole,
-      })
-      if (!ok) return
-      setInviteName("")
-      setInviteEmail("")
-      setInviteRole("cashier")
-      setInviteOpen(false)
-    } finally {
-      invitingRef.current = false
-      setInviting(false)
-    }
-  }
 
   if (!canViewTeam) {
     return (
@@ -531,6 +465,12 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
                 </div>
               </>
             )}
+
+            <PendingInvitations
+              invitations={invitations}
+              status={invitationsStatus}
+              manageableRoles={canInviteBelowManager ? invitableRoles : []}
+            />
           </Tabs.Content>
 
           {/* 2. Roles & permissions tab */}
@@ -543,127 +483,11 @@ export function TeamWorkspace({ embedded = false }: { embedded?: boolean }) {
         </Tabs>
       </div>
 
-      {/* Invite Staff Dialog */}
-      <Dialog
+      <InviteStaffDialog
         open={inviteOpen}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && invitingRef.current) return
-          if (!nextOpen) setInviteErrors({})
-          setInviteOpen(nextOpen)
-        }}
-      >
-        <DialogContent
-          variant="structured"
-          size="lg"
-          contentPadding="regions"
-          hasAccessibleTitle
-          hasAccessibleDescription
-        >
-          <DialogHeader divider>
-            <div className="flex items-start justify-between gap-3">
-              <DialogTitle>Invite staff member</DialogTitle>
-              <DialogCloseButton />
-            </div>
-            <DialogDescription>
-              Choose a role with only the permissions this staff member needs.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form
-              id="invite-staff-form"
-              noValidate
-              onSubmit={(event) => void handleInviteSubmit(event)}
-              className="flex flex-col gap-4"
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  ref={inviteNameInputRef}
-                  label="Full name"
-                  placeholder="e.g. Sokha Chan"
-                  value={inviteName}
-                  error={Boolean(inviteErrors.name)}
-                  errorMessage={inviteErrors.name}
-                  reserveFeedbackSpace
-                  onChange={(event) => {
-                    setInviteName(event.target.value)
-                    if (inviteErrors.name) {
-                      setInviteErrors((prev) => ({ ...prev, name: undefined }))
-                    }
-                  }}
-                  required
-                />
-                <Input
-                  ref={inviteEmailInputRef}
-                  label="Email address"
-                  type="email"
-                  placeholder="name@example.com"
-                  value={inviteEmail}
-                  error={Boolean(inviteErrors.email)}
-                  errorMessage={inviteErrors.email}
-                  reserveFeedbackSpace
-                  onChange={(event) => {
-                    setInviteEmail(event.target.value)
-                    if (inviteErrors.email) {
-                      setInviteErrors((prev) => ({ ...prev, email: undefined }))
-                    }
-                  }}
-                  required
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <span className="text-body-small-medium text-text-primary">
-                  Role permissions
-                </span>
-                <RadioGroup
-                  aria-label="Role permissions"
-                  value={inviteRole}
-                  onValueChange={(next) => setInviteRole(next as StoreRole)}
-                  className="grid justify-items-start gap-2 sm:grid-cols-2"
-                >
-                  {invitableRoles.map((candidateRole) => {
-                    const meta = STORE_ROLE_META[candidateRole]
-                    return (
-                      <RadioGroupItem
-                        key={candidateRole}
-                        value={candidateRole}
-                        className="h-auto w-fit max-w-full items-start py-1.5"
-                        childrenWrapperClassName="flex-col items-start gap-0.5 text-left"
-                      >
-                        <span className="text-body-small-medium text-text-primary">
-                          {meta.label}
-                        </span>
-                        <span className="text-body-mini-regular leading-relaxed text-text-secondary">
-                          {meta.summary}
-                        </span>
-                      </RadioGroupItem>
-                    )
-                  })}
-                </RadioGroup>
-              </div>
-            </form>
-          </DialogBody>
-          <DialogFooter divider>
-            <Button
-              type="button"
-              mode="ghost"
-              disabled={inviting}
-              onClick={() => setInviteOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              mode="primary"
-              type="submit"
-              form="invite-staff-form"
-              iconStart={<UserPlusIcon className="size-4" aria-hidden="true" />}
-              loading={{ isLoading: inviting }}
-            >
-              Send invitation
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onOpenChange={setInviteOpen}
+        roles={invitableRoles}
+      />
     </>
   )
 }

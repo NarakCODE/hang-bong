@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import type {
   BroadcastAudienceMode,
@@ -845,6 +846,17 @@ export function BroadcastFormPage({
                       })}
                     </div>
                   </div>
+
+                  <Link
+                    href="/settings/labels"
+                    target="_blank"
+                    className="self-start rounded-sm text-body-mini-medium text-text-secondary underline-offset-4 transition-colors duration-150 hover:text-text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    {isKm ? "គ្រប់គ្រងស្លាក" : "Manage labels"}
+                    <span className="sr-only">
+                      {isKm ? " (បើកផ្ទាំងថ្មី)" : " (opens in a new tab)"}
+                    </span>
+                  </Link>
                 </div>
               ) : null}
 

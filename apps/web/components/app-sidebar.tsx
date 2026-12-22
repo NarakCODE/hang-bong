@@ -23,9 +23,7 @@ import { toast } from "@workspace/ui/components/ui/toast"
 import { Tooltip } from "@workspace/ui/components/ui/tooltip"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { logoutAction } from "@/lib/auth/actions"
 import { getBrowserQueryClient } from "@/lib/query/client"
-import { resetPrivateQueries } from "@/lib/query/invalidation"
 import { prefetchDashboardRoute } from "@/lib/query/prefetch"
 import { createMerchantScope } from "@/lib/query/scope"
 import { useHangBong } from "@/components/dashboard/hangbong-provider"
@@ -391,10 +389,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         })
                 }
                 createStoreHref="/onboarding?mode=new-store"
-                onLogout={() => {
-                  resetPrivateQueries(getBrowserQueryClient())
-                  void logoutAction()
-                }}
               />
             </div>
             <WorkspaceSyncIndicator compact className="group-data-[collapsible=icon]:hidden" />

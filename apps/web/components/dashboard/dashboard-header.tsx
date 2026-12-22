@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowUpRightIcon } from "@hugeicons/core-free-icons"
+import { Store01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Breadcrumb, BreadcrumbItem } from "@workspace/ui/components/ui/breadcrumb"
@@ -19,6 +19,7 @@ import { requestGuardedNavigation } from "@/lib/unsaved-navigation-guard"
 import { ModeToggle } from "@/components/mode-toggle"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PageSearchTrigger } from "@/components/search/page-search"
+import { ShareLanguageSelector } from "@/components/share-language-selector"
 import {
   formatBrowserTabTitle,
   isLocalRuntime,
@@ -279,22 +280,15 @@ export function DashboardHeader() {
           {currency === "USD" ? "USD" : "KHR ៛"}
         </Button>
 
-        <Button
-          mode="ghost"
-          aria-label={
-            locale === "en" ? "EN — Switch language" : "ខ្មែរ — ប្តូរភាសា"
-          }
-          className="hidden w-12 justify-center sm:inline-flex"
-          onClick={() => setLocale(locale === "en" ? "km" : "en")}
-        >
-          <span className={locale === "km" ? "leading-relaxed" : undefined}>
-            {locale === "en" ? "EN" : "ខ្មែរ"}
-          </span>
-        </Button>
+        <ShareLanguageSelector
+          value={locale}
+          onValueChange={setLocale}
+          className="hidden sm:inline-flex"
+        />
 
         <PageSearchTrigger variant="icon" />
 
-        <NotificationBell />
+        <NotificationBell viewAllHref="/dashboard/notifications" />
 
         <ModeToggle />
 
@@ -308,12 +302,7 @@ export function DashboardHeader() {
             <Tooltip
               content={locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
             >
-              <Button
-                mode="secondary"
-                size="icon-sm"
-                asChild
-                className="sm:hidden"
-              >
+              <Button mode="secondary" size="icon-sm" asChild>
                 <Link
                   href={`/s/${encodeURIComponent(activeStore.slug)}`}
                   target="_blank"
@@ -323,34 +312,13 @@ export function DashboardHeader() {
                   }
                 >
                   <HugeiconsIcon
-                    icon={ArrowUpRightIcon}
+                    icon={Store01Icon}
                     strokeWidth={2}
                     aria-hidden="true"
                   />
                 </Link>
               </Button>
             </Tooltip>
-            <Button
-              mode="secondary"
-              size="small"
-              asChild
-              className="hidden sm:inline-flex"
-            >
-              <Link
-                href={`/s/${encodeURIComponent(activeStore.slug)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <span className={locale === "km" ? "leading-relaxed" : undefined}>
-                  {locale === "km" ? "បើកហាងអនឡាញ" : "Open storefront"}
-                </span>
-                <HugeiconsIcon
-                  icon={ArrowUpRightIcon}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              </Link>
-            </Button>
           </>
         ) : null}
       </div>

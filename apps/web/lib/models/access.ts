@@ -19,6 +19,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
   { prefix: "/dashboard/inbox", anyOf: ["inbox:view"] },
   { prefix: "/dashboard/orders", anyOf: ["orders:view"] },
   { prefix: "/dashboard/customers", anyOf: ["customers:view"] },
+  { prefix: "/dashboard/notifications", allowAllRoles: true },
   { prefix: "/dashboard/finance", anyOf: ["finance:view"] },
   { prefix: "/dashboard/products", anyOf: ["catalog:view"] },
   { prefix: "/dashboard/categories", anyOf: ["catalog:view"] },
@@ -45,6 +46,7 @@ export const MERCHANT_ROUTE_RULES: readonly MerchantRule[] = [
     prefix: "/settings/printing",
     anyOf: ["settings:delivery", "settings:payment"],
   },
+  { prefix: "/settings/labels", anyOf: ["customers:view"] },
   { prefix: "/settings/quick-replies", anyOf: ["inbox:view"] },
   { prefix: "/settings/webhooks", anyOf: ["webhooks:manage", "builder:edit"] },
   {
@@ -172,6 +174,14 @@ export function landingPath(
   return "/dashboard"
 }
 
+const INVITE_PATH = /^\/invite\/([A-Za-z0-9_-]{16,128})\/?$/
+
+export function inviteTokenFromPath(
+  path: string | null | undefined
+): string | null {
+  return path ? (INVITE_PATH.exec(path)?.[1] ?? null) : null
+}
+
 function isBareOnboardingPath(path: string): boolean {
   const pathname = path.split(/[?#]/, 1)[0] ?? path
   return pathname === "/onboarding" || pathname === "/onboarding/"
@@ -186,6 +196,10 @@ export function resolvePostAuthDestination(input: {
 }): string {
   if (isPlatformAdminSession(input.platformRole, input.mfaEnabled, input.amr)) {
     return input.nextPath ?? "/admin"
+  }
+  // Invited staff have no store yet, so the invitation comes before onboarding.
+  if (inviteTokenFromPath(input.nextPath)) {
+    return input.nextPath!
   }
   if (!input.onboardingComplete) {
     return "/onboarding"

@@ -232,6 +232,12 @@ export function prefetchDashboardRoute(options: {
       queryFn: () =>
         runQueryCall(() => clientReads.listMembers(scope.storeId, call)),
     })
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.invitations(scope),
+      staleTime: QUERY_POLICIES.team.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listInvitations(scope.storeId, call)),
+    })
     return
   }
 
@@ -306,6 +312,16 @@ export function prefetchDashboardRoute(options: {
             scope.impersonationScope ?? undefined
           )
         ),
+    })
+    return
+  }
+
+  if (route === "/settings/labels" && can("customers:view")) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.customerLabels(scope),
+      staleTime: QUERY_POLICIES.customers.staleTime,
+      queryFn: () =>
+        runQueryCall(() => clientReads.listCustomerLabels(scope.storeId, call)),
     })
     return
   }

@@ -617,7 +617,7 @@ function DrawerOverlay({
     <DrawerPrimitive.Overlay
       data-slot="drawer-overlay"
       className={cn(
-        'fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] ease-drawer data-[state=open]:animate-in data-[state=open]:duration-400 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:duration-280 data-[state=closed]:fade-out-0 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-200 motion-reduce:data-[state=closed]:duration-150',
+        'fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] ease-drawer data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:fill-mode-forwards motion-reduce:data-[state=open]:duration-150 motion-reduce:data-[state=closed]:duration-100',
         className,
       )}
       {...props}

@@ -7,6 +7,8 @@
     "dev": "turbo dev",
     "lint": "turbo lint",
     "lint:design": "node scripts/design-lint.mjs",
+    "lint:systomic": "oxlint apps/web packages/ui",
+    "lint:css": "stylelint \"apps/web/app/**/*.css\" \"packages/ui/src/**/*.css\"",
     "format": "turbo format",
     "test": "turbo test",
     "typecheck": "turbo typecheck"
@@ -14,8 +16,11 @@
   "devDependencies": {
     "@workspace/eslint-config": "workspace:*",
     "@workspace/typescript-config": "workspace:*",
+    "oxlint": "^1.98.0",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "stylelint": "^18.2.0",
+    "systomic": "^0.6.0",
     "turbo": "^2.11.11",
     "typescript": "^5"
   },

@@ -1,7 +1,11 @@
 import type { Metadata } from "next"
 
 import { SignupForm } from "@/components/auth/signup-form"
-import { fetchAuthProviders, readSignupOtpCookie } from "@/lib/auth/dal"
+import {
+  fetchAuthProviders,
+  loadInviteContext,
+  readSignupOtpCookie,
+} from "@/lib/auth/dal"
 import { formatOAuthError } from "@/lib/auth/oauth-error"
 import { safeNextPath } from "@/lib/models/access"
 
@@ -30,14 +34,17 @@ export default async function SignupPage({
     ? params.oauth_provider[0]
     : params.oauth_provider
 
-  const [providers, pendingSignup] = await Promise.all([
+  const nextPath = safeNextPath(nextValue)
+  const [providers, pendingSignup, invite] = await Promise.all([
     fetchAuthProviders(),
     readSignupOtpCookie(),
+    loadInviteContext(nextPath),
   ])
 
   return (
     <SignupForm
-      nextPath={safeNextPath(nextValue)}
+      nextPath={nextPath}
+      invite={invite}
       googleEnabled={providers.google}
       telegramEnabled={providers.telegram}
       facebookEnabled={providers.facebook}
